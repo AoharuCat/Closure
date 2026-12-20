@@ -4,13 +4,13 @@ title: "Bascule de Polarité Scénique (+/-), Ingénierie Scénique 3×3 (Pivot 
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronc 2 du système artisanal Vague 19 Une Épine Dorsale, Quatre Troncs (mécanique dramatique de scène et mise en jeu romanesque) : bâtit des scènes vivantes grâce aux trois questions de Mamet/Sorkin, trois paliers d'escalade tactique, inversion de polarité de valeur (+/-), entrée tardive/sortie précoce et crochets hitchcockiens d'asymétrie d'information ; élimine les décors inertes par le repérage physique 3×3, le Pivot des Trois Scénarios (Paradigmes A/B/C) et les Trois Questions Inversées du Serviteur/Zhouben ; élève cadre/intrigue/personnage en Scène×Jeu×Image ; et applique cinq règles dures de traduction anti-ton-scénario."
-tags: [qiaoduan, inversion-polarite, ingenierie-3x3, pivot-trois-scenarios, scene-jeu-image, anti-ton-scenario, questions-zhouben, une-epine-quatre-troncs]
+summary: "Tronc 2 du système artisanal Closure Une Épine Dorsale, Quatre Troncs (mécanique dramatique de scène et mise en jeu romanesque) : bâtit des scènes vivantes grâce aux trois questions de Mamet/Sorkin, trois paliers d'escalade tactique, inversion de polarité de valeur (+/-), entrée tardive/sortie précoce et crochets hitchcockiens d'asymétrie d'information ; élimine les décors inertes par le repérage physique 3×3, le Pivot des Trois Scénarios (Paradigmes A/B/C) et les Trois Questions Inversées du Serviteur/Zhouben ; élève cadre/intrigue/personnage en Scène×Jeu×Image ; et applique cinq règles dures de traduction anti-ton-scénario."
+tags: [qiaoduan, inversion-polarite, ingenierie-3x3, pivot-trois-scenarios, scene-jeu-image, anti-ton-scenario, questions-zhouben]
 ---
 
 # Bascule de Polarité Scénique `+/-` × Ingénierie Scénique 3×3 (Pivot des Trois Scénarios) × Scène × Jeu × Image et Cinq Règles contre l'Écriture Scénario
 
-> Ce guide constitue le **Tronc 2 (Mécanique Dramatique Micro-Scénique et Mise en Jeu Romanesque)** du système **« Une Épine Dorsale, Quatre Troncs »** de la Vague 19 : verrouillez d'abord le renversement de polarité, la friction spatiale et le jeu scénique dans la couche de répétition, puis démontez entièrement l'échafaudage de scénario via cinq règles strictes de traduction afin que le texte final respire comme un véritable roman incarné.
+> Ce guide constitue le **Tronc 2 (Mécanique Dramatique Micro-Scénique et Mise en Jeu Romanesque)** du système **« Une Épine Dorsale, Quatre Troncs »** : verrouillez d'abord le renversement de polarité, la friction spatiale et le jeu scénique dans la couche de répétition, puis démontez entièrement l'échafaudage de scénario via cinq règles strictes de traduction afin que le texte final respire comme un véritable roman incarné.
 
 ---
 
@@ -33,11 +33,11 @@ Avant d'écrire une scène clé, passez cinq contrôles pour éradiquer « dialo
 4. **Entrer Tard, Sortir Tôt (*Enter Late, Leave Early*)** :
    - Coupez le premier tiers de trajet, d'arrivée à la porte, de salutations et de service du thé ; ouvrez droit sur la réplique où l'étincelle prend déjà.
    - Coupez le débriefing après la bascule et les adieux polis ; sortez sur 1–2 battements sensoriels ou physiques une fois le coup porté.
-5. **Crochet Hitchcockien d'Asymétrie d'Information (`infoGapHook` : la Bombe sous la Table)** :
+5. **Crochet Hitchcockien d'Asymétrie d'Information (info gap hook : la Bombe sous la Table)** :
    - Une explosion surprise n'effraie que 15 secondes ; montrer d'abord au lecteur une bombe réglée sur 5 minutes sous la table pendant que deux convives bavardent et retardent leur départ distille toute une scène d'**ironie dramatique** suffocante.
    - Trois pièces obligatoires : **compte à rebours + règle de déclenchement + conséquence fatale**, en maintenant un cloisonnement strict du POV pour qu'aucun ignorant n'agisse en devin.
-6. **Bascule Souple par Scène (`activePhilosophyLens`) × Zéro Usage Unique EP13 × Rétro-Extraction de Mobiles EP21** :
-   - Les 6 philosophies ne sont jamais des cages exclusives : toute scène peut surcharger `craftBlueprint.activePhilosophyLens` (ex. séquence d'enquête sous `plot_drive`, puis bascule immédiate en `emotion_drive` ou `target_climax` pour la confrontation publique).
+6. **Bascule Souple par Scèn × Zéro Usage Unique EP13 × Rétro-Extraction de Mobiles EP21** :
+   - Les 6 philosophies ne sont jamais des cages exclusives : toute scène peut surcharger active philosophy lens (ex. séquence d'enquête sous plot drive, puis bascule immédiate en emotion drive ou target climax pour la confrontation publique).
    - Respectez l'**intégration logique zéro usage unique EP13** (recyclez traits, personnages et accessoires existants ; zéro figurant jetable) et la **rétro-extraction de mobiles EP21** (remontez des séquelles résiduelles de la scène vers les indices de l'antagoniste en amont pour bannir l'isolement scénique).
 
 ### Cas Pratique : Polarité et Tactique d'une Négociation de Saisie en 90 Secondes
@@ -61,9 +61,9 @@ Cessez d'enfermer vos scènes décisives dans « un salon de thé / le séjour /
 | **2. Traduire en 3 critères physiques** | Convertissez en conditions visibles et spatiales | ① Place ouverte à flux naturel ; ② collée à l'enseigne ou au territoire rival ; ③ support mobile ou fuite par dénivelé. | ① Espace étroit semi-translucide ; ② bruit de fond continu couvrant les voix ; ③ surfaces retenant encre, graisse ou fibres. |
 | **3. Comprimer la singularité de friction** | Faites entrechoquer les critères pour créer un lieu/objet unique | *« Étal fixe ne fuit pas »* × *« doit attrouper »* → **Scène roulante / char de parade mobile !** | *« Confidentiel »* × *« fermer la porte trahirait »* → **À côté d'une valve à vapeur en marche dans une vieille teinturerie !** |
 
-### 2. Pivot des Trois Scénarios (`scenario_pivot` · Refusez le Premier Décor Banale)
+### 2. Pivot des Trois Scénarios (scenario pivot · Refusez le Premier Décor Banale)
 
-Pour chaque scène `heavy_dramatize`, concevez trois incarnations spatiales selon trois paradigmes métiers (comparables ou hybridables à l'aveugle via `draw_variants`) :
+Pour chaque scène heavy dramatize, concevez trois incarnations spatiales selon trois paradigmes métiers (comparables ou hybridables à l'aveugle via draw variants) :
 - **Paradigme A · Rythme de Représentation (Archétype : Bateau-Fleur)** :
   - Temps : `Montée de présages → climax de rupture différencié (force d'interprétation scénique prioritaire sur la chicane de détail) → double résonance (clameur collective + écho silencieux propre au protagoniste)`.
   - Geste signature : Insérez entre climax et écho un **arrêt sur image dual proche–lointain (immobilité dans le tumulte)** — foule ou flots déchaînés au premier plan, micro-geste ou regard contenu au centre.
@@ -93,9 +93,9 @@ Rehausser le triptyque classique « Cadre / Intrigue / Personnage » en trois pi
 | **Personnage** | **Image (L'Interaction Sculpte la Silhouette)** | Chaque réplique, esquive et relance doit affûter le grain propre de chaque figure au lieu d'uniformiser tout le monde en faiseurs de réparties. | Un stratège glacial et un mercenaire colérique se disputant avec le même argot ironique d'internet. |
 
 - **Sous-texte et Décalage Surface–Fond** : Dans les chocs affectifs à haut risque (rupture, mise à l'épreuve, dernier legs), faites-les s'accrocher sur une broutille ou un objet concret (boucler un compte, couper des légumes, rendre une clé) pour que la vraie requête suinte par les détours verbaux et les mains qui suspendent leur geste.
-- **Motivation de Jeu EP19 (4 Sources · Guérir l'« Échange Poli Plat » `flat_polite_exchange`)** :
+- **Motivation de Jeu EP19 (4 Sources · Guérir l'« Échange Poli Plat » flat polite exchange)** :
   - Distinguez la **motivation d'histoire** (faire avancer le fait de A vers B) de la **motivation de jeu** (pourquoi cela vaut la peine d'être *joué sur scène* à cet instant) ; sans la seconde, une scène logiquement irréprochable devient un manuel de questions-réponses poli mais mortellement sec.
-  - Quatre sources (`staging.performanceMotivation`) : ① **`deus_ex_micro`** (micro-coïncidence tension→détente ; efficace si brillante, risquée si répétée au point de montrer la main de l'auteur) ; ② **`character_source`** (un personnage espiègle ou pointilleux met le feu au jeu ; source la plus libre — utilisez des **espaces réservés entre crochets** comme `[ici réplique mordante]` au premier jet pour préserver l'élan) ; ③ **`plot_contrast`** (renversement ou contraste de situation) ; ④ **`env_rule_trial`** (essais choraux `1..N-1` mettant en valeur les lois du monde avant que la tentative `N` ne perce).
+  - Quatre source : ① **deus ex micro** (micro-coïncidence tension→détente ; efficace si brillante, risquée si répétée au point de montrer la main de l'auteur) ; ② **character source** (un personnage espiègle ou pointilleux met le feu au jeu ; source la plus libre — utilisez des **espaces réservés entre crochets** comme `[ici réplique mordante]` au premier jet pour préserver l'élan) ; ③ **plot contrast** (renversement ou contraste de situation) ; ④ **env rule trial** (essais choraux `1..N-1` mettant en valeur les lois du monde avant que la tentative `N` ne perce).
   - **Ligne Rouge Dure** : La motivation de jeu doit **obéir strictement à la motivation d'histoire** et respecter les trois garde-fous (ne pas détourner l'axe principal / ne pas trahir le personnage / ne pas briser l'atmosphère réaliste) ; sa fréquence sert de curseur de tempérament (élevée = entrain dynamique façon bande dessinée ; sobre = évocation abstraite).
 - **Rythme de Paragraphe en Trois Temps EP22 (`Ouverture / Progression / Clôture` · Rituel × Fraîcheur)** :
   - Traitez chaque unité de paragraphe autonome en trois battements portés par **contraste + rotation des moyens** : ① **Entrée en Trois Éléments** (cri d'ambiance ou irruption active ouvrant le tempo initial) ; ② **Irruption Émotionnelle Forte** (geste physique incontrôlé, bruit net ou réplique cinglante / juron tombant à point nommé pour remplacer directement les fausses transitions du type *« l'atmosphère changea soudain »*) ; ③ **Verdict / Pic Final** (sentence tranchante ou repartie sèche refermant l'unité net).
@@ -134,4 +134,4 @@ Rehausser le triptyque classique « Cadre / Intrigue / Personnage » en trois pi
 - [ ] Repérage physique 3×3 et Trois Questions Inversées du Serviteur/Zhouben validés (injouable à l'identique en salle blanche) ; scènes fortes arbitrées par Pivot des Trois Scénarios.
 - [ ] Zéro terme brut de caméra, zéro étiquette émotionnelle entre parenthèses et zéro tiraillement dialogue proche vs. description lointaine.
 - [ ] Chaque note d'humour franchit les quatre verrous (Scène → Jeu → Image → Suggéré retenu) ; les transitions polies inertes sont traitées par motivation de jeu EP19 (subordonnée à l'histoire) et respectent les unités à trois temps EP22 ainsi que des bornes complètes de révision.
-- **Persistance Closure** : `scene_graph_update` (`craftBlueprint.activePhilosophyLens`, `goal/obstacle/tacticShift`, `polarity`, `scenario3x3`, `staging` incl. `performanceMotivation`, `cadenceAndAnchors`, `infoGapHook`, `novelTranslationCues`), `info_release_map_update` et `draw_variants(mode="scenario_pivot")`.
+- **Enregistrement dans Closure** : Gérez objectif, obstacle, escalade tactique, polarité, décor 3×3, motivation de jeu et crochet d’asymétrie dans le détail de scène, et comparez trois décors via Variantes.

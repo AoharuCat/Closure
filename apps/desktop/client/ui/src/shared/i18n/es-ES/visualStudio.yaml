@@ -184,8 +184,8 @@ imageStudio:
     handoffPromptAtmosphere: 'Atmósfera y detalles del entorno: {atmosphere}.'
     returnToAtlas: 'Volver a Atlas'
     dismissBanner: 'Cerrar'
-    setAsBaseImage: '🗺️ Fijar como base de mapa'
-    bindAsLandmark: '📍 Vincular como hito'
+    setAsBaseImage: 'Fijar como base de mapa'
+    bindAsLandmark: 'Vincular como hito'
     selectMapTitle: 'Elegir mapa destino'
     selectMapLabel: '¿Qué mapa usará esta imagen como imagen base?'
     selectMapConfirm: 'Fijar base y alinear esquinas'
@@ -772,7 +772,7 @@ imageStudio:
       legacyEngineReadonlyBadge: Modelo anterior (solo lectura en 0.5.0)
     publish:
       title: 'Publicar y empaquetar derivados'
-      hardlinkNotice: "Protección de biblioteca original activa: al exportar se aíslan copias antes de modificar o limpiar metadatos, sin tocar las imágenes originales."
+      hardlinkNotice: "Las exportaciones protegen automáticamente las imágenes originales."
       metadataPolicyTitle: Política de privacidad de datos de imagen (excluyente)
       policyWipe: 'Publicación pública · Borrar todos los metadatos (recomendado al publicar y compartir)'
       policyRestore: Archivo interno · Conservar metadatos de receta original tras ampliar
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "{count} archivo(s) omitido(s) — ya existe un archivo con el mismo nombre."
   dropAborted: "Se cambió de proyecto — no se importaron los archivos restantes."
   atlasSectionTitle: "Acciones de Atlas Mundial"
-  setAsAtlasBase: "🗺️ Usar como base de mapa"
-  bindAsLandmark: "📍 Vincular a hito"
+  setAsAtlasBase: "Usar como base de mapa"
+  bindAsLandmark: "Vincular a hito"
   atlasSelectMapTitle: "Elegir mapa destino"
   atlasSelectMapLabel: "¿Qué mapa usará esta imagen como imagen base?"
   atlasSelectMapConfirm: "Fijar base y alinear esquinas"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF guardado en inbox/ — arrástralo al chat del agente para analizarlo y leerlo."
   mapsDir: Atlas del mundo
   settingsDir: Estilo y reglas
+  materials: Materiales
 
 # ── inspector ──
 inspector:

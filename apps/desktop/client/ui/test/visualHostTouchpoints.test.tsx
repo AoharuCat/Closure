@@ -869,6 +869,9 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     );
 
     expect(screen.getByTestId('phase-visual-director-phase-1')).toBeTruthy();
+    expect(screen.queryByTestId('unit-tactical-panel-u-1')).toBeNull();
+    expect(screen.queryByTestId('sandbox-unit-visual-director-u-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('unit-tactical-toggle-u-1'));
     expect(screen.getByTestId('sandbox-unit-visual-director-u-1')).toBeTruthy();
     // Red line #3: .outline-ep-form MUST stay strictly 0 <button>
     expect(sandboxContainer.querySelectorAll('.outline-ep-form button')).toHaveLength(0);

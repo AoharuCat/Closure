@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Очистить вывод"
   tabsLabel: "Вкладки нижней панели"
   collapse: "Свернуть панель"
+  maximize: "Развернуть панель"
+  restore: "Восстановить высоту панели"
+  resizeHandle: "Изменить высоту нижней панели"
   title: "Нижняя панель"
 shortcuts:
   notifications: "Фокус на уведомлениях"
@@ -251,7 +254,7 @@ nav:
   image_gen: "Графика"
   assets: "Ресурсы"
   timeline: "История версий"
-  world: "Мир"
+  world: "Состояние мира"
   structure: "Структура"
   setting: "Кодекс"
   character_graph: "Связи героев"
@@ -264,6 +267,10 @@ nav:
   settings: "Настройки"
   account: "Аккаунт"
   logout: "Выход"
+  groupMoreTools: Ещё инструменты
+  expandMoreTools: Показать ещё инструменты ({count})
+  collapseMoreTools: Скрыть дополнительные инструменты
+  moreToolsActiveAria: Ещё инструменты (текущая страница в этой группе, всего {count})
 
 # ── auth ──
 auth:
@@ -328,10 +335,10 @@ projects:
   workingStyle_unset_desc: "Пока не задавать; настройте позже в «Обзоре» или обсудите с ИИ."
   postWriteDepth: Синхр. памяти после главы
   postWriteDepthHint: Настраивается отдельно и доступна в любое время в «Обзор → Стиль работы».
-  postWriteDepth_full: Полные 5 осей
-  postWriteDepth_full_desc: После каждой главы выполняет полное извлечение по 5 осям и проверку памяти для максимальной согласованности.
+  postWriteDepth_full: "Полная синхронизация"
+  postWriteDepth_full_desc: "После каждой главы полностью проверяет состояния персонажей, намёки и изменения мира для строгой связности длинной серии."
   postWriteDepth_adaptive: Адаптивный
-  postWriteDepth_adaptive_desc: По умолчанию 5 осей; компактный режим включается только для спокойных переходных глав — те же 15 целей сохранения при меньших затратах.
+  postWriteDepth_adaptive_desc: "Полная синхронизация для ключевых глав и облегчённая для спокойных переходных: те же записи истории при меньших затратах."
   initExternalDirTitle: "Инициализировать как проект Closure"
   initExternalDirMessage: "Выбранная папка «{dir}» ещё не содержит project.yaml. Инициализировать её как проект Closure? (Отмена не изменит папку.)"
   initExternalDirConfirm: "Инициализировать и открыть"
@@ -339,6 +346,7 @@ projects:
   locationDefaultTitle: "Папка проектов по умолчанию"
   locationDefaultPlaceholder: "Папка по умолчанию"
   closeBlockedUnsaved: "В текущем проекте есть несохранённые изменения или активная задача. Сохраните или завершите их перед продолжением."
+  advancedOptionsToggle: Дополнительные параметры (необязательно)
 
 # ── fluent ──
 fluent:

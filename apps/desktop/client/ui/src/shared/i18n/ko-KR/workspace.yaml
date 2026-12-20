@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "출력 지우기"
   tabsLabel: "하단 패널 탭"
   collapse: "패널 접기"
+  maximize: "패널 최대화"
+  restore: "패널 높이 복원"
+  resizeHandle: "하단 패널 높이 조절"
   title: "하단 패널"
 shortcuts:
   notifications: "알림으로 이동"
@@ -251,7 +254,7 @@ nav:
   image_gen: "이미지 생성"
   assets: "에셋"
   timeline: "버전 기록"
-  world: "세계"
+  world: "세계 상태"
   structure: "구조"
   setting: "설정집"
   character_graph: "인물 관계"
@@ -264,6 +267,10 @@ nav:
   settings: "설정"
   account: "계정"
   logout: "로그아웃"
+  groupMoreTools: 도구 더 보기
+  expandMoreTools: 도구 더 보기 ({count})
+  collapseMoreTools: 추가 도구 접기
+  moreToolsActiveAria: 더 많은 도구 (현재 페이지가 이 그룹에 있음, 총 {count}개)
 
 # ── auth ──
 auth:
@@ -328,10 +335,10 @@ projects:
   workingStyle_unset_desc: "일단 비워 두고, 프로젝트 진입 후 「개요」에서 조정하거나 AI와 상의해 정합니다."
   postWriteDepth: 집필 후 기억 동기화
   postWriteDepthHint: 독립적으로 설정할 수 있으며 생성 후 「개요 → 작업 방식」에서 언제든 변경 가능합니다.
-  postWriteDepth_full: 전체 5축
-  postWriteDepth_full_desc: 매 화 집필 후 전체 5축 추출과 기억 검증을 실행해 장편 설정·복선·인물 상태의 일관성을 최대한 유지합니다.
+  postWriteDepth_full: "전체 동기화"
+  postWriteDepth_full_desc: "매 화 집필 후 인물 상태·복선·세계관 변화를 꼼꼼히 확인해 설정이 치밀한 장편 연재에 적합합니다."
   postWriteDepth_adaptive: 스마트 분기
-  postWriteDepth_adaptive_desc: 기본은 전체 5축을 유지하고 상태 변화가 적은 전환 화에만 간소 동기화를 적용합니다. 15개 저장 대상은 동일하며 시간과 비용을 절약합니다.
+  postWriteDepth_adaptive_desc: "핵심 전개는 전체 동기화하고 조용한 전환 화는 가볍게 동기화합니다. 작품 기록은 동일하며 시간과 비용을 아낍니다."
   initExternalDirTitle: "Closure 프로젝트로 초기화"
   initExternalDirMessage: "선택한 폴더 \"{dir}\"에 아직 project.yaml이 없습니다. Closure 프로젝트로 초기화할까요? (취소하면 폴더를 변경하지 않습니다.)"
   initExternalDirConfirm: "초기화하고 열기"
@@ -339,6 +346,7 @@ projects:
   locationDefaultTitle: "기본 프로젝트 폴더"
   locationDefaultPlaceholder: "기본 폴더"
   closeBlockedUnsaved: "현재 프로젝트에 저장되지 않은 변경 사항이나 실행 중인 작업이 있습니다. 저장하거나 정리한 뒤 계속하세요."
+  advancedOptionsToggle: 고급 생성 옵션(선택)
 
 # ── fluent ──
 fluent:

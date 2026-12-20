@@ -158,7 +158,8 @@ describe('Wave 7 Batch 4A — Adaptive S/A/B/C CardForm, All-Type EvolutionStage
     expect(screen.getByLabelText('摘要')).toHaveValue('贪财但畏惧内门长老的守山执事');
     expect(screen.queryByRole('button', { name: '性格' })).toBeNull();
     expect(container.querySelector('[data-card-form-masquerade]')).toBeNull();
-    expect(container.querySelector('[data-character-tier-complete="true"]')).not.toBeNull();
+    // Silent-by-default: complete tier hides the pending completeness badge
+    expect(container.querySelector('[data-character-tier-complete="false"]')).toBeNull();
 
     // 可按需展开全部档案分组再收起
     fireEvent.click(container.querySelector('[data-character-c-expand]')!);
@@ -999,9 +1000,9 @@ describe('Wave 7 Batch 4A — Adaptive S/A/B/C CardForm, All-Type EvolutionStage
         onSave={vi.fn()}
       />,
     );
+    // Silent-by-default: complete S-tier hides redundant max-tier badge (only incomplete renders pending anchor)
     const completeMaxEl = completeContainer.querySelector('[data-character-tier-max]');
-    expect(completeMaxEl?.getAttribute('data-character-tier-max')).toBe('complete');
-    expect(completeMaxEl?.textContent).toBe('★ 已达最高 S 级');
+    expect(completeMaxEl).toBeNull();
   });
 
   it('10. P1-2 / P1-3 / P2-2 / P2-3 CSS 布局锁：防抽屉字段拉伸断层、防顶栏按钮折字、底部留白与 14px 锁图标', () => {

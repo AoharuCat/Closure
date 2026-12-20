@@ -1032,6 +1032,7 @@ export function CardTemporalEvidenceSection({
               <Button
                 size="small"
                 appearance="subtle"
+                icon={<FluentIcon name="openInNew" />}
                 disabled={jumpDisabled}
                 title={
                   isCharacterPovLocked
@@ -1083,7 +1084,6 @@ export function CardTemporalEvidenceSection({
           .filter(Boolean)
           .join(' ')
       : 'card-form-rel-item';
-
     return (
       <li
         key={rowKey}
@@ -1118,6 +1118,17 @@ export function CardTemporalEvidenceSection({
             className={`card-temporal-domain-pill card-temporal-domain-pill--${domainBadge.tone}`}
             data-card-temporal-domain-badge={assertion.domain}
           >
+            <FluentIcon
+              name={
+                domainBadge.tone === 'belief'
+                  ? 'eye'
+                  : domainBadge.tone === 'claim'
+                    ? 'chat'
+                    : 'book'
+              }
+              width={11}
+              height={11}
+            />{' '}
             {domainBadge.label}
           </span>
           {assertion.label && (
@@ -1170,7 +1181,6 @@ export function CardTemporalEvidenceSection({
       </li>
     );
   };
-
   return (
     <section
       className="card-form-sect card-form-sect-temporal card-temporal-section"
@@ -1192,12 +1202,14 @@ export function CardTemporalEvidenceSection({
     >
       {/* 顶部规划设定 vs 正文已发生证据静态分界条 */}
       <div className="card-temporal-boundary-banner" data-card-temporal-boundary-banner>
-        <span>{t('settingPage.temporal.boundaryDisclaimer')}</span>
+        <span>
+          <FluentIcon name="documentText" width={13} height={13} />{' '}
+          {t('settingPage.temporal.boundaryDisclaimer')}
+        </span>
         <span className="card-form-temporal-disclaimer" data-temporal-disclaimer>
           {t('settingPage.temporal.factVsPlanDisclaimer')}
         </span>
       </div>
-
       <div className="card-form-rel-head">
         <span className="card-form-sect-header">
           {t('settingPage.temporal.title')}
@@ -1219,7 +1231,6 @@ export function CardTemporalEvidenceSection({
           )}
         </div>
       </div>
-
       {/* ── 1. 八类设定卡通用 H/T/POV 实际状态与已核验正文证据（readCardTemporalState）── */}
       {projectId && hasAnyHtpovBridge && (charOptions !== null || charOptionsError !== null) && (
         <div className="card-form-temporal-htpov" data-card-temporal-htpov>
@@ -1238,7 +1249,6 @@ export function CardTemporalEvidenceSection({
               </span>
             )}
           </div>
-
           {charOptionsError ? (
             <p
               className="card-form-temporal-unavailable"
@@ -1264,7 +1274,6 @@ export function CardTemporalEvidenceSection({
                     <option value="belief">{t('settingPage.temporal.modeBelief')}</option>
                   </Select>
                 </label>
-
                 <label className="card-form-temporal-control">
                   <span>{t('settingPage.temporal.chapterLabel')}</span>
                   <Select
@@ -1284,7 +1293,6 @@ export function CardTemporalEvidenceSection({
                     ))}
                   </Select>
                 </label>
-
                 <label className="card-form-temporal-control">
                   <span>{t('settingPage.temporal.htpovTimeLabel')}</span>
                   <Select
@@ -1311,7 +1319,6 @@ export function CardTemporalEvidenceSection({
                     ))}
                   </Select>
                 </label>
-
                 {charMode === 'belief' && (
                   <label className="card-form-temporal-control">
                     <span>{t('settingPage.temporal.povCharacterLabel')}</span>
@@ -1336,7 +1343,6 @@ export function CardTemporalEvidenceSection({
                   </label>
                 )}
               </div>
-
               {charOptions.unavailable.length > 0 && (
                 <p
                   className="card-form-temporal-unavailable"
@@ -1349,7 +1355,6 @@ export function CardTemporalEvidenceSection({
                   })}
                 </p>
               )}
-
               {charNavFeedback && (
                 <p
                   className="card-form-rel-warning"
@@ -1358,7 +1363,6 @@ export function CardTemporalEvidenceSection({
                   {t(`settingPage.temporal.evidenceFeedback.${charNavFeedback}`)}
                 </p>
               )}
-
               {charQueryLoading ? (
                 <p className="card-form-temporal-loading">{t('settingPage.temporal.loading')}</p>
               ) : cardTemporalState ? (
@@ -1406,7 +1410,6 @@ export function CardTemporalEvidenceSection({
                           {formatScopeSummary(cardTemporalState.scope)}
                         </code>
                       </div>
-
                       {(cardTemporalState.status === 'partial' ||
                         cardTemporalState.truncated ||
                         cardTemporalState.gaps.length > 0) && (
@@ -1438,7 +1441,6 @@ export function CardTemporalEvidenceSection({
                           )}
                         </div>
                       )}
-
                       {cardTemporalState.scope.pov.kind === 'character' && (
                         <p
                           className="card-form-temporal-disclaimer"
@@ -1447,7 +1449,6 @@ export function CardTemporalEvidenceSection({
                           {t('settingPage.temporal.actualState.charPovNoChapterNavNotice')}
                         </p>
                       )}
-
                       {/* 后端折叠字段演变卡（fields: NarrativeFieldState[]，严格保留 field.history 后端数组原序） */}
                       <div
                         className="card-form-temporal-snapshot"
@@ -1485,7 +1486,6 @@ export function CardTemporalEvidenceSection({
                               const fieldTruncated = Boolean(
                                 (field as NarrativeFieldState & { truncated?: boolean }).truncated,
                               );
-
                               return (
                                 <li
                                   key={fieldKey}
@@ -1505,6 +1505,17 @@ export function CardTemporalEvidenceSection({
                                         className={`card-temporal-domain-pill card-temporal-domain-pill--${domainBadge.tone}`}
                                         data-card-temporal-domain-pill={domainBadge.tone}
                                       >
+                                        <FluentIcon
+                                          name={
+                                            domainBadge.tone === 'belief'
+                                              ? 'eye'
+                                              : domainBadge.tone === 'claim'
+                                                ? 'chat'
+                                                : 'book'
+                                          }
+                                          width={11}
+                                          height={11}
+                                        />{' '}
                                         {domainBadge.label}
                                       </span>
                                       {fieldTruncated && (
@@ -1548,7 +1559,6 @@ export function CardTemporalEvidenceSection({
                                       {resolveFieldEffectiveScalar(field.state, field.path)}
                                     </span>
                                   </div>
-
                                   {field.history.length > 0 && (
                                     <div
                                       className="card-form-temporal-patches"
@@ -1580,7 +1590,6 @@ export function CardTemporalEvidenceSection({
                           </ul>
                         )}
                       </div>
-
                       {/* 次级工程台账折叠（CollapseMotion unmountOnExit=false，保持 DOM 100% 挂载） */}
                       {(cardTemporalState.history.length > 0 ||
                         cardTemporalState.evidenceOnly.length > 0) && (
@@ -1640,7 +1649,6 @@ export function CardTemporalEvidenceSection({
                                     </ul>
                                   </div>
                                 )}
-
                                 {/* 仅作证据断言（evidenceOnly: NarrativeAssertion[]） */}
                                 {cardTemporalState.evidenceOnly.length > 0 && (
                                   <div
@@ -1674,7 +1682,6 @@ export function CardTemporalEvidenceSection({
                   )}
                 </div>
               ) : null}
-
               {/* 角色关系图边证据附区（仅当 character 卡且调用了 queryCharacterGraph 时展示） */}
               {card.type === 'character' && flattenedCharEvidence.length > 0 && charQueryResult && (
                 <ul className="card-form-rel-list" data-card-temporal-evidence-list>
@@ -1694,7 +1701,6 @@ export function CardTemporalEvidenceSection({
                   ))}
                 </ul>
               )}
-
               {card.type === 'character' &&
                 !cardTemporalState &&
                 charRelGraphEmptyReason === 'character-node-unmapped' && (
@@ -1706,7 +1712,6 @@ export function CardTemporalEvidenceSection({
                     {t('settingPage.temporal.nodeUnmappedNotice')}
                   </p>
                 )}
-
               {card.type === 'character' &&
                 !cardTemporalState &&
                 charRelGraphEmptyReason === 'character-node-ambiguous' && (
@@ -1718,7 +1723,6 @@ export function CardTemporalEvidenceSection({
                     {t('settingPage.temporal.nodeAmbiguousNotice')}
                   </p>
                 )}
-
               {!charQueryLoading &&
                 !cardTemporalState &&
                 flattenedCharEvidence.length === 0 &&
@@ -1741,7 +1745,6 @@ export function CardTemporalEvidenceSection({
           ) : null}
         </div>
       )}
-
       {/* ── 2. 独立标注的作者事件记录浏览（worldOverview / worldSubjectDetail，按旧版记录序归入次级折叠区）── */}
       {establishedSubjectId === null ? (
         <p
@@ -1801,7 +1804,6 @@ export function CardTemporalEvidenceSection({
                 <p className="card-form-temporal-disclaimer" data-card-temporal-record-order-notice>
                   {t('settingPage.temporal.recordOrderAuthorityNotice')}
                 </p>
-
                 {/* 旧版记录序上限筛选（明确标示为记录序 #，非实际故事时间 T） */}
                 <div className="card-form-temporal-bar" data-card-temporal-asof-bar>
                   <span className="card-form-field-label">
@@ -1830,7 +1832,6 @@ export function CardTemporalEvidenceSection({
                     ))}
                   </Select>
                 </div>
-
                 {derived.status === 'empty' ? (
                   <p className="card-form-temporal-empty" data-card-temporal-unavailable="empty">
                     {t('settingPage.temporal.emptyNotice')}
@@ -1858,7 +1859,6 @@ export function CardTemporalEvidenceSection({
                         </ul>
                       </div>
                     )}
-
                     {derived.patches.length > 0 && (
                       <div className="card-form-temporal-patches" data-card-temporal-patches>
                         <span className="card-form-field-label">

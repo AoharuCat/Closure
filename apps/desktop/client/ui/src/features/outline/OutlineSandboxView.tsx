@@ -1,5 +1,4 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LocationRegular, MapRegular } from '@fluentui/react-icons';
 import {
   auditGoldenOpeningNamedCast,
   normalizeUnitPhase,
@@ -68,6 +67,10 @@ import {
   matchUnitVisualDirectorCandidate,
   matchVolumeCoverDirectorCandidate,
 } from './OutlineVisualDirectorStrip';
+import {
+  OutlineUnitTacticalDisclosure,
+  countUnitTacticalItems,
+} from './OutlineUnitTacticalDisclosure';
 import './outlineMirrorPrecheck.css';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -196,6 +199,7 @@ export function OutlineSandboxView({
   );
 
   const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>({});
+  const [tacticalOpenByUnit, setTacticalOpenByUnit] = useState<Record<string, boolean>>({});
   const visualDirectorPlan = useAppStore((s) => s.visualDirectorPlan);
   const [consumedForceSeq, setConsumedForceSeq] = useState<number>(0);
   const [openingCastDismissed, setOpeningCastDismissed] = useState(false);
@@ -312,6 +316,7 @@ export function OutlineSandboxView({
               <Button
                 size="small"
                 appearance="subtle"
+                icon={<FluentIcon name="history" />}
                 disabled={outlineLocked || overridingItemId === primary.itemId}
                 data-testid={`sandbox-unit-undercurrent-override-${laneKey}`}
                 aria-label={t('outlinePage.undercurrent.overrideMenuAria')}
@@ -688,6 +693,19 @@ export function OutlineSandboxView({
                       onFocusAtlasUnitRoute(unit);
                     };
 
+                    const visualCandidate = matchUnitVisualDirectorCandidate(visualDirectorPlan, {
+                      unitId: unit.id,
+                      unitEpisodeIds,
+                    });
+                    const tacticalCount = countUnitTacticalItems({
+                      signals,
+                      routeSummary,
+                      undercurrentCount: unitUndercurrents.length,
+                      hasVisualCandidate: Boolean(visualCandidate),
+                    });
+                    const tacticalOpen = Boolean(tacticalOpenByUnit[unit.id]);
+                    const tacticalPanelId = `${collapseBaseId}-tactical-${unit.id}`;
+
                     return (
                       <section
                         key={unit.id}
@@ -757,93 +775,49 @@ export function OutlineSandboxView({
                             ))}
                           </div>
 
-                          {/* Tier 1 静默信号胶囊（统一 Fluent 单色图标 + 内层 span ellipsis 防硬裁） */}
-                          <div className="outline-unit-signals">
-                            {signals.supplyTargets.length > 0 &&
-                              (() => {
-                                const supplyText = t('outlinePage.v3.unitSignalSupply', {
-                                  targets: signals.supplyTargets.map((s) => s.label).join('、'),
-                                });
-                                return (
-                                  <span
-                                    className="outline-signal-pill outline-signal-pill--supply"
-                                    data-testid={`unit-signal-supply-${unit.id}`}
-                                    title={supplyText}
-                                  >
-                                    <FluentIcon name="key" width={12} height={12} />
-                                    <span className="outline-signal-pill__text">{supplyText}</span>
-                                  </span>
-                                );
-                              })()}
-                            {signals.obstacleSolutionStatus === 'paired' && (
+                          {/* 紧急缺解法红点（仅 missing_solution 时轻提示，其余收纳进战术诊断） */}
+                          {signals.obstacleSolutionStatus === 'missing_solution' && (
+                            <Tooltip label={t('outlinePage.v3.unitSignalMissingSolution')}>
                               <span
-                                className="outline-signal-pill outline-signal-pill--paired"
-                                data-testid={`unit-signal-paired-${unit.id}`}
-                                title={t('outlinePage.v3.unitSignalPaired')}
-                              >
-                                <FluentIcon name="shield" width={12} height={12} />
-                                <span className="outline-signal-pill__text">
-                                  {t('outlinePage.v3.unitSignalPaired')}
-                                </span>
-                              </span>
-                            )}
-                            {signals.obstacleSolutionStatus === 'missing_solution' && (
-                              <button
-                                type="button"
-                                className="outline-signal-pill outline-signal-pill--alert"
-                                data-testid={`unit-signal-missing-solution-${unit.id}`}
-                                title={t('outlinePage.v3.unitSignalMissingSolution')}
-                                onClick={() => onOpenUnitInspector(activePhase.id, unit.id)}
-                              >
-                                <FluentIcon name="warning" width={12} height={12} />
-                                <span className="outline-signal-pill__text">
-                                  {t('outlinePage.v3.unitSignalMissingSolution')}
-                                </span>
-                              </button>
-                            )}
-                            {signals.hasRenewalHook && (
-                              <span
-                                className="outline-signal-pill outline-signal-pill--renewal"
-                                data-testid={`unit-signal-renewal-${unit.id}`}
-                                title={t('outlinePage.v3.unitSignalRenewal')}
-                              >
-                                <FluentIcon name="link" width={12} height={12} />
-                                <span className="outline-signal-pill__text">
-                                  {t('outlinePage.v3.unitSignalRenewal')}
-                                </span>
-                              </span>
-                            )}
-                            {signals.isFreeformOverride && (
-                              <span
-                                className="outline-signal-pill outline-signal-pill--override"
-                                data-testid={`unit-signal-override-${unit.id}`}
-                                title={
-                                  unit.intentional_variance_reason ||
-                                  t('outlinePage.v3.unitSignalFreeform')
-                                }
-                              >
-                                <FluentIcon name="sparkle" width={12} height={12} />
-                                <span className="outline-signal-pill__text">
-                                  {t('outlinePage.v3.unitSignalFreeform')}
-                                </span>
-                              </span>
-                            )}
-                            {routeSummary.spanText && (
-                              <span
-                                className="outline-signal-pill outline-signal-pill--route"
-                                data-testid={`sandbox-unit-route-capsule-${unit.id}`}
-                                title={`${t('outlinePage.spatial.unitRoutePrefix')}：${routeSummary.stopLabels.join(' → ')}`}
-                              >
-                                <LocationRegular aria-hidden="true" />
-                                <span className="outline-signal-pill__text">
-                                  {routeSummary.spanText}
-                                </span>
-                              </span>
-                            )}
-                          </div>
+                                className="outline-unit-missing-dot"
+                                data-testid={`unit-signal-missing-dot-${unit.id}`}
+                                role="img"
+                                aria-label={t('outlinePage.v3.unitSignalMissingSolution')}
+                              />
+                            </Tooltip>
+                          )}
 
                           {/* 泳道头动作区 */}
                           <div className="outline-sandbox-unit-actions">
+                            {tacticalCount > 0 && (
+                              <Button
+                                size="small"
+                                appearance="subtle"
+                                className="outline-unit-tactical-toggle"
+                                icon={
+                                  <FluentIcon
+                                    name="chevronRight"
+                                    width={12}
+                                    height={12}
+                                    className={`outline-collapse-chevron-right${tacticalOpen ? ' is-open' : ''}`}
+                                  />
+                                }
+                                iconPosition="after"
+                                aria-expanded={tacticalOpen}
+                                aria-controls={tacticalOpen ? tacticalPanelId : undefined}
+                                data-testid={`unit-tactical-toggle-${unit.id}`}
+                                onClick={() =>
+                                  setTacticalOpenByUnit((prev) => ({
+                                    ...prev,
+                                    [unit.id]: !tacticalOpen,
+                                  }))
+                                }
+                              >
+                                {t('outlinePage.v3.unitTacticalToggleCount', {
+                                  count: tacticalCount,
+                                })}
+                              </Button>
+                            )}
                             <Button
                               size="small"
                               appearance={isUnitSelected ? 'primary' : 'subtle'}
@@ -863,16 +837,6 @@ export function OutlineSandboxView({
                             >
                               {t('outlinePage.v3.unitStructureBtn')}
                             </Button>
-                            <Button
-                              size="small"
-                              appearance="subtle"
-                              icon={<MapRegular />}
-                              disabled={!canFocusAtlas}
-                              data-testid={`sandbox-unit-atlas-route-btn-${unit.id}`}
-                              onClick={handleFocusUnitRoute}
-                            >
-                              {t('outlinePage.spatial.unitRouteViewAtlasBtn')}
-                            </Button>
                             <UnitHeaderOverflowMenu
                               unit={unit}
                               index={uIdx}
@@ -887,16 +851,19 @@ export function OutlineSandboxView({
                           </div>
                         </div>
 
-                        {renderUndercurrentStrip(unit.id, unitUndercurrents)}
-
-                        <OutlineVisualDirectorStrip
-                          candidate={matchUnitVisualDirectorCandidate(visualDirectorPlan, {
-                            unitId: unit.id,
-                            unitEpisodeIds,
-                          })}
-                          testId={`sandbox-unit-visual-director-${unit.id}`}
-                          className="outline-sandbox-unit-undercurrent"
-                        />
+                        {tacticalCount > 0 && (
+                          <OutlineUnitTacticalDisclosure
+                            unit={unit}
+                            signals={signals}
+                            routeSummary={routeSummary}
+                            undercurrentStrip={renderUndercurrentStrip(unit.id, unitUndercurrents)}
+                            visualCandidate={visualCandidate}
+                            open={tacticalOpen}
+                            panelId={tacticalPanelId}
+                            onOpenUnitInspector={() => onOpenUnitInspector(activePhase.id, unit.id)}
+                            t={t}
+                          />
+                        )}
 
                         <SpringCollapse
                           open={!collapsed}

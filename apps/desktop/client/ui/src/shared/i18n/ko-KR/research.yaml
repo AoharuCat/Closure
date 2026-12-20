@@ -9,9 +9,9 @@ researchSettings:
   saveFailed: "저장 실패: {reason}"
   unsavedChanges: "저장되지 않은 변경 사항 있음"
   searchTitle: "웹 및 백과사전 검색"
-  searchSubtitle: "다중 무료 검색 엔진과 주요 백과 프리셋이 기본 내장되어 있으며, 캡슐을 눌러 소스를 켜고 끌 수 있습니다."
+  searchSubtitle: "다중 무료 검색 엔진과 주요 백과 프리셋이 기본 내장되어 있으며, 소스 토글을 눌러 켜고 끌 수 있습니다."
   freeEnginesTitle: "내장 무료 검색 엔진"
-  freeEnginesDesc: "활성화된 무료 소스를 기본적으로 병렬 조회합니다. 캡슐을 클릭해 개별 켜기/끄기가 가능합니다."
+  freeEnginesDesc: "활성화된 무료 소스를 기본적으로 병렬 조회합니다. 소스 토글을 클릭해 개별 켜기/끄기가 가능합니다."
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu"
   freeEngine_sogou: "Sogou"
@@ -58,8 +58,6 @@ researchSettings:
   wikiHint: "사이트 ID, 표시 이름, 기본 URL(예: https://prts.wiki)을 입력하세요."
   readingGroupTitle: "웹페이지 읽기 및 제어형 브라우저"
   readingGroupSubtitle: "이중 계층 웹 본문 정제와 백그라운드 동적 렌더링을 내장했으며, 필요 시 로컬 브라우저와 연동해 복잡한 페이지를 처리합니다."
-  builtinReaderTitle: "내장 본문 정제 + 동적 웹페이지 자동 숨김 렌더링 준비됨"
-  builtinReaderDesc: "별도의 서드파티 서비스를 켜지 않고도 정적 아티클을 자동 정제하고 동적 웹페이지를 백그라운드에서 렌더링합니다."
   badgeReady: "준비됨"
   browserRowTitle: "제어형 리서치 브라우저"
   browserRowDesc: "개인 일상 브라우징 데이터를 읽지 않는 독립 격리 프로필로 로컬 Chrome / Edge를 실행합니다."
@@ -314,7 +312,7 @@ researchFast:
   reprobeTools: "재감지"
   reprobingTools: "감지 중…"
   reprobedToast: "로컬 구성 요소를 다시 감지했습니다"
-  wikiPresetToggleHint: "캡슐을 클릭해 공개 백과 검색 소스를 켜고 끌 수 있습니다(기본값: 중국어/영어 위키백과, 모에걸 백과, 위키데이터; 전문 위키는 필요 시 활성화). 저장 후 적용됩니다."
+  wikiPresetToggleHint: "전환 태그를 클릭해 공개 백과 검색 소스를 켜고 끌 수 있습니다(기본값: 중국어/영어 위키백과, 모에걸 백과, 위키데이터; 전문 위키는 필요 시 활성화). 저장 후 적용됩니다."
 
 # ── searchBoostSettings ──
 searchBoostSettings:

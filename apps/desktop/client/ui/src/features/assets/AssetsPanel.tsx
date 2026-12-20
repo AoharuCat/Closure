@@ -38,6 +38,7 @@ import {
   TabList,
   Tooltip,
 } from '../../shared/components/fluent';
+import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import {
   PanelBody,
   PanelEmpty,
@@ -600,32 +601,33 @@ export function AssetsPanel() {
     };
   }, [filtered, groupingMode, similarityThreshold, t]);
 
-  // Flatten grouped clusters into virtualizer rows
   const virtualRows = useMemo<VirtualRow[]>(() => {
     const rows: VirtualRow[] = [];
-    for (const group of clusters) {
-      rows.push({ kind: 'group-header', key: `hdr:${group.key}`, group });
+    const avgPerGroup = clusters.length > 0 ? filtered.length / clusters.length : 0;
+    const sparseFlat = groupingMode === 'folder' && (filtered.length <= 12 || avgPerGroup <= 1.5);
+    const activeGroups = sparseFlat
+      ? filtered.length > 0
+        ? [{ key: 'flat', title: '', items: filtered }]
+        : []
+      : clusters;
+    for (const group of activeGroups) {
+      if (!sparseFlat) rows.push({ kind: 'group-header', key: `hdr:${group.key}`, group });
       if (viewMode === 'grid') {
         for (let i = 0; i < group.items.length; i += gridColumns) {
-          const slice = group.items.slice(i, i + gridColumns);
           rows.push({
             kind: 'grid-row',
             key: `grid:${group.key}:${i}`,
-            items: slice,
+            items: group.items.slice(i, i + gridColumns),
           });
         }
       } else {
         for (const asset of group.items) {
-          rows.push({
-            kind: 'list-row',
-            key: `list:${group.key}:${asset.assetId}`,
-            asset,
-          });
+          rows.push({ kind: 'list-row', key: `list:${group.key}:${asset.assetId}`, asset });
         }
       }
     }
     return rows;
-  }, [clusters, viewMode, gridColumns]);
+  }, [clusters, filtered, groupingMode, viewMode, gridColumns]);
 
   const rowVirtualizer = useVirtualizer({
     count: virtualRows.length,
@@ -1514,10 +1516,10 @@ export function AssetsPanel() {
                 <Button
                   type="button"
                   size="small"
-                  appearance="primary"
+                  appearance={isSandboxShowcase ? 'secondary' : 'primary'}
                   icon={<FluentIcon name="upload" />}
-                  disabled={!projectPath}
-                  aria-disabled={isSandboxShowcase || undefined}
+                  disabled={!projectPath || isSandboxShowcase}
+                  disabledFocusable={isSandboxShowcase}
                   onClick={() => void handleImport()}
                 >
                   {t('assets.import')}
@@ -1724,32 +1726,26 @@ export function AssetsPanel() {
                   </Dropdown>
                 </Field>
 
-                <div className="asset-view-toggle" role="group" aria-label={t('assets.viewMode')}>
-                  <Tooltip label={t('assets.gridView')}>
-                    <Button
-                      type="button"
-                      size="small"
-                      appearance={viewMode === 'grid' ? 'secondary' : 'subtle'}
-                      icon={<FluentIcon name="table" />}
-                      onClick={() => setViewMode('grid')}
-                      aria-pressed={viewMode === 'grid'}
-                    >
-                      {t('assets.gridView')}
-                    </Button>
-                  </Tooltip>
-                  <Tooltip label={t('assets.listView')}>
-                    <Button
-                      type="button"
-                      size="small"
-                      appearance={viewMode === 'list' ? 'secondary' : 'subtle'}
-                      icon={<FluentIcon name="bulletList" />}
-                      onClick={() => setViewMode('list')}
-                      aria-pressed={viewMode === 'list'}
-                    >
-                      {t('assets.listView')}
-                    </Button>
-                  </Tooltip>
-                </div>
+                <SegmentedControl<ViewMode>
+                  size="sm"
+                  variant="compact"
+                  className="asset-view-toggle"
+                  aria-label={t('assets.viewMode')}
+                  value={viewMode}
+                  onChange={setViewMode}
+                  options={[
+                    {
+                      value: 'grid',
+                      label: t('assets.gridView'),
+                      icon: <FluentIcon name="table" />,
+                    },
+                    {
+                      value: 'list',
+                      label: t('assets.listView'),
+                      icon: <FluentIcon name="bulletList" />,
+                    },
+                  ]}
+                />
               </PanelToolbar>
 
               {/* Jaccard similarity threshold bar (70%–95%, visible in similar clustering mode) */}
@@ -1938,7 +1934,7 @@ export function AssetsPanel() {
                                     <span className="asset-panel-card-name">{asset.assetName}</span>
                                     <span className="asset-card-meta-badges">
                                       {asset.originKind && (
-                                        <Badge appearance="outline" size="small">
+                                        <Badge appearance="tint" color="subtle" size="small">
                                           {t(originLabelKey(asset.originKind))}
                                         </Badge>
                                       )}
@@ -2101,8 +2097,9 @@ export function AssetsPanel() {
                 </Button>
                 <Button
                   type="button"
-                  appearance="primary"
-                  disabled={atlasActionBusy || !selectedAtlasMapId}
+                  appearance={isSandboxShowcase ? 'secondary' : 'primary'}
+                  disabled={atlasActionBusy || !selectedAtlasMapId || isSandboxShowcase}
+                  disabledFocusable={isSandboxShowcase}
                   data-testid="asset-atlas-map-confirm-btn"
                   onClick={() => void executeAdoptAtlasBase(selectedAtlasMapId)}
                 >
@@ -2155,8 +2152,9 @@ export function AssetsPanel() {
                 </Button>
                 <Button
                   type="button"
-                  appearance="primary"
-                  disabled={atlasActionBusy || !selectedLandmarkId}
+                  appearance={isSandboxShowcase ? 'secondary' : 'primary'}
+                  disabled={atlasActionBusy || !selectedLandmarkId || isSandboxShowcase}
+                  disabledFocusable={isSandboxShowcase}
                   data-testid="asset-atlas-landmark-confirm-btn"
                   onClick={() => void handleConfirmBindLandmark()}
                 >

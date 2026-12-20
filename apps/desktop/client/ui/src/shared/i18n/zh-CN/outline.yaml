@@ -275,7 +275,7 @@ outlinePage:
     addEpisodeInUnit: "在本单元加一章"
     unitEpCount: "{count} 章"
     unitEpPlanned: "{count}/{planned} 章"
-    unitSignalSupply: "供能 ➔ {targets}"
+    unitSignalSupply: "供能 → {targets}"
     unitSignalPaired: "阻碍↔解法已配对"
     unitSignalMissingSolution: "有阻碍缺解法"
     unitSignalRenewal: "续命钩"
@@ -390,6 +390,7 @@ outlinePage:
     freeForeshadowPlaceholder: "输入本章自由文本伏笔细节后按回车添加…"
     freeForeshadowEmpty: "暂无自由文本伏笔备注"
     freeForeshadowRemoveAria: "删除伏笔备注「{text}」"
+    unitTacticalToggleCount: "战术诊断 ({count})"
   # ── Wave 19C：卷级/单元盒剧本预算、分集戏剧预算与开篇三章节奏标尺 ──
   screenwriting:
     boxScript:
@@ -519,7 +520,7 @@ outlinePage:
     rippleEta: "预计第 {chapter} 章前后浮现"
     moreCount: "+{count} 条"
     openClockBtn: "暗流时钟"
-    overrideTrigger: "🕊️ 延后/忽略此暗流"
+    overrideTrigger: "延后/忽略此暗流"
     overrideMenuAria: "处置暗流提醒"
     overrideDefer: "延后此暗流（先按我的大纲走）"
     overrideIgnore: "忽略此暗流（本次不交汇）"
@@ -747,14 +748,14 @@ overviewSetup:
   newProjectModeAllAges: "全年龄（常规连载）"
   newProjectModeAllAgesDesc: "默认启用公开连载平台高频敏感词提示与合规留白张力配置，隐藏 R18 专属标签与流派手册。"
   newProjectModeR18: "R18（成人向创作）"
-  newProjectModeR18Desc: "初始化原生 R18 创作配置（S4 / V2），关闭公开平台敏感词拦截，完整开放 R18 专属标签、手册与亲密戏推进规则。"
+  newProjectModeR18Desc: "初始化完整成人创作尺度配置，关闭公开平台敏感词拦截，完整开放 R18 专属标签、手册与亲密戏推进规则。"
 
   # ── 跨档切换二次确认弹窗（ContentModeSwitchConfirmDialog）──
   switchToR18Title: "切换为 R18（成人向创作）项目？"
   switchToAllAgesTitle: "切换回全年龄（常规连载）项目？"
   switchLeadToR18: "即将把本书发行与尺度定位从「{fromLabel}」切换至「{toLabel}」，请确认以下变更："
   switchLeadToAllAges: "即将把本书发行与尺度定位从「{fromLabel}」切换至「{toLabel}」，请确认以下变更："
-  switchImpactToR18_1: "关闭公开连载平台高频敏感词提示与导出拦截，全书默认切换至原生 R18 尺度配置（S4 / V2）。"
+  switchImpactToR18_1: "关闭公开连载平台高频敏感词提示与导出拦截，全书默认切换至完整成人创作尺度配置。"
   switchImpactToR18_2: "解锁五维流派库中的 R18 专属标签、专属流派手册召回与深度亲密戏推进引擎。"
   switchImpactToR18_3: "既有大纲、设定卡与已写章节（当前共 {count} 章）100% 原样完好保留，不做任何自动改写或覆盖。"
   switchImpactToAllAges_1: "启用公开连载平台高频敏感词提示与导出预检，后续新写公开章节按留白张力规则执行。"
@@ -784,7 +785,7 @@ overviewSetup:
   profile_dual_track_hybrid: "双轨制 · 主线合规 + 解限番外"
   profile_dual_track_hybrid_desc: "主线保持公开平台合规发布，支持插入单章独立解限番外并自动隔离公开导出。"
   profile_adult_native_r18: "原生 R18 · 整书无删减创作"
-  profile_adult_native_r18_desc: "全书默认 S4 贯通记忆，关闭平台机审拦截，完整开放 R18 流派手册与五感张力推进。"
+  profile_adult_native_r18_desc: "全书默认完整成人创作记忆贯通，关闭平台机审拦截，完整开放流派手册与五感张力推进。"
 
   # 叙事视角与人称
   perspectiveSectionTitle: "叙事视角与主角聚焦"
@@ -1525,7 +1526,7 @@ structure:
   # dogfood R2 批次 A：role 四值（右键菜单与抽屉 select 同源标签）。
   role:
     normal: "● 普通"
-    coreAnchor: "★ 核心锚点"
+    coreAnchor: "核心锚点"
     secondaryAnchor: "◇ 次级锚点"
     forkPoint: "◆ 分叉点"
   # dogfood R2 批次 A（SP-3）：线管理。
@@ -1680,6 +1681,7 @@ structure:
     noPlan: "无作者时间计划"
     scale: "时间尺度"
     fit: "适配计划时间"
+    scaleAuto: "自动尺度"
     previous: "较早时间窗口"
     next: "较晚时间窗口"
     axis: "故事时间轴"
@@ -1735,7 +1737,7 @@ structure:
     chapterRange: "聚焦第 {from}–{to} 章{label}"
     chapterRangeShort: "第 {from}–{to} 章"
     returnOutline: "↩ 返回大纲"
-    clearFocus: "✕ 清除聚焦"
+    clearFocus: "清除聚焦"
   storyUnitsBand:
     empty: "当前大纲尚未拆分小故事单元"
     openInOutline: "大纲"
@@ -1759,13 +1761,13 @@ structure:
     compressLegend: "-1 蓄水池"
     arousalLegend: "● 唤醒度"
   radar:
-    overdueSummary: "🫏 {n} 条断草超期"
-    lifelineLegend: "🌱 埋 — 🌿 喂草 — 💥 收/反转"
+    overdueSummary: "{n} 条断草超期"
+    lifelineLegend: "埋设 — 喂草 — 回收/反转"
     expandAll: "展开其余 {n} 条"
     collapse: "收起"
     openFullList: "打开伏笔清单"
     empty: "当前尚未登记伏笔条目"
-    overdueTag: "🫏 断草 +{n} 章"
+    overdueTag: "断草 +{n} 章"
     feedBeatAtChapter: "在第 {n} 章补喂草拍"
     feedBeatNote: "为「{title}」在第 {n} 章补充吊驴草回响推进"
     feedFocusLabel: "{title} · 喂草回响"
@@ -1774,9 +1776,9 @@ structure:
     cadenceLabel: "建议回响周期（章）"
     cadenceSave: "保存"
     kind:
-      plant: "🌱 埋设"
-      feed: "🌿 喂草回响"
-      payoff: "💥 回收/反转"
+      plant: "埋设"
+      feed: "喂草回响"
+      payoff: "回收/反转"
   createSceneDialog:
     title: "新建场景"
     sceneTitleLabel: "场景标题"
@@ -1806,12 +1808,12 @@ structure:
       fused: "融合法（同场多线合流）"
     cadenceLabel: "建议活跃步频（章）"
     cadencePlaceholder: "例如 6"
-    supplyTitle: "🔑 前提供能目标（为谁攒筹码）"
+    supplyTitle: "前提供能目标（为谁攒筹码）"
     supplyHint: "勾选这条线在为哪条主线、哪个小故事单元或哪场关键戏提供情报、战力、道具或前置条件。"
     targetLines: "供能给剧情线"
     targetUnits: "供能给小故事单元"
     targetScenes: "供能给关键场次"
-    freeformOverride: "🕊️ 刻意留白（豁免沉默步频提醒）"
+    freeformOverride: "刻意留白（豁免沉默步频提醒）"
     save: "保存配置"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1820,13 +1822,13 @@ structure:
     popoverTitle: "空间校验提示"
     travelConflictTitle: "行程跨度提醒"
     secretLeakTitle: "未揭晓秘密地点提醒"
-    overrideTrigger: "🕊️ 刻意破格 / 瞬间切镜"
+    overrideTrigger: "刻意破格 / 瞬间切镜"
     overrideMenuTitle: "选择刻意破格原因"
     overrideHint: "文学节奏永远高于地图距离。选择原因后，此提醒会立即转为平和提示。"
     overrideReasonPlaceholder: "补充一句理由（可选）"
     overrideConfirm: "确认破格"
-    overrideApplied: "🕊️ 已标记刻意破格"
-    overrideAppliedWithReason: "🕊️ 已标记刻意破格 · {reason}"
+    overrideApplied: "已标记刻意破格"
+    overrideAppliedWithReason: "已标记刻意破格 · {reason}"
     overrideRevoke: "撤回破格"
     reasons:
       omit_travel: "省略赶路"
@@ -1840,7 +1842,7 @@ structure:
     popoverHint: "暗流提醒仅供灵感参考，作者始终拥有最高主导权，可随时延后或忽略。"
     etaChapter: "预计第 {chapter} 章前后"
     openClockBtn: "在暗流时钟查看"
-    overrideTrigger: "🕊️ 延后/忽略此暗流"
+    overrideTrigger: "延后/忽略此暗流"
     overrideMenuAria: "处置暗流撞车提醒"
     overrideDefer: "延后此暗流（暂不在此处撞车）"
     overrideIgnore: "忽略此暗流（改写为不再交汇）"
@@ -2135,7 +2137,7 @@ sceneDetail:
   createChapterBtn: "新建并前往写作"
   aiDraftBtn: "AI 起草本章"
   twistFairness:
-    title: "🎭 反转公平性三件套"
+    title: "反转公平性三件套"
     disguiserLabel: "① 关联伪装人物"
     noDisguiserBound: "尚未绑定伪装人物（可从已有马甲人物中选择）"
     bindDisguiser: "+ 绑定 {name}"

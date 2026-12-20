@@ -232,7 +232,7 @@ worldState:
     hideReason: "Hide reasoning"
     showMoreFeed: "Show {count} more updates"
     collapseMoreFeed: "Show fewer updates"
-    deferOrIgnore: "🕊️ Defer / Ignore Undercurrent"
+    deferOrIgnore: "Defer / Ignore Undercurrent"
     deferNextUnit: "Defer to next story unit"
     deferCustomEpisode: "Defer to specific chapter…"
     deferCustomPlaceholder: "e.g. Ch. 26"
@@ -429,6 +429,8 @@ worldState:
 
 # ── characterGraph ──
 "characterGraph":
+  "errorFallback": "Unable to load the character graph right now. Please try again."
+  "sandboxReadonlyReason": "This showcase book is read-only; character relationships can be explored without editing."
   "openFromCard": "View in relationship graph"
   "registeredWorkRequired": "Select a registered work to view character relationships."
   "bridgeUnavailable": "Character relationships are not connected to the desktop service yet."
@@ -701,7 +703,7 @@ worldState:
     "observerDefault": "Observer"
     "undercurrentOrigin": "Undercurrent"
     "amendmentOrigin": "Author Revision"
-    "deferRelated": "🕊️ Defer / Ignore Undercurrent"
+    "deferRelated": "Defer / Ignore Undercurrent"
   "chessDetail":
     "paneLabel": "Active player details"
     "tierBadge": "Tier {tier} Player"
@@ -864,7 +866,7 @@ timeline:
   fileDrawerTruncated: "Unified diff was truncated for display; switch to Historical Content to copy the full file."
   fileDrawerClose: "Close"
   ifAtlasEvolutionHint: "This IF branch tracks an independent world-map evolution; switching back to Main restores the main timeline's spatial state."
-  atlasDiffTitle: "🗺️ Atlas changes"
+  atlasDiffTitle: "Atlas changes"
   atlasDiffAddedLocations: "+{count} location(s)"
   atlasDiffRemovedLocations: "-{count} location(s)"
   atlasDiffPassageOrState: "{count} passage/state change(s)"

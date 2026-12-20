@@ -92,7 +92,7 @@
   gap: var(--space-3xs);
   margin-right: var(--space-md);
   padding: 0 var(--space-md);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--warning-bg);
   color: var(--warning);
   font-size: var(--fontSizeBase200);
@@ -453,7 +453,7 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 16em;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--fontSizeBase200);
@@ -466,7 +466,7 @@
   flex-shrink: 0;
   padding: 0 var(--space-2xs) 0 var(--space-md);
   border: 1px dashed var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200);
 }
@@ -589,7 +589,7 @@
 
 .outline-ep-count {
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--active-indicator);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200);
@@ -627,6 +627,8 @@
 }
 
 .outline-ep-id {
+  min-width: 28px;
+  flex-shrink: 0;
   padding-top: 2px;
   font-size: var(--fontSizeBase200);
   font-weight: var(--fontWeightSemibold);
@@ -657,7 +659,7 @@
 .outline-ep-status {
   flex-shrink: 0;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container-high);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200);
@@ -744,7 +746,7 @@
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--layer-stroke);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
 }
 
@@ -844,7 +846,7 @@
   min-height: 30px;
   padding: 2px var(--space-md);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
   font-family: var(--font-ui);
@@ -976,7 +978,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--layer-fill);
   color: var(--on-surface);
@@ -1210,6 +1212,28 @@
   min-width: 0;
 }
 
+.outline-unit-missing-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--plot-reservoir-alert-text);
+}
+
+.outline-unit-tactical-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--layer-stroke);
+  background: var(--surface-container-low);
+}
+
+.outline-unit-tactical-toggle {
+  color: var(--on-surface-variant);
+}
+
 .outline-signal-pill {
   display: inline-block;
   vertical-align: middle;
@@ -1218,7 +1242,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container);
   color: var(--on-surface-variant);
@@ -1335,7 +1359,7 @@
   height: 22px;
   padding: 0 6px;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--on-surface-variant);
   font-family: var(--font-ui);
@@ -1396,7 +1420,8 @@
 }
 
 .outline-sandbox-ep-input--title {
-  flex: 1.05 1 160px;
+  flex: 0 0 clamp(150px, 24%, 210px);
+  width: clamp(150px, 24%, 210px);
   font-weight: var(--fontWeightMedium);
   overflow: hidden;
   text-overflow: ellipsis;

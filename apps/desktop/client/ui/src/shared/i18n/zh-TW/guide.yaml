@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: "開啟《魔法少女米浴》實景導覽"
     defaultBadge: "預設"
     sandbox:
-      bannerTitle: "✨ 虛擬示範專案 ·《魔法少女米浴》"
+      bannerTitle: "虛擬示範專案 ·《魔法少女米浴》"
       bannerSubtitle: "沙盒體驗不會混入你的真實書架，也不會消耗任何模型額度"
-      restartTour: "🎯 重新開始 6 站導覽"
+      restartTour: "重新開始 6 站導覽"
       resetSandbox: "↺ 重設示範沙盒"
-      exitAndCreate: "🚀 離開並建立我的作品"
+      exitAndCreate: "離開並建立我的作品"
       readOnlyPromptNotice: "目前為唯讀零計費示範沙盒，建立你的作品後即可自由連線模型對話。"
     tour:
       stepCounter: "第 {current} / {total} 站"
       prev: "上一站"
       next: "下一站"
       skip: "略過導覽"
-      finishCreate: "🚀 結束示範，建立我的第一部作品"
+      finishCreate: "結束示範，建立我的第一部作品"
       finishStay: "留在示範書中自由翻閱"
       switchCharacterGraph: "順便查看角色關係網"
       stop1Title: "立項與防寫崩護欄"
@@ -256,7 +256,7 @@ guide:
       skipGuide: "略過導覽"
       prevStep: "上一步"
       nextStep: "下一步"
-      skipModelConnect: "暫不設定，先去體驗"
+      skipModelConnect: "暫不設定，下一步"
       browseShelf: "先逛書架"
       whatsNewDismiss: "知道了，不再提示"
       whatsNewShowcase: "體驗《魔法少女米浴》示範書"
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: "14 維審校、去 AI 味與保義改稿"
           entry: "寫作頁 / 審校面板"
-          desc: "涵蓋 14 項敘事與文風維度體檢，支援保原意潤飾與 0 費用本機去 AI 味（保護角色台詞與口癖）。"
+          desc: "涵蓋 14 項敘事與文風維度體檢，支援保原意潤飾與零消耗本機去 AI 味（保留角色口癖）。"
         writing_4:
           title: "全域知識與預設中心 · 流派一鍵聯動"
           entry: "技法頁 / 總覽頁"
@@ -351,7 +351,7 @@ guide:
           desc: "依角色重要度分層建卡，支援欄位級 AuthorLock 防竄改與自訂境界、經濟、勢力系統表。"
         world_2:
           title: "人物關係圖譜與五軸世界狀態擷取"
-          entry: "關係網 / 側欄·世界"
+          entry: "關係網 / 側欄·世界狀態"
           desc: "按章過濾人物關係與主觀認知差，寫後自動擷取實體、關係、認知、情緒與勢力五軸演化。"
         world_3:
           title: "情節結構 V3（因果骨架與伏筆雷達）"
@@ -396,7 +396,6 @@ guide:
     step4:
       title: "啟航：進入實景示範書"
       subtitle: "先用 0 消耗示範書直覺逛一圈，或直接開啟屬於你的第一部作品。"
-      pillAppearance: "介面已就緒：{theme} · {palette}"
       pillModelReady: "AI 模型已就緒"
       pillModelOffline: "純離線模式（隨時可在設定接入）"
       showcaseBadge: "推薦體驗 · 0 模型消耗 · 獨立沙盒"
@@ -414,7 +413,7 @@ guide:
     next: "下一站"
     skip: "略過導覽"
     switchToCharacterGraph: "切換檢視「角色關係網」"
-    switchToWorldAtlas: "切回「世界圖冊 World Atlas」"
+    switchToWorldAtlas: "切回「世界圖冊」"
     finishPrimaryCta: "離開示範，建立我的第一部作品"
     finishSecondaryCta: "留在示範書中自由翻閱"
     dialogAriaLabel: "《魔法少女米浴》實景聚光燈導覽"

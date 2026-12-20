@@ -275,7 +275,7 @@ outlinePage:
     addEpisodeInUnit: "Add Chapter in Unit"
     unitEpCount: "{count} ch"
     unitEpPlanned: "{count}/{planned} ch"
-    unitSignalSupply: "Supplies ➔ {targets}"
+    unitSignalSupply: "Supplies → {targets}"
     unitSignalPaired: "Obstacle ↔ Solution Paired"
     unitSignalMissingSolution: "Obstacle Missing Solution"
     unitSignalRenewal: "Renewal Hook"
@@ -390,6 +390,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Type a free-text foreshadowing detail and press Enter…"
     freeForeshadowEmpty: "No free-text foreshadowing notes yet"
     freeForeshadowRemoveAria: "Remove foreshadowing note \"{text}\""
+    unitTacticalToggleCount: Tactical notes ({count})
   # ── Wave 19C: Volume/Unit Box-Script Budget, Episode Dramatic Budget & Opening Capacity Ruler ──
   screenwriting:
     boxScript:
@@ -519,7 +520,7 @@ outlinePage:
     rippleEta: "Expected around Ch. {chapter}"
     moreCount: "+{count} more"
     openClockBtn: "Undercurrent Clock"
-    overrideTrigger: "🕊️ Defer / Ignore Undercurrent"
+    overrideTrigger: "Defer / Ignore Undercurrent"
     overrideMenuAria: "Manage undercurrent reminder"
     overrideDefer: "Defer this undercurrent (follow my outline)"
     overrideIgnore: "Ignore this undercurrent here"
@@ -747,14 +748,14 @@ overviewSetup:
   newProjectModeAllAges: "All-Ages (Standard Serial)"
   newProjectModeAllAgesDesc: "Enables public platform keyword hints and high-tension restraint rules; hides R18-exclusive tags and playbooks."
   newProjectModeR18: "R18 (Adult Fiction)"
-  newProjectModeR18Desc: "Initializes native R18 writing rules (S4 / V2), disables public platform keyword blocks, and unlocks R18 tags, playbooks, and intimacy pacing."
+  newProjectModeR18Desc: "Initializes the full adult creative rating profile, disables public platform keyword blocks, and unlocks R18 tags, playbooks, and intimacy pacing."
 
   # ── Cross-Mode Secondary Confirmation Dialog (ContentModeSwitchConfirmDialog) ──
   switchToR18Title: "Switch to R18 (Adult Fiction) Project?"
   switchToAllAgesTitle: "Switch Back to All-Ages (Standard Serial) Project?"
   switchLeadToR18: "You are switching the book distribution & scale profile from \"{fromLabel}\" to \"{toLabel}\". Please confirm the technical changes:"
   switchLeadToAllAges: "You are switching the book distribution & scale profile from \"{fromLabel}\" to \"{toLabel}\". Please confirm the technical changes:"
-  switchImpactToR18_1: "Disables public platform sensitive-keyword alerts and export blocks; sets book default profile to native R18 (S4 / V2)."
+  switchImpactToR18_1: "Disables public platform sensitive-keyword alerts and export blocks; sets the book default to the full adult creative rating profile."
   switchImpactToR18_2: "Unlocks R18-exclusive genre tags, specialized playbooks, and deep intimacy pacing rules."
   switchImpactToR18_3: "All existing outlines, cards, and written chapters ({count} chapters) are preserved 100% intact without any automatic rewrite."
   switchImpactToAllAges_1: "Enables public platform sensitive-keyword hints and export prechecks; newly drafted mainline chapters follow platform restraint rules."
@@ -784,7 +785,7 @@ overviewSetup:
   profile_dual_track_hybrid: "Dual-Track · Mainline + Unlocked Bonus"
   profile_dual_track_hybrid_desc: "Keeps mainline chapters platform-ready while supporting standalone unlocked bonus chapters with automatic public-export isolation."
   profile_adult_native_r18: "Native R18 · Uncut Creation"
-  profile_adult_native_r18_desc: "Full-book S4 canon continuity, platform keyword blocks disabled, R18 playbooks and sensory pacing unlocked."
+  profile_adult_native_r18_desc: "Full-book adult creative continuity enabled by default, platform keyword blocks disabled, and genre playbooks with sensory pacing unlocked."
 
   # Narrative Perspective & Protagonist Focus
   perspectiveSectionTitle: "Narrative Perspective & Lead Focus"
@@ -1534,7 +1535,7 @@ structure:
   # dogfood R2 batch A: the four roles (shared by the context menu + drawer select).
   role:
     normal: "● Normal"
-    coreAnchor: "★ Core anchor"
+    coreAnchor: "Core anchor"
     secondaryAnchor: "◇ Secondary anchor"
     forkPoint: "◆ Fork point"
   # dogfood R2 batch A (SP-3): line management.
@@ -1689,6 +1690,7 @@ structure:
     noPlan: "No author time plan"
     scale: "Time scale"
     fit: "Fit planned times"
+    scaleAuto: "Auto scale"
     previous: "Earlier time window"
     next: "Later time window"
     axis: "Story-time axis"
@@ -1744,7 +1746,7 @@ structure:
     chapterRange: "Focused on Chapters {from}–{to}{label}"
     chapterRangeShort: "Ch {from}–{to}"
     returnOutline: "↩ Back to outline"
-    clearFocus: "✕ Clear focus"
+    clearFocus: "Clear focus"
   storyUnitsBand:
     empty: "No story units defined in the outline yet"
     openInOutline: "Outline"
@@ -1768,13 +1770,13 @@ structure:
     compressLegend: "-1 Compress"
     arousalLegend: "● Arousal"
   radar:
-    overdueSummary: "🫏 {n} overdue"
-    lifelineLegend: "🌱 Plant — 🌿 Feed — 💥 Payoff/Twist"
+    overdueSummary: "{n} overdue"
+    lifelineLegend: "Plant — Feed — Payoff/Twist"
     expandAll: "Show {n} more"
     collapse: "Collapse"
     openFullList: "Open full list"
     empty: "No promises registered yet"
-    overdueTag: "🫏 Overdue +{n} ch"
+    overdueTag: "Overdue +{n} ch"
     feedBeatAtChapter: "Add feed beat in Ch {n}"
     feedBeatNote: "Keep “{title}” alive with a reminder beat in Chapter {n}"
     feedFocusLabel: "{title} · Echo beat"
@@ -1783,9 +1785,9 @@ structure:
     cadenceLabel: "Reminder cadence (chapters)"
     cadenceSave: "Save"
     kind:
-      plant: "🌱 Plant"
-      feed: "🌿 Feed"
-      payoff: "💥 Payoff / Twist"
+      plant: "Plant"
+      feed: "Feed"
+      payoff: "Payoff / Twist"
   createSceneDialog:
     title: "New Scene"
     sceneTitleLabel: "Scene Title"
@@ -1815,12 +1817,12 @@ structure:
       fused: "Fused"
     cadenceLabel: "Target cadence (chapters)"
     cadencePlaceholder: "e.g. 6"
-    supplyTitle: "🔑 Prerequisite supply targets"
+    supplyTitle: "Prerequisite supply targets"
     supplyHint: "Select which main lines, story units, or key scenes this line supplies intel, power, tools, or prerequisites for."
     targetLines: "Supplies plot lines"
     targetUnits: "Supplies story units"
     targetScenes: "Supplies key scenes"
-    freeformOverride: "🕊️ Intentional silence (exempt from cadence alerts)"
+    freeformOverride: "Intentional silence (exempt from cadence alerts)"
     save: "Save"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1829,13 +1831,13 @@ structure:
     popoverTitle: "Spatial validation"
     travelConflictTitle: "Travel span reminder"
     secretLeakTitle: "Unrevealed secret location"
-    overrideTrigger: "🕊️ Intentional cut / override"
+    overrideTrigger: "Intentional cut / override"
     overrideMenuTitle: "Why this jump is intentional"
     overrideHint: "Narrative rhythm always comes first. Picking a reason downgrades this warning to a calm note."
     overrideReasonPlaceholder: "Optional custom note"
     overrideConfirm: "Apply override"
-    overrideApplied: "🕊️ Marked intentional override"
-    overrideAppliedWithReason: "🕊️ Intentional override · {reason}"
+    overrideApplied: "Marked intentional override"
+    overrideAppliedWithReason: "Intentional override · {reason}"
     overrideRevoke: "Remove override"
     reasons:
       omit_travel: "Omit travel"
@@ -1849,7 +1851,7 @@ structure:
     popoverHint: "Undercurrents are soft creative signals — you can defer or ignore any item at any time."
     etaChapter: "Around Ch. {chapter}"
     openClockBtn: "Open Undercurrent Clock"
-    overrideTrigger: "🕊️ Defer / Ignore Undercurrent"
+    overrideTrigger: "Defer / Ignore Undercurrent"
     overrideMenuAria: "Manage undercurrent collision reminder"
     overrideDefer: "Defer this undercurrent (hold off here)"
     overrideIgnore: "Ignore this undercurrent (do not collide)"
@@ -2145,7 +2147,7 @@ sceneDetail:
   createChapterBtn: "Create & Write"
   aiDraftBtn: "AI Draft Chapter"
   twistFairness:
-    title: "🎭 Twist Fairness Kit"
+    title: "Twist Fairness Kit"
     disguiserLabel: "① Linked Disguiser"
     noDisguiserBound: "No disguiser character linked yet"
     bindDisguiser: "+ Link {name}"

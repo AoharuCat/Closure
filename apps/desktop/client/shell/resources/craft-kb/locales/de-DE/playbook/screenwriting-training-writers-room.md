@@ -4,13 +4,13 @@ title: "Improvisations- und Strukturtraining für Autoren, Box-Script-Erst-Falle
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Stamm 3 des Handwerkssystems Welle 19 Ein Rückgrat, vier Stämme (Proben-Workflow, Handwerkstraining und Redaktionsraum): vereint das Box-Script-Prinzip ‚erst fallen, dann steigen‘ samt Doppelfokus-Detailbudget, zweigleisiges Improvisations- und Strukturtraining (inklusive 3-Stufen-Selbstspiel mit Aufnahme und 30-Tage-Kaltlesung), Dreispur-Schreiben für Schlüsselszenen (Tonspur → Bildspur → vereinte Romanfassung), Writers'-Room-Leseprobe / Stimmenprobe ohne Namen / Neil-Gaiman-Feedback-Entschlüsselung / Fünf-Pass-OP / Sechs-Farben-Umgruppierung ohne Wortänderung sowie 4D-Blockaden-Notfallkarten und die 5-Signal-Prüfung gegen faules Abdriften."
-tags: [playbook, erst-fallen-dann-steigen, doppelfokus-budget, dreispur-schreiben, writers-room, improvisationstraining, blockaden-notfallhilfe, ein-rueckgrat-vier-staemme]
+summary: "Stamm 3 des Handwerkssystems Closure Ein Rückgrat, vier Stämme (Proben-Workflow, Handwerkstraining und Redaktionsraum): vereint das Box-Script-Prinzip ‚erst fallen, dann steigen‘ samt Doppelfokus-Detailbudget, zweigleisiges Improvisations- und Strukturtraining (inklusive 3-Stufen-Selbstspiel mit Aufnahme und 30-Tage-Kaltlesung), Dreispur-Schreiben für Schlüsselszenen (Tonspur → Bildspur → vereinte Romanfassung), Writers'-Room-Leseprobe / Stimmenprobe ohne Namen / Neil-Gaiman-Feedback-Entschlüsselung / Fünf-Pass-OP / Sechs-Farben-Umgruppierung ohne Wortänderung sowie 4D-Blockaden-Notfallkarten und die 5-Signal-Prüfung gegen faules Abdriften."
+tags: [playbook, erst-fallen-dann-steigen, doppelfokus-budget, dreispur-schreiben, writers-room, improvisationstraining, blockaden-notfallhilfe]
 ---
 
 # Improvisations- & Strukturtraining × Dreispur-Schreiben × Writers'-Room-Redaktion & 4D-Blockaden-Notfallhilfe
 
-> Dieser Leitfaden bildet **Stamm 3 (Proben-Pipeline, Handwerksmuskulatur & Überarbeitungs-Werkstatt)** im System **„Ein Rückgrat, vier Stämme“** der Welle 19: Er ersetzt „Rohentwürfe aus bloßer Eingebung herauspressen, ratlos vor der leeren Seite starren und blind an Adjektiven feilen“ durch eine wiederholbare, überlastungsfreie Proben- und Redaktionsstraße.
+> Dieser Leitfaden bildet **Stamm 3 (Proben-Pipeline, Handwerksmuskulatur & Überarbeitungs-Werkstatt)** im System **„Ein Rückgrat, vier Stämme“** : Er ersetzt „Rohentwürfe aus bloßer Eingebung herauspressen, ratlos vor der leeren Seite starren und blind an Adjektiven feilen“ durch eine wiederholbare, überlastungsfreie Proben- und Redaktionsstraße.
 
 ---
 
@@ -18,15 +18,15 @@ tags: [playbook, erst-fallen-dann-steigen, doppelfokus-budget, dreispur-schreibe
 
 Bevor du Fließtext schreibst, zerlege jede mittlere Einheit (4 Akte oder 3–10 Kapitel) in schlanke **Box-Script-Karten**, um den Rhythmus früh einzurenken und 80 % Nacharbeit zu sparen:
 
-1. **Vier Pflichtfelder pro Box**: Nur notieren: `Raum/Zeit & Sprecher (≤ 5)` + `Ein beobachtbares Handlungsereignis (≤ 25 Wörter)` + `Einstieg→Ausstieg-Polarität (+→- / -→+ / -→--)` + `Umfangsbudget-Tag` (`heavy_dramatize` / `standard` / `functional_summary`).
+1. **Vier Pflichtfelder pro Box**: Nur notieren: `Raum/Zeit & Sprecher (≤ 5)` + `Ein beobachtbares Handlungsereignis (≤ 25 Wörter)` + `Einstieg→Ausstieg-Polarität (+→- / -→+ / -→--)` + `Umfangsbudget-Tag` (heavy dramatize / standard / functional summary).
 2. **„Darum / Aber“-Kausalkette**: Zwei benachbarte Boxen dürfen ausschließlich über **„Darum“ (kausaler Schub)** oder **„Aber“ (unerwartete Blockade)** verbunden sein. Sobald **„Und dann“ (reine zeitliche Abfolge ohne Zusammenhang)** auftaucht, Szene sofort streichen, verschmelzen oder kausal neu verhaken.
 3. **Pflichtstart für Akt 1 / Einheit: „Erst fallen, dann steigen“ (*Dip Before Rise*)**:
    - **Erst fallen (*Dip*)**: Ausgangslage rasch skizzieren und sofort eine gleichgewichtssprengende Notlage oder Demütigung einschlagen lassen;
    - **Dann steigen (*Rise*)**: Ehe die Stimmung auf Grund läuft, zeigt der Held eine unerwartete Haltung, greift nach einem Hebel oder kündigt den Gegenschlag an.
    - **Rote Linie**: Reines Einstecken ohne aktive Gegenbewegung (*fallen ohne steigen*) löscht das Handlungsvermögen des Helden und lässt das Tempo sofort abstürzen.
 4. **Gesetz des Doppelfokus-Detailbudgets**:
-   - Pro mittlere Einheit maximal **1–2 voll ausgespielte Brennpunktszenen (`heavy_dramatize`)** zünden (Standardkombi: erster Befreiungsaufstieg des Helden + Haupt-Klimax der Einheit).
-   - Aufbau, Wege, Routinegefechte und Nachklapp wandern in die **Funktional-Kurzfassung (`functional_summary`)** — Funktionalität schlägt Prunk; 4.000 gleichmäßig aufgebauschte Wörter pro Kapitel verwässern jeden Höhepunkt.
+   - Pro mittlere Einheit maximal **1–2 voll ausgespielte Brennpunktszenen** zünden (Standardkombi: erster Befreiungsaufstieg des Helden + Haupt-Klimax der Einheit).
+   - Aufbau, Wege, Routinegefechte und Nachklapp wandern in die **Funktional-Kurzfassung** — Funktionalität schlägt Prunk; 4.000 gleichmäßig aufgebauschte Wörter pro Kapitel verwässern jeden Höhepunkt.
 5. **Dreifarben-Verflechtung A / B / C**: A-Strang (äußerer Hauptkonflikt ~55 %) × B-Strang (Beziehung & Vertrauen ~30 %) × C-Strang (Unterströmung / Auflockerung ~15 %). Kein Strang darf > 4 Szenen in Folge monopolisieren; in Mitte und Höhepunkt sitzt je eine **Kreuzungs-Szene**, in der B oder C den Lösungsweg von A verändert.
 
 ---
@@ -50,7 +50,7 @@ Erzählmuskeln teilen sich in zwei Bahnen: **improvisatorisches Spielgefühl** (
 
 ## 3. Anti-Überlastungs-Pipeline für Schlüsselszenen: Dreispur-Schreiben
 
-Wer bei einer `heavy_dramatize`-Szene zugleich Plot, Laufwege, Einstellungsgröße, Dialog und Sprachschmuck steuern will, überlastet sein Gehirn. Trenne die Spuren, damit jeder Durchgang nur eine Aufgabe erledigt:
+Wer bei einer heavy dramatize-Szene zugleich Plot, Laufwege, Einstellungsgröße, Dialog und Sprachschmuck steuern will, überlastet sein Gehirn. Trenne die Spuren, damit jeder Durchgang nur eine Aufgabe erledigt:
 
 1. **Spur 1 · Nur Tonspur (Lang-Kurz-Welle + Stau + Nebenrollen-Störpolster)**:
    - Noch kein Satzschmuck, nur Hörkurve und Taktschlag setzen: Wo verdichtet sich Stimmengewirr, welcher konkrete Knall (Hand auf Tisch / Türschlag / Glocke) fegt den Raum leer, welche 1–2 gehässigen Zwischenfragen geben dem Helden ein Sprungbrett, und wo sinkt die Stimme, ehe sie losbricht?
@@ -117,8 +117,8 @@ Weicht ein Schreibimpuls vom Exposé ab, entscheide anhand fünf objektiver Sign
 
 ## 6. Abnahme-Checkliste Writers' Room & Closure-Persistenz
 
-- [ ] Einheits-Box-Script erfüllt „Darum / Aber“-Verknüpfung, Start nach „Erst fallen, dann steigen“ und ≤ 2 `heavy_dramatize`-Brennpunkte.
+- [ ] Einheits-Box-Script erfüllt „Darum / Aber“-Verknüpfung, Start nach „Erst fallen, dann steigen“ und ≤ 2 heavy dramatize-Brennpunkte.
 - [ ] Schlüsselszenen im Dreispur-Verfahren erstellt (Tonspur → Bildspur → vereinte Romanfassung) ohne Ankerverlust durch Überlastung.
 - [ ] Blinde Tischlesung, Stimmenprobe ohne Namen (≥ 85 %) und 3-Spalten-Notizentschlüsselung durchlaufen, bevor gezielte OP-Durchgänge liefen.
 - [ ] Abweichungen vom Exposé per 5-Signal-Prüfung als echte organische Veredelung statt faulen Ausweichens bestätigt.
-- **Closure-Persistenz**: `outline_update` (`boxScriptBudget.dipBeforeRise`, `heavyFocusSceneIds`) / `episode_outlines_update` (`dramaticBudget`) / `draw_variants` (Regiezwang-Wiederholung) / `rewrite_passage` (gezielte Chirurgie) / `story_decisions_update` (ADRs für angenommene Veredelungen).
+- **In Closure speichern**: Verwalte Senke-vor-Aufstieg-Bögen und Schwerpunkt-Szenen im Exposé und Episodenplan, nutze Varianten für Regie-Einschränkungen und protokolliere angenommene Wendungen in den Handlungsentscheidungen.

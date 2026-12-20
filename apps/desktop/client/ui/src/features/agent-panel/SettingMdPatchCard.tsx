@@ -18,6 +18,7 @@ import {
   applyAuthorProposal,
 } from '../../shared/api/researchAuthorApplication';
 import { randomUUID } from '../../shared/util/id';
+import { FluentIcon } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { SideBySideDiff } from './SideBySideDiff';
 import { toolPresentation, toolLabel } from './toolMeta';
@@ -261,10 +262,14 @@ export function SettingMdPatchCard({ result }: { result: ToolResultLike }) {
           {toolLabel(toolId, t)} · {meta.settingId}
         </span>
         {outcome === 'applied' && (
-          <span className="agent-diff-card-status">✓ {t('agent.applied')}</span>
+          <span className="agent-diff-card-status">
+            <FluentIcon name="check" width={12} height={12} /> {t('agent.applied')}
+          </span>
         )}
         {outcome === 'rejected' && (
-          <span className="agent-diff-card-status">✕ {t('agent.discarded')}</span>
+          <span className="agent-diff-card-status">
+            <FluentIcon name="close" width={12} height={12} /> {t('agent.discarded')}
+          </span>
         )}
       </div>
       {outcome && exact && (

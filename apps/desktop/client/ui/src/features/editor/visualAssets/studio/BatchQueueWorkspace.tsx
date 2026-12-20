@@ -27,6 +27,7 @@ import { AppDialog } from '../../../../shared/components/shells';
 import { AnimatedMetric, ContentTransition } from '../../../../shared/components/motion';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { SafeVisualImage } from './SafeVisualImage';
 import { studioMediaUrl } from './studioMediaUrl';
 import {
@@ -50,7 +51,6 @@ export interface BatchQueueWorkspaceProps {
   onSelectAssetForDetail?: (assetId: string) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
-
 interface PendingAuthDialogState {
   readonly proposalId?: string;
   readonly title: string;
@@ -67,12 +67,10 @@ interface PendingAuthDialogState {
   readonly itemPrompts?: readonly BatchPromptItemSpec[];
   readonly stylePackId?: string;
 }
-
 interface BatchStatusNotice {
   readonly intent: 'info' | 'success' | 'warning' | 'error';
   readonly message: string;
 }
-
 const EMPTY_ASSET_CARDS: Record<string, unknown>[] = [];
 const CANDIDATE_PAGE_SIZE = 24;
 const VISUAL_ENGINE_BRAND_LABELS: Partial<Record<SelectableVisualGenerationModel, string>> = {
@@ -84,7 +82,6 @@ const VISUAL_ENGINE_BRAND_LABELS: Partial<Record<SelectableVisualGenerationModel
   novelai_v4_curated: 'NovelAI V4 Curated',
   openai_gpt_image_1_5: 'OpenAI GPT-Image-1.5',
 };
-
 const BATCH_SIZE_PRESETS = [
   {
     key: '832x1216',
@@ -120,6 +117,7 @@ export function BatchQueueWorkspace({
   t,
 }: BatchQueueWorkspaceProps) {
   const proposals = useAppStore((s) => s.visualProposals);
+  const isReadOnly = isSandboxShowcaseMeta(useAppStore((s) => s.currentProject));
   const jobs = useAppStore((s) => s.visualJobs);
   const visualAssets = useAppStore((s) => s.visualAssets);
   const stylePacks = useAppStore((s) => s.visualStylePacks);
@@ -143,10 +141,8 @@ export function BatchQueueWorkspace({
     }
     return EMPTY_ASSET_CARDS;
   });
-
   const savedBatchDraft = useMemo(() => readProjectVisualDraft(projectPath).batch, [projectPath]);
   const patchBatchDraft = useVisualStudioDraftStore((s) => s.patchBatchDraft);
-
   const [innerTab, setInnerTabState] = useState<'matrix' | 'missing' | 'queue'>(
     () => savedBatchDraft.innerTab,
   );
@@ -183,7 +179,6 @@ export function BatchQueueWorkspace({
   >(() => savedBatchDraft.selectedMissingCardIds);
   const [stopAnlasInput, setStopAnlasInputState] = useState(() => savedBatchDraft.stopAnlasInput);
   const [reconcileAssetByJobId, setReconcileAssetByJobId] = useState<Record<string, string>>({});
-
   const setInnerTab = (v: 'matrix' | 'missing' | 'queue') => {
     setInnerTabState(v);
     patchBatchDraft(projectPath, { innerTab: v });
@@ -229,7 +224,6 @@ export function BatchQueueWorkspace({
       return next;
     });
   };
-
   const [authDialog, setAuthDialog] = useState<PendingAuthDialogState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VisualAssetRecord | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -240,12 +234,10 @@ export function BatchQueueWorkspace({
   const [deletedOverrides, setDeletedOverrides] = useState<Record<string, boolean>>({});
   const [liveJobsById, setLiveJobsById] = useState<Record<string, VisualPipelineJob>>({});
   const [statusNotice, setStatusNotice] = useState<BatchStatusNotice | null>(null);
-
   // Candidate pool pagination & favorites filter (zero 12-item hard truncation)
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [showAllAssets, setShowAllAssets] = useState(false);
   const [assetPage, setAssetPage] = useState(0);
-
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -253,7 +245,6 @@ export function BatchQueueWorkspace({
       mountedRef.current = false;
     };
   }, []);
-
   const dismissAuthDialog = useCallback(() => {
     if (!authBusy) setAuthDialog(null);
   }, [authBusy]);
@@ -980,7 +971,7 @@ export function BatchQueueWorkspace({
               <div className="vs-row-between">
                 <div className="vs-row">
                   <Field
-                    className="vs-compact-field"
+                    className="vs-compact-field vs-repeat-field"
                     label={t('imageStudio.workbench.batch.repeatFactor')}
                   >
                     <Input
@@ -998,8 +989,9 @@ export function BatchQueueWorkspace({
                   </span>
                 </div>
                 <Button
-                  appearance="primary"
-                  disabled={matrixCombinations.length === 0}
+                  appearance={isReadOnly ? 'secondary' : 'primary'}
+                  disabled={matrixCombinations.length === 0 || isReadOnly}
+                  disabledFocusable={isReadOnly}
                   data-testid="vs-propose-batch-btn"
                   onClick={handleOpenMatrixAuthorize}
                 >
@@ -1047,8 +1039,9 @@ export function BatchQueueWorkspace({
                   </div>
                   <div className="vs-row">
                     <Button
-                      appearance="primary"
-                      disabled={chosenMissingCards.length === 0}
+                      appearance={isReadOnly ? 'secondary' : 'primary'}
+                      disabled={chosenMissingCards.length === 0 || isReadOnly}
+                      disabledFocusable={isReadOnly}
                       data-testid="vs-propose-missing-btn"
                       onClick={handleOpenMissingAuthorize}
                     >
@@ -1116,7 +1109,9 @@ export function BatchQueueWorkspace({
                           ) : awaitingApproval ? (
                             <Button
                               size="small"
-                              appearance="primary"
+                              appearance={isReadOnly ? 'secondary' : 'primary'}
+                              disabled={isReadOnly}
+                              disabledFocusable={isReadOnly}
                               data-testid={`vs-approve-proposal-${prop.proposalId}`}
                               onClick={() => handleAuthorizeExistingProposal(prop)}
                             >
@@ -1194,9 +1189,10 @@ export function BatchQueueWorkspace({
                           {resumable && (
                             <Button
                               size="small"
-                              appearance="primary"
+                              appearance={isReadOnly ? 'secondary' : 'primary'}
                               icon={<FluentIcon name="play" />}
-                              disabled={Boolean(resumingJobIds[job.jobId])}
+                              disabled={Boolean(resumingJobIds[job.jobId]) || isReadOnly}
+                              disabledFocusable={isReadOnly}
                               data-testid={`vs-resume-job-${job.jobId}`}
                               onClick={() => handleResumeJob(job)}
                             >
@@ -1469,9 +1465,10 @@ export function BatchQueueWorkspace({
                 {t('imageStudio.atlas.cancel')}
               </Button>
               <Button
-                appearance="primary"
+                appearance={isReadOnly ? 'secondary' : 'primary'}
                 className="vs-nowrap-btn"
-                disabled={authBusy}
+                disabled={authBusy || isReadOnly}
+                disabledFocusable={isReadOnly}
                 data-testid="vs-auth-confirm-btn"
                 onClick={() => void handleConfirmApproveAndRun()}
               >
@@ -1548,9 +1545,10 @@ export function BatchQueueWorkspace({
                 {t('imageStudio.atlas.cancel')}
               </Button>
               <Button
-                appearance="primary"
+                appearance={isReadOnly ? 'secondary' : 'primary'}
                 className="vs-nowrap-btn"
-                disabled={deleteBusy}
+                disabled={deleteBusy || isReadOnly}
+                disabledFocusable={isReadOnly}
                 data-testid="vs-asset-delete-confirm-btn"
                 onClick={() => void handleConfirmDeleteAsset()}
               >

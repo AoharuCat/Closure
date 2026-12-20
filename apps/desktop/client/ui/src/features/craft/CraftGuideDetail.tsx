@@ -230,15 +230,17 @@ export function CraftGuideDetail({
           <Badge size="small" appearance="tint" color="informative">
             {craftDocTypeLabel(doc.craftType, t)}
           </Badge>
-          <Badge
-            size="small"
-            appearance={doc.hasUserOverlay ? 'filled' : 'tint'}
-            color={doc.hasUserOverlay ? 'brand' : 'subtle'}
-          >
-            {doc.hasUserOverlay
-              ? t('craft.hub.guides.overlayBadge')
-              : craftDocSourceLabel(doc.source, t)}
-          </Badge>
+          {(doc.hasUserOverlay || doc.source !== 'bundled') && (
+            <Badge
+              size="small"
+              appearance={doc.hasUserOverlay ? 'filled' : 'tint'}
+              color={doc.hasUserOverlay ? 'brand' : 'subtle'}
+            >
+              {doc.hasUserOverlay
+                ? t('craft.hub.guides.overlayBadge')
+                : craftDocSourceLabel(doc.source, t)}
+            </Badge>
+          )}
           {isPinned && (
             <Badge size="small" appearance="tint" color="brand">
               {t('craft.hub.guides.pinnedBadge')}
@@ -271,7 +273,7 @@ export function CraftGuideDetail({
               type="button"
               size="small"
               appearance={isPinned ? 'primary' : 'secondary'}
-              icon={<FluentIcon name={isPinned ? 'pinOff' : 'pin'} />}
+              icon={<FluentIcon name="pin" filled={isPinned} />}
               disabled={!hasProject}
               onClick={() => onTogglePin(doc.id)}
               data-craft-guide-action="toggle-pin"

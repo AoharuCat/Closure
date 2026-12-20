@@ -271,7 +271,7 @@ export function FinalContextInspectorModal({
         </>
       }
       footer={
-        <Button appearance="primary" onClick={onClose}>
+        <Button appearance="secondary" onClick={onClose}>
           {t('cocreation.common.close')}
         </Button>
       }

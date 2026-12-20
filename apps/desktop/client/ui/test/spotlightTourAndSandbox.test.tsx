@@ -333,12 +333,10 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     );
     expect(screen.getByTestId('replay-card-11d')).toHaveTextContent('11 维细纲体检 · 通过');
     expect(screen.getByTestId('replay-card-k1')).toHaveTextContent(
-      'k-1 随章抽屉锁定（第 2 章末基线）',
+      '前文防剧透记忆锁定（第 2 章末基线）',
     );
     expect(screen.getByTestId('replay-card-k1')).toHaveTextContent('已物理屏蔽：SP 2.5');
-    expect(screen.getByTestId('replay-card-lint')).toHaveTextContent(
-      'llmlint 三层掩码 · 0 八股命中',
-    );
+    expect(screen.getByTestId('replay-card-lint')).toHaveTextContent('文风去套话体检 · 0 处命中');
     expect(screen.getByTestId('replay-card-lint')).toHaveTextContent('蓝蔷薇色丝带上');
 
     // Authentic ch03.md v2 -> v3 polish diff (no hallucinated night-rain / fake line citation)
@@ -1083,7 +1081,8 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
       '来自磁盘 JSON 的可露希尔午休复盘！',
     );
     expect(screen.getByTestId('replay-card-11d')).toHaveTextContent('11 / 11 维磁盘绿灯');
-    expect(screen.getByTestId('replay-card-11d')).toHaveTextContent('磁盘限知锁 ✓');
+    expect(screen.getByTestId('replay-card-11d')).toHaveTextContent('磁盘限知锁');
+    expect(screen.getByTestId('replay-card-11d').querySelector('svg')).not.toBeNull();
     expect(screen.getByTestId('replay-card-k1')).toHaveTextContent('磁盘已收录事实 A');
     expect(screen.getByTestId('replay-card-k1')).toHaveTextContent('磁盘已屏蔽剧透 B');
     expect(screen.getByTestId('replay-card-lint')).toHaveTextContent('0 命中 · 9 处台词受保护');

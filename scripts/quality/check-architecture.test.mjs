@@ -22,10 +22,10 @@ import {
   checkSharedContractsSurface,
 } from './check-engineering.mjs';
 
-test('check-architecture built-in --self-test passes all 22 AST & ratchet assertions', () => {
+test('check-architecture built-in --self-test passes all 24 AST & ratchet assertions', () => {
   const res = runSelfTest();
   assert.equal(res.passed, true);
-  assert.equal(res.checks, 22);
+  assert.equal(res.checks, 24);
 });
 
 test('Rule 9: blocks renderer imports of @closure/shared-contracts/{agent-tools,server} and server-only subpaths while allowing agent/main', () => {
@@ -288,6 +288,57 @@ test('Rule 11-15: anti-slop AST rules enforce icon namespace, desktop bridge, se
   ).filter((f) => f.rule === 'no-raw-guarded-ipc-in-new-domain');
   assert.equal(r15.length, 1);
   assert.match(r15[0].symbol, /mixed-domain-action:registerGuardedIpc\(demo:ping\)/);
+});
+
+test('Rule 16: blocks bare app.getVersion() in shell/main/** while exempting appVersion.ts, tests, comments, and strings', () => {
+  const bad = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demo.ts',
+    `
+      import { app, app as mainApp } from 'electron';
+      import * as electronNs from 'electron';
+      // app.getVersion() in comment
+      const sample = "electronApp?.getVersion?.()";
+      const custom = { getVersion: () => '0.0.1' };
+      export function collect(
+        electronApp: { getVersion?: () => string },
+        electron: { app?: { getVersion?: () => string } },
+      ) {
+        return [
+          sample,
+          custom.getVersion(),
+          app.getVersion(),
+          mainApp?.getVersion?.(),
+          electronApp.getVersion(),
+          electronApp?.getVersion?.(),
+          electron.app?.getVersion?.(),
+          electronNs.app['getVersion'](),
+        ];
+      }
+    `,
+  ).filter((f) => f.rule === 'no-bare-app-get-version');
+  assert.equal(bad.length, 6);
+
+  assert.equal(
+    analyzeSourceText(
+      'apps/desktop/client/shell/main/appVersion.ts',
+      `import { app } from 'electron'; export const read = () => app.getVersion();`,
+    ).filter((f) => f.rule === 'no-bare-app-get-version').length,
+    0,
+  );
+  assert.equal(
+    analyzeSourceText(
+      'apps/desktop/client/shell/main/ipc/demo.test.ts',
+      `import { app } from 'electron'; export const read = () => app.getVersion();`,
+    ).filter((f) => f.rule === 'no-bare-app-get-version').length,
+    0,
+  );
+  assert.equal(
+    analyzeSourceText(
+      'apps/desktop/agent/src/runtime/info.ts',
+      `export const read = (app: { getVersion: () => string }) => app.getVersion();`,
+    ).filter((f) => f.rule === 'no-bare-app-get-version').length,
+    0,
+  );
 });
 
 test('check-bundle-size enforces separate non-locale vs locale chunk caps and initialJsTotal', () => {

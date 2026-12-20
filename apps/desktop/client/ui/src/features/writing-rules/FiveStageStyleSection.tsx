@@ -259,10 +259,6 @@ export function FiveStageStyleSection({
                       <Badge size="small" appearance="tint" color="warning">
                         {t('writingRulesStudio.fiveStage.r18SuiteTag')}
                       </Badge>
-                    ) : !isRecommended ? (
-                      <Badge size="small" appearance="tint" color="subtle">
-                        {t('writingRulesStudio.fiveStage.generalSuiteTag')}
-                      </Badge>
                     ) : null}
                   </div>
                 </div>

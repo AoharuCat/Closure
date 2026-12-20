@@ -14,7 +14,7 @@ type TwistFairnessCardProps = {
 };
 
 /**
- * Reusable `🎭 反转公平性三件套` card rendered inside `SceneDetailPane`,
+ * Reusable `反转公平性三件套` card rendered inside `SceneDetailPane`,
  * `PromiseDetailPane`, and linked from `ValidationOverlay` twist fairness checks:
  *  1. Associated disguiser character (`⑥伪装人物` / `masqueradeIdentities`)
  *  2. Prior foreshadow count (`已埋 X / 需 ≥ 2 处`)
@@ -33,7 +33,7 @@ export function TwistFairnessCard({
 
   if (!audit.isTwist) return null;
 
-  const cleanTitle = t('sceneDetail.twistFairness.title').replace(/^🎭\s*/, '');
+  const cleanTitle = t('sceneDetail.twistFairness.title');
   const cleanPlantLabel = t('sceneDetail.twistFairness.plantButton')
     .replace(/^\+\s*/, '')
     .replace(/^1\s*键/, '一键');
@@ -48,7 +48,7 @@ export function TwistFairnessCard({
     >
       <div className="twist-fairness-card__header">
         <span className="twist-fairness-card__title">
-          <FluentIcon name="sparkle" width={14} height={14} />
+          <FluentIcon name="review" width={14} height={14} />
           <span>{cleanTitle}</span>
         </span>
         {audit.twistType && (

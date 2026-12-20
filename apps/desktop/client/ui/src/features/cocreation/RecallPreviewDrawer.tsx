@@ -318,10 +318,6 @@ export function RecallPreviewDrawer({
                 decorated={false}
                 title={t('cocreation.recall.idleTitle')}
                 description={t('cocreation.recall.idleDesc')}
-                primaryAction={{
-                  label: t('cocreation.recall.runPreview'),
-                  onClick: () => void handleRunPreview(),
-                }}
               />
             ) : (
               <div className="cc-stack" data-testid="recall-preview-result">

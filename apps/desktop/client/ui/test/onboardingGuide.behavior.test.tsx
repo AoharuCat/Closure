@@ -568,10 +568,10 @@ describe('Compact Onboarding v3 centered modal (full 4-step & one-time whats-new
       );
 
       await screen.findByRole('dialog', { name: '新手引导 · 2/4' });
-      expect(screen.getByTestId('onboarding-model-readiness').textContent).toContain(
-        '离线编辑与示范书可直接用',
-      );
-      expect(screen.getByTestId('onboarding-skip-model-btn')).toBeTruthy();
+      expect(screen.queryByTestId('onboarding-model-readiness')).toBeNull();
+      expect(screen.queryByTestId('onboarding-skip-model-btn')).toBeNull();
+      expect(screen.getByTestId('onboarding-next-btn')).toBeTruthy();
+      expect(screen.getByRole('button', { name: '刷新检测状态' })).toBeTruthy();
       expect(screen.queryByTestId('onboarding-codex-retired-notice')).toBeNull();
 
       // Simulate saving an API key + retained legacy codex in SettingsDialog
@@ -832,9 +832,7 @@ describe('Compact Onboarding v3 centered modal (full 4-step & one-time whats-new
     const dialog = await screen.findByRole('dialog', { name: '新手引导 · 2/4' });
     await waitFor(() => expect(discoverMock).toHaveBeenCalledWith({ protocol: 'antigravity-cli' }));
 
-    const readinessBanner = screen.getByTestId('onboarding-model-readiness');
-    await waitFor(() => expect(readinessBanner.textContent).toContain('离线编辑与示范书可直接用'));
-    expect(readinessBanner.textContent).not.toContain('已就绪：Antigravity CLI');
+    await waitFor(() => expect(screen.queryByTestId('onboarding-model-readiness')).toBeNull());
     const cliRow = dialog.querySelector<HTMLElement>('[data-channel-row="cli"]')!;
     expect(cliRow).toHaveAttribute('data-cli-ready', 'false');
 

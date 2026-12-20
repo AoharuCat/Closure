@@ -11,6 +11,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { decideAuthorProposal } from '../../shared/api/researchAuthorApplication';
 import { applyNativeAuthorProfileNote } from '../../shared/api/authorProfile';
 import { randomUUID } from '../../shared/util/id';
+import { FluentIcon } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { toolPresentation } from './toolMeta';
 import { CardFluentIcon } from './fluentCardIcons';
@@ -215,10 +216,14 @@ export function AuthorProfilePatchCard({ result }: { result: ToolResultLike }) {
         <CardFluentIcon name={icon} />
         <span className="agent-diff-card-name">{t('agent.authorProfile.cardTitle')}</span>
         {outcome === 'applied' && (
-          <span className="agent-diff-card-status">✓ {t('agent.applied')}</span>
+          <span className="agent-diff-card-status">
+            <FluentIcon name="check" width={12} height={12} /> {t('agent.applied')}
+          </span>
         )}
         {outcome === 'rejected' && (
-          <span className="agent-diff-card-status">✕ {t('agent.discarded')}</span>
+          <span className="agent-diff-card-status">
+            <FluentIcon name="close" width={12} height={12} /> {t('agent.discarded')}
+          </span>
         )}
       </div>
       {outcome && (

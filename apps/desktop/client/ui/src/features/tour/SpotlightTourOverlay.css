@@ -31,7 +31,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 4px);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -61,7 +61,7 @@
   min-height: 28px;
   height: 28px;
   padding: 0 11px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 12px;
   font-weight: 600;
   border: 1px solid color-mix(in srgb, var(--on-surface) 16%, transparent);
@@ -175,7 +175,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 4px);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
@@ -241,7 +241,7 @@
   gap: 5px;
   min-height: 28px;
   padding: 4px 12px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
@@ -355,7 +355,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 4px);
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
@@ -380,7 +380,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   background: color-mix(in srgb, var(--on-surface) 8%, transparent);
   gap: 2px;
 }
@@ -394,7 +394,7 @@
   font-size: 12px;
   font-weight: 600;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 4px);
 }
 
 .showcase-replay-panel__persona-btn.showcase-replay-panel__persona-btn::before,
@@ -434,6 +434,21 @@
   flex: 1 1 auto;
   min-height: 0;
   padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  mask-image: linear-gradient(
+    to bottom,
+    var(--on-surface) 0%,
+    var(--on-surface) calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+.showcase-replay-panel__inner {
+  width: 100%;
+  max-width: var(--chat-reading-max-width, 760px);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -493,7 +508,7 @@
   font-size: 12px;
   font-weight: 600;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 4px);
   color: var(--success);
   background: color-mix(in srgb, var(--success) 15%, transparent);
 }
@@ -551,6 +566,12 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+}
+
+.showcase-replay-panel__composer > * {
+  width: 100%;
+  max-width: var(--chat-reading-max-width, 760px);
+  margin-inline: auto;
 }
 
 .showcase-replay-panel__notice {

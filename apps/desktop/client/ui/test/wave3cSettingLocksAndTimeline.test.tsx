@@ -166,9 +166,10 @@ describe('Wave 3C — Setting Card Locks, AI Supplements, Masquerade/Suppression
     // 不应出现 SKIP_OBJECT_ARRAYS 的只读占位提示
     expect(container.querySelector('.card-form-sect-skipnote')).toBeNull();
 
-    // 组内目录包含「独立议程与底牌」与「多重马甲与知情面」
+    // 组内目录包含「独立议程与底牌」与「多重马甲与知情面」（超出 6 项分区收纳进目录更多菜单）
     const jumpNav = screen.getByRole('navigation', { name: '表单目录' });
-    fireEvent.click(within(jumpNav).getByRole('button', { name: '跳到「独立议程与底牌」' }));
+    fireEvent.click(within(jumpNav).getByTestId('card-form-jump-more'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '跳到「独立议程与底牌」' }));
 
     const agendaInput = screen.getByLabelText('独立诉求与私心议程');
     fireEvent.change(agendaInput, { target: { value: '暗中截留北境军饷账册以换取自治权' } });

@@ -3,6 +3,7 @@ import {
   type CreativePreferences,
   type PostWriteDepthAxis,
 } from '@closure/shared-contracts';
+import { Collapsible } from './Collapsible';
 import { Field } from './fluent';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -121,32 +122,49 @@ export function NewProjectWorkingStyleFields({
         </div>
       </Field>
 
-      <Field label={t('projects.postWriteDepth')} hint={t('projects.postWriteDepthHint')}>
-        <div className="new-project-working-style new-project-post-write-depth">
-          <SegmentedControl<PostWriteDepthAxis>
-            variant="pill"
-            size="md"
-            className="new-project-working-style-seg"
-            optionClassName="new-project-working-style-btn"
-            activeOptionClassName="is-active"
-            aria-label={t('projects.postWriteDepth')}
-            disabled={disabled}
-            value={postWriteDepth}
-            onChange={onPostWriteDepthChange}
-            options={POST_WRITE_DEPTH_AXES.map((depth) => ({
-              value: depth,
-              label: t(`projects.postWriteDepth_${depth}`),
-            }))}
-          />
-          <p className="new-project-working-style-desc">
-            {t(
-              postWriteDepth === 'adaptive'
-                ? 'projects.postWriteDepth_adaptive_desc'
-                : 'projects.postWriteDepth_full_desc',
-            )}
-          </p>
-        </div>
-      </Field>
+      <Collapsible
+        defaultOpen={false}
+        className="new-project-advanced closure-disclosure"
+        headerClassName="new-project-advanced-trigger closure-disclosure__trigger"
+        bodyClassName="closure-disclosure__body"
+        chevron="start"
+        chevronIcons={{ closed: 'chevron_right', open: 'expand_more' }}
+        header={
+          <span className="new-project-advanced-header">
+            <span>{t('projects.advancedOptionsToggle')}</span>
+            <span className="new-project-advanced-summary">
+              {t(`projects.postWriteDepth_${postWriteDepth}`)}
+            </span>
+          </span>
+        }
+      >
+        <Field label={t('projects.postWriteDepth')} hint={t('projects.postWriteDepthHint')}>
+          <div className="new-project-working-style new-project-post-write-depth">
+            <SegmentedControl<PostWriteDepthAxis>
+              variant="pill"
+              size="md"
+              className="new-project-working-style-seg"
+              optionClassName="new-project-working-style-btn"
+              activeOptionClassName="is-active"
+              aria-label={t('projects.postWriteDepth')}
+              disabled={disabled}
+              value={postWriteDepth}
+              onChange={onPostWriteDepthChange}
+              options={POST_WRITE_DEPTH_AXES.map((depth) => ({
+                value: depth,
+                label: t(`projects.postWriteDepth_${depth}`),
+              }))}
+            />
+            <p className="new-project-working-style-desc">
+              {t(
+                postWriteDepth === 'adaptive'
+                  ? 'projects.postWriteDepth_adaptive_desc'
+                  : 'projects.postWriteDepth_full_desc',
+              )}
+            </p>
+          </div>
+        </Field>
+      </Collapsible>
     </>
   );
 }

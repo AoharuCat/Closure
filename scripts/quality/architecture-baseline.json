@@ -18,7 +18,8 @@
     "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
     "no-unwrapped-project-parse": 23,
-    "no-raw-guarded-ipc-in-new-domain": 122
+    "no-raw-guarded-ipc-in-new-domain": 122,
+    "no-bare-app-get-version": 0
   },
   "entries": [
     {
@@ -38,7 +39,7 @@
       "symbol": "startObservability->setInterval",
       "anchor": "ba8644bb7292d5ae",
       "sample": "const timer = setInterval(() => {",
-      "line": 307,
+      "line": 308,
       "count": 1
     },
     {
@@ -98,7 +99,7 @@
       "symbol": "ChainRunMetaBar->setInterval",
       "anchor": "4bebc9c87958e453",
       "sample": "const timer = setInterval(() => setTickNow(Date.now()), 1000);",
-      "line": 666,
+      "line": 668,
       "count": 1
     },
     {
@@ -1008,7 +1009,7 @@
       "symbol": "AssetsPanel->window.closureDesktop",
       "anchor": "ab0382cadeea7a43",
       "sample": "const readBinary = window.closureDesktop?.fs?.readFileBinary;",
-      "line": 1327,
+      "line": 1329,
       "count": 1
     },
     {
@@ -1058,7 +1059,7 @@
       "symbol": "CraftPage->window.closureDesktop",
       "anchor": "a60bd351a12eb5c1",
       "sample": "const listFn = window.closureDesktop?.deepInquiry?.listExpertProfiles;",
-      "line": 307,
+      "line": 277,
       "count": 1
     },
     {
@@ -1158,7 +1159,7 @@
       "symbol": "loadRealProjectChapters->window.closureDesktop",
       "anchor": "8169e9ec55492a03",
       "sample": "? window.closureDesktop.fs.readFile.bind(window.closureDesktop)",
-      "line": 482,
+      "line": 477,
       "count": 2
     },
     {
@@ -1168,7 +1169,7 @@
       "symbol": "loadRealProjectChapters->window.closureDesktop",
       "anchor": "ea7c73af9302e379",
       "sample": "typeof window !== 'undefined' && typeof window.closureDesktop?.fs?.readFile === 'function'",
-      "line": 481,
+      "line": 476,
       "count": 1
     },
     {
@@ -1178,7 +1179,7 @@
       "symbol": "loadRealProjectChapters->window.closureDesktop",
       "anchor": "fe105d208a17cd42",
       "sample": "typeof window.closureDesktop?.fs?.captureManuscriptExportSnapshot === 'function' &&",
-      "line": 452,
+      "line": 447,
       "count": 1
     },
     {
@@ -1358,7 +1359,7 @@
       "symbol": "OutlineSandboxView->window.closureDesktop",
       "anchor": "1875c262a9e92fef",
       "sample": "if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;",
-      "line": 210,
+      "line": 214,
       "count": 1
     },
     {
@@ -1808,7 +1809,7 @@
       "symbol": "persistSpatialArtOverride->window.closureDesktop",
       "anchor": "bcdb9faf2ddf4e23",
       "sample": "if (projectPath && typeof window !== 'undefined' && window.closureDesktop?.atlas) {",
-      "line": 142,
+      "line": 143,
       "count": 1
     },
     {
@@ -1818,7 +1819,7 @@
       "symbol": "revokeSpatialArtOverride->window.closureDesktop",
       "anchor": "bcdb9faf2ddf4e23",
       "sample": "if (projectPath && typeof window !== 'undefined' && window.closureDesktop?.atlas) {",
-      "line": 156,
+      "line": 157,
       "count": 1
     },
     {
@@ -1878,7 +1879,7 @@
       "symbol": "TopBar->window.closureDesktop",
       "anchor": "7b31e62779fa1d9a",
       "sample": "window.closureDesktop?.system?.maximize?.();",
-      "line": 789,
+      "line": 788,
       "count": 1
     },
     {
@@ -1888,7 +1889,7 @@
       "symbol": "TopBar->window.closureDesktop",
       "anchor": "bde2b5b074c49966",
       "sample": "const unsubTool = window.closureDesktop?.agent?.onToolEvent?.((data) => {",
-      "line": 265,
+      "line": 273,
       "count": 1
     },
     {
@@ -1898,7 +1899,7 @@
       "symbol": "ShowcaseReplayPanel->window.closureDesktop",
       "anchor": "6edcdcc7fe553dbf",
       "sample": "const readFile = window.closureDesktop?.fs?.readFile;",
-      "line": 497,
+      "line": 487,
       "count": 1
     },
     {
@@ -2568,7 +2569,7 @@
       "symbol": "handleExport->window.closureDesktop",
       "anchor": "7388230c57239a72",
       "sample": "window.closureDesktop?.system?.showItemInFolder?.(pdfRes.outputPath);",
-      "line": 1576,
+      "line": 1562,
       "count": 1
     },
     {
@@ -4936,10 +4937,10 @@
       "file": "apps/desktop/client/shell/main/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2421 lines (limit 800)",
-      "line": 2421,
+      "sample": "2420 lines (limit 800)",
+      "line": 2420,
       "count": 1,
-      "maxLines": 2421
+      "maxLines": 2420
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agentIpc.ts|<file-lines>|max-lines:800",
@@ -5189,10 +5190,10 @@
       "file": "apps/desktop/client/shell/main/ipc/showcaseSandboxIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "925 lines (limit 800)",
-      "line": 925,
+      "sample": "863 lines (limit 800)",
+      "line": 863,
       "count": 1,
-      "maxLines": 925
+      "maxLines": 863
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolExecution.ts|<file-lines>|max-lines:800",
@@ -5519,10 +5520,10 @@
       "file": "apps/desktop/client/shell/main/ipc/visualDirectorIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3162 lines (limit 800)",
-      "line": 3162,
+      "sample": "3157 lines (limit 800)",
+      "line": 3157,
       "count": 1,
-      "maxLines": 3162
+      "maxLines": 3157
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/worldIpc.ts|<file-lines>|max-lines:800",
@@ -6641,10 +6642,10 @@
       "file": "apps/desktop/client/ui/src/features/assets/AssetsPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2173 lines (limit 800)",
-      "line": 2173,
+      "sample": "2171 lines (limit 800)",
+      "line": 2171,
       "count": 1,
-      "maxLines": 2173
+      "maxLines": 2171
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/atlas/AtlasCanvas.tsx|<file-lines>|max-lines:800",
@@ -6795,10 +6796,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/CharacterGraphWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1480 lines (limit 800)",
-      "line": 1480,
+      "sample": "1465 lines (limit 800)",
+      "line": 1465,
       "count": 1,
-      "maxLines": 1480
+      "maxLines": 1465
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/characterGraph/domain/commands.ts|<file-lines>|max-lines:800",
@@ -6861,10 +6862,10 @@
       "file": "apps/desktop/client/ui/src/features/craft/CraftPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1192 lines (limit 800)",
-      "line": 1192,
+      "sample": "1190 lines (limit 800)",
+      "line": 1190,
       "count": 1,
-      "maxLines": 1192
+      "maxLines": 1190
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/decon/DeconJobPanel.tsx|<file-lines>|max-lines:800",
@@ -6905,10 +6906,10 @@
       "file": "apps/desktop/client/ui/src/features/deep-creative/v2/DualStyleReportReader.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1113 lines (limit 800)",
-      "line": 1113,
+      "sample": "1098 lines (limit 800)",
+      "line": 1098,
       "count": 1,
-      "maxLines": 1113
+      "maxLines": 1098
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/deep-creative/v2/ScenarioLauncherSection.tsx|<file-lines>|max-lines:800",
@@ -6916,10 +6917,10 @@
       "file": "apps/desktop/client/ui/src/features/deep-creative/v2/ScenarioLauncherSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1294 lines (limit 800)",
-      "line": 1294,
+      "sample": "1293 lines (limit 800)",
+      "line": 1293,
       "count": 1,
-      "maxLines": 1294
+      "maxLines": 1293
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/OutlineEditor.tsx|<file-lines>|max-lines:800",
@@ -6960,10 +6961,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/visualAssets/studio/BatchQueueWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1570 lines (limit 800)",
-      "line": 1570,
+      "sample": "1568 lines (limit 800)",
+      "line": 1568,
       "count": 1,
-      "maxLines": 1570
+      "maxLines": 1568
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/ComposerStudioWorkspace.tsx|<file-lines>|max-lines:800",
@@ -7004,10 +7005,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/visualAssets/studio/PublishBundleWorkspace.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1171 lines (limit 800)",
-      "line": 1171,
+      "sample": "1168 lines (limit 800)",
+      "line": 1168,
       "count": 1,
-      "maxLines": 1171
+      "maxLines": 1168
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/StudioOperationPanel.tsx|<file-lines>|max-lines:800",
@@ -7015,10 +7016,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/visualAssets/studio/StudioOperationPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1578 lines (limit 800)",
-      "line": 1578,
+      "sample": "1572 lines (limit 800)",
+      "line": 1572,
       "count": 1,
-      "maxLines": 1578
+      "maxLines": 1572
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/StyleEvolutionLab.tsx|<file-lines>|max-lines:800",
@@ -7048,10 +7049,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/visualAssets/studio/VisualDirectorBoard.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "849 lines (limit 800)",
-      "line": 849,
+      "sample": "844 lines (limit 800)",
+      "line": 844,
       "count": 1,
-      "maxLines": 849
+      "maxLines": 844
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/visualStudioDraftStore.ts|<file-lines>|max-lines:800",
@@ -7158,10 +7159,10 @@
       "file": "apps/desktop/client/ui/src/features/onboarding/OnboardingStage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "943 lines (limit 800)",
-      "line": 943,
+      "sample": "913 lines (limit 800)",
+      "line": 913,
       "count": 1,
-      "maxLines": 943
+      "maxLines": 913
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/outline/EpisodeTacticalPane.tsx|<file-lines>|max-lines:800",
@@ -7180,10 +7181,10 @@
       "file": "apps/desktop/client/ui/src/features/outline/OutlineSandboxView.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1532 lines (limit 800)",
-      "line": 1532,
+      "sample": "1499 lines (limit 800)",
+      "line": 1499,
       "count": 1,
-      "maxLines": 1532
+      "maxLines": 1499
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/outline/PhaseEpisodes.tsx|<file-lines>|max-lines:800",
@@ -7279,10 +7280,10 @@
       "file": "apps/desktop/client/ui/src/features/research-settings/ResearchSettingsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1499 lines (limit 800)",
-      "line": 1499,
+      "sample": "1473 lines (limit 800)",
+      "line": 1473,
       "count": 1,
-      "maxLines": 1499
+      "maxLines": 1473
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/safe-delete/SafeDeleteModal.tsx|<file-lines>|max-lines:800",
@@ -7301,10 +7302,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardForm.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2884 lines (limit 800)",
-      "line": 2884,
+      "sample": "2866 lines (limit 800)",
+      "line": 2866,
       "count": 1,
-      "maxLines": 2884
+      "maxLines": 2866
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardSchemaDrawer.tsx|<file-lines>|max-lines:800",
@@ -7444,10 +7445,10 @@
       "file": "apps/desktop/client/ui/src/features/top-bar/TopBar.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "953 lines (limit 800)",
-      "line": 953,
+      "sample": "952 lines (limit 800)",
+      "line": 952,
       "count": 1,
-      "maxLines": 953
+      "maxLines": 952
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/tour/SpotlightTourOverlay.tsx|<file-lines>|max-lines:800",
@@ -7631,10 +7632,10 @@
       "file": "apps/desktop/client/ui/src/shared/components/ExportDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1927 lines (limit 800)",
-      "line": 1927,
+      "sample": "1925 lines (limit 800)",
+      "line": 1925,
       "count": 1,
-      "maxLines": 1927
+      "maxLines": 1925
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/components/motion/hoverEllipsisScroll.ts|<file-lines>|max-lines:800",
@@ -7862,10 +7863,10 @@
       "file": "apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "886 lines (limit 800)",
-      "line": 886,
+      "sample": "882 lines (limit 800)",
+      "line": 882,
       "count": 1,
-      "maxLines": 886
+      "maxLines": 882
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/model-protocols/src/antigravityCli/bridgeTurn.ts|<file-lines>|max-lines:800",
@@ -13691,10 +13692,10 @@
       "file": "apps/desktop/client/ui/src/features/assets/AssetsDetailPane.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "659 lines (limit 500)",
-      "line": 659,
+      "sample": "648 lines (limit 500)",
+      "line": 648,
       "count": 1,
-      "maxLines": 659
+      "maxLines": 648
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/atlas/AtlasFilesPanel.tsx|<file-lines>|max-lines:500",
@@ -13801,10 +13802,10 @@
       "file": "apps/desktop/client/ui/src/features/cocreation/RecallPreviewDrawer.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "534 lines (limit 500)",
-      "line": 534,
+      "sample": "530 lines (limit 500)",
+      "line": 530,
       "count": 1,
-      "maxLines": 534
+      "maxLines": 530
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/cocreation/SafeEntityRenameModal.tsx|<file-lines>|max-lines:500",
@@ -13834,10 +13835,10 @@
       "file": "apps/desktop/client/ui/src/features/command-palette/CommandPalette.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "683 lines (limit 500)",
-      "line": 683,
+      "sample": "655 lines (limit 500)",
+      "line": 655,
       "count": 1,
-      "maxLines": 683
+      "maxLines": 655
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/craft/CraftSkillsView.tsx|<file-lines>|max-lines:500",
@@ -14340,10 +14341,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/formControls.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "769 lines (limit 500)",
-      "line": 769,
+      "sample": "762 lines (limit 500)",
+      "line": 762,
       "count": 1,
-      "maxLines": 769
+      "maxLines": 762
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/setting/MasqueradeIdentitySection.tsx|<file-lines>|max-lines:500",
@@ -14351,10 +14352,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/MasqueradeIdentitySection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "678 lines (limit 500)",
-      "line": 678,
+      "sample": "675 lines (limit 500)",
+      "line": 675,
       "count": 1,
-      "maxLines": 678
+      "maxLines": 675
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/setting/relationshipProjection.ts|<file-lines>|max-lines:500",
@@ -14494,10 +14495,10 @@
       "file": "apps/desktop/client/ui/src/features/structure/StoryTimeCanvas.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "589 lines (limit 500)",
-      "line": 589,
+      "sample": "587 lines (limit 500)",
+      "line": 587,
       "count": 1,
-      "maxLines": 589
+      "maxLines": 587
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/structure/storyTimeModel.ts|<file-lines>|max-lines:500",
@@ -14549,10 +14550,10 @@
       "file": "apps/desktop/client/ui/src/features/structure/ValidationOverlay.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "705 lines (limit 500)",
-      "line": 705,
+      "sample": "702 lines (limit 500)",
+      "line": 702,
       "count": 1,
-      "maxLines": 705
+      "maxLines": 702
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/structure/WorkbenchChip.tsx|<file-lines>|max-lines:500",
@@ -14582,10 +14583,10 @@
       "file": "apps/desktop/client/ui/src/features/tour/ShowcaseReplayPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "761 lines (limit 500)",
-      "line": 761,
+      "sample": "756 lines (limit 500)",
+      "line": 756,
       "count": 1,
-      "maxLines": 761
+      "maxLines": 756
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/tour/tourStore.ts|<file-lines>|max-lines:500",
@@ -14626,10 +14627,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/FiveStageStyleSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "585 lines (limit 500)",
-      "line": 585,
+      "sample": "581 lines (limit 500)",
+      "line": 581,
       "count": 1,
-      "maxLines": 585
+      "maxLines": 581
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing-rules/ProseScaleCalibrationSection.tsx|<file-lines>|max-lines:500",
@@ -16494,7 +16495,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(app:get-version)",
       "anchor": "0baef1fbabaf594a",
       "sample": "registerGuardedIpc('app:get-version', {",
-      "line": 293,
+      "line": 294,
       "count": 1
     },
     {
@@ -16504,7 +16505,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(update:check)",
       "anchor": "8e9e1706f087fb38",
       "sample": "registerGuardedIpc('update:check', {",
-      "line": 298,
+      "line": 299,
       "count": 1
     },
     {
@@ -16514,7 +16515,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(update:download)",
       "anchor": "51fe9f375e7542fd",
       "sample": "registerGuardedIpc('update:download', {",
-      "line": 304,
+      "line": 305,
       "count": 1
     },
     {
@@ -16524,7 +16525,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(update:install)",
       "anchor": "ebe22e3d50670c83",
       "sample": "registerGuardedIpc('update:install', {",
-      "line": 320,
+      "line": 321,
       "count": 1
     },
     {
@@ -16534,7 +16535,7 @@
       "symbol": "handle->registerGuardedIpc(<dynamic>)",
       "anchor": "2c6a11dc9c3d42d4",
       "sample": "registerGuardedIpc<[unknown?], unknown>(channel, {",
-      "line": 681,
+      "line": 682,
       "count": 1
     },
     {
@@ -16544,7 +16545,7 @@
       "symbol": "registerVisualDirectorIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "1a2bc422819fa1d9",
       "sample": "registerGuardedIpc<[], PickedImportFile | null>(",
-      "line": 2112,
+      "line": 2113,
       "count": 1
     },
     {
@@ -16554,7 +16555,7 @@
       "symbol": "registerVisualDirectorIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "c6b4eb6cf65c977d",
       "sample": "registerGuardedIpc<[unknown?], PickedImportFile[]>(",
-      "line": 2197,
+      "line": 2198,
       "count": 1
     },
     {

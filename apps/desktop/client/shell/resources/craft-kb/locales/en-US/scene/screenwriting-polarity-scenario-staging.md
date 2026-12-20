@@ -4,13 +4,13 @@ title: "Scene Polarity Shifts (+/-), 3x3 Scenario Engineering (Three-Scenario Pi
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Trunk 2 of Closure's Wave 19 One-Spine-Four-Trunks craft system (scene-level dramatic mechanics and novelistic staging): drives live scenes via Mamet/Sorkin's three questions, three-beat tactic escalation, value polarity shifts (+/-), enter-late/leave-early pacing, and Hitchcockian info-gap hooks; replaces flat backdrops via 3x3 physical scouting, Three-Scenario Pivot (Paradigms A/B/C), and the Servant/Zhouben Three Reverse Questions; upgrades setting/plot/character into Stage×Performance×Image; and enforces 5 hard anti-script-flavor translation rules."
-tags: [qiaoduan, polarity-shift, scenario-3x3, three-scenario-pivot, stage-performance-image, anti-script-flavor, zhouben-three-questions, one-spine-four-trunks]
+summary: "Part of Closure’s craft system (scene-level dramatic mechanics and novelistic staging): drives live scenes via Mamet/Sorkin's three questions, three-beat tactic escalation, value polarity shifts (+/-), enter-late/leave-early pacing, and Hitchcockian info-gap hooks; replaces flat backdrops via 3x3 physical scouting, Three-Scenario Pivot (Paradigms A/B/C), and the Servant/Zhouben Three Reverse Questions; upgrades setting/plot/character into Stage×Performance×Image; and enforces 5 hard anti-script-flavor translation rules."
+tags: [qiaoduan, polarity-shift, scenario-3x3, three-scenario-pivot, stage-performance-image, anti-script-flavor, zhouben-three-questions]
 ---
 
 # Scene Polarity Shifts `+/-` × 3×3 Scenario Engineering (Three-Scenario Pivot) × Stage × Performance × Image & Five Anti-Script-Flavor Rules
 
-> This guide is **Trunk 2 (Micro-Scene Dramatic Mechanics & Novelistic Staging)** of Closure's Wave 19 **"One Spine, Four Trunks"** architecture: engineer polarity turns, physical spatial friction, and playable staging in the rehearsal layer first, then dismantle every bit of screenplay scaffolding through five hard translation rules so the finished prose reads as pure, embodied fiction.
+> This guide is **Micro-Scene Dramatic Mechanics & Novelistic Staging** in the Closure craft system: engineer polarity turns, physical spatial friction, and playable staging in the rehearsal layer first, then dismantle every bit of screenplay scaffolding through five hard translation rules so the finished prose reads as pure, embodied fiction.
 
 ---
 
@@ -33,11 +33,11 @@ Run five checks before drafting any live scene to cure flat arguments, talking h
 4. **Enter Late, Leave Early**:
    - Cut the opening third of walking in, pouring tea, and polite greetings; open straight on the spark where friction is already live.
    - Cut post-turn explanations and formal goodbyes; exit 1–2 sensory or action beats after the turn lands.
-5. **Hitchcockian Info-Gap Hook (`infoGapHook`: Bomb Under the Table)**:
+5. **Hitchcockian Info-Gap Hook (info gap hook: Bomb Under the Table)**:
    - A surprise blast gives 15 seconds of shock; showing the reader a 5-minute bomb under the table while two characters chat over coffee and keep delaying their exit delivers 15 minutes of agonizing **dramatic irony**.
    - Lock three parts: **countdown + trigger rule + lethal consequence**, while strictly enforcing POV isolation so uninformed characters never act on hidden knowledge.
-6. **Per-Scene Lens Switching (`activePhilosophyLens`) × EP13 Zero-Single-Use × EP21 Backward Motive Mining**:
-   - The 6 philosophies are never mutually exclusive cages: any scene can override `craftBlueprint.activePhilosophyLens` (e.g., `plot_drive` for an investigation beat, switching immediately to `emotion_drive` or `target_climax` for the public confrontation payoff).
+6. **Per-Scene Lens Switchin × EP13 Zero-Single-Use × EP21 Backward Motive Mining**:
+   - The 6 philosophies are never mutually exclusive cages: any scene can override active philosophy lens (e.g., plot drive for an investigation beat, switching immediately to emotion drive or target climax for the public confrontation payoff).
    - Enforce **EP13 zero-single-use integration** (reuse existing characters, traits, and props rather than dropping disposable one-off tools) and **EP21 backward motive mining** (trace residual scene fallout backward into earlier chapters to weave continuous villain clues).
 
 ### Worked Example: 90-Second Debt-Seal Negotiation
@@ -61,9 +61,9 @@ Stop dropping key clashes into generic "teahouses / living rooms / conference ro
 | **2. Translate to 3 Physical Specs** | Convert tasks to camera-visible spatial facts | ① Open square with natural foot traffic; ② right beside rival's storefront; ③ mobile platform or vertical escape route. | ① Cramped semi-transparent space; ② steady loud noise masking speech; ③ surfaces that hold ink, oil, or prints. |
 | **3. Force a Spatial Friction Singularity** | Let specs collide into a unique prop/action | *"Fixed stall can't flee"* × *"must gather crowd"* → **roaming parade float / mobile stage cart**! | *"Must mask voices"* × *"cannot shut doors without suspicion"* → **beside a live steam valve in a roaring dye mill**! |
 
-### 2. Three-Scenario Pivot (`scenario_pivot` · Reject Your First Mediocre Setting)
+### 2. Three-Scenario Pivot (scenario pivot · Reject Your First Mediocre Setting)
 
-For every `heavy_dramatize` scene, pitch three contrasting spatial paradigms (pair with `draw_variants` to blind-pick or hybridize):
+For every heavy dramatize scene, pitch three contrasting spatial paradigms (pair with draw variants to blind-pick or hybridize):
 - **Paradigm A · Performance-Cadence Type (Archetype: Flower Boat)**:
   - Beats: `Omen buildup → differentiated breakout climax (theatrical conviction over pedantic nitpicking) → dual-layer echo (crowd uproar + protagonist's quiet private beat)`.
   - Signature Move: Embed a **Foreground/Subject Dual Freeze-Frame (Stillness Inside Motion)** between climax and echo—roaring crowd or surging water in front, one razor-restrained glance or tiny gesture at center.
@@ -93,9 +93,9 @@ Upgrading traditional *"Setting / Plot / Character"* into three staging pillars 
 | **Character** | **Image (Interaction Builds Persona)** | Every retort, dodge, and punchline must sharpen each character's specific persona—never flatten the cast into identical wisecrackers. | Cool strategist and hot-headed mercenary trading identical internet-slang quips. |
 
 - **Subtext & Surface-vs-Core Offset**: In high-stakes emotional clashes (breakups, loyalty tests, dying trusts), let characters argue over a concrete everyday task or object (splitting a ledger, chopping vegetables, returning a key) while true intent leaks through deflections and paused hands.
-- **EP19 Performance Motivation (4 Sources · Cure `flat_polite_exchange`)**:
+- **EP19 Performance Motivation (4 Sources · Cure flat polite exchange)**:
   - Separate **Story Motive** (getting plot from A to B) from **Performance Motive** (why this exact beat is worth *watching* right now)—without the latter, logically airtight scenes turn into dry polite Q&A manuals.
-  - Four sources (`staging.performanceMotivation`): ① **`deus_ex_micro`** (micro-coincidence tension→release; effective when clever, dangerous if overused and visibly author-handed); ② **`character_source`** (a lively/mischievous character sparks action; freest source with infinite solutions—use **bracket placeholders** like `[sharp quip here]` while drafting to preserve flow); ③ **`plot_contrast`** (situational reversal/incongruity); ④ **`env_rule_trial`** (ensemble trials `1..N-1` showcase world rules and stage flair before attempt `N` breaks through).
+  - Four sources : ① **deus ex micro** (micro-coincidence tension→release; effective when clever, dangerous if overused and visibly author-handed); ② **character source** (a lively/mischievous character sparks action; freest source with infinite solutions—use **bracket placeholders** like `[sharp quip here]` while drafting to preserve flow); ③ **plot contrast** (situational reversal/incongruity); ④ **env rule trial** (ensemble trials `1..N-1` showcase world rules and stage flair before attempt `N` breaks through).
   - **Hard Redline**: Performance motivation MUST stay **subordinate to story motive** and respect plot/character/world bounds; frequency is a temperament dial (high = lively/adaptable; restrained = poetic/abstract).
 - **EP22 Three-Sense Paragraph Rhythm (`Opening / Progression / Closure` · Ritual × Freshness)**:
   - Treat each self-contained paragraph unit as three beats driven by **clear framing ritual × fresh contrast/rotation**: ① **Three-Element Entry** (ambient cry or active entrance clears room for the protagonist); ② **High-Emotion Disruption** (concrete physical crack, noise, or well-timed sharp remark directly replacing hollow pseudo-transitions like *"the atmosphere suddenly changed"*); ③ **Verdict / Snark Closure** (crisp takeaway line or in-character retort snaps the unit shut).
@@ -134,4 +134,4 @@ Upgrading traditional *"Setting / Plot / Character"* into three staging pillars 
 - [ ] Passed 3×3 spatial scouting and the Servant/Zhouben Three Reverse Questions (cannot survive intact in a blank white room); heavy scenes compared via Three-Scenario Pivot.
 - [ ] Zero raw camera terms, zero parenthetical emotion labels, and zero close-dialogue vs. wide-description tug-of-war.
 - [ ] Every levity beat clears all four safety gates (Stage Permit → Action → Persona → Implied Delivery); flat polite exchanges are cured via EP19 performance motivation (subordinate to story motive), and EP22 three-sense paragraph units & full review boundaries are respected.
-- **Closure Persistence**: `scene_graph_update` (`craftBlueprint.activePhilosophyLens`, `goal/obstacle/tacticShift`, `polarity`, `scenario3x3`, `staging` incl. `performanceMotivation`, `cadenceAndAnchors`, `infoGapHook`, `novelTranslationCues`) plus `info_release_map_update` and `draw_variants(mode="scenario_pivot")`.
+- **Saving in Closure**: Maintain Goal, Obstacle, Tactic Shift, Polarity, 3×3 Staging, Performance Motivation, and Info-Gap Hooks in Scene Detail, and use Variants to compare three scenarios.

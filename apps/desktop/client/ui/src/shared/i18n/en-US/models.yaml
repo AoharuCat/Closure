@@ -1018,13 +1018,13 @@ tavernCompat:
       native_per_role: "Per-role routing"
       raw_st_passthrough: "Raw ST passthrough"
     recompileBtn: "Compile matrix"
-    heuristicCheckBtn: "0-LLM quick check"
+    heuristicCheckBtn: "Local rule check"
     progressTitle: "Compiling 7-role conflict matrix"
     progressCurrentPrompt: "Inspecting: {prompt}"
     backendDecisionModel: "Local Decision model"
-    backendHeuristic: "0-LLM heuristics"
-    heuristicFallbackNotice: "Matrix compiled via 0-LLM heuristics. Configure a local Decision model for finer semantic routing."
-    decisionModelMissingNotice: No enabled local decision model or online judge tagged as Unmoderated was detected. Running with 0-LLM rule heuristics (lower precision on subtle mixed presets); download a local decision model or tag an online judge as unmoderated.
+    backendHeuristic: "Rule-based heuristics"
+    heuristicFallbackNotice: "Matrix compiled via local rule-based heuristics. Configure a local Decision model for finer semantic routing."
+    decisionModelMissingNotice: No enabled local decision model or online judge tagged as Unmoderated was detected. Running with local rule-based heuristics (lower precision on subtle mixed presets); download a local decision model or tag an online judge as unmoderated.
     configureDecisionModelAction: "Configure Decision model"
     autoStripRpLabel: Auto-strip mixed pure-RP lines in novel scenes
     actionsColumnHeader: Actions
@@ -1035,7 +1035,7 @@ tavernCompat:
     filterConflictAll: "All conflicts"
     promptColumnHeader: "Preset block"
     noMatrixTitle: "Routing matrix not compiled"
-    noMatrixDesc: "Select an active preset above and click \"Compile matrix\" or \"0-LLM quick check\"."
+    noMatrixDesc: "Select an active preset above and click \"Compile matrix\" or \"Local rule check\"."
     showcaseLockedHint: "Compiling or saving routing matrices is disabled in the 00000 showcase project."
     roles:
       prose_writer: "Prose Writer"
@@ -1174,7 +1174,7 @@ tavernCompat:
       closure_first: Keeps Closure prose sovereignty, locally stripping conflicting style and pure-RP blocks while novelizing complementary plot/character craft.
     minimalPrincipleNotice: "All 3 modes enforce the Universal Minimal-Rewrite Principles: preserve original voice and implied intent; explicit safety-lift segments stay frozen locally and are never sent to cloud models."
     runAiBtn: Split & Minimal Rewrite
-    runLocalBtn: Local 0-LLM RP Strip Only
+    runLocalBtn: Local-only RP Strip
     runningLabel: Splitting and rewriting…
     statFrozen: "Frozen local anchors: {count}"
     statRpStripped: "Local RP stripped: {count}"
@@ -1213,7 +1213,7 @@ tavernCompat:
       rewriter_error: Rewriter model request failed with an error
       frozen_safety_leak_guard: Outbound guard blocked a potential leak of a frozen local segment
     fallbackReasons:
-      rewriter_unavailable: No text rewriter model is configured; used the lossless 0-LLM local strip.
+      rewriter_unavailable: No text rewriter model is configured; used the local-only lossless strip.
       genericFallback: "Fell back to lossless local strip: {reason}"
     originalLabel: Original Preset Text (Read-only)
     draftLabel: Novelized Preview (Editable)
@@ -1413,7 +1413,7 @@ tavernCompat:
     IO_ERROR: "Failed to read or write local storage. Check disk space and permissions."
     INVALID_BINDING: "Invalid project Tavern compatibility binding configuration."
     PRESET_NOT_FOUND: "The selected active preset could not be found."
-    COMPILE_FAILED: "Matrix compilation failed. Retry or use the 0-LLM quick check."
+    COMPILE_FAILED: "Matrix compilation failed. Retry or run the local rule check."
     SCRIPT_NOT_ENABLED: "Enable this script in the workbench before running actions or opening its panel."
     SANDBOX_UNAVAILABLE: "The isolated sandbox view is currently unavailable."
     BUTTON_NOT_FOUND: "The requested script action button was not found."

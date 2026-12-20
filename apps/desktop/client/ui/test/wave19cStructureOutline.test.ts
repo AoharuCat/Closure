@@ -295,7 +295,8 @@ describe('Layer 4: SceneDetailCraftTab & SceneCard micro-indicator', () => {
     const badge = c2.querySelector('[data-scene-craft-badge]');
     expect(badge).not.toBeNull();
     expect(badge?.getAttribute('data-craft-weight')).toBe('heavy_dramatize');
-    expect(badge?.textContent).toContain('笃定 → 孤立无援');
+    expect(badge?.textContent).toContain('重场');
+    expect(badge?.getAttribute('title')).toContain('笃定 → 暗箭突袭 → 孤立无援');
   });
 
   it('buildCraftBlueprintFromDraft normalizes empty fields cleanly', () => {

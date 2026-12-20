@@ -184,8 +184,8 @@ imageStudio:
     handoffPromptAtmosphere: '장소 분위기 및 환경 특징: {atmosphere}.'
     returnToAtlas: '세계 도감으로 돌아가기'
     dismissBanner: '확인'
-    setAsBaseImage: '🗺️ 지도 바탕 이미지로 설정'
-    bindAsLandmark: '📍 랜드마크 콘셉트 아트로 연결'
+    setAsBaseImage: '지도 바탕 이미지로 설정'
+    bindAsLandmark: '랜드마크 콘셉트 아트로 연결'
     selectMapTitle: '대상 지도 선택'
     selectMapLabel: '이 이미지를 어느 지도의 바탕 이미지로 설정할까요?'
     selectMapConfirm: '바탕 이미지로 설정 후 네 모서리 정렬'
@@ -772,7 +772,7 @@ imageStudio:
       legacyEngineReadonlyBadge: 구버전 모델(0.5.0 읽기 전용)
     publish:
       title: '출판 및 파생물 패키징'
-      hardlinkNotice: "원본 이미지 보호가 켜져 있습니다: 내보내거나 이미지 정보를 지울 때 자동으로 사본을 분리하므로 원본 보관함은 절대 손상되지 않습니다."
+      hardlinkNotice: "내보낼 때 원본 이미지를 자동 보호하며 원본 보관함을 변경하지 않습니다."
       metadataPolicyTitle: 내보내기 이미지 정보 개인정보 보호 정책 (단일 선택)
       policyWipe: '외부 공개 · 모든 메타데이터 완전 삭제 (개인 프롬프트 유출 방지를 위해 연재 플랫폼·SNS·전자책 배포 시 권장)'
       policyRestore: 내부 보관 · 고화질 확대 후 원본 레시피 정보 유지 (추후 추적 및 재현 용이)
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "동일한 이름의 파일 {count}개가 이미 존재해 건너뛰었습니다."
   dropAborted: "프로젝트가 전환되어 나머지 드롭 파일은 가져오지 않았습니다."
   atlasSectionTitle: "세계 도감 연동"
-  setAsAtlasBase: "🗺️ 지도 바탕 이미지로 설정"
-  bindAsLandmark: "📍 랜드마크 콘셉트 이미지로 연결"
+  setAsAtlasBase: "지도 바탕 이미지로 설정"
+  bindAsLandmark: "랜드마크 콘셉트 이미지로 연결"
   atlasSelectMapTitle: "대상 지도 선택"
   atlasSelectMapLabel: "이 이미지를 어느 지도의 바탕 이미지로 사용할까요?"
   atlasSelectMapConfirm: "바탕으로 지정하고 네 모서리 정렬"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF가 inbox/에 저장되었습니다. 대화창으로 끌어다 놓으면 Agent가 파싱해 읽습니다."
   mapsDir: 월드 아틀라스
   settingsDir: 문체 규칙
+  materials: 자료
 
 # ── inspector ──
 inspector:

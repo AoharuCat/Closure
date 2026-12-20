@@ -323,6 +323,8 @@ describe('StrictSecretVault UI integration across settings pages', () => {
     const banner = await screen.findByTestId('secret-vault-warning-banner');
     expect(banner.textContent).toContain('settings.secretVaultLinuxHeadlessDesc');
 
+    // Mark page dirty before saving (Save button stays disabled while untouched)
+    fireEvent.click(screen.getByTestId('proxy-mode-off'));
     fireEvent.click(screen.getByRole('button', { name: 'researchSettings.save' }));
 
     await waitFor(() => {

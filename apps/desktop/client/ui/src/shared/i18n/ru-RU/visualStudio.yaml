@@ -184,8 +184,8 @@ imageStudio:
     handoffPromptAtmosphere: 'Атмосфера и детали места: {atmosphere}.'
     returnToAtlas: 'В Атлас мира'
     dismissBanner: 'Понятно'
-    setAsBaseImage: '🗺️ Подложка карты'
-    bindAsLandmark: '📍 Концепт-арт ориентира'
+    setAsBaseImage: 'Подложка карты'
+    bindAsLandmark: 'Концепт-арт ориентира'
     selectMapTitle: 'Выберите целевую карту'
     selectMapLabel: 'На какую карту поставить это изображение подложкой?'
     selectMapConfirm: 'Задать и выровнять углы'
@@ -772,7 +772,7 @@ imageStudio:
       legacyEngineReadonlyBadge: Устаревшая модель (только чтение 0.5.0)
     publish:
       title: 'Публикация и сборка производных пакетов'
-      hardlinkNotice: "Защита оригиналов включена: при экспорте создаются изолированные копии до изменения или очистки данных, исходная библиотека остаётся нетронутой."
+      hardlinkNotice: "Экспорт автоматически защищает оригинальные изображения."
       metadataPolicyTitle: Политика приватности данных изображения (взаимоисключающая)
       policyWipe: 'Публичный релиз · Стереть все метаданные (рекомендуется для площадок и публикаций)'
       policyRestore: Внутренний архив · Сохранить исходный рецепт после увеличения
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "Пропущено файлов: {count} — файл с таким именем уже есть."
   dropAborted: "Проект переключён — остальные файлы не импортированы."
   atlasSectionTitle: "Действия с Атласом мира"
-  setAsAtlasBase: "🗺️ Сделать подложкой карты"
-  bindAsLandmark: "📍 Привязать к ориентиру"
+  setAsAtlasBase: "Сделать подложкой карты"
+  bindAsLandmark: "Привязать к ориентиру"
   atlasSelectMapTitle: "Выберите карту"
   atlasSelectMapLabel: "Для какой карты задать это изображение подложкой?"
   atlasSelectMapConfirm: "Задать и выровнять углы"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF сохранён в inbox/ — перетащите его в чат агента для разбора и чтения."
   mapsDir: Атлас мира
   settingsDir: Стиль и правила
+  materials: Материалы
 
 # ── inspector ──
 inspector:

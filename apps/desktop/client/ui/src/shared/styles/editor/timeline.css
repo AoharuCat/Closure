@@ -25,6 +25,11 @@
   max-width: none;
 }
 
+.timeline-branch-select.timeline-branch-select :is(select, button):disabled {
+  color: var(--on-surface);
+  opacity: 0.9;
+}
+
 .timeline-create-form {
   display: flex;
   flex-direction: column;
@@ -216,7 +221,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
@@ -334,7 +339,7 @@
 .timeline-diff-count {
   min-width: 18px;
   padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container-high);
   color: var(--on-surface);
   font-size: 12px;

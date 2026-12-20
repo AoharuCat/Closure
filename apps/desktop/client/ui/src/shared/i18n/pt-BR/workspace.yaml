@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Limpar saída"
   tabsLabel: "Abas do Painel Inferior"
   collapse: "Recolher painel"
+  maximize: "Maximizar painel"
+  restore: "Restaurar altura do painel"
+  resizeHandle: "Redimensionar painel inferior"
   title: "Painel inferior"
 shortcuts:
   notifications: "Focar notificações"
@@ -251,7 +254,7 @@ nav:
   image_gen: "Gerar Imagens"
   assets: "Acervo"
   timeline: "Histórico"
-  world: "Mundo"
+  world: "Estado do mundo"
   structure: "Estrutura"
   setting: "Códice"
   character_graph: "Relações"
@@ -264,6 +267,10 @@ nav:
   settings: "Configurações"
   account: "Conta"
   logout: "Sair"
+  groupMoreTools: Mais ferramentas
+  expandMoreTools: Mostrar mais ferramentas ({count})
+  collapseMoreTools: Ocultar mais ferramentas
+  moreToolsActiveAria: Mais ferramentas (a página atual está neste grupo, {count} itens)
 
 # ── auth ──
 auth:
@@ -328,10 +335,10 @@ projects:
   workingStyle_unset_desc: "Deixar sem definição agora; ajuste na Visão Geral ou converse com a IA após criar o projeto."
   postWriteDepth: Sincronia pós-capítulo
   postWriteDepthHint: Pode ser ajustada separadamente e alterada em Visão Geral → Estilo de trabalho.
-  postWriteDepth_full: 5 eixos completos
-  postWriteDepth_full_desc: Executa a extração completa de 5 eixos após cada capítulo para máxima consistência em obras longas.
+  postWriteDepth_full: "Sincronização completa"
+  postWriteDepth_full_desc: "Verifica após cada capítulo o estado dos personagens, pistas e mudanças do mundo para máxima continuidade em obras longas."
   postWriteDepth_adaptive: Adaptativo
-  postWriteDepth_adaptive_desc: Mantém 5 eixos por padrão e usa o modo compacto só em capítulos calmos de transição; mesmos 15 destinos salvos com menos tempo e custo.
+  postWriteDepth_adaptive_desc: "Sincronização completa nos capítulos-chave e mais leve em transições calmas: os mesmos registros com menos tempo e custo."
   initExternalDirTitle: "Inicializar como projeto Closure"
   initExternalDirMessage: "A pasta selecionada \"{dir}\" ainda não contém project.yaml. Inicializá-la como projeto Closure? (Cancelar não alterará a pasta.)"
   initExternalDirConfirm: "Inicializar e abrir"
@@ -339,6 +346,7 @@ projects:
   locationDefaultTitle: "Pasta padrão de projetos"
   locationDefaultPlaceholder: "Pasta padrão"
   closeBlockedUnsaved: "O projeto ativo possui alterações não salvas ou tarefas em execução. Salve ou finalize antes de continuar."
+  advancedOptionsToggle: Opções avançadas (opcional)
 
 # ── fluent ──
 fluent:

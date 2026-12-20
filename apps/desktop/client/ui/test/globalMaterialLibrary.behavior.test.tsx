@@ -206,11 +206,20 @@ describe('explicit current-scope initialization', () => {
       );
     },
   );
+  const expectReingestState = (expectedDisabled: boolean) => {
+    const moreBtn = document.querySelector<HTMLElement>('[data-materials-more-menu="true"]');
+    expect(moreBtn).not.toBeNull();
+    fireEvent.click(moreBtn!);
+    const item = screen.getByRole('menuitem', { name: 'Re-ingest' });
+    if (expectedDisabled) expect(item).toHaveAttribute('aria-disabled', 'true');
+    else expect(item).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(item, { key: 'Escape' });
+  };
   it('mount and explicit refresh only read; retained list stays readable and processing is disabled', async () => {
     mount();
     await preview();
     expect(screen.getByText('Curated title')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Re-ingest' })).toBeDisabled();
+    expectReingestState(true);
     expect(screen.getByRole('button', { name: 'Browse files…' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await preview();
@@ -262,7 +271,7 @@ describe('explicit current-scope initialization', () => {
     );
     expect(status).toHaveBeenCalledTimes(2);
     expect(loadList).toHaveBeenLastCalledWith(true);
-    expect(screen.getByRole('button', { name: 'Re-ingest' })).toBeEnabled();
+    expectReingestState(false);
     expect(screen.getByText('Curated title')).toBeVisible();
   });
   it.each(['scope', 'project'] as const)(
@@ -399,7 +408,7 @@ describe('explicit current-scope initialization', () => {
       expect(status).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole('button', { name: 'Enable global material library' })).toBeNull();
       expect(screen.getByText('Curated title')).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Re-ingest' })).toBeDisabled();
+      expectReingestState(true);
     },
   );
   it('preserves a rejected invocation and refresh failure, without claiming success', async () => {
@@ -423,7 +432,7 @@ describe('explicit current-scope initialization', () => {
     confirm(true);
     await waitFor(() => expect(screen.getByText(/Read after enable failed/)).toBeVisible());
     expect(screen.queryByText('Global library available')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Re-ingest' })).toBeDisabled();
+    expectReingestState(true);
     expect(loadList).toHaveBeenLastCalledWith(true);
   });
   it('keeps readable rows when a list refresh fails', async () => {
@@ -444,7 +453,7 @@ describe('explicit current-scope initialization', () => {
     mount();
     await waitFor(() => expect(screen.getByText('Global library available')).toBeVisible());
     expect(action).toThrow();
-    expect(screen.getByRole('button', { name: 'Re-ingest' })).toBeEnabled();
+    expectReingestState(false);
     expect(screen.getByRole('button', { name: 'Browse files…' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(status).toHaveBeenCalledTimes(2));

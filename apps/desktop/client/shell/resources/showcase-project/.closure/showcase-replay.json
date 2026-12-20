@@ -41,7 +41,7 @@
       },
       {
         "key": "spatial_anchor",
-        "label": "World Atlas 空间锚点",
+        "label": "世界地图空间锚点",
         "verdict": "pass",
         "note": "第三温室 → 旧钟楼石坡（260m / 步行 5 分钟）及地下回音水道走向与地图完全吻合。"
       },
@@ -54,12 +54,12 @@
     ]
   },
   "kMinusOneDrawer": {
-    "title": "k-1 随章抽屉锁定（第 2 章末基线）",
+    "title": "前文防剧透记忆锁定（第 2 章末基线）",
     "lockedBaselineChapterId": "ch02",
     "lockedBaselineLabel": "第 2 章《白昼室友与折耳发带》章末快照 + SP 2.5 单向脱敏摘要",
     "includedFacts": [
       "米浴右手食指贴有透明创可贴（第 1 章夜战擦伤，第 2 章晨间已建立）",
-      "星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 sanitized_fact_summary）",
+      "星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 番外脱敏事实摘要）",
       "美浦波旁调阅十九年前封存的旧钟楼回音水道图纸（第 2 章末钩子）"
     ],
     "shieldedFutureAndPrivateFacts": [
@@ -69,7 +69,7 @@
     ]
   },
   "llmlintScan": {
-    "title": "llmlint 三层掩码 · 0 八股命中",
+    "title": "文风去套话体检 · 0 处命中",
     "status": "clean",
     "slopCount": 0,
     "protectedDialogueSpans": 6,
@@ -94,7 +94,7 @@
     ]
   },
   "wordDiff": {
-    "title": "词级 LCS 润色对比 · 第 3 章定稿微调",
+    "title": "词级润色对比 · 第 3 章定稿微调",
     "filePath": "chapters/ch03.md",
     "commitFrom": "v2: 前两章定稿与 SP 温室番外挂载",
     "commitTo": "v3: 第三章旧钟楼修订稿",

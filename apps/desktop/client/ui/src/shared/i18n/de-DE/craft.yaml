@@ -675,6 +675,7 @@ materials:
     deepRead: Im Lese-DAG vertiefen
     deepReadHint: Dieses Material im Lese-DAG-Arbeitsbereich gemeinsam mit Closure vertiefen
     deepReadNotReady: Material ist noch nicht bereit; bitte Abschluss der Aufnahme abwarten
+    moreMenu: Weitere Aktionen
   detail:
     label: "Materialdetails & Herkunft"
     close: "Detailbereich schließen"

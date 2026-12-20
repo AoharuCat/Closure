@@ -660,7 +660,8 @@ describe('Wave 8A Batch 8A.3 — Structure V3 UI', () => {
     expect(rows).toHaveLength(2); // capped to 2 in compact mode
     expect(rows[0]?.getAttribute('data-radar-promise-id')).toBe('p-overdue');
     const overdueBadge = band.querySelector('[data-radar-overdue-badge="p-overdue"]');
-    expect(overdueBadge?.textContent).toContain('🫏');
+    expect(overdueBadge?.querySelector('svg')).not.toBeNull();
+    expect(overdueBadge?.textContent).toContain('断草');
     expect(overdueBadge?.textContent).toContain('+4');
 
     // Expand shows the 3rd promise

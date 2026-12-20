@@ -113,7 +113,7 @@ html[data-custom-theme="on"][data-custom-theme="on"] {
   --input-bg: var(--custom-input-base);
   --input-bg-focus: var(--custom-input-focus-base);
   --chip-bg: var(--custom-chip-base);
-  --material-chrome-fill: color-mix(in srgb, var(--custom-chrome-base) 68%, transparent);
+  --material-chrome-fill: color-mix(in srgb, var(--custom-chrome-base) 86%, transparent);
   --material-layer-fill: color-mix(in srgb, var(--custom-surface-base) 82%, transparent);
 }
 
@@ -345,15 +345,4 @@ html[data-theme-switching="1"] *,
 html[data-theme-switching="1"] *::before,
 html[data-theme-switching="1"] *::after {
   transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }

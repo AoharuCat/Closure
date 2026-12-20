@@ -429,7 +429,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   font-size: var(--fontSizeBase200, 0.75rem);
   line-height: 1.45;
   white-space: nowrap;
@@ -838,4 +838,35 @@ html[data-motion="reduced"] .craft-media-preview__chevron {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.craft-header .closure-panel__title {
+  font-size: var(--fontSizeBase600, 1.5rem);
+  line-height: var(--lineHeightBase600, 2rem);
+  font-weight: 600;
+}
+
+.craft-hub-tab-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-high);
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200, 0.75rem);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.craft-terms-empty-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  margin-bottom: var(--space-sm);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200, 0.75rem);
+  line-height: 1.4;
 }

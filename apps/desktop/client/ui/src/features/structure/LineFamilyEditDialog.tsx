@@ -18,6 +18,7 @@ import {
   DialogSurface,
   DialogTitle,
   Field,
+  FluentIcon,
   Input,
   Select,
   controlSize,
@@ -185,7 +186,7 @@ export function LineFamilyEditDialog({
                   <option value="">{t('structure.lineFamilyDialog.familyUnset')}</option>
                   {FIVE_FAMILY_ORDER.map((fam) => (
                     <option key={fam} value={fam}>
-                      {`${FIVE_FAMILY_META[fam].emoji} ${t(FIVE_FAMILY_META[fam].labelKey)}`}
+                      {t(FIVE_FAMILY_META[fam].labelKey)}
                     </option>
                   ))}
                 </Select>
@@ -251,6 +252,7 @@ export function LineFamilyEditDialog({
 
             <div className="structure-line-family-dialog__supply" data-section="supply-targets">
               <p className="structure-line-family-dialog__supply-title">
+                <FluentIcon name="key" width={13} height={13} />{' '}
                 {t('structure.lineFamilyDialog.supplyTitle')}
               </p>
               <p className="structure-line-family-dialog__supply-hint">

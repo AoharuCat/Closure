@@ -744,6 +744,8 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
       );
       const motionCss = readFileSync(resolve(__dirname, '../src/shared/styles/motion.css'), 'utf8');
 
+      expect(workspaceCss).toContain('@keyframes closure-workspace-sidebar-open');
+      expect(workspaceCss).toContain('@keyframes closure-workspace-sidebar-close');
       expect(workspaceCss).toContain('@keyframes closure-workspace-agent-close');
       expect(workspaceCss).toMatch(
         /\.workspace-agent-pane--closing\s*\{[^}]*closure-workspace-agent-close[^}]*forwards/,
@@ -753,6 +755,30 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
         /\.workspace-agent-pane--unexpanding\s*\{[^}]*closure-workspace-workbench-unexpand/,
       );
 
+      // M2 zero per-frame layout reflow: no grid-template-columns / padding-left / width / margin-left / border-width animations
+      expect(workspaceCss).not.toMatch(/transition:\s*[^;]*grid-template-columns/);
+      expect(workspaceCss).not.toMatch(/\.workspace-body--sidebar-motion\s*>\s*\.workspace-row/);
+      expect(workspaceCss).not.toMatch(
+        /\.workspace-agent-pane--motion\s*\{[^}]*(?:\bwidth\b|\bborder-width\b)/,
+      );
+      for (const kfName of [
+        'closure-workspace-sidebar-open',
+        'closure-workspace-sidebar-close',
+        'closure-workspace-agent-open',
+        'closure-workspace-agent-close',
+        'closure-workspace-workbench-expand',
+        'closure-workspace-workbench-unexpand',
+      ]) {
+        const match = workspaceCss.match(
+          new RegExp(`@keyframes\\s+${kfName}\\s*\\{[\\s\\S]*?\\n\\}`),
+        );
+        expect(match?.[0], `missing @keyframes ${kfName}`).toBeTruthy();
+        expect(match![0]).not.toMatch(/\b(?:width|margin-left|padding-left|border-width)\s*:/);
+        expect(match![0]).toMatch(/\btransform\s*:/);
+      }
+
+      expect(motionCss).toContain('.workspace-sidebar--closing');
+      expect(motionCss).toContain('.icon-rail--motion');
       expect(motionCss).toContain('.workspace-agent-pane--closing');
       expect(motionCss).toContain('.workspace-agent-pane--unexpanding');
     });

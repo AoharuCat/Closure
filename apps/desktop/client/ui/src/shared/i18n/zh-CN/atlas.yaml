@@ -685,6 +685,7 @@ atlas:
     noTimedChapters: "暂无已排章序，当前展示全书静态基线。"
     qualifiedAudit: "精确资格核验"
     exitQualifiedAudit: "返回活态沙盘"
+    volumeRibbonAria: "按分卷快速跳转"
 
   fog:
     label: "谁的视野"

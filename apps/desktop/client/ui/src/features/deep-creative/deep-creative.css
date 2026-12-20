@@ -50,7 +50,7 @@
   align-items: center;
   gap: var(--space-3xs);
   padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: var(--text-xs);
   line-height: 18px;
   white-space: nowrap;
@@ -338,7 +338,7 @@
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm, 6px);
   padding: var(--space-2xs) var(--space-md);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -978,8 +978,9 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
 .di-coverage-chip {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-3xs);
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: var(--text-xs);
   font-weight: 500;
   white-space: nowrap;
@@ -1650,7 +1651,7 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   font-size: var(--text-xs);
   font-weight: 600;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--surface-container);
   color: var(--on-surface);
 }
@@ -2232,7 +2233,7 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   align-items: center;
   gap: var(--space-2xs);
   padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   border: 1px solid var(--border-default);
   background: var(--card-bg);
   color: var(--on-surface);
@@ -2254,7 +2255,7 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   justify-content: center;
   min-width: 18px;
   padding: 0 4px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--world-sim-actor-active-bg);
   color: var(--world-sim-actor-active);
   font-size: var(--fontSizeBase200);
@@ -2338,7 +2339,7 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--world-sim-undercurrent-bg);
   color: var(--world-sim-undercurrent);
   font-size: var(--fontSizeBase200);
@@ -2388,7 +2389,7 @@ html[data-motion="reduced"] .di-dag-node--blocked:hover {
   align-items: center;
   gap: var(--space-3xs);
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--world-sim-actor-active-bg);
   color: var(--world-sim-actor-active);
   font-size: var(--fontSizeBase200);

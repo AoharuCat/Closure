@@ -22,7 +22,18 @@
  */
 import { useEffect, useRef } from 'react';
 import type { MaterialSummary } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Tooltip,
+} from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isMacPlatform } from '../../shared/platform/macosShortcuts';
 import { useAppStore } from '../../shared/store/appStore';
@@ -259,7 +270,9 @@ export function MaterialRow({
       <div className="materials-cell materials-cell--quality">
         {(() => {
           const hasQualityIssue = failed || row.scanned || row.nonUtf8;
-          if (!hasQualityIssue && qualityNotes === null) return null;
+          if (!hasQualityIssue && qualityNotes === null) {
+            return <span className="materials-cell-empty">—</span>;
+          }
           const renderBadges = (extraProps?: { 'data-quality-notes'?: string }) => (
             <span className="materials-quality" {...extraProps}>
               {failed && (
@@ -326,51 +339,6 @@ export function MaterialRow({
           />
         </Tooltip>
         <Tooltip
-          label={t(
-            isMacPlatform() ? 'materials.action.revealInFinder' : 'materials.action.revealDerived',
-          )}
-          placement="top"
-        >
-          <Button
-            type="button"
-            size="small"
-            appearance="subtle"
-            icon={<FluentIcon name="openFolder" />}
-            className="materials-iconbtn"
-            aria-label={t(
-              isMacPlatform()
-                ? 'materials.action.revealInFinder'
-                : 'materials.action.revealDerived',
-            )}
-            onClick={onReveal}
-          />
-        </Tooltip>
-        <Tooltip label={t('materials.action.editProvenance')} placement="top">
-          <Button
-            type="button"
-            size="small"
-            appearance="subtle"
-            icon={<FluentIcon name="edit" />}
-            className={`materials-iconbtn${expanded ? ' materials-iconbtn--active' : ''}`}
-            aria-label={t('materials.action.editProvenance')}
-            aria-pressed={expanded}
-            onClick={onToggleProvenance}
-          />
-        </Tooltip>
-        <Tooltip label={t('materials.action.reingest')} placement="top">
-          <Button
-            type="button"
-            size="small"
-            appearance="subtle"
-            icon={<FluentIcon name="refresh" />}
-            className="materials-iconbtn"
-            aria-label={t('materials.action.reingest')}
-            onClick={onReingest}
-            disabled={busy || writesDisabled || deletePending}
-          />
-        </Tooltip>
-        {/* E10.2b 蒸馏入队（徽章见名称列；disabled 态 tooltip 诚实说明原因）。 */}
-        <Tooltip
           label={distillNotDistillable ? t('craft.distill.notDistillable') : t('craft.distill.run')}
           placement="top"
         >
@@ -384,25 +352,6 @@ export function MaterialRow({
             onClick={onDistill}
             disabled={busy || writesDisabled || distillInFlight || distillNotDistillable}
             data-distill-run="true"
-          />
-        </Tooltip>
-        {/* F8 拆书入口（§7.11——按拆书资格启用并解释；disabled tooltip 说明不可拆原因）。 */}
-        <Tooltip
-          label={
-            deconEligible ? t('materials.action.deconHint') : t('materials.action.deconNotEligible')
-          }
-          placement="top"
-        >
-          <Button
-            type="button"
-            size="small"
-            appearance="subtle"
-            icon={<FluentIcon name="book" />}
-            className="materials-iconbtn"
-            aria-label={t('materials.action.decon')}
-            onClick={onDecon}
-            disabled={busy || writesDisabled || !deconEligible}
-            data-decon-run="true"
           />
         </Tooltip>
         {onDeepRead && (
@@ -427,23 +376,67 @@ export function MaterialRow({
             />
           </Tooltip>
         )}
-        <Tooltip
-          label={t(deletePending ? 'materials.action.deleteAgain' : 'materials.action.delete')}
-          placement="top"
-        >
-          <Button
-            type="button"
-            size="small"
-            appearance="subtle"
-            icon={<FluentIcon name="delete" />}
-            className="materials-iconbtn materials-iconbtn--danger"
-            aria-label={t(
-              deletePending ? 'materials.action.deleteAgain' : 'materials.action.delete',
+        <Menu positioning="below-end">
+          <MenuTrigger disableButtonEnhancement>
+            {(triggerProps) => (
+              <Tooltip label={t('materials.action.moreMenu')} placement="top">
+                <Button
+                  {...triggerProps}
+                  type="button"
+                  size="small"
+                  appearance="subtle"
+                  icon={<FluentIcon name="more" />}
+                  className="materials-iconbtn"
+                  aria-label={t('materials.action.moreMenu')}
+                  data-materials-more-menu="true"
+                />
+              </Tooltip>
             )}
-            onClick={onDelete}
-            disabled={busy || writesDisabled}
-          />
-        </Tooltip>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <MenuItem icon={<FluentIcon name="openFolder" />} onClick={onReveal}>
+                {t(
+                  isMacPlatform()
+                    ? 'materials.action.revealInFinder'
+                    : 'materials.action.revealDerived',
+                )}
+              </MenuItem>
+              <MenuItem icon={<FluentIcon name="edit" />} onClick={onToggleProvenance}>
+                {t('materials.action.editProvenance')}
+              </MenuItem>
+              <MenuItem
+                icon={<FluentIcon name="refresh" />}
+                disabled={busy || writesDisabled || deletePending}
+                onClick={onReingest}
+              >
+                {t('materials.action.reingest')}
+              </MenuItem>
+              <MenuItem
+                icon={<FluentIcon name="book" />}
+                disabled={busy || writesDisabled || !deconEligible}
+                title={
+                  deconEligible
+                    ? t('materials.action.deconHint')
+                    : t('materials.action.deconNotEligible')
+                }
+                data-decon-run="true"
+                onClick={onDecon}
+              >
+                {t('materials.action.decon')}
+              </MenuItem>
+              <MenuDivider />
+              <MenuItem
+                icon={<FluentIcon name="delete" />}
+                className="materials-menuitem--danger"
+                disabled={busy || writesDisabled}
+                onClick={onDelete}
+              >
+                {t(deletePending ? 'materials.action.deleteAgain' : 'materials.action.delete')}
+              </MenuItem>
+            </MenuList>
+          </MenuPopover>
+        </Menu>
       </div>
     </div>
   );

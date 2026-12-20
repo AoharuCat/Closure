@@ -1001,13 +1001,13 @@ tavernCompat:
       native_per_role: "原生分角色路由"
       raw_st_passthrough: "原始酒館整包直通"
     recompileBtn: "一鍵重編譯矩陣"
-    heuristicCheckBtn: "0-LLM 快速體檢"
+    heuristicCheckBtn: "本機規則體檢"
     progressTitle: "正在編譯 7 角色衝突矩陣"
     progressCurrentPrompt: "目前詞條：{prompt}"
     backendDecisionModel: "本機決策模型"
-    backendHeuristic: "0-LLM 規則啟發"
-    heuristicFallbackNotice: "本次矩陣透過 0-LLM 規則啟發產生；設定本機決策模型可獲得更精細的語意歸類。"
-    decisionModelMissingNotice: 未偵測到已啟用的本機決策模型或標註「無審查」的線上判定模型，目前以 0-LLM 規則啟發式運作（對隱晦混合預設精度較低）；建議下載本機決策模型或為線上判定連線標註無審查。
+    backendHeuristic: "本機規則啟發"
+    heuristicFallbackNotice: "本次矩陣透過本機規則啟發產生；設定本機決策模型可獲得更精細的語意歸類。"
+    decisionModelMissingNotice: 未偵測到已啟用的本機決策模型或標註「無審查」的線上判定模型，目前以本機規則啟發式運作（對隱晦混合預設精度較低）；建議下載本機決策模型或為線上判定連線標註無審查。
     configureDecisionModelAction: "設定本機決策模型"
     autoStripRpLabel: 小說場景自動剝離混入的純 RP 句
     actionsColumnHeader: 操作
@@ -1018,7 +1018,7 @@ tavernCompat:
     filterConflictAll: "全部衝突等級"
     promptColumnHeader: "預設詞條"
     noMatrixTitle: "尚未編譯分工路由矩陣"
-    noMatrixDesc: "請先於頂部選擇使用中預設，再點擊「一鍵重編譯矩陣」或「0-LLM 快速體檢」。"
+    noMatrixDesc: "請先於頂部選擇使用中預設，再點擊「一鍵重編譯矩陣」或「本機規則體檢」。"
     showcaseLockedHint: "00000 示範書不允許編譯或儲存分工矩陣。"
     roles:
       prose_writer: "正文寫手"
@@ -1157,7 +1157,7 @@ tavernCompat:
       closure_first: 由 Closure 保留文風與節奏主權，剔除衝突文風與純 RP 句，僅保留並小說化互補的劇情／人物規則。
     minimalPrincipleNotice: 全 3 種模式一律嚴格遵守「通用最小改寫原則」：盡量保留原風格與隱含配合意圖，顯式破限段於本機凍結絕不外發雲端。
     runAiBtn: 執行拆解與最小改寫
-    runLocalBtn: 僅本機 0-LLM 剝離純 RP
+    runLocalBtn: 僅無模型本機剝離純 RP
     runningLabel: 正在拆解與最小改寫…
     statFrozen: 凍結破限段（未發雲端）{count} 個
     statRpStripped: 本機剝離純 RP 段 {count} 個
@@ -1196,7 +1196,7 @@ tavernCompat:
       rewriter_error: 呼叫改寫模型時發生例外錯誤
       frozen_safety_leak_guard: 出站安全守衛攔截了潛在的凍結破限段外洩風險
     fallbackReasons:
-      rewriter_unavailable: 目前未設定可用的文字改寫模型，已自動採用本機 0-LLM 無損剝離版。
+      rewriter_unavailable: 目前未設定可用的文字改寫模型，已自動採用無模型本機無損剝離版。
       genericFallback: 已回退至本機無損剝離版：{reason}
     originalLabel: 改前原版（唯讀，絕不改動原預設）
     draftLabel: 改後預覽（可手動微調）
@@ -1396,7 +1396,7 @@ tavernCompat:
     IO_ERROR: "本機儲存讀寫失敗，請檢查磁碟空間與權限。"
     INVALID_BINDING: "專案酒館相容綁定設定無效。"
     PRESET_NOT_FOUND: "找不到目前選擇的使用中預設。"
-    COMPILE_FAILED: "分工路由矩陣編譯未完成，請重試或改用 0-LLM 快速體檢。"
+    COMPILE_FAILED: "分工路由矩陣編譯未完成，請重試或改用本機規則體檢。"
     SCRIPT_NOT_ENABLED: "請先在工作台啟用該腳本後再執行或開啟設定面板。"
     SANDBOX_UNAVAILABLE: "隔離沙盒檢視目前無法使用，請重試。"
     BUTTON_NOT_FOUND: "未在腳本中偵測到對應的擴充按鈕。"

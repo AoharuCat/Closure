@@ -19,15 +19,31 @@ function dedupeProjectsByPath(projects: readonly ProjectMeta[]): ProjectMeta[] {
   return next;
 }
 
+type SandboxCapableProject = ProjectMeta & { isSandboxShowcase?: boolean };
+
+function isShowcaseRecentEntry(project: ProjectMeta | null | undefined): boolean {
+  if (!project) return false;
+  return (
+    project.projectId === '00000' || Boolean((project as SandboxCapableProject).isSandboxShowcase)
+  );
+}
+
 function loadInitial(): ProjectMeta[] {
   const raw = storage.get<ProjectMeta[]>(STORAGE_KEY, []);
   if (!Array.isArray(raw)) return [];
-  return dedupeProjectsByPath(
+  const cleaned = dedupeProjectsByPath(
     raw.filter(
       (item): item is ProjectMeta =>
-        Boolean(item) && typeof item.name === 'string' && typeof item.path === 'string',
+        Boolean(item) &&
+        typeof item.name === 'string' &&
+        typeof item.path === 'string' &&
+        !isShowcaseRecentEntry(item),
     ),
   );
+  if (cleaned.length !== raw.length) {
+    persist(cleaned);
+  }
+  return cleaned;
 }
 
 function persist(projects: ProjectMeta[]): void {
@@ -51,6 +67,7 @@ export const createRecentProjectsSlice: StateCreator<
   recentProjects: loadInitial(),
 
   addRecentProject(project) {
+    if (isShowcaseRecentEntry(project)) return;
     const current = get().recentProjects;
     const filtered = current.filter((item) => !sameProjectPath(item.path, project.path));
     const next = dedupeProjectsByPath([project, ...filtered]);
@@ -65,7 +82,7 @@ export const createRecentProjectsSlice: StateCreator<
   },
 
   replaceRecentProjects(projects) {
-    const next = dedupeProjectsByPath(projects);
+    const next = dedupeProjectsByPath(projects.filter((item) => !isShowcaseRecentEntry(item)));
     persist(next);
     set({ recentProjects: next });
   },

@@ -4,13 +4,13 @@ title: "Entrenamiento de Guion Improvisado/No Improvisado, Escaleta en Cajas con
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 3 del sistema artesanal Ola 19 Una Columna, Cuatro Troncos (flujo de ensayo, entrenamiento muscular y revisión en sala): integra la escaleta en cajas (Box-Script) con caída-antes-del-impulso y presupuesto de doble foco, entrenamiento dual improvisado vs. no improvisado (con autoactuación/grabación en 3 fases y lectura en frío a 30 días), redacción de escenas clave en tres pasadas por pistas (pista sonora → pista visual → unificación novelística), lectura en mesa de Writers' Room / prueba de voz sin nombre / tabla de decodificación de Neil Gaiman / cirugía en cinco pasadas / reagrupación en seis colores sin reescribir palabras, más rescate 4D del bloqueo y auditoría de 5 señales contra la deriva perezosa."
-tags: [playbook, caida-antes-del-impulso, presupuesto-doble-foco, tres-pasadas, sala-de-guionistas, entrenamiento-improvisado, rescate-bloqueo, una-columna-cuatro-troncos]
+summary: "Tronco 3 del sistema artesanal Closure Una Columna, Cuatro Troncos (flujo de ensayo, entrenamiento muscular y revisión en sala): integra la escaleta en cajas (Box-Script) con caída-antes-del-impulso y presupuesto de doble foco, entrenamiento dual improvisado vs. no improvisado (con autoactuación/grabación en 3 fases y lectura en frío a 30 días), redacción de escenas clave en tres pasadas por pistas (pista sonora → pista visual → unificación novelística), lectura en mesa de Writers' Room / prueba de voz sin nombre / tabla de decodificación de Neil Gaiman / cirugía en cinco pasadas / reagrupación en seis colores sin reescribir palabras, más rescate 4D del bloqueo y auditoría de 5 señales contra la deriva perezosa."
+tags: [playbook, caida-antes-del-impulso, presupuesto-doble-foco, tres-pasadas, sala-de-guionistas, entrenamiento-improvisado, rescate-bloqueo]
 ---
 
 # Entrenamiento de Guion Improvisado/No Improvisado × Redacción en Tres Pasadas × Revisión en Sala de Guionistas y Rescate 4D del Bloqueo
 
-> Esta guía es el **Tronco 3 (Flujo de Ensayo, Acondicionamiento del Oficio y Sala de Revisión)** del sistema **«Una Columna, Cuatro Troncos»** de la Ola 19: sustituye el «exprimir borradores a base de pura inspiración, quedarse mirando la página en blanco y pulir adjetivos sin rumbo» por una cadena industrial repetible y de baja sobrecarga cognitiva.
+> Esta guía es el **Tronco 3 (Flujo de Ensayo, Acondicionamiento del Oficio y Sala de Revisión)** del sistema **«Una Columna, Cuatro Troncos»** : sustituye el «exprimir borradores a base de pura inspiración, quedarse mirando la página en blanco y pulir adjetivos sin rumbo» por una cadena industrial repetible y de baja sobrecarga cognitiva.
 
 ---
 
@@ -18,15 +18,15 @@ tags: [playbook, caida-antes-del-impulso, presupuesto-doble-foco, tres-pasadas, 
 
 Antes de redactar prosa completa, convierte cada unidad media (4 actos o 3–10 capítulos) en ligeras **cajas** para afinar el ritmo de antemano y reducir la reescritura en un 80 %:
 
-1. **Cuatro Campos Duros por Caja**: Cada caja anota solo `Tiempo/Espacio y hablantes (≤ 5)` + `Un hecho observable en acción (≤ 25 palabras)` + `Polaridad entrada→salida (+→- / -→+ / -→--)` + `Etiqueta de presupuesto` (`heavy_dramatize` / `standard` / `functional_summary`).
+1. **Cuatro Campos Duros por Caja**: Cada caja anota solo `Tiempo/Espacio y hablantes (≤ 5)` + `Un hecho observable en acción (≤ 25 palabras)` + `Polaridad entrada→salida (+→- / -→+ / -→--)` + `Etiqueta de presupuesto` (heavy dramatize / standard / functional summary).
 2. **Cadena Causal «Por Tanto / Pero»**: Dos cajas contiguas solo pueden unirse mediante **«Por tanto» (avance causal)** o **«Pero» (obstáculo imprevisto)**. Donde aparezca **«Y entonces» (mera sucesión temporal inconexa)**, corta, fusiona o vuelve a enganchar la causa.
 3. **Primer Acto / Apertura de Unidad Obligatoriamente en «Caída Antes del Impulso (Dip Before Rise)»**:
    - **Caída (*Dip*)**: Presenta deprisa la situación vigente y descarga un golpe o humillación que rompa el equilibrio;
    - **Impulso (*Rise*)**: Antes de tocar fondo anímico, el protagonista adopta una actitud inesperada, agarra una baza o anuncia su contraataque.
    - **Línea roja**: Si toda la secuencia encadena palizas y agravios sin respuesta activa (*caída sin impulso*), el lector pierde la agencia del protagonista y el ritmo se hunde.
 4. **Regla del Presupuesto Detallado de Doble Foco**:
-   - En una unidad media solo se encienden **como máximo 1–2 picos de dramatización intensa (`heavy_dramatize`)** (fórmula habitual: primer triunfo/ruptura ascendente del protagonista + clímax central de unidad).
-   - Preparación, desplazamientos, limpiezas rutinarias y resacas van a **resumen funcional (`functional_summary`)**: prima la función sobre la pirotecnia; repartir 4.000 palabras ornamentales en cada capítulo diluye el clímax.
+   - En una unidad media solo se encienden **como máximo 1–2 picos de dramatización intensa** (fórmula habitual: primer triunfo/ruptura ascendente del protagonista + clímax central de unidad).
+   - Preparación, desplazamientos, limpiezas rutinarias y resacas van a **resumen funcional**: prima la función sobre la pirotecnia; repartir 4.000 palabras ornamentales en cada capítulo diluye el clímax.
 5. **Entrelazado Tricolor A / B / C**: Línea A (conflicto externo ~55 %) × Línea B (vínculos y confianza ~30 %) × Línea C (corriente subterránea / respiro ~15 %). Jamás permitas que una línea acapare > 4 escenas seguidas; coloca en el punto medio y en el clímax una **Escena Encrucijada** donde B o C alteren el modo de resolver A.
 
 ---
@@ -50,7 +50,7 @@ El músculo narrativo se divide en dos: **instinto teatral improvisado** (que el
 
 ## 3. Cadena Anti-Sobrecarga para Escenas Fuertes: Redacción en Tres Pasadas por Pistas
 
-Al redactar una escena `heavy_dramatize`, intentar controlar a la vez trama, movimiento escénico, distancia, réplicas y estilo bloquea la mente. Separa pistas para que cada pasada cumpla un solo cometido:
+Al redactar una escena heavy dramatize, intentar controlar a la vez trama, movimiento escénico, distancia, réplicas y estilo bloquea la mente. Separa pistas para que cada pasada cumpla un solo cometido:
 
 1. **Pasada 1 · Solo Pista Sonora (Onda largo-corto + Acumulación + Colchón de secundarios)**:
    - Olvida adornos y detalles; traza solo el perfil auditivo y rítmico: dónde se apila el bullicio, qué estruendo concreto (golpe en la mesa / portazo / campana) limpia la sala en seco, qué 1–2 pullas secundarias sirven de escalón al protagonista y dónde baja la voz antes de detonar.
@@ -117,8 +117,8 @@ Cuando la improvisación contradiga tu escaleta o plano escénico, sométela a c
 
 ## 6. Lista de Verificación de Sala y Mapeo de Persistencia en Closure
 
-- [ ] La escaleta en cajas cumple enlaces «por tanto / pero», apertura «caída antes del impulso» y ≤ 2 picos `heavy_dramatize`.
+- [ ] La escaleta en cajas cumple enlaces «por tanto / pero», apertura «caída antes del impulso» y ≤ 2 picos heavy dramatize.
 - [ ] Las escenas clave siguieron las Tres Pasadas por Pistas (Audio → Visual → Pulido novelístico unificado) sin perder anclas por sobrecarga.
 - [ ] Superadas Lectura en Mesa, Prueba de Voz Sin Nombre (≥ 85 %) y decodificación de notas en 3 columnas antes de aplicar las pasadas quirúrgicas pertinentes.
 - [ ] Todo desvío sobre la escaleta superó las 5 señales como elevación orgánica genuina y no deriva perezosa.
-- **Persistencia en Closure**: `outline_update` (`boxScriptBudget.dipBeforeRise`, `heavyFocusSceneIds`) / `episode_outlines_update` (`dramaticBudget`) / `draw_variants` (repetición con restricción de director) / `rewrite_passage` (cirugía dirigida) / `story_decisions_update` (ADR de elevaciones orgánicas aceptadas).
+- **Guardar en Closure**: Registra los ritmos de caída previa y las escenas de énfasis en el esquema y la escaleta, usa Variantes para reensayos con restricciones y anota los giros aceptados en Decisiones de historia.

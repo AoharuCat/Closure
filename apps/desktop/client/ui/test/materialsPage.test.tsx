@@ -38,6 +38,20 @@ import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type { Material, MaterialSummary } from '@closure/shared-contracts';
 
+function openMoreMenu(index = 0): void {
+  const triggers = document.querySelectorAll<HTMLButtonElement>(
+    '[data-materials-more-menu="true"]',
+  );
+  const trigger = triggers[index];
+  if (!trigger) throw new Error(`Missing [data-materials-more-menu="true"] at index ${index}`);
+  fireEvent.click(trigger);
+}
+
+function getRowMenuItem(name: string, rowIndex = 0): HTMLElement {
+  openMoreMenu(rowIndex);
+  return screen.getByRole('menuitem', { name });
+}
+
 // ── fixtures ──
 
 function summaryFixture(over: Partial<MaterialSummary> = {}): MaterialSummary {
@@ -399,7 +413,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
     deleteMaterialSpy.mockResolvedValueOnce({ ok: true, removedSourceFile, removedDerivedFile });
     seedState({ materialsList: [summaryFixture()] });
     render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    fireEvent.click(getRowMenuItem('materials.action.delete'));
     await act(async () => {
       useConfirmStore.getState().resolveConfirm(true);
     });
@@ -421,8 +435,14 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
     expect(container.querySelector('[data-delete-pending="true"]')).toHaveTextContent(
       'materials.action.deletePending',
     );
-    expect(screen.getByRole('button', { name: 'materials.action.deleteAgain' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'materials.action.reingest' })).toBeDisabled();
+    openMoreMenu();
+    expect(
+      screen.getByRole('menuitem', { name: 'materials.action.deleteAgain' }),
+    ).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'materials.action.reingest' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     expect(container.querySelector('[data-distill-run="true"]')).toBeDisabled();
     expect(deleteMaterialSpy).not.toHaveBeenCalled();
   });
@@ -430,7 +450,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
   it.each([false, true])('待删材料明确重新确认(%s)，确认前不提交', async (confirmed) => {
     seedState({ materialsList: [summaryFixture({ status: 'delete-pending' })] });
     render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.deleteAgain' }));
+    fireEvent.click(getRowMenuItem('materials.action.deleteAgain'));
     expect(useConfirmStore.getState().confirmOptions).toMatchObject({
       title: 'materials.action.deleteAgainTitle',
       message: 'materials.action.deleteAgainMessage',
@@ -450,7 +470,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
     async (kind) => {
       seedState({ materialsList: [summaryFixture({ status: 'delete-pending' })] });
       render(<MaterialsPage />);
-      fireEvent.click(screen.getByRole('button', { name: 'materials.action.deleteAgain' }));
+      fireEvent.click(getRowMenuItem('materials.action.deleteAgain'));
       const original = useAppStore.getState();
       act(() => {
         if (kind === 'project') {
@@ -488,7 +508,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
   it('确认期间卸载，不在新页面继续删除', async () => {
     seedState({ materialsList: [summaryFixture()] });
     const view = render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    fireEvent.click(getRowMenuItem('materials.action.delete'));
     view.unmount();
     await act(async () => {
       useConfirmStore.getState().resolveConfirm(true);
@@ -504,10 +524,9 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
       ],
     });
     render(<MaterialsPage />);
-    const buttons = screen.getAllByRole('button', { name: 'materials.action.delete' });
-    fireEvent.click(buttons[0]!);
+    fireEvent.click(getRowMenuItem('materials.action.delete', 0));
     const resolve = useConfirmStore.getState().confirmResolve;
-    fireEvent.click(buttons[1]!);
+    fireEvent.click(getRowMenuItem('materials.action.delete', 1));
     expect(useConfirmStore.getState().confirmResolve).toBe(resolve);
     await act(async () => {
       useConfirmStore.getState().resolveConfirm(true);
@@ -530,7 +549,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
     );
     seedState({ materialsList: [summaryFixture()] });
     render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    fireEvent.click(getRowMenuItem('materials.action.delete'));
     await act(async () => {
       useConfirmStore.getState().resolveConfirm(true);
     });
@@ -550,7 +569,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
   it('删除钮 → 全局确认 → 确认 → 桥 deleteMaterial + 成功 toast', async () => {
     seedState({ materialsList: [summaryFixture()] });
     render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    fireEvent.click(getRowMenuItem('materials.action.delete'));
     // 确认框弹起（confirmStore）——确认后删除继续。
     expect(useConfirmStore.getState().confirmOpen).toBe(true);
     await act(async () => {
@@ -567,7 +586,7 @@ describe('删除流（D8：确认弹窗归 UI，IPC 不二次确认）', () => {
   it('取消确认 → 零 IPC', async () => {
     seedState({ materialsList: [summaryFixture()] });
     render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.delete' }));
+    fireEvent.click(getRowMenuItem('materials.action.delete'));
     await act(async () => {
       useConfirmStore.getState().resolveConfirm(false);
     });
@@ -579,7 +598,7 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
   it('打开表单 → 服务器值装载 → 编辑不被 detail 刷新覆写 → blur 落盘 partial patch', async () => {
     seedState({ materialsList: [summaryFixture()] });
     const { container } = render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.editProvenance' }));
+    fireEvent.click(getRowMenuItem('materials.action.editProvenance'));
 
     // 表单装载（getMaterial 桥回 detail）——author 服务器值入输入框。
     const authorInput = await waitFor(() => {
@@ -619,7 +638,7 @@ describe('provenance 表单（F-05 五字段 + 回声抑制保草稿）', () => 
   it('medium 下拉：受控词表渲染 + change 即落盘', async () => {
     seedState({ materialsList: [summaryFixture()] });
     const { container } = render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.editProvenance' }));
+    fireEvent.click(getRowMenuItem('materials.action.editProvenance'));
     const select = await waitFor(() => {
       const el = container.querySelector(
         '[data-provenance-field="medium"]',
@@ -795,7 +814,7 @@ describe('F1 belt：busy 行分章列冻结预 busy 值（dogfood R3）', () => 
       }),
     ]);
     const { container } = render(<MaterialsPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.reingest' }));
+    fireEvent.click(getRowMenuItem('materials.action.reingest'));
 
     // busy 窗口内：material:changed 驱动的清单重拉读到 0 章中间态（W3b 根治前的假态形状）。
     act(() => {
@@ -965,9 +984,9 @@ describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换�
   it('合格材料：拆书钮可点 → 意图携带 materialId/scope/projectId + 向导开 + activePage 切 decon', async () => {
     seedState({ materialsList: [summaryFixture()] }); // ready · 4 章 · high → 合格
     render(<MaterialsPage />);
-    const btn = screen.getByRole('button', { name: 'materials.action.decon' }) as HTMLButtonElement;
-    expect(btn.disabled).toBe(false);
-    fireEvent.click(btn);
+    const item = getRowMenuItem('materials.action.decon');
+    expect(item).not.toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(item);
     const state = useAppStore.getState();
     expect(state.deconWizardOpen).toBe(true);
     expect(state.activePage).toBe('decon');
@@ -990,8 +1009,8 @@ describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换�
       ],
     });
     render(<MaterialsPage />);
-    const btn = screen.getByRole('button', { name: 'materials.action.decon' }) as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
+    const item = getRowMenuItem('materials.action.decon');
+    expect(item).toHaveAttribute('aria-disabled', 'true');
     // 禁用态仍点击（jsdom 不触发 handler 语义守卫）→ 零意图零导航。
     expect(useAppStore.getState().deconMaterialIntent).toBeNull();
     expect(useAppStore.getState().activePage).toBe('materials');
@@ -1000,8 +1019,8 @@ describe('F8 材料 → 拆书 预填入口（deconSlice 意图 + 页内切换�
   it('不合格材料（pending 未就绪）：拆书钮禁用', () => {
     seedState({ materialsList: [summaryFixture({ status: 'pending' })] });
     render(<MaterialsPage />);
-    const btn = screen.getByRole('button', { name: 'materials.action.decon' }) as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
+    const item = getRowMenuItem('materials.action.decon');
+    expect(item).toHaveAttribute('aria-disabled', 'true');
   });
 });
 
@@ -1038,7 +1057,7 @@ describe('WP-6 统一库页面外壳与 Master-Detail 右栏（PanelShell + Flue
     expect(container.querySelector('.closure-panel__toolbar .fui-TabList')).not.toBeNull();
 
     // 打开出处编辑 → 右侧 DetailPane 挂载，同时左列材料列表保持可见（不再拆断表格行或挤走列表）。
-    fireEvent.click(screen.getByRole('button', { name: 'materials.action.editProvenance' }));
+    fireEvent.click(getRowMenuItem('materials.action.editProvenance'));
     await waitFor(() => {
       expect(
         container.querySelector('[data-materials-detail-pane="mat-aaaaaaaaaaaa"]'),

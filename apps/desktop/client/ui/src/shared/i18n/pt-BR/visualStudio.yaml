@@ -184,8 +184,8 @@ imageStudio:
     handoffPromptAtmosphere: 'Atmosfera do local e detalhes ambientais: {atmosphere}.'
     returnToAtlas: 'Voltar ao Atlas do Mundo'
     dismissBanner: 'Entendi'
-    setAsBaseImage: '🗺️ Definir como base do mapa'
-    bindAsLandmark: '📍 Vincular a marco'
+    setAsBaseImage: 'Definir como base do mapa'
+    bindAsLandmark: 'Vincular a marco'
     selectMapTitle: 'Escolher mapa de destino'
     selectMapLabel: 'Qual mapa deve usar esta imagem como base?'
     selectMapConfirm: 'Definir base e alinhar cantos'
@@ -772,7 +772,7 @@ imageStudio:
       legacyEngineReadonlyBadge: Modelo legado (somente leitura 0.5.0)
     publish:
       title: 'Publicação e Empacotador de Derivados'
-      hardlinkNotice: "Proteção da biblioteca original ativa: ao exportar, cópias são isoladas antes de alterar ou remover metadados, mantendo as imagens originais intactas."
+      hardlinkNotice: "A exportação protege automaticamente as imagens originais."
       metadataPolicyTitle: Política de privacidade de dados da imagem (exclusiva)
       policyWipe: 'Lançamento público · Limpar todos os metadados (recomendado para publicar e compartilhar)'
       policyRestore: Arquivo interno · Manter metadados da receita original após ampliar
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "{count} arquivo(s) ignorado(s) — já existe um arquivo com o mesmo nome."
   dropAborted: "Projeto alterado — os demais arquivos soltos não foram importados."
   atlasSectionTitle: "Ações do Atlas do Mundo"
-  setAsAtlasBase: "🗺️ Definir como Imagem Base do Mapa"
-  bindAsLandmark: "📍 Vincular como Visual de Marco"
+  setAsAtlasBase: "Definir como Imagem Base do Mapa"
+  bindAsLandmark: "Vincular como Visual de Marco"
   atlasSelectMapTitle: "Escolher Mapa de Destino"
   atlasSelectMapLabel: "Qual mapa deve usar esta imagem como imagem base?"
   atlasSelectMapConfirm: "Definir base e alinhar cantos"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF salvo em inbox/ — arraste-o para o chat do agente para analisá-lo e lê-lo."
   mapsDir: Atlas do Mundo
   settingsDir: Estilo e Regras
+  materials: Materiais
 
 # ── inspector ──
 inspector:

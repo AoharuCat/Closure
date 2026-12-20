@@ -693,6 +693,7 @@ export function StoryUnitsSection({
                           <Button
                             size="small"
                             appearance="subtle"
+                            icon={<FluentIcon name="history" />}
                             disabled={locked || overridingItemId === primaryUndercurrent.itemId}
                             data-testid={`unit-undercurrent-override-${unit.id}`}
                             aria-label={t('outlinePage.undercurrent.overrideMenuAria')}
@@ -704,17 +705,17 @@ export function StoryUnitsSection({
                           <MenuList>
                             <MenuItem
                               data-testid={`unit-undercurrent-defer-${unit.id}`}
-                              onClick={() => {
-                                void handleOverrideUnitUndercurrent(primaryUndercurrent, 'defer');
-                              }}
+                              onClick={() =>
+                                void handleOverrideUnitUndercurrent(primaryUndercurrent, 'defer')
+                              }
                             >
                               {t('outlinePage.undercurrent.overrideDefer')}
                             </MenuItem>
                             <MenuItem
                               data-testid={`unit-undercurrent-ignore-${unit.id}`}
-                              onClick={() => {
-                                void handleOverrideUnitUndercurrent(primaryUndercurrent, 'ignore');
-                              }}
+                              onClick={() =>
+                                void handleOverrideUnitUndercurrent(primaryUndercurrent, 'ignore')
+                              }
                             >
                               {t('outlinePage.undercurrent.overrideIgnore')}
                             </MenuItem>
@@ -724,7 +725,6 @@ export function StoryUnitsSection({
                     </div>
                   </div>
                 )}
-
                 <OutlineVisualDirectorStrip
                   candidate={unitVisualCandidate}
                   testId={`unit-visual-director-${unit.id}`}

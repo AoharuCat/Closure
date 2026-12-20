@@ -356,6 +356,7 @@ export function SettingCardList({
                     onAcceptAiCard(card.id);
                   }}
                 >
+                  <FluentIcon name="check" width={11} height={11} />{' '}
                   {t('settingLocksTimeline.aiSupplement.rowAccept')}
                 </button>
               )}
@@ -372,6 +373,7 @@ export function SettingCardList({
                     onRejectAiCard(card.id);
                   }}
                 >
+                  <FluentIcon name="close" width={11} height={11} />{' '}
                   {t('settingLocksTimeline.aiSupplement.rowRejectDelete')}
                 </button>
               )}

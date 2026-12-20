@@ -9,9 +9,9 @@ researchSettings:
   saveFailed: "儲存失敗：{reason}"
   unsavedChanges: "有未儲存變更"
   searchTitle: "網頁與百科檢索"
-  searchSubtitle: "內建多來源免費搜尋與常用百科預設就緒，點按膠囊即可開關來源。"
+  searchSubtitle: "內建多來源免費搜尋與常用百科預設就緒，點按來源開關即可啟停。"
   freeEnginesTitle: "內建免費搜尋引擎"
-  freeEnginesDesc: "預設平行檢索已開啟的免費來源，點擊膠囊即可個別開關。"
+  freeEnginesDesc: "預設平行檢索已開啟的免費來源，點擊來源開關即可個別啟停。"
   freeEngine_bing: "Bing"
   freeEngine_baidu: "百度"
   freeEngine_sogou: "搜狗"
@@ -58,8 +58,6 @@ researchSettings:
   wikiHint: "填寫站台 ID、名稱與根網址（如 https://prts.wiki）。"
   readingGroupTitle: "網頁閱讀與受控瀏覽器"
   readingGroupSubtitle: "內建雙層網頁提純與動態隱藏算繪，依需求連動本機瀏覽器處理複雜頁面。"
-  builtinReaderTitle: "內建正文提純 + 動態網頁自動隱藏算繪已就緒"
-  builtinReaderDesc: "無需開啟任何第三方服務，即可自動提純靜態文章並於背景算繪動態網頁。"
   badgeReady: "已就緒"
   browserRowTitle: "受控研究瀏覽器"
   browserRowDesc: "使用獨立隔離設定執行本機 Chrome / Edge，不讀取個人日常瀏覽資料。"
@@ -314,7 +312,7 @@ researchFast:
   reprobeTools: "重新偵測"
   reprobingTools: "偵測中…"
   reprobedToast: "已完成本機元件重新偵測"
-  wikiPresetToggleHint: "點擊膠囊即可切換公開百科檢索來源（預設開啟中英維基百科、萌娘百科與維基數據；領域別百科可依需求開啟），儲存後生效。"
+  wikiPresetToggleHint: "點擊開關標籤即可切換公開百科檢索來源（預設開啟中英維基百科、萌娘百科與維基數據；領域別百科可依需求開啟），儲存後生效。"
 
 # ── searchBoostSettings ──
 searchBoostSettings:

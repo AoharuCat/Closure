@@ -184,7 +184,7 @@ describe('精简写后链（compact_budgeted）单源判定与时间线无幽灵
       />,
     );
     const fullBadge = fullView.container.querySelector('[data-chain-sync-mode="full"]');
-    expect(fullBadge?.textContent).toBe('全量五轴 · 23 步');
+    expect(fullBadge?.textContent).toBe('完整同步 · 23 步');
   });
 });
 

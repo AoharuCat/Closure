@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { SEARCH_ENGINE_IDS } from '@closure/shared-contracts';
 import { Button, FluentIcon, Input } from '../../shared/components/fluent';
-import { StatusIndicator } from '../../shared/components/feedback';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 
 export type SearchSelectionMode = 'automatic' | 'manual';
@@ -108,10 +107,10 @@ export function SearchEngineOrderSettings({
               disabled={disabled || mode === 'manual'}
               aria-pressed={isEnabled}
               data-testid={`free-engine-capsule-${engineId}`}
-              className={`research-engine-capsule${isEnabled ? ' research-engine-capsule--active' : ''}`}
+              className={`research-engine-capsule research-engine-capsule--toggle${isEnabled ? ' research-engine-capsule--active' : ''}`}
               onClick={() => onToggleFreeEngine(engineId)}
             >
-              <StatusIndicator status={isEnabled ? 'success' : 'idle'} />
+              {isEnabled && <FluentIcon name="check" width={12} height={12} />}
               <span>{t(`researchSettings.freeEngine_${engineId}`)}</span>
             </button>
           );

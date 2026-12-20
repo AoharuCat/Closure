@@ -590,7 +590,7 @@
   margin: 0 2px;
   padding: 0 var(--space-xs);
   border: 1px solid var(--accent);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--accent);
   font-family: inherit;
@@ -610,7 +610,7 @@
 .world-issue-badge {
   display: inline-block;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--warning-bg);
   color: var(--warning);
   font-size: var(--text-sm);
@@ -979,6 +979,20 @@
   padding: var(--space-sm);
 }
 
+.setting-tables-body .world-sys-workspace {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: var(--space-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-tables-body .world-sys-computed-val,
+.setting-tables-body .world-sys-readonly-val,
+.setting-tables-body .world-sys-audit-count {
+  font-variant-numeric: tabular-nums;
+}
+
 .world-sys-topbar,
 .world-sim-actor-head,
 .world-sim-macro-head,
@@ -1083,7 +1097,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container);
   color: var(--on-surface-variant);
   font-size: var(--text-xs);
@@ -1101,6 +1115,8 @@
 .world-sys-badge--formula {
   background: color-mix(in srgb, var(--accent-2) 16%, transparent);
   color: var(--accent-2);
+  gap: var(--space-3xs);
+  border-radius: var(--borderRadiusMedium, 4px);
 }
 
 .world-sys-badge--warn {
@@ -1556,7 +1572,7 @@
 .world-spatial-sync-count {
   margin-left: auto;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--atlas-override-bg);
   color: var(--atlas-override-fg);
   font-size: var(--text-sm);
@@ -1577,7 +1593,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   background: var(--warning-bg);
@@ -1797,7 +1813,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 18px;
@@ -2006,7 +2022,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
@@ -2159,7 +2175,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--world-sim-undercurrent-bg);
   color: var(--world-sim-undercurrent);
   font-size: var(--text-sm);

@@ -685,6 +685,7 @@ atlas:
     noTimedChapters: "No ordered chapters yet; showing the static book baseline."
     qualifiedAudit: "Qualified audit"
     exitQualifiedAudit: "Back to live sandbox"
+    volumeRibbonAria: Jump to volume start
 
   fog:
     label: "Whose view"

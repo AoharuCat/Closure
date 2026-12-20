@@ -214,7 +214,7 @@ worldState:
     hideReason: "Ocultar motivo"
     showMoreFeed: "Ver {count} actualizaciones más"
     collapseMoreFeed: "Ver menos"
-    deferOrIgnore: "🕊️ Posponer / Ignorar trasfondo"
+    deferOrIgnore: "Posponer / Ignorar trasfondo"
     deferNextUnit: "Posponer a próxima unidad"
     deferCustomEpisode: "Posponer a capítulo…"
     deferCustomPlaceholder: "p. ej., Cap. 26"
@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 characterGraph:
+  errorFallback: "No se puede cargar el gráfico de personajes en este momento. Inténtalo de nuevo."
+  sandboxReadonlyReason: "Este libro de demostración es de solo lectura; las relaciones entre personajes se pueden explorar sin editar."
   openFromCard: "Ver en grafo de relaciones"
   registeredWorkRequired: "Selecciona una obra registrada para ver relaciones entre personajes."
   bridgeUnavailable: "Las relaciones aún no están conectadas al servicio de escritorio."
@@ -683,7 +685,7 @@ characterGraph:
     observerDefault: "Observador"
     undercurrentOrigin: "Trasfondo"
     amendmentOrigin: "Revisión autor"
-    deferRelated: "🕊️ Posponer / Ignorar trasfondo"
+    deferRelated: "Posponer / Ignorar trasfondo"
   chessDetail:
     paneLabel: "Detalle de jugador activo"
     tierBadge: "Jugador Rango {tier}"
@@ -846,7 +848,7 @@ timeline:
   fileDrawerTruncated: "Diff unificado truncado al mostrarse; cambia a Contenido histórico para copiar el archivo completo."
   fileDrawerClose: "Cerrar"
   ifAtlasEvolutionHint: "Esta rama IF sigue una evolución de mapa mundial independiente; al volver a Principal se restaura el estado espacial principal."
-  atlasDiffTitle: "🗺️ Cambios del atlas"
+  atlasDiffTitle: "Cambios del atlas"
   atlasDiffAddedLocations: "+{count} lugar(es)"
   atlasDiffRemovedLocations: "-{count} lugar(es)"
   atlasDiffPassageOrState: "{count} cambio(s) de paso/estado"

@@ -21,6 +21,7 @@ import {
   type PromptCardItem,
 } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import {
   STORAGE_KEYS,
   readTypedJsonStorage,
@@ -253,12 +254,7 @@ export interface StyleEvolutionLabProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
-/**
- * Submode 3: Style Evolution Lab (`StyleEvolutionLab`).
- *
- * - Evolves strictly from user `keep` / `favorite` selections, active `VisualStylePack`, or user-specified seed artists/cards
- * - Persists imported `.xlsx` / `.json` / `.vpack` prompt cards per project with per-card deletion & full reset
- */
+/** Style Evolution Lab. */
 export function StyleEvolutionLab({
   projectId,
   projectPath,
@@ -266,6 +262,7 @@ export function StyleEvolutionLab({
   t,
 }: StyleEvolutionLabProps) {
   const currentProject = useAppStore((s) => s.currentProject);
+  const isReadOnly = isSandboxShowcaseMeta(currentProject);
   const stylePacks = useAppStore((s) => s.visualStylePacks);
   const exploreRound = useAppStore((s) => s.visualExploreRound);
   const styleBusy = useAppStore((s) => s.visualStyleBusy);
@@ -872,9 +869,10 @@ export function StyleEvolutionLab({
           </div>
           <div className="vs-row">
             <Button
-              appearance="primary"
+              appearance={isReadOnly ? 'secondary' : 'primary'}
               size="small"
-              disabled={styleBusy}
+              disabled={styleBusy || isReadOnly}
+              disabledFocusable={isReadOnly}
               data-testid="vs-run-explore-btn"
               onClick={() => void handleRunRound(false)}
             >
@@ -939,7 +937,7 @@ export function StyleEvolutionLab({
 
             <div className="vs-slider-grid" data-testid="vs-evolution-sliders">
               <Field
-                label={`${t('imageStudio.workbench.evolution.modeLabel')}: ${modeWeight.toFixed(1)}`}
+                label={`${t('imageStudio.workbench.evolution.modeLabel')}: ${modeWeight.toFixed(2)}`}
               >
                 <Slider
                   min={0.1}
@@ -1028,7 +1026,9 @@ export function StyleEvolutionLab({
                 <div className="vs-row">
                   <Button
                     size="small"
-                    appearance="primary"
+                    appearance={isReadOnly ? 'secondary' : 'primary'}
+                    disabled={isReadOnly}
+                    disabledFocusable={isReadOnly}
                     onClick={() => void handleTriage('keep')}
                   >
                     {t('imageStudio.workbench.evolution.keepBtn')}
@@ -1068,17 +1068,17 @@ export function StyleEvolutionLab({
                   )}
                 </div>
               </div>
-            ) : (
-              <p className="vs-muted">{t('imageStudio.workbench.evolution.subtitle')}</p>
-            )}
+            ) : null}
 
             <div className="vs-row">
               <Field label={t('imageStudio.workbench.evolution.stylePackName')}>
                 <Input value={stylePackName} onChange={(_, data) => setStylePackName(data.value)} />
               </Field>
               <Button
-                appearance="primary"
+                appearance={isReadOnly ? 'secondary' : 'primary'}
                 size="small"
+                disabled={isReadOnly}
+                disabledFocusable={isReadOnly}
                 data-testid="vs-lock-book-style-btn"
                 onClick={() => void handleLockBookStyleKit()}
               >

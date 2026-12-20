@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "章节"
-    hint: "点章节在右侧编辑稿件；带点的章 = 有链运行/待审"
+    hint: "点选编辑 · 橙点表示待同步"
     # 09-13 子3 W6（design §6.3）：章卡衍生状态——stale 徽标 + 重提取按钮态。
     staleBadge: "衍生待更新"
   chains:
@@ -87,7 +87,7 @@ writing:
     enterReview: "进审阅"
     lapsDone: "自审收敛 {n} 圈"
     syncModeCompact: "精简同步 · 11 步"
-    syncModeFull: "全量五轴 · 23 步"
+    syncModeFull: "完整同步 · 23 步"
   # 09-18 CR 批 B（CR-12）：空时间线 idle 行按 run 状态分文案（原实现恒显「生成中」）。
   timeline:
     idleRunning: "正在生成…"
@@ -408,15 +408,16 @@ writingReferenceDrawer:
     presentCharacters: 在场角色定妆
     locationConceptArt: 当前地点概念图
     maskTooltip: "{name}（当前马甲：{codename}）"
-    opusFreeShort: 0 点
+    opusFreeShort: "免额度"
     boardBtn: 制片板
     dismissBtn: 忽略
+    locationArtUnbound: "暂未绑定概念图"
 
 chapterRuleCapsule:
-  barAriaLabel: 单章规则胶囊与双轨工具栏
-  trackInterludeSanitized: "🔓 {displayNumber} 解限番外 · 事实脱敏隔离"
-  trackInterludeIsolated: "🔓 {displayNumber} 解限番外 · IF 平行隔离"
-  trackNativeUnlocked: "🔥 {displayNumber} 原生全贯通"
+  barAriaLabel: 单章规则与双轨工具栏
+  trackInterludeSanitized: "{displayNumber} 解限番外 · 事实脱敏隔离"
+  trackInterludeIsolated: "{displayNumber} 解限番外 · IF 平行隔离"
+  trackNativeUnlocked: "{displayNumber} 原生全贯通"
   titleCandidatesBtn: "备选章名 ({count})"
   titleCandidatesMenuAria: 主标题与备选钩子标题切换菜单
   primaryTitleTag: 当前主标题
@@ -601,7 +602,6 @@ writingRulesStudio:
     unestablishedCustomBtn: 直接自定义五环节细节
     unestablishedCardsHint: 选中上方任意一套流派基准后，即可在此展开五环节细节逐条微调。
     r18SuiteTag: R18 专属
-    generalSuiteTag: 通用流派
     recommendedSuiteBadge: 契合本书流派
     slots:
       opening: 开局切入

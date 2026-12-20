@@ -226,10 +226,10 @@ describe('Wave 9 (Plan B): Character card 3 lightweight craft fields UI', () => 
 
     const { rerender } = render(<CardForm card={filledCard} onSave={onSave} readOnly />);
 
-    // Personality 3-layer values visible and disabled in readOnly
+    // Personality 3-layer values visible and readOnly (P0-11: readable/selectable without disabled dim)
     const socialMaskInput = within(sectionOf('性格')).getByLabelText('社交假面');
     expect(socialMaskInput).toHaveValue('永远递热茶先听人说完的倾听者');
-    expect(socialMaskInput).toBeDisabled();
+    expect(socialMaskInput).toHaveAttribute('readonly');
 
     // Open Appearance: idleActions auto-expanded with all 3 values visible & disabled
     fireEvent.click(screen.getByRole('button', { name: '外观' }));
@@ -237,13 +237,15 @@ describe('Wave 9 (Plan B): Character card 3 lightweight craft fields UI', () => 
     expect(within(appearanceSection).getByLabelText('反讽私物 / 随身信物')).toHaveValue(
       '磨损的廉价木算盘',
     );
-    expect(within(appearanceSection).getByLabelText('反讽私物 / 随身信物')).toBeDisabled();
+    expect(within(appearanceSection).getByLabelText('反讽私物 / 随身信物')).toHaveAttribute(
+      'readonly',
+    );
     expect(
       within(appearanceSection).getByRole('button', { name: /三态待机微动作/ }),
     ).toHaveAttribute('aria-expanded', 'true');
     expect(document.querySelector('[data-idle-actions-count]')).toHaveTextContent('已填 3/3');
     expect(within(appearanceSection).getByLabelText('松弛态微动作')).toHaveValue('轻叩茶盏沿');
-    expect(within(appearanceSection).getByLabelText('松弛态微动作')).toBeDisabled();
+    expect(within(appearanceSection).getByLabelText('松弛态微动作')).toHaveAttribute('readonly');
     expect(within(appearanceSection).getByLabelText('防御 / 撒谎破绽态')).toHaveValue(
       '笑意加深，拇指摩挲袖口暗扣',
     );

@@ -674,6 +674,7 @@ materials:
     deepRead: Lecture approfondie (DAG)
     deepReadHint: Ouvrir cette ressource dans l’espace DAG pour une lecture approfondie avec Closure
     deepReadNotReady: La ressource n’est pas prête ; attendez la fin de l’import pour l’ouvrir dans le DAG
+    moreMenu: Plus d’actions
   detail:
     label: "Détails et provenance du matériau"
     close: "Fermer le volet"

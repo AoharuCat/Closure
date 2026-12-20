@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Clear output"
   tabsLabel: "Bottom Panel Tabs"
   collapse: "Collapse panel"
+  maximize: "Maximize panel"
+  restore: "Restore panel height"
+  resizeHandle: "Resize bottom panel"
   # W2：底部面板统一外壳（PanelShell）的区域名。
   title: "Bottom panel"
 shortcuts:
@@ -276,7 +279,7 @@ nav:
   assets: "Assets"
   timeline: "Version history"
   # World state panel (dogfood R2 #92): read surface of the world event system.
-  world: "World"
+  world: "World State"
   structure: "Structure"
   # Setting page (08-30 asset cards visualization): browse/edit 8 card types + setting docs entry.
   setting: "Codex"
@@ -295,6 +298,10 @@ nav:
   settings: "Settings"
   account: "Account"
   logout: "Logout"
+  groupMoreTools: More Tools
+  expandMoreTools: Show more tools ({count})
+  collapseMoreTools: Hide more tools
+  moreToolsActiveAria: More tools (current page is in this group, {count} items)
 
 # ── auth ──
 auth:
@@ -359,10 +366,10 @@ projects:
   workingStyle_unset_desc: "Leave unset for now; fine-tune in Overview or discuss with the AI after creating the project."
   postWriteDepth: Post-write memory sync
   postWriteDepthHint: Can be set independently and changed anytime under Overview → Working Style.
-  postWriteDepth_full: Full 5-axis
-  postWriteDepth_full_desc: Runs full 5-axis extraction and memory checks after every chapter for maximum long-form consistency.
+  postWriteDepth_full: "Full sync"
+  postWriteDepth_full_desc: "Checks character states, foreshadowing, and world changes after every chapter for strict long-form continuity."
   postWriteDepth_adaptive: Smart adaptive
-  postWriteDepth_adaptive_desc: Defaults to full 5-axis and uses compact sync only for quiet transition chapters—same 15 persistence targets with lower latency and cost.
+  postWriteDepth_adaptive_desc: "Runs full sync on key plot chapters and lighter sync on quiet transition chapters—same story records, lower time and cost."
   initExternalDirTitle: "Initialize as Closure Project"
   initExternalDirMessage: "The selected folder \"{dir}\" does not contain a project.yaml yet. Initialize it as a Closure project? (Canceling leaves the folder untouched.)"
   initExternalDirConfirm: "Initialize & Open"
@@ -370,6 +377,7 @@ projects:
   locationDefaultTitle: "Default projects folder"
   locationDefaultPlaceholder: "Default folder"
   closeBlockedUnsaved: "The active project has unsaved changes or an active task. Save or resolve them before continuing."
+  advancedOptionsToggle: Advanced options (optional)
 
 # ── fluent ──
 fluent:

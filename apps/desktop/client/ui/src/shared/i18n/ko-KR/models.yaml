@@ -999,13 +999,13 @@ tavernCompat:
       native_per_role: "역할별 네이티브 라우팅"
       raw_st_passthrough: "원본 ST 일괄 직통"
     recompileBtn: "매트릭스 재컴파일"
-    heuristicCheckBtn: "0-LLM 빠른 진단"
+    heuristicCheckBtn: "로컬 규칙 진단"
     progressTitle: "7역할 충돌 매트릭스 컴파일 중"
     progressCurrentPrompt: "검사 중: {prompt}"
     backendDecisionModel: "로컬 판정 모델"
-    backendHeuristic: "0-LLM 규칙 휴리스틱"
-    heuristicFallbackNotice: "이번 매트릭스는 0-LLM 규칙 휴리스틱으로 생성되었습니다. 로컬 판정 모델을 구성하면 더 정밀한 의미 분류가 가능합니다."
-    decisionModelMissingNotice: 활성화된 로컬 판정 모델이나 '무검열' 태그가 지정된 온라인 판정 모델이 감지되지 않았습니다. 현재 0-LLM 규칙 휴리스틱으로 실행 중이며(복합 프리셋 정밀도 저하), 로컬 판정 모델 다운로드 또는 온라인 판정 모델의 무검열 태그 지정을 권장합니다.
+    backendHeuristic: "로컬 규칙 휴리스틱"
+    heuristicFallbackNotice: "이번 매트릭스는 로컬 규칙 휴리스틱으로 생성되었습니다. 로컬 판정 모델을 구성하면 더 정밀한 의미 분류가 가능합니다."
+    decisionModelMissingNotice: 활성화된 로컬 판정 모델이나 "무검열" 태그가 지정된 온라인 판정 모델이 감지되지 않았습니다. 현재 로컬 규칙 휴리스틱으로 실행 중이며(복합 프리셋 정밀도 저하), 로컬 판정 모델 다운로드 또는 온라인 판정 모델의 무검열 태그 지정을 권장합니다.
     configureDecisionModelAction: "로컬 판정 모델 설정"
     autoStripRpLabel: 소설 장면에서 혼입된 순수 RP 문장 자동 제거
     actionsColumnHeader: 작업
@@ -1016,7 +1016,7 @@ tavernCompat:
     filterConflictAll: "전체 충돌 수준"
     promptColumnHeader: "프리셋 항목"
     noMatrixTitle: "역할 라우팅 매트릭스가 아직 컴파일되지 않았습니다"
-    noMatrixDesc: "상단에서 활성 프리셋을 선택한 뒤 「매트릭스 재컴파일」 또는 「0-LLM 빠른 진단」을 클릭하세요."
+    noMatrixDesc: "상단에서 활성 프리셋을 선택한 뒤 「매트릭스 재컴파일」 또는 「로컬 규칙 진단」을 클릭하세요."
     showcaseLockedHint: "00000 시범 작품에서는 라우팅 매트릭스를 컴파일하거나 저장할 수 없습니다."
     roles:
       prose_writer: "본문 작가"
@@ -1155,7 +1155,7 @@ tavernCompat:
       closure_first: Closure 문체 주권을 유지하고 충돌 문체와 순수 RP 문장을 로컬 제거한 뒤 보완적인 서사·인물 규칙만 소설화합니다.
     minimalPrincipleNotice: 3가지 모드 모두 '공통 최소 개작 원칙'을 준수합니다. 원래 문체와 의도를 최대한 보존하며 명시적 해제 구간은 로컬에 동결되어 클라우드로 전송되지 않습니다.
     runAiBtn: 분해 및 최소 개작 실행
-    runLocalBtn: 로컬 0-LLM 순수 RP 제거만
+    runLocalBtn: 로컬 전용 순수 RP 제거
     runningLabel: 분해 및 최소 개작 중…
     statFrozen: 로컬 동결(미전송) {count}건
     statRpStripped: 로컬 RP 제거 {count}건
@@ -1194,7 +1194,7 @@ tavernCompat:
       rewriter_error: 개작 모델 호출 중 오류가 발생했습니다
       frozen_safety_leak_guard: 송신 가드가 로컬 동결 구간의 외부 유출 위험을 차단했습니다
     fallbackReasons:
-      rewriter_unavailable: 사용 가능한 텍스트 개작 모델이 설정되지 않아 로컬 0-LLM 무손실 제거본을 사용했습니다.
+      rewriter_unavailable: 사용 가능한 텍스트 개작 모델이 설정되지 않아 모델 없는 로컬 무손실 제거본을 사용했습니다.
       genericFallback: "로컬 무손실 제거본으로 폴백됨: {reason}"
     originalLabel: 개작 전 원본(읽기 전용·원본 프리셋 불변)
     draftLabel: 개작 미리보기(수동 미세 조정 가능)
@@ -1394,7 +1394,7 @@ tavernCompat:
     IO_ERROR: "로컬 저장소 읽기/쓰기에 실패했습니다. 디스크 공간과 권한을 확인하세요."
     INVALID_BINDING: "프로젝트 Tavern 호환 바인딩 설정이 올바르지 않습니다."
     PRESET_NOT_FOUND: "선택한 활성 프리셋을 찾을 수 없습니다."
-    COMPILE_FAILED: "역할 매트릭스 컴파일을 완료하지 못했습니다. 다시 시도하거나 0-LLM 빠른 진단을 이용하세요."
+    COMPILE_FAILED: "역할 매트릭스 컴파일을 완료하지 못했습니다. 다시 시도하거나 로컬 규칙 진단을 이용하세요."
     SCRIPT_NOT_ENABLED: "작업을 실행하거나 패널을 열기 전에 작업대에서 이 스크립트를 활성화하세요."
     SANDBOX_UNAVAILABLE: "격리 샌드박스 뷰를 현재 사용할 수 없습니다."
     BUTTON_NOT_FOUND: "스크립트에서 요청한 확장 버튼을 찾을 수 없습니다."

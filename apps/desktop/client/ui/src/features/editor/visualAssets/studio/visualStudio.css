@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: nowrap;
-  min-height: 44px;
+  min-height: 38px;
   padding: var(--space-2xs) var(--space-md);
   gap: var(--space-xs) var(--space-sm);
   background: transparent;
@@ -96,6 +96,11 @@
   color: var(--accent);
 }
 
+.vs-topbar-sandbox-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .vs-toolbar-actions {
   display: flex;
   align-items: center;
@@ -158,6 +163,15 @@
   gap: var(--space-xs);
 }
 
+.vs-main-scroll--compose > .closure-content-transition,
+.vs-main-scroll--compose .vs-create-workspace > .closure-content-transition {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .vs-main-scroll--compose .vs-create-workspace,
 .vs-main-scroll--compose .vs-compose-root,
 .vs-main-scroll--compose .vs-compose-workspace {
@@ -169,7 +183,7 @@
 
 .vs-main-scroll--compose .vs-create-subview-bar {
   flex-shrink: 0;
-  padding: var(--space-3xs) var(--space-xs);
+  padding: 2px var(--space-xs);
 }
 .vs-compose-workspace {
   display: flex;
@@ -260,6 +274,16 @@
   max-width: 100%;
 }
 
+.vs-host .vs-repeat-field.vs-repeat-field {
+  flex: 0 0 112px;
+  min-width: 96px;
+}
+
+.vs-publish-footnote {
+  margin: var(--space-sm) 0 0;
+  font-size: var(--fontSizeBase200, 0.75rem);
+}
+
 .vs-flex-grow {
   flex: 1 1 200px;
   min-width: 0;
@@ -299,9 +323,17 @@
   box-sizing: border-box;
 }
 
+.vs-split-grid--equal {
+  align-items: stretch;
+}
+
+.vs-split-grid--equal > .vs-surface-subtle {
+  height: 100%;
+}
+
 .vs-slider-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: var(--space-md) var(--space-lg);
   min-width: 0;
@@ -329,6 +361,17 @@
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+.vs-director-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.vs-director-card__actions {
+  margin-top: auto;
+  padding-top: var(--space-xs);
 }
 
 .vs-surface-card {
@@ -445,7 +488,7 @@
   align-items: center;
   gap: var(--space-2xs);
   padding: var(--space-3xs) var(--space-md);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   font-size: var(--text-xs);
   font-weight: 500;
   line-height: 1.4;
@@ -528,7 +571,15 @@
   gap: var(--space-2xs);
 }
 .vs-compose-stage-image {
-  min-height: min(400px, 52vh);
+  min-height: clamp(200px, 30vh, 280px);
+  max-height: clamp(240px, 42vh, 360px);
+}
+
+.vs-compose-stage-image .vs-safe-image__img {
+  max-height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 .vs-compose-stage-image--empty .vs-safe-image__empty {
   padding: var(--space-xs) var(--space-sm);
@@ -549,7 +600,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
-  padding: var(--space-3xs) var(--space-xs);
+  padding: 2px var(--space-xs);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
@@ -891,7 +942,7 @@
 .vs-tag-chip__actions {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--space-3xs);
   margin-left: var(--space-3xs);
   flex-shrink: 0;
 }
@@ -901,8 +952,10 @@
   border: none;
   background: transparent;
   color: var(--on-surface-variant);
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border-radius: var(--radius-xs);
   display: inline-flex;
@@ -916,6 +969,9 @@
 .vs-tag-chip__act:hover {
   background: var(--hover-overlay);
   color: var(--on-surface);
+}
+.vs-tag-chip__act--danger {
+  margin-left: var(--space-2xs);
 }
 .vs-tag-chip__act--danger:hover {
   background: var(--error-bg);
@@ -1305,7 +1361,7 @@ html[data-theme="dark"] .vs-safe-image--dark {
   position: absolute;
   bottom: var(--space-sm);
   padding: var(--space-3xs) var(--space-md);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   font-size: var(--text-xs);
   background: var(--overlay-on-media-glass);
   color: var(--overlay-on-media-text);
@@ -1374,7 +1430,7 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
   align-items: center;
   gap: var(--space-2xs);
   padding: var(--space-3xs) var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--border-default);
   background: var(--card-bg);
   color: var(--on-surface);
@@ -1549,7 +1605,7 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
   justify-content: center;
   min-width: 44px;
   padding: var(--space-3xs) var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   font-weight: 700;
   font-size: var(--text-xs);
   background: var(--visual-director-bg);
@@ -2003,8 +2059,8 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
   }
 
   .vs-compose-stage-image {
-    min-height: min(360px, 46vh);
-    max-height: none;
+    min-height: clamp(200px, 30vh, 280px);
+    max-height: clamp(240px, 42vh, 360px);
   }
   .vs-compose-stage-image--empty {
     min-height: 180px;
@@ -2036,7 +2092,7 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
 .vs-create-subview-bar {
   flex-wrap: wrap;
   gap: var(--space-sm);
-  padding: var(--space-2xs) var(--space-sm);
+  padding: 2px var(--space-xs);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
@@ -2345,7 +2401,7 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
   min-width: 24px;
   height: 22px;
   padding: 0 var(--space-3xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--border-default);
   background: var(--card-bg);
   color: var(--on-surface);
@@ -2512,7 +2568,7 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
   display: inline-flex;
   align-items: center;
   padding: var(--space-3xs) var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   font-size: var(--text-xs);
   border: 1px dashed var(--border-default);
   color: var(--on-surface);

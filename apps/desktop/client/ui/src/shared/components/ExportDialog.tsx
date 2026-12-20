@@ -503,7 +503,6 @@ export function buildExportVisualBindings(params: {
     return activeAssets.find(predicate);
   };
 
-  // 1. Resolve book cover binding from project.coverImage and/or SQLite visualAssets
   const relProjectCover = toProjectRelativeAssetPath(params.projectPath, params.projectCoverImage);
   const relProjectCoverKey = relProjectCover
     ? normalizeRelativePathForCompare(relProjectCover, { basePath: params.projectPath })
@@ -538,7 +537,6 @@ export function buildExportVisualBindings(params: {
       ? toBindingAsset(matchedCoverByName)
       : null;
 
-  // Build full chapter metadata & authoritative selected chapter order (dual-track safe).
   const rawSelectedList = params.selectedChapters ?? params.novelChapters;
   const selectedIds: string[] = [];
   const selectedOrderMap = new Map<string, number>();
@@ -622,7 +620,6 @@ export function buildExportVisualBindings(params: {
     chapterOrdinalById.set(id, ord);
   }
 
-  // Build episode <-> chapter and episode -> phase mappings from chapters and creativeFields.episode_outlines.
   const chapterToEpisodeIds = new Map<string, Set<string>>();
   const episodeToAllChapterIds = new Map<string, string[]>();
   const linkEpisodeChapter = (epId: string, chId: string) => {
@@ -696,7 +693,6 @@ export function buildExportVisualBindings(params: {
     }
   }
 
-  // 2. Resolve volume cover bindings & ordered chapterIds from outline.phases[]
   const outline = params.creativeFields?.outline;
   const rawPhases =
     outline &&
@@ -781,7 +777,6 @@ export function buildExportVisualBindings(params: {
     const phaseByNormId = new Map(parsedPhases.map((p) => [p.normVolId, p]));
     const phaseByTitle = new Map(parsedPhases.map((p) => [p.volumeTitle, p]));
     const assignChapterToPhase = (chId: string, rec: Record<string, unknown>) => {
-      // 1. Explicit chapter volumeId / phaseId / phase_ref
       const directPhaseId = readTrimmedString(
         rec.volumeId ?? rec.volume_id ?? rec.phaseId ?? rec.phase_id ?? rec.phase_ref,
       ).toLowerCase();
@@ -789,11 +784,9 @@ export function buildExportVisualBindings(params: {
         const hit = phaseByNormId.get(directPhaseId);
         if (hit) return hit;
       }
-      // 2. Explicit phase chapterIds
       for (const p of parsedPhases) {
         if (p.explicitChapterIds.has(chId)) return p;
       }
-      // 3. Episode mapping (phase.episodeIds or episode.phase_ref / volumeTitle)
       const chEpIds = chapterToEpisodeIds.get(chId);
       if (chEpIds) {
         for (const epId of chEpIds) {
@@ -812,20 +805,17 @@ export function buildExportVisualBindings(params: {
           }
         }
       }
-      // 4. Explicit phase chapterRange
       const ord = chapterOrdinalById.get(chId);
       if (ord !== undefined) {
         for (const p of parsedPhases) {
           if (p.explicitRange && ord >= p.explicitRange.from && ord <= p.explicitRange.to) return p;
         }
       }
-      // 5. Explicit chapter volumeTitle
       const chVolTitle = readTrimmedString(rec.volumeTitle ?? rec.volume_title);
       if (chVolTitle) {
         const hit = phaseByTitle.get(chVolTitle);
         if (hit) return hit;
       }
-      // 6. Estimated chapters cumulative range
       if (ord !== undefined) {
         for (const p of parsedPhases) {
           if (p.estimatedRange && ord >= p.estimatedRange.from && ord <= p.estimatedRange.to)
@@ -866,7 +856,6 @@ export function buildExportVisualBindings(params: {
     })
     .filter((v): v is NonNullable<typeof v> => Boolean(v));
 
-  // 3. Resolve chapter / scene event-CG illustrations (strictly scoped to selectedChapters)
   const chapterIds = selectedIds;
   const defaultChapterId = chapterIds[0] ?? 'ch-1';
 
@@ -942,7 +931,6 @@ export function buildExportVisualBindings(params: {
     });
   }
 
-  // 4. Pending unadopted draft proposals
   const pendingDrafts = params.visualProposals
     .filter((p) => p.opStatus === 'draft' || p.opStatus === 'awaiting_author_approval')
     .map((p) => ({
@@ -1013,7 +1001,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     if (!busyRef.current) onCloseRef.current();
   });
 
-  // BUG-W9B-P2-02：离开项目/返回欢迎页或切换项目时自动关闭导出弹窗，避免悬停在项目列表上。
   useEffect(() => {
     const currentPath = project?.path ?? null;
     if (!currentPath) {
@@ -1032,7 +1019,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     }
   }, [project?.path]);
 
-  // BUG-W9B-P2-02：键盘 Escape 可靠关闭导出弹窗（严格校验 modalStackStore 栈顶序且未在导出时）。
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1614,12 +1600,24 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         {...motion.surface}
       >
         <DialogBody>
-          <DialogTitle>{t('export.title')}</DialogTitle>
+          <DialogTitle
+            action={
+              <Button
+                appearance="subtle"
+                size="small"
+                icon={<FluentIcon name="close" />}
+                aria-label={t('fluent.close')}
+                disabled={busy}
+                onClick={onClose}
+              />
+            }
+          >
+            {t('export.title')}
+          </DialogTitle>
           <DialogContent>
             <p>{t('export.saveBoundary')}</p>
             {error && <p role="alert">{error}</p>}
             {busy && <p role="status">{t(`export.phases.${phase}`)}</p>}
-
             {effectiveProfile === 'dual_track_hybrid' && (
               <div
                 data-testid="export-dual-track-guard"

@@ -591,25 +591,6 @@ export function OnboardingStage() {
     [t],
   );
 
-  const themeLabel =
-    theme === 'light'
-      ? t('guide.v3.step1.themeLight')
-      : theme === 'dark'
-        ? t('guide.v3.step1.themeDark')
-        : t('guide.v3.step1.themeSystem');
-
-  const paletteLabel =
-    themePalette === 'sakura'
-      ? t('guide.v3.step1.paletteSakura')
-      : themePalette === 'skyline'
-        ? t('guide.v3.step1.paletteSkyline')
-        : t('guide.v3.step1.paletteSerene');
-
-  const appearanceLabel = t('guide.v3.step4.pillAppearance', {
-    theme: themeLabel,
-    palette: paletteLabel,
-  });
-
   const handleSelectLocale = useCallback(
     (next: LocaleSetting) => {
       userInteractedRef.current = true;
@@ -804,7 +785,6 @@ export function OnboardingStage() {
               {currentStep === 4 && (
                 <Step4LaunchShowcase
                   t={t}
-                  appearanceLabel={appearanceLabel}
                   hasModelReady={modelSummary.ready}
                   launching={launchingShowcase}
                   launchError={launchError}
@@ -893,18 +873,6 @@ export function OnboardingStage() {
               </div>
 
               <div className="closure-onb-footer__right">
-                {currentStep === 2 && !modelSummary.ready && (
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    data-testid="onboarding-skip-model-btn"
-                    disabled={busy}
-                    onClick={() => handleStepSelect(3)}
-                  >
-                    {t('guide.v3.footer.skipModelConnect')}
-                  </Button>
-                )}
-
                 {currentStep < TOTAL_STEPS ? (
                   <Button
                     size="small"
@@ -915,7 +883,9 @@ export function OnboardingStage() {
                     disabled={busy}
                     onClick={() => handleStepSelect(currentStep + 1)}
                   >
-                    {t('guide.v3.footer.nextStep')}
+                    {currentStep === 2 && !modelSummary.ready
+                      ? t('guide.v3.footer.skipModelConnect')
+                      : t('guide.v3.footer.nextStep')}
                   </Button>
                 ) : (
                   <Button

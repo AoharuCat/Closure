@@ -724,6 +724,7 @@ materials:
     deepRead: 在共读 DAG 中深读
     deepReadHint: 在共读 DAG 工作区与可露希尔一起精读这份材料
     deepReadNotReady: 材料尚未就绪，待摄取完成后即可在共读 DAG 中深读
+    moreMenu: 更多操作
   detail:
     label: "材料详情与出处"
     close: "关闭详情栏"

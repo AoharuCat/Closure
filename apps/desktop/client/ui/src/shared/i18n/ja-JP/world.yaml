@@ -214,7 +214,7 @@ worldState:
     hideReason: "理由を閉じる"
     showMoreFeed: "残り {count} 件の更新を表示"
     collapseMoreFeed: "更新を折りたたむ"
-    deferOrIgnore: "🕊️ この暗流を延期／無視"
+    deferOrIgnore: "この暗流を延期／無視"
     deferNextUnit: "次のストーリーユニットへ延期"
     deferCustomEpisode: "指定した章へ延期…"
     deferCustomPlaceholder: "例：第 26 章"
@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 characterGraph:
+  errorFallback: "現在、人物関係図を読み込めません。しばらくしてから再試行してください。"
+  sandboxReadonlyReason: "このサンプル作品は読み取り専用です。人物関係は閲覧のみ可能です。"
   openFromCard: "人物相関図で見る"
   registeredWorkRequired: "人物相関図を表示するには登録済みの作品を選択してください。"
   bridgeUnavailable: "人物相関図はまだデスクトップサービスに接続されていません。"
@@ -683,7 +685,7 @@ characterGraph:
     observerDefault: "現在の視点人物"
     undercurrentOrigin: "暗流の変化"
     amendmentOrigin: "作者による改訂"
-    deferRelated: "🕊️ 関連する暗流を保留／無視"
+    deferRelated: "関連する暗流を保留／無視"
   chessDetail:
     paneLabel: "自律キャラ詳細"
     tierBadge: "{tier} 級自律キャラ"
@@ -846,7 +848,7 @@ timeline:
   fileDrawerTruncated: "差分が長いため安全に表示を省略しています。全文タブから完全な本文をコピーできます。"
   fileDrawerClose: "閉じる"
   ifAtlasEvolutionHint: "この IF ブランチは独立した世界地図の変化状態を保持しており、メインへ戻ると主軸の空間状態が復元されます。"
-  atlasDiffTitle: "🗺️ マップ変更"
+  atlasDiffTitle: "マップ変更"
   atlasDiffAddedLocations: "+{count} 場所"
   atlasDiffRemovedLocations: "-{count} 場所"
   atlasDiffPassageOrState: "経路・状態調整 {count} 件"

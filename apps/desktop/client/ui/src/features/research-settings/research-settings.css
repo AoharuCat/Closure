@@ -13,7 +13,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: var(--text-xs);
   font-weight: 500;
   background: var(--warning-bg);
@@ -61,7 +61,7 @@
   display: inline-block;
   width: 84px;
   height: 26px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--surface-container-high);
 }
 
@@ -109,7 +109,7 @@
   align-items: center;
   gap: var(--space-2xs);
   padding: 5px var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   border: 1px solid var(--border-default);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
@@ -135,7 +135,7 @@
 
 .research-engine-capsule--active {
   background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  border-color: var(--accent);
   color: var(--accent-strong);
   font-weight: 600;
 }
@@ -143,6 +143,21 @@
 .research-engine-capsule--active:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   color: var(--accent-strong);
+}
+
+.research-engine-capsule--toggle svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.research-engine-capsule--toggle:not(.research-engine-capsule--active)::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong, var(--border-default));
+  background: transparent;
+  flex-shrink: 0;
 }
 
 .research-tag-strip {
@@ -160,7 +175,7 @@
   align-items: center;
   gap: 4px;
   padding: 3px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container);
   color: var(--on-surface);
@@ -227,7 +242,7 @@
   align-items: center;
   gap: 5px;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1.4;

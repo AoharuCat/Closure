@@ -222,6 +222,7 @@ import {
   resolveAuthoritativeStylePackAllowAdult,
   resolveVisualProjectDir,
 } from './visualDirectorAuthHelpers';
+import { resolveDirectorPlanView } from './showcaseVisualDirectorSeed';
 
 const MAX_PNG_TEXT_INFLATE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_COMMUNITY_PACK_PICK_EXTS = new Set(['.csv', '.json', '.zip', '.txt']);
@@ -2354,13 +2355,7 @@ export function registerVisualDirectorIpc(
 
   handle(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan, (event, raw) => {
     const projectId = resolveDirectorProjectId(event, raw, '读取导演计划', false);
-    const engine = getDirectorEngine(projectId);
-    return {
-      projectId,
-      policy: engine.getPolicy(),
-      cadencePreset: engine.getCadencePreset(),
-      plan: cachedPlans.get(projectId) ?? null,
-    };
+    return resolveDirectorPlanView(projectId, raw, getDirectorEngine, directorEngines, cachedPlans);
   });
 
   handle(VISUAL_STUDIO_IPC_CHANNELS.directorSetPolicy, (event, raw) => {

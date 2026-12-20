@@ -95,6 +95,7 @@ import {
   vocabFor,
 } from './fieldSpec';
 import type { AuthorProfileDomain, FieldSpecEntry, TypeFieldSpec } from './fieldSpec';
+import { CardFormJumpNav, type CardFormJumpSection } from './CardFormJumpNav';
 import {
   addChipValue,
   asLegacyFields,
@@ -254,7 +255,7 @@ const CHARACTER_ONION_LAYER_META: Readonly<
 };
 
 /** 组内目录的锚：摘要 / 各显示组 / 专项区 / 关系 / 高级台账 / 自定义字段。 */
-type JumpSection = { key: string; label: string; collapsible: boolean };
+type JumpSection = CardFormJumpSection;
 
 function coerceEpisodeMetaAndSuggestions(raw: unknown): {
   episodes: TimelineEpisodeMeta[];
@@ -649,7 +650,7 @@ export const CardForm = memo(function CardForm({
             label={label}
             value={value}
             placeholder={placeholder}
-            disabled={readOnly}
+            readOnly={readOnly}
             onCommit={(raw) => {
               save(commitTextField(card, entry.path, raw));
             }}
@@ -663,7 +664,7 @@ export const CardForm = memo(function CardForm({
             label={label}
             value={value}
             placeholder={placeholder}
-            disabled={readOnly}
+            readOnly={readOnly}
             onCommit={(raw) => {
               save(commitTextField(card, entry.path, raw));
             }}
@@ -676,7 +677,7 @@ export const CardForm = memo(function CardForm({
             value={value}
             min={entry.min}
             max={entry.max}
-            disabled={readOnly}
+            readOnly={readOnly}
             onCommit={(v) => {
               save(commitNumberField(card, entry.path, v));
             }}
@@ -688,7 +689,7 @@ export const CardForm = memo(function CardForm({
             label={label}
             value={value}
             suggestions={vocabFor(entry.vocabKey)}
-            disabled={readOnly}
+            readOnly={readOnly}
             t={t}
             onCommit={(raw) => {
               save(commitTextField(card, entry.path, raw));
@@ -1008,7 +1009,7 @@ export const CardForm = memo(function CardForm({
   const canDelete = !readOnly && onDeleteRequest !== undefined;
 
   return (
-    <div className="card-form" data-card-type={card.type}>
+    <div className={readOnly ? 'card-form is-readonly' : 'card-form'} data-card-type={card.type}>
       {/* ── 卡头（W11b 两行 + 单卡防改锁胶囊 + 视图切换 + 组内目录；钉在详情滚动面顶部）── */}
       <header className="card-form-head" ref={headRef}>
         <div className="card-form-title-row">
@@ -1021,7 +1022,7 @@ export const CardForm = memo(function CardForm({
               size="large"
               label={t('settingPage.head.name')}
               value={card.name}
-              disabled={readOnly}
+              readOnly={readOnly}
               rejectEmpty
               onCommit={commitName}
             />
@@ -1202,26 +1203,7 @@ export const CardForm = memo(function CardForm({
         </TabList>
         {/* 组内目录（仅「设定档案」视图展示）：按钮可访问名「跳到「X」」，与组标题按钮「X」不重名。 */}
         {activeView === 'profile' && (
-          <nav className="card-form-jump" aria-label={t('settingPage.form.jumpNav')}>
-            <span className="card-form-jump-label" aria-hidden="true">
-              {t('settingPage.form.jumpLabel')}
-            </span>
-            {jumpSections.map((section) => (
-              <Button
-                key={section.key}
-                size="small"
-                appearance="subtle"
-                className="card-form-jump-btn"
-                aria-label={t('settingPage.form.jumpTo', { section: section.label })}
-                data-card-form-jump={section.key}
-                onClick={() => {
-                  jumpTo(section);
-                }}
-              >
-                {section.label}
-              </Button>
-            ))}
-          </nav>
+          <CardFormJumpNav cardType={card.type} sections={jumpSections} onJump={jumpTo} t={t} />
         )}
       </header>
 
@@ -1299,6 +1281,7 @@ export const CardForm = memo(function CardForm({
                 <Button
                   size="small"
                   appearance="primary"
+                  icon={<FluentIcon name="check" />}
                   data-card-ai-accept
                   onClick={handleAcceptAiSupplement}
                 >
@@ -1307,6 +1290,9 @@ export const CardForm = memo(function CardForm({
                 <Button
                   size="small"
                   appearance="secondary"
+                  icon={
+                    aiSupplement.kind === 'field_update' ? undefined : <FluentIcon name="close" />
+                  }
                   data-card-ai-revert
                   onClick={handleRevertAiSupplement}
                 >
@@ -1372,7 +1358,7 @@ export const CardForm = memo(function CardForm({
                   rows={3}
                   label={summaryLabel}
                   value={getPathValue(card, 'summary')}
-                  disabled={readOnly}
+                  readOnly={readOnly}
                   onCommit={(raw) => {
                     save(commitTextField(card, 'summary', raw));
                   }}
@@ -2760,7 +2746,6 @@ export const CardForm = memo(function CardForm({
                   {card.type === 'character' && <CharacterGraphCardEntry assetCardId={card.id} />}
                 </section>
               )}
-
               {/* ── S5 continuation：高级状态与视角调试台账（Wave 3C 默认折叠收纳，常规阅览优先顶部「按章变化轨迹」）── */}
               {(() => {
                 const ledgerOpen = isGroupOpen('temporal');
@@ -2814,7 +2799,6 @@ export const CardForm = memo(function CardForm({
                   </section>
                 );
               })()}
-
               {/* ── object 数组占位（SKIP_OBJECT_ARRAYS——只读不改值）── */}
               {placeholders.length > 0 && (
                 <section className="card-form-sect card-form-sect-skipnote">
@@ -2829,7 +2813,6 @@ export const CardForm = memo(function CardForm({
                   </ul>
                 </section>
               )}
-
               {/* ── S2 legacyFields 迁移保留原始数据（只读展示，保存时原样保留）── */}
               {legacyFields.length > 0 && (
                 <section
@@ -2858,7 +2841,6 @@ export const CardForm = memo(function CardForm({
                   </ul>
                 </section>
               )}
-
               {/* ── details 自由键值表（schema 已托管键由上方 CustomSchemaFieldsSection 渲染，此处保留自由扩展） ── */}
               {!isCTierMinimal && (
                 <section
@@ -2868,7 +2850,7 @@ export const CardForm = memo(function CardForm({
                   <span className="card-form-sect-header">{detailsGroupLabel(t)}</span>
                   <FormKvTable
                     details={freeFormDetails}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     t={t}
                     onCommit={handleCommitFreeFormDetails}
                   />

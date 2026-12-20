@@ -2,7 +2,6 @@ import { Button, FluentIcon, Spinner } from '../../../shared/components/fluent';
 
 export interface Step4LaunchShowcaseProps {
   t: (key: string, params?: Record<string, string | number>) => string;
-  appearanceLabel: string;
   hasModelReady: boolean;
   launching: boolean;
   launchError: string | null;
@@ -21,7 +20,6 @@ function stripDecorativeEmoji(label: string): string {
 
 export function Step4LaunchShowcase({
   t,
-  appearanceLabel,
   hasModelReady,
   launching,
   launchError,
@@ -40,24 +38,18 @@ export function Step4LaunchShowcase({
         <p className="closure-onb-step__subtitle">{t('guide.v3.step4.subtitle')}</p>
       </header>
 
-      {/* Core Readiness Capsules */}
-      <div className="closure-onb-ready-pills">
-        <span className="closure-onb-ready-pill closure-onb-ready-pill--ok">
-          <FluentIcon name="check" />
-          <span>{appearanceLabel}</span>
-        </span>
-        <span
-          className={`closure-onb-ready-pill ${
-            hasModelReady ? 'closure-onb-ready-pill--ok' : 'closure-onb-ready-pill--neutral'
-          }`}
-          data-testid="onboarding-step4-model-pill"
-        >
-          <FluentIcon name={hasModelReady ? 'check' : 'info'} />
-          <span>
-            {t(hasModelReady ? 'guide.v3.step4.pillModelReady' : 'guide.v3.step4.pillModelOffline')}
+      {/* Model Readiness Notice (only shown when offline / unconfigured) */}
+      {!hasModelReady && (
+        <div className="closure-onb-ready-pills">
+          <span
+            className="closure-onb-ready-pill closure-onb-ready-pill--neutral"
+            data-testid="onboarding-step4-model-pill"
+          >
+            <FluentIcon name="info" />
+            <span>{t('guide.v3.step4.pillModelOffline')}</span>
           </span>
-        </span>
-      </div>
+        </div>
+      )}
 
       {/* Primary Recommended Action Card: Magical Girl Rice Shower Live Showcase */}
       <section className="closure-onb-launch-hero">

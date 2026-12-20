@@ -680,6 +680,7 @@ atlas:
     noTimedChapters: "Noch keine geordneten Kapitel; zeige statische Buch-Basislinie."
     qualifiedAudit: "Präzise Qualifikationsprüfung"
     exitQualifiedAudit: "Zurück zur Live-Sandbox"
+    volumeRibbonAria: Zum Bandanfang springen
   fog:
     label: "Wessen Sicht"
     authorOmniscient: "Allwissende Autorensicht"

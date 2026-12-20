@@ -217,10 +217,10 @@ describe('AssetsPanel', () => {
   });
 
   it('labels the view toggle as a view-mode group', async () => {
-    // CR-25: the group label describes the whole group, not one button.
+    // CR-25: the group label describes the whole group, not one button (SegmentedControl uses radiogroup).
     render(<AssetsPanel />);
     await screen.findByAltText('hero portrait');
-    expect(screen.getByRole('group', { name: 'View mode' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'View mode' })).toBeTruthy();
   });
 
   it('renders bordered group filter chips with clean pressed-state toggling', async () => {
@@ -247,7 +247,7 @@ describe('AssetsPanel', () => {
     expect(await screen.findByAltText('hero portrait')).toBeTruthy();
     expect(screen.getByAltText('hero portrait').closest('[data-asset-view="grid"]')).toBeTruthy();
 
-    await userEvent.click(screen.getByRole('button', { name: 'List view' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'List view' }));
     expect(screen.getByAltText('hero portrait').closest('[data-asset-view="list"]')).toBeTruthy();
     expect(screen.getByText('hero portrait')).toBeTruthy();
   });
@@ -292,7 +292,7 @@ describe('AssetsPanel', () => {
     const img = await screen.findByAltText('hero portrait');
     fireEvent.error(img);
 
-    await userEvent.click(screen.getByRole('button', { name: 'List view' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'List view' }));
     const failedRow = container.querySelector('[data-asset-row-failed="true"]') as HTMLElement;
     expect(failedRow).toBeTruthy();
     expect(container.querySelector('button button')).toBeNull();

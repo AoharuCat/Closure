@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "Kapitel"
-    hint: "Kapitel zum Bearbeiten anklicken; ein Punkt markiert aktive oder pausierte Ketten"
+    hint: "Zum Bearbeiten klicken · Punkt = Abgleich offen"
     staleBadge: "Ableitungen veraltet"
   chains:
     label: "Ketten"
@@ -82,7 +82,7 @@ writing:
     enterReview: "Zur Prüfung"
     lapsDone: "Selbstprüfung: {n} Runden"
     syncModeCompact: Kompakt · 11 Schritte
-    syncModeFull: 5 Achsen · 23 Schritte
+    syncModeFull: Vollständige Synchronisation · 23 Schritte
   timeline:
     idleRunning: "Wird generiert…"
     idlePaused: "Pausiert – wartet auf Prüfung"
@@ -398,15 +398,16 @@ writingReferenceDrawer:
     presentCharacters: Anwesende Figuren
     locationConceptArt: Konzeptbild des Schauplatzes
     maskTooltip: "{name} (Aktueller Alias: {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "Gratis"
     boardBtn: Board
     dismissBtn: Ausblenden
+    locationArtUnbound: Noch kein Konzeptbild
 
 chapterRuleCapsule:
-  barAriaLabel: "Kapitelregel-Kapsel & Doppelspur-Leiste"
-  trackInterludeSanitized: "🔓 {displayNumber} Bonuskapitel · Fakten bereinigt"
-  trackInterludeIsolated: "🔓 {displayNumber} Bonuskapitel · IF isoliert"
-  trackNativeUnlocked: "🔥 {displayNumber} Natives Vollkanon"
+  barAriaLabel: "Kapitelregeln- und Doppelspur-Leiste"
+  trackInterludeSanitized: "{displayNumber} Bonuskapitel · Fakten bereinigt"
+  trackInterludeIsolated: "{displayNumber} Bonuskapitel · IF isoliert"
+  trackNativeUnlocked: "{displayNumber} Natives Vollkanon"
   titleCandidatesBtn: "Titeloptionen ({count})"
   titleCandidatesMenuAria: "Menü für Haupttitel und alternative Haken-Titel"
   primaryTitleTag: "Aktiver Titel"
@@ -591,7 +592,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "Phasen direkt anpassen"
     unestablishedCardsHint: "Wähle oben ein Genre-Stilset, um die fünf Schreibphasen unten aufzuklappen und feinzutunen."
     r18SuiteTag: "R18-Set"
-    generalSuiteTag: "Allgemein"
     recommendedSuiteBadge: "Passend zum Genre"
     slots:
       opening: "Auftakt & Haken"

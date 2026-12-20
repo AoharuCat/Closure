@@ -10,9 +10,9 @@ researchSettings:
   unsavedChanges: "Ungespeicherte Änderungen"
   # ── Card 1: Web & Wiki Search ──
   searchTitle: "Web- & Wiki-Suche"
-  searchSubtitle: "Integrierte kostenlose Suchmaschinen und Wiki-Presets sind sofort bereit; per Klick ein- oder ausschalten."
+  searchSubtitle: "Integrierte kostenlose Suchmaschinen und Wiki-Presets sind sofort bereit; per Quellen-Schalter ein- oder ausschalten."
   freeEnginesTitle: "Integrierte kostenlose Suchmaschinen"
-  freeEnginesDesc: "Aktivierte Quellen laufen standardmäßig parallel. Kapsel anklicken zum Umschalten."
+  freeEnginesDesc: "Aktivierte Quellen laufen standardmäßig parallel. Quellen-Schalter anklicken zum Umschalten."
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu"
   freeEngine_sogou: "Sogou"
@@ -61,8 +61,6 @@ researchSettings:
   # ── Card 2: Web Reading & Controlled Browser ──
   readingGroupTitle: "Web-Lektüre & Gesteuerter Browser"
   readingGroupSubtitle: "Zweistufige Textextraktion und verdecktes dynamisches Rendering integriert, plus isolierter lokaler Browser."
-  builtinReaderTitle: "Integrierte Artikel-Extraktion + verdecktes Rendering bereit"
-  builtinReaderDesc: "Extrahiert saubere Artikeltexte und rendert dynamische Seiten automatisch ohne Drittanbieterdienste."
   badgeReady: "Bereit"
   browserRowTitle: "Gesteuerter Recherche-Browser"
   browserRowDesc: "Führt lokales Chrome / Edge im isolierten Profil aus – getrennt von persönlichen Browserdaten."
@@ -321,7 +319,7 @@ researchFast:
   reprobeTools: "Erneut prüfen"
   reprobingTools: "Wird geprüft…"
   reprobedToast: "Lokale Komponenten erneut geprüft"
-  wikiPresetToggleHint: "Klicken Sie auf die Chips, um öffentliche Wiki-Quellen umzuschalten (chinesische & englische Wikipedia, Moegirl und Wikidata sind standardmäßig aktiv; Fachwikis bei Bedarf). Zum Anwenden speichern."
+  wikiPresetToggleHint: "Klicken Sie auf die Quellen-Schalter, um öffentliche Wiki-Quellen umzuschalten (chinesische & englische Wikipedia, Moegirl und Wikidata sind standardmäßig aktiv; Fachwikis bei Bedarf). Zum Anwenden speichern."
 
 # ── searchBoostSettings ──
 searchBoostSettings:

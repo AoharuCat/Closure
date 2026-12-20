@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: 打开《魔法少女米浴》实景导览
     defaultBadge: 默认
     sandbox:
-      bannerTitle: '✨ 虚拟示范工程 ·《魔法少女米浴》'
+      bannerTitle: '虚拟示范工程 ·《魔法少女米浴》'
       bannerSubtitle: 沙盒体验不会混入你的真实书架，也不会消耗任何模型额度
-      restartTour: '🎯 重新开始 6 站导览'
+      restartTour: '重新开始 6 站导览'
       resetSandbox: '↺ 重置示范沙盒'
-      exitAndCreate: '🚀 退出并创建我的作品'
+      exitAndCreate: '退出并创建我的作品'
       readOnlyPromptNotice: 当前为只读零计费示范沙盒，创建你的作品后即可自由连接模型对话。
     tour:
       stepCounter: '第 {current} / {total} 站'
       prev: 上一站
       next: 下一站
       skip: 跳过导览
-      finishCreate: '🚀 退出示范，创建我的第一部作品'
+      finishCreate: '退出示范，创建我的第一部作品'
       finishStay: 留在示范书中自由翻阅
       switchCharacterGraph: 顺便看看角色关系网
       stop1Title: 立项与防写崩护栏
@@ -256,7 +256,7 @@ guide:
       skipGuide: 跳过引导
       prevStep: 上一步
       nextStep: 下一步
-      skipModelConnect: 暂不配置，先去体验
+      skipModelConnect: "暂不配置，下一步"
       browseShelf: 先逛书架
       whatsNewDismiss: 知道了，不再提示
       whatsNewShowcase: '体验《魔法少女米浴》示范书'
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: 14 维审校、去 AI 味与保义改稿
           entry: 写作页 / 审校面板
-          desc: "覆盖 14 项叙事与文风维度体检，支持保原意润色与 0 费用本地去 AI 味（保护角色台词与口癖）。"
+          desc: "覆盖 14 项叙事与文风维度体检，支持保原意润色与零消耗本地去 AI 味（保留角色口癖）。"
         writing_4:
           title: 全局知识与预设中心 · 流派一键联动
           entry: 手艺页 / 总览页
@@ -351,7 +351,7 @@ guide:
           desc: 按角色重要度分层建卡，支持字段级 AuthorLock 防篡改与自定义境界、经济、势力系统表。
         world_2:
           title: 人物关系图谱与五轴世界状态提取
-          entry: 关系网 / 侧栏·世界
+          entry: "关系网 / 侧栏·世界状态"
           desc: 按章过滤人物关系与主观认知差，写后自动提取物理、关系、认知、情绪与势力五轴演化。
         world_3:
           title: 情节结构 V3（因果骨架与伏笔雷达）
@@ -396,7 +396,6 @@ guide:
     step4:
       title: 起航：进入实景示范书
       subtitle: 先用 0 消耗示范书直观逛一圈，或直接开启属于你的第一部作品。
-      pillAppearance: '界面已就绪：{theme} · {palette}'
       pillModelReady: 'AI 模型已就绪'
       pillModelOffline: '纯离线模式（随时可在设置接入）'
       showcaseBadge: '推荐体验 · 0 模型消耗 · 独立沙盒'
@@ -414,7 +413,7 @@ guide:
     next: "下一站"
     skip: "跳过导览"
     switchToCharacterGraph: "切换查看「角色关系网」"
-    switchToWorldAtlas: "切回「世界图册 World Atlas」"
+    switchToWorldAtlas: "切回「世界图册」"
     finishPrimaryCta: "退出示范，创建我的第一部作品"
     finishSecondaryCta: "留在示范书中自由翻阅"
     dialogAriaLabel: "《魔法少女米浴》实景聚光灯导览"

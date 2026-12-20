@@ -937,12 +937,17 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
       </ClosureFluentProvider>,
     );
 
+    // 1A 渐进式披露：单元战术诊断区默认折叠，展开后露出路线胶囊与「查看单元行进路线」
+    fireEvent.click(screen.getByTestId('unit-tactical-toggle-unit-1'));
     expect(screen.getByTestId('sandbox-unit-route-capsule-unit-1').textContent).toContain('青牛镇');
     expect(screen.getByTestId('sandbox-ep-location-chip-ep-1')).toBeTruthy();
     // P2 #10a 回归锁：PhaseMapReliefBar 右上按钮在中文界面显示「世界图册」而非硬编码英文「Atlas」
     expect(screen.getByTestId('phase-map-relief-atlas-btn').textContent).toContain('世界图册');
     expect(screen.getByTestId('phase-map-relief-atlas-btn').textContent).not.toContain('Atlas');
-    fireEvent.click(screen.getByTestId('sandbox-unit-atlas-route-btn-unit-1'));
+    // 1A 渐进式披露：单元路线按钮已收纳至泳道头「更多」菜单
+    const unitSection = document.querySelector<HTMLElement>('[data-sandbox-unit-id="unit-1"]')!;
+    fireEvent.click(unitSection.querySelector<HTMLElement>('.outline-move-btn')!);
+    fireEvent.click(screen.getByTestId('unit-atlas-route-unit-1'));
     expect(focusWorldMap).toHaveBeenCalledWith(
       PROJECT_PATH,
       expect.objectContaining({

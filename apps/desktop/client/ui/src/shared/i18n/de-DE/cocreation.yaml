@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: Doppelspur (Erwachsene)
       dual_track_public: Doppelspur (Öffentlich)
   entry:
-    drawMode: Draw-Modus (Mehrvarianten)
-    finalContextInspector: 5-Slot-Kontextinspektor
+    drawMode: Variantenvergleich
+    finalContextInspector: Kontextinspektor vor dem Senden
     foreshadowGantt: Spannungs-Gantt-Diagramm
-    recallPreview: 0-LLM-Abrufvorschau
+    recallPreview: Lokale Erinnerungsvorschau
     safeRename: Sicheres Umbenennen
     safeRenameTooltip: Benennt Entitäten kapitel- und datenübergreifend mit Konfliktschutz und 1-Klick-Undo um
     styleLearning: Stil-Lernen
     volumeRetrospective: Band-Rückblick & POV-Audit
     writingMenu: Co-Creation
-    writingMenuTooltip: Stil-Lernen, 0-LLM-Abrufvorschau, Spannungs-Gantt, Band-Rückblick & Draw-Modus öffnen
+    writingMenuTooltip: Stil-Lernen, Lokale Erinnerungsvorschau, Spannungs-Gantt, Band-Rückblick und Variantenvergleich öffnen
   style:
     afterTextLabel: Autorenfassung
     afterTextPlaceholder: Überarbeitete Endfassung hier einfügen oder eingeben…
@@ -76,7 +76,7 @@ cocreation:
       pending: Ausstehend
       rejected: Abgelehnt
     submitRecord: Als ausstehend speichern
-    subtitle: Stilpräferenzen aus echten Korrektur-Diffs ableiten und freigegebene Beispiele künftig einbinden
+    subtitle: Stilpräferenzen aus echten Vorher/Nachher-Korrekturen ableiten und freigegebene Beispiele künftig nutzen
     title: Stil-Lernen aus Korrekturen
     toast:
       approve: Beispiel für künftige Stilinjektion übernommen
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: Bevorzugt straffe Prosa ohne Füllwörter
     untitledSample: Unbenanntes Beispiel
   recall:
-    assembledPromptTitle: Vorschau des 4-Stufen-Kontexts
+    assembledPromptTitle: Vorschau des geschichteten Kontexts
     backfilledTitle: Nachgefüllte Lücken ({count})
     budgetLabel: Token-Budget
-    budgetOption: "{tokens} Tokens"
+    budgetOption: "{tokens} Kontingentlimit"
     channel:
-      fts5: FTS5 Lexikalisch
-      storyGraph: StoryGraph
+      fts5: Exakte Stichwortsuche
+      storyGraph: Handlungsgraph
       vecPrimary: Primärvektor
       vecResidual: Residualvektor
     channelsTitle: 3-Wege-Abrufverteilung
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: Gefundene Treffer ({count})
     horizonChapterOption: Kap. {order} · {title}
     horizonLabel: Kapitel-Zeithorizont (Spoiler-Schutz)
-    idleDesc: Gib Figur, Gegenstand oder Handlungsmotiv ein, um 3-Wege-Abruf und 4-Stufen-Budget ohne LLM-Kosten zu prüfen.
+    idleDesc: Gib eine Figur, ein Objekt oder ein Ereignis ein, um Treffer und Ebenenverteilung ohne Modellverbrauch sofort zu prüfen.
     idleTitle: Bereit für die Abrufvorschau
     llmCallsCount: "{count} LLM-Aufrufe"
     noHits: Keine Treffer für diese Anfrage im gewählten Kapitelhorizont.
     queryLabel: Suchanfrage
     queryPlaceholder: Figurenname, Requisit, Vorausdeutung oder Szenen-Stichwort…
     rrfScore: RRF {score}
-    runPreview: 0-LLM-Vorschau starten
-    subtitle: FTS5-, Vektor- und StoryGraph-Abruf mit Spoiler-Horizont in Echtzeit prüfen
+    runPreview: Lokale Vorschau starten
+    subtitle: Stichwort-, Bedeutungs- und Handlungsabruf mit Spoiler-Horizont in Echtzeit prüfen
     tier:
       L0: L0 Kern
       L1: L1 Karten
       L2: L2 Aktuell
       L3: L3 Abruf
-    tiersTitle: 4-Stufen-Tokenbudget
-    title: 0-LLM-Abrufvorschau
-    totalTokensBadge: Ca. {tokens} Tokens
+    tiersTitle: Geschichtetes Kapazitätsbudget
+    title: Lokale Erinnerungsvorschau
+    totalTokensBadge: "Ca. {tokens} Kontingent"
     trackBadge: "Spur: {track}"
     truncated: Gekürzt
     zeroCostHint: Läuft rein auf lokalen Indizes ohne Modellaufrufe oder Kosten.
-    zeroLlmBadge: 0-LLM Gratis
+    zeroLlmBadge: Kostenlose lokale Suche
   inspector:
     clearAction: Slots leeren
     clearConfirmMessage: Leert die zwischengespeicherten Kontext-Snapshots dieser Sitzung; der Chatverlauf bleibt erhalten.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: Bereinigte Endkontext-Nutzlast an das Modell
     prunedTitle: Gekürzte Einträge dieser Runde ({count})
     sanitizedBadge: Zugangsdaten geschwärzt
-    savedTokens: "{tokens} Tokens gespart"
+    savedTokens: "{tokens} Kontingent gespart"
     slotLabel: "Platz #{seq} · {percent}%"
     slotsAria: Aktuelle Kontext-Snapshot-Slots
     subtitle: Ringpuffer im Speicher für die letzten {maxSlots} Modellkontexte samt Stufenbudget
-    tierBreakdownTitle: 4-Stufen-Anteil & Details
-    tierStat: "{tokens} Tokens ({percent}%) · {items} Eintr."
-    title: 5-Slot-FinalContext-Inspektor
+    tierBreakdownTitle: Ebenenanteile und Eintragsdetails
+    tierStat: "{tokens} Kontingent ({percent}%) · {items} Eintr."
+    title: Kontextinspektor vor dem Senden
     toast:
       cleared: Kontext-Snapshot-Slots dieser Sitzung geleert
     turnMeta: Runde {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: Aktuell Kap. {order}
     deadlineNote: "Auflösungsziel: Kap. {chapter}"
     detailLine: Kap. {start} → Kap. {end} ({span} Kap.)
-    emptyDesc: Verfolge Vorausdeutungen, Leserversprechen und Wissenslücken zwischen Figuren auf einer klaren Zeitachse.
+    emptyDesc: Erfasse Vorausdeutungen, Versprechen oder Wissenslücken auf einer übersichtlichen Kapitel-Zeitachse.
     emptyTitle: Noch keine Vorausdeutungen erfasst
     field:
       deadlineChapter: Geplantes Auflösungskapitel (optional)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · Fokus: {title} (Wissend: {holder})"
     formHint: Wird im SQLite-Kontinuitätsbuch mit Spur- und Feldsperrenschutz gespeichert.
     formTitle: Vorausdeutung / Wissenslücke erfassen
-    ganttSubtitle: Reine CSS-Kapitelbahnen für überfällige Auflösungen und Figuren-Wissenslücken
+    ganttSubtitle: Kapitel-Bahnen für überfällige Auflösungen und zentrale Wissenslücken
     ganttTitle: Spannungs-Gantt-Diagramm
     holderBadge: "Wissend: {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: Figurenname
     characterPlaceholder: z. B. Lin Mo
     checkedSummary: "{checked} Wissensaussage(n) geprüft; {skipped} nicht verortete Zitate übersprungen."
-    knowledgeKeyLabel: Wissensschlüssel
-    knowledgeKeyPlaceholder: z. B. poison_source
+    knowledgeKeyLabel: Verborgener Hinweis / Geheimnis
+    knowledgeKeyPlaceholder: z. B. geheimer Glockenturm-Mechanismus
     leakTitle: "{count} POV-Allwissend-Verstoß/-Verstöße erkannt"
     leakType:
       mistaken-belief-violation: Widerspruch zu Irrglauben
@@ -258,9 +258,9 @@ cocreation:
     passTitle: Keine POV-Allwissend-Leaks gefunden
     quoteLabel: Wörtliches Zitat (optional)
     quotePlaceholder: Leer lassen für automatische Stichprobe aus dem Kapiteltext
-    runButton: 4-Verb-POV-Audit starten
+    runButton: POV-Spoiler-Prüfung starten
     subtitle: Prüft Wissensgrenzen (bekannt/unbekannt/Irrglaube) am Kapitelhorizont gegen Perspektivbrüche.
-    title: 4-Verb-POV-Spoiler-Audit
+    title: POV-Spoiler-Prüfung
   draw:
     addDirection: Richtung hinzufügen
     adoptAction: Übernehmen & schreiben
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: "{count} reine Textrichtungen werden parallel erzeugt…"
     latencyMs: "{ms} ms"
     noModelBadge: Textmodell erforderlich
-    noModelDesc: Aktiviere mindestens ein Textmodell in den Modelleinstellungen, um den Draw-Modus zu nutzen.
+    noModelDesc: Aktiviere mindestens ein Textmodell in den Einstellungen, um Varianten zu erzeugen.
     noModelTitle: Kein aktives Textmodell gefunden
     preset:
       atmosphereLabel: Atmosphärische Tiefe
@@ -299,7 +299,7 @@ cocreation:
     runButton: "{count} Varianten ziehen"
     subtitle: 2–10 Prosa-Varianten erzeugen, im Auftakt-Vergleich blind ranken oder als 3-Szenen-Schwenk inszenieren – dann übernehmen, mischen oder neu ziehen
     textOnlyBadge: Nur Text · Keine Bildgen.
-    title: "Draw-Modus: Variantenvergleich"
+    title: Variantenvergleich
     toast:
       adopted: „{label}“ übernommen ({chars} Zeichen geschrieben)
     winnerBadge: Gewählt
@@ -307,7 +307,7 @@ cocreation:
     targetChapterPlaceholder: Zielkapitel auswählen
     noTargetChapterHint: In diesem Projekt existiert noch keine Kapiteldatei. Lege zuerst ein Kapitel an, bevor du eine Variante übernimmst.
     arena:
-      modeAria: Draw-Modus wählen
+      modeAria: Variantenmodus wählen
       modeStandard: Standard-Draw
       modeOpening: Auftakt-Arena
       modeScenarioPivot: 3-Szenen-Schwenk

@@ -190,9 +190,10 @@ describe('StructureLegend 完备性（08-26 批 2 验收线；W10 起为 Popover
     expect(container.querySelector('.structure-legend-demo-badge--info')).not.toBeNull();
     // 情绪三档（pos/mid/neg）。
     expect(container.querySelectorAll('.structure-legend-demo-emo')).toHaveLength(3);
-    // 角色四形状（★◆●◇——i18n role labels 自带 glyph）。
+    // 角色四形状（coreAnchor 使用 FluentIcon sparkle，其余自带 ◆●◇ glyph）。
     const glyphs = container.querySelector('[data-legend-key="role-glyph"]');
-    expect(glyphs?.textContent).toContain('★');
+    expect(glyphs?.querySelector('svg')).not.toBeNull();
+    expect(glyphs?.textContent).toContain('核心锚点');
     expect(glyphs?.textContent).toContain('◆');
     expect(glyphs?.textContent).toContain('●');
     expect(glyphs?.textContent).toContain('◇');

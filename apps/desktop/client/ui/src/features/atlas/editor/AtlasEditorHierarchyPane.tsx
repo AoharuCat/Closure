@@ -188,7 +188,7 @@ export function AtlasEditorHierarchyPane({
           className="atlas-row"
           key={entry.mapId}
           appearance="subtle"
-          icon={<FluentIcon name="library" />}
+          icon={<FluentIcon name="globe" />}
           aria-pressed={map?.mapId === entry.mapId}
           title={entry.title}
           onClick={() => onSwitchMap(entry.mapId)}
@@ -428,12 +428,21 @@ export function AtlasEditorHierarchyPane({
             .filter((feature) => !feature.objectId)
             .map((feature) => {
               const featLabel = feature.presentation.label || feature.annotation || m.annotations;
+              const geomType = feature.presentation.geometry?.type;
+              const featIcon =
+                geomType === 'polyline'
+                  ? 'merge'
+                  : geomType === 'polygon'
+                    ? 'grid'
+                    : geomType === 'point'
+                      ? 'pin'
+                      : 'documentText';
               return (
                 <Button
                   key={feature.featureId}
                   className="atlas-row"
                   appearance="subtle"
-                  icon={<FluentIcon name="quote" />}
+                  icon={<FluentIcon name={featIcon} />}
                   aria-pressed={selection.includes(feature.featureId)}
                   title={featLabel}
                   onClick={() => onChoose([feature.featureId])}

@@ -262,6 +262,7 @@ export function LocationAtlasMiniCard({
       >
         <div className="card-atlas-strip__copy">
           <span className="card-atlas-strip__primary">
+            <FluentIcon name="pin" width={12} height={12} />{' '}
             {t('settingPage.atlasMini.characterLocation', {
               location: characterPlacement.locationTitle,
             })}
@@ -315,6 +316,7 @@ export function LocationAtlasMiniCard({
       >
         <div className="card-atlas-strip__copy">
           <span className="card-atlas-strip__primary">
+            <FluentIcon name="globe" width={12} height={12} />{' '}
             {t('settingPage.atlasMini.factionTerritory', { count: factionTerritories.length })}
           </span>
           {previewNames && <span className="card-atlas-strip__meta">{previewNames}</span>}

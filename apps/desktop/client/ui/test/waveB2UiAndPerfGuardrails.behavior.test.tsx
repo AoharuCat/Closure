@@ -411,9 +411,16 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
       path.join(UI_SRC_ROOT, 'shared/components/SettingsDialog.tsx'),
       'utf8',
     );
-    expect(settingsSrc).not.toMatch(/^import\s+(?!type\b)\{[^}]*SettingsPage\b[^}]*\}\s+from\s+/m);
-    const lazyMatches = settingsSrc.match(/=\s*lazy\(\s*\(\)\s*=>/g) ?? [];
-    expect(lazyMatches.length).toBeGreaterThanOrEqual(14);
+    const lazyPagesSrc = fs.readFileSync(
+      path.join(UI_SRC_ROOT, 'shared/components/settings/settingsLazyPages.ts'),
+      'utf8',
+    );
+    // SettingsDialog may only import lazy page wrappers from ./settings/settingsLazyPages, never concrete page modules directly.
+    expect(settingsSrc).not.toMatch(
+      /^import\s+(?!type\b)\{[^}]*SettingsPage\b[^}]*\}\s+from\s+['"](?!\.\/settings\/settingsLazyPages['"])/m,
+    );
+    const lazyMatches = lazyPagesSrc.match(/=\s*lazy\(\s*\(\)\s*=>/g) ?? [];
+    expect(lazyMatches.length).toBeGreaterThanOrEqual(15);
     expect(settingsSrc).toContain('inertTrapFocus={true}');
 
     const workspaceCss = fs.readFileSync(

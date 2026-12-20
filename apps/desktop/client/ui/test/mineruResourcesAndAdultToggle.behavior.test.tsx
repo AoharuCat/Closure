@@ -377,7 +377,10 @@ describe('MinerU 4.4.6 in-app runtime download/import/remove & online allowAdult
     await waitFor(() => expect(saveConfig).toHaveBeenCalledTimes(1));
     expect(saveConfig.mock.calls[0][0].docParserV2.online.allowAdultCloudUpload).toBe(true);
 
-    await waitFor(() => expect(saveBtn).toBeEnabled());
+    await waitFor(() => {
+      expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
+      expect(saveBtn).toBeDisabled();
+    });
     expect(screen.getByTestId('mineru-allow-adult-cloud-upload-switch')).toBeChecked();
   });
 });

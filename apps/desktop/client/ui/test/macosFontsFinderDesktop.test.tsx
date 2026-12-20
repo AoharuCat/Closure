@@ -335,9 +335,15 @@ describe('macOS Wave B3: Finder/Explorer, System Fonts & .ttc, Export/Cover Font
       expect(
         within(detailPane).getByRole('button', { name: tZh('assets.showInFinder') }),
       ).toBeInTheDocument();
+      const moreMenuTrigger = materialRowEl.querySelector(
+        '[data-materials-more-menu="true"]',
+      ) as HTMLElement;
+      expect(moreMenuTrigger).not.toBeNull();
+      fireEvent.click(moreMenuTrigger);
       expect(
-        within(materialRowEl).getByRole('button', { name: tZh('materials.action.revealInFinder') }),
+        screen.getByRole('menuitem', { name: tZh('materials.action.revealInFinder') }),
       ).toBeInTheDocument();
+      fireEvent.click(moreMenuTrigger);
 
       activePlatform = 'win32';
       rerender(
@@ -363,8 +369,11 @@ describe('macOS Wave B3: Finder/Explorer, System Fonts & .ttc, Export/Cover Font
       expect(
         within(detailPane).getByRole('button', { name: tZh('assets.showInFolder') }),
       ).toBeInTheDocument();
+      fireEvent.click(
+        materialRowEl.querySelector('[data-materials-more-menu="true"]') as HTMLElement,
+      );
       expect(
-        within(materialRowEl).getByRole('button', { name: tZh('materials.action.revealDerived') }),
+        screen.getByRole('menuitem', { name: tZh('materials.action.revealDerived') }),
       ).toBeInTheDocument();
 
       // Verify all 10 locales resolve every new Wave B3 key cleanly (zero raw key leaks)

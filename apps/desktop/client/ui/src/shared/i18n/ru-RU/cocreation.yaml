@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: Двойной трек (Взрослый)
       dual_track_public: Двойной трек (Общий)
   entry:
-    drawMode: Режим Draw (варианты)
-    finalContextInspector: Инспектор контекста (5 слотов)
+    drawMode: Сравнение вариантов
+    finalContextInspector: Инспектор контекста перед отправкой
     foreshadowGantt: Диаграмма Ганта саспенса
-    recallPreview: Предпросмотр выборки 0-LLM
+    recallPreview: Предпросмотр локальной памяти
     safeRename: Безопасное переименование
     safeRenameTooltip: Безопасное переименование сущности по главам и карточкам с защитой от конфликтов и отменой в один клик
     styleLearning: Обучение стилю по правкам
     volumeRetrospective: Итоги тома и аудит POV
     writingMenu: Соавторство
-    writingMenuTooltip: Открыть Обучение стилю, Выборку 0-LLM, Гант саспенса, Итоги тома и Режим Draw
+    writingMenuTooltip: Открыть Обучение стилю, Локальную память, Гант саспенса, Итоги тома и Сравнение вариантов
   style:
     afterTextLabel: Авторская редакция
     afterTextPlaceholder: Вставьте или введите отредактированный вами фрагмент…
@@ -76,7 +76,7 @@ cocreation:
       pending: На проверке
       rejected: Отклонён
     submitRecord: Сохранить на проверку
-    subtitle: Извлекает стилевые предпочтения из ваших реальных правок и внедряет одобренные образцы в дальнейшее письмо
+    subtitle: Извлекает стилевые предпочтения из ваших реальных правок «до/после» и применяет одобренные образцы дальше
     title: Обучение стилю по правкам
     toast:
       approve: Образец принят для дальнейшего внедрения стиля
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: Предпочитает сжатую прозу без «воды»
     untitledSample: Образец без названия
   recall:
-    assembledPromptTitle: Предпросмотр 4-уровневого контекста
+    assembledPromptTitle: Предпросмотр слоёного контекста
     backfilledTitle: Дозаполненные пробелы ({count})
     budgetLabel: Бюджет токенов
-    budgetOption: "{tokens} токенов"
+    budgetOption: "Лимит квоты: {tokens}"
     channel:
-      fts5: FTS5 лексика
-      storyGraph: Граф StoryGraph
+      fts5: Точное совпадение ключевых слов
+      storyGraph: Граф сюжета
       vecPrimary: Основной вектор
       vecResidual: Остаточный вектор
     channelsTitle: 3-канальная ортогональная выборка
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: Найденные фрагменты ({count})
     horizonChapterOption: Гл. {order} · {title}
     horizonLabel: Временной горизонт главы (антиспойлер)
-    idleDesc: Введите имя персонажа, предмет или сюжетный мотив для мгновенной проверки 3-канальной выборки и 4-уровневого бюджета без затрат на LLM.
+    idleDesc: Введите имя персонажа, предмет или деталь сюжета, чтобы мгновенно увидеть совпадения и распределение по слоям без траты квоты модели.
     idleTitle: Готово к предпросмотру выборки
     llmCallsCount: "Вызовов LLM: {count}"
     noHits: В рамках выбранного горизонта совпадений не найдено.
     queryLabel: Поисковый запрос
     queryPlaceholder: Введите персонажа, предмет, ружьё или ключевое слово сцены…
     rrfScore: RRF {score}
-    runPreview: Предпросмотр без затрат LLM
-    subtitle: Проверка FTS5, семантических векторов и StoryGraph в реальном времени с антиспойлер-горизонтом
+    runPreview: Запустить локальный предпросмотр
+    subtitle: Проверка поиска по ключевым словам, смыслу и сюжетной линии с антиспойлер-горизонтом
     tier:
       L0: L0 Ядро
       L1: L1 Карточки
       L2: L2 Недавние
       L3: L3 Выборка
-    tiersTitle: Распределение бюджета (4 уровня)
-    title: Предпросмотр выборки 0-LLM
-    totalTokensBadge: Оценка {tokens} токенов
+    tiersTitle: Бюджет ёмкости по слоям
+    title: Предпросмотр локальной памяти
+    totalTokensBadge: "Оценка: {tokens} квоты"
     trackBadge: "Трек: {track}"
     truncated: Обрезано
     zeroCostHint: Выполняется строго по локальным индексам без вызовов моделей и списаний.
-    zeroLlmBadge: 0-LLM Бесплатно
+    zeroLlmBadge: Бесплатный локальный поиск
   inspector:
     clearAction: Очистить слоты
     clearConfirmMessage: Очищает кэшированные снимки контекста в памяти для этой сессии; история чата не затрагивается.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: Очищенная итоговая нагрузка, отправленная в модель
     prunedTitle: Отсечённые элементы хода ({count})
     sanitizedBadge: Секреты скрыты
-    savedTokens: -{tokens} токенов
+    savedTokens: "Сэкономлено {tokens} квоты"
     slotLabel: "Слот #{seq} · {percent}%"
     slotsAria: Недавние слоты снимков контекста
     subtitle: Кольцевой буфер в памяти для последних {maxSlots} итоговых контекстов и долей бюджета
-    tierBreakdownTitle: Разбивка 4 уровней бюджета
-    tierStat: "{tokens} ток. ({percent}%) · {items} элем."
-    title: Инспектор FinalContext (5 слотов)
+    tierBreakdownTitle: Доли слоёв и детализация элементов
+    tierStat: "{tokens} квоты ({percent}%) · {items} эл."
+    title: Инспектор контекста перед отправкой
     toast:
       cleared: Слоты снимков контекста текущей сессии очищены
     turnMeta: Ход {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: Текущая гл. {order}
     deadlineNote: "Срок развязки: гл. {chapter}"
     detailLine: Гл. {start} → Гл. {end} (протяжённость {span} гл.)
-    emptyDesc: Ведите учёт чеховских ружей, обещаний читателю и разрывов информированности на наглядной шкале.
+    emptyDesc: Отмечайте намёки, обещания читателю и разрывы знаний между персонажами на наглядной шкале глав.
     emptyTitle: Линий саспенса пока нет
     field:
       deadlineChapter: Целевая глава развязки (необяз.)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · Фокус: {title} (Знает: {holder})"
     formHint: Сохраняется в SQLite-журнал связности проекта с защитой трека и блокировок.
     formTitle: Добавить ружьё / разрыв знаний
-    ganttSubtitle: CSS-дорожки по главам с подсветкой просроченных развязок и разрывов знаний
+    ganttSubtitle: Дорожки по главам, сразу подсвечивающие просроченные развязки и важные разрывы знаний
     ganttTitle: Диаграмма Ганта саспенса
     holderBadge: "Знает: {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: Имя персонажа
     characterPlaceholder: "Напр.: Линь Мо"
     checkedSummary: "Проверено утверждений: {checked}; пропущено ненайденных цитат: {skipped}."
-    knowledgeKeyLabel: Ключ знания
-    knowledgeKeyPlaceholder: "Напр.: poison_source"
+    knowledgeKeyLabel: Скрытая улика или тайна
+    knowledgeKeyPlaceholder: "Напр.: скрытый механизм колокольни"
     leakTitle: "Обнаружено утечек всезнания POV: {count}"
     leakType:
       mistaken-belief-violation: Противоречие ложному убеждению
@@ -258,9 +258,9 @@ cocreation:
     passTitle: Утечек всезнания POV не обнаружено
     quoteLabel: Точная цитата (необязательно)
     quotePlaceholder: Оставьте пустым для автоматической выборки из текста главы
-    runButton: Запустить 4-глагольный аудит POV
+    runButton: Запустить антиспойлер-аудит ракурса
     subtitle: Проверяет границы знания персонажа (известно/неизвестно/заблуждение) на горизонте главы против спойлеров POV.
-    title: 4-глагольный аудит утечек POV
+    title: Антиспойлер-аудит ракурса
   draw:
     addDirection: Добавить направление
     adoptAction: Принять и записать
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: Параллельно генерируются текстовые направления ({count})…
     latencyMs: "{ms} ms"
     noModelBadge: Нужна текстовая модель
-    noModelDesc: Включите хотя бы одну текстовую модель в настройках моделей, чтобы использовать режим Draw.
+    noModelDesc: Включите хотя бы одну текстовую модель в настройках, чтобы создавать варианты.
     noModelTitle: Активная текстовая модель не найдена
     preset:
       atmosphereLabel: Глубина атмосферы
@@ -299,7 +299,7 @@ cocreation:
     runButton: Сгенерировать {count} вар.
     subtitle: Создавайте 2–10 вариантов текста, запускайте слепой рейтинг «Арены завязок» или «3 ракурса сцены», затем принимайте, смешивайте или перегенерируйте
     textOnlyBadge: Только текст · Без генерации изображений
-    title: "Режим Draw: сравнение вариантов"
+    title: Сравнение вариантов черновика
     toast:
       adopted: Вариант «{label}» принят и записан ({chars} симв.)
     winnerBadge: Выбран
@@ -307,7 +307,7 @@ cocreation:
     targetChapterPlaceholder: Выберите целевую главу
     noTargetChapterHint: В этом проекте ещё нет файлов глав. Создайте главу, прежде чем принимать вариант.
     arena:
-      modeAria: Переключатель режима Draw
+      modeAria: Переключатель режима вариантов
       modeStandard: Обычный Draw
       modeOpening: Арена завязок
       modeScenarioPivot: 3 ракурса сцены

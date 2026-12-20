@@ -184,8 +184,8 @@
     "handoffPromptAtmosphere": "Atmosphère et décor du lieu : {atmosphere}."
     "returnToAtlas": "Retour à l'Atlas"
     "dismissBanner": "Fermer"
-    "setAsBaseImage": "🗺️ Définir comme fond de carte"
-    "bindAsLandmark": "📍 Lier comme visuel de repère"
+    "setAsBaseImage": "Définir comme fond de carte"
+    "bindAsLandmark": "Lier comme visuel de repère"
     "selectMapTitle": "Choisir la carte cible"
     "selectMapLabel": "Quelle carte utilisera cette image comme fond ?"
     "selectMapConfirm": "Définir et aligner les coins"
@@ -772,7 +772,7 @@
       legacyEngineReadonlyBadge: Ancien modèle (lecture seule 0.5.0)
     "publish":
       "title": "Publication & dérivés"
-      "hardlinkNotice": "Protection de la bibliothèque d’origine active : les exports isolent des copies avant toute retouche ou suppression des métadonnées, sans toucher aux originaux."
+      "hardlinkNotice": "Les exports protègent automatiquement les images d’origine."
       "metadataPolicyTitle": Politique de confidentialité des données d’image (exclusif)
       "policyWipe": "Diffusion publique · Purger toutes métadonnées (recommandé pour publication & partage)"
       "policyRestore": Archive interne · Conserver les métadonnées de recette d’origine après agrandissement
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "{count} fichier(s) ignoré(s) — un fichier homonyme existe déjà."
   dropAborted: "Projet changé — les fichiers déposés restants n'ont pas été importés."
   atlasSectionTitle: "Actions Atlas mondial"
-  setAsAtlasBase: "🗺️ Définir comme fond de carte"
-  bindAsLandmark: "📍 Lier comme visuel de repère"
+  setAsAtlasBase: "Définir comme fond de carte"
+  bindAsLandmark: "Lier comme visuel de repère"
   atlasSelectMapTitle: "Choisir la carte cible"
   atlasSelectMapLabel: "À quelle carte attribuer cette image de fond ?"
   atlasSelectMapConfirm: "Définir et aligner les coins"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF enregistré dans inbox/ — glissez-le dans le chat pour que l'assistant l'analyse."
   mapsDir: Atlas du monde
   settingsDir: Règles de style
+  materials: Matériaux
 
 # ── inspector ──
 inspector:

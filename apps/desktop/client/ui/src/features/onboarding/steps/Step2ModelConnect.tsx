@@ -123,31 +123,10 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
 
   return (
     <div className="closure-onb-step" data-onboarding-step="2">
-      <header className="closure-onb-step__header">
-        <h2 className="closure-onb-step__title">{t('guide.v3.step2.title')}</h2>
-        <p className="closure-onb-step__subtitle">{t('guide.v3.step2.subtitle')}</p>
-      </header>
-
-      {/* Live readiness status strip */}
-      <div
-        className={`closure-onb-model-status${summary.ready ? ' is-ready' : ''}`}
-        data-testid="onboarding-model-readiness"
-        role="status"
-      >
-        <div className="closure-onb-model-status__body">
-          <FluentIcon
-            name={summary.ready ? 'check' : 'info'}
-            className="closure-onb-model-status__icon"
-          />
-          <span className="closure-onb-model-status__text">
-            {summary.ready
-              ? t('guide.v3.step2.statusReady', {
-                  channels: summary.connectedLabels.join(' · '),
-                })
-              : summary.loading
-                ? t('guide.v3.step2.statusLoading')
-                : t('guide.v3.step2.statusOffline')}
-          </span>
+      <header className="closure-onb-step__header closure-onb-step__header--row">
+        <div className="closure-onb-step__header-main">
+          <h2 className="closure-onb-step__title">{t('guide.v3.step2.title')}</h2>
+          <p className="closure-onb-step__subtitle">{t('guide.v3.step2.subtitle')}</p>
         </div>
         <Button
           size="small"
@@ -157,7 +136,30 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
           title={t('guide.v3.header.refreshStatus')}
           onClick={onRefresh}
         />
-      </div>
+      </header>
+
+      {/* Live readiness status strip (hidden when idle offline to avoid repeating the subtitle) */}
+      {(summary.ready || summary.loading) && (
+        <div
+          className={`closure-onb-model-status${summary.ready ? ' is-ready' : ''}`}
+          data-testid="onboarding-model-readiness"
+          role="status"
+        >
+          <div className="closure-onb-model-status__body">
+            <FluentIcon
+              name={summary.ready ? 'check' : 'info'}
+              className="closure-onb-model-status__icon"
+            />
+            <span className="closure-onb-model-status__text">
+              {summary.ready
+                ? t('guide.v3.step2.statusReady', {
+                    channels: summary.connectedLabels.join(' · '),
+                  })
+                : t('guide.v3.step2.statusLoading')}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* 3 Compact Channel Rows */}
       <div className="closure-onb-channel-list">

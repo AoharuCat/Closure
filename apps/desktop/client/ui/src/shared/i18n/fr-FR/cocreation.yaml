@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: Double piste (Adulte)
       dual_track_public: Double piste (Public)
   entry:
-    drawMode: Mode Draw multi-versions
-    finalContextInspector: Inspecteur de contexte (5 empl.)
+    drawMode: Comparaison multi-versions
+    finalContextInspector: Inspecteur de contexte pré-envoi
     foreshadowGantt: Diagramme Gantt du suspense
-    recallPreview: Aperçu de rappel 0-LLM
+    recallPreview: Aperçu de rappel local
     safeRename: Renommage global sécurisé
     safeRenameTooltip: Renomme une entité dans les chapitres et fiches avec garde-fous et annulation en un clic
     styleLearning: Apprentissage du style
     volumeRetrospective: Bilan de tome & audit POV
     writingMenu: Cocréation
-    writingMenuTooltip: Ouvrir Apprentissage du style, Rappel 0-LLM, Gantt du suspense, Bilan de tome et Mode Draw
+    writingMenuTooltip: Ouvrir Apprentissage du style, Rappel local, Gantt du suspense, Bilan de tome et Comparaison multi-versions
   style:
     afterTextLabel: Version finale de l’auteur
     afterTextPlaceholder: Collez ou saisissez votre extrait final révisé…
@@ -76,7 +76,7 @@ cocreation:
       pending: En attente
       rejected: Écarté
     submitRecord: Enregistrer en attente
-    subtitle: Distillez vos préférences de voix depuis vos corrections réelles et injectez les échantillons validés
+    subtitle: Extrayez vos préférences de style depuis vos corrections avant/après et appliquez les exemples validés
     title: Apprentissage du style
     toast:
       approve: Échantillon approuvé pour les prochaines injections de style
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: Privilégie une prose resserrée sans remplissage
     untitledSample: Échantillon sans titre
   recall:
-    assembledPromptTitle: Aperçu du contexte assemblé (4 niveaux)
+    assembledPromptTitle: Aperçu du contexte combiné par couches
     backfilledTitle: Compléments de lacunes ({count})
     budgetLabel: Budget de jetons
-    budgetOption: "{tokens} jetons"
+    budgetOption: "Plafond de {tokens} crédits"
     channel:
-      fts5: FTS5 lexical
-      storyGraph: Graphe StoryGraph
+      fts5: Correspondance exacte par mot-clé
+      storyGraph: Graphe narratif
       vecPrimary: Vecteur principal
       vecResidual: Vecteur résiduel
     channelsTitle: Rappel orthogonal à 3 voies
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: Extraits trouvés ({count})
     horizonChapterOption: Chap. {order} · {title}
     horizonLabel: Horizon temporel du chapitre (anti-spoiler)
-    idleDesc: Saisissez un personnage, objet ou indice pour inspecter le rappel à 3 voies et les budgets sur 4 niveaux sans appel LLM.
+    idleDesc: Saisissez un personnage, un objet ou un événement pour prévisualiser les résultats et la répartition par couches sans consommer de quota.
     idleTitle: Prêt à prévisualiser le rappel
     llmCallsCount: "{count} appels LLM"
     noHits: Aucun extrait ne correspond à cette requête dans l’horizon choisi.
     queryLabel: Requête de rappel
     queryPlaceholder: Nom de personnage, objet clé, présage ou mot-clé de scène…
     rrfScore: RRF {score}
-    runPreview: Aperçu 0-LLM
-    subtitle: Examinez en direct FTS5, vecteurs sémantiques et StoryGraph avec horizon anti-spoiler
+    runPreview: Lancer l’aperçu local
+    subtitle: Consultez le rappel par mot-clé, sens et arc narratif avec horizon anti-spoiler
     tier:
       L0: L0 Noyau
       L1: L1 Fiches
       L2: L2 Récents
       L3: L3 Rappel
-    tiersTitle: Répartition du budget (4 niveaux)
-    title: Aperçu de rappel 0-LLM
-    totalTokensBadge: Est. {tokens} jetons
+    tiersTitle: Budget de capacité par couches
+    title: Aperçu de rappel local
+    totalTokensBadge: "Est. {tokens} crédits"
     trackBadge: "Piste : {track}"
     truncated: Tronqué
     zeroCostHint: Simulation locale sur index uniquement, sans appel modèle ni facturation.
-    zeroLlmBadge: 0-LLM Gratuit
+    zeroLlmBadge: Recherche locale gratuite
   inspector:
     clearAction: Vider les emplacements
     clearConfirmMessage: Efface les instantanés de contexte en mémoire pour cette session sans toucher à l’historique.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: Charge finale expurgée envoyée au modèle
     prunedTitle: Éléments élagués ce tour ({count})
     sanitizedBadge: Secrets masqués
-    savedTokens: -{tokens} jetons
+    savedTokens: "{tokens} crédits économisés"
     slotLabel: "Empl. #{seq} · {percent}%"
     slotsAria: Emplacements récents d’instantanés de contexte
     subtitle: Tampon circulaire en mémoire des {maxSlots} derniers contextes finaux et budgets par niveau
-    tierBreakdownTitle: Répartition des 4 niveaux de budget
-    tierStat: "{tokens} jetons ({percent}%) · {items} élém."
-    title: Inspecteur FinalContext (5 empl.)
+    tierBreakdownTitle: Répartition par couches et détail des éléments
+    tierStat: "{tokens} crédits ({percent}%) · {items} élém."
+    title: Inspecteur de contexte pré-envoi
     toast:
       cleared: Emplacements d’instantanés de la session vidés
     turnMeta: Tour {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: Actuel Ch. {order}
     deadlineNote: "Échéance prévue : Ch. {chapter}"
     detailLine: Ch. {start} → Ch. {end} ({span} ch.)
-    emptyDesc: Suivez vos présages, promesses au lecteur et écarts d’information entre personnages sur une frise claire.
+    emptyDesc: Consignez vos indices, promesses ou asymétries d’information pour les suivre sur une frise visuelle par chapitre.
     emptyTitle: Aucun fil de présage enregistré
     field:
       deadlineChapter: Chapitre de résolution prévu (optionnel)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · Priorité : {title} (Sait : {holder})"
     formHint: Enregistré dans le registre SQLite de continuité avec garde-fous de piste et verrous.
     formTitle: Enregistrer un présage / écart d’information
-    ganttSubtitle: Couloirs CSS par chapitre mettant en évidence les retards et écarts d’information
+    ganttSubtitle: Couloirs par chapitre mettant en évidence les retards et écarts d’information clés
     ganttTitle: Diagramme Gantt du suspense
     holderBadge: "Sait : {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: Personnage
     characterPlaceholder: "Ex. : Lin Mo"
     checkedSummary: "{checked} assertion(s) vérifiée(s) ; {skipped} citation(s) non localisée(s) ignorée(s)."
-    knowledgeKeyLabel: Clé de connaissance
-    knowledgeKeyPlaceholder: "Ex. : poison_source"
+    knowledgeKeyLabel: Indice ou secret caché
+    knowledgeKeyPlaceholder: "Ex. : mécanisme secret du clocher"
     leakTitle: "{count} fuite(s) omnisciente(s) POV détectée(s)"
     leakType:
       mistaken-belief-violation: Contradiction avec une croyance erronée
@@ -258,9 +258,9 @@ cocreation:
     passTitle: Aucune fuite omnisciente POV détectée
     quoteLabel: Citation exacte (optionnel)
     quotePlaceholder: Laissez vide pour échantillonner automatiquement le chapitre
-    runButton: Lancer l’audit POV (4 verbes)
+    runButton: Lancer l’audit anti-spoiler POV
     subtitle: Vérifie les limites de savoir (su / inconnu / erroné) au chapitre courant pour bloquer les spoilers de point de vue.
-    title: Audit POV 4 verbes anti-omniscience
+    title: Audit anti-spoiler POV
   draw:
     addDirection: Ajouter une piste
     adoptAction: Adopter et écrire
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: Génération en parallèle de {count} pistes textuelles…
     latencyMs: "{ms} ms"
     noModelBadge: Modèle texte requis
-    noModelDesc: Activez au moins un modèle texte dans les réglages de modèles pour utiliser le Mode Draw.
+    noModelDesc: Activez au moins un modèle texte dans les paramètres pour générer des variantes.
     noModelTitle: Aucun modèle texte actif détecté
     preset:
       atmosphereLabel: Atmosphère immersive
@@ -299,7 +299,7 @@ cocreation:
     runButton: Tirer {count} variantes
     subtitle: Générez 2 à 10 variantes, lancez le classement aveugle Arène d’ouverture ou Pivot en 3 scènes, puis adoptez, fusionnez ou régénérez
     textOnlyBadge: Texte seul · 0 image
-    title: "Mode Draw : comparaison multi-candidats"
+    title: Comparaison de variantes
     toast:
       adopted: « {label} » adoptée et écrite ({chars} caractères)
     winnerBadge: Retenue
@@ -307,7 +307,7 @@ cocreation:
     targetChapterPlaceholder: Sélectionnez un chapitre cible
     noTargetChapterHint: Aucun fichier de chapitre n’est encore disponible dans ce projet. Créez un chapitre avant d’adopter une variante.
     arena:
-      modeAria: Sélecteur de mode Draw
+      modeAria: Sélecteur de mode de variantes
       modeStandard: Draw standard
       modeOpening: Arène d’ouverture
       modeScenarioPivot: Pivot en 3 scènes

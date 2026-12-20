@@ -1,5 +1,6 @@
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
+import { FluentIcon } from '../../shared/components/fluent';
 import { lineHueIndex } from './linePalette';
 
 /**
@@ -56,10 +57,11 @@ export function StructureLegend({ lines }: StructureLegendProps) {
           ))}
           {overflow > 0 && <span className="structure-legend-note">+{overflow}</span>}
         </span>
-        {/* 角色 = 形状（★◆●◇，去色相——labels 自带 glyph）。 */}
+        {/* 角色 = 形状（sparkle/◆/●/◇，去色相——labels 自带 glyph）。 */}
         <span className="structure-legend-item" data-legend-key="role-glyph">
           {['coreAnchor', 'forkPoint', 'normal', 'secondaryAnchor'].map((key) => (
             <span key={key} className="structure-legend-glyph">
+              {key === 'coreAnchor' && <FluentIcon name="sparkle" filled width={11} height={11} />}
               {t(`structure.role.${key}`)}
             </span>
           ))}

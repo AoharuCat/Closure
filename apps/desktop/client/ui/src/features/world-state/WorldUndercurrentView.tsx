@@ -190,11 +190,11 @@ function UndercurrentOverrideMenu(props: {
             appearance="subtle"
             size="small"
             className="world-sim-override-btn"
-            icon={<FluentIcon name="pinOff" />}
+            icon={<FluentIcon name="history" />}
             disabled={disabled}
             data-world-sim-override-trigger={`${itemKind}:${itemId}`}
           >
-            {t('worldState.sim.deferOrIgnore').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')}
+            {t('worldState.sim.deferOrIgnore')}
           </Button>
         </MenuTrigger>
         <MenuPopover>

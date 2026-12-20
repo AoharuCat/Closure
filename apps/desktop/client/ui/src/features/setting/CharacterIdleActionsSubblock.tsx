@@ -234,7 +234,7 @@ export function CharacterIdleActionsSubblock({
                       label={label}
                       placeholder={t(slot.placeholderKey)}
                       value={normalized[slot.key]}
-                      disabled={readOnly}
+                      readOnly={readOnly}
                       className="idle-actions-textarea"
                       onCommit={(raw) => commitSlot(slot.key, raw)}
                     />

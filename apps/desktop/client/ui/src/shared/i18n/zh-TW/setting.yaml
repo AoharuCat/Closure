@@ -59,10 +59,10 @@ settingPage:
     autoBadge: "自動推演：{tier}"
     resetAuto: "恢復自動"
     promoteTo: "↑ 晉升為 {tier} 級"
-    maxTierReached: "★ 已達最高 S 級"
+    maxTierReached: "已達最高 S 級"
     tierSIncomplete: "目前為 S 級（待補齊錨點）"
     completenessLabel: "立體度錨點 {satisfied}/{required}"
-    completenessReady: "✓ 目前等級關鍵錨點已齊備"
+    completenessReady: "目前等級關鍵錨點已齊備"
     missingPrefix: "待補錨點："
     anchors:
       desire_and_bottomline: 核心慾望與底線 OOC 錨點
@@ -148,7 +148,7 @@ settingPage:
       categories: "自訂類別 ({count})"
       fields: "欄位範本 ({count})"
     presets:
-      appliedBadge: "✓ 已載入"
+      appliedBadge: "已載入"
       recommendedBadge: "契合本書流派"
       adultBadge: "成人軌道專屬"
       adultLockedNotice: "目前專案處於常規全年齡軌道，成人拓展預設包已自動隱藏鎖定"
@@ -192,7 +192,7 @@ settingPage:
         multiline: "多行文字"
         number: "數值（附單位）"
         select: "下拉單選列舉"
-        chips: "多標籤膠囊"
+        chips: "多標籤詞組"
         boolean: "布林開關"
         gauge: "進度／刻度槽（Gauge）"
         card_ref: "關聯卡片參照（Card Ref）"
@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "表單目錄"
     jumpLabel: "跳至："
     jumpTo: "跳至「{section}」"
+    jumpMoreBtn: 全部目錄 ({count})
+    jumpMoreAria: 展開其餘 {count} 個表單分區目錄
   other:
     readonlyHint: "未知類型的卡片（唯讀）"
   docs:
@@ -419,16 +421,16 @@ settingPage:
     evidenceFeedback:
       unavailable: "該正文證據對應的章節檔案目前無法開啟"
       stale: "該正文證據引用的章節內容已發生變更（需重新同步）"
-    boundaryDisclaimer: "📝 上方為作者規劃設定 · 下方為正文已發生時態證據"
-    domainFact: "📘 客觀事實"
-    domainBelief: "🔮 主觀認知 · {name}以為"
-    domainBeliefGeneric: "🔮 角色主觀認知"
-    domainPublicClaim: "📢 公開傳聞 / 表面身分"
+    boundaryDisclaimer: "上方為作者規劃設定 · 下方為正文已發生時態證據"
+    domainFact: "客觀事實"
+    domainBelief: "主觀認知 · {name}以為"
+    domainBeliefGeneric: "角色主觀認知"
+    domainPublicClaim: "公開傳聞 / 表面身分"
     opSet: "更新為"
     opIncrement: "增量調整"
     opAppend: "新增記錄"
     opRemove: "已失效／解除"
-    jumpToProse: "📖 跳至原文"
+    jumpToProse: "跳至原文"
     jumpDisabledCharacterPov: "角色主觀視角下已鎖定整章跳轉以防劇透越界；切換至讀者全知視角可直跳正文"
     rawRecordsDrawerTitle: "跨時間域原始斷言流水帳（進階溯源）"
     legacyRecordsDrawerTitle: "早期記錄順序歸檔（僅供歷史對照）"
@@ -755,10 +757,10 @@ settingPage:
     stateDestroyed: "已毀損"
     stateSealed: "已封鎖"
     stateSecret: "秘密未揭曉"
-    characterLocation: "📍 目前駐留：{location}"
+    characterLocation: "目前駐留：{location}"
     characterTrailCount: "全書足跡經 {count} 地"
     characterTrailBtn: "看行蹤"
-    factionTerritory: "🚩 目前掌控版圖：{count} 處區域"
+    factionTerritory: "目前掌控版圖：{count} 處區域"
     factionTerritoryBtn: "看版圖"
   visualMorph:
     optionalAvatarLabel: 選用頭像（前往視覺工坊）
@@ -833,9 +835,9 @@ settingLocksTimeline:
     fromChapter: "源自第 {chapter} 章"
     fromAgent: "AI 助手建議"
     fromStorySync: "正文同步提煉"
-    rowAccept: "✓ 轉正"
+    rowAccept: "轉正"
     rowAcceptAria: "確認採納「{name}」的 AI 補充"
-    rowRejectDelete: "✕ 刪除"
+    rowRejectDelete: "刪除"
     rowRejectAria: "刪除或撤回「{name}」的 AI 補充"
     bulkAcceptGroup: "本組一鍵全部確認"
     bannerNewCardTitle: "這張卡片由 AI 自動補充建檔，確認前隨時可刪除"
@@ -847,9 +849,9 @@ settingLocksTimeline:
       trustShift: "信任變化"
       currentLocation: "目前位置"
       injuryState: "傷勢狀態"
-    acceptAction: "✓ 確認"
+    acceptAction: "確認"
     revertAction: "↶ 撤回本次補充"
-    deleteNewAction: "✕ 刪除此補充卡"
+    deleteNewAction: "刪除此補充卡"
     fieldUpdatedTag: "AI 新更"
   viewTabs:
     ariaLabel: "設定卡檢視切換"
@@ -1087,7 +1089,7 @@ settingLocksTimeline:
       identity_value_mismatch: "身分與價值觀反差"
       forced_persona_contrast: "偽裝與本性反差"
     misalignmentIncompleteHint: "補全內在特質、外在處境、至少 1 個線索詞與反轉效果後即會完整儲存"
-    promoteTitle: "✨ 建議升格為 A 級活棋手"
+    promoteTitle: "建議升格為 A 級活棋手"
     promoteDefaultReason: "該角色近章出場頻繁或牽動關鍵主線，升為 A 級後將擁有獨立議程與幕後推演席位"
     promoteReasonTemplate: "{name}（{tier} 級）{reasons}，適合晉升為 A 級活棋手"
     promoteReasonSeparator: ，
@@ -1095,7 +1097,7 @@ settingLocksTimeline:
     promoteReasonChapters: 累計出場 {count} 章
     promoteReasonStateChanges: 發生 {count} 次狀態變化
     promoteReasonMentions: 累計被提及 {count} 次
-    promoteBtn: "✨ 升為 A 級活棋手"
+    promoteBtn: "升為 A 級活棋手"
     promoteConfirmTitle: "確認將「{name}」升為 A 級活棋手？"
     promoteConfirmHint: "升格後會開啟置頂獨立議程卡，並納入後續世界暗流演進；不改動已寫正文。"
     promoteConfirmAction: "確認升格"

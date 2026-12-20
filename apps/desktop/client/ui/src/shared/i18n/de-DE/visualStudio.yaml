@@ -184,8 +184,8 @@
     "handoffPromptAtmosphere": "Ortsatmosphäre & Umfeld: {atmosphere}."
     "returnToAtlas": "Zurück zum Weltatlas"
     "dismissBanner": "Schließen"
-    "setAsBaseImage": "🗺️ Als Karten-Grundbild"
-    "bindAsLandmark": "📍 Als Wahrzeichen-Bild"
+    "setAsBaseImage": "Als Karten-Grundbild"
+    "bindAsLandmark": "Als Wahrzeichen-Bild"
     "selectMapTitle": "Zielkarte wählen"
     "selectMapLabel": "Welche Karte soll dieses Bild als Grundbild nutzen?"
     "selectMapConfirm": "Grundbild setzen & Ecken ausrichten"
@@ -772,7 +772,7 @@
       legacyEngineReadonlyBadge: Altmodell (0.5.0 nur lesbar)
     "publish":
       "title": "Veröffentlichung & Ableitungspakete"
-      "hardlinkNotice": "Originalschutz aktiv: Beim Export werden isolierte Kopien erstellt, bevor Bilddaten geändert oder entfernt werden – deine Originalbibliothek bleibt unberührt."
+      "hardlinkNotice": "Exporte schützen Originalbilder der Bibliothek automatisch."
       "metadataPolicyTitle": Datenschutzregel für Bilddaten beim Export (exklusiv)
       "policyWipe": "Öffentliche Freigabe · Alle Metadaten entfernen (empfohlen für Plattformen & E-Books)"
       "policyRestore": Internes Archiv · Original-Rezeptdaten nach Vergrößerung behalten
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "{count} Datei(en) übersprungen – gleicher Dateiname existiert bereits."
   dropAborted: "Projekt gewechselt – übrige abgelegte Dateien nicht importiert."
   atlasSectionTitle: "Weltatlas-Verknüpfung"
-  setAsAtlasBase: "🗺️ Als Karten-Grundbild"
-  bindAsLandmark: "📍 Als Wahrzeichen-Bild"
+  setAsAtlasBase: "Als Karten-Grundbild"
+  bindAsLandmark: "Als Wahrzeichen-Bild"
   atlasSelectMapTitle: "Zielkarte wählen"
   atlasSelectMapLabel: "Für welche Karte soll dieses Bild als Grundbild dienen?"
   atlasSelectMapConfirm: "Setzen & Ecken ausrichten"
@@ -1223,6 +1223,7 @@ projectTree:
   pdfNoPreview: "PDF liegt in inbox/ – ziehe sie in die Werkbank, damit der Agent sie ausliest"
   mapsDir: Weltatlas
   settingsDir: Stilregeln
+  materials: Materialien
 
 # ── inspector ──
 inspector:

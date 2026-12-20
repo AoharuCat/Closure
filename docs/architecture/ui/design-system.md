@@ -42,7 +42,7 @@
 | `data-material` | mica / mica-alt / acrylic / vibrancy / simulated / none | **实际生效**的窗口材质（shell 回传；透明效果关时为 none） |
 | `data-platform` | win32 / darwin / linux | 平台，按平台微调时用 |
 | `data-transparency` | on / off | off 时所有模糊与半透明退为不透明 |
-| `data-motion` | full / reduced | 用户「动画效果」开关。系统「减少动态效果」不写进这个属性，由 `global.css` 的 `prefers-reduced-motion` 全局规则（CSS）与 `isReducedMotion()`（JS）兜底 |
+| `data-motion` | full / reduced | 用户「动画效果」开关。系统「减少动态效果」不写进这个属性，与 `data-motion="reduced"` 共同由 `motion.css` 的三档规则（CSS）与 `isReducedMotion()`（JS）同步兜底 |
 | `data-typing-reveal` | on / off | 用户「输入渐显与滑行光标」独立开关（`typingRevealEffect`，默认 `true`，持久化 `'closure.typingRevealEffect'`）；严格受 `animationEffects === false` / `data-motion="reduced"` 一票否决 |
 | `data-wallpaper` | on / 缺省 | 已设壁纸 |
 
@@ -75,9 +75,12 @@
 
 ## 5. 动效（`scales.css` token + `motion.css` 关键帧 + `shared/components/motion`）
 
-- 时长：`--duration-ultra-fast` 50 / `--duration-faster` 100 / `--duration-normal` 200 / `--duration-gentle` 250 / `--duration-slower` 400 / `--duration-ultra-slow` 500ms。旧名 `--duration-fast`（100）/ `--duration-base`（200）/ `--duration-slow`（250）保留兼容，**新代码用新名**；没有 150ms 与 300ms 档，别自造。
+- 时长：`--duration-ultra-fast` 50 / `--duration-faster` 100 / `--duration-normal` 200 / `--duration-gentle` 250 / `--duration-slower` 400 / `--duration-ultra-slow` 500ms，另配减少动态 B 档令牌 `--duration-reduced-fade`（150ms）与 `--duration-reduced-color`（120ms）。旧名 `--duration-fast`（100）/ `--duration-base`（200）/ `--duration-slow`（250）保留兼容，**新代码用新名**；没有 300ms 档，别自造。
 - 曲线：`--curve-decelerate-max` / `--curve-decelerate-mid`（入场）、`--curve-accelerate-mid`（退场）、`--curve-easy-ease`（状态变化）、`--curve-spring`（星芒、指示条回弹）。
-- 关键帧一律命名 `closure-*`（非此前缀的新关键帧会被护栏拦下）；**同时被动画的元素必须带 `closure-` 前缀的类**（或 `.stream-chunk` / `.app-material-sim`）。`motion.css` 里 `html[data-motion="reduced"]` 的统一降级规则不仅按类名匹配，更在 Wave 16 彻底收口：**归零全部旧时长别名 `--duration-fast` / `--duration-base` / `--duration-slow`（`0ms`），并以 `html[data-motion="reduced"] *, *::before, *::after` 全量兜底封堵漏网过渡/动画**；护栏测试同时继续检查每个 `closure-*` 关键帧的覆盖范围。
+- 关键帧一律命名 `closure-*`（非此前缀的新关键帧会被护栏拦下）；**同时被动画的元素必须带 `closure-` 前缀的类**（或 `.stream-chunk` / `.app-material-sim` / 明确登记在 `motion.css` 覆盖集的布局动效类）。`motion.css` 统一维护 `html[data-motion="reduced"]` 与 `@media (prefers-reduced-motion: reduce)` 双门控**三档降级规则**（彻底废除 `global.css` 的 `0.01ms !important` 全局通配符核弹）：
+  - **A 档（位移 / 缩放 / 布局 / 循环关键帧 / 流式擦除归零）**：时长令牌统一归 `0ms`，精确覆盖集施加 **`animation: none !important;`**（避免 Chromium 派生上百条 `0.01ms` 运行态动画），清除位移/布局过渡并把 `:active` 按压缩放覆写为 `transform: none !important;`（严禁写 `scale: 1` 或独立 `scale: none`——全仓统一用 `transform: scale(...)`，LightningCSS 会将 `scale: none` 降级编译为 `transform: scale(1)` 反而覆盖 `transform: none`）；
+  - **B 档（原位柔和淡入淡出 `120–150ms`）**：弹层、遮罩、提示、卡片、导航控件与 `.fui-Button` 保留原位 `opacity`（`--duration-reduced-fade`）/ 颜色与边框（`--duration-reduced-color`）过渡（`@media (prefers-reduced-motion: reduce)` 以 `html:root` 与 `html[data-motion="reduced"]` 保持 1:1 权重并压过 Griffel `0.01ms` 规则），保持状态切换清晰不生硬跳变；
+  - **C 档（滚动行为）**：仅声明 `scroll-behavior: auto !important;`，不污染 `animation`/`transition`。护栏测试继续检查每个 `closure-*` 关键帧的覆盖范围。
 - **四档物理预设单源（2026-11-30 Wave 16，`shared/components/motion/presets.ts`）**：
   - `SPRING_SNAPPY`（`type: 'spring', stiffness: 520, damping: 38, mass: 0.7`）：分段滑块、图标形变、微反馈与轻量提示条；
   - `SPRING_GENTLE`（`type: 'spring', stiffness: 420, damping: 38, mass: 0.8`）：折叠展开、短列表位姿重排；
@@ -183,6 +186,12 @@
 | `designSystemGuards` · `no-raw-action-button` | 禁止业务 TSX（`shared/components/` 与 `dev/` 外）手写裸 `<button>`（精准放行 `role="radio\|tab\|option"`、`aria-expanded` 折叠头及 `closure-settings-card` 整卡按钮），统一改用 Fluent `<Button>` / `<ToggleButton>`（存量进基线只减不增） |
 | `designSystemGuards` · `agent-panel-status-mount-whitelist` | 扫描 `AgentPanel.tsx` 与 `AgentMessages.tsx` 的 `*Banner`/`*StatusStrip`/`*NoticeStrip`/`*IncidentCard`/`*UnlockCard` 挂载白名单（只减不增），强制新态势统一汇入 `AgentAttentionRail` / `WorkbenchTaskCapsule`，防同屏堆叠多张红卡 |
 | `designSystemGuards` · `no-orphan-css-modifier` | 扫描全仓 `src/**/*.tsx` 声明的 `--error`/`--warning`/`--paused`/`--running` BEM 修饰类，校验至少在一个 CSS 文件中存在对应选择器，防孤儿语义类静默失色 |
+| **G1a / G3a** · `scripts/check-i18n-parity.mjs`（+ `scripts/quality/check-i18n-guards.test.mjs`） | 扫描 10 语 UI YAML 全部字符串叶子值：**G1a**（`scanRawUiEmojiInLocaleLeaves`）禁止界面 Raw Emoji / 裸符号（仅放行品牌星芒 `✦` 与 6 个 `outlinePage.v3.infoGap.legend_*` 矩阵图例白名单键，0 债务硬错）；**G3a**（`scanForbiddenAuthorJargonInLocaleLeaves`）禁止 15 组内部研发黑话回流作者可见文案（保留合法计费 `Token` 与下载 `SHA-256` 校验） |
+| **G1b** · `designSystemGuards` · `no-raw-ui-emoji` | 扫描 `src/**/*.{ts,tsx}`（排除 `dev/`、`shared/i18n/`、注释、`import` 行、品牌星芒 `✦` 及显式 `// emoji-guard-allow: <reason>` 正则清洗器行），禁止裸渲染 Emoji 与 `✓`/`✕`/`✗`/`⚠`（棘轮收紧至 0） |
+| **G2** · `designSystemGuards` · 动效与减少动态 4 条 0 债务硬错 | ① `no-microsecond-reduced-motion`（全仓 CSS 永禁 `0.01ms`/`.01ms`）；② `no-reduced-motion-scale-prop`（减少动态规则内禁独立 `scale: none\|1`，不误伤 `--*` 自定义属性）；③ `no-workspace-layout-keyframes`（`@keyframes closure-workspace-*` 与 `.workspace-{body,sidebar,agent-pane,main}` 过渡禁 `grid-template-columns`/`width`/`height`/`margin-left`/`padding-left`/`border-width`，精确保护 `.icon-rail` 折叠悬停展开）；④ `workspace-sidebar-closing-grid-auto`（`workspace.css` `.workspace-sidebar--closing` 必同时声明 `grid-column: auto` 与 `position: absolute`） |
+| **G3b** · `scripts/check-architecture.mjs` · Rule 16 `no-bare-app-get-version` | AST 守卫 `apps/desktop/client/shell/main/**`（仅豁免单源 `appVersion.ts` 与测试），拦截 `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()` 及可选链调用，杜绝未打包开发态回退显示 Electron 版本 |
+| **G4a / G4b / G4c** · 壳层几何 / 沙盒只读 / A11y 护栏 | **G4a**（`designSystemGuards`）：锁定 `shells.css` `.closure-app-drawer-root` `top: var(--closure-topbar-height, ...)`（禁 `top: 0`/`inset: 0`）、`body:has(.status-bar)` 避让底栏及右抽屉左描边；**G4b**（`test/wave3Guards.test.tsx`）：端到端守卫 `createRecentProjectsSlice` 拦截与自清 `projectId: '00000'` / `isSandboxShowcase: true`；**G4c**（`designSystemGuards`）：`no-clickable-in-aria-hidden` 禁止 `aria-hidden="true"` 元素或容器内挂 `onClick` / `<button>` / `<Button>`（仅放行点击关闭遮罩与只减不增显式豁免） |
+| **G5** · `scripts/quality/ui-visual-probe.mjs`（`pnpm check:ui-probe`） | 隔离只读隐藏窗 CDP 视觉与 8 项不变量巡检 CLI（`CLOSURE_PRIVATE_PROFILE` + `CLOSURE_BACKGROUND_WINDOW=1` + `1280×800@1x` / `1100×760@1x` DPI 归一化 + `finally` 强杀与清临时目录），支持 `--self-test` 离线验证断言器与 `--screenshots <dir>` 留档 |
 
 ## 10. 框架层与侧边导航（W2）
 
@@ -201,7 +210,7 @@
 - 拖拽调宽把手 `ResizeHandle`：4px 透明轨道 + 两侧各 6px 命中区；hover / 键盘焦点 / 拖动中（`data-dragging`）才显示 `accent → accent-2` 细线；`pointerup` / `pointercancel` / `lostpointercapture` 都会收尾。
 - 状态栏右端常驻命令面板入口：文字「命令面板」+ 键帽（`kbd.status-bar-kbd`，Windows / Linux `Ctrl Shift P`，macOS `⌘ ⇧ P`），点击打开命令面板。新增全局快捷功能时同样要有可见入口，不能只靠快捷键。后台状态胶囊 `.status-bar-hydration` 必须限宽省略，右侧命令面板键帽容器 `.status-bar-palette` 固定 `flex-shrink: 0`，严禁在窄窗或长文案下裁切右缘 `P` 键帽。
 - 动效：项目页 ↔ 工作区用 `App.tsx` `ContentTransition(distance={0})` 纯淡入切换；工作区内页面切换 `<FadeRise key={`page:${activePage}`}>` 只做入场，保活重视图（`WorkspaceLayout.tsx` 中 Atlas）用 `ContentTransition active` 保持挂载并切 `hidden`/`inert`；`WorkspaceLayout` 底部面板用 `SlideIn` 进退场；侧栏面板互切用 `<FadeRise distance={4}>`；`FileTabBar` 文件标签切换不做动效，`FileTreeNode` `>50` 子节点自动静态降级。状态栏不放循环动画（保存中的旋转图标除外，类名 `closure-status-spin`）。
-- 停靠侧栏开合（`useSidebarMotion`）：`workspace-body` 网格固定 3 列，侧栏列在「面板宽 + 4」与 0 之间过渡；过渡类 `.workspace-body--sidebar-motion` 只在作者开 / 关侧栏那一刻挂约 300ms，拖拽调宽、窗口缩放、导航宽度切换、停靠 ↔ 浮层翻转都即时。关闭时侧栏保留挂载（`--closing`，inert + 淡出）到动画结束再卸载；面板内容固定为面板宽（`--sidebar-content-width`），列宽变化只裁切不重排。减少动态效果下即时。
+- 停靠侧栏与工作台开合（`useSidebarMotion` + `workspace.css`）：`workspace-body` 网格固定 3 列，**彻底禁用 `grid-template-columns` / `width` / `margin-left` / `padding-left` / `border-width` 逐帧布局过渡**，主内容区在帧 0 一次性落位、零逐帧挤压重排；开合与全屏切换一律由纯合成层关键帧（`transform` + `clip-path` + `opacity`：`closure-workspace-sidebar-open/close`、`closure-workspace-agent-open/close`、`closure-workspace-workbench-expand/unexpand`）驱动，关闭态（`--closing`）固定在左/右缘叠加退场至结束再卸载/切入 `--collapsed`。`useSidebarMotion` 通过单调序列号 `seq` 与宿主元素 `animationend`/`animationcancel`/`transitionend`/`transitioncancel` 事件即时收尾（连点切换立即撤销旧监听器与旧计时器），仅保留 `SIDEBAR_MOTION_MS`（300ms）作一次性安全兜底。拖拽调宽、窗口缩放、跨断点停靠 ↔ 浮层翻转及减少动态效果下均即时。
 - PanelShell 迁移约定：旧根类保留在 `PanelShell` 上；此前没有标题元素的面板用 `titleAs="div"`；需要保留自动化类名的头部动作放 `extra` 槽里用 `PanelHeaderAction className=…`；必须保留 `role="alert"` 的错误态直接传给 `PanelError`；加载态复用功能自己的文案作 `PanelLoading label`。
 - 星芒预算：`PanelEmpty` 默认带两颗星芒。提示 / 无结果 / 过滤后为空，以及底部面板这类安静表面一律 `decorated={false}`；只有真正的空库、未开项目、未初始化保留装饰。
 - Fluent 宿主几何：标题栏菜单钮、窗口控制钮、状态栏文字钮、展开把手等需要 ≥ 双类特异性才能压过 Griffel；自定义 `:hover` 背景需要 (0,3,0) 以上。
@@ -580,7 +589,8 @@
    - `wiki_search` / `web_search` 优先消费 `metadata.query` + `metadata.count` 展示紧凑单行摘要，`web_fetch` 消费 `metadata.finalUrl ?? metadata.url` 提取域名与短路径摘要。
 4. **永久自动化护栏（`apps/desktop/client/ui/test/designSystemGuards.test.ts`）**：
    - CSS 护栏拦截任何对 `.fui-Button` / `.fui-Tab` / `.fui-Input` 覆写 `--radius-pill` / `999px` 的声明（白名单仅放行 `2–3px` `::after` 底线指示条与独立 Composer 胶囊按钮）；
-   - TSX 护栏拦截非纯数字文本 `<Badge>` 新增 `shape="circular"`（历史存量登记于只减不增的 `CIRCULAR_TEXT_BADGE_EXEMPTIONS`）。
+   - TSX 护栏拦截非纯数字文本 `<Badge>` 新增 `shape="circular"`（历史存量登记于只减不增的 `CIRCULAR_TEXT_BADGE_EXEMPTIONS`）；
+   - **收敛水位线（只减不增棘轮）**：`pill-radius-ratchet` 由 `251` 收紧至 `46`、`no-raw-action-button` 当前基线锁定 `204`、`no-raw-ui-emoji` 锁定 **`0`**，配合 G2/G4a/G4c 0 债务硬错共同阻断视觉与交互退化。
 
 ---
 

@@ -184,8 +184,8 @@
     "handoffPromptAtmosphere": "Location atmosphere and setting details: {atmosphere}."
     "returnToAtlas": "Back to World Atlas"
     "dismissBanner": "Dismiss"
-    "setAsBaseImage": "🗺️ Set as Map Base Image"
-    "bindAsLandmark": "📍 Bind as Landmark Visual"
+    "setAsBaseImage": "Set as Map Base Image"
+    "bindAsLandmark": "Bind as Landmark Visual"
     "selectMapTitle": "Choose Target Map"
     "selectMapLabel": "Which map should use this image as its base image?"
     "selectMapConfirm": "Set Base & Align Corners"
@@ -772,7 +772,7 @@
       legacyEngineReadonlyBadge: Legacy Model (Read-Only in 0.5.0)
     "publish":
       "title": "Publish & Derivative Bundler"
-      "hardlinkNotice": "Original library protection enabled: exports isolate copies before modifying or stripping metadata so source images stay untouched."
+      "hardlinkNotice": "Exports protect original library images automatically."
       "metadataPolicyTitle": "Metadata Privacy Policy (Mutually Exclusive)"
       "policyWipe": "Public Release · Wipe all metadata (recommended for publishing & sharing)"
       "policyRestore": "Internal Archive · Keep original recipe metadata after upscaling"
@@ -1083,8 +1083,8 @@ assets:
   dropDuplicates: "{count} file(s) skipped — a file with the same name already exists."
   dropAborted: "Project switched — the remaining dropped files were not imported."
   atlasSectionTitle: "World Atlas Actions"
-  setAsAtlasBase: "🗺️ Set as Map Base Image"
-  bindAsLandmark: "📍 Bind as Landmark Visual"
+  setAsAtlasBase: "Set as Map Base Image"
+  bindAsLandmark: "Bind as Landmark Visual"
   atlasSelectMapTitle: "Choose Target Map"
   atlasSelectMapLabel: "Which map should use this image as its base image?"
   atlasSelectMapConfirm: "Set Base & Align Corners"
@@ -1229,6 +1229,7 @@ projectTree:
   pdfNoPreview: "PDF stored in inbox/ — drag it into the agent chat to have it parsed and read."
   mapsDir: Maps
   settingsDir: Settings
+  materials: Materials
 
 # ── inspector ──
 inspector:

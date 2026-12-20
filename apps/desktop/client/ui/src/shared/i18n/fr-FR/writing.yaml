@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "Chapitres"
-    hint: "Cliquez sur un chapitre pour éditer le texte à droite ; un point signale une chaîne active ou à relire"
+    hint: "Cliquer pour éditer · point = synchro en attente"
     staleBadge: "Dérivés obsolètes"
   chains:
     label: "Chaînes"
@@ -82,7 +82,7 @@ writing:
     enterReview: "Ouvrir la relecture"
     lapsDone: "Auto-relecture : {n} tours"
     syncModeCompact: Compact · 11 étapes
-    syncModeFull: 5 axes · 23 étapes
+    syncModeFull: Synchronisation complète · 23 étapes
   timeline:
     idleRunning: "Génération…"
     idlePaused: "En pause — attente de relecture"
@@ -398,15 +398,16 @@ writingReferenceDrawer:
     presentCharacters: Personnages présents
     locationConceptArt: Concept art du lieu
     maskTooltip: "{name} (Alias actuel : {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "Gratuit"
     boardBtn: Tableau
     dismissBtn: Ignorer
+    locationArtUnbound: Aucune illustration liée
 
 chapterRuleCapsule:
-  barAriaLabel: "Capsule de règles du chapitre et barre double voie"
-  trackInterludeSanitized: "🔓 {displayNumber} Hors-série · Faits assainis"
-  trackInterludeIsolated: "🔓 {displayNumber} Hors-série · IF isolé"
-  trackNativeUnlocked: "🔥 {displayNumber} Canon intégral natif"
+  barAriaLabel: "Barre de règles du chapitre et double voie"
+  trackInterludeSanitized: "{displayNumber} Hors-série · Faits assainis"
+  trackInterludeIsolated: "{displayNumber} Hors-série · IF isolé"
+  trackNativeUnlocked: "{displayNumber} Canon intégral natif"
   titleCandidatesBtn: "Titres ({count})"
   titleCandidatesMenuAria: "Menu du titre principal et des variantes d'accroche"
   primaryTitleTag: "Titre actif"
@@ -591,7 +592,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "Personnaliser les étapes directement"
     unestablishedCardsHint: "Choisissez une panoplie de genre ci-dessus pour déplier et ajuster chacune des cinq étapes ci-dessous."
     r18SuiteTag: "Panoplie R18"
-    generalSuiteTag: "Général"
     recommendedSuiteBadge: "Adapté au genre"
     slots:
       opening: "Accroche d'ouverture"

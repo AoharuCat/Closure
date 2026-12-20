@@ -104,9 +104,16 @@ async function open() {
   await screen.findByTestId('research-card-doc-parsing');
 }
 
+const markNonParserDirty = () => fireEvent.click(screen.getByTestId('proxy-mode-off'));
+
 async function commit() {
+  const before = save.mock.calls.length;
   fireEvent.click(saveButton());
-  await waitFor(() => expect(saveButton()).toBeEnabled());
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledTimes(before + 1);
+    expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
+    expect(saveButton()).toBeDisabled();
+  });
 }
 
 describe('MinerU aggregate configuration behavior (single-pane mode switching)', () => {
@@ -340,7 +347,9 @@ describe('MinerU aggregate configuration behavior (single-pane mode switching)',
       fireEvent.click(saveButton());
       expect(save).toHaveBeenCalledTimes(1);
       fireEvent.click(reload());
-      await waitFor(() => expect(saveButton()).toBeEnabled());
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'researchSettings.reloadSaved' })).toBeNull(),
+      );
       expect(screen.getByLabelText('researchSettings.mineruTier')).toHaveValue(
         DEFAULT_DOC_PARSER_V2_SETTINGS.local.tier,
       );
@@ -362,7 +371,9 @@ describe('MinerU aggregate configuration behavior (single-pane mode switching)',
     expect(saveButton()).toBeDisabled();
     expect(save).toHaveBeenCalledTimes(1);
     fireEvent.click(reload());
-    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'researchSettings.reloadSaved' })).toBeNull(),
+    );
     expect(save).toHaveBeenCalledTimes(1);
     switchMode('mineruLocal');
     change('mineruOcrMode', 'ocr');
@@ -386,12 +397,15 @@ describe('MinerU aggregate configuration behavior (single-pane mode switching)',
     expect(saveButton()).toBeDisabled();
     expect(save).toHaveBeenCalledTimes(1);
     fireEvent.click(reload());
-    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'researchSettings.reloadSaved' })).toBeNull(),
+    );
     expect(save).toHaveBeenCalledTimes(1);
   });
 
   it('does not let a late explicit reload overwrite newer input or unlock a stale write', async () => {
     await open();
+    markNonParserDirty();
     save.mockRejectedValueOnce(new Error('unknown'));
     fireEvent.click(saveButton());
     await screen.findByText('researchSettings.saveUncertain');
@@ -412,6 +426,7 @@ describe('MinerU aggregate configuration behavior (single-pane mode switching)',
 
   it('retains newer input during confirmed-save readback without rebasing it onto the returned revision', async () => {
     await open();
+    markNonParserDirty();
     const pending = deferred<ResearchConfigView>();
     load.mockReturnValueOnce(pending.promise);
     fireEvent.click(saveButton());
@@ -646,6 +661,7 @@ describe('untouched parser and actual edit epoch integration regressions', () =>
     legacy('migration-required');
     saved.docParserV2!.mode = 'online';
     await open();
+    markNonParserDirty();
     const pending = deferred<ResearchConfigView>();
     load.mockReturnValueOnce(pending.promise);
     fireEvent.click(saveButton());
@@ -654,7 +670,8 @@ describe('untouched parser and actual edit epoch integration regressions', () =>
     await act(async () => {
       pending.resolve(structuredClone(saved));
     });
-    expect(saveButton()).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'researchSettings.reloadSaved' })).toBeNull();
+    expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(save.mock.calls[0][0].docParserV2).toBeUndefined();
     expect(external).toHaveBeenCalledTimes(1);
@@ -672,6 +689,8 @@ describe('untouched parser and actual edit epoch integration regressions', () =>
       const row = within(input.closest('label')!);
       if (edit === 'undo') {
         fireEvent.click(row.getByRole('button', { name: 'researchSettings.keyClear' }));
+      } else {
+        markNonParserDirty();
       }
       save.mockRejectedValueOnce(new Error('unknown'));
       fireEvent.click(saveButton());
@@ -718,6 +737,7 @@ describe('untouched parser and actual edit epoch integration regressions', () =>
         },
       ];
       await open();
+      markNonParserDirty();
       save.mockRejectedValueOnce(new Error('unknown'));
       fireEvent.click(saveButton());
       await screen.findByText('researchSettings.saveUncertain');

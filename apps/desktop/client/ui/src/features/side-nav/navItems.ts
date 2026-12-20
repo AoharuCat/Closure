@@ -67,3 +67,19 @@ export const writingRulesItem: PageNavItem = {
 export const productionItems: PageNavItem[] = [
   { id: 'image_gen', icon: 'sparkle', i18nKey: 'nav.imageGen' },
 ];
+
+/** Primary library entries (keep setting -> character_graph -> world_map adjacent). */
+export const primaryLibraryItems: PageNavItem[] = [settingItem, characterGraphItem, worldMapItem];
+
+/** Extended tool/library entries folded under "More Tools" by default. */
+export const extendedNavItems: PageNavItem[] = [
+  materialsItem,
+  deconItem,
+  craftItem,
+  ...productionItems,
+  assetsItem,
+];
+
+export const EXTENDED_NAV_PAGE_IDS: ReadonlySet<ActivePage> = new Set(
+  extendedNavItems.map((i) => i.id),
+);

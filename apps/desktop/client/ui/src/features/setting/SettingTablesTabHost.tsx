@@ -5,7 +5,10 @@ import { useAppStore } from '../../shared/store/appStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 
 const LazyWorldSystemTablesView = lazy(() =>
-  import('../world-state/WorldSystemTablesView').then((mod) => ({
+  Promise.all([
+    import('../world-state/WorldSystemTablesView'),
+    import('../world-state/world-state.css'),
+  ]).then(([mod]) => ({
     default: mod.WorldSystemTablesView,
   })),
 );
@@ -54,7 +57,8 @@ export function SettingTablesTabHost({
       <div className="setting-tables-toolbar">
         <Button
           size="small"
-          appearance="primary"
+          appearance={isSandboxShowcase ? 'secondary' : 'primary'}
+          disabledFocusable={isSandboxShowcase || undefined}
           icon={<FluentIcon name="add" />}
           data-testid="setting-tables-create-btn"
           aria-disabled={isSandboxShowcase || undefined}

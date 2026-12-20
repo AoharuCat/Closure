@@ -224,6 +224,7 @@ export function InquiryDagCanvas({
     if (node.coverageStatus === 'gap') {
       return (
         <span className="di-coverage-chip di-coverage-chip--gap">
+          <FluentIcon name="warning" width={12} height={12} />{' '}
           {t('deepCreative.v2.dag.coverageGap')}
         </span>
       );
@@ -245,6 +246,7 @@ export function InquiryDagCanvas({
     }
     return (
       <span className="di-coverage-chip di-coverage-chip--verified">
+        <FluentIcon name="check" width={12} height={12} />{' '}
         {t('deepCreative.v2.dag.coverageVerified', { count: node.coveredByCardIds.length })}
       </span>
     );

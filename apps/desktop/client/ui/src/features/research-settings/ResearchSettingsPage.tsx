@@ -13,7 +13,6 @@ import {
   Switch,
   makeStyles,
 } from '../../shared/components/fluent';
-import { StatusIndicator } from '../../shared/components/feedback';
 import {
   SettingsCard,
   SettingsExpander,
@@ -693,54 +692,36 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
           }
         />
 
-        <SettingsGroup
-          className="research-section"
-          title={t('researchSettings.searchTitle')}
-          description={t('researchSettings.searchSubtitle')}
-          data-testid="research-card-search-wiki-skeleton"
-        >
-          <SettingsCard className="research-field-card">
-            <div className="research-skeleton-stack" aria-busy="true">
-              <div className="research-skeleton-bar research-skeleton-bar--title" />
-              <div className="research-skeleton-pills">
-                <span className="research-skeleton-pill" />
-                <span className="research-skeleton-pill" />
-                <span className="research-skeleton-pill" />
-                <span className="research-skeleton-pill" />
+        {(
+          [
+            ['search-wiki', 'searchTitle', 'searchSubtitle', true],
+            ['reading-social', 'readingGroupTitle', 'readingGroupSubtitle', false],
+            ['doc-parsing', 'docTitle', 'docSubtitle', false],
+          ] as const
+        ).map(([id, tk, dk, pills]) => (
+          <SettingsGroup
+            key={id}
+            className="research-section"
+            title={t(`researchSettings.${tk}`)}
+            description={t(`researchSettings.${dk}`)}
+            data-testid={`research-card-${id}-skeleton`}
+          >
+            <SettingsCard className="research-field-card">
+              <div className="research-skeleton-stack" aria-busy="true">
+                <div className="research-skeleton-bar research-skeleton-bar--title" />
+                {pills ? (
+                  <div className="research-skeleton-pills">
+                    {[0, 1, 2, 3].map((n) => (
+                      <span key={n} className="research-skeleton-pill" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="research-skeleton-bar" />
+                )}
               </div>
-            </div>
-          </SettingsCard>
-        </SettingsGroup>
-
-        <SettingsGroup
-          className="research-section"
-          title={t('researchSettings.readingGroupTitle')}
-          description={t('researchSettings.readingGroupSubtitle')}
-          data-testid="research-card-reading-social-skeleton"
-        >
-          <SettingsCard className="research-field-card">
-            <div className="research-tool-title-line">
-              <span className="research-block-title">
-                {t('researchSettings.builtinReaderTitle')}
-              </span>
-            </div>
-            <p className="research-block-desc">{t('researchSettings.builtinReaderDesc')}</p>
-          </SettingsCard>
-        </SettingsGroup>
-
-        <SettingsGroup
-          className="research-section"
-          title={t('researchSettings.docTitle')}
-          description={t('researchSettings.docSubtitle')}
-          data-testid="research-card-doc-parsing-skeleton"
-        >
-          <SettingsCard className="research-field-card">
-            <div className="research-skeleton-stack" aria-busy="true">
-              <div className="research-skeleton-bar research-skeleton-bar--title" />
-              <div className="research-skeleton-bar" />
-            </div>
-          </SettingsCard>
-        </SettingsGroup>
+            </SettingsCard>
+          </SettingsGroup>
+        ))}
 
         <div data-testid="research-card-managed-tools-skeleton">
           <ManagedToolsSection
@@ -783,10 +764,10 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
             ) : null}
             <Button
               type="button"
-              appearance="primary"
+              appearance={dirty ? 'primary' : 'secondary'}
               icon={<FluentIcon name="save" />}
               onClick={() => void onSave()}
-              disabled={saving || reading || needsReadback}
+              disabled={!dirty || saving || reading || needsReadback}
             >
               {saving ? t('researchSettings.saving') : t('researchSettings.save')}
             </Button>
@@ -881,10 +862,10 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
                       disabled={saving}
                       aria-pressed={enabled}
                       data-testid={`wiki-preset-capsule-${preset.id}`}
-                      className={`research-engine-capsule${enabled ? ' research-engine-capsule--active' : ''}`}
+                      className={`research-engine-capsule research-engine-capsule--toggle${enabled ? ' research-engine-capsule--active' : ''}`}
                       onClick={() => toggleWikiPresetCapsule(preset.id)}
                     >
-                      <StatusIndicator status={enabled ? 'success' : 'idle'} />
+                      {enabled && <FluentIcon name="check" width={12} height={12} />}
                       <span>{preset.name}</span>
                     </button>
                   );
@@ -1065,13 +1046,6 @@ export function ResearchSettingsPage({ t, parserFocusRequest }: Props) {
         description={t('researchSettings.readingGroupSubtitle')}
         data-testid="research-card-reading-browser"
       >
-        <SettingsCard className="research-field-card">
-          <div className="research-tool-title-line">
-            <span className="research-block-title">{t('researchSettings.builtinReaderTitle')}</span>
-          </div>
-          <p className="research-block-desc">{t('researchSettings.builtinReaderDesc')}</p>
-        </SettingsCard>
-
         <SettingsCard className="research-field-card">
           <div className="research-tool-row" data-testid="controlled-browser-row">
             <div className="research-tool-top">

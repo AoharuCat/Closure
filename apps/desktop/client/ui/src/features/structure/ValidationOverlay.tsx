@@ -225,9 +225,7 @@ function SpatialValidationBadgePopover({
     })
     .join('\n');
 
-  const handleStop = (e: MouseEvent) => {
-    e.stopPropagation();
-  };
+  const handleStop = (e: MouseEvent) => e.stopPropagation();
 
   return (
     <Popover open={open} onOpenChange={(_, data) => setOpen(data.open)} positioning="below-end">
@@ -247,7 +245,11 @@ function SpatialValidationBadgePopover({
           title={summaryTitle}
           onClick={handleStop}
         >
-          {allExempted ? <FluentIcon name="shield" width={12} height={12} /> : spatialIssues.length}
+          {allExempted ? (
+            <FluentIcon name="sparkle" width={12} height={12} />
+          ) : (
+            spatialIssues.length
+          )}
         </button>
       </PopoverTrigger>
       <PopoverSurface
@@ -577,6 +579,7 @@ export function UndercurrentOverrideMenu({
           size="small"
           appearance="subtle"
           disabled={readOnly || busy}
+          icon={<FluentIcon name="history" />}
           data-undercurrent-override-trigger={item.itemId}
           aria-label={t('structure.undercurrent.overrideMenuAria')}
           onClick={(e: MouseEvent) => e.stopPropagation()}
@@ -588,17 +591,13 @@ export function UndercurrentOverrideMenu({
         <MenuList>
           <MenuItem
             data-undercurrent-override-action="defer"
-            onClick={() => {
-              void handleAction('defer');
-            }}
+            onClick={() => void handleAction('defer')}
           >
             {t('structure.undercurrent.overrideDefer')}
           </MenuItem>
           <MenuItem
             data-undercurrent-override-action="ignore"
-            onClick={() => {
-              void handleAction('ignore');
-            }}
+            onClick={() => void handleAction('ignore')}
           >
             {t('structure.undercurrent.overrideIgnore')}
           </MenuItem>
@@ -626,9 +625,7 @@ export function SceneUndercurrentBadgePopover({
 
   if (matches.length === 0) return null;
 
-  const handleStop = (e: MouseEvent) => {
-    e.stopPropagation();
-  };
+  const handleStop = (e: MouseEvent) => e.stopPropagation();
 
   const handleOpenClock = () => {
     setProjectTreeOpen(true);

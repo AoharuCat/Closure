@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "Chapters"
-    hint: "Click a chapter to edit its manuscript here; a dot marks chapters with a running/paused chain"
+    hint: "Click to edit · dot = sync pending"
     # 09-13 子3 W6 (design §6.3): chapter-card derivation state — stale badge + re-extract button.
     staleBadge: "Derivations stale"
   chains:
@@ -87,7 +87,7 @@ writing:
     enterReview: "Open review"
     lapsDone: "Self-review: {n} laps"
     syncModeCompact: Compact sync · 11 steps
-    syncModeFull: Full 5-axis · 23 steps
+    syncModeFull: Full sync · 23 steps
   # 09-18 CR batch B (CR-12): empty-timeline idle line copy follows the run status (was always "generating").
   timeline:
     idleRunning: "Generating…"
@@ -409,15 +409,16 @@ writingReferenceDrawer:
     presentCharacters: Present Characters
     locationConceptArt: Location Concept Art
     maskTooltip: "{name} (Current mask: {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "Free"
     boardBtn: Board
     dismissBtn: Dismiss
+    locationArtUnbound: No concept art yet
 
 chapterRuleCapsule:
-  barAriaLabel: Chapter rule capsule & dual-track toolbar
-  trackInterludeSanitized: "🔓 {displayNumber} Unlocked Bonus · Sanitized Facts"
-  trackInterludeIsolated: "🔓 {displayNumber} Unlocked Bonus · Isolated IF"
-  trackNativeUnlocked: "🔥 {displayNumber} Native Full Canon"
+  barAriaLabel: Chapter rules and rating toolbar
+  trackInterludeSanitized: "{displayNumber} Unlocked Bonus · Sanitized Facts"
+  trackInterludeIsolated: "{displayNumber} Unlocked Bonus · Isolated IF"
+  trackNativeUnlocked: "{displayNumber} Native Full Canon"
   titleCandidatesBtn: "Hook Titles ({count})"
   titleCandidatesMenuAria: Primary & candidate hook titles menu
   primaryTitleTag: Active Title
@@ -602,7 +603,6 @@ writingRulesStudio:
     unestablishedCustomBtn: Customize Stages Directly
     unestablishedCardsHint: Pick a genre style suite above to expand and fine-tune each of the five writing stages below.
     r18SuiteTag: R18 Suite
-    generalSuiteTag: General
     recommendedSuiteBadge: Genre Match
     slots:
       opening: Opening Hook

@@ -84,8 +84,11 @@ export function useGlobalShortcuts(shortcuts: ShortcutMap) {
 
       // Guard against triggering workspace actions or spawning competing modals
       // while a modal dialog/alertdialog is open. Allow Ctrl+Shift+M to toggle-close
-      // NotificationCenter itself when no other blocking modal is active.
+      // NotificationCenter and palette shortcuts to toggle/switch CommandPalette
+      // when no other blocking modal is active.
       if (MODAL_BLOCKED_KEYS.has(normalizedKey)) {
+        const isPaletteShortcut =
+          normalizedKey === 'Shift+p' || normalizedKey === 'k' || normalizedKey === 'p';
         const blocked =
           useConfirmStore.getState().confirmOpen ||
           (normalizedKey === 'Shift+m'
@@ -93,7 +96,12 @@ export function useGlobalShortcuts(shortcuts: ShortcutMap) {
                 excludeSelector: '.notification-dropdown',
                 excludeId: 'notification-center',
               })
-            : hasActiveBlockingModal());
+            : isPaletteShortcut
+              ? hasActiveBlockingModal({
+                  excludeId: 'command-palette',
+                  excludeSelector: '.cmd-palette',
+                })
+              : hasActiveBlockingModal());
         if (blocked) return;
       }
 

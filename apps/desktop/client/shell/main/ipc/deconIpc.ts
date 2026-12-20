@@ -898,16 +898,16 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       if (job === null || !authorizeDeconJobForContext(job, ctx).ok) return null;
       let accountingError: string | undefined;
       let projectedNativeCost: DeconJob['cost'] | undefined;
-      if (deps.runPipeline === undefined) {
+      const isShowcaseProjectJob = isShowcaseSandboxTarget({
+        projectId: parseDeconMaterialRef(job.materialRef)?.projectId,
+      });
+      if (!isShowcaseProjectJob && deps.runPipeline === undefined) {
         try {
           const nativeCost = await readDeconNativeCost(job);
           if (nativeCost !== undefined) {
-            if (isShowcaseReadonly) {
-              // 00000 示范书只读沙盒严禁穿透写全局 SQLite，仅在返回对象内存中投影。
-              projectedNativeCost = nativeCost;
-            } else {
-              writeDeconCost(jobId, job, nativeCost, now().toISOString());
-            }
+            // 00000 示范书只读沙盒严禁穿透写全局 SQLite，仅在返回对象内存中投影。
+            if (isShowcaseReadonly) projectedNativeCost = nativeCost;
+            else writeDeconCost(jobId, job, nativeCost, now().toISOString());
           }
         } catch (error) {
           accountingError = `原生用量尚未核实：${errMsg(error)}`;

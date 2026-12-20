@@ -66,15 +66,29 @@ html:is(
   --layer-on-chrome: color-mix(in srgb, var(--material-layer-fill) 51%, transparent);
 }
 
+html[data-material="simulated"]:not([data-wallpaper]):not([data-transparency="off"])
+  :is(.projects-page, .workspace-shell) {
+  background: transparent;
+}
+
 html:is(
     [data-material="mica"],
     [data-material="mica-alt"],
     [data-material="acrylic"],
-    [data-material="vibrancy"],
-    [data-material="simulated"]
+    [data-material="vibrancy"]
   ):not([data-wallpaper]):not([data-transparency="off"])
-  :is(.projects-page, .workspace-shell) {
+  .workspace-shell {
   background: transparent;
+}
+
+html:is(
+    [data-material="mica"],
+    [data-material="mica-alt"],
+    [data-material="acrylic"],
+    [data-material="vibrancy"]
+  ):not([data-wallpaper]):not([data-transparency="off"])
+  .projects-page {
+  background: color-mix(in srgb, var(--material-sim-base) 92%, transparent);
 }
 
 /* Wallpaper keeps precedence (global.css html[data-wallpaper="on"] block). The new

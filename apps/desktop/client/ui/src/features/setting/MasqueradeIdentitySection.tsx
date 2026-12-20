@@ -543,6 +543,7 @@ export function MasqueradeIdentitySection({
                     >
                       {candidates.map((char) => {
                         const selected = item.knownByCharacterIds.includes(char.id);
+                        const mark = selected ? 'check' : 'add';
                         return (
                           <button
                             key={char.id}
@@ -551,12 +552,10 @@ export function MasqueradeIdentitySection({
                             disabled={readOnly}
                             className={`card-form-knownby-chip${selected ? ' is-selected' : ''}`}
                             data-masquerade-known-by={char.id}
-                            onClick={() => {
-                              toggleKnownBy(item, char.id);
-                            }}
+                            onClick={() => toggleKnownBy(item, char.id)}
                           >
                             <span className="card-form-knownby-mark" aria-hidden="true">
-                              {selected ? '✓' : '+'}
+                              <FluentIcon name={mark} width={12} height={12} />
                             </span>
                             <span>{char.name}</span>
                           </button>
@@ -570,12 +569,10 @@ export function MasqueradeIdentitySection({
                           disabled={readOnly}
                           className="card-form-knownby-chip is-selected is-orphan"
                           data-masquerade-known-by={orphanId}
-                          onClick={() => {
-                            toggleKnownBy(item, orphanId);
-                          }}
+                          onClick={() => toggleKnownBy(item, orphanId)}
                         >
                           <span className="card-form-knownby-mark" aria-hidden="true">
-                            ✓
+                            <FluentIcon name="check" width={12} height={12} />
                           </span>
                           <span>{orphanId}</span>
                         </button>

@@ -201,9 +201,14 @@ describe('NetworkProxySection & ResearchSettingsPage full-protocol proxy UI', ()
   }
 
   async function commitSave(tFn = tKey) {
+    const before = save.mock.calls.length;
     const btn = screen.getByRole('button', { name: tFn('researchSettings.save') });
     fireEvent.click(btn);
-    await waitFor(() => expect(btn).toBeEnabled());
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledTimes(before + 1);
+      expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
+      expect(btn).toBeDisabled();
+    });
   }
 
   it('echoes real-time detectedSystemProxy in system mode and explicit fallback when absent', async () => {

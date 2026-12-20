@@ -145,6 +145,17 @@ export function DeconPage() {
     if (noJobs && selectedJobId !== null) selectDeconJob(null);
   }, [noJobs, selectedJobId, selectDeconJob]);
 
+  // 有已完成会话且未选中任何条目时，仅首次自动选中首条消除右侧大面积空白（不抢用户显式返回动作）。
+  const autoSelectedCompletedRef = useRef(false);
+  useEffect(() => {
+    if (autoSelectedCompletedRef.current || selectedJobId !== null || jobs.length === 0) return;
+    const firstDone = jobs.find((j) => j.status === 'done');
+    if (firstDone) {
+      autoSelectedCompletedRef.current = true;
+      selectDeconJob(firstDone.jobId);
+    }
+  }, [jobs, selectedJobId, selectDeconJob]);
+
   // F8 CR-3：向导外部受控 Fluent Dialog 焦点返还目标。
   const restoreFocusTargetProps = useRestoreFocusTarget();
   const materialCount = Object.keys(materialNames).length;

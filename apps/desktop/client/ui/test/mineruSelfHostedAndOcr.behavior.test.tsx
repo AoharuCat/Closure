@@ -288,9 +288,14 @@ describe('MinerU self_hosted mode panel, three-state token, and /v1/health probe
   }
 
   async function commitSave() {
+    const before = save.mock.calls.length;
     const btn = screen.getByRole('button', { name: 'researchSettings.save' });
     fireEvent.click(btn);
-    await waitFor(() => expect(btn).toBeEnabled());
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledTimes(before + 1);
+      expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
+      expect(btn).toBeDisabled();
+    });
   }
 
   it('switches to self_hosted mode, validates invalid URLs pre-dispatch, saves baseUrl + three-state Bearer token, and never echoes plaintext', async () => {
@@ -439,7 +444,8 @@ describe('MinerU self_hosted mode panel, three-state token, and /v1/health probe
     await waitFor(
       () => {
         expect(load).toHaveBeenCalledTimes(2);
-        expect(saveBtn).toBeEnabled();
+        expect(screen.queryByTestId('research-unsaved-indicator')).toBeNull();
+        expect(saveBtn).toBeDisabled();
         expect(screen.getByTestId('mineru-self-hosted-test-btn')).toBeEnabled();
       },
       { timeout: 5_000 },

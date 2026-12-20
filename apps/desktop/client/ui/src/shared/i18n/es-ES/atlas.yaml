@@ -680,6 +680,7 @@ atlas:
     noTimedChapters: "Sin capítulos ordenados aún; mostrando base estática del libro."
     qualifiedAudit: "Auditoría cualificada"
     exitQualifiedAudit: "Volver al mapa vivo"
+    volumeRibbonAria: Ir al inicio del volumen
   fog:
     label: "Visión de"
     authorOmniscient: "Vista omnisciente (Autor)"

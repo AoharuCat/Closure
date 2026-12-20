@@ -314,7 +314,22 @@
 /* Status bar badge (hidden when idle/disabled) */
 .status-bar-cloud-sync.status-bar-cloud-sync {
   gap: var(--space-3xs);
+  min-width: 0;
+  max-width: 170px;
+  flex-shrink: 1;
+  overflow: hidden;
   font-size: var(--fontSizeBase200, 12px);
+}
+
+.status-bar-cloud-sync > svg {
+  flex-shrink: 0;
+}
+
+.status-bar-cloud-sync > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status-bar-cloud-sync--syncing {

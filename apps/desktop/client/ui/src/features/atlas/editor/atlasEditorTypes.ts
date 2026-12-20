@@ -145,11 +145,11 @@ export const TOOL_ICONS: Record<EditorTool, FluentIconName> = {
 };
 
 export const OBJECT_KIND_ICONS: Partial<Record<SpatialObject['kind'], FluentIconName>> = {
-  settlement: 'home',
-  building: 'library',
+  settlement: 'globe',
+  building: 'home',
   room: 'tab',
-  region: 'folder',
-  road: 'link',
+  region: 'grid',
+  road: 'merge',
   river: 'dataUsage',
   water: 'cloud',
   terrain: 'image',

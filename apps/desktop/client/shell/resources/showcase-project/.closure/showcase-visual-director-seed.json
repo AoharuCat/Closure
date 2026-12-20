@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "policy": "auto_propose",
+  "cadencePreset": "illustrated_light_novel",
+  "plan": {
+    "planId": "vplan-showcase-rice-shower-001",
+    "projectId": "00000",
+    "policy": "auto_propose",
+    "cadencePreset": "illustrated_light_novel",
+    "bookStyleKitLocked": true,
+    "candidates": [
+      {
+        "candidateId": "vcand-showcase-cover-main",
+        "assetClass": "book_cover",
+        "subjectKind": "project",
+        "subjectId": "work-showcase-rice-shower",
+        "subjectLabel": "《魔法少女米浴》主书封（标准免费画幅示范）",
+        "score": 96,
+        "decision": "propose",
+        "rationaleZh": "已锁定书级视觉风格包与 576×842 现有封面；建议后续按 832×1216 标准免费画幅升级高清三平台安全区版本。",
+        "evidence": [
+          {
+            "signalKey": "cover_launch_readiness",
+            "deltaScore": 46,
+            "summaryZh": "主书封为首屏点击率第一入口，需适配 100px 移动缩略图辨识度。",
+            "sourceIds": ["work-showcase-rice-shower"]
+          },
+          {
+            "signalKey": "style_kit_locked",
+            "deltaScore": 50,
+            "summaryZh": "已绑定书级视觉风格包，色板锁定冷雾银蓝×蓝蔷薇。",
+            "sourceIds": ["vpack-showcase-rice-shower-v1"]
+          }
+        ],
+        "dependsOnCandidateIds": [],
+        "requiresBookStyleKit": true,
+        "recommendedWidth": 832,
+        "recommendedHeight": 1216,
+        "opusZeroAnlasEligible": true,
+        "estimatedAnlas": 0,
+        "coverSpec": {
+          "width": 832,
+          "height": 1216,
+          "aspectRatio": "3:4",
+          "opusZeroAnlas": true,
+          "compositionScheme": "single_focal_thumbnail_punch",
+          "titleRenderMode": "konva_vector_overlay_no_text",
+          "titlePosition": "top",
+          "milestone": "milestone_b_launch_final",
+          "platforms": [
+            {
+              "platform": "light_novel_b6",
+              "labelZh": "轻小说 B6",
+              "aspectRatio": "3:4",
+              "topOcclusionRatio": 0.14,
+              "bottomOcclusionRatio": 0.18,
+              "titleSafeZone": {
+                "topRatio": 0.08,
+                "bottomRatio": 0.68,
+                "leftRatio": 0.08,
+                "rightRatio": 0.08
+              },
+              "thumbnailCheckPx": 100,
+              "obiBottomRatio": 0.18
+            },
+            {
+              "platform": "qidian_tomato_3_4",
+              "labelZh": "主流网文 3:4",
+              "aspectRatio": "3:4",
+              "topOcclusionRatio": 0.16,
+              "bottomOcclusionRatio": 0.14,
+              "titleSafeZone": {
+                "topRatio": 0.1,
+                "bottomRatio": 0.66,
+                "leftRatio": 0.08,
+                "rightRatio": 0.08
+              },
+              "thumbnailCheckPx": 100
+            }
+          ]
+        },
+        "spoilerGuardChecked": true
+      },
+      {
+        "candidateId": "vcand-showcase-rice-sheet",
+        "assetClass": "character_sheet_multi_view",
+        "subjectKind": "character",
+        "subjectId": "char-rice-shower",
+        "subjectLabel": "米浴 · 双生形态三视图设定稿",
+        "characterTier": "S",
+        "score": 89,
+        "decision": "batch_queue",
+        "rationaleZh": "S 级主角在白昼园艺委员与午夜蓝蔷薇双形态下出镜率最高，建立三视图可确保后续插图服饰与蓝蔷薇胸针一致。",
+        "evidence": [
+          {
+            "signalKey": "character_tier_s",
+            "deltaScore": 54,
+            "summaryZh": "S 级核心主角贯穿全部 10 集大纲。",
+            "sourceIds": ["char-rice-shower"]
+          },
+          {
+            "signalKey": "dual_identity_continuity",
+            "deltaScore": 35,
+            "summaryZh": "需对齐淡紫色折耳缎带与银蓝守夜披风两套造型细节。",
+            "sourceIds": ["ch01", "sp01"]
+          }
+        ],
+        "dependsOnCandidateIds": ["vcand-showcase-cover-main"],
+        "requiresBookStyleKit": true,
+        "recommendedWidth": 1024,
+        "recommendedHeight": 1024,
+        "opusZeroAnlasEligible": true,
+        "estimatedAnlas": 0,
+        "spoilerGuardChecked": true
+      },
+      {
+        "candidateId": "vcand-showcase-cg-belltower",
+        "assetClass": "event_cg",
+        "eventCgVariant": "color_cg",
+        "subjectKind": "scene",
+        "subjectId": "ep-03",
+        "subjectLabel": "第 3 章 · 旧钟楼雨夜协防彩色插图",
+        "score": 84,
+        "decision": "propose",
+        "rationaleZh": "第 3 章是前 3 章冷雾银蓝与提灯暖黄首次正面交锋的里程碑高潮，符合轻小说插画每 3 章 1 张事件插图的节奏。",
+        "evidence": [
+          {
+            "signalKey": "climax_contrast_beat",
+            "deltaScore": 49,
+            "summaryZh": "米浴与美浦波旁在旧钟楼三层并肩校准备用音叉。",
+            "sourceIds": ["ch03", "ep-03"]
+          },
+          {
+            "signalKey": "cadence_window_open",
+            "deltaScore": 35,
+            "summaryZh": "距第 1 章已隔 2 章主线 + SP 2.5，已达推荐插图间隔。",
+            "sourceIds": ["ch01", "sp01", "ch03"]
+          }
+        ],
+        "dependsOnCandidateIds": ["vcand-showcase-rice-sheet"],
+        "requiresBookStyleKit": true,
+        "recommendedWidth": 1216,
+        "recommendedHeight": 832,
+        "opusZeroAnlasEligible": true,
+        "estimatedAnlas": 0,
+        "parentMasterBackgroundAssetId": "visual-map-map-st-trecent",
+        "spoilerGuardChecked": true
+      }
+    ],
+    "executionOrder": [
+      "vcand-showcase-cover-main",
+      "vcand-showcase-rice-sheet",
+      "vcand-showcase-cg-belltower"
+    ],
+    "totalEstimatedAnlas": 0,
+    "opusFreeCandidateCount": 3,
+    "paidCandidateCount": 0,
+    "llmTokensConsumed": 0,
+    "generatedAt": "2026-11-15T12:15:00.000Z"
+  }
+}

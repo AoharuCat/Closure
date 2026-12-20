@@ -489,6 +489,89 @@ describe('paintAtlas cartographic label collision avoidance & second-pass halo r
       expect(fill).not.toBe('transparent');
     }
   });
+
+  it('suppresses duplicate connection duration pills when a nearby route label already displays that duration and avoids overlapping other labels', () => {
+    const camera: Camera2 = { x: 200, y: 120, zoom: 1, rotation: 0 };
+    const items: RenderItem[] = [
+      makeItem({
+        id: 'obj-dorm3',
+        label: '第三宿舍',
+        kind: 'building',
+        geometry: { type: 'point', point: { x: 100, y: 300 } },
+      }),
+      makeItem({
+        id: 'obj-greenhouse',
+        label: '第三温室',
+        kind: 'building',
+        geometry: { type: 'point', point: { x: 100, y: 40 } },
+      }),
+      makeItem({
+        id: 'feat-route-dorm-greenhouse',
+        label: '紫阳花后廊小径（185m · 步行3分钟）',
+        kind: 'road',
+        geometry: {
+          type: 'polyline',
+          points: [
+            { x: 100, y: 300 },
+            { x: 92, y: 170 },
+            { x: 100, y: 40 },
+          ],
+        },
+      }),
+      makeItem({
+        id: 'obj-tower',
+        label: '北防波堤观测塔',
+        kind: 'landmark',
+        geometry: { type: 'point', point: { x: 340, y: 40 } },
+      }),
+      makeItem({
+        id: 'feat-route-unnamed-dur',
+        label: '石板坡道',
+        kind: 'road',
+        geometry: {
+          type: 'polyline',
+          points: [
+            { x: 100, y: 40 },
+            { x: 220, y: 40 },
+            { x: 340, y: 40 },
+          ],
+        },
+      }),
+    ];
+    const recorder = createPaintRecorder();
+    paintAtlas(recorder.context, items, camera, [], {}, [], PALETTE, 900, 600, false, undefined, {
+      connections: [
+        {
+          connectionId: 'conn-dorm-greenhouse',
+          fromObjectId: 'obj-dorm3',
+          toObjectId: 'obj-greenhouse',
+          status: 'open',
+          direction: 'bidirectional',
+          durationLabel: '3 min',
+        },
+        {
+          connectionId: 'conn-greenhouse-tower',
+          fromObjectId: 'obj-greenhouse',
+          toObjectId: 'obj-tower',
+          status: 'open',
+          direction: 'bidirectional',
+          durationLabel: '6 min',
+        },
+      ],
+    });
+    const texts = recorder.fillTexts.map((t) => t.text);
+    // Route already embeds "步行3分钟" -> duplicate "3 min" capsule is suppressed cleanly
+    expect(texts.some((t) => t.startsWith('紫阳花后廊小径'))).toBe(true);
+    expect(texts).not.toContain('3 min');
+    // Route without duration ("石板坡道") keeps "6 min", strictly non-overlapping with every pill!
+    expect(texts).toContain('6 min');
+    expect(texts).toContain('石板坡道');
+    for (let i = 0; i < recorder.pills.length; i += 1) {
+      for (let j = i + 1; j < recorder.pills.length; j += 1) {
+        expect(boxesOverlap(recorder.pills[i]!, recorder.pills[j]!)).toBe(false);
+      }
+    }
+  });
 });
 
 describe('World Atlas 6-layer header collapse, on-demand hierarchy add, and Fluent a11y overhaul', () => {

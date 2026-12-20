@@ -1001,13 +1001,13 @@ tavernCompat:
       native_per_role: "役割別ルーティング"
       raw_st_passthrough: "ST 原文一括パススルー"
     recompileBtn: "マトリクス再コンパイル"
-    heuristicCheckBtn: "0-LLM 高速診断"
+    heuristicCheckBtn: "ローカルルール診断"
     progressTitle: "7 役割競合マトリクスをコンパイル中"
     progressCurrentPrompt: "解析中：{prompt}"
     backendDecisionModel: "ローカル判定モデル"
-    backendHeuristic: "0-LLM ルールヒューリスティック"
-    heuristicFallbackNotice: "今回のマトリクスは 0-LLM ルールで生成されました。ローカル判定モデルを設定するとより高精度な意味分類が行えます。"
-    decisionModelMissingNotice: 有効なローカル判定モデルまたは「無検閲」タグ付きオンライン判定モデルが見つかりません。現在 0-LLM ルール推定で動作中です（複雑な混在プリセットでは精度が低下します）。ローカル判定モデルの導入または無検閲タグの設定をおすすめします。
+    backendHeuristic: "ローカルルール推定"
+    heuristicFallbackNotice: "今回のマトリクスはローカルルール推定で生成されました。ローカル判定モデルを設定するとより高精度な意味分類が行えます。"
+    decisionModelMissingNotice: 有効なローカル判定モデルまたは「無検閲」タグ付きオンライン判定モデルが見つかりません。現在ローカルルール推定で動作中です（複雑な混在プリセットでは精度が低下します）。ローカル判定モデルの導入または無検閲タグの設定をおすすめします。
     configureDecisionModelAction: "ローカル判定モデルを設定"
     autoStripRpLabel: 小説シーンで混入した純 RP 文を自動除去
     actionsColumnHeader: 操作
@@ -1018,7 +1018,7 @@ tavernCompat:
     filterConflictAll: "すべての競合レベル"
     promptColumnHeader: "プリセット項目"
     noMatrixTitle: "役割ルーティングマトリクスは未コンパイルです"
-    noMatrixDesc: "上部でアクティブプリセットを選択し、「マトリクス再コンパイル」または「0-LLM 高速診断」を実行してください。"
+    noMatrixDesc: "上部でアクティブプリセットを選択し、「マトリクス再コンパイル」または「ローカルルール診断」を実行してください。"
     showcaseLockedHint: "00000 サンプル本ではマトリクスのコンパイルと保存は無効です。"
     roles:
       prose_writer: "本文ライター"
@@ -1157,7 +1157,7 @@ tavernCompat:
       closure_first: Closure 側の文体主権を維持し、競合文体と純 RP 文をローカル除去して補完的な物語・人物ルールのみ小説化します。
     minimalPrincipleNotice: 全 3 モードで「共通最小改稿原則」を厳守します。元の文体と意図を最大限維持し、明示的な解除文はローカル凍結してクラウドへ送信しません。
     runAiBtn: 分解と最小改稿を実行
-    runLocalBtn: ローカル 0-LLM で純 RP 除去のみ
+    runLocalBtn: ローカルのみ（モデル不要）で純 RP 除去
     runningLabel: 分解と最小改稿を実行中…
     statFrozen: ローカル凍結（未送信）{count} 件
     statRpStripped: ローカル RP 除去 {count} 件
@@ -1196,7 +1196,7 @@ tavernCompat:
       rewriter_error: 改稿モデル呼び出し中にエラーが発生しました
       frozen_safety_leak_guard: 送信ガードが凍結セグメントの潜在的な外部漏洩を阻止しました
     fallbackReasons:
-      rewriter_unavailable: 利用可能な改稿モデルが未設定のため、ローカル 0-LLM 無損失除去版を適用しました。
+      rewriter_unavailable: 利用可能な改稿モデルが未設定のため、モデル不要のローカル無損失除去版を適用しました。
       genericFallback: ローカル無損失除去版へフォールバックしました：{reason}
     originalLabel: 改稿前の原文（読み取り専用・原プリセット不変）
     draftLabel: 改稿プレビュー（手動微調整可）
@@ -1396,7 +1396,7 @@ tavernCompat:
     IO_ERROR: "ローカルストレージの読み書きに失敗しました。空き容量と権限を確認してください。"
     INVALID_BINDING: "プロジェクトの Tavern 互換バインディング設定が無効です。"
     PRESET_NOT_FOUND: "選択されたアクティブプリセットが見つかりません。"
-    COMPILE_FAILED: "役割マトリクスのコンパイルを完了できませんでした。再試行するか 0-LLM 高速診断をお試しください。"
+    COMPILE_FAILED: "役割マトリクスのコンパイルを完了できませんでした。再試行するかローカルルール診断をお試しください。"
     SCRIPT_NOT_ENABLED: "操作や設定パネルを開く前に、ワークベンチでこのスクリプトを有効化してください。"
     SANDBOX_UNAVAILABLE: "隔離サンドボックスビューは現在利用できません。"
     BUTTON_NOT_FOUND: "指定された拡張ボタンがスクリプト内に見つかりません。"

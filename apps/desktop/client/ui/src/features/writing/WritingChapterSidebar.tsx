@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { NovelChapterMeta } from '../../shared/store/novelChapterSlice';
-import { Button, CounterBadge, FluentIcon, Tooltip } from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { StatusIndicator } from '../../shared/components/feedback';
 import { PanelBody, PanelFooter, PanelHeader, PanelShell } from '../../shared/components/panel';
 import type {
@@ -85,9 +85,11 @@ const ChapterRow = memo(function ChapterRow({
         ) : null}
       </button>
       {derivation?.stale === true && staleLabel !== undefined ? (
-        <span className="writing-chapter-stale" title={staleLabel} aria-label={staleLabel}>
-          {staleLabel}
-        </span>
+        <Tooltip label={staleLabel}>
+          <span className="writing-chapter-stale" aria-label={staleLabel}>
+            {staleLabel}
+          </span>
+        </Tooltip>
       ) : null}
       {onOpenStorySyncDraft && (
         <Button
@@ -276,13 +278,15 @@ function WritingChapterSidebarInner<TDraft = unknown>({
       >
         <FluentIcon name={staleCount > 0 ? 'refresh' : 'library'} width={12} height={12} />
         {staleCount > 0 ? (
-          <CounterBadge
+          <Badge
             size="small"
-            appearance="filled"
-            color="important"
-            count={staleCount}
+            appearance="tint"
+            color="warning"
+            shape="rounded"
             className="writing-chapters-sync-count"
-          />
+          >
+            {staleCount}
+          </Badge>
         ) : null}
       </Button>
     </Tooltip>

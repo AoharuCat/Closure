@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import type { CraftTerm } from '@closure/shared-contracts';
 import { Button, FluentIcon, Select } from '../../shared/components/fluent';
-import { PanelEmpty, PanelLoading } from '../../shared/components/panel';
+import { PanelLoading } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -105,13 +105,10 @@ export function CraftTermsView({ searchQuery = '' }: { searchQuery?: string } = 
         <PanelLoading className="materials-state" rows={3} label={t('craft.list.loading')} />
       )}
       {pendingTerms.length === 0 && !termsLoading && (
-        <PanelEmpty
-          className="materials-state"
-          data-craft-empty="terms"
-          iconName="check"
-          decorated={false}
-          title={t('craft.terms.pendingEmpty')}
-        />
+        <div className="craft-terms-empty-inline" data-craft-empty="terms">
+          <FluentIcon name="check" />
+          <span>{t('craft.terms.pendingEmpty')}</span>
+        </div>
       )}
       {pendingTerms.length > 0 && (
         <div className="materials-list craft-grouplist">

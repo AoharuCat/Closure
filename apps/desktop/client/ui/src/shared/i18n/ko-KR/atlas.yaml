@@ -680,6 +680,7 @@ atlas:
     noTimedChapters: "아직 배치된 챕터 순서가 없어 작품 전체 정적 기준선을 표시합니다."
     qualifiedAudit: "정밀 자격 검증"
     exitQualifiedAudit: "라이브 샌드박스로 돌아가기"
+    volumeRibbonAria: 권 시작으로 이동
   fog:
     label: "누구의 시야"
     authorOmniscient: "작가 전지 시야"

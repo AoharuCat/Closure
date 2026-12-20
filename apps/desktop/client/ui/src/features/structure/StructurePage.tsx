@@ -8,7 +8,7 @@ import {
   outlineV2Schema,
   sceneGraphSchema,
 } from '@closure/shared-contracts';
-import { Button, controlSize } from '../../shared/components/fluent';
+import { Button, FluentIcon, controlSize } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isZoomWheelMod } from '../../shared/platform/macosShortcuts';
@@ -655,6 +655,7 @@ function StructurePageBody() {
                 <Button
                   size={controlSize.compact}
                   appearance="subtle"
+                  icon={<FluentIcon name="close" width={12} height={12} />}
                   data-focus-action="clear-focus"
                   onClick={clearStructureChapterFocus}
                 >
@@ -766,7 +767,6 @@ function StructurePageBody() {
 
         {foreshadowBridge?.renderAuthorView()}
       </div>
-
       {!isPromisesOpen && hasGraph && <SceneDetailPane />}
       <CreateSceneDialog
         open={createSceneOpen}

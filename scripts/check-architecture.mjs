@@ -20,6 +20,7 @@
  *  13. `no-bare-set-interval`               — Bare `setInterval(...)` polling loops unless annotated with `// interval-guard-allow: <reason>`
  *  14. `no-unwrapped-project-parse`         — Direct `projectDocumentSchema.parse(...)` hard-abort parses (use `parseProjectDocumentLenient` / `safeParse`)
  *  15. `no-raw-guarded-ipc-in-new-domain`   — Raw `registerGuardedIpc(...)` in new `shell/main/ipc/**` files or files using `createDomainActionRegistrar`/`defineDomainAction`
+ *  16. `no-bare-app-get-version`            — Bare `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()` in `shell/main/**` outside `appVersion.ts`
  *
  * Usage:
  *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
@@ -99,6 +100,8 @@ const UI_SRC_PREFIX = 'apps/desktop/client/ui/src/';
 const EXEMPT_DESKTOP_BRIDGE_FILES = new Set([
   'apps/desktop/client/ui/src/shared/api/callDesktop.ts',
 ]);
+
+const EXEMPT_APP_VERSION_FILES = new Set(['apps/desktop/client/shell/main/appVersion.ts']);
 
 const FORBIDDEN_ICON_NAMESPACE_PATTERNS = [
   /^@fluentui\//,
@@ -424,7 +427,7 @@ function hasForbiddenRendererServerContractLiteral(text) {
 }
 
 /**
- * Sound pre-filter: returns true only if the file could possibly trigger AST rules 1-5, 7, 9, 11-15.
+ * Sound pre-filter: returns true only if the file could possibly trigger AST rules 1-5, 7, 9, 11-16.
  * Never skips a file that might have a violation (100% sound superset).
  */
 function needsAstScan(relPath, text) {
@@ -480,12 +483,21 @@ function needsAstScan(relPath, text) {
   if (text.includes('projectDocumentSchema')) return true;
   // Rule 15: raw registerGuardedIpc in shell/main/ipc/**
   if (relPath.startsWith(SHELL_MAIN_IPC_PREFIX) && text.includes('registerGuardedIpc')) return true;
+  // Rule 16: bare app.getVersion() in shell/main/** outside appVersion.ts
+  if (
+    relPath.startsWith(SHELL_MAIN_PREFIX) &&
+    !EXEMPT_APP_VERSION_FILES.has(relPath) &&
+    !isTestFile(relPath) &&
+    text.includes('getVersion')
+  ) {
+    return true;
+  }
 
   return false;
 }
 
 /**
- * Analyze a single TypeScript/TSX source string for all per-file Closure architectural rules (1-7, 9-15).
+ * Analyze a single TypeScript/TSX source string for all per-file Closure architectural rules (1-7, 9-16).
  * Pure & testable directly on synthetic strings (`--self-test`).
  */
 export function analyzeSourceText(relPath, text) {
@@ -532,6 +544,10 @@ export function analyzeSourceText(relPath, text) {
   const checkDesktopBridge =
     normFile.startsWith(UI_SRC_PREFIX) && !EXEMPT_DESKTOP_BRIDGE_FILES.has(normFile);
   const checkRawGuardedIpc = normFile.startsWith(SHELL_MAIN_IPC_PREFIX);
+  const checkBareAppVersion =
+    normFile.startsWith(SHELL_MAIN_PREFIX) &&
+    !EXEMPT_APP_VERSION_FILES.has(normFile) &&
+    !isTestFile(normFile);
 
   let cachedLines = null;
   function getLineTextCached(lineNumber) {
@@ -543,6 +559,7 @@ export function analyzeSourceText(relPath, text) {
   const sqliteCtors = new Set(['Database']);
   const sqliteNamespaces = new Set();
   const ipcMainIdents = new Set(['ipcMain']);
+  const electronAppIdents = new Set(['app', 'electronApp']);
   const electronNamespaces = new Set();
   const ipcMethodAliases = new Map();
   const projectSchemaIdents = new Set(['projectDocumentSchema']);
@@ -604,6 +621,7 @@ export function analyzeSourceText(relPath, text) {
               if (spec.isTypeOnly) continue;
               const imported = (spec.propertyName ?? spec.name).text;
               if (imported === 'ipcMain') ipcMainIdents.add(spec.name.text);
+              if (imported === 'app') electronAppIdents.add(spec.name.text);
             }
           }
         }
@@ -740,6 +758,31 @@ export function analyzeSourceText(relPath, text) {
       if (electronNamespaces.has(u.expression.text) && key === 'ipcMain') return true;
     }
     return false;
+  }
+
+  function matchElectronAppExpr(expr) {
+    const u = unwrapExpr(expr);
+    if (!u) return null;
+    if (ts.isIdentifier(u) && electronAppIdents.has(u.text)) return u.text;
+    if (ts.isPropertyAccessExpression(u) && u.name.text === 'app') {
+      const base = unwrapExpr(u.expression);
+      if (
+        ts.isIdentifier(base) &&
+        (electronNamespaces.has(base.text) || base.text === 'electron')
+      ) {
+        return `${base.text}.app`;
+      }
+    }
+    if (ts.isElementAccessExpression(u) && getStaticPropertyKey(u.argumentExpression) === 'app') {
+      const base = unwrapExpr(u.expression);
+      if (
+        ts.isIdentifier(base) &&
+        (electronNamespaces.has(base.text) || base.text === 'electron')
+      ) {
+        return `${base.text}.app`;
+      }
+    }
+    return null;
   }
 
   // Lexical scope stack for tracking shadowed `localStorage` bindings
@@ -975,6 +1018,27 @@ export function analyzeSourceText(relPath, text) {
           );
         }
       }
+
+      // Rule 16: Bare `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()` in `shell/main/**`
+      if (checkBareAppVersion && !isInsideTypeNode(node)) {
+        let appReceiver = null;
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'getVersion') {
+          appReceiver = matchElectronAppExpr(callee.expression);
+        } else if (
+          ts.isElementAccessExpression(callee) &&
+          getStaticPropertyKey(callee.argumentExpression) === 'getVersion'
+        ) {
+          appReceiver = matchElectronAppExpr(callee.expression);
+        }
+        if (appReceiver) {
+          recordFinding(
+            'no-bare-app-get-version',
+            node,
+            `${getEnclosingSymbol(node)}->${appReceiver}.getVersion`,
+            getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+          );
+        }
+      }
     }
 
     // Rule 1: Bare `new Database(...)`
@@ -1120,6 +1184,7 @@ export function summarizeByRule(entries) {
     'no-bare-set-interval': 0,
     'no-unwrapped-project-parse': 0,
     'no-raw-guarded-ipc-in-new-domain': 0,
+    'no-bare-app-get-version': 0,
   };
   for (const e of entries) {
     counts[e.rule] = (counts[e.rule] ?? 0) + e.count;
@@ -1716,10 +1781,55 @@ export function runSelfTest() {
     `Rule 15 expected 1 mixed-domain-action raw IPC hit, got ${rawIpcHits.length} (${rawIpcHits[0]?.symbol})`,
   );
 
+  // 17. Rule 16 (no-bare-app-get-version): blocks app/electronApp/electron.app.getVersion in shell/main/** outside appVersion.ts
+  const appVerHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demoVersion.ts',
+    `
+      import { app, app as aliasedApp } from 'electron';
+      import * as elec from 'electron';
+      // app.getVersion()
+      const doc = "electronApp.getVersion()";
+      const pkg = { getVersion: () => '1.0.0' };
+      export function readAll(electronApp: { getVersion?: () => string }, electron: { app?: { getVersion?: () => string } }) {
+        return [
+          pkg.getVersion(),
+          app.getVersion(),
+          aliasedApp?.getVersion?.(),
+          electronApp?.getVersion?.(),
+          electron.app?.getVersion(),
+          elec.app.getVersion(),
+        ];
+      }
+    `,
+  ).filter((f) => f.rule === 'no-bare-app-get-version');
+  assert(
+    appVerHits.length === 5,
+    `Rule 16 expected 5 bare app.getVersion hits, got ${appVerHits.length}`,
+  );
+
+  const appVerExempt = [
+    ...analyzeSourceText(
+      'apps/desktop/client/shell/main/appVersion.ts',
+      `import { app } from 'electron'; export const v = () => app.getVersion();`,
+    ),
+    ...analyzeSourceText(
+      'apps/desktop/client/shell/main/appVersion.test.ts',
+      `import { app } from 'electron'; export const v = () => app.getVersion();`,
+    ),
+    ...analyzeSourceText(
+      'apps/desktop/client/ui/src/features/demo/Version.ts',
+      `export const v = (app: { getVersion: () => string }) => app.getVersion();`,
+    ),
+  ].filter((f) => f.rule === 'no-bare-app-get-version');
+  assert(
+    appVerExempt.length === 0,
+    `Rule 16 exemption/scope check failed: got ${appVerExempt.length}`,
+  );
+
   if (errors.length > 0) {
     throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
   }
-  return { passed: true, checks: 22 };
+  return { passed: true, checks: 24 };
 }
 
 function buildBaselinePayload(scan) {

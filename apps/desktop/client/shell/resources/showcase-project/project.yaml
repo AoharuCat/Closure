@@ -145,6 +145,41 @@ novel:
           sort_order: 0
           content_file: chapters/ch03.md
           word_count: 1020
+  story_decisions:
+    - id: dec-showcase-001
+      summary: 第 3 章由美浦波旁暗语试探并结成 23:50 协防同盟，第 8 章前绝不让星野葵提前掉马
+      reason: 保留双生马甲三方信息差（读者 > 波旁 > 星野葵），使第 3 章的克制试探与第 8 章的护花手势掉马形成层次分明的情感递增。
+      alternatives:
+        - 让美浦波旁公事公办当场揭穿米浴并押送风纪室（破坏温柔护短基调）
+        - 让星野葵在第 2 章清晨就发现斗篷并提前摊牌（压缩七章拉扯张力）
+      risk: 若波旁在已知真相后仍过度盘问，可能削弱“理性护短”魅力；需靠数据先行与技术叮嘱自然过渡。
+      status: decided
+      source: user
+      relatedEpisodeId: ep-03
+      landingState: 已落地于第 3 章正文与细纲
+      createdAt: "2026-11-21T00:00:00.000Z"
+    - id: dec-showcase-002
+      summary: 第 5–7 章执行祈愿短剑失声封禁弧，严禁机械降神式战力暴涨
+      reason: 用武装硬代价兑现反玛丽苏承诺，逼迫米浴放下“独自揽下黑夜”的执念，靠园艺测绘、冷萃液与音叉协作破局。
+      alternatives:
+        - 让米浴强行觉醒新剑技硬劈双层时隙（违反守恒与公平解谜红线）
+      risk: 封禁期若缺乏小胜利正反馈会偏压抑；需在第 5 章末以水闸导流成功兑现一次扎实的智斗小高潮。
+      status: decided
+      source: user
+      relatedEpisodeId: ep-05
+      landingState: 已锁定至第 5–7 章分集大纲与设定卡 evolutionStages
+      createdAt: "2026-11-21T00:00:00.000Z"
+    - id: dec-showcase-003
+      summary: SP 2.5 温室番外仅经番外脱敏事实摘要单向同步书签信物至第 3 章
+      reason: 示范双轨混合连载隔离机制：确保温室私密祈愿笺独白原文零倒灌进公开主线章。
+      alternatives:
+        - 全文合并进主线记忆库（违反双轨脱敏契约）
+      risk: 须保证第 3 章正文仅承接“蓝蔷薇压花书签夹在诗集第 72 页”这一可观测物理事实。
+      status: decided
+      source: user
+      relatedEpisodeId: ep-03
+      landingState: 已落地于 sp01 元数据与 ch03 正文
+      createdAt: "2026-11-21T00:00:00.000Z"
 storyboard:
   shots: []
 creative_brief:
@@ -152,7 +187,7 @@ creative_brief:
   theme: 被误解为厄运的守夜少女，在白昼室友与理性盟友的微光中学会不再独自背负
   tone: 静谧微凉、器物感细腻、温柔克制
   audience: 偏爱日系轻小说氛围、双生马甲拉扯、严密伏笔回收与青春群像的读者
-  length: 10 章精品示范结构（双卷闭环 · 已实写前 3 章主线 + 1 章双轨番外）
+  length: 约 10 万字（10 章双卷精品示范 · 已实写前 3 章主线 + SP 2.5）
   structure_pattern: lotus-converging
   narrative_perspective:
     person: third_person
@@ -165,8 +200,8 @@ creative_brief:
     - 严禁把 SP 2.5 温室私密信笺独白原文直接倒灌进公开主线章
     - 严禁机械降神式战力暴涨（第 5 章短剑失声期必须靠实地测绘与同伴配合破局）
   userConstraints:
-    - 双轨制连载示范：主线全年龄清澈轻小说风，SP 番外通过 sanitized_fact_summary 单向回流
-    - 空间距离与动线严格对齐圣翠特学园 World Atlas 平面图
+    - 双轨制连载示范：主线全年龄清澈轻小说风，SP 番外通过脱敏事实摘要单向回流
+    - 空间距离与动线严格对齐圣翠特学园世界地图平面图
   rawRequirement: 创作一部双卷十章结构的日系学园奇幻轻小说《魔法少女米浴》，完整呈现双轨连载、六大防写崩护栏、多线因果骨架、双马甲知情白名单与世界图册空间锚定。
   genre_tags:
     - 轻小说
@@ -243,6 +278,27 @@ creative_brief:
     maxConsecutiveClimaxChapters: 2
     minCompressionDip: -0.22
     goldenOpeningMaxNamedChars: 4
+  creative_philosophy:
+    archetypes:
+      - plot_drive
+      - emotion_drive
+      - character_study
+    openingMode: commercial_general
+    authorConfirmed: true
+    themePhrase: 守望不是独自偿债，而是允许同伴替你留灯。
+    controllingIdea: 当自责封闭的守夜少女愿意在失去武装时向同伴交付信任，冰冷的停摆怪谈便能被温柔的换班钟鸣接住。
+    rawColloquialSeed: 想写一个白天连阴雨天都要小声道歉的怯生园艺少女，半夜披上黑斗篷其实是最稳的第七席守夜人蓝蔷薇，直到室友留的暖灯和学姐的音叉把她接住。
+    triageNotes:
+      origin: 源于“冷雨夜玻璃温室里一瓣蓝蔷薇与一盏走廊暖灯”的冷暖反差意象。
+      enjoys: 公平回收器物伏笔（创可贴/书签/水道图）、克制试探不破与无外挂智斗破局。
+      excels: 轻小说感官镜头、双面声纹区隔与温情克制的群像收束。
+    targetClimaxAnchor: 第 8 章紫阳花雾径护花手势自然掉马获接纳 + 第 9 章三方同频敲响第十三声换班夜钟。
+    emotionalRedline: 严禁把“蓝蔷薇”隐瞒写成狗血撕破脸误会；严禁把星屑魔女残响写成纯粹嗜血的反派工具人。
+    volumeMixNotes: 第一卷偏“剧情流 + 情绪流”推进双马甲试探与反噬低谷；第二卷转入“人性旅程流 + 剧情流”完成文献解密、掉马接纳与破晓共鸣。
+    expressionLightSource: 剧场沉浸临场（冷雾银蓝 × 暖黄灯火的器物光影对照）
+    coreProseRubrics:
+      - 空间镜头与器物细节先于抽象抒情
+      - 严格区分三位角色的声纹与克制留白
 world_setting:
   premise: 圣翠特学园建于十九年前平息的“星屑潮汐”海岬之上，学园地底的回音水道与旧钟楼音叉共同维持着昼夜时间流速的稳定；一旦雨夜湿度与残响越过阈值，午夜零点前便会裂开吞没时间的“停摆时隙”。
   era: 近现代架空环海学园都市 · 深秋十月百日守夜祭前夕
@@ -283,7 +339,7 @@ world_setting:
           concreteBenchmark: 足以冻结整栋宿舍楼时间流速，必须配合三层备用音叉与双人协防才能锚定。
           scarcityNote: 十九年来仅旧钟楼震中出现。
       crossTierRule: 禁止越阶单刷双层时隙；强行独闯必触发短剑过载失声反噬。
-      mapTransitionRule: 宿舍、第三温室、图书馆、旧钟楼与北防波堤之间的赶路耗时严格受 World Atlas 距离（185m–310m）约束。
+      mapTransitionRule: 宿舍、第三温室、图书馆、旧钟楼与北防波堤之间的赶路耗时严格受世界地图距离（185m–310m）约束。
     romanceAndPersonaGuard:
       enabled: true
       antiLoveBrainOoc: true
@@ -359,6 +415,21 @@ outline_v2:
           - kind: gateway_or_crisis
             summary: 北防波堤第七结界观测塔读数骤升，指向十九年前封存档案与海岬刻痕。
             targetEpisodeId: ep-06
+      boxScriptBudget:
+        volumePhilosophyMix: 第一卷以剧情流（管网线索与双马甲信息差）为主轴，辅以情绪流蓄压至第 4–5 章短剑失声低谷。
+        activePhilosophyLens:
+          - plot_drive
+          - emotion_drive
+        lensShiftReason: 开卷须优先立住双马甲反差与旧钟楼停摆悬念，卷末用武装反噬压出情绪落点。
+        dipBeforeRise: 第 4 章末为护住误入雾区的星野葵强斩双层时隙，导致祈愿短剑晶核裂纹失声（Ch5–Ch7 封禁弧）。
+        heavyFocusSceneIds:
+          - node-ch01-greenhouse
+          - node-ch03-frozen-dial
+          - node-ch04-belltower
+          - node-ch05-dagger-seal
+        functionalSummaryNotes: 日常转场与送图步行耗时按图册压缩交代，重场笔墨集中给雨夜截断、丝带暗语试探与四线交汇。
+        characterCausalBridges: 米浴的创可贴与压花书签触发波旁理性核验；波旁的暗语护短成为第 5 章失剑结盟的因果前提。
+        castCapacityMax: 4
       story_units:
         - id: unit-01-greenhouse-probe
           phase_ref: vol-01
@@ -406,6 +477,17 @@ outline_v2:
               - obj-dorm3
               - obj-library
             destinationObjectId: obj-belltower
+          boxScriptBudget:
+            activePhilosophyLens:
+              - plot_drive
+              - emotion_drive
+            dipBeforeRise: 第 1 夜后廊暖灯险些暴露归途，第 2 日晨间掩饰伤口与管网红线双线紧逼。
+            heavyFocusSceneIds:
+              - node-ch01-greenhouse
+              - node-ch03-frozen-dial
+              - node-ch03-ribbon-bookmark
+            characterCausalBridges: 温室护花手势与蓝蔷薇书签把米浴、葵与波旁串联进同一张认知差网。
+            castCapacityMax: 3
         - id: unit-02-belltower-convergence
           phase_ref: vol-01
           title: 单元二 · 四线交汇与短剑失声低谷
@@ -451,6 +533,18 @@ outline_v2:
             waypointObjectIds:
               - obj-greenhouse
             destinationObjectId: obj-breakwater-tower
+          boxScriptBudget:
+            activePhilosophyLens:
+              - emotion_drive
+              - target_climax
+            lensShiftReason: 本单元锚定第 4 章四线交汇靶心与第 5 章短剑失声情绪谷底，以就近原则倒推前置道具复用。
+            dipBeforeRise: 强斩双层时隙主轴引发短剑晶核裂纹，彻底切断瞬步斩外挂。
+            heavyFocusSceneIds:
+              - node-ch04-belltower
+              - node-ch05-dagger-seal
+              - node-ch05-flare-relay
+            characterCausalBridges: 波旁目睹惨烈消耗后放弃上报并递来热毛巾，完成理性盟友情感破冰。
+            castCapacityMax: 4
     - id: vol-02
       title: 第二卷 · 钟楼回响与双生马甲
       goal: 在短剑封禁期依靠实地测绘与盟友协作查清十九年前真相，经历第 8 章掉马接纳后完成终章破晓共鸣。
@@ -487,6 +581,22 @@ outline_v2:
           - kind: gateway_or_crisis
             summary: 秋分暴雨夜雾漫入紫阳花小径，触发第 8 章掉马重燃与第 9 章终局校准。
             targetEpisodeId: ep-08
+      boxScriptBudget:
+        volumePhilosophyMix: 第二卷转入人性旅程流（米浴卸下灾星心结）× 剧情流（文献考据与三方同频校准），以学院派“意短情长”收尾。
+        activePhilosophyLens:
+          - character_study
+          - plot_drive
+          - theme_academy
+        lensShiftReason: 第一卷已立住悬疑与低谷，第二卷核心转向成长接纳与主题兑现。
+        dipBeforeRise: 第 6–7 章全程处短剑封禁降级态，且秋分暴雨提前来袭，逼出第 8 章护花掉马情感总爆发。
+        heavyFocusSceneIds:
+          - node-ch06-breakwater-survey
+          - node-ch07-archive-19yr
+          - node-ch08-unmask-gesture
+          - node-ch09-thirteenth-chime
+        functionalSummaryNotes: 海岬往返与常规查档片段适度蒙太奇压缩，留足篇幅给缝补衣角、手势掉马与第十三声换班礼。
+        characterCausalBridges: 塔底音律刻度与《百日守夜志》解开米浴心结；葵的无缝接纳直接点燃重燃短剑与地面灯阵。
+        castCapacityMax: 4
       story_units:
         - id: unit-03-breakwater-truth
           phase_ref: vol-02
@@ -537,6 +647,16 @@ outline_v2:
               targetLineId: line-main-vigil
               objectiveKind: intel
               returnRequired: true
+          boxScriptBudget:
+            activePhilosophyLens:
+              - plot_drive
+              - character_study
+            dipBeforeRise: 文献缺页与武装休眠双重受限，海风撕裂内衬又差点惊动室友。
+            heavyFocusSceneIds:
+              - node-ch06-breakwater-survey
+              - node-ch07-archive-19yr
+            characterCausalBridges: 葵默契缝补衣角不追问，为下一单元的真诚接纳蓄满信任底盘。
+            castCapacityMax: 3
         - id: unit-04-unmask-dawn
           phase_ref: vol-02
           title: 单元四 · 护花掉马与破晓第十三声夜钟
@@ -582,6 +702,19 @@ outline_v2:
               - obj-greenhouse
               - obj-belltower
             destinationObjectId: obj-greenhouse
+          boxScriptBudget:
+            activePhilosophyLens:
+              - target_climax
+              - emotion_drive
+              - theme_academy
+            lensShiftReason: 全书双靶心（第 8 章手势掉马 + 第 9 章换班夜钟）兑现后以清晨署名信“意短情长”收束。
+            dipBeforeRise: 掉马瞬刻的惶恐与钟摆屏障全面闭合双重夹击。
+            heavyFocusSceneIds:
+              - node-ch08-unmask-gesture
+              - node-ch09-thirteenth-chime
+              - node-ch10-dawn
+            characterCausalBridges: 葵的“谢谢你”击碎灾星心结，促成地面灯阵、三层音叉与重燃短剑三方同频。
+            castCapacityMax: 4
   central_conflict: 米浴“害怕自己带来厄运而独自揽下所有黑夜”的自我封闭，与双层时隙必须依靠白昼同伴和风纪盟友共同校准之间的深层矛盾。
   major_turning_points:
     - type: secondary-anchor
@@ -660,6 +793,11 @@ episode_outlines:
     spatialTransition:
       mode: continuous
       travelModeHint: mortal_foot
+    dramaticBudget: heavy_dramatize
+    sceneRefs:
+      - node-ch01-greenhouse
+      - node-ch01-corridor-lamp
+      - node-ch01-rift-cut
     status: locked
   - id: ep-02
     index: 1
@@ -707,6 +845,15 @@ episode_outlines:
     spatialTransition:
       mode: montage_skip
       travelModeHint: mortal_foot
+    dramaticBudget: standard
+    activePhilosophyLens:
+      - character_study
+      - plot_drive
+    lensShiftReason: 本集由夜战悬疑切回 304 室白昼日常，以微动作与器物反差深化米浴与葵的羁绊底盘。
+    sceneRefs:
+      - node-ch02-morning-tea
+      - node-ch02-blueprint-order
+      - node-ch02-greenhouse-letter
     status: locked
   - id: ep-03
     index: 2
@@ -766,6 +913,11 @@ episode_outlines:
     spatialTransition:
       mode: continuous
       travelModeHint: mortal_foot
+    dramaticBudget: heavy_dramatize
+    sceneRefs:
+      - node-ch03-frozen-dial
+      - node-ch03-ribbon-bookmark
+      - node-ch03-echo-canal
     status: revised
   - id: ep-04
     index: 3
@@ -820,11 +972,20 @@ episode_outlines:
     spatialTransition:
       mode: montage_skip
       travelModeHint: mortal_foot
+    dramaticBudget: heavy_dramatize
+    activePhilosophyLens:
+      - target_climax
+      - emotion_drive
+    lensShiftReason: 第一卷四线交汇核心靶心，按就近原则收束前三集铺垫并用强斩反噬拉出情绪悬崖。
+    sceneRefs:
+      - node-ch04-aoi-lantern
+      - node-ch04-tuning-fork
+      - node-ch04-belltower
     status: planned
   - id: ep-05
     index: 4
     title: 倒悬钟摆与短剑失声
-    purpose: 触发金手指封禁低谷弧（arc-ch05-seal），切断瞬步与界门缝合能力，逼迫主角团转向智斗与信任协作。
+    purpose: 触发金手指封禁低谷弧，切断瞬步与界门缝合能力，逼迫主角团转向智斗与信任协作。
     summary: 祈愿短剑进入失声休眠期，波旁正式确认米浴真身并替她保守秘密；两人用温室冷萃液与排水闸门手工偏转次生雾流。
     core_event: 短剑核心能力封禁，米浴与美浦波旁在第三温室工具间达成正式守夜同盟。
     character_progressions:
@@ -871,6 +1032,11 @@ episode_outlines:
     spatialTransition:
       mode: continuous
       travelModeHint: mortal_foot
+    dramaticBudget: heavy_dramatize
+    sceneRefs:
+      - node-ch05-dagger-seal
+      - node-ch05-herb-coldbrew
+      - node-ch05-flare-relay
     status: planned
   - id: ep-06
     index: 5
@@ -892,7 +1058,7 @@ episode_outlines:
     foreshadowing:
       - 星野葵认出内衬布料的迷迭香熏香与温室一致
     payoffs:
-      - 衔接 World Atlas 北防波堤 310m 结界回廊空间设定
+      - 衔接世界地图北防波堤 310m 结界回廊空间设定
     hook: 图书馆地下档案室里，那本缺页的《百日守夜志》终于浮出水面。
     dependsOn:
       - ep-05
@@ -911,6 +1077,10 @@ episode_outlines:
     spatialTransition:
       mode: continuous
       travelModeHint: mortal_foot
+    dramaticBudget: standard
+    sceneRefs:
+      - node-ch06-breakwater-survey
+      - node-ch06-raincoat-mending
     status: planned
   - id: ep-07
     index: 6
@@ -955,6 +1125,10 @@ episode_outlines:
     spatialTransition:
       mode: montage_skip
       travelModeHint: mortal_foot
+    dramaticBudget: standard
+    sceneRefs:
+      - node-ch07-archive-19yr
+      - node-ch07-rooftop-promise
     status: planned
   - id: ep-08
     index: 7
@@ -1012,6 +1186,15 @@ episode_outlines:
     spatialTransition:
       mode: continuous
       travelModeHint: mortal_foot
+    dramaticBudget: heavy_dramatize
+    activePhilosophyLens:
+      - emotion_drive
+      - character_study
+    lensShiftReason: 全书情感最高潮：以积蓄七章的护花手势自然掉马，兑现米浴卸下灾星心结的人性蜕变。
+    sceneRefs:
+      - node-ch08-unmask-gesture
+      - node-ch08-bourbon-shield
+      - node-ch08-remnant-core
     status: planned
   - id: ep-09
     index: 8
@@ -1059,6 +1242,10 @@ episode_outlines:
     spatialTransition:
       mode: continuous
       travelModeHint: mortal_foot
+    dramaticBudget: heavy_dramatize
+    sceneRefs:
+      - node-ch09-greenhouse-bloom
+      - node-ch09-thirteenth-chime
     status: planned
   - id: ep-10
     index: 9
@@ -1097,6 +1284,13 @@ episode_outlines:
     spatialTransition:
       mode: montage_skip
       travelModeHint: mortal_foot
+    dramaticBudget: functional_summary
+    activePhilosophyLens:
+      - theme_academy
+    lensShiftReason: 终章采用学院派“意短情长”留白收官，以清晨新芽与署名信首尾呼应主题短句。
+    sceneRefs:
+      - node-ch10-dawn
+      - node-ch10-epilogue-bookmark
     status: planned
 growth_curve:
   - character_id: char-rice-shower
@@ -1117,6 +1311,11 @@ growth_curve:
     regressions:
       - 第 4 章末因强行独力断后导致短剑裂纹失声，一度陷入“果然还是我搞砸了”的自责退缩
     end_state: 不再把温柔藏进黑斗篷阴影里，既能执剑守夜，也能在晴朗早晨坦然微笑着递出署名信笺。
+    fourBeatJourney:
+      origin: 白昼贴墙小声道歉的怯生园艺委员，深信自己是招来坏天气的灾星而独自守夜。
+      transition: 第 3 章借波旁暗语首次感到被理解，第 4–5 章强斩反噬后短剑失声被迫合作。
+      turn: 第 8 章护住星野葵时露出扶花习惯手势掉马，听见真诚道谢彻底击碎自责心结。
+      destination: 双面合一奏响第十三声换班夜钟，在晨光温室里微笑递出第九封署名感谢信。
     linked_episode_ids:
       - ep-01
       - ep-03
@@ -1138,6 +1337,11 @@ growth_curve:
           - ep-09
     regressions: []
     end_state: 成为守夜小队最可靠的战术支点，学会在合上秒表后陪同伴喝一杯温热的洋甘菊茶。
+    fourBeatJourney:
+      origin: 开口只报湿度与读数的冷面风纪首席，严守程序防备十九年前事故重演。
+      transition: 第 3 章凭书签丝带锁定蓝蔷薇却选择暗语护短，第 5 章携热毛巾正式结盟。
+      turn: 第 9 章放弃独揽控制权，在三层音叉室将零点校准一击毫无保留地托付给米浴。
+      destination: 合上秒表露出难得微笑，从孤立风险管理员蜕变为信任人心的并肩搭档。
     linked_episode_ids:
       - ep-02
       - ep-03
@@ -1483,6 +1687,7 @@ asset_cards:
         - 护花般的守护执念
         - 危机时刻极度沉静
       surface: 走路贴着走廊阴影、被人夸奖会脸红低头把帽檐压低，阴雨天总抢着替大家关窗收花盆并小声道歉。
+      socialMask: 在同学面前扮作怕生安静、只擅长浇花修枝的普通园艺委员，用“只是运气不好”搪塞一切擦伤与晚归。
       innerTruth: 比任何人都珍惜同伴的平凡日常；一旦拔出夜雾短剑便绝不后退半步，只是习惯把所有疲惫和擦伤悄悄藏进袖口。
       personaApproach: 极度怯生白昼园艺委员 × 极度沉静午夜执剑守夜人的强烈双面反差
       strengths:
@@ -1497,6 +1702,11 @@ asset_cards:
       visualSignature: 蓝黑色及肩长发配一顶系着淡紫色折耳缎带的黑色小礼帽，左襟别着银质蓝蔷薇胸针。
       attireAndDemeanor: 白昼穿整洁学园制服外罩沾有淡淡迷迭香气息的园艺围裙；午夜换上雾银滚边黑斗篷，站姿如校准好重心的细刃。
       habitualGesture: 紧张时指尖轻攥裙角或压低帽檐；护住重要之人或物件时会下意识做出轻托花枝扶正的柔和手势。
+      ironicProp: 贴着透明创可贴的右手食指与夹在旧诗集第 72 页的干燥蓝蔷薇压花书签（温软日常与冷冽守夜的重合铁证）。
+      idleActions:
+        relaxed: 蹲在温室育苗架旁用指腹轻拂蓝蔷薇叶背水珠，小声哼着听不清词句的调子。
+        tenseOrLying: 拇指反复摩挲园艺围裙边缘，视线落在对方鞋尖前方半步，下意识压低黑礼帽帽檐。
+        combatResolve: 左手摘下淡紫色折耳缎带叠好入袋，右手按住银质胸针，双肩沉稳舒展如归位细刃。
     desireAndBottomline:
       coreDesire: 守住第三温室的蓝蔷薇与学园清晨八点的正常钟声，让身边的人不必经历十一点五十七分的停摆寒夜。
       coreFear: 害怕大家发现“怪谈出现的地方总有她”后，把自己当成招来灾厄的不祥之人。
@@ -1540,6 +1750,26 @@ asset_cards:
         - 美浦波旁核对温室切口读数与手指创可贴
         - 危机中下意识做出扶正花枝手势
       expectedIronyPayoff: 让读者在白昼微动作里持续品味信息差反讽，并在第 8 章护友瞬间自然兑现情感爆发。
+    namingProfile:
+      tier: S
+      paradigm: 日系轻小说花语双名（日常名 + 守夜代号）
+      cultureLock: 圣翠特学园现代和洋折衷命名
+      etymology: 白昼名温和质朴；午夜代号“蓝蔷薇”象征“不可能的奇迹与安静守护”。
+      addressMatrix:
+        - speakerId: char-hoshino-aoi
+          speakerLabel: 星野葵
+          address: 小米浴
+          context: 304 室日常与递茶时
+        - speakerId: char-mihono-bourbon
+          speakerLabel: 美浦波旁
+          address: 米浴同学 / 未登记守夜人
+          context: 白昼公开场合 vs 第 3 章钟楼暗语试探
+    dramaticBone:
+      physiology: 15岁纤瘦少女，指尖常年偏凉，右食指留有剪枝与夜战创可贴，高湿夜雾下五感极敏。
+      sociology: 圣翠特高等部一年级园艺委员、304室寄宿生；暗面为未登记的第七席守夜人。
+      psychology: 外柔内韧，共情深沉却惯于自我归咎，将“不添麻烦”错当成保护他人的唯一方式。
+      dramaticFlaw: 过度自揽责任与恐惧被当作灾星疏远，在双层时隙前宁可硬扛反噬也不主动求助。
+      coreNeed: 学会相信同伴并不会因真相离去，允许别人替自己留下一盏回家的灯。
     type: character
   - id: char-hoshino-aoi
     name: 星野葵
@@ -1578,6 +1808,7 @@ asset_cards:
         - 生活观察力敏锐
         - 尊重朋友边界不强行逼问
       surface: 大大咧咧端着马克杯催室友起床、口袋里永远备着蜂蜜柠檬糖的元气室友。
+      socialMask: 在宿舍里表现得毫无城府、只管催人喝热茶吃点心的粗线条暖心室长，避免给内向室友制造被审视的压力。
       innerTruth: 早就察觉米浴每逢雨夜袖口微潮，却选择先把茶温好、把廊灯留亮，等米浴愿意开口的那一天。
       personaApproach: 元气生活直觉与极高分寸感并存的暖灯守护者
       emotionElasticity: 0.72
@@ -1585,6 +1816,11 @@ asset_cards:
       visualSignature: 暖栗色蓬松短发别着一枚淡黄色小雏菊发夹，笑起来眼角弯成清澈的月牙。
       attireAndDemeanor: 制服袖口常微微挽起方便端茶递物，口袋里总装满蜂蜜柠檬糖与备用发圈。
       habitualGesture: 说话时习惯自然伸手替米浴理正折耳发带，或悄悄把暖手杯往她桌角推近两寸。
+      ironicProp: 总是别在领口的淡黄色小雏菊发夹与兜里备着的蜂蜜柠檬糖（看似平凡，实为驱散夜雾恐惧的地面灯火信标）。
+      idleActions:
+        relaxed: 两手捧着温热的洋甘菊茶马克杯，脚尖在宿舍木地板上轻轻点拍节拍。
+        tenseOrLying: 加快说话语速并用生活小比喻打岔，顺手把毛巾或暖手杯塞进对方怀里遮掩担忧。
+        combatResolve: 反握廊灯开关总闸的手指异常稳当，目光清亮地逐一确认每层窗台的暖黄灯光。
     desireAndBottomline:
       coreDesire: 让总是紧张道歉的米浴把 304 室当成真正安心放松的家。
       coreFear: 担心米浴一个人悄悄扛下难过却连一句“帮帮我”都不肯说。
@@ -1599,6 +1835,26 @@ asset_cards:
       localSuperiority: 熟知全宿舍楼照明电路、烘干房与生活物资调度，第 8–9 章主导点亮地面返航灯阵。
       resourceCeiling: 无夜雾战斗能力，无法直接进入高浓度时隙核心区。
       flipPrerequisites: 在第 8 章亲眼认出米浴扶正花枝的习惯手势前，始终将“蓝蔷薇”视作神秘风纪协力者。
+    namingProfile:
+      tier: A
+      paradigm: 日系晴朗植物系学园名
+      cultureLock: 圣翠特学园现代和洋折衷命名
+      etymology: “星野”呼应白昼与地面星轨灯阵，“葵”象征向阳而生的温暖锚点。
+      addressMatrix:
+        - speakerId: char-rice-shower
+          speakerLabel: 米浴
+          address: 葵同学
+          context: 日常室友相处
+        - speakerId: char-mihono-bourbon
+          speakerLabel: 美浦波旁
+          address: 星野同学
+          context: 风纪通知与走廊擦肩
+    dramaticBone:
+      physiology: 15岁明朗少女，体温偏暖，发间自带洋甘菊与晒过太阳的棉布气息。
+      sociology: 第三学生宿舍 304 室室长兼生活委员会干事，掌握全楼照明与物资调度。
+      psychology: 敏锐而有极强分寸感，懂得用“不戳破的照顾”守住敏感朋友的安全距离。
+      dramaticFlaw: 习惯把焦虑藏进笑声与照顾别人的忙碌里，缺乏直面超凡危机的自保手段。
+      coreNeed: 用自己的方式与米浴并肩站在同一片灯火下，而非只做被藏在温室背后的被保护者。
     type: character
   - id: char-mihono-bourbon
     name: 美浦波旁
@@ -1650,6 +1906,7 @@ asset_cards:
         - 重诺护短
         - 数据驱动但极有人情味
       surface: 制服扣到最上一颗、开口先报湿度与魔力残响读数的冷面模范前辈。
+      socialMask: 以绝对程序化、只认读数与规章的铁面风纪首席示人，借技术措辞掩护对孤行学妹的私下偏袒与关切。
       innerTruth: 深知独自守夜的消耗有多残酷，识破米浴后既不拆穿也不居高临下，而是默默备好三层备用音叉替她分担。
       personaApproach: 精密仪器般的冷面学姐外表 × 私下细心备好退路与热毛巾的温柔反差
       strengths:
@@ -1662,6 +1919,11 @@ asset_cards:
       visualSignature: 利落的深铜红色双马尾与沉静翠绿双眸，胸口佩戴风纪夜间观测课银质星轨徽章。
       attireAndDemeanor: 黑色立领风纪外套扣至领口，身姿笔挺如标尺，腰侧固定残响读数仪与黄铜音叉匣。
       habitualGesture: 思考或压下关切情绪时拇指轻按银壳秒表表冠，与学妹同行时会不动声色站在迎风一侧。
+      ironicProp: 银壳机械秒表与装满红线标记的封存水道图（看似冷冰冰的度量仪器，实为替后辈计算安全退路的温柔护盾）。
+      idleActions:
+        relaxed: 笔直坐在风纪观测室长桌前校准黄铜音叉，桌角多备了一只尚未拆封的温热茶包。
+        tenseOrLying: 拇指轻按秒表表冠发出规律的咔哒声，刻意略去情绪词只报出精确到小数点后两位的读数。
+        combatResolve: 单手反扣立领风纪风衣衣领，稳稳立在三层音叉阵中央，声音清晰稳定地报出共振倒计时。
     desireAndBottomline:
       coreDesire: 以零伤亡代价解开十九年前旧钟楼封存水道的隐患。
       coreFear: 重蹈十九年前观测课前辈因孤军深入而滞留时隙的覆辙。
@@ -1693,6 +1955,26 @@ asset_cards:
         - 发现诗集露出的蓝蔷薇丝带却只留一句暗语
         - 第 5 章短剑失声后第一时间提来温热毛巾与管网图
       expectedIronyPayoff: 用“程序化措辞包裹极致温柔”的反差塑造极具魅力的高人气理性盟友。
+    namingProfile:
+      tier: S
+      paradigm: 典雅机械感学园名
+      cultureLock: 圣翠特学园现代和洋折衷命名
+      etymology: 音律冷峻规整，呼应她以精密秒表与频谱读数守护学园结界的理性气质。
+      addressMatrix:
+        - speakerId: char-rice-shower
+          speakerLabel: 米浴
+          address: 波旁前辈
+          context: 日常与协防联络
+        - speakerId: char-hoshino-aoi
+          speakerLabel: 星野葵
+          address: 波旁学姐
+          context: 午休送图与天台约定
+    dramaticBone:
+      physiology: 16岁高挑挺拔少女，身姿如标尺般稳定，双手动作精准利落毫无晃动。
+      sociology: 风纪委员会夜间观测课二年级首席，掌握三层备用音叉与封存档案借阅权限。
+      psychology: 高度理性克制、极重承诺，把“零伤亡冗余”刻成对十九年前事故的无声回应。
+      dramaticFlaw: 不擅长直接表露柔软情感，习惯独揽风险评估并替他人做好全部预案。
+      coreNeed: 学会承认数据之外存在“人的温度与彼此托付”，把最关键的一击放心交给搭档。
     type: character
   - id: char-stardust-remnant
     name: 星屑魔女残响
@@ -1735,12 +2017,18 @@ asset_cards:
         - 失去语言仅余音律本能
         - 抗拒零点到来
       surface: 令雨滴悬停、钟盘结霜的高纯度夜雾聚合体。
+      socialMask: 在外界怪谈传闻中显化为冻结时间的冰冷剪影，以霜雾屏障隔开靠近旧钟楼的普通学生。
       innerTruth: 误以为潮汐仍未退去，十九年来反复在十一点五十七分拉住钟摆，只为等待迟迟未至的换班钟声。
       personaApproach: 令全校畏惧的冰冷怪谈表象 × 实为苦守岗位等待换班的温柔前辈真相
     appearance:
       visualSignature: 轮廓由微光星尘与悬停细霜勾勒，旧式圣翠特礼装披肩上别着一枚裂成两半的银蓝蔷薇胸针。
       attireAndDemeanor: 无声悬浮于停摆擒纵轮与钟摆之间，衣摆随无风的夜雾缓缓起伏。
       habitualGesture: 每次逼近午夜零点都会抬起左手轻按虚空中的倒悬分针，并哼出断续的温室摇篮曲前两小节。
+      ironicProp: 裂成两半的银蓝蔷薇胸针（本应是保护学园的徽章，却成了困住自己十九年的停摆锚点）。
+      idleActions:
+        relaxed: 静静悬浮在停摆齿轮阴影里，指尖接住一颗悬停不动的小雨珠。
+        tenseOrLying: 身周细霜无声旋起，旧铜管般的残响里夹杂着断续变调的摇篮曲前奏。
+        combatResolve: 左手虚按倒悬分针，右手缓缓抬起褪色雾银旧剑守住钟摆最后三分钟防线。
     voice:
       speechStyle: 丧失完整语言，仅在音叉共振或短剑交锋时传出如风过旧铜管与八音盒般的断续音律余韵。
       behaviorStyle: 绝不主动追击逃离钟楼外围的普通学生，唯有感知到停摆壁垒将被强行破开时才举起旧剑迎击。
@@ -1749,10 +2037,37 @@ asset_cards:
       localSuperiority: 占据旧钟楼双层时隙主场，可令直接接触的夜雾武装过载失声。
       resourceCeiling: 无法离开回音水道与旧钟楼辐射圈，且对初代温室摇篮曲频率毫无防备。
       flipPrerequisites: 唯有同时满足回音水道泄压、三层音叉校准与第十三声换班钟鸣三项条件方可安然解脱。
+    namingProfile:
+      tier: A
+      paradigm: 传闻代号式意象名
+      cultureLock: 圣翠特学园怪谈档案命名
+      etymology: 源自十九年前平息“星屑潮汐”的第一席守夜人遗留执念。
+      addressMatrix:
+        - speakerId: char-rice-shower
+          speakerLabel: 米浴
+          address: 第一席前辈
+          context: 第 9 章行换班礼时
+        - speakerId: char-mihono-bourbon
+          speakerLabel: 美浦波旁
+          address: 19年前残响源
+          context: 观测日志与频谱对账时
+    dramaticBone:
+      physiology: 无实体雾银星霜残留体，轮廓停留在 17 岁深秋雨夜。
+      sociology: 初代夜间巡礼第一席，被现今学生误读为“第十三声夜钟怪谈”。
+      psychology: 执着温柔却失去时间感，把“没有人来换班”当成潮汐仍未结束的证据。
+      dramaticFlaw: 执念回路固化，无法靠自身理解十九年已经过去。
+      coreNeed: 听见后辈完整奏响的第十三声换班解除曲，被告知“可以安心休息了”。
     type: character
   - id: gf-blue-rose-dagger
     name: 夜雾短剑·祈愿蓝蔷薇
     summary: 与无秒针银怀表成对共鸣的第七席守夜武装，能沿雨滴悬停界面切开并缝合时隙渗漏，但在第 5 章因倒悬钟摆反噬进入暂时失声封禁弧。
+    activationGates:
+      - id: gate-belltower-mist-alert
+        when: mist_reading >= 0.05
+        effect: activate
+        defaultTableId: tbl-st-trecent-mist-sync
+        defaultRowKey: loc-belltower
+        label: 旧钟楼残响达外围渗漏阈值（≥0.05μR）时激活武装共鸣
     locked: true
     lockScope: core_identity
     tags:
@@ -2521,8 +2836,8 @@ info_release_map:
         forbiddenMoves:
           - 严禁让星野葵听见波旁最后的侧身低语
           - 严禁泄露 SP 2.5 铁皮饼干盒八封未寄出信笺原文
-        target: 波旁知情白名单暗语结盟与 k-1 双轨记忆隔离
-      notes: 示范 k-1 随章抽屉与双轨脱敏：仅允许书签丝带入场，严防 SP 私密独白与第 4 章真凶倒灌。
+        target: 波旁知情白名单暗语结盟与前文防剧透双轨记忆隔离
+      notes: 示范前文防剧透记忆锁定与双轨脱敏：仅允许书签丝带入场，严防 SP 私密独白与第 4 章真凶倒灌。
     - id: irm-ch04-convergence
       sceneRef: node-ch04-belltower
       episodeId: ep-04
@@ -2557,6 +2872,8 @@ info_release_map:
 scene_graph:
   nodes:
     - id: node-ch01-greenhouse
+      timePlanRef:
+        planId: plan-ch01-greenhouse
       lineTags:
         - line-main-vigil
         - line-greenhouse-echo
@@ -2577,6 +2894,42 @@ scene_graph:
         - loc-greenhouse
       location_refs:
         - loc-greenhouse
+      craftBlueprint:
+        weight: heavy_dramatize
+        activePhilosophyLens:
+          - plot_drive
+          - emotion_drive
+        goal: 在十月冷雨夜守住第三温室刚换盆的蓝蔷薇，并在不惊动宿舍的前提下应对怀表逆行示警。
+        obstacle: 东侧排水渠外雨滴突然悬停三寸，夜雾寒意沿门槛渗入，逼迫怯生的园艺委员立刻切换守夜态。
+        tacticShift: 从白昼小声替花苗祈祷转向沉静摘下淡紫色折耳发带、按上银质蓝蔷薇胸针。
+        polarity:
+          entry: 湿润安静、微暖孤寂的温室日常基准
+          turnPoint: 23:47 无秒针银怀表逆时针亮起，雨滴悬停离地三寸
+          exit: 沉静果决的第七席守夜人“蓝蔷薇”步入静止雨幕
+        scenario3x3:
+          functionNeed: 三句话内立住物理基准与超凡偏差，完成双生身份器物切换。
+          physicalBlockingConstraint: 弧形玻璃穹顶与低矮育苗架形成封闭静谧空间，暖风管声与雨声构成听觉锚点。
+          spatialSymbolism: 玻璃内暖潮泥炭土 vs 玻璃外悬停银蓝雨幕，映射白昼与黑夜的双轨分界。
+          causalEcho: 此处摘下折叠放入围裙的淡紫发带与食指擦伤，直通第 2 章晨间室友起疑。
+        staging:
+          stageTonePermit: 微凉清澈、器物感先行，禁用空洞惊悚旁白
+          physicalBlockingProps: 蓝蔷薇育苗盆、淡紫色折耳缎带、无秒针银怀表、银质蓝蔷薇胸针
+          subtext: 无需内心宣言，用叠发带与按胸针的整齐动作写出她早已习惯独行守夜。
+          imageReveal: 悬停水珠在雾银剑锋掠过时化作细碎银雾。
+          performanceMotivation:
+            source: env_rule_trial
+            beatHook: 先建立雨声与暖风管的真实物理基准，再以“雨滴离地三寸悬停”让规则异常自行立住。
+            respectsStoryMotive: true
+        cadenceAndAnchors:
+          rhythmWave: 慢镜头嗅觉铺陈 → 怀表一震陡然静止 → 利落变装切入行动
+          doubleDutyBeat: 抚正花枝的手势既交代园艺委员身份，又预埋第 8 章护花掉马动作锚。
+          climaxFreezeFrame: 东渠外悬停雨幕与逆时针淡蓝刻度同框定格。
+        infoGapHook:
+          readerKnows: 米浴正是第七席守夜人“蓝蔷薇”
+          characterBlinds: 宿舍方向普通学生以为只是普通的十月冷雨夜
+          dramaticIrony: 越是把帽檐压低道歉的怯生少女，执剑动作越像校准好的细刃
+        relationAdvanceCap: hold
+        authoredBy: manual_ui
     - id: node-ch01-corridor-lamp
       lineTags:
         - line-mask-dorm
@@ -2621,6 +2974,8 @@ scene_graph:
       location_refs:
         - loc-greenhouse
     - id: node-ch02-morning-tea
+      timePlanRef:
+        planId: plan-ch02-morning-tea
       lineTags:
         - line-main-vigil
         - line-mask-dorm
@@ -2643,6 +2998,30 @@ scene_graph:
         - loc-dorm3
       spatialTransition:
         mode: montage_skip
+      craftBlueprint:
+        weight: standard
+        activePhilosophyLens:
+          - character_study
+          - plot_drive
+        goal: 在星野葵的暖心照料下不动声色圆过昨夜温室北门的银蓝微光与指尖擦伤。
+        obstacle: 室友观察力敏锐，随口提起昨夜微光并递来创可贴与热茶。
+        tacticShift: 米浴借“检修防霜灯擦伤”含混带过，收下柠檬糖后暗自下定不连累室友的决心。
+        polarity:
+          entry: 晨雾里微凉放松的宿舍茶香
+          turnPoint: 星野葵视线扫过右手食指创可贴并随口问起银蓝微光
+          exit: 表面笑声如常，米浴心里却因担心连累葵而微沉一寸
+        staging:
+          physicalBlockingProps: 冒热气的洋甘菊茶马克杯、透明创可贴、蜂蜜柠檬糖
+          subtext: 葵把关心塞进糖纸与茶杯里，刻意没有继续追问。
+          performanceMotivation:
+            source: character_source
+            beatHook: 让元气室友用生活小比喻自然推进试探，既保留温情又顺手埋下日常与夜战的物理缝合线。
+            respectsStoryMotive: true
+        infoGapHook:
+          readerKnows: 创可贴是昨夜截断时隙残影留下的擦伤
+          characterBlinds: 星野葵以为米浴只是太拼命照料温室防霜灯
+        relationAdvanceCap: probe_only
+        authoredBy: manual_ui
     - id: node-ch02-blueprint-order
       lineTags:
         - line-bourbon-audit
@@ -2690,6 +3069,8 @@ scene_graph:
       spatialTransition:
         mode: flashback
     - id: node-ch03-frozen-dial
+      timePlanRef:
+        planId: plan-ch03-frozen-dial
       lineTags:
         - line-main-vigil
         - line-bourbon-audit
@@ -2713,6 +3094,32 @@ scene_graph:
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
+      craftBlueprint:
+        weight: heavy_dramatize
+        activePhilosophyLens:
+          - plot_drive
+          - emotion_drive
+        goal: 完成地下管网图交接并在不惊动星野葵的前提下摸清风纪观测课掌握的读数。
+        obstacle: 波旁当场报出 0.34μR 零磨损白霜读数，证据链精准逼近“蓝蔷薇”真身。
+        tacticShift: 波旁放弃公事公办拆穿，改为擦身耳语递出 23:50 三层音叉协防契约。
+        polarity:
+          entry: 阴天冷光下停摆钟盘的冰冷压迫感
+          turnPoint: “未登记守夜人”五字轻轻落耳，米浴屏住呼吸
+          exit: 孤立心防被“今晚不必一个人背负整座钟塔的重量”轻轻撬开一线
+        staging:
+          physicalBlockingProps: 停摆在 11:57 的凝霜分针、银壳秒表、十九年前红线管网图
+          subtext: 双方在星野葵听不见的半步距离里完成无声同盟签字。
+          performanceMotivation:
+            source: plot_contrast
+            beatHook: 借铁面风纪官的“读数盘问”反差引出最温柔的暗语护短。
+            respectsStoryMotive: true
+        cadenceAndAnchors:
+          climaxFreezeFrame: 凝着极薄白霜的分针尖端在阴天里泛着异样冷光。
+        infoGapHook:
+          readerKnows: 波旁已经确认蓝蔷薇身份并选择护短
+          characterBlinds: 身旁的星野葵只以为学姐在交代普通安全封锁事项
+        relationAdvanceCap: leave_door_ajar
+        authoredBy: manual_ui
     - id: node-ch03-ribbon-bookmark
       lineTags:
         - line-mask-dorm
@@ -2734,6 +3141,25 @@ scene_graph:
         - prop-folded-ribbon
       location_refs:
         - loc-belltower
+      craftBlueprint:
+        weight: standard
+        activePhilosophyLens:
+          - plot_drive
+        goal: 让 SP 2.5 脱敏同步的书签信物在三方同框中发挥“零台词破谜”功效。
+        obstacle: 不能泄露出 SP 2.5 铁皮盒未寄出信笺的任何私密独白。
+        tacticShift: 仅凭书脊露出的半截蓝蔷薇丝带与波旁停顿半秒的目光完成闭合。
+        polarity:
+          entry: 轻松的室友归还诗集动作
+          turnPoint: 波旁视线在丝带上停顿半秒
+          exit: 认知差悄然完成三级分层（读者知、波旁知、葵不知）
+        staging:
+          physicalBlockingProps: 旧诗集第 72 页、蓝蔷薇色丝带书签
+          performanceMotivation:
+            source: plot_contrast
+            beatHook: 无声物件特写替代冗长推理台词，一秒完成马甲证据闭环。
+            respectsStoryMotive: true
+        relationAdvanceCap: hold
+        authoredBy: manual_ui
     - id: node-ch03-echo-canal
       lineTags:
         - line-witch-bell
@@ -2796,6 +3222,8 @@ scene_graph:
       location_refs:
         - loc-belltower
     - id: node-ch04-belltower
+      timePlanRef:
+        planId: plan-ch04-belltower
       lineTags:
         - line-main-vigil
         - line-mask-dorm
@@ -2820,6 +3248,29 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      craftBlueprint:
+        weight: heavy_dramatize
+        activePhilosophyLens:
+          - target_climax
+          - emotion_drive
+        goal: 守住三层备用音叉校准阵并护住误入外围雾区的星野葵。
+        obstacle: 读数骤升至 0.34+ 双层时隙临界，初代残响守护倒悬钟摆拒绝让步。
+        tacticShift: 米浴放弃撤退保命，强行越阶单剑斩开主回路替两人开辟退路。
+        polarity:
+          entry: 双人精密协防的紧绷默契
+          turnPoint: 看见暖黄提灯闯入外缘雾区，同时听见初代残响哼出的温室摇篮曲
+          exit: 全员零伤亡撤离，却付出蓝蔷薇胸针暗淡、短剑裂纹失声的惨烈代价
+        staging:
+          physicalBlockingProps: 过载嗡鸣的青铜音叉、雾银短剑、跌落在石坡上的暖黄提灯
+          subtext: 残响并非恶意破坏，而是十九年来反复守护同一刻的孤影。
+          performanceMotivation:
+            source: deus_ex_micro
+            beatHook: 紧绷到极点时响起的半阙摇篮曲制造“神性一瞬”的震撼释放，紧接反噬坠入低谷。
+            respectsStoryMotive: true
+        cadenceAndAnchors:
+          climaxFreezeFrame: 零点整，蓝蔷薇银质胸针彻底熄灭光泽。
+        relationAdvanceCap: leave_door_ajar
+        authoredBy: manual_ui
     - id: node-ch05-dagger-seal
       lineTags:
         - line-main-vigil
@@ -2844,6 +3295,26 @@ scene_graph:
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
+      craftBlueprint:
+        weight: heavy_dramatize
+        activePhilosophyLens:
+          - emotion_drive
+          - character_study
+        goal: 面对失去武装后的无力感，并与美浦波旁确认下一步无剑防守方案。
+        obstacle: 胸针晶核裂纹休眠，米浴再度滑回“果然是我搞砸了”的自责封闭。
+        tacticShift: 波旁提着温热毛巾推门而入，正式亮明“不上报、并肩承担”的同盟立场。
+        polarity:
+          entry: 失声短剑带来的灰冷低谷
+          turnPoint: 热毛巾覆在冰凉指尖上的温度
+          exit: 孤军作战正式终结，转向凡人测绘与冷萃液协作
+        staging:
+          physicalBlockingProps: 黯淡无光的裂纹胸针、温热白毛巾、沾泥炭土的红笔管网折图
+          performanceMotivation:
+            source: env_rule_trial
+            beatHook: 严格执行规则反噬（不能靠机械降神复原短剑），迫使角色用温室常识解题。
+            respectsStoryMotive: true
+        relationAdvanceCap: breakthrough_allowed
+        authoredBy: manual_ui
     - id: node-ch05-herb-coldbrew
       lineTags:
         - line-greenhouse-echo
@@ -2979,6 +3450,8 @@ scene_graph:
       location_refs:
         - loc-library
     - id: node-ch08-unmask-gesture
+      timePlanRef:
+        planId: plan-ch08-unmask-gesture
       lineTags:
         - line-main-vigil
         - line-mask-dorm
@@ -3005,6 +3478,29 @@ scene_graph:
       spatialTransition:
         mode: continuous
         travelModeHint: mortal_foot
+      craftBlueprint:
+        weight: heavy_dramatize
+        activePhilosophyLens:
+          - emotion_drive
+          - character_study
+        goal: 在秋分夜雾漫入紫阳花小径时护住室友星野葵，守住第三宿舍最后防线。
+        obstacle: 下意识的护花手势令隐藏七章的双生马甲当场暴露，米浴陷入被嫌弃的深深惶恐。
+        tacticShift: 星野葵反手握住她冰凉指尖真诚道谢，彻底击碎“招灾体质”心结令短剑重燃。
+        polarity:
+          entry: 掉马瞬刻的僵硬与冰冷恐惧
+          turnPoint: “谢谢你一直守着我们的夜晚。”
+          exit: 泪光决堤，澄澈蓝光与三叶草纹路在短剑重鸣中亮起
+        staging:
+          physicalBlockingProps: 晃动的紫阳花枝、重燃蓝光的短剑、星野葵掌心的温度
+          performanceMotivation:
+            source: character_source
+            beatHook: 掉马不是靠粗心说漏嘴，而是源自米浴刻进骨子里的“温柔扶正花枝”习惯动作。
+            respectsStoryMotive: true
+        cadenceAndAnchors:
+          doubleDutyBeat: 兑现第 1 章扶花动作伏笔与第 5 章短剑破封条件。
+          climaxFreezeFrame: 雾径微光里两双交握的手与亮起的整排宿舍廊灯。
+        relationAdvanceCap: breakthrough_allowed
+        authoredBy: manual_ui
     - id: node-ch08-bourbon-shield
       lineTags:
         - line-bourbon-audit
@@ -3068,6 +3564,8 @@ scene_graph:
         - loc-dorm3
         - loc-greenhouse
     - id: node-ch09-thirteenth-chime
+      timePlanRef:
+        planId: plan-ch09-thirteenth-chime
       lineTags:
         - line-main-vigil
         - line-witch-bell
@@ -3090,6 +3588,28 @@ scene_graph:
         - loc-belltower
       location_refs:
         - loc-belltower
+      craftBlueprint:
+        weight: heavy_dramatize
+        activePhilosophyLens:
+          - target_climax
+          - theme_academy
+        goal: 在不伤害初代残响执念的前提下完成三方跨域共振，奏响换班解除曲。
+        obstacle: 须同步对齐地面灯阵、三层音叉频谱与钟盘背面霜结。
+        tacticShift: 以庄重温柔的守夜换班礼替代暴力击碎。
+        polarity:
+          entry: 霜冻钟盘前蓄满十九年的寂静重压
+          turnPoint: 第十三声清越钟鸣穿透雨幕，分针越过 23:57 跳向零点
+          exit: 初代残影化作漫天细雪般的雾银光点安然卸任
+        staging:
+          physicalBlockingProps: 地面白三叶馆灯轨、三层青铜音叉、重燃蓝蔷薇短剑
+          performanceMotivation:
+            source: deus_ex_micro
+            beatHook: 三方共鸣释放十九年累积的寂静，让终战高潮落在“庄重送别”而非单纯击败。
+            respectsStoryMotive: true
+        cadenceAndAnchors:
+          climaxFreezeFrame: 漫天雾银光点散尽时，北防波堤海平线浮起第一缕微明。
+        relationAdvanceCap: breakthrough_allowed
+        authoredBy: manual_ui
     - id: node-ch10-dawn
       lineTags:
         - line-main-vigil
@@ -3380,6 +3900,282 @@ scene_graph:
         start: 1
         end: 26
   art_overrides: []
+  narrativeTime:
+    workId: work-showcase-rice-shower
+    revision: "1"
+    calendars:
+      - calendarId: gregorian
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        cycleYears: 400
+        segments:
+          - segmentId: "1"
+            label: "1"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "2"
+            label: "2"
+            kind: month
+            days: 28
+            outsideWeek: false
+            leapDays:
+              - days: 1
+                occurs:
+                  period: 400
+                  residues: [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196, 204, 208, 212, 216, 220, 224, 228, 232, 236, 240, 244, 248, 252, 256, 260, 264, 268, 272, 276, 280, 284, 288, 292, 296, 304, 308, 312, 316, 320, 324, 328, 332, 336, 340, 344, 348, 352, 356, 360, 364, 368, 372, 376, 380, 384, 388, 392, 396]
+          - segmentId: "3"
+            label: "3"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "4"
+            label: "4"
+            kind: month
+            days: 30
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "5"
+            label: "5"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "6"
+            label: "6"
+            kind: month
+            days: 30
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "7"
+            label: "7"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "8"
+            label: "8"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "9"
+            label: "9"
+            kind: month
+            days: 30
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "10"
+            label: "10"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "11"
+            label: "11"
+            kind: month
+            days: 30
+            outsideWeek: false
+            leapDays: []
+          - segmentId: "12"
+            label: "12"
+            kind: month
+            days: 31
+            outsideWeek: false
+            leapDays: []
+        week:
+          length: 7
+          dayZeroWeekday: 5
+        ticksPerDay: "86400"
+        units:
+          - unitId: second
+            ticks: "1"
+          - unitId: minute
+            ticks: "60"
+          - unitId: hour
+            ticks: "3600"
+        eras: []
+    anchors:
+      - anchorId: anc-ch01-greenhouse
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        calendar:
+          calendarId: gregorian
+          revision: "1"
+        original:
+          text: 第1夜 2026-10-15 23:47
+          unit: minute
+          precision: subday
+        value:
+          kind: exact
+          tick: "63959327220"
+          quantum: "60"
+      - anchorId: anc-ch02-morning-tea
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        calendar:
+          calendarId: gregorian
+          revision: "1"
+        original:
+          text: 第2日 2026-10-16 06:30
+          unit: minute
+          precision: subday
+        value:
+          kind: exact
+          tick: "63959351400"
+          quantum: "60"
+      - anchorId: anc-ch03-frozen-dial
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        calendar:
+          calendarId: gregorian
+          revision: "1"
+        original:
+          text: 第2日 2026-10-16 12:15
+          unit: minute
+          precision: subday
+        value:
+          kind: exact
+          tick: "63959372100"
+          quantum: "60"
+      - anchorId: anc-ch04-belltower
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        calendar:
+          calendarId: gregorian
+          revision: "1"
+        original:
+          text: 第2夜 2026-10-16 23:57
+          unit: minute
+          precision: subday
+        value:
+          kind: exact
+          tick: "63959414220"
+          quantum: "60"
+      - anchorId: anc-ch08-unmask-gesture
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        calendar:
+          calendarId: gregorian
+          revision: "1"
+        original:
+          text: 第5夜 2026-10-19 23:35
+          unit: minute
+          precision: subday
+        value:
+          kind: exact
+          tick: "63959672100"
+          quantum: "60"
+      - anchorId: anc-ch09-thirteenth-chime
+        revision: "1"
+        domain:
+          workId: work-showcase-rice-shower
+          domainId: main
+          revision: "1"
+        calendar:
+          calendarId: gregorian
+          revision: "1"
+        original:
+          text: 第5夜 2026-10-19 23:59
+          unit: minute
+          precision: subday
+        value:
+          kind: exact
+          tick: "63959673540"
+          quantum: "60"
+    plans:
+      - planId: plan-ch01-greenhouse
+        revision: "1"
+        kind: point
+        at:
+          anchorId: anc-ch01-greenhouse
+          revision: "1"
+        original:
+          text: 第1夜 23:47
+          unit: minute
+          precision: subday
+        provenance:
+          kind: author-plan
+      - planId: plan-ch02-morning-tea
+        revision: "1"
+        kind: point
+        at:
+          anchorId: anc-ch02-morning-tea
+          revision: "1"
+        original:
+          text: 第2日 06:30
+          unit: minute
+          precision: subday
+        provenance:
+          kind: author-plan
+      - planId: plan-ch03-frozen-dial
+        revision: "1"
+        kind: point
+        at:
+          anchorId: anc-ch03-frozen-dial
+          revision: "1"
+        original:
+          text: 第2日 12:15
+          unit: minute
+          precision: subday
+        provenance:
+          kind: author-plan
+      - planId: plan-ch04-belltower
+        revision: "1"
+        kind: point
+        at:
+          anchorId: anc-ch04-belltower
+          revision: "1"
+        original:
+          text: 第2夜 23:57
+          unit: minute
+          precision: subday
+        provenance:
+          kind: author-plan
+      - planId: plan-ch08-unmask-gesture
+        revision: "1"
+        kind: point
+        at:
+          anchorId: anc-ch08-unmask-gesture
+          revision: "1"
+        original:
+          text: 第5夜 23:35
+          unit: minute
+          precision: subday
+        provenance:
+          kind: author-plan
+      - planId: plan-ch09-thirteenth-chime
+        revision: "1"
+        kind: point
+        at:
+          anchorId: anc-ch09-thirteenth-chime
+          revision: "1"
+        original:
+          text: 第5夜 23:59
+          unit: minute
+          precision: subday
+        provenance:
+          kind: author-plan
   version: 3
   updatedBy: user
 arc_registry:
@@ -3433,8 +4229,14 @@ creative_preferences:
   arc_timing: upfront
   world_depth: upfront
   character_depth: full
+  post_write_depth: full
   worldSimAutonomyMode: undercurrent_auto
-  note: 示范工程采用全维前置精修档：分卷总纲、4 个故事单元、10 章集纲、5 线无孤立场景图、S/A 分级设定卡与世界暗流种子一次配齐。
+  pinnedCraftGuideIds:
+    - prose-expression-scales-and-anti-homogenization
+    - screenwriting-polarity-scenario-staging
+    - wave7-dialogue-subtext-and-cast-budget
+    - acg-fanfic-canon-redemption
+  note: 示范工程采用全维前置精修档：分卷总纲、4 个故事单元、10 章集纲、5 线无孤立场景图、核心与重要设定卡与世界暗流种子一次配齐。
 field_metadata:
   creative_brief:
     version: 3

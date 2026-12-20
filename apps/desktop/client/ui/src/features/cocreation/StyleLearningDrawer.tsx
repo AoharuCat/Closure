@@ -484,7 +484,7 @@ export function StyleLearningDrawer({
                   <div className="cc-kpi-tile">
                     <span className="cc-kpi-label">{t('cocreation.style.kpi.slopReduction')}</span>
                     <span className="cc-kpi-value cc-kpi-value--accent">
-                      -{Math.max(0, Math.round(profile.avgSlopScoreReduction))}
+                      {-Math.max(0, Math.round(profile.avgSlopScoreReduction)) || 0}
                     </span>
                   </div>
                 </div>

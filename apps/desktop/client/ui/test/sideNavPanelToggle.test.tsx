@@ -73,7 +73,7 @@ describe('side-nav panel toggle-off', () => {
   it.each([
     ['search', 'Search'],
     ['timeline', 'Version history'],
-    ['world', 'World'],
+    ['world', 'World State'],
   ] as const)(
     'opening and repeating %s closes the sidebar without switching to explorer',
     async (panel, label) => {

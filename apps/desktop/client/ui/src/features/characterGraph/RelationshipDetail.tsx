@@ -8,6 +8,7 @@ import {
   Button,
   DangerButton,
   Field,
+  FluentIcon,
   Input,
   Menu,
   MenuDivider,
@@ -38,6 +39,7 @@ import type { GraphNavigationPort, GraphTranslator } from './uiTypes';
 
 const EMPTY: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptySnapshot = () => EMPTY;
+const historyIcon = <FluentIcon name="history" />;
 const emptySubscribe = () => () => {};
 export interface RelationshipDetailProps {
   edge: GraphEdge;
@@ -223,9 +225,10 @@ export function RelationshipDetail({
   const resolvedOrigin: WorldDisplayOrigin | undefined =
     displayOriginProp ?? enrichedEdge.displayOrigin;
   const showContrastCard = Boolean(activeDiscrepancy || resolvedOrigin === 'undercurrent');
-  const observerLabel = observerName
-    ? t('divergence.observerBeliefLabel', { name: observerName })
-    : t('divergence.observerBeliefLabel', { name: t('divergence.observerDefault') });
+  const observerLabel = t('divergence.observerBeliefLabel', {
+    name: observerName ?? t('divergence.observerDefault'),
+  });
+  const deferLabel = t('divergence.deferRelated');
 
   const headingText = edge.label || t(`relation.${edge.relationType}`);
 
@@ -305,14 +308,17 @@ export function RelationshipDetail({
                 <div className="closure-character-graph__contrast-foot">
                   <Menu>
                     <MenuTrigger disableButtonEnhancement>
-                      <Button size="small" appearance="subtle">
-                        {t('divergence.deferRelated')}
+                      <Button size="small" appearance="subtle" icon={historyIcon}>
+                        {deferLabel}
                       </Button>
                     </MenuTrigger>
                     <MenuPopover>
                       <MenuList>
-                        <MenuItem onClick={() => onDeferOrIgnoreUndercurrent('defer')}>
-                          {t('divergence.deferRelated')}
+                        <MenuItem
+                          icon={historyIcon}
+                          onClick={() => onDeferOrIgnoreUndercurrent('defer')}
+                        >
+                          {deferLabel}
                         </MenuItem>
                         <MenuDivider />
                         <MenuItem onClick={() => onDeferOrIgnoreUndercurrent('ignore')}>
@@ -450,9 +456,7 @@ export function RelationshipDetail({
             <Button
               appearance="primary"
               disabled={!canEdit || !dirty || busy || Boolean(unresolved)}
-              onClick={() => {
-                void save();
-              }}
+              onClick={() => void save()}
             >
               {t('save')}
             </Button>
@@ -467,9 +471,7 @@ export function RelationshipDetail({
             </Button>
             <Button
               disabled={busy || unresolved?.status === 'pending'}
-              onClick={() => {
-                void onRefresh();
-              }}
+              onClick={() => void onRefresh()}
             >
               {t('refreshBeforeWrite')}
             </Button>
@@ -483,9 +485,7 @@ export function RelationshipDetail({
                   <div className="closure-character-graph__actions">
                     <DangerButton
                       disabled={busy || Boolean(unresolved)}
-                      onClick={() => {
-                        void remove();
-                      }}
+                      onClick={() => void remove()}
                     >
                       {t('confirmDeleteRelationship')}
                     </DangerButton>

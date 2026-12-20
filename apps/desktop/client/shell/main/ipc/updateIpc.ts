@@ -4,6 +4,7 @@ import path from 'node:path';
 import electronUpdater from 'electron-updater';
 import type { UpdateCheckResult, UpdateEvent } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
+import { getAppVersion } from '../appVersion';
 import { registerGuardedIpc } from '../security/guardedIpc';
 
 // electron-updater is CommonJS. Accessing `.autoUpdater` is a GETTER that
@@ -118,7 +119,7 @@ export function canSelfUpdate(): boolean {
  * download link instead of an in-app install.
  */
 async function checkViaGitHubApi(): Promise<UpdateCheckResult> {
-  const currentVersion = app.getVersion();
+  const currentVersion = getAppVersion();
   try {
     const res = await fetch(latestReleaseApi(), {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Closure' },
@@ -173,7 +174,7 @@ function configureAutoUpdater(): void {
   autoUpdater.on('checking-for-update', () => send({ type: 'checking' }));
 
   autoUpdater.on('update-available', (info) => {
-    const current = app.getVersion();
+    const current = getAppVersion();
     send({
       type: 'available',
       currentVersion: current,
@@ -184,7 +185,7 @@ function configureAutoUpdater(): void {
   });
 
   autoUpdater.on('update-not-available', () => {
-    send({ type: 'not-available', currentVersion: app.getVersion() });
+    send({ type: 'not-available', currentVersion: getAppVersion() });
   });
 
   autoUpdater.on('download-progress', (progress) => {
@@ -202,7 +203,7 @@ function configureAutoUpdater(): void {
 }
 
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
-  const currentVersion = app.getVersion();
+  const currentVersion = getAppVersion();
 
   // electron-updater throws when unpackaged — surface a dev status instead.
   if (!app.isPackaged) {
@@ -293,7 +294,7 @@ export function registerUpdateIpc(windowGetter: () => BrowserWindow | null): voi
   registerGuardedIpc('app:get-version', {
     frame: 'main',
     idempotent: false,
-    handler: () => app.getVersion(),
+    handler: () => getAppVersion(),
   });
   registerGuardedIpc('update:check', {
     frame: 'main',

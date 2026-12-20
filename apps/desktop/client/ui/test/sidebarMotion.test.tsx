@@ -4,6 +4,8 @@
  * Run: `cd apps/desktop/client/ui && npx vitest run test/sidebarMotion.test.tsx`
  * (never repo-root npx vitest — jsdom env lost — testing-discipline)
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
@@ -244,5 +246,106 @@ describe('WorkspaceLayout 停靠侧栏开合', () => {
       vi.advanceTimersByTime(SIDEBAR_MOTION_MS);
     });
     expect(main()).not.toHaveClass('workspace-main--unexpanding');
+  });
+
+  it('animationend 立即收尾并忽略子元素冒泡与无关动画名', () => {
+    vi.useFakeTimers();
+    render(<WorkspaceLayout />);
+    act(() => {
+      useAppStore.setState({ projectTreeOpen: false } as never);
+    });
+
+    const closing = sidebar() as HTMLElement;
+    expect(closing).toHaveClass('workspace-sidebar--closing');
+
+    // 子元素冒泡的 animationend 不应提前收尾
+    const child = closing.firstElementChild as HTMLElement;
+    expect(child).not.toBeNull();
+    act(() => {
+      const childEv = Object.assign(new Event('animationend', { bubbles: true }), {
+        animationName: 'closure-workspace-sidebar-close',
+      });
+      child.dispatchEvent(childEv);
+    });
+    expect(sidebar()).toHaveClass('workspace-sidebar--closing');
+
+    // 宿主上无关动画名不应提前收尾
+    act(() => {
+      const wrongEv = Object.assign(new Event('animationend'), {
+        animationName: 'closure-fade-rise',
+      });
+      closing.dispatchEvent(wrongEv);
+    });
+    expect(sidebar()).toHaveClass('workspace-sidebar--closing');
+
+    // 宿主匹配前缀的 animationend 立即卸载，无需等待 SIDEBAR_MOTION_MS
+    act(() => {
+      const matchEv = Object.assign(new Event('animationend'), {
+        animationName: 'closure-workspace-sidebar-close',
+      });
+      closing.dispatchEvent(matchEv);
+    });
+    expect(sidebar()).toBeNull();
+    expect(body()).not.toHaveClass('workspace-body--sidebar-motion');
+  });
+
+  it('连续 3 次快切撤销旧兜底计时器与旧监听器，仅按末次切换收尾', () => {
+    vi.useFakeTimers();
+    render(<WorkspaceLayout />);
+
+    // 第 1 次：关（启动 t=0 的 300ms 兜底）
+    act(() => {
+      useAppStore.setState({ projectTreeOpen: false } as never);
+    });
+    expect(sidebar()).toHaveClass('workspace-sidebar--closing');
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    // 第 2 次：重开（撤销第 1 次计时器，启动 t=150 的 300ms 兜底）
+    act(() => {
+      useAppStore.setState({ projectTreeOpen: true } as never);
+    });
+    expect(sidebar()).toHaveClass('workspace-sidebar--opening');
+
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    // t=300：若第 1 次计时器未被撤销，这里会误收尾；紧接着发起第 3 次：再关（启动 t=300 的 300ms 兜底）
+    expect(sidebar()).toHaveClass('workspace-sidebar--opening');
+    act(() => {
+      useAppStore.setState({ projectTreeOpen: false } as never);
+    });
+    expect(sidebar()).toHaveClass('workspace-sidebar--closing');
+
+    // t=450：第 2 次计时器原定到期点，必须已被撤销，侧栏仍在 closing 中
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(sidebar()).toHaveClass('workspace-sidebar--closing');
+
+    // 经匹配 animationend 立即完成末次 closing
+    act(() => {
+      const matchEv = Object.assign(new Event('animationend'), {
+        animationName: 'closure-workspace-sidebar-close',
+      });
+      (sidebar() as HTMLElement).dispatchEvent(matchEv);
+    });
+    expect(sidebar()).toBeNull();
+    expect(body()).not.toHaveClass('workspace-body--sidebar-motion');
+  });
+
+  it('停靠侧栏退场规则重置 grid-column: auto，避免与 --docked 的 grid-column: 2 叠加造成双倍右偏', () => {
+    const workspaceCss = readFileSync(
+      resolve(__dirname, '../src/shared/styles/layout/workspace.css'),
+      'utf8',
+    );
+    const closingMatch = workspaceCss.match(
+      /\.workspace-body--sidebar-motion \.workspace-sidebar--closing\s*\{([^}]*)\}/,
+    );
+    expect(closingMatch?.[1]).toBeTruthy();
+    expect(closingMatch![1]).toMatch(/\bposition:\s*absolute;/);
+    expect(closingMatch![1]).toMatch(/\bgrid-column:\s*auto;/);
+    expect(closingMatch![1]).toMatch(/\bleft:\s*var\(--workspace-nav-width,\s*48px\);/);
   });
 });

@@ -104,7 +104,7 @@
   justify-content: center;
   width: 20px;
   height: 20px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: 16px;
   color: var(--on-surface-variant);
   cursor: help;
@@ -129,7 +129,7 @@
 .scene-detail-pane__count {
   min-width: 18px;
   padding: 0 6px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   line-height: 18px;
   text-align: center;
@@ -189,7 +189,7 @@
   min-height: 26px;
   padding: 0 2px 0 var(--space-md);
   border: 1px solid var(--layer-stroke);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   color: var(--on-surface);
   background: color-mix(in srgb, var(--on-surface) 4%, transparent);
@@ -208,7 +208,7 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
 }
 
 .scene-detail-pane__chip-add.scene-detail-pane__chip-add {
@@ -258,7 +258,7 @@
 
 .scene-detail-pane__edge-type {
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   font-weight: var(--fontWeightSemibold);
   color: var(--on-surface-variant);

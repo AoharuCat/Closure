@@ -674,6 +674,7 @@ materials:
     deepRead: Leitura profunda no DAG
     deepReadHint: Abrir este material no espaço DAG para leitura profunda guiada com a Closure
     deepReadNotReady: O material ainda não está pronto; aguarde a conclusão da ingestão para abrir no DAG
+    moreMenu: Mais ações
   detail:
     label: "Detalhes e proveniência do material"
     close: "Fechar painel de detalhes"

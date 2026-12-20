@@ -214,7 +214,7 @@ worldState:
     hideReason: "收起原因"
     showMoreFeed: "展開其餘 {count} 條動態"
     collapseMoreFeed: "收起動態"
-    deferOrIgnore: "🕊️ 延後／忽略此暗流"
+    deferOrIgnore: "延後／忽略此暗流"
     deferNextUnit: "延後至下一故事單元"
     deferCustomEpisode: "延後至指定章節…"
     deferCustomPlaceholder: "如：第 26 章"
@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 characterGraph:
+  errorFallback: "暫時無法載入人物關係圖，請稍後重試。"
+  sandboxReadonlyReason: "目前示範書為唯讀體驗模式，僅支援瀏覽人物關係。"
   openFromCard: "於關係圖中檢視"
   registeredWorkRequired: "請選擇已登記的作品以檢視人物關係。"
   bridgeUnavailable: "人物關係尚未連接桌面服務。"
@@ -683,7 +685,7 @@ characterGraph:
     observerDefault: "目前視野角色"
     undercurrentOrigin: "暗流演化"
     amendmentOrigin: "作者修訂"
-    deferRelated: "🕊️ 延後／忽略關聯暗流"
+    deferRelated: "延後／忽略關聯暗流"
   chessDetail:
     paneLabel: "活棋手詳情"
     tierBadge: "{tier} 級活棋手"
@@ -846,7 +848,7 @@ timeline:
   fileDrawerTruncated: "差異內容較長，已做安全截斷展示；可切換至全文頁複製完整正文。"
   fileDrawerClose: "關閉"
   ifAtlasEvolutionHint: "目前平行支線擁有獨立的世界地圖演化狀態，切回主線時自動隔離同步。"
-  atlasDiffTitle: "🗺️ 地圖變更"
+  atlasDiffTitle: "地圖變更"
   atlasDiffAddedLocations: "+{count} 地點"
   atlasDiffRemovedLocations: "-{count} 地點"
   atlasDiffPassageOrState: "{count} 項通路／狀態調整"

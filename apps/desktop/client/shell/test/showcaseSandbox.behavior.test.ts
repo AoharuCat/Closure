@@ -39,10 +39,12 @@ vi.mock('electron', () => ({
 }));
 
 import { loadProjectWithQuarantine } from '../main/sync';
+import { loadChapterRuleOverridesMapSync } from '@closure/desktop-agent';
 import {
   cardSchemaSpecSchema,
   checkCharacterTierCompleteness,
   findDanglingSceneRefs,
+  parseSettingMdLockedSegments,
   projectDocumentSchema,
   resolveChapterIdsForEpisode,
   resolveGenrePresetBundle,
@@ -95,6 +97,8 @@ import {
   registerShowcaseSandboxIpc,
   resolveShowcaseTemplateDir,
 } from '../main/ipc/showcaseSandboxIpc';
+import { seedShowcaseMaterialAndDecon } from '../main/ipc/showcaseSandboxSeed';
+import { loadShowcaseDirectorSeed } from '../main/ipc/showcaseVisualDirectorSeed';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerWorldCustomTablesIpc } from '../main/ipc/worldIpc';
 import { readQualifiedReadContextFacts } from '../main/runtime/piDurable/readQualifiedReadContextFacts';
@@ -132,11 +136,11 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     }
   });
 
-  it('validates bundled 《魔法少女米浴》 showcase-project A+B schemas, genre bus, episodeRefs, atlas routing, tier completeness, visual kit, and size < 500 KB', () => {
+  it('validates bundled 《魔法少女米浴》 showcase-project A+B schemas, genre bus, episodeRefs, atlas routing, tier completeness, visual kit, and size < 650 KB', () => {
     const templateDir = resolveShowcaseTemplateDir();
     expect(fs.existsSync(path.join(templateDir, 'project.yaml'))).toBe(true);
 
-    // 1. Total template size strictly < 500 KB (far below 1.2 MiB packaging ceiling)
+    // 1. Total template size strictly < 650 KB (far below 1.2 MiB packaging ceiling)
     let totalBytes = 0;
     const walkSize = (dir: string) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -147,7 +151,7 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     };
     walkSize(templateDir);
     expect(totalBytes).toBeGreaterThan(20_000);
-    expect(totalBytes).toBeLessThan(500 * 1024);
+    expect(totalBytes).toBeLessThan(650 * 1024);
     expect(totalBytes).toBeLessThan(1.2 * 1024 * 1024);
 
     // 2. ProjectDocument schema + dual-track SP chapter + episodeRefs + genre bus + guardrails
@@ -396,6 +400,44 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     ) as Record<string, unknown>;
     expect(typeof rawReplay.closureReply).toBe('string');
     expect(typeof rawReplay.liuliReply).toBe('string');
+
+    // Flat chapter-rule-overrides.json parsed cleanly by real Agent/UI loader (no wrapper keys)
+    const loadedOverrides = loadChapterRuleOverridesMapSync(templateDir);
+    expect(Object.keys(loadedOverrides).sort()).toEqual(['ch03', 'sp01']);
+    expect(loadedOverrides.ch03?.distributionPolicy?.distributionMode).toBe('public_platform');
+    expect(loadedOverrides.ch03?.povMode).toBe('third_person_single');
+    expect(loadedOverrides.ch03?.pinnedCardIds).toEqual([
+      'char-rice-shower',
+      'char-mihono-bourbon',
+      'char-hoshino-aoi',
+      'loc-belltower',
+    ]);
+    expect(loadedOverrides.ch03?.pinnedPromiseIds).toEqual([
+      'prom-belltower-2350-alliance',
+      'prom-blue-rose-bookmark',
+    ]);
+    expect(loadedOverrides.sp01?.distributionPolicy?.distributionMode).toBe('internal_unlocked');
+    expect(loadedOverrides.sp01?.distributionPolicy?.canonMemoryPolicy).toBe(
+      'facts_only_sanitized',
+    );
+    expect(loadedOverrides.sp01?.pinnedCardIds).toEqual([
+      'char-rice-shower',
+      'loc-greenhouse',
+      'prop-folded-ribbon',
+    ]);
+    expect(loadedOverrides.sp01?.pinnedPromiseIds).toEqual(['prom-blue-rose-bookmark']);
+
+    // Setting chronicle uses valid LOCKED comment fence syntax recognized by section-lock engine
+    const chronicleMd = fs.readFileSync(
+      path.join(templateDir, 'settings/st-trecent-campus-chronicle.md'),
+      'utf8',
+    );
+    expect(chronicleMd).not.toContain('@lock:');
+    const lockParse = parseSettingMdLockedSegments(chronicleMd);
+    expect(lockParse.segments.length).toBe(2);
+    expect(lockParse.segments.every((seg) => seg.kind === 'comment_fence')).toBe(true);
+    expect(lockParse.segments[0]?.rawText).toContain('canon-19yr');
+    expect(lockParse.segments[1]?.rawText).toContain('canon-finale');
   });
 
   it('mounts sandbox with template fingerprint upgrade, B4/B5 SQLite seeds, zero projects rows, 3 git milestones, and full SQLite cleanup on close', async () => {
@@ -448,8 +490,75 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     expect(listFactionWorldClocks(SHOWCASE_SANDBOX_PROJECT_ID).length).toBe(2);
     expect(listActorAgendaClocks(SHOWCASE_SANDBOX_PROJECT_ID).length).toBe(2);
     expect(listCausalRipples(SHOWCASE_SANDBOX_PROJECT_ID).length).toBe(2);
-    expect(listVisualAssets(SHOWCASE_SANDBOX_PROJECT_ID).length).toBe(6);
+    const simEdgeRows = db
+      .prepare('SELECT COUNT(*) AS cnt FROM closure_world_sim_edge WHERE project_id = ?')
+      .get(SHOWCASE_SANDBOX_PROJECT_ID) as { cnt: number };
+    expect(simEdgeRows.cnt).toBe(4);
+    const bundledVisuals = listVisualAssets(SHOWCASE_SANDBOX_PROJECT_ID);
+    expect(bundledVisuals.length).toBe(6);
+    expect(
+      bundledVisuals.every(
+        (v) => v.metadataSource === 'recipe' && typeof v.seed === 'number' && v.promptFingerprint,
+      ),
+    ).toBe(true);
     expect(listAllVisualAssetUses(SHOWCASE_SANDBOX_PROJECT_ID).length).toBeGreaterThanOrEqual(6);
+
+    // Verify P1 readonly material & decon seeds are injected with dynamic hashes & zero cost
+    const matRow = db
+      .prepare(
+        'SELECT material_id, rating_scope, status, content_hash, source_byte_hash FROM closure_material WHERE project_id = ?',
+      )
+      .get(SHOWCASE_SANDBOX_PROJECT_ID) as
+      | {
+          material_id: string;
+          rating_scope: string;
+          status: string;
+          content_hash: string;
+          source_byte_hash: string;
+        }
+      | undefined;
+    expect(matRow?.material_id).toBe('mat-ad8ce72ad797');
+    expect(matRow?.rating_scope).toBe('general');
+    expect(matRow?.status).toBe('ready');
+    expect(matRow?.content_hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(matRow?.source_byte_hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+
+    const deconJobRow = db
+      .prepare(
+        'SELECT job_id, status, cost_json, error FROM closure_decon_job WHERE material_ref LIKE ?',
+      )
+      .get('project:00000:%') as
+      | { job_id: string; status: string; cost_json: string; error: string | null }
+      | undefined;
+    expect(deconJobRow?.job_id).toBe('decon-1d6321f9fbf3');
+    expect(deconJobRow?.status).toBe('done');
+    expect(deconJobRow?.error).toBeNull();
+    expect(
+      (JSON.parse(deconJobRow!.cost_json) as { calls: number; totalTokens: number }).calls,
+    ).toBe(0);
+    for (const [childTable, minCount] of [
+      ['closure_decon_pass_state', 10],
+      ['closure_decon_dictionary', 1],
+      ['closure_decon_entity', 5],
+      ['closure_canon_entry', 6],
+      ['closure_decon_product', 7],
+      ['closure_decon_report', 2],
+      ['closure_decon_review', 3],
+    ] as const) {
+      const cnt =
+        childTable === 'closure_decon_dictionary' || childTable === 'closure_decon_entity'
+          ? (
+              db
+                .prepare(`SELECT COUNT(*) AS cnt FROM ${childTable} WHERE material_ref LIKE ?`)
+                .get('project:00000:%') as { cnt: number }
+            ).cnt
+          : (
+              db
+                .prepare(`SELECT COUNT(*) AS cnt FROM ${childTable} WHERE job_id = ?`)
+                .get('decon-1d6321f9fbf3') as { cnt: number }
+            ).cnt;
+      expect(cnt, `expected seeded rows in ${childTable}`).toBeGreaterThanOrEqual(minCount);
+    }
 
     // Ephemeral lookups succeed across slash/case variations
     expect(getProjectById('00000')?.name).toBe('魔法少女米浴');
@@ -546,6 +655,53 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
     expect(listCausalRipples(SHOWCASE_SANDBOX_PROJECT_ID)).toEqual([]);
     expect(listVisualAssets(SHOWCASE_SANDBOX_PROJECT_ID)).toEqual([]);
     expect(listAllVisualAssetUses(SHOWCASE_SANDBOX_PROJECT_ID)).toEqual([]);
+    for (const table of [
+      'closure_world_sim_edge',
+      'closure_world_sim_clock',
+      'closure_world_sim_ripple',
+      'closure_world_sim_tick',
+      'closure_visual_assets',
+      'closure_visual_derivations',
+      'closure_visual_asset_uses',
+    ] as const) {
+      const cnt = (
+        db.prepare(`SELECT COUNT(*) AS cnt FROM ${table} WHERE project_id = ?`).get('00000') as {
+          cnt: number;
+        }
+      ).cnt;
+      expect(cnt, `expected ${table} purged for 00000`).toBe(0);
+    }
+    for (const matTable of [
+      'closure_material',
+      'closure_decon_job',
+      'closure_decon_facts',
+      'closure_decon_entity',
+      'closure_decon_dictionary',
+    ] as const) {
+      const col = matTable === 'closure_material' ? 'project_id' : 'material_ref';
+      const param = matTable === 'closure_material' ? '00000' : 'project:00000:%';
+      const op = matTable === 'closure_material' ? '=' : 'LIKE';
+      const cnt = (
+        db.prepare(`SELECT COUNT(*) AS cnt FROM ${matTable} WHERE ${col} ${op} ?`).get(param) as {
+          cnt: number;
+        }
+      ).cnt;
+      expect(cnt, `expected ${matTable} purged for 00000`).toBe(0);
+    }
+    for (const childTable of [
+      'closure_decon_pass_state',
+      'closure_canon_entry',
+      'closure_decon_product',
+      'closure_decon_report',
+      'closure_decon_review',
+    ] as const) {
+      const cnt = (
+        db
+          .prepare(`SELECT COUNT(*) AS cnt FROM ${childTable} WHERE job_id = ?`)
+          .get('decon-1d6321f9fbf3') as { cnt: number }
+      ).cnt;
+      expect(cnt, `expected orphan child rows purged from ${childTable}`).toBe(0);
+    }
     const finalProjectRows = db.prepare('SELECT COUNT(*) AS cnt FROM projects').get() as {
       cnt: number;
     };
@@ -587,6 +743,46 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
         projectId: SHOWCASE_SANDBOX_PROJECT_ID,
       })) as { assets: unknown[] };
       expect(listRes.assets.length).toBe(6);
+
+      // Read-only Visual Director seeded plan is loaded purely in memory with zero LLM tokens & zero Anlas
+      const directorRes = (await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
+        trustedEvent,
+        {
+          projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+          projectDir: opened.path,
+        },
+      )) as {
+        projectId: string;
+        policy: string;
+        cadencePreset: string;
+        plan: {
+          planId: string;
+          projectId: string;
+          llmTokensConsumed: number;
+          totalEstimatedAnlas: number;
+          paidCandidateCount: number;
+          candidates: unknown[];
+        } | null;
+      };
+      expect(directorRes.projectId).toBe(SHOWCASE_SANDBOX_PROJECT_ID);
+      expect(directorRes.policy).toBe('auto_propose');
+      expect(directorRes.cadencePreset).toBe('illustrated_light_novel');
+      expect(directorRes.plan?.planId).toBe('vplan-showcase-rice-shower-001');
+      expect(directorRes.plan?.projectId).toBe(SHOWCASE_SANDBOX_PROJECT_ID);
+      expect(directorRes.plan?.llmTokensConsumed).toBe(0);
+      expect(directorRes.plan?.totalEstimatedAnlas).toBe(0);
+      expect(directorRes.plan?.paidCandidateCount).toBe(0);
+      expect(directorRes.plan?.candidates.length).toBe(3);
+
+      // Consecutive second call must return identical policy, cadencePreset, and plan
+      const directorResSecond = await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
+        trustedEvent,
+        {
+          projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+          projectDir: opened.path,
+        },
+      );
+      expect(directorResSecond).toEqual(directorRes);
 
       const packsRes = (await getHandler(VISUAL_STUDIO_IPC_CHANNELS.stylePackList)(trustedEvent, {
         projectDir: opened.path,
@@ -634,9 +830,178 @@ describe('Showcase project template & ephemeral sandbox isolation', () => {
           policy: 'manual_only',
         }),
       ).rejects.toThrow('showcase-sandbox-readonly');
+
+      // Resetting showcase sandbox with updated template must clear cachedPlans & directorEngines
+      const templateDir = resolveShowcaseTemplateDir();
+      const updatedTemplateDir = path.join(rootTempDir, 'director-reset-template');
+      fs.cpSync(templateDir, updatedTemplateDir, { recursive: true });
+      const updatedSeedPath = path.join(
+        updatedTemplateDir,
+        '.closure',
+        'showcase-visual-director-seed.json',
+      );
+      const updatedSeed = JSON.parse(fs.readFileSync(updatedSeedPath, 'utf8')) as {
+        policy: string;
+        cadencePreset: string;
+        plan: { planId: string; policy: string; cadencePreset: string };
+      };
+      updatedSeed.policy = 'manual_only';
+      updatedSeed.cadencePreset = 'milestone_cg_only';
+      updatedSeed.plan.planId = 'vplan-showcase-rice-shower-002';
+      updatedSeed.plan.policy = 'manual_only';
+      updatedSeed.plan.cadencePreset = 'milestone_cg_only';
+      fs.writeFileSync(updatedSeedPath, JSON.stringify(updatedSeed, null, 2), 'utf8');
+
+      await prepareShowcaseSandbox({
+        userDataDir: testState.userDataDir,
+        templateDir: updatedTemplateDir,
+        reset: true,
+      });
+      const afterResetRes = (await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
+        trustedEvent,
+        {
+          projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+          projectDir: opened.path,
+        },
+      )) as { policy: string; cadencePreset: string; plan: { planId: string } | null };
+      expect(afterResetRes.policy).toBe('manual_only');
+      expect(afterResetRes.cadencePreset).toBe('milestone_cg_only');
+      expect(afterResetRes.plan?.planId).toBe('vplan-showcase-rice-shower-002');
+
+      // Closing showcase sandbox clears memory caches and refuses seed load on inactive 00000 paths
+      await closeShowcaseSandbox({ userDataDir: testState.userDataDir, removeFiles: false });
+      const rogueShowcaseDir = path.join(
+        rootTempDir,
+        'rogue',
+        'showcase-sandbox',
+        'magical-girl-rice-shower',
+      );
+      fs.mkdirSync(path.join(rogueShowcaseDir, '.closure'), { recursive: true });
+      fs.copyFileSync(
+        updatedSeedPath,
+        path.join(rogueShowcaseDir, '.closure', 'showcase-visual-director-seed.json'),
+      );
+      const afterCloseRes = (await getHandler(VISUAL_STUDIO_IPC_CHANNELS.directorGetPlan)(
+        trustedEvent,
+        {
+          projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+          projectDir: rogueShowcaseDir,
+        },
+      )) as { policy: string; cadencePreset: string; plan: unknown };
+      expect(afterCloseRes.plan).toBeNull();
+      expect(afterCloseRes.cadencePreset).toBe('balanced_webnovel');
     } finally {
       disposeVisualIpc();
     }
+  });
+
+  it('hardens loadShowcaseDirectorSeed and seedShowcaseMaterialAndDecon against path mismatch, non-zero billing, cyclic DAG, traversal, non-regular files, and partial commits', async () => {
+    // 1. Inactive sandbox must return null
+    expect(loadShowcaseDirectorSeed({ projectId: SHOWCASE_SANDBOX_PROJECT_ID })).toBeNull();
+
+    const opened = await prepareShowcaseSandbox({ userDataDir: testState.userDataDir });
+    const seedPath = path.join(opened.path, '.closure', 'showcase-visual-director-seed.json');
+    const validSeedRaw = fs.readFileSync(seedPath, 'utf8');
+
+    // Mismatched projectDir is rejected even when 00000 is active
+    expect(
+      loadShowcaseDirectorSeed({
+        projectId: SHOWCASE_SANDBOX_PROJECT_ID,
+        projectDir: path.join(rootTempDir, 'other-dir'),
+      }),
+    ).toBeNull();
+
+    // Non-zero Anlas or paidCandidateCount is rejected
+    const paidSeed = JSON.parse(validSeedRaw) as {
+      plan: { totalEstimatedAnlas: number; paidCandidateCount: number };
+    };
+    paidSeed.plan.totalEstimatedAnlas = 5;
+    paidSeed.plan.paidCandidateCount = 1;
+    fs.writeFileSync(seedPath, JSON.stringify(paidSeed), 'utf8');
+    expect(loadShowcaseDirectorSeed({ projectDir: opened.path })).toBeNull();
+
+    // Cyclic DAG is rejected by validateVisualProductionDag
+    const cyclicSeed = JSON.parse(validSeedRaw) as {
+      plan: { candidates: Array<{ candidateId: string; dependsOnCandidateIds: string[] }> };
+    };
+    cyclicSeed.plan.candidates[0]!.dependsOnCandidateIds = [
+      cyclicSeed.plan.candidates[1]!.candidateId,
+    ];
+    fs.writeFileSync(seedPath, JSON.stringify(cyclicSeed), 'utf8');
+    expect(loadShowcaseDirectorSeed({ projectDir: opened.path })).toBeNull();
+
+    // Non-regular directory (or symlink when permitted) at seedPath is rejected
+    fs.rmSync(seedPath, { force: true });
+    fs.mkdirSync(seedPath);
+    expect(loadShowcaseDirectorSeed({ projectDir: opened.path })).toBeNull();
+    fs.rmSync(seedPath, { recursive: true, force: true });
+    const outsideTarget = path.join(rootTempDir, 'outside-director-seed.json');
+    fs.writeFileSync(outsideTarget, validSeedRaw, 'utf8');
+    try {
+      fs.symlinkSync(outsideTarget, seedPath);
+      expect(loadShowcaseDirectorSeed({ projectDir: opened.path })).toBeNull();
+      fs.rmSync(seedPath, { force: true });
+    } catch {
+      // Symlink creation may require elevated privilege on Windows; directory check above still covers lstat gate.
+    }
+    fs.writeFileSync(seedPath, validSeedRaw, 'utf8');
+    expect(loadShowcaseDirectorSeed({ projectDir: opened.path })?.plan.planId).toBe(
+      'vplan-showcase-rice-shower-001',
+    );
+
+    // 2. Deleting newly required material/seed files triggers self-healing rebuild
+    const requiredMaterial = path.join(opened.path, 'materials/st-trecent-folklore-excerpt.md');
+    fs.rmSync(requiredMaterial, { force: true });
+    await prepareShowcaseSandbox({ userDataDir: testState.userDataDir, reset: false });
+    expect(fs.existsSync(requiredMaterial)).toBe(true);
+
+    // 3. seedShowcaseMaterialAndDecon rejects traversal paths & preserves single-transaction atomicity
+    const db = getDb();
+    const isolatedSandbox = path.join(rootTempDir, 'isolated-material-seed-test');
+    fs.cpSync(opened.path, isolatedSandbox, { recursive: true });
+    const matSeedPath = path.join(
+      isolatedSandbox,
+      '.closure',
+      'showcase-materials-decon-seed.json',
+    );
+    const validMatSeedRaw = fs.readFileSync(matSeedPath, 'utf8');
+
+    purgeShowcaseGlobalSqliteData();
+    const outsideMd = path.join(rootTempDir, 'outside-secret.md');
+    fs.writeFileSync(outsideMd, 'outside secret', 'utf8');
+    const traversalSeed = JSON.parse(validMatSeedRaw) as { material: { sourcePath: string } };
+    traversalSeed.material.sourcePath = '../outside-secret.md';
+    fs.writeFileSync(matSeedPath, JSON.stringify(traversalSeed), 'utf8');
+    seedShowcaseMaterialAndDecon(isolatedSandbox);
+    expect(
+      (
+        db
+          .prepare('SELECT COUNT(*) AS cnt FROM closure_material WHERE project_id = ?')
+          .get(SHOWCASE_SANDBOX_PROJECT_ID) as { cnt: number }
+      ).cnt,
+    ).toBe(0);
+
+    // Invalid decon product inside seed must roll back closure_material + closure_decon_job atomically
+    const brokenProductSeed = JSON.parse(validMatSeedRaw) as {
+      deconJob: { products: Array<{ pass: string; unit: string; payload: unknown }> };
+    };
+    brokenProductSeed.deconJob.products[0]!.payload = { invalid: true };
+    fs.writeFileSync(matSeedPath, JSON.stringify(brokenProductSeed), 'utf8');
+    seedShowcaseMaterialAndDecon(isolatedSandbox);
+    expect(
+      (
+        db
+          .prepare('SELECT COUNT(*) AS cnt FROM closure_material WHERE project_id = ?')
+          .get(SHOWCASE_SANDBOX_PROJECT_ID) as { cnt: number }
+      ).cnt,
+    ).toBe(0);
+    expect(
+      (
+        db
+          .prepare('SELECT COUNT(*) AS cnt FROM closure_decon_job WHERE material_ref LIKE ?')
+          .get('project:00000:%') as { cnt: number }
+      ).cnt,
+    ).toBe(0);
   });
 
   it('enforces requireCurrentMainFrame on all onboarding showcase IPC channels', async () => {

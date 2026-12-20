@@ -268,7 +268,7 @@ html[data-wallpaper] .projects-ambient {
 
 .projects-section-count {
   padding: 0 var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--text-xs);
@@ -494,7 +494,7 @@ html[data-wallpaper] .projects-ambient {
 .projects-card-type {
   flex-shrink: 0;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: var(--fontWeightSemibold);
@@ -656,6 +656,45 @@ html[data-wallpaper] .projects-ambient {
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200, 12px);
   line-height: 1.45;
+}
+
+.new-project-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.new-project-advanced-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  width: 100%;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.new-project-advanced-trigger:hover {
+  background: var(--surface-container-low);
+  color: var(--on-surface);
+}
+
+.new-project-advanced-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex: 1;
+  min-width: 0;
+}
+
+.new-project-advanced-summary {
+  color: var(--on-surface-variant);
+  font-size: var(--fontSizeBase200, 12px);
 }
 
 @media (max-width: 520px) {

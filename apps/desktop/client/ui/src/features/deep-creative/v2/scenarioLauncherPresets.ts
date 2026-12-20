@@ -19,10 +19,14 @@ export const SPATIAL_ELIGIBLE_SCENARIOS: ReadonlySet<ScenarioId> = new Set([
   'worldbuilding',
 ]);
 
-export const SPATIAL_TEMPLATES: ReadonlyArray<{ id: SpatialTemplateId; labelKey: string }> = [
-  { id: 'siege', labelKey: 'deepCreative.v2.spatial.templateSiege' },
-  { id: 'chase', labelKey: 'deepCreative.v2.spatial.templateChase' },
-  { id: 'locked-room', labelKey: 'deepCreative.v2.spatial.templateLockedRoom' },
+export const SPATIAL_TEMPLATES: ReadonlyArray<{
+  id: SpatialTemplateId;
+  labelKey: string;
+  icon: 'shield' | 'merge' | 'search';
+}> = [
+  { id: 'siege', labelKey: 'deepCreative.v2.spatial.templateSiege', icon: 'shield' },
+  { id: 'chase', labelKey: 'deepCreative.v2.spatial.templateChase', icon: 'merge' },
+  { id: 'locked-room', labelKey: 'deepCreative.v2.spatial.templateLockedRoom', icon: 'search' },
 ];
 
 export const SCENARIO_CARDS: ReadonlyArray<{

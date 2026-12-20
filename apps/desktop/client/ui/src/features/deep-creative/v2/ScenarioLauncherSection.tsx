@@ -126,14 +126,14 @@ export function ScenarioLauncherSection({
         : [],
     [rawCreativeBrief?.genre_tags],
   );
-  const recommendedGenrePreset = useMemo<InquiryGenrePreset>(() => {
-    if (projectGenreTags.length === 0) return 'worldbuilding-progressive';
-    const bundle = resolveGenrePresetBundle(projectGenreTags);
-    return bundle.deepInquiryFormation;
-  }, [projectGenreTags]);
-
-  // Wave 10.2: Decouple Deep Creative material picking from MaterialsPage's shared `s.materialsScope`
-  // so visiting the global lane never leaks or hides current-project materials.
+  const recommendedGenrePreset = useMemo<InquiryGenrePreset>(
+    () =>
+      projectGenreTags.length === 0
+        ? 'worldbuilding-progressive'
+        : resolveGenrePresetBundle(projectGenreTags).deepInquiryFormation,
+    [projectGenreTags],
+  );
+  // Keep material picking scope local to avoid sharing MaterialsPage global lane state.
   const [localMaterialsScope, setLocalMaterialsScope] = useState<'project' | 'global'>('project');
   const [fetchedMaterials, setFetchedMaterials] = useState<MaterialSummary[] | null>(null);
 
@@ -154,7 +154,7 @@ export function ScenarioLauncherSection({
   const [asOfEpisodeId, setAsOfEpisodeId] = useState('');
   const [povCharacterId, setPovCharacterId] = useState('');
 
-  // Wave 9A Batch 9A.3: 7th Scenario (World Sandbox Multi-Faction Wargame)
+  // World Sandbox Multi-Faction Wargame state
   const [sandboxActorIds, setSandboxActorIds] = useState<string[]>([]);
   const [sandboxIncludeBTier, setSandboxIncludeBTier] = useState(false);
   const [sandboxRounds, setSandboxRounds] = useState<number>(WORLD_SANDBOX_DEFAULT_ROUNDS);
@@ -162,8 +162,6 @@ export function ScenarioLauncherSection({
   const [sandboxAttachAtlas, setSandboxAttachAtlas] = useState(true);
   const [sandboxAttachTables, setSandboxAttachTables] = useState(true);
   const [sandboxTableIds, setSandboxTableIds] = useState<string[]>([]);
-
-  // Wave 8B: Optional Atlas sandbox & chokepoint route attachment
   const [spatialPanelOpen, setSpatialPanelOpen] = useState(false);
   const [spatialAttachEnabled, setSpatialAttachEnabled] = useState(false);
   const [spatialMapId, setSpatialMapId] = useState('');
@@ -172,8 +170,6 @@ export function ScenarioLauncherSection({
   const [spatialFocusObjectIds, setSpatialFocusObjectIds] = useState<string[]>([]);
   const [spatialTemplate, setSpatialTemplate] = useState<SpatialTemplateId | null>(null);
   const [spatialHandoffActive, setSpatialHandoffActive] = useState(false);
-
-  // Progressive advanced drawer state
   const [depth, setDepth] = useState(2);
   const [sisterParallel, setSisterParallel] = useState(4);
   const [planApproval, setPlanApproval] = useState(false);
@@ -705,6 +701,7 @@ export function ScenarioLauncherSection({
           <div className="di-world-sandbox-panel" data-testid="di-world-sandbox-panel">
             <div className="di-world-sandbox-panel__head">
               <h4 className="di-world-sandbox-panel__title">
+                <FluentIcon name="shield" width={14} height={14} />{' '}
                 {t('deepCreative.v2.sandbox.sectionTitle')}
               </h4>
               {activeTierActors.length > 0 && (
@@ -867,6 +864,7 @@ export function ScenarioLauncherSection({
             bodyClassName="di-spatial-collapsible__body"
             header={
               <span data-testid="di-spatial-collapsible-header">
+                <FluentIcon name="globe" width={14} height={14} />{' '}
                 {t('deepCreative.v2.spatial.header')}
               </span>
             }
@@ -955,6 +953,7 @@ export function ScenarioLauncherSection({
                         size="small"
                         appearance={active ? 'primary' : 'subtle'}
                         checked={active}
+                        icon={<FluentIcon name={tpl.icon} width={14} height={14} />}
                         className={`di-pill-btn${active ? ' is-active' : ''}`}
                         data-testid={`di-spatial-template-${tpl.id}`}
                         onClick={() => {

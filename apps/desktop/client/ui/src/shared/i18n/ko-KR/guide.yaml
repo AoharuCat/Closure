@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: "《마법소녀 라이스 샤워》 실전 둘러보기 열기"
     defaultBadge: "기본값"
     sandbox:
-      bannerTitle: "✨ 가상 시범 프로젝트 · 《마법소녀 라이스 샤워》"
+      bannerTitle: "가상 시범 프로젝트 · 《마법소녀 라이스 샤워》"
       bannerSubtitle: "샌드박스 체험은 실제 서가에 섞이지 않으며 모델 할당량도 전혀 소모하지 않습니다"
-      restartTour: "🎯 6개 스톱 투어 다시 시작"
+      restartTour: "6개 스톱 투어 다시 시작"
       resetSandbox: "↺ 시범 샌드박스 초기화"
-      exitAndCreate: "🚀 나가서 내 작품 만들기"
+      exitAndCreate: "나가서 내 작품 만들기"
       readOnlyPromptNotice: "현재 읽기 전용 무과금 시범 샌드박스입니다. 내 작품을 만들면 연결된 모델과 자유롭게 대화할 수 있습니다."
     tour:
       stepCounter: "{current} / {total} 스톱"
       prev: "이전"
       next: "다음"
       skip: "투어 건너뛰기"
-      finishCreate: "🚀 시범 종료하고 내 첫 작품 만들기"
+      finishCreate: "시범 종료하고 내 첫 작품 만들기"
       finishStay: "시범 도서에 머물러 자유롭게 둘러보기"
       switchCharacterGraph: "인물 관계망도 잠깐 보기"
       stop1Title: "기획 입안과 붕괴 방지 가드레일"
@@ -256,7 +256,7 @@ guide:
       skipGuide: "가이드 건너뛰기"
       prevStep: "이전 단계"
       nextStep: "다음 단계"
-      skipModelConnect: "지금은 건너뛰기"
+      skipModelConnect: "지금은 건너뛰고 다음으로"
       browseShelf: "먼저 서가 둘러보기"
       whatsNewDismiss: "확인, 다시 표시 안 함"
       whatsNewShowcase: "《마법소녀 라이스 샤워》 시범 도서 체험"
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: "14차원 심독, AI 문투 제거 및 의미 보존 개고"
           entry: "집필 / 검토 패널"
-          desc: "14개 서사·문체 차원을 점검하고 원의 보존 퇴고와 비용 0 로컬 AI 투 제거(캐릭터 대사와 말버릇 보호)를 지원합니다."
+          desc: "14개 서사·문체 차원을 점검하고 원의 보존 퇴고와 무료 로컬 AI 투 제거(캐릭터 말버릇 보존)를 지원합니다."
         writing_4:
           title: "전역 지식 및 프리셋 허브 · 장르 원클릭 연동"
           entry: "작법 / 개요"
@@ -351,7 +351,7 @@ guide:
           desc: "인물 중요도에 따라 계층별로 카드를 관리하고 필드 단위 AuthorLock 잠금과 경지·경제·세력 시스템 표를 자유롭게 구성합니다."
         world_2:
           title: "인물 관계 그래프 및 5축 세계 상태 추출"
-          entry: "인물 관계 / 사이드바·세계"
+          entry: "인물 관계 / 사이드바·세계 상태"
           desc: "챕터별 인물 관계와 주관적 인지 차이를 필터링하며 집필 후 물리·관계·인지·감정·세력 5축 변화를 자동 추출합니다."
         world_3:
           title: "플롯 구조 V3 (인과 뼈대 및 복선 레이더)"
@@ -396,7 +396,6 @@ guide:
     step4:
       title: "출항: 실전 시범 도서로 들어가기"
       subtitle: "먼저 할당량 소모 없는 시범 도서로 가볍게 둘러보거나, 바로 나만의 첫 작품을 시작하세요."
-      pillAppearance: "인터페이스 준비됨: {theme} · {palette}"
       pillModelReady: "AI 모델 준비됨"
       pillModelOffline: "순수 오프라인 모드 (언제든 설정에서 연결 가능)"
       showcaseBadge: "추천 체험 · 모델 소모 0 · 독립 샌드박스"

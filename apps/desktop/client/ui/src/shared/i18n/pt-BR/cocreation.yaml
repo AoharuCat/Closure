@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: Faixa dupla (Adulto)
       dual_track_public: Faixa dupla (Público)
   entry:
-    drawMode: Modo Draw multi-rascunhos
-    finalContextInspector: Inspetor de contexto (5 slots)
+    drawMode: Comparação de variantes
+    finalContextInspector: Inspetor de contexto pré-envio
     foreshadowGantt: Gráfico Gantt de suspense
-    recallPreview: Prévia de busca 0-LLM
+    recallPreview: Prévia de memória local
     safeRename: Renomeação global segura
     safeRenameTooltip: Renomeie uma entidade em capítulos e fichas com proteção contra conflitos e desfazer em um clique
     styleLearning: Aprendizado de estilo
     volumeRetrospective: Retrospectiva do volume e auditoria POV
     writingMenu: Cocriação
-    writingMenuTooltip: Abrir Aprendizado de estilo, Busca 0-LLM, Gantt de suspense, Retrospectiva e Modo Draw
+    writingMenuTooltip: Abrir Aprendizado de estilo, Memória local, Gantt de suspense, Retrospectiva do volume e Comparação de variantes
   style:
     afterTextLabel: Versão final do autor
     afterTextPlaceholder: Cole ou digite o trecho final revisado por você…
@@ -76,7 +76,7 @@ cocreation:
       pending: Pendente
       rejected: Rejeitada
     submitRecord: Salvar como pendente
-    subtitle: Extraia preferências de voz a partir das suas revisões reais e aprove amostras para futuros capítulos
+    subtitle: Extraia preferências de estilo a partir das suas revisões de antes e depois e aprove amostras para futuros capítulos
     title: Aprendizado de estilo
     toast:
       approve: Amostra aprovada para futuras injeções de estilo
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: Prefere prosa enxuta sem excessos
     untitledSample: Amostra sem título
   recall:
-    assembledPromptTitle: Prévia do contexto montado em 4 camadas
+    assembledPromptTitle: Prévia do contexto em camadas
     backfilledTitle: Lacunas preenchidas ({count})
     budgetLabel: Limite de tokens
-    budgetOption: "{tokens} tokens"
+    budgetOption: "Limite de {tokens} de cota"
     channel:
-      fts5: FTS5 lexical
-      storyGraph: Grafo StoryGraph
+      fts5: Correspondência exata de palavras-chave
+      storyGraph: Grafo narrativo
       vecPrimary: Vetor principal
       vecResidual: Vetor residual
     channelsTitle: Recuperação ortogonal em 3 vias
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: Trechos encontrados ({count})
     horizonChapterOption: Cap. {order} · {title}
     horizonLabel: Horizonte temporal do capítulo (antispoiler)
-    idleDesc: Digite um personagem, item ou ponto da trama para inspecionar a busca em 3 vias e o orçamento em 4 camadas sem custo LLM.
+    idleDesc: Digite um personagem, item ou evento para visualizar acertos e distribuição em camadas sem consumir cota do modelo.
     idleTitle: Pronto para pré-visualizar a busca
     llmCallsCount: "{count} chamadas LLM"
     noHits: Nenhum trecho correspondeu a esta consulta no horizonte selecionado.
     queryLabel: Consulta de busca
     queryPlaceholder: Digite personagem, objeto, pista ou palavra-chave de cena…
     rrfScore: RRF {score}
-    runPreview: Prévia 0-LLM agora
-    subtitle: Inspecione FTS5, vetores semânticos e StoryGraph em tempo real com horizonte antispoiler
+    runPreview: Executar prévia local
+    subtitle: Veja a busca por palavra-chave, semântica e arco narrativo com horizonte anti-spoiler
     tier:
       L0: L0 Núcleo
       L1: L1 Fichas
       L2: L2 Recentes
       L3: L3 Busca
-    tiersTitle: Uso do orçamento em 4 camadas
-    title: Prévia de busca 0-LLM
-    totalTokensBadge: Est. {tokens} tokens
+    tiersTitle: Orçamento de capacidade em camadas
+    title: Prévia de memória local
+    totalTokensBadge: "Est. {tokens} de cota"
     trackBadge: "Faixa: {track}"
     truncated: Truncado
     zeroCostHint: Simulação puramente local nos índices, sem chamadas de modelo ou cobrança.
-    zeroLlmBadge: 0-LLM Grátis
+    zeroLlmBadge: Busca local sem custo
   inspector:
     clearAction: Limpar slots
     clearConfirmMessage: Limpa os snapshots de contexto em memória desta sessão sem afetar o histórico de conversa.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: Carga final higienizada enviada ao modelo
     prunedTitle: Itens podados neste turno ({count})
     sanitizedBadge: Segredos ocultados
-    savedTokens: -{tokens} tokens
+    savedTokens: "{tokens} de cota economizada"
     slotLabel: "Espaço #{seq} · {percent}%"
     slotsAria: Slots recentes de snapshot de contexto
     subtitle: Buffer circular em memória dos últimos {maxSlots} contextos finais e orçamento por camada
-    tierBreakdownTitle: Distribuição nas 4 camadas de orçamento
-    tierStat: "{tokens} tokens ({percent}%) · {items} itens"
-    title: Inspetor FinalContext (5 slots)
+    tierBreakdownTitle: Distribuição em camadas e detalhes dos itens
+    tierStat: "{tokens} de cota ({percent}%) · {items} itens"
+    title: Inspetor de contexto pré-envio
     toast:
       cleared: Slots de snapshot de contexto da sessão limpos
     turnMeta: Turno {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: Atual Cap. {order}
     deadlineNote: "Prazo previsto: Cap. {chapter}"
     detailLine: Cap. {start} → Cap. {end} ({span} cap.)
-    emptyDesc: Acompanhe pistas, promessas ao leitor e assimetrias de informação em uma linha do tempo limpa.
+    emptyDesc: Registre presságios, promessas ou assimetrias de informação para acompanhar em uma linha do tempo visual por capítulos.
     emptyTitle: Nenhum fio de suspense registrado
     field:
       deadlineChapter: Capítulo-alvo de resolução (opcional)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · Foco: {title} (Sabe: {holder})"
     formHint: Salvo no livro-razão SQLite de continuidade com proteção de faixa e bloqueios.
     formTitle: Registrar pista / lacuna de informação
-    ganttSubtitle: Raias CSS por capítulo destacando cobranças atrasadas e lacunas de informação
+    ganttSubtitle: Raias por capítulo para identificar rapidamente pendências atrasadas e lacunas de informação
     ganttTitle: Gráfico Gantt de suspense
     holderBadge: "Sabe: {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: Nome do personagem
     characterPlaceholder: "Ex.: Lin Mo"
     checkedSummary: "{checked} afirmação(ões) cognitiva(s) verificada(s); {skipped} citação(ões) não localizada(s) ignorada(s)."
-    knowledgeKeyLabel: Chave de conhecimento
-    knowledgeKeyPlaceholder: "Ex.: poison_source"
+    knowledgeKeyLabel: Pista ou segredo oculto
+    knowledgeKeyPlaceholder: "Ex.: mecanismo oculto da torre do sino"
     leakTitle: "{count} vazamento(s) onisciente(s) de POV detectado(s)"
     leakType:
       mistaken-belief-violation: Violação de crença equivocada
@@ -258,9 +258,9 @@ cocreation:
     passTitle: Nenhum vazamento onisciente de POV encontrado
     quoteLabel: Citação literal (opcional)
     quotePlaceholder: Deixe em branco para amostrar automaticamente o texto do capítulo
-    runButton: Executar auditoria POV (4 verbos)
+    runButton: Executar auditoria anti-spoiler POV
     subtitle: Verifica fronteiras de saber (sabido/desconhecido/equívoco) no capítulo atual para bloquear spoilers de POV.
-    title: Auditoria POV de 4 verbos contra omnisciência
+    title: Auditoria anti-spoiler POV
   draw:
     addDirection: Adicionar direção
     adoptAction: Adotar e gravar
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: Gerando {count} direções somente texto em paralelo…
     latencyMs: "{ms} ms"
     noModelBadge: Modelo de texto obrigatório
-    noModelDesc: Ative pelo menos um modelo de texto em Configurações de Modelos para usar o Modo Draw.
+    noModelDesc: Ative pelo menos um modelo de texto em Configurações para gerar variantes.
     noModelTitle: Nenhum modelo de texto ativo encontrado
     preset:
       atmosphereLabel: Atmosfera imersiva
@@ -299,7 +299,7 @@ cocreation:
     runButton: Gerar {count} variantes
     subtitle: Gere 2–10 variantes de prosa, execute o ranking cego da Arena de Abertura ou Pivô de 3 Cenários e adote, funda ou gere de novo
     textOnlyBadge: Somente texto · 0 imagem
-    title: "Modo Draw: comparação multi-candidatos"
+    title: Comparação de múltiplas versões
     toast:
       adopted: '"{label}" adotada e gravada ({chars} caracteres)'
     winnerBadge: Escolhida
@@ -307,7 +307,7 @@ cocreation:
     targetChapterPlaceholder: Selecione um capítulo de destino
     noTargetChapterHint: Ainda não há arquivo de capítulo disponível neste projeto. Crie um capítulo antes de adotar uma variante.
     arena:
-      modeAria: Seletor de modo Draw
+      modeAria: Seletor de modo de variantes
       modeStandard: Draw Padrão
       modeOpening: Arena de Abertura
       modeScenarioPivot: Pivô de 3 Cenários

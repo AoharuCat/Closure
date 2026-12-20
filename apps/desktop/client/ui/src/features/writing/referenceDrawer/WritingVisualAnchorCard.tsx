@@ -263,40 +263,65 @@ export function WritingVisualAnchorCard({
             </div>
           )}
 
-          {locationAnchors.length > 0 && (
-            <div className="writing-ref-visual-group" data-testid="writing-ref-location-anchors">
-              <span className="writing-ref-visual-label">
-                {t('writingReferenceDrawer.visualAnchors.locationConceptArt')}
-              </span>
-              <div className="writing-ref-visual-locations">
-                {locationAnchors.map((loc) => (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    className="writing-ref-visual-loc-tile"
-                    data-writing-visual-location={loc.id}
-                    onClick={() => openStudio(loc.url ? 'gallery' : 'composer')}
-                    title={loc.name}
-                  >
-                    {loc.url ? (
-                      <img
-                        src={loc.url}
-                        alt={loc.name}
-                        loading="lazy"
-                        decoding="async"
-                        className="writing-ref-visual-loc-tile__img"
-                      />
-                    ) : (
-                      <span className="writing-ref-visual-loc-tile__placeholder" aria-hidden="true">
-                        <FluentIcon name="image" width={14} height={14} />
-                      </span>
-                    )}
-                    <span className="writing-ref-visual-loc-tile__name">{loc.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {locationAnchors.length > 0 &&
+            (() => {
+              const boundLocationAnchors = locationAnchors.filter((loc) => Boolean(loc.url));
+              const unboundLocationAnchors = locationAnchors.filter((loc) => !loc.url);
+              return (
+                <div
+                  className="writing-ref-visual-group"
+                  data-testid="writing-ref-location-anchors"
+                >
+                  <span className="writing-ref-visual-label">
+                    {t('writingReferenceDrawer.visualAnchors.locationConceptArt')}
+                  </span>
+                  {boundLocationAnchors.length > 0 && (
+                    <div className="writing-ref-visual-locations">
+                      {boundLocationAnchors.map((loc) => (
+                        <button
+                          key={loc.id}
+                          type="button"
+                          className="writing-ref-visual-loc-tile"
+                          data-writing-visual-location={loc.id}
+                          onClick={() => openStudio('gallery')}
+                          title={loc.name}
+                        >
+                          <img
+                            src={loc.url}
+                            alt={loc.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="writing-ref-visual-loc-tile__img"
+                          />
+                          <span className="writing-ref-visual-loc-tile__name">{loc.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {unboundLocationAnchors.length > 0 && (
+                    <div className="writing-ref-visual-loc-empty-list">
+                      {unboundLocationAnchors.map((loc) => (
+                        <Button
+                          key={loc.id}
+                          appearance="subtle"
+                          size="small"
+                          className="writing-ref-visual-loc-empty-row"
+                          data-writing-visual-location={loc.id}
+                          onClick={() => openStudio('composer')}
+                          title={loc.name}
+                          icon={<FluentIcon name="pin" width={12} height={12} />}
+                        >
+                          <span className="writing-ref-visual-loc-empty-row__name">{loc.name}</span>
+                          <span className="writing-ref-visual-loc-empty-row__hint">
+                            {t('writingReferenceDrawer.visualAnchors.locationArtUnbound')}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
         </>
       ) : (
         <div className="writing-ref-visual-compact-row">

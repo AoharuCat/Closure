@@ -680,6 +680,7 @@ atlas:
     noTimedChapters: "順序付けられた章がまだないため、現在は全編の静的ベースラインを表示しています。"
     qualifiedAudit: "厳密資格チェック"
     exitQualifiedAudit: "ライブサンドボックスへ戻る"
+    volumeRibbonAria: 巻の先頭へ移動
   fog:
     label: "誰の視界"
     authorOmniscient: "作者全知視界"

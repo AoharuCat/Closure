@@ -999,13 +999,13 @@ tavernCompat:
       native_per_role: "Roteamento por papel"
       raw_st_passthrough: "Passagem bruta ST"
     recompileBtn: "Compilar matriz"
-    heuristicCheckBtn: "Checagem rápida 0-LLM"
+    heuristicCheckBtn: "Verificação local por regras"
     progressTitle: "Compilando matriz de conflito de 7 papéis"
     progressCurrentPrompt: "Analisando: {prompt}"
     backendDecisionModel: "Modelo Decision local"
-    backendHeuristic: "Heurística 0-LLM"
-    heuristicFallbackNotice: "Matriz gerada via heurística 0-LLM. Configure um modelo Decision local para classificação semântica mais precisa."
-    decisionModelMissingNotice: Nenhum modelo de decisão local ativo nem juiz online marcado como Sem moderação foi detectado. Executando com heurística 0-LLM (menor precisão em presets mistos); baixe um modelo local ou marque um juiz online como sem moderação.
+    backendHeuristic: "Heurística por regras"
+    heuristicFallbackNotice: "Matriz gerada via heurística local por regras. Configure um modelo Decision local para classificação semântica mais precisa."
+    decisionModelMissingNotice: Nenhum modelo de decisão local ativo nem juiz online marcado como Sem moderação foi detectado. Executando com heurística local por regras (menor precisão em presets mistos); baixe um modelo local ou marque um juiz online como sem moderação.
     configureDecisionModelAction: "Configurar modelo Decision"
     autoStripRpLabel: Remover frases de RP puro automaticamente na novela
     actionsColumnHeader: Ações
@@ -1016,7 +1016,7 @@ tavernCompat:
     filterConflictAll: "Todos os conflitos"
     promptColumnHeader: "Bloco da predefinição"
     noMatrixTitle: "Matriz de roteamento não compilada"
-    noMatrixDesc: "Selecione uma predefinição ativa acima e clique em \"Compilar matriz\" ou \"Checagem rápida 0-LLM\"."
+    noMatrixDesc: "Selecione uma predefinição ativa acima e clique em \"Compilar matriz\" ou \"Verificação local por regras\"."
     showcaseLockedHint: "Compilar ou salvar matrizes está desativado no projeto de demonstração 00000."
     roles:
       prose_writer: "Redator"
@@ -1155,7 +1155,7 @@ tavernCompat:
       closure_first: Mantém a soberania estilística do Closure, remove estilos conflitantes e RP localmente e noveliza regras narrativas complementares.
     minimalPrincipleNotice: "Todos os 3 modos seguem o Princípio de Reescrita Mínima: preservam voz e intenção originais; blocos explícitos ficam congelados localmente e nunca vão para a nuvem."
     runAiBtn: Dividir e reescrever minimamente
-    runLocalBtn: Somente remoção local 0-LLM de RP
+    runLocalBtn: Somente remoção local de RP
     runningLabel: Dividindo e reescrevendo…
     statFrozen: "Âncoras locais congeladas: {count}"
     statRpStripped: "Blocos RP removidos: {count}"
@@ -1194,7 +1194,7 @@ tavernCompat:
       rewriter_error: Erro ao chamar o modelo de reescrita
       frozen_safety_leak_guard: Guarda de saída bloqueou possível vazamento de bloco congelado
     fallbackReasons:
-      rewriter_unavailable: Nenhum modelo reescritor configurado; usada remoção local 0-LLM.
+      rewriter_unavailable: Nenhum modelo reescritor configurado; usada remoção local sem modelo.
       genericFallback: "Voltou à remoção local sem perdas: {reason}"
     originalLabel: Original do preset (somente leitura)
     draftLabel: Prévia novelizada (editável)
@@ -1394,7 +1394,7 @@ tavernCompat:
     IO_ERROR: "Falha ao ler ou gravar armazenamento local. Verifique espaço e permissões."
     INVALID_BINDING: "Configuração inválida de vínculo Tavern do projeto."
     PRESET_NOT_FOUND: "A predefinição ativa selecionada não foi encontrada."
-    COMPILE_FAILED: "Falha na compilação da matriz. Tente novamente ou use a checagem rápida 0-LLM."
+    COMPILE_FAILED: "Falha na compilação da matriz. Tente novamente ou use a verificação local por regras."
     SCRIPT_NOT_ENABLED: "Ative este script na bancada antes de executar ações ou abrir seu painel."
     SANDBOX_UNAVAILABLE: "A visualização do sandbox isolado está indisponível no momento."
     BUTTON_NOT_FOUND: "Botão de ação solicitado não encontrado no script."

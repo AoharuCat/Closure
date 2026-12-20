@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { readFileSync, readdirSync } from 'node:fs';
-import { resolve, relative } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 import {
   act,
   cleanup,
@@ -237,7 +237,7 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
         </ClosureFluentProvider>,
       );
       expect(screen.getByTestId('onboarding-local-decision-notice')).toBeTruthy();
-      expect(screen.getByTestId('onboarding-model-readiness').className).not.toContain('is-ready');
+      expect(screen.queryByTestId('onboarding-model-readiness')).toBeNull();
     });
   });
 
@@ -1033,6 +1033,33 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
     it('P1-19: guarantees every non-visual business Dialog/OverlayDrawer registers in modalStackStore', () => {
       const srcRoot = resolve(__dirname, '../src');
       const missing: string[] = [];
+      const registersViaLocalHook = (filePath: string, txt: string): boolean => {
+        const importRe = /import\s*\{([^}]+)\}\s*from\s*['"](\.[^'"]+)['"]/g;
+        for (const match of txt.matchAll(importRe)) {
+          const specifiers = match[1]!
+            .split(',')
+            .map((part) => part.trim().replace(/^type\s+/, ''))
+            .filter(Boolean)
+            .map((part) => {
+              const alias = part.split(/\s+as\s+/);
+              return (alias[1] ?? alias[0]!).trim();
+            });
+          const invoked = specifiers.some((sym) => new RegExp(`\\b${sym}\\s*\\(`).test(txt));
+          if (!invoked) continue;
+          const base = resolve(dirname(filePath), match[2]!);
+          const candidates = [
+            `${base}.ts`,
+            `${base}.tsx`,
+            resolve(base, 'index.ts'),
+            resolve(base, 'index.tsx'),
+          ];
+          const target = candidates.find((p) => existsSync(p));
+          if (target && readFileSync(target, 'utf8').includes('useModalStackRegistration')) {
+            return true;
+          }
+        }
+        return false;
+      };
       const walk = (dir: string) => {
         for (const entry of readdirSync(dir, { withFileTypes: true })) {
           const full = resolve(dir, entry.name);
@@ -1044,7 +1071,7 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
               continue;
             const txt = readFileSync(full, 'utf8');
             if (/<Dialog[\s>]/.test(txt) || /<OverlayDrawer[\s>]/.test(txt)) {
-              if (!txt.includes('useModalStackRegistration')) {
+              if (!txt.includes('useModalStackRegistration') && !registersViaLocalHook(full, txt)) {
                 missing.push(rel);
               }
             }

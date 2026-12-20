@@ -8,23 +8,19 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { getTourCopy } from './tourSteps';
 import { useTourStore } from './tourStore';
 import './SpotlightTourOverlay.css';
-
 type ReplayPersona = 'closure_engineer' | 'neko_liuli';
-
 interface ReplayAuditHighlight {
   readonly dimension: string;
   readonly verdict: string;
   readonly citation: string;
   readonly comment: string;
 }
-
 interface ReplayWordDiffChange {
   readonly label: string;
   readonly before: string;
   readonly after: string;
   readonly rationale?: string;
 }
-
 export interface ReplaySnapshot {
   chapterLabel: string;
   zeroCostNotice: string;
@@ -71,19 +67,14 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
   outlineCheckTitle: '11 维细纲体检 · 通过',
   outlineCheckBadge: '11 / 11 维通过 · 0 阻断项',
   outlineCheckSummary:
-    '限知视角锁、马甲知情白名单、World Atlas 空间锚点（第三温室 → 旧钟楼石坡）与双轨记忆脱敏闸全部达标，零吃书风险。',
-  outlineDimensions: [
-    '限知视角锁 ✓',
-    '马甲知情白名单 ✓',
-    'World Atlas 空间锚点 ✓',
-    '双轨记忆脱敏闸 ✓',
-  ],
-  k1Title: 'k-1 随章抽屉锁定（第 2 章末基线）',
+    '限知视角锁、马甲知情白名单、世界地图空间锚点（第三温室 → 旧钟楼石坡）与双轨记忆脱敏闸全部达标，零吃书风险。',
+  outlineDimensions: ['限知视角锁', '马甲知情白名单', '世界地图空间锚点', '双轨记忆脱敏闸'],
+  k1Title: '前文防剧透记忆锁定（第 2 章末基线）',
   k1Badge: '物理隔离生效',
   k1Summary: '第 2 章《白昼室友与折耳发带》章末快照 + SP 2.5 单向脱敏摘要',
   k1IncludedFacts: [
     '米浴右手食指贴有透明创可贴（第 1 章夜战擦伤，第 2 章晨间已建立）',
-    '星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 sanitized_fact_summary）',
+    '星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 番外脱敏事实摘要）',
     '美浦波旁调阅十九年前封存的旧钟楼回音水道图纸（第 2 章末钩子）',
   ],
   k1ShieldedFacts: [
@@ -91,7 +82,7 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
     '已物理屏蔽：第 4 章《旧钟楼停摆夜的四线交汇》星屑魔女残响真身与倒悬钟摆核心反转',
     '已物理屏蔽：第 5 章《倒悬钟摆与短剑失声期》祈愿短剑暂时封禁设定（防提前剧透）',
   ],
-  lintTitle: 'llmlint 三层掩码 · 0 八股命中',
+  lintTitle: '文风去套话体检 · 0 处命中',
   lintBadge: '0 命中 · 6 处台词受保护',
   lintSummary:
     '正文叙述层 0 处网文套话（“眼中闪过一丝不易察觉 / 嘴角勾起弧度 / 空气仿佛凝固”全清零）；三层掩码已自动保护角色台词内的自然口语停顿，不误伤人物声线。',
@@ -111,7 +102,7 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
       comment: '时间、地点、行动契约三要素齐备，自然引出第 4 章旧钟楼四线交汇核心锚点。',
     },
   ],
-  diffTitle: '词级 LCS 润色对比 · 第 3 章定稿微调',
+  diffTitle: '词级润色对比 · 第 3 章定稿微调',
   diffMeta: 'chapters/ch03.md · v2: 前两章定稿与 SP 温室番外挂载 → v3: 第三章旧钟楼修订稿',
   diffChanges: [
     {
@@ -139,7 +130,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
   closureName: 'Closure',
   closureBadge: 'Chief Engineer · Precision Circuit Check',
   closureReply:
-    'Doctor, Chapter 3 “The Halted Hands of the Old Belltower” passed every load-bearing check! Bourbon’s subtle probe about the “unregistered nightwatch” hooks cleanly into the Ch.2 drainage blueprints and primes tonight’s 23:50 four-line convergence. All engineering banter stays strictly inside chat—the checkup cards, k-1 drawer, and prose diff below pass through the Dual-Purifier with 0-byte persona bleed.',
+    'Doctor, Chapter 3 “The Halted Hands of the Old Belltower” passed every load-bearing check! Bourbon’s subtle probe about the “unregistered nightwatch” hooks cleanly into the Ch.2 drainage blueprints and primes tonight’s 23:50 four-line convergence. All engineering banter stays strictly inside chat—the checkup cards, spoiler-free drawer, and prose diff below pass through the Dual-Purifier with 0-byte persona bleed.',
   liuliName: 'Neko Liuli',
   liuliBadge: 'World-Building Companion · Sensory Framing',
   liuliReply:
@@ -147,20 +138,20 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
   outlineCheckTitle: '11-D Outline Checkup · Passed',
   outlineCheckBadge: '11 / 11 Passed · 0 Blockers',
   outlineCheckSummary:
-    'Limited POV lock, masquerade whitelist, World Atlas spatial anchor (Greenhouse → Old Belltower slope), and dual-track sanitization all passed.',
+    'Limited POV lock, masquerade whitelist, World Map spatial anchor (Greenhouse → Old Belltower slope), and dual-track sanitization all passed.',
   outlineDimensions: [
-    'Limited POV Lock ✓',
-    'Masquerade Whitelist ✓',
-    'World Atlas Spatial Anchor ✓',
-    'Dual-Track Sanitization ✓',
+    'Limited POV Lock',
+    'Masquerade Whitelist',
+    'World Map Spatial Anchor',
+    'Dual-Track Sanitization',
   ],
-  k1Title: 'k-1 Chapter Drawer Locked (End of Ch.2 Baseline)',
+  k1Title: 'Spoiler-Free Prior Memory Lock (End of Ch.2 Baseline)',
   k1Badge: 'Baseline Isolated',
   k1Summary:
     'End of Ch.2 “Daytime Roommate & Folded-Ear Ribbon” snapshot + sanitized SP 2.5 summary',
   k1IncludedFacts: [
     'Transparent bandage on Rice Shower’s right index finger (established after Ch.1 night skirmish)',
-    'Poetry book returned to Aoi holds a pressed blue-rose ribbon bookmark (from SP 2.5 sanitized summary)',
+    'Poetry book returned to Aoi holds a pressed blue-rose ribbon bookmark (from SP 2.5 sanitized fact summary)',
     'Mihono Bourbon pulled the 19-year-old sealed belltower echo-culvert blueprints at the end of Ch.2',
   ],
   k1ShieldedFacts: [
@@ -168,7 +159,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
     'Shielded: Ch.4 Stardust Witch Remnant identity and inverted pendulum twist',
     'Shielded: Ch.5 Wish Dagger temporary silencing arc (prevents premature spoilers)',
   ],
-  lintTitle: 'llmlint 3-Layer Mask · 0 Cliché Hits',
+  lintTitle: 'Prose Cliché Check · 0 Hits',
   lintBadge: '0 Hits · 6 Dialogue Spans Protected',
   lintSummary:
     'Zero AI cliché phrases in narrative prose; 3-layer quote masks automatically shield natural speech pauses across 6 dialogue spans.',
@@ -192,7 +183,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
         'Locks time, location, and commitment to launch Ch.4’s four-line convergence at the Old Belltower.',
     },
   ],
-  diffTitle: 'Word-Level LCS Polish Diff · Ch.3 Final Refinement',
+  diffTitle: 'Word-Level Polish Diff · Ch.3 Final Refinement',
   diffMeta: 'chapters/ch03.md · v2 → v3 Belltower revision',
   diffChanges: [
     {
@@ -337,8 +328,7 @@ export function mergeDiskReplay(base: ReplaySnapshot, raw: unknown, en: boolean)
         const rec = asRecord(entry);
         const label = nonEmptyString(rec?.label);
         if (label) {
-          const passed = rec?.verdict === 'pass' || rec?.verdict === 'passed';
-          chips.push(passed ? `${label} ✓` : label);
+          chips.push(label);
           const note = nonEmptyString(rec?.note);
           if (note) notes.push(`${label}：${note}`);
         }
@@ -596,121 +586,126 @@ export function ShowcaseReplayPanel() {
       </header>
 
       <PanelBody flush className="showcase-replay-panel__scroll">
-        {/* Author instruction */}
-        <div className="showcase-replay-bubble showcase-replay-bubble--user">
-          {replay.userPrompt}
-        </div>
+        <div className="showcase-replay-panel__inner">
+          {/* Author instruction */}
+          <div className="showcase-replay-bubble showcase-replay-bubble--user">
+            {replay.userPrompt}
+          </div>
 
-        {/* Companion bubble: switches tone dynamically while downstream artifacts stay 100% pure */}
-        <ContentTransition transitionKey={persona}>
-          <div
-            className="showcase-replay-bubble showcase-replay-bubble--assistant"
-            data-testid="replay-companion-bubble"
-            data-persona={persona}
-          >
-            <div className="showcase-replay-bubble__speaker">
-              <span>
-                {persona === 'closure_engineer'
-                  ? `${replay.closureName} · ${replay.closureBadge}`
-                  : `${replay.liuliName} · ${replay.liuliBadge}`}
-              </span>
-              <span>{t('guide.tour.replay.chatToneOnly')}</span>
+          {/* Companion bubble: switches tone dynamically while downstream artifacts stay 100% pure */}
+          <ContentTransition transitionKey={persona}>
+            <div
+              className="showcase-replay-bubble showcase-replay-bubble--assistant"
+              data-testid="replay-companion-bubble"
+              data-persona={persona}
+            >
+              <div className="showcase-replay-bubble__speaker">
+                <span>
+                  {persona === 'closure_engineer'
+                    ? `${replay.closureName} · ${replay.closureBadge}`
+                    : `${replay.liuliName} · ${replay.liuliBadge}`}
+                </span>
+                <span>{t('guide.tour.replay.chatToneOnly')}</span>
+              </div>
+              <div>{persona === 'closure_engineer' ? replay.closureReply : replay.liuliReply}</div>
             </div>
-            <div>{persona === 'closure_engineer' ? replay.closureReply : replay.liuliReply}</div>
-          </div>
-        </ContentTransition>
+          </ContentTransition>
 
-        {/* 1. 11-D Outline Checkup */}
-        <section className="showcase-replay-card" data-testid="replay-card-11d">
-          <div className="showcase-replay-card__head">
-            <span className="showcase-replay-card__title">{replay.outlineCheckTitle}</span>
-            <span className="showcase-replay-card__pass">{replay.outlineCheckBadge}</span>
-          </div>
-          <p className="showcase-replay-card__desc">{replay.outlineCheckSummary}</p>
-          <div className="showcase-replay-chips">
-            {replay.outlineDimensions.map((dim) => (
-              <span key={dim} className="showcase-replay-chip">
-                {dim}
-              </span>
-            ))}
-          </div>
-        </section>
-
-        {/* 2. k-1 Spoiler-Free Chapter Drawer */}
-        <section className="showcase-replay-card" data-testid="replay-card-k1">
-          <div className="showcase-replay-card__head">
-            <span className="showcase-replay-card__title">{replay.k1Title}</span>
-            <span className="showcase-replay-card__pass">{replay.k1Badge}</span>
-          </div>
-          <p className="showcase-replay-card__desc">{replay.k1Summary}</p>
-          {replay.k1IncludedFacts.length > 0 && (
+          {/* 1. 11-D Outline Checkup */}
+          <section className="showcase-replay-card" data-testid="replay-card-11d">
+            <div className="showcase-replay-card__head">
+              <span className="showcase-replay-card__title">{replay.outlineCheckTitle}</span>
+              <span className="showcase-replay-card__pass">{replay.outlineCheckBadge}</span>
+            </div>
+            <p className="showcase-replay-card__desc">{replay.outlineCheckSummary}</p>
             <div className="showcase-replay-chips">
-              {replay.k1IncludedFacts.map((fact) => (
-                <span key={fact} className="showcase-replay-chip">
-                  {fact}
+              {replay.outlineDimensions.map((dim) => (
+                <span key={dim} className="showcase-replay-chip">
+                  <FluentIcon name="check" width={12} height={12} /> {dim}
                 </span>
               ))}
             </div>
-          )}
-          {replay.k1ShieldedFacts.map((fact) => (
-            <p key={fact} className="showcase-replay-card__desc">
-              {fact}
-            </p>
-          ))}
-        </section>
+          </section>
 
-        {/* 3. llmlint 3-Layer Quote Mask + 8-D Cited Review */}
-        <section className="showcase-replay-card" data-testid="replay-card-lint">
-          <div className="showcase-replay-card__head">
-            <span className="showcase-replay-card__title">{replay.lintTitle}</span>
-            <span className="showcase-replay-card__pass">{replay.lintBadge}</span>
-          </div>
-          <p className="showcase-replay-card__desc">{replay.lintSummary}</p>
-          <div className="showcase-replay-card__head showcase-replay-card__subhead">
-            <span className="showcase-replay-card__title">{replay.reviewTitle}</span>
-            <span className="showcase-replay-card__pass">{replay.reviewBadge}</span>
-          </div>
-          {replay.reviewHighlights.map((item) => (
-            <div key={`${item.dimension}-${item.citation}`} className="showcase-replay-card__desc">
-              <strong>{`${item.dimension}（${item.verdict}）`}</strong>
-              {item.citation ? ` · ${item.citation}` : ''}
-              {item.comment ? ` — ${item.comment}` : ''}
+          {/* 2. k-1 Spoiler-Free Chapter Drawer */}
+          <section className="showcase-replay-card" data-testid="replay-card-k1">
+            <div className="showcase-replay-card__head">
+              <span className="showcase-replay-card__title">{replay.k1Title}</span>
+              <span className="showcase-replay-card__pass">{replay.k1Badge}</span>
             </div>
-          ))}
-        </section>
+            <p className="showcase-replay-card__desc">{replay.k1Summary}</p>
+            {replay.k1IncludedFacts.length > 0 && (
+              <div className="showcase-replay-chips">
+                {replay.k1IncludedFacts.map((fact) => (
+                  <span key={fact} className="showcase-replay-chip">
+                    {fact}
+                  </span>
+                ))}
+              </div>
+            )}
+            {replay.k1ShieldedFacts.map((fact) => (
+              <p key={fact} className="showcase-replay-card__desc">
+                {fact}
+              </p>
+            ))}
+          </section>
 
-        {/* 4. Word-Level Polish LCS Diff Card */}
-        <section className="showcase-replay-card" data-testid="replay-card-diff">
-          <div className="showcase-replay-card__head">
-            <span className="showcase-replay-card__title">{replay.diffTitle}</span>
-            <span className="showcase-replay-card__pass">
-              {t('guide.tour.replay.zeroPersonaBleed')}
-            </span>
-          </div>
-          {replay.diffMeta && <p className="showcase-replay-card__desc">{replay.diffMeta}</p>}
-          <div className="showcase-replay-diff" data-testid="replay-pure-diff-text">
-            {replay.diffChanges.map((change, idx) => {
-              const seg = splitInlineDiff(change.before, change.after);
-              return (
-                <div
-                  key={`${change.label}-${idx}`}
-                  style={idx > 0 ? { marginTop: '8px' } : undefined}
-                >
-                  <div className="showcase-replay-card__title">{change.label}</div>
-                  <div>
-                    {seg.prefix && <span>{seg.prefix}</span>}
-                    {seg.deleted && <del>{seg.deleted}</del>}
-                    {seg.inserted && <ins>{seg.inserted}</ins>}
-                    {seg.suffix && <span>{seg.suffix}</span>}
+          {/* 3. llmlint 3-Layer Quote Mask + 8-D Cited Review */}
+          <section className="showcase-replay-card" data-testid="replay-card-lint">
+            <div className="showcase-replay-card__head">
+              <span className="showcase-replay-card__title">{replay.lintTitle}</span>
+              <span className="showcase-replay-card__pass">{replay.lintBadge}</span>
+            </div>
+            <p className="showcase-replay-card__desc">{replay.lintSummary}</p>
+            <div className="showcase-replay-card__head showcase-replay-card__subhead">
+              <span className="showcase-replay-card__title">{replay.reviewTitle}</span>
+              <span className="showcase-replay-card__pass">{replay.reviewBadge}</span>
+            </div>
+            {replay.reviewHighlights.map((item) => (
+              <div
+                key={`${item.dimension}-${item.citation}`}
+                className="showcase-replay-card__desc"
+              >
+                <strong>{`${item.dimension}（${item.verdict}）`}</strong>
+                {item.citation ? ` · ${item.citation}` : ''}
+                {item.comment ? ` — ${item.comment}` : ''}
+              </div>
+            ))}
+          </section>
+
+          {/* 4. Word-Level Polish LCS Diff Card */}
+          <section className="showcase-replay-card" data-testid="replay-card-diff">
+            <div className="showcase-replay-card__head">
+              <span className="showcase-replay-card__title">{replay.diffTitle}</span>
+              <span className="showcase-replay-card__pass">
+                {t('guide.tour.replay.zeroPersonaBleed')}
+              </span>
+            </div>
+            {replay.diffMeta && <p className="showcase-replay-card__desc">{replay.diffMeta}</p>}
+            <div className="showcase-replay-diff" data-testid="replay-pure-diff-text">
+              {replay.diffChanges.map((change, idx) => {
+                const seg = splitInlineDiff(change.before, change.after);
+                return (
+                  <div
+                    key={`${change.label}-${idx}`}
+                    style={idx > 0 ? { marginTop: '8px' } : undefined}
+                  >
+                    <div className="showcase-replay-card__title">{change.label}</div>
+                    <div>
+                      {seg.prefix && <span>{seg.prefix}</span>}
+                      {seg.deleted && <del>{seg.deleted}</del>}
+                      {seg.inserted && <ins>{seg.inserted}</ins>}
+                      {seg.suffix && <span>{seg.suffix}</span>}
+                    </div>
+                    {change.rationale && (
+                      <p className="showcase-replay-card__desc">{change.rationale}</p>
+                    )}
                   </div>
-                  {change.rationale && (
-                    <p className="showcase-replay-card__desc">{change.rationale}</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+                );
+              })}
+            </div>
+          </section>
+        </div>
       </PanelBody>
 
       {/* Zero-billing Composer Guardrail */}

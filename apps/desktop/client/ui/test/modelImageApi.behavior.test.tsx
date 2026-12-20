@@ -94,7 +94,11 @@ describe('per-model image API format', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'settings.applyChanges' }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].keys[0]).toEqual({ ...saved, name: 'Renamed provider' });
+    expect(save.mock.calls[0]![0].keys[0]).toEqual({
+      ...saved,
+      localService: false,
+      name: 'Renamed provider',
+    });
   });
 
   it('sets NovelAI only on the selected image model without changing connection or text settings', async () => {
@@ -112,6 +116,7 @@ describe('per-model image API format', () => {
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(save.mock.calls[0]![0].keys[0]).toEqual({
       ...key,
+      localService: false,
       models: [{ ...image, imageApi: 'novelai' }, text],
     });
   });
@@ -126,7 +131,7 @@ describe('per-model image API format', () => {
     fireEvent.change(screen.getByLabelText('settings.modelImageApi'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'settings.applyChanges' }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].keys[0]).toEqual(key);
+    expect(save.mock.calls[0]![0].keys[0]).toEqual({ ...key, localService: false });
     expect(save.mock.calls[0]![0].keys[0]!.models[0]).not.toHaveProperty('imageApi');
   });
 
@@ -181,7 +186,7 @@ describe('per-model image API format', () => {
     expect(screen.getByLabelText('settings.modelImageApi')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'settings.applyChanges' }));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    expect(save.mock.calls[0]![0].keys[0]).toEqual(key);
+    expect(save.mock.calls[0]![0].keys[0]).toEqual({ ...key, localService: false });
   });
 
   it('clears the format on refreshed capability changes and preserves unchanged image choices', async () => {

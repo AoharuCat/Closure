@@ -1,6 +1,7 @@
 import { memo, type ReactNode, type RefObject } from 'react';
 import type { ImageStudioView } from '@closure/shared-contracts/contracts/image-studio';
 import {
+  Badge,
   Button,
   FluentIcon,
   Menu,
@@ -104,6 +105,19 @@ export const ImageStudioTopBar = memo(function ImageStudioTopBar({
       </TabList>
 
       <header className="image-studio-toolbar vs-toolbar-actions">
+        {isSandboxShowcase && (
+          <Badge
+            size="medium"
+            appearance="tint"
+            color="informative"
+            className="vs-topbar-sandbox-badge"
+            data-testid="image-studio-sandbox-readonly-banner"
+            title={t('imageStudio.sandbox.readonlyBanner')}
+            aria-label={t('imageStudio.sandbox.readonlyBannerCompact')}
+          >
+            {t('agent.sandboxReadonlyBadge')}
+          </Badge>
+        )}
         <BossBlurToggleButton compact t={t} />
         {view?.context &&
           (() => {

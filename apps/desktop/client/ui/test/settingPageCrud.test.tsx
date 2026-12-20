@@ -350,7 +350,7 @@ describe('locked（B4：field 级锁三态）', () => {
     const banner = container.querySelector('[data-setting-locked]');
     expect(banner).not.toBeNull();
     expect(banner?.textContent).toContain('设定卡已被锁定'); // 真 zh 文案（非键名）
-    expect((container.querySelector('.card-form-name') as HTMLInputElement).disabled).toBe(true);
+    expect((container.querySelector('.card-form-name') as HTMLInputElement).readOnly).toBe(true);
     // W11b：删除收进「⋯」菜单——只读时菜单里没有删除项。
     expect(screen.queryByRole('button', { name: '删除这张卡' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }));

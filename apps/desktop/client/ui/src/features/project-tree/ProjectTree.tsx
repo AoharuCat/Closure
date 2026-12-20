@@ -171,12 +171,12 @@ export function ProjectTree() {
       scenes: t('projectTree.scenes'),
       assets: t('projectTree.assetsDir'),
       maps: t('projectTree.mapsDir'),
+      materials: t('projectTree.materials'),
       settings: t('projectTree.settingsDir'),
       'project.yaml': t('projectTree.projectConfig'),
     }),
     [t],
   );
-
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set(['/']));
   const [fileTree, setFileTree] = useState<FileEntry[] | null>(null);
   const [ctxMenu, setCtxMenu] = useState<CtxState>(null);

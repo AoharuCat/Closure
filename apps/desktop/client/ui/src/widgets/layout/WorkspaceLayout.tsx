@@ -18,6 +18,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { hasActiveBlockingModal } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useProjectTreeResize, useAgentPanelResize } from '../../shared/hooks/usePanelResize';
+import { useBottomPanelLayout } from '../../features/bottom-panel/useBottomPanelLayout';
 import { useAutoSave } from '../../shared/hooks/useAutoSave';
 import { StatusBar } from '../../features/status-bar/StatusBar';
 import { deriveWorkspaceLayout, type WorkspaceLayoutModel } from './workspaceLayoutModel';
@@ -264,6 +265,7 @@ function WorkspaceContent() {
   const { t } = useI18n(resolvedLocale);
   const handleTreeResize = useProjectTreeResize();
   const handleAgentResize = useAgentPanelResize();
+  const bp = useBottomPanelLayout();
   useAutoSave();
   const tourActive = useTourStore((s) => s.active);
   const tourStepIndex = useTourStore((s) => s.stepIndex);
@@ -280,10 +282,10 @@ function WorkspaceContent() {
   );
   const [sidebarOverlayOpen, setSidebarOverlayOpen] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(agentPanelOpen);
+  const sidebarRef = useRef<HTMLDivElement>(null);
   const workbenchPaneRef = useRef<HTMLDivElement>(null);
   const workbenchRailRef = useRef<HTMLButtonElement>(null);
   const workbenchFocusTarget = useRef<'rail' | 'pane' | null>(null);
-  // Retain the single panel instance through collapse: closing is not a session exit.
   useEffect(() => {
     if (agentPanelOpen) setWorkbenchMounted(true);
   }, [agentPanelOpen]);
@@ -308,7 +310,6 @@ function WorkspaceContent() {
     };
   }, []);
 
-  // Feed previous layout back for breakpoint hysteresis, and reserve extra width for WritingPage's chapter rail.
   const writingExtraFloor = activePage === 'writing' && mainView === 'page' ? 196 : 0;
   const previousLayoutRef = useRef<WorkspaceLayoutModel | null>(null);
   const layout = deriveWorkspaceLayout(
@@ -326,17 +327,13 @@ function WorkspaceContent() {
     previousLayoutRef.current = layout;
   });
 
-  // Reset temporary narrow-mode workbench overlay when leaving single-surface mode.
   useEffect(() => {
     if (!singleSurface) setTemporaryWorkbench(false);
   }, [singleSurface]);
 
-  // Keep narrow/200%-zoom singleSurface aligned with Spotlight Tour steps (Steps 1–5 main page, Step 6 director workbench).
   useEffect(() => {
-    if (!tourActive) return;
-    const wantWorkbench = Boolean(TOUR_STEPS[tourStepIndex]?.agentPanelOpen);
-    if (singleSurface) {
-      setTemporaryWorkbench(wantWorkbench);
+    if (tourActive && singleSurface) {
+      setTemporaryWorkbench(Boolean(TOUR_STEPS[tourStepIndex]?.agentPanelOpen));
     }
   }, [tourActive, tourStepIndex, singleSurface]);
 
@@ -380,8 +377,6 @@ function WorkspaceContent() {
     temporaryWorkbench,
   ]);
 
-  // Sidebar overlay is session-scoped: reset on project switch, close, or dock; promote docked->overlay on shrink
-  // or open via explicit user revealSeq increment (never revived by bare store hydration).
   const prevSidebarRef = useRef<{
     projectPath: string | undefined;
     open: boolean;
@@ -409,19 +404,15 @@ function WorkspaceContent() {
     };
   }, [projectPath, projectTreeOpen, layout.treeDocked, sidebarRevealSeq]);
 
-  // Opening a file in single-surface mode reveals the main editor; fullscreen expanded stays sticky until dismissed.
   useEffect(() => {
     if (mainView === 'files' && hasOpenFiles) setTemporaryWorkbench(false);
   }, [mainView, hasOpenFiles, activeFilePath]);
-  const selectSidebar = (panel: SidebarPanel) => {
-    setActiveSidebarPanel(panel);
-  };
+  const selectSidebar = (panel: SidebarPanel) => setActiveSidebarPanel(panel);
   const closeSidebarOverlay = () => {
     setSidebarOverlayOpen(false);
     setProjectTreeOpen(false);
   };
 
-  // Expanded mode only takes effect while open so closing restores docked proportions without losing the flag.
   const isExpanded = agentExpanded && agentPanelOpen;
   const atlasVisible =
     activePage === 'world_map' && !(mainView === 'files' && hasOpenFiles) && !isExpanded;
@@ -434,15 +425,17 @@ function WorkspaceContent() {
     isExpanded || (layout.singleSurface && agentPanelOpen && temporaryWorkbench);
   const sidebarDocked = projectTreeOpen && layout.treeDocked;
   const sidebarVisible = sidebarDocked || (projectTreeOpen && sidebarOverlayOpen);
-  // 停靠侧栏开合动效：关闭中（closing）侧栏保留挂载、以停靠形态收起到 0 宽后再卸载。
-  const sidebarMotion = useSidebarMotion(sidebarDocked, projectTreeOpen);
+  const sidebarMotion = useSidebarMotion(
+    sidebarDocked,
+    projectTreeOpen,
+    sidebarRef,
+    'closure-workspace-sidebar-',
+  );
   const sidebarClosing = sidebarMotion === 'closing';
   const sidebarAsDocked = sidebarDocked || sidebarClosing;
   const sidebarOverlayVisible = !sidebarAsDocked && sidebarVisible;
-  const dismissSidebarOverlay = () => {
-    if (sidebarOverlayVisible) closeSidebarOverlay();
-    else setSidebarOverlayOpen(false);
-  };
+  const dismissSidebarOverlay = () =>
+    sidebarOverlayVisible ? closeSidebarOverlay() : setSidebarOverlayOpen(false);
   const toggleWorkbenchSurface = () => {
     if (!layout.singleSurface) {
       toggleAgentPanel();
@@ -458,13 +451,8 @@ function WorkspaceContent() {
     if (layout.singleSurface) setTemporaryWorkbench(true);
     dismissSidebarOverlay();
   };
-  const toggleWorkbenchExpandedSurface = () => {
-    if (agentPanelOpen && agentExpanded) {
-      setAgentExpanded(false);
-      return;
-    }
-    expandWorkbenchSurface();
-  };
+  const toggleWorkbenchExpandedSurface = () =>
+    agentPanelOpen && agentExpanded ? setAgentExpanded(false) : expandWorkbenchSurface();
   useEffect(() => {
     if (!sidebarOverlayVisible) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -477,14 +465,21 @@ function WorkspaceContent() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [sidebarOverlayVisible, setProjectTreeOpen]);
-  const navMotion = useSidebarMotion(!layout.drawerNavigation, navigationExpanded ?? true);
+  const navMotion = useSidebarMotion(!layout.drawerNavigation, navigationExpanded ?? true, bodyRef);
   const workbenchVisible = agentPanelOpen && (showWorkbench || !layout.singleSurface);
   const workbenchMotion = useSidebarMotion(
     !isExpanded && !layout.singleSurface && agentPanelOpen,
     agentPanelOpen,
+    workbenchPaneRef,
+    'closure-workspace-agent-',
   );
   const workbenchClosing = workbenchMotion === 'closing';
-  const workbenchExpandMotion = useSidebarMotion(isExpanded, isExpanded);
+  const workbenchExpandMotion = useSidebarMotion(
+    isExpanded,
+    isExpanded,
+    workbenchPaneRef,
+    'closure-workspace-workbench-',
+  );
   useLayoutEffect(() => {
     const target = workbenchFocusTarget.current;
     if (target === 'rail' && !workbenchVisible) workbenchRailRef.current?.focus();
@@ -492,11 +487,6 @@ function WorkspaceContent() {
     workbenchFocusTarget.current = null;
   }, [workbenchVisible]);
 
-  // Same-file dual panes overwrite each other (independent editor instances,
-  // no shared doc model) — when any tab activation lands the split's file in
-  // the main pane, collapse the split so the document is only mounted once.
-  // setSplit already prevents this at creation; this catches every later
-  // activation path (tab click, cycle, close-fallback, reopen).
   const splitCollides =
     (splitDirection === 'horizontal' || splitDirection === 'vertical') &&
     splitFilePath !== null &&
@@ -505,11 +495,9 @@ function WorkspaceContent() {
     if (splitCollides) setSplit('none');
   }, [splitCollides, setSplit]);
 
-  // Keep 3 fixed grid columns so closing/opening the sidebar can interpolate cleanly.
   const sidebarTrackWidth = sidebarDocked ? projectTreeWidth + 4 : 0;
-  const gridColumns = `${layout.navWidth}px ${sidebarTrackWidth}px minmax(0, 1fr)`;
   const bodyStyle = {
-    gridTemplateColumns: gridColumns,
+    gridTemplateColumns: `${layout.navWidth}px ${sidebarTrackWidth}px minmax(0, 1fr)`,
     '--workspace-nav-width': `${layout.navWidth}px`,
     '--closure-sidebar-width': `${sidebarTrackWidth}px`,
   } as CSSProperties;
@@ -553,9 +541,7 @@ function WorkspaceContent() {
             <OutlineEditor key={projectPath ?? ''} />
           </div>
         );
-      // 'novel'/'script' are legacy page routes; the manuscript is now edited as
-      // .md file tabs (opened from the overview / project tree). Fall through to
-      // the overview so a stale persisted activePage can't render a dead editor.
+      // Legacy routes fall through to overview.
       case 'novel':
       case 'script':
         return (
@@ -674,10 +660,10 @@ function WorkspaceContent() {
         )}
         {(projectTreeOpen || sidebarClosing) && (
           <div
+            ref={sidebarRef}
             className={`workspace-sidebar${sidebarAsDocked ? ' workspace-sidebar--docked' : sidebarVisible ? ' workspace-sidebar--overlay closure-acrylic' : ' workspace-sidebar--hidden'}${sidebarMotion !== 'idle' ? ` workspace-sidebar--${sidebarMotion}` : ''}`}
             data-sidebar-mode={sidebarAsDocked ? 'docked' : sidebarVisible ? 'overlay' : 'hidden'}
             data-sidebar-panel={activeSidebarPanel}
-            // 停靠态宽度由网格列决定（随开合过渡）；面板内容固定为面板宽，收起时被裁切而不重排。
             style={
               sidebarAsDocked
                 ? ({ '--sidebar-content-width': `${projectTreeWidth}px` } as CSSProperties)
@@ -784,8 +770,6 @@ function WorkspaceContent() {
                   </ErrorBoundary>
                 )}
               </Suspense>
-              {/* Expanded workbench is a focus mode — output/tasks aren't
-                  co-rendered with the dominant workbench. Docked mode keeps them. */}
               <SlideIn
                 visible={!isExpanded && bottomPanelOpen}
                 unmountOnExit
@@ -793,11 +777,23 @@ function WorkspaceContent() {
                 distance={16}
               >
                 <div
-                  className="closure-bottom-panel-host"
+                  className={`closure-bottom-panel-host${bp.maximized ? ' closure-bottom-panel-host--maximized' : ''}`}
+                  style={
+                    {
+                      '--closure-bottom-panel-height': `${bp.bottomPanelHeight}px`,
+                    } as CSSProperties
+                  }
                   data-closing={!isExpanded && bottomPanelOpen ? undefined : 'true'}
                   inert={isExpanded || !bottomPanelOpen || undefined}
                   aria-hidden={isExpanded || !bottomPanelOpen || undefined}
                 >
+                  {!bp.maximized && (
+                    <ResizeHandle
+                      direction="vertical"
+                      onResize={bp.handleResize}
+                      aria-label={t('bottomPanel.resizeHandle')}
+                    />
+                  )}
                   <ErrorBoundary surfaceName="bottom-panel" resetKeys={[projectPath]}>
                     <Suspense fallback={null}>
                       <BottomPanel />

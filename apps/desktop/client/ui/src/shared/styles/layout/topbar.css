@@ -163,7 +163,7 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
   max-height: 100%;
   padding: var(--closure-dialog-pad);
   overflow: hidden;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 :where(.closure-global-dialog) > .fui-DialogBody.fui-DialogBody {
@@ -253,7 +253,7 @@ html[data-window-fullscreen="true"] .topbar-traffic-light-spacer {
   align-self: stretch;
   width: auto;
   margin: var(--space-xs) calc(-1 * var(--closure-dialog-pad)) calc(-1 * var(--closure-dialog-pad));
-  padding: var(--space-md) var(--closure-dialog-pad);
+  padding: var(--space-lg) var(--closure-dialog-pad);
   border-top: 1px solid var(--border-subtle, var(--colorNeutralStroke2));
   border-radius: 0 0 calc(var(--borderRadiusXLarge) - 1px) calc(var(--borderRadiusXLarge) - 1px);
   background-color: var(--colorNeutralBackground3);

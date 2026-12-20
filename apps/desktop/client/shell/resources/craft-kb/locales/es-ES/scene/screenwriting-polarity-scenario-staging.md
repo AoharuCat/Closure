@@ -4,13 +4,13 @@ title: "Cambio de Polaridad Escénica (+/-), Ingeniería de Escenarios 3×3 (Piv
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 2 del sistema artesanal Ola 19 Una Columna, Cuatro Troncos (mecánica dramática de escena y puesta en escena novelística): construye escenas vivas mediante las tres preguntas de Mamet/Sorkin, tres rondas de escalada táctica, giro de polaridad de valor (+/-), entrar tarde/salir pronto y ganchos hitchcockianos de asimetría informativa; combate fondos planos con selección física 3×3, Pivote de Tres Escenarios (Paradigmas A/B/C) y las Tres Preguntas Inversas del Sirviente/Zhouben; eleva ambiente/trama/personaje a Escenario×Actuación×Imagen; y aplica cinco reglas duras para eliminar el tono de guion en la prosa final."
-tags: [qiaoduan, cambio-polaridad, escenarios-3x3, pivote-tres-escenarios, escenario-actuacion-imagen, sin-tono-guion, tres-preguntas-zhouben, una-columna-cuatro-troncos]
+summary: "Tronco 2 del sistema artesanal Closure Una Columna, Cuatro Troncos (mecánica dramática de escena y puesta en escena novelística): construye escenas vivas mediante las tres preguntas de Mamet/Sorkin, tres rondas de escalada táctica, giro de polaridad de valor (+/-), entrar tarde/salir pronto y ganchos hitchcockianos de asimetría informativa; combate fondos planos con selección física 3×3, Pivote de Tres Escenarios (Paradigmas A/B/C) y las Tres Preguntas Inversas del Sirviente/Zhouben; eleva ambiente/trama/personaje a Escenario×Actuación×Imagen; y aplica cinco reglas duras para eliminar el tono de guion en la prosa final."
+tags: [qiaoduan, cambio-polaridad, escenarios-3x3, pivote-tres-escenarios, escenario-actuacion-imagen, sin-tono-guion, tres-preguntas-zhouben]
 ---
 
 # Cambio de Polaridad Escénica `+/-` × Ingeniería de Escenarios 3×3 (Pivote de Tres Escenarios) × Escenario × Actuación × Imagen y Cinco Reglas contra el Tono de Guion
 
-> Esta guía es el **Tronco 2 (Mecánica Dramática Microescénica y Puesta en Escena Novelística)** del sistema **«Una Columna, Cuatro Troncos»** de la Ola 19: consolida primero el giro de polaridad, la fricción espacial y la actuación jugable en la capa de ensayo dramático, y desmonta después todo andamiaje de guion con cinco reglas duras de traducción para que el texto definitivo respire como novela viva y encarnada.
+> Esta guía es el **Tronco 2 (Mecánica Dramática Microescénica y Puesta en Escena Novelística)** del sistema **«Una Columna, Cuatro Troncos»** : consolida primero el giro de polaridad, la fricción espacial y la actuación jugable en la capa de ensayo dramático, y desmonta después todo andamiaje de guion con cinco reglas duras de traducción para que el texto definitivo respire como novela viva y encarnada.
 
 ---
 
@@ -33,11 +33,11 @@ Antes de escribir cualquier escena clave, pasa cinco filtros para erradicar «di
 4. **Entrar Tarde, Salir Pronto (Enter Late, Leave Early)**:
    - Suprime el primer tercio de trayecto, entrada por la puerta, saludos y servir el té; corta directo a la línea donde el choque ya arde.
    - Suprime las explicaciones tras el giro y las despedidas formales; sal 1–2 golpes sensoriales o físicos después de asestar el vuelco.
-5. **Gancho Hitchcockiano de Asimetría Informativa (`infoGapHook`: Bomba bajo la Mesa)**:
+5. **Gancho Hitchcockiano de Asimetría Informativa (info gap hook: Bomba bajo la Mesa)**:
    - Una explosión súbita solo asusta 15 segundos; mostrar antes al lector una bomba de relojería de 5 minutos bajo la mesa mientras dos personajes conversan tranquilamente y retrasan su salida exprime toda la escena en **ironía dramática** asfixiante.
    - Exige tres piezas: **cuenta atrás + regla de activación + consecuencia letal**, guardando aislamiento estricto de POV para que quien ignora la bomba nunca actúe como adivino.
-6. **Cambio Flexible de Lente por Escena (`activePhilosophyLens`) × Integración Sin Usos Únicos EP13 × Minería Inversa de Motivos EP21**:
-   - Las 6 filosofías no son jaulas excluyentes: cualquier escena puede cambiar `craftBlueprint.activePhilosophyLens` (p. ej., pesquisa previa bajo `plot_drive`, saltando enseguida a `emotion_drive` o `target_climax` en el clímax de confrontación pública).
+6. **Cambio Flexible de Lente por Escen × Integración Sin Usos Únicos EP13 × Minería Inversa de Motivos EP21**:
+   - Las 6 filosofías no son jaulas excluyentes: cualquier escena puede cambiar active philosophy lens (p. ej., pesquisa previa bajo plot drive, saltando enseguida a emotion drive o target climax en el clímax de confrontación pública).
    - Aplica la **integración lógica sin usos únicos EP13** (reutiliza personajes, rasgos y utilería existentes; prohíbe figurantes desechables de un solo uso) y la **minería inversa de motivos EP21** (rastrea las secuelas de la escena hacia atrás en capítulos previos para tejer pistas continuas del antagonista).
 
 ### Demostración Práctica: Negociación de Embargo de 90 Segundos
@@ -61,9 +61,9 @@ Deja de encerrar tus escenas capitales en «una tetería / el salón / una sala 
 | **2. Traducir a 3 requisitos físicos** | Convierte metas en rasgos espaciales visibles | ① Plaza abierta de tránsito natural; ② pegado al rótulo o feudo del rival; ③ plataforma móvil o vía de fuga a distinto nivel. | ① Espacio estrecho y semitransparente; ② ruido constante alto que tape la voz; ③ superficies que retengan tinta, grasa o huellas. |
 | **3. Comprimir la singularidad de fricción** | Haz chocar los requisitos hasta parir un dispositivo único | *«Puesto fijo no huye»* × *«debe reunir gentío»* → **¡Escenario móvil ambulante / carroza festiva!** | *«Silencio secreto»* × *«no se puede cerrar la puerta sin levantar sospechas»* → **¡Junto a la válvula de vapor activa de un antiguo taller de tintado!** |
 
-### 2. Pivote de Tres Escenarios (`scenario_pivot` · Prohibido Conformarse con el Primer Decorado Mediocre)
+### 2. Pivote de Tres Escenarios (scenario pivot · Prohibido Conformarse con el Primer Decorado Mediocre)
 
-En escenas `heavy_dramatize`, diseña tres encarnaciones espaciales según tres paradigmas profesionales (combinables con selección ciega en `draw_variants`):
+En escenas heavy dramatize, diseña tres encarnaciones espaciales según tres paradigmas profesionales (combinables con selección ciega en draw variants):
 - **Paradigma A · Ritmo de Actuación (Arquetipo: Barco de Flores)**:
   - Compases: `Acumulación de presagio → clímax disruptivo diferenciado (convicción escénica por encima del detallismo pedante) → eco doble (estallido coral del público + eco íntimo y quieto del protagonista)`.
   - Movimiento firma: Inserta entre clímax y eco un **fotograma congelado dual próximo-lejano (quietud dentro del movimiento)**: primer plano bullente de gentío u oleaje, centro inmóvil en un microgesto o mirada contenida.
@@ -93,9 +93,9 @@ Elevar los clásicos «Ambiente / Trama / Personaje» a tres pilares escénicos 
 | **Personaje** | **Imagen (La Interacción Esculpe el Perfil)** | Cada réplica, esquive y remate debe pulir el contraste propio de cada voz, sin convertir al reparto entero en clonadores de frases ingeniosas. | Un estratega frío y un mercenario impulsivo discutiendo exactamente con la misma jerga irónica de internet. |
 
 - **Subtexto y Desfase Superficie-Fondo**: En choques emocionales de alto riesgo (rupturas, tanteos, encargos mortales), haz que forcejeen por una menudencia u objeto inmediato (cuadrar una cuenta, picar verdura, devolver una llave) para que la exigencia real filtre por desvíos verbales y pausas de la mano.
-- **Motivación de Actuación EP19 (4 Fuentes · Cura del «Intercambio Cortés Plano» `flat_polite_exchange`)**:
+- **Motivación de Actuación EP19 (4 Fuentes · Cura del «Intercambio Cortés Plano» flat polite exchange)**:
   - Distingue la **motivación de historia** (llevar el hecho de A a B) de la **motivación de actuación** (por qué merece la pena *ver interpretar* esta escena justo ahora); sin la segunda, una escena lógicamente impecable degenera en un manual cortés de preguntas y respuestas.
-  - Cuatro fuentes (`staging.performanceMotivation`): ① **`deus_ex_micro`** (microcoincidencia tensión→alivio; brillante si es ingeniosa, peligrosa si abusa y delata la mano del autor); ② **`character_source`** (un personaje travieso o puntilloso enciende el juego; fuente más libre e inagotable —usa **marcadores entre corchetes** como `[aquí réplica mordaz]` durante el primer tirón para no frenar el pulso); ③ **`plot_contrast`** (inversión o choque de situación); ④ **`env_rule_trial`** (ensayos corales `1..N-1` que exhiben reglas del mundo y lucimiento antes de que el intento `N` rompa el cerco).
+  - Cuatro fuentes : ① **deus ex micro** (microcoincidencia tensión→alivio; brillante si es ingeniosa, peligrosa si abusa y delata la mano del autor); ② **character source** (un personaje travieso o puntilloso enciende el juego; fuente más libre e inagotable —usa **marcadores entre corchetes** como `[aquí réplica mordaz]` durante el primer tirón para no frenar el pulso); ③ **plot contrast** (inversión o choque de situación); ④ **env rule trial** (ensayos corales `1..N-1` que exhiben reglas del mundo y lucimiento antes de que el intento `N` rompa el cerco).
   - **Línea Roja Dura**: La motivación de actuación debe **subordinarse estrictamente a la de historia** y respetar los tres límites (sin torcer la trama principal / sin romper el perfil / sin violar la atmósfera real); su frecuencia funciona como dial de tono (alta = ritmo vivo tipo cómic; contenida = lírico/abstracto).
 - **Ritmo de Párrafo en Tres Sentidos EP22 (`Apertura / Progresión / Cierre` · Ritual × Frescura)**:
   - Trata cada unidad autónoma de párrafo como tres compases sostenidos por **contraste + rotación de recursos**: ① **Entrada en Tres Elementos** (grito ambiental o irrupción activa que abre la escena); ② **Irrupción Emocional Fuerte** (gesto físico desbordado, ruido seco o dardo mordaz / exabrupto a tiempo que sustituya directamente falsas transiciones tipo *«el ambiente cambió de golpe»*); ③ **Remate / Réplica Tajante** (sentencia rotunda o pulla afilada que cierra la unidad en seco).
@@ -134,4 +134,4 @@ Elevar los clásicos «Ambiente / Trama / Personaje» a tres pilares escénicos 
 - [ ] Superado el diseño físico 3×3 y las Tres Preguntas Inversas del Sirviente/Zhouben (imposible representarla igual en una sala blanca); escenas clave comparadas vía Pivote de Tres Escenarios.
 - [ ] Cero términos crudos de cámara, cero etiquetas emotivas entre paréntesis y cero tironeo diálogo cercano vs. descripción lejana.
 - [ ] Todo toque de humor supera las cuatro válvulas (Permiso de Escenario → Actuación → Imagen → Sugerencia indirecta); los pasajes de transición cortés se curan mediante motivación de actuación EP19 (subordinada a la historia) y respetan las unidades de tres sentidos EP22 junto con fronteras íntegras de revisión.
-- **Persistencia en Closure**: `scene_graph_update` (`craftBlueprint.activePhilosophyLens`, `goal/obstacle/tacticShift`, `polarity`, `scenario3x3`, `staging` incl. `performanceMotivation`, `cadenceAndAnchors`, `infoGapHook`, `novelTranslationCues`), `info_release_map_update` y `draw_variants(mode="scenario_pivot")`.
+- **Guardar en Closure**: Mantén objetivo, obstáculo, cambio táctico, polaridad, escenografía 3×3, motivación escénica y gancho de asimetría en el detalle de escena, comparando tres escenarios con Variantes.

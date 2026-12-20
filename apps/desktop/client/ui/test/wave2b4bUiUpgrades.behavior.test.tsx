@@ -652,7 +652,7 @@ describe('Wave 2B + 4B UI Upgrades & 10-Locale Behavior', () => {
     expect(advisory.textContent).toContain('1.5.30');
     expect(advisory.textContent).toContain('agy update');
     expect(screen.getByText(tZh('agyBridge.quotaSaverDesc'))).toBeInTheDocument();
-    expect(tEn('agyBridge.quotaSaverDesc')).toContain('off by default');
+    expect(tEn('agyBridge.quotaSaverDesc')).toMatch(/off by default/i);
     first.unmount();
 
     const second = render(<AgyBridgeSection t={tZh} cliVersion="1.5.30" />);

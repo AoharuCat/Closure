@@ -9,9 +9,9 @@ researchSettings:
   saveFailed: "Falha ao salvar: {reason}"
   unsavedChanges: "Alterações não salvas"
   searchTitle: "Busca na Web e Wikis"
-  searchSubtitle: "Mecanismos gratuitos integrados e predefinições de wiki já vêm prontos; clique em uma cápsula para alternar a fonte."
+  searchSubtitle: "Mecanismos gratuitos integrados e predefinições de wiki já vêm prontos; clique em um seletor para alternar a fonte."
   freeEnginesTitle: "Mecanismos gratuitos integrados"
-  freeEnginesDesc: "Fontes gratuitas ativadas rodam em paralelo por padrão. Clique em qualquer cápsula para alterná-la."
+  freeEnginesDesc: "Fontes gratuitas ativadas rodam em paralelo por padrão. Clique em qualquer seletor para alterná-la."
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu"
   freeEngine_sogou: "Sogou"
@@ -58,8 +58,6 @@ researchSettings:
   wikiHint: "Informe um ID de site, nome de exibição e URL base (ex.: https://prts.wiki)."
   readingGroupTitle: "Leitura Web e Navegador Controlado"
   readingGroupSubtitle: "Extração de artigos em dupla camada e renderização dinâmica oculta integradas, além de navegador local isolado."
-  builtinReaderTitle: "Extração de artigos + renderização dinâmica oculta integradas prontas"
-  builtinReaderDesc: "Extrai prosa limpa de artigos e renderiza páginas dinâmicas automaticamente sem serviços de terceiros."
   badgeReady: "Pronto"
   browserRowTitle: "Navegador de pesquisa controlado"
   browserRowDesc: "Executa Chrome / Edge local em perfil isolado separado dos seus dados pessoais de navegação."
@@ -314,7 +312,7 @@ researchFast:
   reprobeTools: "Redetectar"
   reprobingTools: "Detectando…"
   reprobedToast: "Ferramentas locais redetectadas"
-  wikiPresetToggleHint: "Clique nas cápsulas para alternar fontes públicas de wiki (Wikipédia em chinês e inglês, Moegirl e Wikidata vêm ativadas por padrão; wikis de nicho são opcionais). Salve para aplicar."
+  wikiPresetToggleHint: "Clique nos seletores para alternar fontes públicas de wiki (Wikipédia em chinês e inglês, Moegirl e Wikidata vêm ativadas por padrão; wikis de nicho são opcionais). Salve para aplicar."
 
 # ── searchBoostSettings ──
 searchBoostSettings:

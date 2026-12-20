@@ -478,18 +478,18 @@ export function CharacterTierStudioSection({
               {t('settingPage.characterTier.autoBadge', { tier: effectiveTier })}
             </span>
           )}
-          <span
-            className={`card-form-char-tier-completeness${completeness.complete ? ' is-complete' : ''}`}
-            data-character-tier-completeness={`${completeness.satisfiedCount}/${completeness.requiredCount}`}
-            data-character-tier-complete={completeness.complete ? 'true' : 'false'}
-          >
-            {completeness.complete
-              ? t('settingPage.characterTier.completenessReady')
-              : t('settingPage.characterTier.completenessLabel', {
-                  satisfied: completeness.satisfiedCount,
-                  required: completeness.requiredCount,
-                })}
-          </span>
+          {!completeness.complete && (
+            <span
+              className="card-form-char-tier-completeness"
+              data-character-tier-completeness={`${completeness.satisfiedCount}/${completeness.requiredCount}`}
+              data-character-tier-complete="false"
+            >
+              {t('settingPage.characterTier.completenessLabel', {
+                satisfied: completeness.satisfiedCount,
+                required: completeness.requiredCount,
+              })}
+            </span>
+          )}
         </div>
 
         <div className="card-form-char-tier-actions">
@@ -504,16 +504,14 @@ export function CharacterTierStudioSection({
             >
               {t('settingPage.characterTier.promoteTo', { tier: nextPromoteTier })}
             </Button>
-          ) : (
+          ) : !completeness.complete ? (
             <span
-              className={`card-form-char-tier-max${completeness.complete ? '' : ' is-pending'}`}
-              data-character-tier-max={completeness.complete ? 'complete' : 'incomplete'}
+              className="card-form-char-tier-max is-pending"
+              data-character-tier-max="incomplete"
             >
-              {completeness.complete
-                ? t('settingPage.characterTier.maxTierReached')
-                : t('settingPage.characterTier.tierSIncomplete')}
+              {t('settingPage.characterTier.tierSIncomplete')}
             </span>
-          )}
+          ) : null}
           {explicitTier !== undefined && !readOnly && (
             <Button
               size="small"
@@ -622,7 +620,7 @@ export function CharacterTierStudioSection({
                 rows={2}
                 label={labelFor('character', 'npcAutonomy.independentAgenda', t)}
                 value={getPathValue(card, 'npcAutonomy.independentAgenda')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.independentAgenda', raw));
                 }}
@@ -636,7 +634,7 @@ export function CharacterTierStudioSection({
               <FormTextControl
                 label={labelFor('character', 'npcAutonomy.localSuperiority', t)}
                 value={getPathValue(card, 'npcAutonomy.localSuperiority')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.localSuperiority', raw));
                 }}
@@ -650,7 +648,7 @@ export function CharacterTierStudioSection({
               <FormTextControl
                 label={labelFor('character', 'npcAutonomy.resourceCeiling', t)}
                 value={getPathValue(card, 'npcAutonomy.resourceCeiling')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.resourceCeiling', raw));
                 }}
@@ -666,7 +664,7 @@ export function CharacterTierStudioSection({
                 rows={2}
                 label={labelFor('character', 'npcAutonomy.flipPrerequisites', t)}
                 value={getPathValue(card, 'npcAutonomy.flipPrerequisites')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.flipPrerequisites', raw));
                 }}
@@ -744,7 +742,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={labelFor('character', 'dramaticMisalignment.innerTraitOrSkill', t)}
                     value={misalignmentDraft.innerTraitOrSkill}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     onCommit={(raw) => updateMisalignmentDraft({ innerTraitOrSkill: raw })}
                   />
                 </div>
@@ -756,7 +754,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={labelFor('character', 'dramaticMisalignment.outerRoleOrContext', t)}
                     value={misalignmentDraft.outerRoleOrContext}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     onCommit={(raw) => updateMisalignmentDraft({ outerRoleOrContext: raw })}
                   />
                 </div>
@@ -799,7 +797,7 @@ export function CharacterTierStudioSection({
                     rows={2}
                     label={labelFor('character', 'dramaticMisalignment.expectedIronyPayoff', t)}
                     value={misalignmentDraft.expectedIronyPayoff}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     onCommit={(raw) => updateMisalignmentDraft({ expectedIronyPayoff: raw })}
                   />
                 </div>
@@ -821,6 +819,7 @@ export function CharacterTierStudioSection({
           <div className="card-form-promote-banner__row">
             <div className="card-form-promote-banner__copy">
               <span className="card-form-promote-banner__title">
+                <FluentIcon name="sparkle" width={13} height={13} />{' '}
                 {t('settingLocksTimeline.chessCard.promoteTitle')}
               </span>
               <p className="card-form-promote-banner__desc">{promotionReasonText}</p>
@@ -834,6 +833,7 @@ export function CharacterTierStudioSection({
               <Button
                 size="small"
                 appearance="primary"
+                icon={<FluentIcon name="sparkle" />}
                 disabled={readOnly || isCardLocked || promoting}
                 data-character-promote-active-actor
                 onClick={() => setPromoteConfirmOpen(true)}
@@ -977,7 +977,7 @@ export function CharacterTierStudioSection({
             label={labelFor('character', 'basics.functionalRole', t)}
             value={getPathValue(card, 'basics.functionalRole')}
             suggestions={vocabFor('FUNCTIONAL_CHARACTER_ROLE')}
-            disabled={readOnly}
+            readOnly={readOnly}
             t={t}
             onCommit={(raw) => {
               onSaveCard(commitTextField(card, 'basics.functionalRole', raw));
@@ -1046,7 +1046,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveStart')}
                     value={matchedCurve.start_state}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     rejectEmpty
                     onCommit={(raw) => {
                       commitGrowthCurveField('start_state', raw);
@@ -1060,7 +1060,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveWound')}
                     value={matchedCurve.wound_or_lack ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('wound_or_lack', raw);
                     }}
@@ -1073,7 +1073,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveDesire')}
                     value={matchedCurve.desire ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('desire', raw);
                     }}
@@ -1086,7 +1086,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveNeed')}
                     value={matchedCurve.need ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('need', raw);
                     }}
@@ -1099,7 +1099,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveEnd')}
                     value={matchedCurve.end_state ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('end_state', raw);
                     }}

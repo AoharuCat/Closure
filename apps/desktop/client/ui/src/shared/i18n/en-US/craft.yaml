@@ -694,6 +694,7 @@ materials:
     deepRead: Deep-read in Reading DAG
     deepReadHint: Open this material in the Reading DAG workspace for guided deep reading with Closure
     deepReadNotReady: Material is not ready yet; finish ingestion before opening it in the Reading DAG
+    moreMenu: More actions
   detail:
     label: "Material details & provenance"
     close: "Close detail pane"

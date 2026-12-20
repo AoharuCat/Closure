@@ -81,10 +81,10 @@ settingPage:
     autoBadge: "自动推演：{tier}"
     resetAuto: "恢复自动"
     promoteTo: "↑ 晋升为 {tier} 级"
-    maxTierReached: "★ 已达最高 S 级"
+    maxTierReached: "已达最高 S 级"
     tierSIncomplete: "当前为 S 级（待补齐锚点）"
     completenessLabel: "立体度锚点 {satisfied}/{required}"
-    completenessReady: "✓ 当前等级关键锚点已齐备"
+    completenessReady: "当前等级关键锚点已齐备"
     missingPrefix: "待补锚点："
     anchors:
       desire_and_bottomline: "核心欲望与底线OOC锚点"
@@ -172,7 +172,7 @@ settingPage:
       categories: "自定义类别 ({count})"
       fields: "字段模板 ({count})"
     presets:
-      appliedBadge: "✓ 已装载"
+      appliedBadge: "已装载"
       recommendedBadge: "契合本书流派"
       adultBadge: "成人轨道专属"
       adultLockedNotice: "当前项目处于常规全年龄轨道，成人拓展预设包已自动隐藏锁定"
@@ -216,7 +216,7 @@ settingPage:
         multiline: "多行文本"
         number: "数值（带单位）"
         select: "下拉单选枚举"
-        chips: "多标签胶囊"
+        chips: "多标签词组"
         boolean: "布尔开关"
         gauge: "进度/刻度槽（Gauge）"
         card_ref: "关联卡片引用（Card Ref）"
@@ -279,6 +279,8 @@ settingPage:
     jumpNav: "表单目录"
     jumpLabel: "跳到："
     jumpTo: "跳到「{section}」"
+    jumpMoreBtn: "全部目录 ({count})"
+    jumpMoreAria: "展开其余 {count} 个表单分区目录"
   # ── 未知 type 卡（归「其他」组，只读 JSON 视图）──
   other:
     readonlyHint: "未知类型的卡（只读）"
@@ -459,16 +461,16 @@ settingPage:
     evidenceFeedback:
       unavailable: "该正文证据对应的章节文件当前不可打开"
       stale: "该正文证据引用的章节内容已发生变更（需重新同步）"
-    boundaryDisclaimer: "📝 上方为作者规划设定 · 下方为正文已发生时态证据"
-    domainFact: "📘 客观事实"
-    domainBelief: "🔮 主观认知 · {name}以为"
-    domainBeliefGeneric: "🔮 角色主观认知"
-    domainPublicClaim: "📢 公开传闻 / 表面身份"
+    boundaryDisclaimer: "上方为作者规划设定 · 下方为正文已发生时态证据"
+    domainFact: "客观事实"
+    domainBelief: "主观认知 · {name}以为"
+    domainBeliefGeneric: "角色主观认知"
+    domainPublicClaim: "公开传闻 / 表面身份"
     opSet: "更新为"
     opIncrement: "增量调整"
     opAppend: "新增记录"
     opRemove: "已失效/解除"
-    jumpToProse: "📖 跳至原文"
+    jumpToProse: "跳至原文"
     jumpDisabledCharacterPov: "角色主观视角下已锁定整章跳转以防剧透越界；切换至读者全知视角可直跳正文"
     rawRecordsDrawerTitle: "跨时间域原始断言流水账（高级溯源）"
     legacyRecordsDrawerTitle: "早期记录顺序归档（仅供历史对照）"
@@ -804,10 +806,10 @@ settingPage:
     stateDestroyed: "已毁损"
     stateSealed: "已封锁"
     stateSecret: "秘密未揭晓"
-    characterLocation: "📍 当前驻留：{location}"
+    characterLocation: "当前驻留：{location}"
     characterTrailCount: "全书足迹经 {count} 地"
     characterTrailBtn: "看行踪"
-    factionTerritory: "🚩 当前掌控版图：{count} 处区域"
+    factionTerritory: "当前掌控版图：{count} 处区域"
     factionTerritoryBtn: "看版图"
   visualMorph:
     optionalAvatarLabel: 可选头像（去视觉工坊）
@@ -882,9 +884,9 @@ settingLocksTimeline:
     fromChapter: 源自第 {chapter} 章
     fromAgent: AI 助手建议
     fromStorySync: 正文同步提炼
-    rowAccept: ✓ 转正
+    rowAccept: 转正
     rowAcceptAria: 确认采纳「{name}」的 AI 补充
-    rowRejectDelete: ✕ 删除
+    rowRejectDelete: 删除
     rowRejectAria: 删除或撤回「{name}」的 AI 补充
     bulkAcceptGroup: 本组一键全部确认
     bannerNewCardTitle: 这张卡片由 AI 自动补充建档，确认前随时可删除
@@ -896,9 +898,9 @@ settingLocksTimeline:
       trustShift: 信任变化
       currentLocation: 当前位置
       injuryState: 伤势状态
-    acceptAction: ✓ 确认
+    acceptAction: 确认
     revertAction: ↶ 撤回本次补充
-    deleteNewAction: ✕ 删除此补充卡
+    deleteNewAction: 删除此补充卡
     fieldUpdatedTag: AI 新更
   viewTabs:
     ariaLabel: 设定卡视图切换
@@ -1136,7 +1138,7 @@ settingLocksTimeline:
       identity_value_mismatch: 身份与三观反差
       forced_persona_contrast: 伪装与本性反差
     misalignmentIncompleteHint: 补全内在特质、外在处境、至少 1 个线索词与反转效果后即会完整保存
-    promoteTitle: "✨ 建议升格为 A 级活棋手"
+    promoteTitle: "建议升格为 A 级活棋手"
     promoteDefaultReason: 该角色近章出场频繁或牵动关键主线，升为 A 级后将拥有独立议程与幕后推演席位
     promoteReasonTemplate: "{name}（{tier} 级）{reasons}，适合晋升为 A 级活棋手"
     promoteReasonSeparator: "，"
@@ -1144,7 +1146,7 @@ settingLocksTimeline:
     promoteReasonChapters: "累计出场 {count} 章"
     promoteReasonStateChanges: "发生 {count} 次状态变化"
     promoteReasonMentions: "累计被提及 {count} 次"
-    promoteBtn: "✨ 升为 A 级活棋手"
+    promoteBtn: "升为 A 级活棋手"
     promoteConfirmTitle: 确认将「{name}」升为 A 级活棋手？
     promoteConfirmHint: 升格后会开启顶置独立议程卡，并纳入后续世界暗流演进；不改动已写正文。
     promoteConfirmAction: 确认升格

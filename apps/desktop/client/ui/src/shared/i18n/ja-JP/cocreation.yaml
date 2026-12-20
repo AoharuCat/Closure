@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: デュアルトラック（成人ビュー）
       dual_track_public: デュアルトラック（公開ビュー）
   entry:
-    drawMode: Draw マルチ候補ドロー
-    finalContextInspector: 5スロット文脈インスペクタ
+    drawMode: 複数案ガチャ比較
+    finalContextInspector: 送信前コンテキスト確認
     foreshadowGantt: 全編伏線ガントチャート
-    recallPreview: 0-LLM リコールプレビュー
+    recallPreview: ローカル記憶検索プレビュー
     safeRename: 全編セーフリネーム
     safeRenameTooltip: 競合ガードとワンクリック取り消し付きで、章や設定を横断して安全に名称変更します
     styleLearning: 改稿文体学習
     volumeRetrospective: 巻末振り返り・POV監査
     writingMenu: 共創ツール
-    writingMenuTooltip: 文体学習、0-LLMリコールプレビュー、伏線ガントチャート、巻末振り返り、Drawモードを開く
+    writingMenuTooltip: 文体学習、ローカル記憶検索、伏線ガント、巻末振り返り、複数案比較を開く
   style:
     afterTextLabel: 著者決定稿
     afterTextPlaceholder: 修正後の決定稿を貼り付けまたは入力…
@@ -76,7 +76,7 @@ cocreation:
       pending: 審査待ち
       rejected: 却下済み
     submitRecord: 審査待ちサンプルとして保存
-    subtitle: 著者の実際の改稿差分から文体の好みを抽出し、採用分を以降の執筆へ反映します
+    subtitle: 著者の実際の改稿前後比較から文体の好みを抽出し、採用分を以降の執筆へ反映します
     title: 改稿文体学習
     toast:
       approve: サンプルを採用しました。今後の文体注入に反映されます
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: 冗長な言葉を削り簡潔に引き締める傾向
     untitledSample: 無題のサンプル
   recall:
-    assembledPromptTitle: 4層結合コンテキストプレビュー
+    assembledPromptTitle: 階層別コンテキスト構成プレビュー
     backfilledTitle: 欠落補完項目（{count}）
     budgetLabel: コンテキスト予算上限
-    budgetOption: "{tokens} Tokens"
+    budgetOption: "{tokens} 枠上限"
     channel:
-      fts5: FTS5 語彙検索
-      storyGraph: StoryGraph グラフ
+      fts5: キーワード完全一致
+      storyGraph: 物語脈絡グラフ
       vecPrimary: 主意味ベクトル
       vecResidual: 残差意味ベクトル
     channelsTitle: 3系統直交リコール分布
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: ヒット断片（{count}）
     horizonChapterOption: 第 {order} 章 · {title}
     horizonLabel: 章の時間地平線（ネタバレ防止上限）
-    idleDesc: 人物・小道具・伏線のキーワードを入力し、LLM費用0で3系統リコールと4層予算を即時確認できます。
+    idleDesc: 人物・小道具・出来事のキーワードを入力し、モデル枠を消費せずヒット結果と階層配分を即座に確認できます。
     idleTitle: リコールプレビューの準備完了
     llmCallsCount: モデル呼出 {count} 回
     noHits: 現在のクエリと時間地平線に一致する断片はありません。
     queryLabel: リコール検索語
     queryPlaceholder: キャラ名、重要アイテム、伏線や場面キーワードを入力…
     rrfScore: RRF {score}
-    runPreview: 0費用で今すぐプレビュー
-    subtitle: FTS5／意味ベクトル／StoryGraphの3系統リコールとネタバレ防止地平線をリアルタイム確認
+    runPreview: ローカル検索を試す
+    subtitle: キーワード・意味・物語脈絡の3経路検索とネタバレ防止ラインをリアルタイム確認
     tier:
       L0: L0 コア骨格
       L1: L1 設定カード
       L2: L2 直近の章
       L3: L3 戦術リコール
-    tiersTitle: 4層トークン予算配分
-    title: 0-LLM リコールプレビュー
-    totalTokensBadge: 推定 {tokens} Tokens
+    tiersTitle: 階層別容量予算
+    title: ローカル記憶検索プレビュー
+    totalTokensBadge: "推定 {tokens} 枠"
     trackBadge: トラック：{track}
     truncated: 切り詰め済み
     zeroCostHint: ローカル索引のみでリアルタイムにシミュレーションするため、モデル課金は発生しません。
-    zeroLlmBadge: 0-LLM 無料
+    zeroLlmBadge: 消費ゼロ・ローカル検索
   inspector:
     clearAction: スロットを空にする
     clearConfirmMessage: 現在セッションのメモリ上にあるコンテキストスナップショットを消去します（会話履歴は保持されます）。
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: モデルへ送信された機密除去済み最終ペイロード
     prunedTitle: このターンで刈り込まれた項目（{count}）
     sanitizedBadge: 認証情報マスク済み
-    savedTokens: -{tokens} Tokens 節約
+    savedTokens: "{tokens} 枠節約"
     slotLabel: "スロット #{seq} · {percent}%"
     slotsAria: 直近のコンテキストスナップショットスロット
     subtitle: モデルへ実際に送信された直近 {maxSlots} ターンの文脈スナップショットと階層予算をリングバッファで保持
-    tierBreakdownTitle: 4層予算割合と項目内訳
-    tierStat: "{tokens} Tokens（{percent}%）· {items} 件"
-    title: 5スロット FinalContext インスペクタ
+    tierBreakdownTitle: 階層別容量割合と項目詳細
+    tierStat: "{tokens} 枠（{percent}%）· {items} 件"
+    title: 送信前コンテキスト確認
     toast:
       cleared: 現在のセッションのコンテキストスロットを消去しました
     turnMeta: ターン {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: 現在 第 {order} 章
     deadlineNote: 回収期限目安：第 {chapter} 章
     detailLine: 第 {start} 章 → 第 {end} 章（スパン {span} 章）
-    emptyDesc: 張った伏線、読者への約束、キャラ間の情報差を登録すると、純CSSタイムラインで一覧管理できます。
+    emptyDesc: 伏線や読者への約束、人物間の情報差を登録すると、視覚的な章タイムラインで一目で把握できます。
     emptyTitle: 伏線・情報差はまだ登録されていません
     field:
       deadlineChapter: 回収予定の章（任意）
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · 注目：{title}（既知：{holder}）"
     formHint: プロジェクトの SQLite 整合性台帳へ保存され、レーティング軌道とロック保護の対象になります。
     formTitle: 伏線／情報差を登録
-    ganttSubtitle: 純CSSの章スイムレーンで未回収伏線とキャラ情報差を一目で把握
+    ganttSubtitle: 章スパンのスイムレーン図で期限超過の伏線と重要情報差をすぐ特定
     ganttTitle: 全編伏線ガントチャート
     holderBadge: 既知：{name}
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: キャラクター名
     characterPlaceholder: 例：林墨
     checkedSummary: "{checked} 件の認知主張を検証し、未特定引用 {skipped} 件をスキップしました。"
-    knowledgeKeyLabel: 知識キー
-    knowledgeKeyPlaceholder: 例：poison_source
+    knowledgeKeyLabel: 確認したい秘密・手がかり
+    knowledgeKeyPlaceholder: 例：隠し扉の仕組み
     leakTitle: "{count} 件の POV 神視点ネタバレ違反を検出"
     leakType:
       mistaken-belief-violation: 誤認状態との矛盾
@@ -258,9 +258,9 @@ cocreation:
     passTitle: POV 神視点ネタバレは検出されませんでした
     quoteLabel: 原文引用（任意）
     quotePlaceholder: 空欄の場合、章本文から抜粋して検証します
-    runButton: 4動詞 POV 監査を実行
+    runButton: 視点ネタバレ監査を実行
     subtitle: 現在章の地平線におけるキャラの既知／未知／誤認境界に基づき、神視点のネタバレを防ぎます。
-    title: 4動詞 POV 神視点ネタバレ監査
+    title: 視点ネタバレ監査
   draw:
     addDirection: 方向を追加
     adoptAction: この案を採用して書き込む
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: "{count} 方向のテキスト候補を並列生成しています。しばらくお待ちください…"
     latencyMs: "{ms} ms"
     noModelBadge: テキストモデル未設定
-    noModelDesc: Draw モードを使うには、モデル設定でテキストモデルを1つ以上有効にしてください。
+    noModelDesc: 複数案比較を使うには、モデル設定でテキストモデルを1つ以上有効にしてください。
     noModelTitle: 利用可能なテキストモデルが見つかりません
     preset:
       atmosphereLabel: 情緒・没入
@@ -299,7 +299,7 @@ cocreation:
     runButton: "{count} 案を同時ドロー"
     subtitle: 2〜10案のマルチ方向ドロー、冒頭アリーナ盲目ランキング、同一テーマ3シーン演出に対応し、採用・融合・再生成が可能
     textOnlyBadge: テキスト専用 · 画像生成なし
-    title: Draw Mode マルチ候補比較
+    title: 複数案ガチャ比較
     toast:
       adopted: 「{label}」を採用して書き込みました（{chars} 字）
     winnerBadge: 採用案

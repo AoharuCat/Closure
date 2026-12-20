@@ -1008,13 +1008,13 @@ tavernCompat:
       native_per_role: "Routage par rôle"
       raw_st_passthrough: "Passage brut ST"
     recompileBtn: "Compiler matrice"
-    heuristicCheckBtn: "Contrôle rapide 0-LLM"
+    heuristicCheckBtn: "Contrôle local par règles"
     progressTitle: "Compilation de la matrice à 7 rôles"
     progressCurrentPrompt: "Analyse : {prompt}"
     backendDecisionModel: "Modèle Décision local"
-    backendHeuristic: "Heuristique 0-LLM"
-    heuristicFallbackNotice: "Matrice générée par heuristique 0-LLM. Configurez un modèle Décision local pour un classement sémantique plus fin."
-    decisionModelMissingNotice: Aucun modèle de décision local actif ni juge en ligne marqué Sans modération détecté. Fonctionnement par heuristiques 0-LLM (précision réduite sur les presets mixtes) ; téléchargez un modèle local ou marquez un juge en ligne comme sans modération.
+    backendHeuristic: "Heuristique par règles"
+    heuristicFallbackNotice: "Matrice générée par heuristique locale. Configurez un modèle Décision local pour un classement sémantique plus fin."
+    decisionModelMissingNotice: Aucun modèle de décision local actif ni juge en ligne marqué Sans modération détecté. Fonctionnement par heuristiques locales (précision réduite sur les presets mixtes) ; téléchargez un modèle local ou marquez un juge en ligne comme sans modération.
     configureDecisionModelAction: "Configurer modèle Décision"
     autoStripRpLabel: Retirer auto. les phrases RP pures en mode roman
     actionsColumnHeader: Actions
@@ -1025,7 +1025,7 @@ tavernCompat:
     filterConflictAll: "Tous les conflits"
     promptColumnHeader: "Bloc du préréglage"
     noMatrixTitle: "Matrice de routage non compilée"
-    noMatrixDesc: "Sélectionnez un préréglage actif ci-dessus puis cliquez sur « Compiler matrice » ou « Contrôle rapide 0-LLM »."
+    noMatrixDesc: "Sélectionnez un préréglage actif ci-dessus puis cliquez sur « Compiler matrice » ou « Contrôle local par règles »."
     showcaseLockedHint: "La compilation et la sauvegarde de la matrice sont désactivées dans le projet démo 00000."
     roles:
       prose_writer: "Rédacteur"
@@ -1164,7 +1164,7 @@ tavernCompat:
       closure_first: Closure garde la souveraineté stylistique, retire en local le style conflictuel et le RP, et romance les règles narratives complémentaires.
     minimalPrincipleNotice: "Les 3 modes appliquent le principe de réécriture minimale : préserver la voix et l'intention ; les blocs explicites sont gelés en local et jamais envoyés dans le cloud."
     runAiBtn: Découper et réécrire au minimum
-    runLocalBtn: Retrait RP local 0-LLM seul
+    runLocalBtn: Retrait RP local seul
     runningLabel: Découpage et réécriture en cours…
     statFrozen: "Ancres locales gelées : {count}"
     statRpStripped: "Segments RP retirés : {count}"
@@ -1203,7 +1203,7 @@ tavernCompat:
       rewriter_error: Erreur lors de l'appel au modèle de réécriture
       frozen_safety_leak_guard: Le garde-fou sortant a bloqué un risque de fuite d'un bloc gelé
     fallbackReasons:
-      rewriter_unavailable: Aucun modèle de réécriture configuré ; version locale 0-LLM utilisée.
+      rewriter_unavailable: Aucun modèle de réécriture configuré ; version locale sans modèle utilisée.
       genericFallback: "Repli sur la version locale sans perte : {reason}"
     originalLabel: Original du preset (lecture seule)
     draftLabel: Aperçu romancé (modifiable)
@@ -1403,7 +1403,7 @@ tavernCompat:
     IO_ERROR: "Échec de lecture/écriture locale. Vérifiez l'espace disque et les permissions."
     INVALID_BINDING: "Configuration de liaison Tavern du projet invalide."
     PRESET_NOT_FOUND: "Le préréglage actif sélectionné est introuvable."
-    COMPILE_FAILED: "La compilation de la matrice a échoué. Réessayez ou lancez le contrôle rapide 0-LLM."
+    COMPILE_FAILED: "La compilation de la matrice a échoué. Réessayez ou lancez le contrôle local par règles."
     SCRIPT_NOT_ENABLED: "Activez ce script dans l'atelier avant d'exécuter une action ou d'ouvrir son panneau."
     SANDBOX_UNAVAILABLE: "La vue isolée du bac à sable est actuellement indisponible."
     BUTTON_NOT_FOUND: "Le bouton d'action demandé est introuvable dans ce script."

@@ -1516,7 +1516,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
       /\.vs-cover-thumbs-row\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*116px\),\s*1fr\)\)/,
     );
     expect(css).toMatch(
-      /\.vs-slider-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*180px\),\s*1fr\)\)/,
+      /\.vs-slider-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/,
     );
 
     // Verify all 5 submodes mount the expected responsive layout hooks
@@ -1566,7 +1566,9 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
     expect(css).toMatch(/\.vs-topbar\s*\{[^}]*flex-wrap:\s*nowrap/);
     expect(css).toMatch(/\.vs-toolbar-actions\s*\{[^}]*flex-wrap:\s*nowrap/);
     expect(css).toMatch(/@container\s+vs-host\s*\(max-width:\s*719\.98px\)/);
-    expect(css).toMatch(/\.vs-compose-stage-image\s*\{[^}]*min-height:\s*min\(400px,\s*52vh\)/);
+    expect(css).toMatch(
+      /\.vs-compose-stage-image\s*\{[^}]*min-height:\s*clamp\(200px,\s*30vh,\s*280px\)/,
+    );
     expect(css).toMatch(/\.vs-compose-sticky-bar\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0/);
     expect(css).toMatch(/\.vs-compose-sticky-cta\s*\{[^}]*grid-template-columns:/);
 

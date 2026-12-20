@@ -1,0 +1,591 @@
+{
+  "schemaVersion": 1,
+  "material": {
+    "materialId": "mat-ad8ce72ad797",
+    "scope": "project",
+    "projectId": "00000",
+    "kind": "prose",
+    "name": "圣翠特学园怪谈与器物悬疑节奏笔记",
+    "format": "md",
+    "sourcePath": "materials/st-trecent-folklore-excerpt.md",
+    "derivedPath": "materials/.derived/st-trecent-folklore-excerpt.md",
+    "ratingScope": "general",
+    "status": "ready",
+    "provenance": {
+      "medium": "lecture",
+      "tier": "original",
+      "sourcePath": "materials/st-trecent-folklore-excerpt.md",
+      "via": "direct-read",
+      "extractor": "builtin-text",
+      "ingestedAt": "2026-11-15T12:00:00.000Z",
+      "author": "Closure 内置示范教研组",
+      "lang": "zh-CN",
+      "originDate": "2026-11-15",
+      "description": "原创全龄奇幻悬疑参考笔记：拆解器物异常、双生马甲切换、三方限知试探与章末定格四拍节奏。",
+      "url": null
+    },
+    "quality": {
+      "ok": true,
+      "scanned": false,
+      "nonUtf8": false,
+      "parseNotes": [],
+      "chapterDetection": {
+        "method": "regex",
+        "confidence": "high",
+        "matchedFormats": ["【第N章】"]
+      }
+    },
+    "chapters": [
+      {
+        "index": 0,
+        "title": "雨夜温室的器物异常与三感起手",
+        "charStart": 103,
+        "charEnd": 642,
+        "paraStart": 2,
+        "paraEnd": 7,
+        "confidence": "high",
+        "method": "regex"
+      },
+      {
+        "index": 1,
+        "title": "白昼错位、声纹反差与限知试探",
+        "charStart": 644,
+        "charEnd": 1110,
+        "paraStart": 7,
+        "paraEnd": 12,
+        "confidence": "high",
+        "method": "regex"
+      }
+    ],
+    "chunkSpans": [
+      {
+        "chapterIndex": 0,
+        "chunkIndex": 0,
+        "charStart": 103,
+        "charEnd": 642,
+        "paraStart": 2,
+        "paraEnd": 7
+      },
+      {
+        "chapterIndex": 1,
+        "chunkIndex": 0,
+        "charStart": 644,
+        "charEnd": 1110,
+        "paraStart": 7,
+        "paraEnd": 12
+      }
+    ]
+  },
+  "deconJob": {
+    "jobId": "decon-1d6321f9fbf3",
+    "materialRef": "project:00000:mat-ad8ce72ad797",
+    "tier": "fine",
+    "dimensions": ["qidaigan", "xinxicha", "style"],
+    "status": "done",
+    "budget": {
+      "totalTokens": null,
+      "perPass": {}
+    },
+    "cost": {
+      "totalTokens": 0,
+      "calls": 0,
+      "byPass": {},
+      "estimated": false
+    },
+    "error": null,
+    "createdAt": "2026-11-15T12:05:00.000Z",
+    "updatedAt": "2026-11-15T12:12:00.000Z",
+    "passStates": [
+      { "pass": "p1a", "unit": "all", "status": "done", "outputRef": "dictionary:all" },
+      { "pass": "p1b", "unit": "0", "status": "done", "outputRef": "facts:0" },
+      { "pass": "p1b", "unit": "1", "status": "done", "outputRef": "facts:1" },
+      { "pass": "p1c", "unit": "all", "status": "done", "outputRef": "entity:all" },
+      { "pass": "p2", "unit": "world", "status": "done", "outputRef": "canon:world" },
+      { "pass": "p2", "unit": "rule", "status": "done", "outputRef": "canon:rule" },
+      { "pass": "p2", "unit": "character", "status": "done", "outputRef": "canon:character" },
+      { "pass": "p2", "unit": "tone", "status": "done", "outputRef": "canon:tone" },
+      { "pass": "p2", "unit": "timeline", "status": "done", "outputRef": "canon:timeline" },
+      { "pass": "p2", "unit": "relationship", "status": "done", "outputRef": "canon:relationship" },
+      { "pass": "p3a", "unit": "0", "status": "done", "outputRef": "product:p3a:0" },
+      { "pass": "p3a", "unit": "1", "status": "done", "outputRef": "product:p3a:1" },
+      { "pass": "p3b", "unit": "arcs", "status": "done", "outputRef": "product:p3b:arcs" },
+      { "pass": "p3b", "unit": "stats", "status": "done", "outputRef": "product:p3b:stats" },
+      { "pass": "p4:style", "unit": "all", "status": "done", "outputRef": "product:p4:style:all" },
+      {
+        "pass": "p4:qidaigan",
+        "unit": "ch:0",
+        "status": "done",
+        "outputRef": "product:p4:qidaigan:ch:0"
+      },
+      {
+        "pass": "p4:xinxicha",
+        "unit": "ch:1",
+        "status": "done",
+        "outputRef": "product:p4:xinxicha:ch:1"
+      },
+      {
+        "pass": "p5:book_reading",
+        "unit": "all",
+        "status": "done",
+        "outputRef": "report:book_reading:all"
+      },
+      {
+        "pass": "p5:style_report",
+        "unit": "all",
+        "status": "done",
+        "outputRef": "report:style_report:all"
+      }
+    ],
+    "reviews": [
+      {
+        "checkpoint": "dictionary",
+        "status": "approved",
+        "note": "示范词典已预审核通过（全龄纯良参考样本）。"
+      },
+      { "checkpoint": "canon", "status": "approved", "note": "六域设定事实均具备精确章节锚点。" },
+      { "checkpoint": "craft", "status": "approved", "note": "已完成节奏统计与风格维只读沉淀。" }
+    ],
+    "dictionary": {
+      "entries": [
+        { "name": "圣翠特学园", "type": "place", "confidence": 0.99 },
+        { "name": "米浴", "type": "person", "confidence": 0.99 },
+        { "name": "美浦波旁", "type": "person", "confidence": 0.98 },
+        { "name": "星野葵", "type": "person", "confidence": 0.97 },
+        { "name": "蓝蔷薇银质胸针", "type": "item", "confidence": 0.96 },
+        { "name": "风纪观测课", "type": "organization", "confidence": 0.95 },
+        { "name": "夜间静默传闻", "type": "concept", "confidence": 0.92 }
+      ]
+    },
+    "entities": [
+      {
+        "canonicalName": "圣翠特学园",
+        "type": "place",
+        "aliases": ["旧校区"],
+        "mentions": [{ "chapterIndex": 0, "count": 1 }],
+        "audit": { "typeVotes": { "place": 1 } }
+      },
+      {
+        "canonicalName": "米浴",
+        "type": "person",
+        "aliases": ["蓝蔷薇", "园艺委员"],
+        "mentions": [{ "chapterIndex": 0, "count": 1 }, { "chapterIndex": 1, "count": 2 }],
+        "audit": { "typeVotes": { "person": 2 } }
+      },
+      {
+        "canonicalName": "美浦波旁",
+        "type": "person",
+        "aliases": ["未登记守夜人观测者"],
+        "mentions": [{ "chapterIndex": 1, "count": 1 }],
+        "audit": { "typeVotes": { "person": 1 } }
+      },
+      {
+        "canonicalName": "星野葵",
+        "type": "person",
+        "aliases": ["室友"],
+        "mentions": [{ "chapterIndex": 1, "count": 2 }],
+        "audit": { "typeVotes": { "person": 1 } }
+      },
+      {
+        "canonicalName": "蓝蔷薇银质胸针",
+        "type": "item",
+        "aliases": ["蓝蔷薇色丝带书签"],
+        "mentions": [{ "chapterIndex": 0, "count": 2 }, { "chapterIndex": 1, "count": 1 }],
+        "audit": { "typeVotes": { "item": 2 } }
+      }
+    ],
+    "canon": [
+      {
+        "domain": "world",
+        "name": "海崖旧校区七则传闻",
+        "payload": {
+          "evidence": "exact",
+          "layers": ["白昼海崖学园日常", "午夜器物静默异象"],
+          "summary": "圣翠特学园建于海崖高台，旧校区流传七则围绕钟表、花卉与排水管道的夜间静默传闻。"
+        },
+        "anchors": [
+          { "chapterIndex": 0, "charStart": 125, "charEnd": 222, "paraStart": 3, "paraEnd": 4 }
+        ]
+      },
+      {
+        "domain": "rule",
+        "name": "三感环境基准法则",
+        "payload": {
+          "evidence": "exact",
+          "statement": "先建立湿润、安静、暖意等日常感官基准，再插入单点物理违和（悬停雨滴、逆行怀表刻度），无需空洞惊悚旁白。",
+          "scope": "opening_and_night_scene"
+        },
+        "anchors": [
+          { "chapterIndex": 0, "charStart": 224, "charEnd": 385, "paraStart": 4, "paraEnd": 5 }
+        ]
+      },
+      {
+        "domain": "character",
+        "name": "米浴（双生器物切换）",
+        "payload": {
+          "evidence": "exact",
+          "identity": "白昼园艺委员 / 午夜蓝蔷薇守夜人",
+          "traits": [
+            {
+              "name": "通过器物动作切换身份",
+              "mutability": "immutable",
+              "note": "折耳缎带与蓝蔷薇胸针构成可视物证链"
+            }
+          ]
+        },
+        "anchors": [
+          { "chapterIndex": 0, "charStart": 387, "charEnd": 542, "paraStart": 5, "paraEnd": 6 }
+        ]
+      },
+      {
+        "domain": "tone",
+        "name": "冷雾银蓝×提灯暖黄",
+        "payload": {
+          "evidence": "inferred",
+          "baseline": "克制清冷的器物悬疑底色，由室友茶杯与提灯暖黄回温。",
+          "register": "light_novel_restrained"
+        },
+        "anchors": [
+          { "chapterIndex": 1, "charStart": 1018, "charEnd": 1110, "paraStart": 11, "paraEnd": 12 }
+        ]
+      },
+      {
+        "domain": "timeline",
+        "name": "钟楼协防时点锚",
+        "payload": {
+          "evidence": "exact",
+          "consistency": "exact",
+          "events": [{ "chapterIndex": 1, "storyTimeLabel": "当晚 23:50 钟楼三层备用音叉重启" }]
+        },
+        "anchors": [
+          { "chapterIndex": 1, "charStart": 1018, "charEnd": 1110, "paraStart": 11, "paraEnd": 12 }
+        ]
+      },
+      {
+        "domain": "relationship",
+        "name": "米浴↔美浦波旁（限知试探）",
+        "payload": {
+          "evidence": "exact",
+          "pair": {
+            "from": "米浴",
+            "to": "美浦波旁",
+            "kind": "cautious_probe",
+            "evidence": "先报物理读数再停顿半秒轻点未登记守夜人"
+          }
+        },
+        "anchors": [
+          { "chapterIndex": 1, "charStart": 871, "charEnd": 1016, "paraStart": 10, "paraEnd": 11 }
+        ]
+      }
+    ],
+    "products": [
+      {
+        "pass": "p3a",
+        "unit": "0",
+        "payload": {
+          "hooks": [
+            {
+              "type": "未知悬疑钩",
+              "span": {
+                "chapterIndex": 0,
+                "charStart": 544,
+                "charEnd": 642,
+                "paraStart": 6,
+                "paraEnd": 7
+              }
+            }
+          ],
+          "transitions": [
+            {
+              "type": "反差转折",
+              "span": {
+                "chapterIndex": 0,
+                "charStart": 387,
+                "charEnd": 542,
+                "paraStart": 5,
+                "paraEnd": 6
+              }
+            }
+          ],
+          "emotionalBeats": [
+            {
+              "beat": "起伏",
+              "span": {
+                "chapterIndex": 0,
+                "charStart": 224,
+                "charEnd": 385,
+                "paraStart": 4,
+                "paraEnd": 5
+              }
+            }
+          ],
+          "plotPhase": "积蓄",
+          "highlightSpans": [
+            { "chapterIndex": 0, "charStart": 224, "charEnd": 385, "paraStart": 4, "paraEnd": 5 }
+          ],
+          "expositionSpans": [
+            { "chapterIndex": 0, "charStart": 125, "charEnd": 222, "paraStart": 3, "paraEnd": 4 }
+          ],
+          "arcBoundary": { "isCandidate": false, "confidence": 0.25 }
+        }
+      },
+      {
+        "pass": "p3a",
+        "unit": "1",
+        "payload": {
+          "hooks": [
+            {
+              "type": "信息预期钩",
+              "span": {
+                "chapterIndex": 1,
+                "charStart": 871,
+                "charEnd": 1016,
+                "paraStart": 10,
+                "paraEnd": 11
+              }
+            }
+          ],
+          "transitions": [
+            {
+              "type": "误导转折",
+              "span": {
+                "chapterIndex": 1,
+                "charStart": 726,
+                "charEnd": 869,
+                "paraStart": 9,
+                "paraEnd": 10
+              }
+            }
+          ],
+          "emotionalBeats": [
+            {
+              "beat": "拉扯",
+              "span": {
+                "chapterIndex": 1,
+                "charStart": 871,
+                "charEnd": 1016,
+                "paraStart": 10,
+                "paraEnd": 11
+              }
+            },
+            {
+              "beat": "持续动态",
+              "span": {
+                "chapterIndex": 1,
+                "charStart": 1018,
+                "charEnd": 1110,
+                "paraStart": 11,
+                "paraEnd": 12
+              }
+            }
+          ],
+          "plotPhase": "释放",
+          "highlightSpans": [
+            { "chapterIndex": 1, "charStart": 871, "charEnd": 1016, "paraStart": 10, "paraEnd": 11 }
+          ],
+          "expositionSpans": [],
+          "arcBoundary": {
+            "isCandidate": true,
+            "confidence": 0.78,
+            "signal": "时间-地点-协防邀约三要素闭环"
+          }
+        }
+      },
+      {
+        "pass": "p3b",
+        "unit": "arcs",
+        "payload": {
+          "arcs": [
+            {
+              "index": 0,
+              "title": "器物异象与白昼试探示范弧",
+              "fromChapter": 0,
+              "toChapter": 1,
+              "chapterCount": 2,
+              "charCount": 1007,
+              "origin": "single"
+            }
+          ],
+          "audit": {
+            "source": "single",
+            "volumeBoundaries": [],
+            "candidatesTotal": 1,
+            "candidatesUsed": 0,
+            "arcsMerged": 0,
+            "arcsSplit": 0
+          }
+        }
+      },
+      {
+        "pass": "p3b",
+        "unit": "stats",
+        "payload": {
+          "book": {
+            "chapterCount": 2,
+            "charCount": 1007,
+            "chapterChars": { "count": 2, "min": 466, "avg": 503.5, "max": 541, "sigma": 37.5 },
+            "highlightCount": 2,
+            "highlightChars": { "count": 2, "min": 145, "avg": 153, "max": 161, "sigma": 8 },
+            "highlightIntervalChapters": { "count": 1, "min": 1, "avg": 1, "max": 1, "sigma": 0 },
+            "hooksByType": {
+              "被迫压力钩": 0,
+              "排行贪欲钩": 0,
+              "人物情感钩": 0,
+              "人前显圣钩": 0,
+              "全村希望钩": 0,
+              "解决能力钩": 0,
+              "外挂神器钩": 0,
+              "未知悬疑钩": 1,
+              "方法掌控钩": 0,
+              "信息前置钩": 0,
+              "信息预期钩": 1,
+              "other": 0
+            },
+            "transitionsByType": {
+              "阻碍转折": 0,
+              "方法转折": 0,
+              "误导转折": 1,
+              "偏差转折": 0,
+              "反差转折": 1,
+              "规则转折": 0,
+              "目的转折": 0,
+              "人物转折": 0,
+              "动态转折": 0,
+              "other": 0
+            },
+            "emotionalBeatsByType": {
+              "拉扯": 1,
+              "推动": 0,
+              "上行": 0,
+              "下行": 0,
+              "起伏": 1,
+              "持续动态": 1,
+              "层层递进": 0
+            },
+            "infoGapByType": {
+              "爽感预期": 0,
+              "信息前置": 1,
+              "悬疑未知": 1,
+              "方法预期": 0,
+              "全知巧合": 0,
+              "主观误导": 0
+            },
+            "foreshadowPlantedCount": 2,
+            "foreshadowDensityPer10k": 19.86,
+            "expositionChars": { "count": 1, "min": 97, "avg": 97, "max": 97, "sigma": 0 },
+            "hookToKernelChapterSpan": { "count": 2, "min": 0, "avg": 0.5, "max": 1, "sigma": 0.5 }
+          },
+          "arcs": [
+            {
+              "index": 0,
+              "fromChapter": 0,
+              "toChapter": 1,
+              "chapterCount": 2,
+              "charCount": 1007,
+              "chapterChars": { "count": 2, "min": 466, "avg": 503.5, "max": 541, "sigma": 37.5 },
+              "hookCount": 2,
+              "transitionCount": 2,
+              "highlightCount": 2,
+              "emotionalBeatCount": 3,
+              "infoGapCount": 2,
+              "foreshadowPlantedCount": 2,
+              "plotPhaseCounts": { "拉仇恨": 0, "积蓄": 1, "释放": 1, "落袋为安": 0 }
+            }
+          ],
+          "styleStats": {
+            "sentenceChars": { "count": 18, "min": 18, "avg": 51.2, "max": 86, "sigma": 17.4 },
+            "paragraphChars": { "count": 10, "min": 58, "avg": 104.3, "max": 161, "sigma": 34.1 },
+            "dialogueLineRatio": 0.2
+          }
+        }
+      },
+      {
+        "pass": "p4:style",
+        "unit": "all",
+        "payload": {
+          "sections": {
+            "voice": "克制清澈、以物代情，避开大段情绪形容词堆砌，用细小物理动作承担转折。",
+            "stats": "- 章数：2 章（合计约 1,007 字）\n- 平均句长：51.2 字（σ=17.4）\n- 平均段长：104.3 字（σ=34.1）\n- 对话行占比：20%",
+            "narrative": "遵循「环境基准 → 微小物理偏差 → 器物切换 → 具体时点定格」四拍推进，每章仅推进半步信息差。",
+            "prohibitions": "禁用“空气仿佛凝固”式空洞旁白；禁用配角为维持悬念集体降智；章末忌用抽象口号收尾。",
+            "excerpt": "比如暴雨持续敲打弧形玻璃穹顶，泥炭土的潮气混着迷迭香叶香，暖风管道每隔几分钟发出热胀冷缩的轻响。",
+            "appendix": "来源：《圣翠特学园怪谈与器物悬疑节奏笔记》（Closure 内置全龄只读示范材料 `mat-ad8ce72ad797`）。"
+          },
+          "excerptAnchors": [
+            { "chapterIndex": 0, "charStart": 224, "charEnd": 385, "paraStart": 4, "paraEnd": 5 }
+          ],
+          "bookTitle": "圣翠特学园怪谈与器物悬疑节奏笔记",
+          "materialId": "mat-ad8ce72ad797"
+        }
+      },
+      {
+        "pass": "p4:qidaigan",
+        "unit": "ch:0",
+        "payload": {
+          "findings": [
+            {
+              "insight": "以具体器物与未闭环动线承接章末悬念，而非宏大世界观宣言。",
+              "elaboration": "第 1 章收尾将“十九年前潮汐史”压住不发，只留午夜提灯与积水边缘蓝蔷薇花瓣，让读者立刻追问第三者是谁。",
+              "evidence": [
+                {
+                  "paraRange": { "start": 6, "end": 7 },
+                  "quote": "只让宿舍走廊方向晃来一盏不该在午夜亮起的暖黄提灯，并在积水边缘留下一瓣蓝蔷薇。"
+                }
+              ],
+              "craftHint": {
+                "category": "qidaigan",
+                "termHint": "器物悬念尾钩",
+                "tags": ["悬疑", "器物", "开篇"]
+              }
+            }
+          ],
+          "synthesis": "低成本日常基准与具体物件钩子结合，是轻奇幻悬疑保持追读率的高效手法。"
+        }
+      },
+      {
+        "pass": "p4:xinxicha",
+        "unit": "ch:1",
+        "payload": {
+          "findings": [
+            {
+              "insight": "三方信息阶梯差（星野葵 < 读者 < 美浦波旁）在同一小器物上自然显影。",
+              "elaboration": "诗集书签与创可贴既维系了白昼生活暖感，又让美浦波旁在不戳破身份的前提下完成高张力试探。",
+              "evidence": [
+                {
+                  "paraRange": { "start": 10, "end": 11 },
+                  "quote": "先报出旧钟楼回音水道图纸上的物理读数，再让视线在露出的丝带上停顿半秒"
+                }
+              ],
+              "craftHint": {
+                "category": "xinxicha",
+                "termHint": "三方限知器物交锋",
+                "tags": ["信息差", "对话", "双生马甲"]
+              }
+            }
+          ],
+          "synthesis": "控制单次对话仅推进半步认知，避免角色降智或提前泄压。"
+        }
+      }
+    ],
+    "reports": [
+      {
+        "kind": "book_reading",
+        "unit": "all",
+        "dimension": null,
+        "contentMd": "# 全书示范拆解读法：《圣翠特学园怪谈与器物悬疑节奏笔记》\n\n## 一、核心节奏公式\n这份两章参考笔记展示了《魔法少女米浴》采用的**四段式轻奇幻悬疑骨架**：\n\n1. **感官基准先行**：先写潮湿泥炭土、迷迭香与暖风管道热胀冷缩，再投入“雨滴悬停三寸”“逆行刻度”。\n2. **器物代行切换**：解下淡紫色折耳缎带、按上蓝蔷薇银质胸针，零旁白完成双生身份切换并埋下物理线索。\n3. **限知三方错位**：让星野葵维持日常暖意，美浦波旁用图纸读数与半秒停顿制造优雅压迫感。\n4. **具体时点定格**：章末用“今晚二十三点五十分 · 钟楼三层 · 重启备用音叉”取代抽象口号。\n\n## 二、可导入标尺建议\n- 推荐搭配「**奇幻悬疑轻小说**」节奏基线；\n- 爽点/高张力节点间隔约 `1` 章，伏笔埋点密度偏高，适合前 3 章快抓读者的示范结构。",
+        "anchors": [
+          { "chapterIndex": 0, "charStart": 224, "charEnd": 385, "paraStart": 4, "paraEnd": 5 },
+          { "chapterIndex": 1, "charStart": 871, "charEnd": 1016, "paraStart": 10, "paraEnd": 11 }
+        ]
+      },
+      {
+        "kind": "style_report",
+        "unit": "all",
+        "dimension": "style",
+        "contentMd": "# 风格维报告（只读示范）\n\n- **语域定位**：克制型轻奇幻悬疑叙述，重物理质感与声纹反差。\n- **句段统计**：平均句长 `51.2` 字（σ=`17.4`），平均段长 `104.3` 字（σ=`34.1`），对话行占比 `20%`。\n- **写作禁则**：禁用空洞氛围套话；禁止配角集体降智；章节尾句须落在具体时间、地点或行动邀约上。\n- **典型例句**：> 暴雨持续敲打弧形玻璃穹顶，泥炭土的潮气混着迷迭香叶香，暖风管道每隔几分钟发出热胀冷缩的轻响。",
+        "anchors": [
+          { "chapterIndex": 0, "charStart": 224, "charEnd": 385, "paraStart": 4, "paraEnd": 5 }
+        ]
+      }
+    ]
+  }
+}

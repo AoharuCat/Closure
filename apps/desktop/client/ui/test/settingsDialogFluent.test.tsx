@@ -45,6 +45,9 @@ vi.mock('../src/features/usage/UsageSettingsPage', () => ({
 vi.mock('../src/features/observability/PrivacySettingsPage', () => ({
   PrivacySettingsPage: () => <div>Privacy content</div>,
 }));
+vi.mock('../src/features/cloud-sync/CloudSyncSettingsPage', () => ({
+  CloudSyncSettingsPage: () => <div>Cloud sync content</div>,
+}));
 vi.mock('../src/shared/components/settings/AboutSettingsPage', () => ({
   AboutSettingsPage: () => <div>About content</div>,
 }));
@@ -109,14 +112,14 @@ afterEach(() => {
 });
 
 describe('Fluent settings dialog', () => {
-  it('keeps all fourteen sections reachable, searches setting names, and honors repeated section requests', async () => {
+  it('keeps all fifteen sections reachable, searches setting names, and honors repeated section requests', async () => {
     render(<Harness />);
     const opener = screen.getByRole('button', { name: 'Open settings' });
     act(() => opener.focus());
     fireEvent.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
     const nav = within(dialog).getByRole('navigation');
-    expect(nav.querySelectorAll('.settings-dialog-nav-item')).toHaveLength(14);
+    expect(nav.querySelectorAll('.settings-dialog-nav-item')).toHaveLength(15);
     // W5：导航选中指示条（NavIndicator）挂在 nav 内，跟随 aria-current 页面项。
     expect(nav.querySelector('[data-nav-indicator="vertical"]')).not.toBeNull();
     expect(within(nav).getByRole('button', { name: /General/ })).toHaveAttribute(
@@ -132,10 +135,12 @@ describe('Fluent settings dialog', () => {
     expect(within(nav).getByRole('button', { name: /About/ })).toBeInTheDocument();
     fireEvent.click(within(nav).getByRole('button', { name: /Appearance/ }));
     expect(await within(dialog).findByText('Appearance content')).toBeInTheDocument();
-    expect(nav.querySelectorAll('.settings-dialog-nav-item')).toHaveLength(14);
+    expect(nav.querySelectorAll('.settings-dialog-nav-item')).toHaveLength(15);
 
     act(() => useAppStore.getState().openSettingsSection('privacy'));
     expect(await within(dialog).findByText('Privacy content')).toBeInTheDocument();
+    act(() => useAppStore.getState().openSettingsSection('cloud-sync'));
+    expect(await within(dialog).findByText('Cloud sync content')).toBeInTheDocument();
     act(() => useAppStore.getState().openSettingsSection('persona'));
     expect(await within(dialog).findByText('Persona content')).toBeInTheDocument();
     act(() => useAppStore.getState().openSettingsSection('model'));

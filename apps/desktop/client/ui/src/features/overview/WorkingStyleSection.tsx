@@ -116,36 +116,38 @@ export function WorkingStyleSection() {
     <section className="overview-working-style closure-card">
       <h3 className="overview-section-title">{t('overview.workingStyleSection')}</h3>
 
-      {AXES.map(({ key, labelKey, values, valueLabelKey, valueTitleKey }) => {
-        const current = prefs?.[key] as string | undefined;
-        return (
-          <div key={key} className="overview-contract-group overview-working-style-axis">
-            <span className="overview-contract-label">{t(labelKey)}</span>
-            <SegmentedControl
-              variant="pill"
-              size="md"
-              className="overview-working-style-seg"
-              aria-label={t(labelKey)}
-              value={current}
-              onChange={(v) => {
-                setAxis(key, v);
-              }}
-              options={values.map((v) => ({
-                value: v,
-                label: t(valueLabelKey(v)),
-                title: t(valueTitleKey(v)),
-              }))}
-              trailing={
-                current === undefined ? (
-                  <span className="overview-working-style-unset">
-                    {t('overview.workingStyleUnset')}
-                  </span>
-                ) : undefined
-              }
-            />
-          </div>
-        );
-      })}
+      <div className="overview-working-style-grid">
+        {AXES.map(({ key, labelKey, values, valueLabelKey, valueTitleKey }) => {
+          const current = prefs?.[key] as string | undefined;
+          return (
+            <div key={key} className="overview-contract-group overview-working-style-axis">
+              <span className="overview-contract-label">{t(labelKey)}</span>
+              <SegmentedControl
+                variant="pill"
+                size="md"
+                className="overview-working-style-seg"
+                aria-label={t(labelKey)}
+                value={current}
+                onChange={(v) => {
+                  setAxis(key, v);
+                }}
+                options={values.map((v) => ({
+                  value: v,
+                  label: t(valueLabelKey(v)),
+                  title: t(valueTitleKey(v)),
+                }))}
+                trailing={
+                  current === undefined ? (
+                    <span className="overview-working-style-unset">
+                      {t('overview.workingStyleUnset')}
+                    </span>
+                  ) : undefined
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
 
       <div className="overview-contract-group">
         <span className="overview-contract-label">{t('overview.workingStyleNote')}</span>

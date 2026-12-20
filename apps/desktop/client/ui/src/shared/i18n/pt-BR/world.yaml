@@ -214,7 +214,7 @@ worldState:
     hideReason: "Ocultar motivo"
     showMoreFeed: "Mostrar mais {count} atualizações"
     collapseMoreFeed: "Mostrar menos atualizações"
-    deferOrIgnore: "🕊️ Adiar / Ignorar Subcorrente"
+    deferOrIgnore: "Adiar / Ignorar Subcorrente"
     deferNextUnit: "Adiar para próxima unidade de história"
     deferCustomEpisode: "Adiar para capítulo específico…"
     deferCustomPlaceholder: "ex.: Cap. 26"
@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 characterGraph:
+  errorFallback: "Não foi possível carregar o gráfico de personagens agora. Tente novamente."
+  sandboxReadonlyReason: "Este livro de demonstração é somente leitura; as relações entre personagens podem ser exploradas sem edição."
   openFromCard: "Ver no grafo de relações"
   registeredWorkRequired: "Selecione uma obra registrada para ver as relações entre personagens."
   bridgeUnavailable: "As relações entre personagens ainda não estão conectadas ao serviço desktop."
@@ -683,7 +685,7 @@ characterGraph:
     observerDefault: "Observador"
     undercurrentOrigin: "Subcorrente"
     amendmentOrigin: "Revisão do Autor"
-    deferRelated: "🕊️ Adiar / Ignorar Subcorrente"
+    deferRelated: "Adiar / Ignorar Subcorrente"
   chessDetail:
     paneLabel: "Detalhes do jogador ativo"
     tierBadge: "Jogador Tier {tier}"
@@ -846,7 +848,7 @@ timeline:
   fileDrawerTruncated: "O diff unificado foi truncado para exibição; alterne para Conteúdo Histórico para copiar o arquivo inteiro."
   fileDrawerClose: "Fechar"
   ifAtlasEvolutionHint: "Este ramo IF acompanha uma evolução independente do mapa mundial; voltar ao Principal restaura o estado espacial da linha principal."
-  atlasDiffTitle: "🗺️ Alterações no mapa"
+  atlasDiffTitle: "Alterações no mapa"
   atlasDiffAddedLocations: "+{count} local(is)"
   atlasDiffRemovedLocations: "-{count} local(is)"
   atlasDiffPassageOrState: "{count} alteração(ões) de passagem/estado"

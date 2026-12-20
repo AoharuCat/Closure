@@ -247,10 +247,10 @@ describe('characterGraph four-layer dual-track protocol & official showcase seed
     expect(abEdge.polarity).toBe('negative');
   });
 
-  it('populates official showcase project with non-empty actual & belief dual-track discrepancies and keeps template < 500 KB', () => {
+  it('populates official showcase project with non-empty actual & belief dual-track discrepancies and keeps template < 650 KB', () => {
     const showcaseResourceDir = path.resolve(__dirname, '../resources/showcase-project');
     const totalBytes = measureDirBytes(showcaseResourceDir);
-    expect(totalBytes).toBeLessThan(500 * 1024);
+    expect(totalBytes).toBeLessThan(650 * 1024);
 
     const homeDir = setupFreshHome('cg-showcase-dual');
     const sandboxDir = mkdtempSync(path.join(homeDir, 'showcase-sandbox-'));

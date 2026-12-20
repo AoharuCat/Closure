@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: Dual Track (Adult)
       dual_track_public: Dual Track (Public)
   entry:
-    drawMode: Draw Mode Multi-Draft
-    finalContextInspector: 5-Slot Context Inspector
+    drawMode: Multi-Draft Variants
+    finalContextInspector: Pre-Send Context Inspector
     foreshadowGantt: Suspense Gantt Chart
-    recallPreview: 0-LLM Recall Preview
+    recallPreview: Local Recall Preview
     safeRename: Safe Global Rename
     safeRenameTooltip: Safely rename an entity across chapters and settings with conflict guards and one-click undo
     styleLearning: Style Learning
     volumeRetrospective: Volume Retrospective & POV Audit
     writingMenu: Co-Create
-    writingMenuTooltip: Open Style Learning, 0-LLM Recall Preview, Suspense Gantt, Volume Retrospective, and Draw Mode
+    writingMenuTooltip: Open Style Learning, Local Recall Preview, Suspense Gantt, Volume Retrospective, and Multi-Draft Variants
   style:
     afterTextLabel: Author Final
     afterTextPlaceholder: Paste or enter your revised final excerpt...
@@ -76,7 +76,7 @@ cocreation:
       pending: Pending
       rejected: Rejected
     submitRecord: Save Sample
-    subtitle: Distill voice preferences from author revision diffs and approve samples for future drafting
+    subtitle: Extract style preferences from your real before/after edits and apply approved samples to future drafting
     title: Style Learning
     toast:
       approve: Sample approved for future style injection
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: Prefers tighter prose with less filler
     untitledSample: Untitled Sample
   recall:
-    assembledPromptTitle: Assembled 4-Tier Context Preview
+    assembledPromptTitle: Assembled Layered Context Preview
     backfilledTitle: Backfilled Gap Items ({count})
     budgetLabel: Token Budget
-    budgetOption: "{tokens} Tokens"
+    budgetOption: "{tokens} quota cap"
     channel:
-      fts5: FTS5 Lexical
-      storyGraph: StoryGraph
+      fts5: Exact Keyword Match
+      storyGraph: Story Graph
       vecPrimary: Primary Vector
       vecResidual: Residual Vector
     channelsTitle: 3-Way Orthogonal Retrieval
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: Retrieved Hits ({count})
     horizonChapterOption: Ch. {order} · {title}
     horizonLabel: Chapter Time Horizon (Anti-Spoiler)
-    idleDesc: Enter a character, prop, or plot query to inspect 3-way recall and 4-tier budgets at zero LLM cost.
+    idleDesc: Enter a character, prop, or plot keyword to preview memory hits and layered capacity with zero model quota used.
     idleTitle: Ready to Preview Recall
     llmCallsCount: "{count} LLM Calls"
     noHits: No retrieval hits matched this query within the selected horizon.
     queryLabel: Recall Query
     queryPlaceholder: Enter a character, prop, foreshadowing thread, or scene cue...
     rrfScore: RRF {score}
-    runPreview: Run 0-LLM Preview
-    subtitle: Inspect FTS5, semantic vector, and StoryGraph recall with anti-spoiler horizons
+    runPreview: Run Local Preview
+    subtitle: Inspect keyword, semantic, and story-arc recall with anti-spoiler horizons
     tier:
       L0: L0 Core
       L1: L1 Cards
       L2: L2 Recent
       L3: L3 Recall
-    tiersTitle: 4-Tier Token Budget
-    title: 0-LLM Recall Preview
-    totalTokensBadge: Est. {tokens} Tokens
+    tiersTitle: Layered Capacity Budget
+    title: Local Recall Preview
+    totalTokensBadge: "Est. {tokens} quota"
     trackBadge: "Track: {track}"
     truncated: Truncated
     zeroCostHint: Runs purely on local indices with zero LLM calls or billing.
-    zeroLlmBadge: 0-LLM Free
+    zeroLlmBadge: Zero-Cost Local Search
   inspector:
     clearAction: Clear Slots
     clearConfirmMessage: Clears cached context snapshots in memory for this session without affecting chat history.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: Sanitized Final Context Payload
     prunedTitle: Pruned Items ({count})
     sanitizedBadge: Secrets Redacted
-    savedTokens: -{tokens} Tokens
+    savedTokens: "Saved {tokens} quota"
     slotLabel: "Slot #{seq} · {percent}%"
     slotsAria: Recent context snapshot slots
     subtitle: In-memory ring buffer of the last {maxSlots} final model contexts and tier budgets
-    tierBreakdownTitle: 4-Tier Share Breakdown
-    tierStat: "{tokens}t ({percent}%) · {items} items"
-    title: 5-Slot FinalContext Inspector
+    tierBreakdownTitle: Layered Capacity & Item Breakdown
+    tierStat: "{tokens} quota ({percent}%) · {items} items"
+    title: Pre-Send Context Inspector
     toast:
       cleared: Cleared session context snapshot slots
     turnMeta: Turn {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: Current Ch. {order}
     deadlineNote: "Deadline: Ch. {chapter}"
     detailLine: Ch. {start} → Ch. {end} ({span} ch span)
-    emptyDesc: Track planted foreshadowing, promises, or character info gaps on a clean timeline.
+    emptyDesc: Track planted foreshadowing, promises, or character info gaps on a visual chapter timeline.
     emptyTitle: No Foreshadowing Threads Yet
     field:
       deadlineChapter: Target Resolution Ch. (Optional)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · Focus: {title} (Holder: {holder})"
     formHint: Saved to project SQLite continuity ledger with rating-track and lock guards.
     formTitle: Record Foreshadowing / Info Gap
-    ganttSubtitle: Pure-CSS chapter swimlanes highlighting overdue payoffs and first-class info gaps
+    ganttSubtitle: Chapter swimlanes highlighting overdue payoffs and first-class info gaps
     ganttTitle: Suspense Gantt Chart
     holderBadge: "Holder: {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: Character Name
     characterPlaceholder: e.g., Lin Mo
     checkedSummary: Checked {checked} claim(s); skipped {skipped} unverified quote(s).
-    knowledgeKeyLabel: Knowledge Key
-    knowledgeKeyPlaceholder: e.g., poison_source
+    knowledgeKeyLabel: Hidden Clue / Secret
+    knowledgeKeyPlaceholder: e.g., hidden belltower mechanism
     leakTitle: "{count} POV Omniscient Leak(s) Detected"
     leakType:
       mistaken-belief-violation: Mistaken Belief Violation
@@ -258,9 +258,9 @@ cocreation:
     passTitle: No POV Omniscient Leaks Found
     quoteLabel: Verbatim Quote (Optional)
     quotePlaceholder: Leave blank to sample from the chapter prose
-    runButton: Run 4-Verb POV Audit
+    runButton: Run POV Spoiler Audit
     subtitle: Verifies character knowledge boundaries at the current chapter horizon to block omniscient leaks.
-    title: 4-Verb POV Omniscient Leak Audit
+    title: POV Spoiler Audit
   draw:
     addDirection: Add Direction
     adoptAction: Adopt & Write
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: Running {count} text-only prose directions in parallel...
     latencyMs: "{ms} ms"
     noModelBadge: Text Model Required
-    noModelDesc: Enable at least one text model in Model Settings to use Draw Mode.
+    noModelDesc: Enable at least one text model in Model Settings to generate multi-draft variants.
     noModelTitle: No Enabled Text Model Found
     preset:
       atmosphereLabel: Atmospheric Depth
@@ -299,7 +299,7 @@ cocreation:
     runButton: Draw {count} Variants
     subtitle: Generate 2–10 prose variants, run Opening Arena blind ranking or Scenario Pivot staging, then adopt, blend, or regenerate
     textOnlyBadge: Text-Only · No Image Gen
-    title: Draw Mode Multi-Candidate Drafts
+    title: Multi-Draft Variant Comparison
     toast:
       adopted: Adopted "{label}" ({chars} chars written)
     winnerBadge: Winner
@@ -307,7 +307,7 @@ cocreation:
     targetChapterPlaceholder: Select a target chapter
     noTargetChapterHint: No chapter file is available in this project yet. Create a chapter before adopting a variant.
     arena:
-      modeAria: Draw mode selector
+      modeAria: Variant mode selector
       modeStandard: Standard Draw
       modeOpening: Opening Arena
       modeScenarioPivot: Scenario Pivot

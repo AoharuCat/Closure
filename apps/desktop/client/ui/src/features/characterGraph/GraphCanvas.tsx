@@ -28,23 +28,77 @@ export interface GraphCanvasProps {
 
 const AUTO_FIT_RESIZE_THRESHOLD_PX = 60;
 
-function readCanvasTheme(element: HTMLElement): CanvasTheme {
+/**
+ * Cytoscape 3.34 color properties (such as `text-background-color`) reject alpha-bearing
+ * `rgba(...)` / 8-digit hex and `color-mix(...)` and silently fall back to `#000000`.
+ * Normalize any alpha-bearing value to an opaque `rgb(...)` / `#rrggbb` color; opacity is
+ * controlled separately by `text-background-opacity` in `cytoscapeAdapter.ts`.
+ */
+export function normalizeOpaqueCytoscapeColor(raw: string): string {
+  const value = raw.trim();
+  if (!value || /^transparent$/i.test(value) || /^color-mix\s*\(/i.test(value)) {
+    return '';
+  }
+  const hex8 = /^#([0-9a-f]{6})[0-9a-f]{2}$/i.exec(value);
+  if (hex8) return `#${hex8[1]}`;
+  const hex4 = /^#([0-9a-f]{3})[0-9a-f]$/i.exec(value);
+  if (hex4) return `#${hex4[1]}`;
+  const rgbComma =
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*[^)]+)?\s*\)$/i.exec(
+      value,
+    );
+  if (rgbComma) {
+    return `rgb(${Math.round(Number(rgbComma[1]))}, ${Math.round(Number(rgbComma[2]))}, ${Math.round(Number(rgbComma[3]))})`;
+  }
+  const rgbSpace =
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?:\s*\/\s*[^)]+)?\s*\)$/i.exec(
+      value,
+    );
+  if (rgbSpace) {
+    return `rgb(${Math.round(Number(rgbSpace[1]))}, ${Math.round(Number(rgbSpace[2]))}, ${Math.round(Number(rgbSpace[3]))})`;
+  }
+  const hslComma =
+    /^hsla?\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^,)]+?)(?:\s*,\s*[^)]+)?\s*\)$/i.exec(value);
+  if (hslComma) {
+    return `hsl(${hslComma[1]}, ${hslComma[2]}, ${hslComma[3]})`;
+  }
+  return value;
+}
+
+export function readCanvasTheme(element: HTMLElement): CanvasTheme {
   const css = getComputedStyle(element);
   const read = (key: string) => css.getPropertyValue(key).trim();
+  const readOpaque = (...keys: string[]) => {
+    for (const key of keys) {
+      const normalized = normalizeOpaqueCytoscapeColor(read(key));
+      if (normalized) return normalized;
+    }
+    return '';
+  };
   return {
-    text: read('--colorNeutralForeground1'),
-    surface: read('--colorNeutralBackground1'),
-    cardSurface: read('--surface') || read('--card-bg') || read('--colorNeutralBackground1'),
-    line: read('--colorNeutralForeground2'),
-    accent: read('--colorBrandForeground1'),
+    text: readOpaque('--colorNeutralForeground1') || read('--colorNeutralForeground1'),
+    surface: readOpaque(
+      '--colorNeutralBackground1',
+      '--card-bg',
+      '--surface',
+      '--acrylic-fallback',
+    ),
+    cardSurface: readOpaque(
+      '--card-bg',
+      '--colorNeutralBackground1',
+      '--surface',
+      '--acrylic-fallback',
+    ),
+    line: readOpaque('--colorNeutralForeground2') || read('--colorNeutralForeground2'),
+    accent: readOpaque('--colorBrandForeground1') || read('--colorBrandForeground1'),
     font: read('--font-ui'),
-    tension: read('--world-sim-tension'),
+    tension: readOpaque('--world-sim-tension') || read('--world-sim-tension'),
     tensionBg: read('--world-sim-tension-bg'),
-    belief: read('--world-sim-belief'),
+    belief: readOpaque('--world-sim-belief') || read('--world-sim-belief'),
     beliefBg: read('--world-sim-belief-bg'),
-    undercurrent: read('--world-sim-undercurrent'),
+    undercurrent: readOpaque('--world-sim-undercurrent') || read('--world-sim-undercurrent'),
     undercurrentBg: read('--world-sim-undercurrent-bg'),
-    flipThreshold: read('--world-sim-flip-threshold'),
+    flipThreshold: readOpaque('--world-sim-flip-threshold') || read('--world-sim-flip-threshold'),
     flipThresholdBg: read('--world-sim-flip-threshold-bg'),
   };
 }

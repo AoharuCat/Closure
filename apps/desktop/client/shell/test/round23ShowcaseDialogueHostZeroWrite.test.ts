@@ -98,6 +98,8 @@ import { registerMcpEntryIpc } from '../main/ipc/mcpEntryIpc';
 import { registerAuthorProfileIpc } from '../main/ipc/authorProfileIpc';
 import { registerEnhancedGenerationRuntimeIpc } from '../main/ipc/enhancedGenerationRuntimeIpc';
 import { registerResearchAuthorIpc } from '../main/ipc/researchAuthorIpc';
+import { createDeconIpcHandlers } from '../main/ipc/deconIpc';
+import { closeShowcaseSandbox, prepareShowcaseSandbox } from '../main/ipc/showcaseSandboxIpc';
 import { registerAtlasWorkspaceIpc } from '../main/atlas/registration';
 import {
   closeDialogueHostsForProject,
@@ -479,6 +481,50 @@ describe('Round 23 Macro P1-2: 00000 showcase sandbox dialogueHost zero disk wri
     });
 
     assertNoPiDurableFiles(sandboxDir);
+  });
+
+  it('00000 沙盒 decon:get / decon:list / decon:list-plot-ruler-sources 纯读鲜活且零报错、零建 pi-durable.sqlite', async () => {
+    const opened = await prepareShowcaseSandbox({ userDataDir: state.userDataDir });
+    const prevWatched = state.watchedBySender.get(senderIdSandbox);
+    state.watchedBySender.set(senderIdSandbox, opened.path);
+    try {
+      const event = makeMainFrameEvent(senderIdSandbox) as unknown as Electron.IpcMainInvokeEvent;
+      const deconHandlers = createDeconIpcHandlers({ event });
+      const list = await deconHandlers.listDecon(
+        { projectPath: opened.path, projectId: '00000' },
+        event,
+      );
+      expect(list.map((j) => j.jobId)).toContain('decon-1d6321f9fbf3');
+
+      const detail = await deconHandlers.getDecon(
+        { jobId: 'decon-1d6321f9fbf3', projectPath: opened.path, projectId: '00000' },
+        event,
+      );
+      expect(detail).not.toBeNull();
+      expect(detail!.fresh).toBe(true);
+      expect(detail!.job.error).toBeNull();
+      expect(detail!.job.cost.calls).toBe(0);
+      expect(detail!.canon.length).toBeGreaterThanOrEqual(6);
+      expect(detail!.entities.length).toBeGreaterThanOrEqual(5);
+      expect(detail!.reportCounts?.book_reading).toBe(1);
+      expect(detail!.reportCounts?.style_report).toBe(1);
+
+      const rulerSources = await deconHandlers.listPlotRulerSourcesDecon(
+        { projectPath: opened.path, projectId: '00000', readyOnly: true },
+        event,
+      );
+      expect(rulerSources.ok).toBe(true);
+      expect(
+        rulerSources.sources.some(
+          (s) => s.jobId === 'decon-1d6321f9fbf3' && s.fresh && s.hasP3Metrics,
+        ),
+      ).toBe(true);
+
+      assertNoPiDurableFiles(opened.path);
+    } finally {
+      if (prevWatched) state.watchedBySender.set(senderIdSandbox, prevWatched);
+      await closeShowcaseSandbox({ userDataDir: state.userDataDir });
+    }
   });
 
   it('纵深硬闸：直接调用 ensureDialogueHost 与 openClosureDialogueHost(hostKernel) 均拦截 00000 沙盒且零落盘', async () => {

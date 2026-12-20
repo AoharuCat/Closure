@@ -1,0 +1,48 @@
+{
+  "ch03": {
+    "distributionPolicy": {
+      "chapterKind": "mainline",
+      "displayNumber": "3",
+      "distributionMode": "public_platform",
+      "canonMemoryPolicy": "full_canon_merge"
+    },
+    "povMode": "third_person_single",
+    "introspectionMode": "anchor_introspection_only",
+    "cameraDistance": "medium_natural",
+    "eventSpeed": "steady_advance",
+    "expansion": "standard_unfold",
+    "endingDiscipline": "concrete_image_freeze",
+    "dialogueRatioTier": "dialogue_driven",
+    "customChapterNotes": "本章为单元一试探高潮：全程锁定米浴感官视角，借诗集露出的蓝蔷薇丝带与 0.34μR 凝霜读数推进波旁暗语结盟，收束在 23:50 旧钟楼三层协防邀约。",
+    "pinnedCardIds": [
+      "char-rice-shower",
+      "char-mihono-bourbon",
+      "char-hoshino-aoi",
+      "loc-belltower"
+    ],
+    "pinnedPromiseIds": ["prom-belltower-2350-alliance", "prom-blue-rose-bookmark"]
+  },
+  "sp01": {
+    "distributionPolicy": {
+      "chapterKind": "interlude_bonus",
+      "displayNumber": "2.5",
+      "distributionMode": "internal_unlocked",
+      "unlockedRatingCeiling": {
+        "sex": "S3",
+        "violence": "V2"
+      },
+      "canonMemoryPolicy": "facts_only_sanitized",
+      "sourceMainlineChapterId": "ch02"
+    },
+    "povMode": "third_person_single",
+    "introspectionMode": "anchor_introspection_only",
+    "cameraDistance": "close_somatic",
+    "eventSpeed": "slow_linger",
+    "expansion": "rich_elaboration",
+    "endingDiscipline": "natural_cadence",
+    "dialogueRatioTier": "sparse",
+    "customChapterNotes": "双轨番外示范章：温室铁皮盒内的八封祈愿笺独白不回流公开主线，仅通过番外脱敏事实摘要单向同步“蓝蔷薇压花书签夹入诗集第 72 页”。",
+    "pinnedCardIds": ["char-rice-shower", "loc-greenhouse", "prop-folded-ribbon"],
+    "pinnedPromiseIds": ["prom-blue-rose-bookmark"]
+  }
+}

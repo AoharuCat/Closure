@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: 雙軌（成人檢視）
       dual_track_public: 雙軌（公開檢視）
   entry:
-    drawMode: Draw 多候選抽卡
-    finalContextInspector: 5 槽上下文檢視器
+    drawMode: 多版本抽卡對比
+    finalContextInspector: 發送前上下文檢視器
     foreshadowGantt: 全書懸念甘特圖
-    recallPreview: 0-LLM 召回預覽
+    recallPreview: 本地記憶召回預覽
     safeRename: 全書安全重新命名
     safeRenameTooltip: 跨章節與設定安全重新命名實體，支援衝突守衛與一鍵復原
     styleLearning: 改稿文風學習
     volumeRetrospective: 卷末復盤與 POV 稽核
     writingMenu: 共創工具
-    writingMenuTooltip: 開啟文風學習、0-LLM 召回預覽、懸念甘特圖、卷末復盤與多候選抽卡
+    writingMenuTooltip: 開啟文風學習、本地記憶召回預覽、懸念甘特圖、卷末複盤與多版本抽卡
   style:
     afterTextLabel: 作者定稿
     afterTextPlaceholder: 貼上或輸入你修改後的定稿片段…
@@ -76,7 +76,7 @@ cocreation:
       pending: 待審核
       rejected: 已忽略
     submitRecord: 儲存為待審樣本
-    subtitle: 從作者真實改稿差異中提煉文風偏好，按需採納並注入後續創作
+    subtitle: 從作者真實改稿修改前後對照中提煉文風偏好，按需採納並注入後續創作
     title: 改稿文風學習
     toast:
       approve: 已採納此樣本，將參與後續文風注入
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: 偏好精簡壓縮，刪減冗餘水詞
     untitledSample: 未命名樣本
   recall:
-    assembledPromptTitle: 4 層組合上下文預覽
+    assembledPromptTitle: 分層組合上下文預覽
     backfilledTitle: 空洞回填項（{count}）
     budgetLabel: 上下文預算上限
-    budgetOption: "{tokens} Tokens"
+    budgetOption: "{tokens} 額度上限"
     channel:
-      fts5: FTS5 詞法
-      storyGraph: StoryGraph 圖譜
+      fts5: 關鍵字精確比對
+      storyGraph: 劇情脈絡圖譜
       vecPrimary: 語意主向量
       vecResidual: 語意殘差向量
     channelsTitle: 3 路正交召回分布
@@ -112,7 +112,7 @@ cocreation:
     hitsTitle: 命中片段（{count}）
     horizonChapterOption: 第 {order} 章 · {title}
     horizonLabel: 章節視角地平線（防劇透上限）
-    idleDesc: 輸入人物、道具或情節關鍵字，立即以 0 模型費用檢視召回命中與 4 層預算。
+    idleDesc: 輸入人物、道具或情節關鍵字，不消耗模型額度，即時預覽記憶命中與分層容量分配。
     idleTitle: 準備就緒，隨時預覽召回
     llmCallsCount: "{count} 次模型呼叫"
     noHits: 目前查詢與地平線條件下尚無命中片段。
@@ -120,19 +120,19 @@ cocreation:
     queryPlaceholder: 輸入角色名、關鍵道具、伏筆或場景關鍵字…
     rrfScore: RRF {score}
     runPreview: 立即 0 費用預覽
-    subtitle: 即時檢視 FTS5／語意向量／StoryGraph 三路召回與防劇透地平線
+    subtitle: 即時查看關鍵字比對、語意向量與劇情脈絡三路召回與防劇透地平線
     tier:
       L0: L0 核心骨架
       L1: L1 設定卡片
       L2: L2 近期章節
       L3: L3 戰術召回
-    tiersTitle: 4 層 Token 預算佔用
-    title: 0-LLM 召回預覽
-    totalTokensBadge: 估算 {tokens} Tokens
+    tiersTitle: 分層容量預算佔用
+    title: 本地記憶召回預覽
+    totalTokensBadge: "估算 {tokens} 額度"
     trackBadge: 軌道：{track}
     truncated: 已截斷
     zeroCostHint: 純本機檢索引擎即時模擬，不消耗任何模型額度。
-    zeroLlmBadge: 0-LLM 零費用
+    zeroLlmBadge: 零消耗本地檢索
   inspector:
     clearAction: 清空槽位
     clearConfirmMessage: 將清空目前工作階段記憶體中的上下文快照槽位，不影響對話紀錄。
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: 去敏後最終送往模型的上下文載荷
     prunedTitle: 本輪裁剪項目（{count}）
     sanitizedBadge: 憑證已去敏
-    savedTokens: 省 {tokens} Tokens
+    savedTokens: "已省 {tokens} 額度"
     slotLabel: "槽位 #{seq} · {percent}%"
     slotsAria: 最近上下文快照槽位
     subtitle: 記憶體中環形保留最近 {maxSlots} 輪完整送給模型的上下文快照與預算明細
-    tierBreakdownTitle: 4 層預算佔比與項目明細
-    tierStat: "{tokens} Tokens（{percent}%）· {items} 項"
-    title: 5 槽 FinalContext 檢視器
+    tierBreakdownTitle: 分層容量佔比與條目明細
+    tierStat: "{tokens} 額度（{percent}%）· {items} 項"
+    title: 發送前上下文檢視器
     toast:
       cleared: 已清空目前工作階段上下文快照槽位
     turnMeta: 輪次 {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: 目前第 {order} 章
     deadlineNote: 約定回收上限：第 {chapter} 章
     detailLine: 第 {start} 章 → 第 {end} 章（跨度 {span} 章）
-    emptyDesc: 記錄埋設伏筆、讀者承諾或角色間資訊差，即可在此以純 CSS 時間軸一目了然。
+    emptyDesc: 記錄埋設伏筆、讀者承諾或角色間資訊差，即可在此以視覺化章節時間軸一目瞭然。
     emptyTitle: 尚未登記伏筆或資訊差
     field:
       deadlineChapter: 預計回收章節（選填）
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · 重點：{title}（知情：{holder}）"
     formHint: 儲存至專案 SQLite 連續性帳本，受雙軌與欄位鎖保護。
     formTitle: 登記伏筆／資訊差
-    ganttSubtitle: 純 CSS 章節跨度泳道，一眼識別超期伏筆與一等角色資訊差
+    ganttSubtitle: 章節跨度泳道圖，一眼識別超期伏筆與一等角色資訊差
     ganttTitle: 全書懸念甘特圖
     holderBadge: 知情：{name}
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: 角色名
     characterPlaceholder: 例如：林墨
     checkedSummary: 已校驗 {checked} 條認知斷言，略過未定位引文 {skipped} 條。
-    knowledgeKeyLabel: 知識點鍵
-    knowledgeKeyPlaceholder: 例如：poison_source
+    knowledgeKeyLabel: 待查隱秘線索
+    knowledgeKeyPlaceholder: 例如：密室暗門來源
     leakTitle: 發現 {count} 處 POV 全知劇透違例
     leakType:
       mistaken-belief-violation: 違背錯誤認知態
@@ -258,9 +258,9 @@ cocreation:
     passTitle: 未發現 POV 全知劇透
     quoteLabel: 原文引句（選填）
     quotePlaceholder: 留空將預設擷取章節片段校驗
-    runButton: 執行 4 動詞 POV 稽核
+    runButton: 執行視角防劇透稽核
     subtitle: 根據角色在目前章節地平線的已知／未知／誤信邊界，攔截全知視角洩密。
-    title: 4 動詞 POV 全知劇透稽核
+    title: 視角防劇透稽核
   draw:
     addDirection: 新增方向
     adoptAction: 採納此版並寫入
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: 正在依 {count} 個方向平行產生純文字候選稿，請稍候…
     latencyMs: "{ms} ms"
     noModelBadge: 未設定文字模型
-    noModelDesc: Draw 多候選抽卡需要至少啟用 1 個文字模型；請先前往模型設定完成配置。
+    noModelDesc: 多版本抽卡需要至少啟用 1 個文字模型；請先前往模型設定完成配置。
     noModelTitle: 尚未偵測到可用文字模型
     preset:
       atmosphereLabel: 氛圍沉浸
@@ -299,7 +299,7 @@ cocreation:
     runButton: 開始 {count} 路抽卡
     subtitle: 支援 2–10 路多方向抽卡、開篇競技場盲排與同題三景調度，擇優寫入或融合改寫
     textOnlyBadge: 純文字抽卡 · 0 生圖
-    title: Draw Mode 多候選對比選卡
+    title: 多版本抽卡對比
     toast:
       adopted: 已採納「{label}」並寫入（{chars} 字）
     winnerBadge: 已勝出

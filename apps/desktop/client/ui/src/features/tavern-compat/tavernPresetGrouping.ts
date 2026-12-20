@@ -26,12 +26,12 @@ export interface ScannedMacroVariable {
   overrideValue: string | undefined;
 }
 
-const DECORATIVE_NAME_RUN_RE = /[=─━\-_*~·]{3,}|[🔱📍📌🔹🔸💠✨✦✧◆◇]/u;
-const SYMBOL_ONLY_CONTENT_RE = /^[\s=\-─━_*~·#/<>\[\](){}🔱📍📌🔹🔸💠✨✦✧•|│║┌┐└┘]+$/u;
+const DECORATIVE_NAME_RUN_RE = /[=─━\-_*~·]{3,}|[🔱📍📌🔹🔸💠✨✦✧◆◇]/u; // emoji-guard-allow: decorative regex stripper for imported tavern presets
+const SYMBOL_ONLY_CONTENT_RE = /^[\s=\-─━_*~·#/<>\[\](){}🔱📍📌🔹🔸💠✨✦✧•|│║┌┐└┘]+$/u; // emoji-guard-allow: decorative regex stripper for imported tavern presets
 const ST_COMMENT_ONLY_RE = /^(?:\s*\{\{\/\/[\s\S]*?\}\}\s*)+$/;
 const XML_FENCE_CONTENT_RE = /^\s*<\/?[a-zA-Z0-9_:-]+(?:\s+[^>]*)?>\s*$/;
 const EDGE_DECORATION_RE =
-  /^[\s=─━\-_*~·#│║┌┐└┘/\\🔱📍📌🔹🔸💠✨⚡✦✧◆◇●○■□▶▷|]+|[\s=─━\-_*~·#│║┌┐└┘/\\🔱📍📌🔹🔸💠✨⚡✦✧◆◇●○■□▶▷|]+$/gu;
+  /^[\s=─━\-_*~·#│║┌┐└┘/\\🔱📍📌🔹🔸💠✨⚡✦✧◆◇●○■□▶▷|]+|[\s=─━\-_*~·#│║┌┐└┘/\\🔱📍📌🔹🔸💠✨⚡✦✧◆◇●○■□▶▷|]+$/gu; // emoji-guard-allow: decorative regex stripper for imported tavern presets
 const CLOSING_FENCE_RE =
   /(?:^(?:结束|结尾|end\b|stop\b|close\b|\/end|\[\/[^\]]+\]|<\/[^>]+>)|(?:结束|结尾|[-—\s]end|\[\/[^\]]+\]|<\/[^>]+>)$)/i;
 const EXCLUSIVE_GROUP_RE =

@@ -41,7 +41,7 @@ function compactSceneLocationLabel(name: string): string {
  * 状态视觉语法矩阵（design §5「一轴一维」——每个维度一个载体，不再三重绿框相撞 #33）：
  *   - 线身份 → **色相**：`lane-hue--c{n}`（n = lineHueIndex(线 id)，12 hue 稳定绑定）
  *     挂本元素 → 局部变量 --structure-line-color，左缘色条 + 淡底 + glyph 同源消费。
- *   - 角色 → **形状**（★◆●◇ glyph）+ 色随线不随角色（角色去色相——语义色只留语义）。
+ *   - 角色 → **形状**（sparkle/◆/●/◇ glyph）+ 色随线不随角色（角色去色相——语义色只留语义）。
  *   - 位移 → **边框样式**（线级 displacement，dashed/dotted——既有类迁移）。
  *   - 可见性 → **透明度**（hidden-until 淡出——既有类迁移）。
  *   - 选中 → **外环 outline**（线色加深 12%、2px、offset 2px——公式在 CSS，非边框色）。
@@ -120,7 +120,7 @@ type SceneCardProps = {
 
 export const ROLE_GLYPH: Record<SceneNodeRole, string> = {
   normal: '●',
-  'core-anchor': '★',
+  'core-anchor': '',
   'secondary-anchor': '◇',
   'fork-point': '◆',
 };
@@ -292,10 +292,7 @@ export function SceneCard({
     if (!weight && !hasPol) return null;
     const weightLabel = weight ? t(`structure.craftBadge.weight_${weight}`) : '';
     const polaritySummary = hasPol ? `${pol!.entry.trim()} → ${pol!.exit.trim()}` : '';
-    const displayText =
-      weightLabel && polaritySummary
-        ? `${weightLabel} · ${polaritySummary}`
-        : weightLabel || polaritySummary;
+    const displayText = weightLabel || polaritySummary;
     const tooltipParts = [
       weight ? t(`sceneDetail.craft.weight.${weight}`) : '',
       hasPol ? `${pol!.entry.trim()} → ${pol!.turnPoint.trim()} → ${pol!.exit.trim()}` : '',
@@ -377,7 +374,11 @@ export function SceneCard({
         </span>
       )}
       <span className="scene-card-glyph" aria-hidden="true">
-        {ROLE_GLYPH[cell.role]}
+        {cell.role === 'core-anchor' ? (
+          <FluentIcon name="sparkle" filled width={12} height={12} />
+        ) : (
+          ROLE_GLYPH[cell.role]
+        )}
       </span>
       {/* 有人类标题显标题，缺省回退 id（未命名场景）。tooltip 恒含 nodeId（id 是
           机器名/复制源，标题在卡、id 在尖角提示——长标题 3 行 clamp 后悬停快显）。
@@ -398,14 +399,39 @@ export function SceneCard({
             </span>
           </span>
         )}
-        {craftMeta && (
-          <span
-            className={`scene-card-craft${craftMeta.weight ? ` scene-card-craft--${craftMeta.weight}` : ''}`}
-            data-scene-craft-badge="true"
-            data-craft-weight={craftMeta.weight ?? undefined}
-            title={craftMeta.tooltip}
-          >
-            <span className="scene-card-craft__label">{craftMeta.displayText}</span>
+        {(craftMeta || showSceneVisualBadge) && (
+          <span className="scene-card-meta">
+            {craftMeta && (
+              <span
+                className={`scene-card-craft${craftMeta.weight ? ` scene-card-craft--${craftMeta.weight}` : ''}`}
+                data-scene-craft-badge="true"
+                data-craft-weight={craftMeta.weight ?? undefined}
+                title={craftMeta.tooltip}
+              >
+                <span className="scene-card-craft__label">{craftMeta.displayText}</span>
+              </span>
+            )}
+            {showSceneVisualBadge && (
+              <span
+                className={`scene-visual-badge${sceneVisualState.adoptedAsset ? ' is-adopted' : ' is-director'}`}
+                data-scene-visual-badge={sceneVisualState.adoptedAsset ? 'adopted' : 'director'}
+                title={
+                  sceneVisualState.adoptedAsset
+                    ? t('structure.visualBadge.adoptedTitle')
+                    : sceneVisualState.directorCandidate
+                      ? formatVisualDirectorCandidateRationale(
+                          sceneVisualState.directorCandidate,
+                          t,
+                        )
+                      : t('structure.visualBadge.directorTitle')
+                }
+                aria-hidden="true"
+              >
+                {sceneVisualState.adoptedAsset
+                  ? t('structure.visualBadge.adoptedShort')
+                  : t('structure.visualBadge.directorShort')}
+              </span>
+            )}
           </span>
         )}
       </span>
@@ -427,25 +453,6 @@ export function SceneCard({
       />
       {nodeUndercurrents.length > 0 && (
         <SceneUndercurrentBadgePopover matches={nodeUndercurrents} readOnly={isSandboxShowcase} />
-      )}
-      {/* Wave 9B: 外挂 0px 偏移视觉角标（严格 position: absolute，不改变卡片宽高与排版） */}
-      {showSceneVisualBadge && (
-        <span
-          className={`scene-visual-badge${sceneVisualState.adoptedAsset ? ' is-adopted' : ' is-director'}`}
-          data-scene-visual-badge={sceneVisualState.adoptedAsset ? 'adopted' : 'director'}
-          title={
-            sceneVisualState.adoptedAsset
-              ? t('structure.visualBadge.adoptedTitle')
-              : sceneVisualState.directorCandidate
-                ? formatVisualDirectorCandidateRationale(sceneVisualState.directorCandidate, t)
-                : t('structure.visualBadge.directorTitle')
-          }
-          aria-hidden="true"
-        >
-          {sceneVisualState.adoptedAsset
-            ? t('structure.visualBadge.adoptedShort')
-            : t('structure.visualBadge.directorShort')}
-        </span>
       )}
     </div>
   );

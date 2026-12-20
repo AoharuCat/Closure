@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: 듀얼 트랙(성인 뷰)
       dual_track_public: 듀얼 트랙(공개 뷰)
   entry:
-    drawMode: Draw 멀티 후보 드로우
-    finalContextInspector: 5슬롯 컨텍스트 검사기
+    drawMode: 다중 버전 뽑기 비교
+    finalContextInspector: 전송 전 컨텍스트 검사기
     foreshadowGantt: 전권 복선 간트 차트
-    recallPreview: 0-LLM 리콜 미리보기
+    recallPreview: 로컬 기억 회상 미리보기
     safeRename: 전권 안전 이름 바꾸기
     safeRenameTooltip: 충돌 가드와 원클릭 되돌리기로 모든 장과 설정의 개체 이름을 안전하게 변경합니다
     styleLearning: 퇴고 문체 학습
     volumeRetrospective: 권말 회고 및 POV 감사
     writingMenu: 공동 창작
-    writingMenuTooltip: 문체 학습, 0-LLM 리콜 미리보기, 복선 간트, 권말 회고 및 Draw 모드 열기
+    writingMenuTooltip: 문체 학습, 로컬 기억 회상, 복선 간트, 권말 회고, 다중 버전 비교 열기
   style:
     afterTextLabel: 작가 최종본
     afterTextPlaceholder: 직접 다듬은 최종 원고 구절을 붙여넣거나 입력하세요…
@@ -76,7 +76,7 @@ cocreation:
       pending: 검토 대기
       rejected: 제외됨
     submitRecord: 검토 대기 샘플로 저장
-    subtitle: 작가의 실제 퇴고 Diff에서 문체 취향을 추출하고 채택한 샘플을 이후 집필에 반영합니다
+    subtitle: 작가의 실제 퇴고 전후 비교에서 문체 취향을 추출하고 채택한 샘플을 이후 집필에 반영합니다
     title: 퇴고 문체 학습
     toast:
       approve: 샘플을 채택했습니다. 이후 문체 주입에 반영됩니다
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: 군더더기를 덜어낸 간결한 문장 선호
     untitledSample: 제목 없는 샘플
   recall:
-    assembledPromptTitle: 4계층 조합 컨텍스트 미리보기
+    assembledPromptTitle: 계층별 조합 컨텍스트 미리보기
     backfilledTitle: 공백 보완 항목({count})
     budgetLabel: 컨텍스트 예산 상한
-    budgetOption: "{tokens} Tokens"
+    budgetOption: "{tokens} 한도 상한"
     channel:
-      fts5: FTS5 어휘
-      storyGraph: StoryGraph 그래프
+      fts5: 키워드 정확 일치
+      storyGraph: 스토리 맥락 그래프
       vecPrimary: 기본 의미 벡터
       vecResidual: 잔차 의미 벡터
     channelsTitle: 3경로 직교 리콜 분포
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: 일치 구절({count})
     horizonChapterOption: 제 {order} 장 · {title}
     horizonLabel: 장 시간 지평선(스포일러 방지 상한)
-    idleDesc: 인물, 소품 또는 플롯 키워드를 입력해 LLM 비용 0으로 3경로 리콜과 4계층 예산을 즉시 확인하세요.
+    idleDesc: 인물·소품·사건 키워드를 입력하면 모델 한도를 쓰지 않고 검색 결과와 계층별 용량 배분을 바로 확인합니다.
     idleTitle: 리콜 미리보기 준비 완료
     llmCallsCount: 모델 호출 {count}회
     noHits: 선택한 지평선 내에서 이 검색어와 일치하는 구절이 없습니다.
     queryLabel: 리콜 검색어
     queryPlaceholder: 인물명, 핵심 소품, 복선 또는 장면 키워드 입력…
     rrfScore: RRF {score}
-    runPreview: 무료 리콜 미리보기 실행
-    subtitle: FTS5 / 의미 벡터 / StoryGraph 3경로 리콜과 스포일러 방지 지평선 실시간 확인
+    runPreview: 로컬 미리보기 실행
+    subtitle: 키워드·의미·스토리 맥락 3중 검색과 스포일러 방지 지평선 실시간 확인
     tier:
       L0: L0 핵심 골격
       L1: L1 설정 카드
       L2: L2 최근 장
       L3: L3 전술 리콜
-    tiersTitle: 4계층 토큰 예산 점유
-    title: 0-LLM 리콜 미리보기
-    totalTokensBadge: 추정 {tokens} Tokens
+    tiersTitle: 계층별 용량 예산
+    title: 로컬 기억 회상 미리보기
+    totalTokensBadge: "추정 {tokens} 한도"
     trackBadge: "트랙: {track}"
     truncated: 잘림
     zeroCostHint: 로컬 인덱스만으로 실시간 시뮬레이션하며 모델 호출이나 과금이 발생하지 않습니다.
-    zeroLlmBadge: 0-LLM 무료
+    zeroLlmBadge: 비용 0 로컬 검색
   inspector:
     clearAction: 슬롯 비우기
     clearConfirmMessage: 현재 세션 메모리의 컨텍스트 스냅샷 슬롯을 비웁니다. 대화 기록은 유지됩니다.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: 모델로 전송된 마스킹 완료 최종 컨텍스트 페이로드
     prunedTitle: 이번 턴에서 제외된 항목({count})
     sanitizedBadge: 자격 증명 마스킹됨
-    savedTokens: -{tokens} Tokens 절감
+    savedTokens: "{tokens} 한도 절약"
     slotLabel: "슬롯 #{seq} · {percent}%"
     slotsAria: 최근 컨텍스트 스냅샷 슬롯
     subtitle: 모델로 전송된 최근 {maxSlots}턴의 최종 컨텍스트 스냅샷과 계층 예산을 메모리 링 버퍼에 보관
-    tierBreakdownTitle: 4계층 예산 비율 및 항목 내역
-    tierStat: "{tokens} Tokens ({percent}%) · {items}개 항목"
-    title: 5슬롯 FinalContext 검사기
+    tierBreakdownTitle: 계층별 용량 비중 및 항목 내역
+    tierStat: "{tokens} 한도 ({percent}%) · {items}개"
+    title: 전송 전 컨텍스트 검사기
     toast:
       cleared: 현재 세션의 컨텍스트 스냅샷 슬롯을 비웠습니다
     turnMeta: 턴 {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: 현재 제 {order} 장
     deadlineNote: "회수 목표 상한: 제 {chapter} 장"
     detailLine: 제 {start} 장 → 제 {end} 장({span}장 구간)
-    emptyDesc: 깔아둔 복선, 독자 약속, 인물 간 정보 격차를 기록하면 깔끔한 타임라인으로 한눈에 관리할 수 있습니다.
+    emptyDesc: 심어 둔 복선, 독자 약속, 인물 간 정보 격차를 기록하면 시각적 챕터 타임라인으로 한눈에 볼 수 있습니다.
     emptyTitle: 등록된 복선이나 정보 격차가 없습니다
     field:
       deadlineChapter: 회수 예정 장(선택)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · 주목: {title}(인지: {holder})"
     formHint: 프로젝트 SQLite 연속성 원장에 저장되며 등급 트랙 및 필드 잠금으로 보호됩니다.
     formTitle: 복선 / 정보 격차 등록
-    ganttSubtitle: 순수 CSS 장 스윔레인으로 기한 초과 복선과 인물 정보 격차를 한눈에 파악
+    ganttSubtitle: 챕터 스팬 스윔레인 차트로 기한 초과 복선과 핵심 정보 격차를 즉시 파악
     ganttTitle: 전권 복선 간트 차트
     holderBadge: "인지: {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: 인물 이름
     characterPlaceholder: "예: 임묵"
     checkedSummary: 인지 주장 {checked}건 검증 완료, 미확인 인용 {skipped}건 건너뜀.
-    knowledgeKeyLabel: 지식 키
-    knowledgeKeyPlaceholder: "예: poison_source"
+    knowledgeKeyLabel: 점검할 비밀 단서
+    knowledgeKeyPlaceholder: "예: 숨겨진 종탑 장치"
     leakTitle: POV 전지적 스포일러 위반 {count}건 감지
     leakType:
       mistaken-belief-violation: 오인 상태 위반
@@ -258,9 +258,9 @@ cocreation:
     passTitle: POV 전지적 스포일러가 감지되지 않았습니다
     quoteLabel: 원문 인용(선택)
     quotePlaceholder: 비워두면 장 본문에서 자동으로 샘플링하여 검증합니다
-    runButton: 4동사 POV 감사 실행
+    runButton: 시점 스포일러 감사 실행
     subtitle: 현재 장 지평선에서 인물의 인지/미인지/오인 경계를 검증해 전지적 시점 유출을 차단합니다.
-    title: 4동사 POV 전지적 스포일러 감사
+    title: 시점 스포일러 감사
   draw:
     addDirection: 방향 추가
     adoptAction: 이 안 채택 후 반영
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: "{count}개 방향의 순수 텍스트 후보를 병렬 생성하는 중입니다…"
     latencyMs: "{ms} ms"
     noModelBadge: 텍스트 모델 필요
-    noModelDesc: Draw 모드를 사용하려면 모델 설정에서 텍스트 모델을 1개 이상 활성화하세요.
+    noModelDesc: 다중 버전 비교를 사용하려면 모델 설정에서 텍스트 모델을 1개 이상 활성화하세요.
     noModelTitle: 활성화된 텍스트 모델을 찾을 수 없음
     preset:
       atmosphereLabel: 분위기 몰입
@@ -299,7 +299,7 @@ cocreation:
     runButton: "{count}개 방향 동시 드로우"
     subtitle: 2~10갈래 다방향 드로우, 오프닝 아레나 블라인드 순위, 동일 주제 3장면 연출을 지원하며 채택·혼합·재생성이 가능합니다
     textOnlyBadge: 텍스트 전용 · 이미지 생성 없음
-    title: Draw Mode 멀티 후보 비교
+    title: 다중 버전 뽑기 비교
     toast:
       adopted: '"{label}"을(를) 채택해 기록했습니다({chars}자)'
     winnerBadge: 선정됨

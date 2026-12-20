@@ -1560,7 +1560,7 @@ export function NarrativeTimelinePanel() {
                         {isCollapsed ? '▸' : '▾'}
                       </span>
                       <span className="narrative-timeline-family-emoji" aria-hidden="true">
-                        {group.meta.emoji}
+                        <FluentIcon name={group.meta.icon} width={13} height={13} />
                       </span>
                       <span className="narrative-timeline-family-name">
                         {t(group.meta.labelKey)}

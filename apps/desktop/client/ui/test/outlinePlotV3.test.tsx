@@ -400,11 +400,19 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
       'false',
     );
 
-    // Tier 1 静默信号
+    // Tier 1 静默信号默认收纳在「战术诊断」折叠区，紧急缺解法红点留在单元头
+    expect(screen.queryByTestId('unit-tactical-panel-u-phase')).toBeNull();
+    expect(screen.queryByTestId('unit-signal-supply-u-phase')).toBeNull();
+    expect(screen.getByTestId('unit-signal-missing-dot-u-root')).toBeTruthy();
+    expect(screen.queryByTestId('unit-tactical-panel-u-root')).toBeNull();
+
+    // 1 次点击展开「战术诊断」后完整呈现全部信号胶囊
+    fireEvent.click(screen.getByTestId('unit-tactical-toggle-u-phase'));
     expect(screen.getByTestId('unit-signal-supply-u-phase').textContent).toContain('宗门暗试');
     expect(screen.getByTestId('unit-signal-paired-u-phase')).toBeTruthy();
     expect(screen.getByTestId('unit-signal-renewal-u-phase')).toBeTruthy();
     expect(screen.getByTestId('unit-signal-override-u-phase')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('unit-tactical-toggle-u-root'));
     expect(screen.getByTestId('unit-signal-missing-solution-u-root')).toBeTruthy();
 
     // 零场次下 [↗ 结构泳道] 仍可点并派发 setStructureChapterFocus + setActivePage('structure')

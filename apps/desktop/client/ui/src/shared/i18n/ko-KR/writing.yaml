@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "챕터"
-    hint: "왼쪽에서 챕터를 클릭해 오른쪽에서 원고를 편집하세요. 점 표시는 체인 실행/검토 대기 챕터입니다"
+    hint: "선택해 편집 · 주황 점은 동기화 대기"
     staleBadge: "파생 갱신 필요"
   chains:
     label: "체인"
@@ -82,7 +82,7 @@ writing:
     enterReview: "검토 열기"
     lapsDone: "자가 검토 수렴 {n}바퀴"
     syncModeCompact: 간소 동기화 · 11단계
-    syncModeFull: 전체 5축 · 23단계
+    syncModeFull: 전체 동기화 · 23단계
   timeline:
     idleRunning: "생성 중…"
     idlePaused: "일시 정지 — 검토 대기 중"
@@ -398,14 +398,15 @@ writingReferenceDrawer:
     presentCharacters: 등장 캐릭터 스탠딩
     locationConceptArt: 현재 장소 콘셉트 아트
     maskTooltip: "{name} (현재 위장: {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "무료"
     boardBtn: 제작 보드
     dismissBtn: 닫기
+    locationArtUnbound: 콘셉트 아트 미연결
 chapterRuleCapsule:
-  barAriaLabel: "단일 챕터 규칙 캡슐 및 이중 궤도 도구 모음"
-  trackInterludeSanitized: "🔓 {displayNumber} 해금 번외 · 사실 비식별 격리"
-  trackInterludeIsolated: "🔓 {displayNumber} 해금 번외 · IF 평행 격리"
-  trackNativeUnlocked: "🔥 {displayNumber} 네이티브 완전 관통"
+  barAriaLabel: "단일 챕터 규칙 및 이중 궤도 도구 모음"
+  trackInterludeSanitized: "{displayNumber} 해금 번외 · 사실 비식별 격리"
+  trackInterludeIsolated: "{displayNumber} 해금 번외 · IF 평행 격리"
+  trackNativeUnlocked: "{displayNumber} 네이티브 완전 관통"
   titleCandidatesBtn: "후보 제목 ({count})"
   titleCandidatesMenuAria: "주 제목 및 후보 훅 제목 전환 메뉴"
   primaryTitleTag: "현재 주 제목"
@@ -589,7 +590,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "5단계 직접 맞춤 설정"
     unestablishedCardsHint: "위에서 장르 문체 세트를 고르면 아래 다섯 집필 단계를 펼쳐 세부 지침을 다듬을 수 있습니다."
     r18SuiteTag: "R18 전용"
-    generalSuiteTag: "일반 장르"
     recommendedSuiteBadge: "작품 장르 추천"
     slots:
       opening: "도입부 진입"
