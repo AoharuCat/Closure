@@ -16,14 +16,9 @@ import {
 } from '@closure/shared-contracts';
 import type { AtlasWorkspace } from '@closure/shared-contracts/atlas';
 import type { CausalRippleSeed } from './causalRipplePropagator';
+import { collectFactionClocksGeoHints, type GeoLogisticsSoftHint } from './geopoliticsSoftHints';
 
-// ── Wave 9A 驱动二：势力与宏观环境时钟（FactionWorldClockDriver）──
-//
-// 纯代码确定性宏观推演：
-// - 100% 复用 `@closure/shared-contracts` 既有 AST 零 eval 算术引擎
-//   （`evaluateSafeFormula` / `evaluateSafeAssertion` / `applyCustomTableMutation`）；
-// - 所有自定义系统表增量统一标记 `source: 'world_sim_v2'` 供 SQLite 事务回滚；
-// - 跨阶段后仅写 `WorldSimAtlasOverlay`，绝不触碰作者手绘 Atlas 底图。
+// ── 势力与宏观环境时钟（复用 AST 零 eval 引擎；仅写暗流叠层，不改底图）──
 
 export interface WorldSimCustomTableSnapshot {
   tableId: string;
@@ -72,6 +67,7 @@ export interface RunFactionClockDriverResult {
   atlasOverlays: WorldSimAtlasOverlay[];
   rippleSeeds: CausalRippleSeed[];
   diagnostics: FactionClockTickDiagnostic[];
+  geoLogisticsHints?: GeoLogisticsSoftHint[];
 }
 
 const DELTA_VAR_NAMES = new Set(['dt', 'deltaDays', 'delta_days', 'storyTimeDeltaDays']);
@@ -470,11 +466,9 @@ export function runFactionClockDriver(
       originEventSummary: `宏观局势演变：${clock.title}（${nextFilled}/${clock.segmentsTotal}）— ${clock.nextStageEffectSummary}`,
       magnitude: isNowTriggered ? 'world_shaking' : 'faction_wide',
       channelKind:
-        clock.category === 'market_economy'
-          ? 'merchant_rumor'
-          : clock.category === 'war_front' || clock.category === 'siege_attrition'
-            ? 'express_courier'
-            : 'merchant_rumor',
+        clock.category === 'war_front' || clock.category === 'siege_attrition'
+          ? 'express_courier'
+          : 'merchant_rumor',
       departStoryTimeDays: input.currentStoryTimeDays,
       expectedConsequenceKind:
         clock.category === 'market_economy'
@@ -485,7 +479,11 @@ export function runFactionClockDriver(
       consequenceSummary: clock.nextStageEffectSummary,
     });
   }
-
+  const geoLogisticsHints = collectFactionClocksGeoHints(
+    updatedClocks,
+    atlasOverlays,
+    input.atlasWorkspace,
+  );
   return {
     updatedClocks,
     customTableMutations,
@@ -493,5 +491,6 @@ export function runFactionClockDriver(
     atlasOverlays,
     rippleSeeds,
     diagnostics,
+    ...(geoLogisticsHints.length > 0 ? { geoLogisticsHints } : {}),
   };
 }

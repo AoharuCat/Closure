@@ -39,6 +39,22 @@ const VALID_CONTROL_STATUS = new Set<TerritoryControlStatus>([
   'ruins',
 ]);
 
+const trimStr = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.trim() ? v.trim() : undefined;
+
+function findExtPayload(
+  extensions: readonly NamespacedExtension[] | undefined,
+  namespace: string,
+): Record<string, unknown> | undefined {
+  if (!Array.isArray(extensions)) return undefined;
+  for (const ext of extensions) {
+    if (ext.namespace === namespace && ext.schemaVersion === 1 && isRecord(ext.payload)) {
+      return ext.payload;
+    }
+  }
+  return undefined;
+}
+
 function readNonEmptyStringArray(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const cleaned = value
@@ -47,95 +63,130 @@ function readNonEmptyStringArray(value: unknown): string[] | undefined {
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
+export type ConnectionTravelMedium = 'land' | 'waterway' | 'sea_lane';
+
+export interface TravelTerrainFactor {
+  terrainGrade?: number;
+  medium?: ConnectionTravelMedium;
+  waterway?: boolean;
+  sea_lane?: boolean;
+  currentDirection?: 'downstream' | 'upstream' | 'neutral';
+}
+
+export interface TravelTerrainExtensionV1 {
+  namespace: 'closure:travel-terrain';
+  schemaVersion: 1;
+  payload: TravelTerrainFactor;
+}
+
+const VALID_MEDIUMS = new Set<string>(['land', 'waterway', 'sea_lane']);
+const VALID_CURRENTS = new Set<string>(['downstream', 'upstream', 'neutral']);
+
+/**
+ * Reads the first valid `closure:travel-terrain` v1 payload from a connection's extensions.
+ */
+export function readTravelTerrainExtension(
+  extensions: readonly NamespacedExtension[] | undefined,
+): TravelTerrainFactor | undefined {
+  if (!Array.isArray(extensions)) return undefined;
+  for (const ext of extensions) {
+    if (
+      ext.namespace !== 'closure:travel-terrain' ||
+      ext.schemaVersion !== 1 ||
+      !isRecord(ext.payload)
+    )
+      continue;
+    const p = ext.payload;
+    const out: TravelTerrainFactor = {};
+    if (typeof p.terrainGrade === 'number' && Number.isFinite(p.terrainGrade))
+      out.terrainGrade = p.terrainGrade;
+    if (typeof p.medium === 'string' && VALID_MEDIUMS.has(p.medium))
+      out.medium = p.medium as ConnectionTravelMedium;
+    if (typeof p.waterway === 'boolean') out.waterway = p.waterway;
+    if (typeof p.sea_lane === 'boolean') out.sea_lane = p.sea_lane;
+    if (typeof p.currentDirection === 'string' && VALID_CURRENTS.has(p.currentDirection))
+      out.currentDirection = p.currentDirection as TravelTerrainFactor['currentDirection'];
+    if (Object.keys(out).length > 0) return out;
+  }
+  return undefined;
+}
+
+/**
+ * Computes a terrain/waterway speed multiplier (`1` when absent or for aerial/teleport profiles).
+ */
+export function computeEdgeTerrainSpeedMultiplier(
+  factor: TravelTerrainFactor | undefined,
+  profileId?: string,
+): number {
+  if (!factor || profileId === 'sword_flight' || profileId === 'teleport_array') return 1;
+  const medium =
+    factor.medium ?? (factor.sea_lane ? 'sea_lane' : factor.waterway ? 'waterway' : 'land');
+  let mult = 1;
+  if (medium === 'waterway' || medium === 'sea_lane') {
+    const base = medium === 'sea_lane' ? 1.4 : 1.25;
+    const cur =
+      factor.currentDirection === 'downstream'
+        ? 1.3
+        : factor.currentDirection === 'upstream'
+          ? 0.72
+          : 1;
+    mult = base * cur;
+  } else if (typeof factor.terrainGrade === 'number' && Number.isFinite(factor.terrainGrade)) {
+    const g = Math.max(-0.5, Math.min(1.5, factor.terrainGrade));
+    const slopeScale = profileId === 'fast_horse' || profileId === 'modern_transit' ? 3.2 : 2.5;
+    mult = g > 0 ? 1 / (1 + g * slopeScale) : g < 0 ? Math.min(1.15, 1 + -g * 0.3) : 1;
+  }
+  return Number.isFinite(mult) ? Math.max(0.15, Math.min(3, mult)) : 1;
+}
+
 /** Reads the first valid `closure:spatial-fog` v1 payload from an entity's extensions. */
 export function readSpatialFogExtension(
   extensions: readonly NamespacedExtension[] | undefined,
 ): SpatialFogExtensionV1['payload'] | undefined {
-  if (!Array.isArray(extensions)) return undefined;
-  for (const ext of extensions) {
-    if (ext.namespace !== 'closure:spatial-fog' || ext.schemaVersion !== 1) continue;
-    if (!isRecord(ext.payload)) continue;
-    const rawVis = ext.payload.defaultVisibility;
-    if (typeof rawVis !== 'string' || !VALID_FOG_VISIBILITY.has(rawVis as SpatialFogVisibility)) {
-      continue;
-    }
-    const discovered = readNonEmptyStringArray(ext.payload.discoveredByCharacterIds);
-    const readerUnlockedAtEpisodeId =
-      typeof ext.payload.readerUnlockedAtEpisodeId === 'string' &&
-      ext.payload.readerUnlockedAtEpisodeId.trim()
-        ? ext.payload.readerUnlockedAtEpisodeId.trim()
-        : undefined;
-    const surfaceFacadeTitle =
-      typeof ext.payload.surfaceFacadeTitle === 'string' && ext.payload.surfaceFacadeTitle.trim()
-        ? ext.payload.surfaceFacadeTitle.trim()
-        : undefined;
-    const surfaceFacadeNote =
-      typeof ext.payload.surfaceFacadeNote === 'string' && ext.payload.surfaceFacadeNote.trim()
-        ? ext.payload.surfaceFacadeNote.trim()
-        : undefined;
-    const linkedPromiseId =
-      typeof ext.payload.linkedPromiseId === 'string' && ext.payload.linkedPromiseId.trim()
-        ? ext.payload.linkedPromiseId.trim()
-        : undefined;
-    const linkedInfoReleaseEntryId =
-      typeof ext.payload.linkedInfoReleaseEntryId === 'string' &&
-      ext.payload.linkedInfoReleaseEntryId.trim()
-        ? ext.payload.linkedInfoReleaseEntryId.trim()
-        : undefined;
-    return {
-      defaultVisibility: rawVis as SpatialFogVisibility,
-      ...(discovered ? { discoveredByCharacterIds: discovered } : {}),
-      ...(readerUnlockedAtEpisodeId ? { readerUnlockedAtEpisodeId } : {}),
-      ...(surfaceFacadeTitle ? { surfaceFacadeTitle } : {}),
-      ...(surfaceFacadeNote ? { surfaceFacadeNote } : {}),
-      ...(linkedPromiseId ? { linkedPromiseId } : {}),
-      ...(linkedInfoReleaseEntryId ? { linkedInfoReleaseEntryId } : {}),
-    };
+  const p = findExtPayload(extensions, 'closure:spatial-fog');
+  if (!p || typeof p.defaultVisibility !== 'string') return undefined;
+  if (!VALID_FOG_VISIBILITY.has(p.defaultVisibility as SpatialFogVisibility)) return undefined;
+  const discovered = readNonEmptyStringArray(p.discoveredByCharacterIds);
+  const out: SpatialFogExtensionV1['payload'] = {
+    defaultVisibility: p.defaultVisibility as SpatialFogVisibility,
+  };
+  if (discovered) out.discoveredByCharacterIds = discovered;
+  for (const k of [
+    'readerUnlockedAtEpisodeId',
+    'surfaceFacadeTitle',
+    'surfaceFacadeNote',
+    'linkedPromiseId',
+    'linkedInfoReleaseEntryId',
+  ] as const) {
+    const v = trimStr(p[k]);
+    if (v) out[k] = v;
   }
-  return undefined;
+  return out;
 }
 
 /** Reads the first valid `closure:narrative-spatial` v1 payload from an entity's extensions. */
 export function readNarrativeSpatialExtension(
   extensions: readonly NamespacedExtension[] | undefined,
 ): NarrativeSpatialExtensionV1['payload'] | undefined {
-  if (!Array.isArray(extensions)) return undefined;
-  for (const ext of extensions) {
-    if (ext.namespace !== 'closure:narrative-spatial' || ext.schemaVersion !== 1) continue;
-    if (!isRecord(ext.payload)) continue;
-    const p = ext.payload;
-    const mapTierRank =
-      typeof p.mapTierRank === 'number' && Number.isInteger(p.mapTierRank) && p.mapTierRank >= 0
-        ? p.mapTierRank
-        : undefined;
-    const powerCeilingLabel =
-      typeof p.powerCeilingLabel === 'string' && p.powerCeilingLabel.trim()
-        ? p.powerCeilingLabel.trim()
-        : undefined;
-    const controllingFactionId =
-      typeof p.controllingFactionId === 'string' && p.controllingFactionId.trim()
-        ? p.controllingFactionId.trim()
-        : undefined;
-    const controlStatus =
-      typeof p.controlStatus === 'string' &&
-      VALID_CONTROL_STATUS.has(p.controlStatus as TerritoryControlStatus)
-        ? (p.controlStatus as TerritoryControlStatus)
-        : undefined;
-    const tacticalTraits = readNonEmptyStringArray(p.tacticalTraits);
-    const damageSummary =
-      typeof p.damageSummary === 'string' && p.damageSummary.trim()
-        ? p.damageSummary.trim()
-        : undefined;
-    return {
-      ...(mapTierRank !== undefined ? { mapTierRank } : {}),
-      ...(powerCeilingLabel ? { powerCeilingLabel } : {}),
-      ...(controllingFactionId ? { controllingFactionId } : {}),
-      ...(controlStatus ? { controlStatus } : {}),
-      ...(tacticalTraits ? { tacticalTraits } : {}),
-      ...(damageSummary ? { damageSummary } : {}),
-    };
-  }
-  return undefined;
+  const p = findExtPayload(extensions, 'closure:narrative-spatial');
+  if (!p) return undefined;
+  const out: NarrativeSpatialExtensionV1['payload'] = {};
+  if (typeof p.mapTierRank === 'number' && Number.isInteger(p.mapTierRank) && p.mapTierRank >= 0)
+    out.mapTierRank = p.mapTierRank;
+  const powerCeilingLabel = trimStr(p.powerCeilingLabel);
+  if (powerCeilingLabel) out.powerCeilingLabel = powerCeilingLabel;
+  const controllingFactionId = trimStr(p.controllingFactionId);
+  if (controllingFactionId) out.controllingFactionId = controllingFactionId;
+  if (
+    typeof p.controlStatus === 'string' &&
+    VALID_CONTROL_STATUS.has(p.controlStatus as TerritoryControlStatus)
+  )
+    out.controlStatus = p.controlStatus as TerritoryControlStatus;
+  const tacticalTraits = readNonEmptyStringArray(p.tacticalTraits);
+  if (tacticalTraits) out.tacticalTraits = tacticalTraits;
+  const damageSummary = trimStr(p.damageSummary);
+  if (damageSummary) out.damageSummary = damageSummary;
+  return out;
 }
 
 // ── Legacy Workspace Finite-Route Compatibility ──
@@ -313,53 +364,19 @@ export function resolveTravelSpeedProfile(
 
 // ── Unit Conversion (Honest: unrecognized units return undefined, never guessed) ──
 
-const LENGTH_TO_METERS: Readonly<Record<string, number>> = {
-  mm: 0.001,
-  cm: 0.01,
-  m: 1,
-  meter: 1,
-  meters: 1,
-  米: 1,
-  km: 1_000,
-  kilometer: 1_000,
-  kilometers: 1_000,
-  公里: 1_000,
-  千米: 1_000,
-  里: 500,
-  华里: 500,
-  mile: 1_609.344,
-  miles: 1_609.344,
-};
-
-const DURATION_TO_HOURS: Readonly<Record<string, number>> = {
-  ms: 1 / 3_600_000,
-  s: 1 / 3_600,
-  sec: 1 / 3_600,
-  secs: 1 / 3_600,
-  second: 1 / 3_600,
-  seconds: 1 / 3_600,
-  秒: 1 / 3_600,
-  min: 1 / 60,
-  mins: 1 / 60,
-  minute: 1 / 60,
-  minutes: 1 / 60,
-  分: 1 / 60,
-  分钟: 1 / 60,
-  刻: 0.25,
-  一刻: 0.25,
-  h: 1,
-  hr: 1,
-  hrs: 1,
-  hour: 1,
-  hours: 1,
-  小时: 1,
-  时辰: 2,
-  d: 24,
-  day: 24,
-  days: 24,
-  天: 24,
-  日: 24,
-};
+const mapNum = (spec: string): Readonly<Record<string, number>> =>
+  Object.fromEntries(
+    spec.split(' ').map((pair) => {
+      const [k, v] = pair.split('=');
+      return [k!, Number(v)];
+    }),
+  );
+const LENGTH_TO_METERS = mapNum(
+  'mm=0.001 cm=0.01 m=1 meter=1 meters=1 米=1 km=1000 kilometer=1000 kilometers=1000 公里=1000 千米=1000 里=500 华里=500 mile=1609.344 miles=1609.344',
+);
+const DURATION_TO_HOURS = mapNum(
+  `ms=${1 / 3_600_000} s=${1 / 3_600} sec=${1 / 3_600} secs=${1 / 3_600} second=${1 / 3_600} seconds=${1 / 3_600} 秒=${1 / 3_600} min=${1 / 60} mins=${1 / 60} minute=${1 / 60} minutes=${1 / 60} 分=${1 / 60} 分钟=${1 / 60} 刻=0.25 一刻=0.25 h=1 hr=1 hrs=1 hour=1 hours=1 小时=1 时辰=2 d=24 day=24 days=24 天=24 日=24`,
+);
 
 export function quantityToMeters(quantity: Quantity | undefined): number | undefined {
   if (!quantity || !Number.isFinite(quantity.value) || quantity.value < 0) return undefined;
@@ -425,6 +442,7 @@ export interface ConnectionTravelEstimate {
 export interface ConnectionTravelOptions {
   context?: ConditionContext;
   blockedConnectionIds?: ReadonlySet<string>;
+  terrainFactorOverride?: TravelTerrainFactor;
 }
 
 /**
@@ -440,16 +458,21 @@ export function estimateConnectionTravel(
   options: ConnectionTravelOptions = {},
 ): ConnectionTravelEstimate {
   const profile = resolveTravelSpeedProfile(profileInput);
+  const mk = (
+    extra: Omit<ConnectionTravelEstimate, 'connectionId' | 'passageKind'>,
+  ): ConnectionTravelEstimate => ({
+    connectionId: connection.connectionId,
+    passageKind: connection.passageKind,
+    ...extra,
+  });
 
   if (options.blockedConnectionIds?.has(connection.connectionId)) {
-    return {
-      connectionId: connection.connectionId,
-      passageKind: connection.passageKind,
+    return mk({
       passable: 'false',
       durationQualification: 'resolved',
       source: 'blocked',
       humanLabel: '已临时封锁',
-    };
+    });
   }
 
   const mergedContext: ConditionContext = {
@@ -461,26 +484,22 @@ export function estimateConnectionTravel(
   };
   const condEval = evaluateCondition(connection.condition, mergedContext);
   if (condEval.value === 'false') {
-    return {
-      connectionId: connection.connectionId,
-      passageKind: connection.passageKind,
+    return mk({
       passable: 'false',
       durationQualification: 'resolved',
       source: 'blocked',
       humanLabel: '通道条件未满足/已封锁',
-    };
+    });
   }
 
   const isTeleport = connection.passageKind === 'teleport' || connection.passageKind === 'portal';
   if (isTeleport && profile.allowTeleport === false) {
-    return {
-      connectionId: connection.connectionId,
-      passageKind: connection.passageKind,
+    return mk({
       passable: 'false',
       durationQualification: 'resolved',
       source: 'blocked',
       humanLabel: `当前出行方式（${profile.label}）不可使用传送/空间门`,
-    };
+    });
   }
 
   const passable: TruthValue = condEval.value;
@@ -489,9 +508,7 @@ export function estimateConnectionTravel(
   // Priority 1: Explicit duration on the connection
   if (connection.duration) {
     if (!Number.isFinite(connection.duration.value) || connection.duration.value < 0) {
-      return {
-        connectionId: connection.connectionId,
-        passageKind: connection.passageKind,
+      return mk({
         passable,
         durationQualification: 'unsupported',
         ...(distanceMeters !== undefined ? { distanceMeters } : {}),
@@ -502,55 +519,45 @@ export function estimateConnectionTravel(
           message: 'Connection duration must be a finite nonnegative quantity.',
           ids: [connection.connectionId],
         },
-      };
+      });
     }
     const explicitHours = quantityToHours(connection.duration);
     if (explicitHours !== undefined) {
-      const rawUnitLabel = `${connection.duration.value}${connection.duration.unit}`;
-      return {
-        connectionId: connection.connectionId,
-        passageKind: connection.passageKind,
+      return mk({
         passable,
         durationQualification: 'resolved',
         hours: explicitHours,
         ...(distanceMeters !== undefined ? { distanceMeters } : {}),
         source: 'explicit_duration',
-        humanLabel: `耗时=${rawUnitLabel}`,
-      };
+        humanLabel: `耗时=${connection.duration.value}${connection.duration.unit}`,
+      });
     }
-    // Unrecognized duration unit -> honest unresolved (still display raw label without fabricating hours)
-    return {
-      connectionId: connection.connectionId,
-      passageKind: connection.passageKind,
+    return mk({
       passable,
       durationQualification: 'unresolved',
       ...(distanceMeters !== undefined ? { distanceMeters } : {}),
       source: 'hops_only',
       humanLabel: `耗时=${connection.duration.value}${connection.duration.unit}（未换算）`,
-    };
+    });
   }
 
   // Priority 2: Instant teleport/portal when allowed and condition is satisfied
   const multiplier = profile.passageMultipliers?.[connection.passageKind] ?? 1;
   if (isTeleport && multiplier === Number.POSITIVE_INFINITY && passable === 'true') {
-    return {
-      connectionId: connection.connectionId,
-      passageKind: connection.passageKind,
+    return mk({
       passable,
       durationQualification: 'resolved',
       hours: 0,
       ...(distanceMeters !== undefined ? { distanceMeters } : {}),
       source: 'instant_passage',
       humanLabel: `瞬达（${profile.label}）`,
-    };
+    });
   }
 
   // Priority 3: Calibrate from explicit distance + TravelSpeedProfile
   if (connection.distance) {
     if (!Number.isFinite(connection.distance.value) || connection.distance.value < 0) {
-      return {
-        connectionId: connection.connectionId,
-        passageKind: connection.passageKind,
+      return mk({
         passable,
         durationQualification: 'unsupported',
         source: 'hops_only',
@@ -560,69 +567,62 @@ export function estimateConnectionTravel(
           message: 'Connection distance must be a finite nonnegative quantity.',
           ids: [connection.connectionId],
         },
-      };
+      });
     }
     if (distanceMeters !== undefined) {
       if (multiplier === Number.POSITIVE_INFINITY) {
-        return {
-          connectionId: connection.connectionId,
-          passageKind: connection.passageKind,
+        return mk({
           passable,
           durationQualification: 'resolved',
           hours: 0,
           distanceMeters,
           source: 'instant_passage',
           humanLabel: `距离=${connection.distance.value}${connection.distance.unit}，瞬达`,
-        };
+        });
       }
       if (
         !Number.isFinite(profile.baseSpeedMetersPerHour) ||
         profile.baseSpeedMetersPerHour <= 0 ||
         multiplier <= 0
       ) {
-        return {
-          connectionId: connection.connectionId,
-          passageKind: connection.passageKind,
+        return mk({
           passable: multiplier <= 0 ? 'false' : passable,
           durationQualification: multiplier <= 0 ? 'resolved' : 'unsupported',
           distanceMeters,
           source: multiplier <= 0 ? 'blocked' : 'hops_only',
           humanLabel: multiplier <= 0 ? `${profile.label}无法通行此路段` : '速率配置非法',
-        };
+        });
       }
-      const hours = distanceMeters / (profile.baseSpeedMetersPerHour * multiplier);
+      const terrainFactor =
+        options.terrainFactorOverride ?? readTravelTerrainExtension(connection.extensions);
+      const terrainMultiplier = computeEdgeTerrainSpeedMultiplier(terrainFactor, profile.profileId);
+      const hours =
+        distanceMeters / (profile.baseSpeedMetersPerHour * multiplier * terrainMultiplier);
       if (Number.isFinite(hours)) {
-        return {
-          connectionId: connection.connectionId,
-          passageKind: connection.passageKind,
+        return mk({
           passable,
           durationQualification: 'resolved',
           hours,
           distanceMeters,
           source: 'distance_calibrated',
           humanLabel: `距离=${connection.distance.value}${connection.distance.unit}，${formatTravelDurationHours(hours)}（${profile.label}）`,
-        };
+        });
       }
     }
-    return {
-      connectionId: connection.connectionId,
-      passageKind: connection.passageKind,
+    return mk({
       passable,
       durationQualification: 'unresolved',
       source: 'hops_only',
       humanLabel: `距离=${connection.distance.value}${connection.distance.unit}（单位未换算）`,
-    };
+    });
   }
 
-  // Priority 4: Neither duration nor distance -> strictly 'unresolved' (NEVER fabricate kilometers!)
-  return {
-    connectionId: connection.connectionId,
-    passageKind: connection.passageKind,
+  return mk({
     passable,
     durationQualification: 'unresolved',
     source: 'hops_only',
     humanLabel: '1跳（未标距离）',
-  };
+  });
 }
 
 // ── Calibrated Multi-Hop Route Solver (Strict Three-Valued Honesty) ──

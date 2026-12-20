@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { z } from 'zod';
 import { buildRelationOpennessLookup } from '../worldSim/actorAgendaRelationGate';
+import { buildUndercurrentGeoSoftHints } from '../worldSim/geopoliticsSoftHints';
 import {
   ACTOR_FLIP_WARNING_PRESSURE_THRESHOLD,
   PRELOAD_BLOCK_CHAR_QUOTAS,
@@ -52,6 +53,7 @@ import {
   type SceneNode,
   type UndercurrentCollisionItem,
   type WorldPatch,
+  type WorldSimAtlasOverlay,
   type WorldSimAutonomyMode,
   type WorldSimulationSheet,
 } from '@closure/shared-contracts';
@@ -2955,6 +2957,8 @@ export interface CompileUndercurrentCollisionsInput {
   ripples?: readonly CausalRipple[];
   maxChars?: number;
   maxItems?: number;
+  atlasWorkspace?: AtlasWorkspace | null;
+  atlasOverlays?: readonly WorldSimAtlasOverlay[];
 }
 
 const ACTIVE_AGENDA_STEP_STATUSES = new Set<string>([
@@ -2963,24 +2967,17 @@ const ACTIVE_AGENDA_STEP_STATUSES = new Set<string>([
   'completed_offstage',
 ]);
 
-/**
- * 纯代码筛选预计在本章/本单元撞车的 Top 4 活跃暗流与将抵涟漪（排除作者 `deferred` / `ignored` 项），
- * 严格遵守 `<= 900` 字配额与 Omission over Stub。
- */
+/** 筛选预计在本章/本单元撞车的 Top 4 活跃暗流（排除 deferred/ignored），严守 <= 900 字配额。 */
 export function compileUndercurrentCollisions(
   input: CompileUndercurrentCollisionsInput,
 ): UndercurrentCollisionItem[] | undefined {
   if (input.autonomyMode === 'passive_ledger') return undefined;
-
-  const targetEpSet = new Set<string>();
-  if (input.episodeId?.trim()) targetEpSet.add(input.episodeId.trim());
-  for (const ep of input.episodeIds ?? []) {
-    if (ep?.trim()) targetEpSet.add(ep.trim());
-  }
-  const unitEpSet = new Set<string>();
-  for (const ep of input.storyUnitEpisodeIds ?? []) {
-    if (ep?.trim()) unitEpSet.add(ep.trim());
-  }
+  const targetEpSet = new Set<string>(
+    [input.episodeId ?? '', ...(input.episodeIds ?? [])].map((e) => e.trim()).filter(Boolean),
+  );
+  const unitEpSet = new Set<string>(
+    (input.storyUnitEpisodeIds ?? []).map((e) => e?.trim() ?? '').filter(Boolean),
+  );
   const onStageSet = new Set<string>(
     input.onStageCharacterIds instanceof Set
       ? [...input.onStageCharacterIds]
@@ -3142,7 +3139,6 @@ export function compileUndercurrentCollisions(
       continue;
     }
     if (fc.status !== 'active' && fc.status !== 'triggered') continue;
-
     let score = 0;
     const reasons: string[] = [];
     const impactEp = fc.estimatedImpactEpisodeId?.trim();
@@ -3164,9 +3160,7 @@ export function compileUndercurrentCollisions(
       score += 50;
       reasons.push('笼罩本场地点');
     }
-
     if (score <= 0) continue;
-
     scored.push({
       score,
       kindRank: 2,
@@ -3182,8 +3176,14 @@ export function compileUndercurrentCollisions(
     });
   }
 
+  if (input.atlasWorkspace) {
+    try {
+      for (const item of buildUndercurrentGeoSoftHints(input)) {
+        scored.push({ score: 15, kindRank: 3, item });
+      }
+    } catch {}
+  }
   if (scored.length === 0) return undefined;
-
   scored.sort(
     (a, b) =>
       b.score - a.score || a.kindRank - b.kindRank || a.item.itemId.localeCompare(b.item.itemId),

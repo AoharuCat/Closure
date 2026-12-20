@@ -60,6 +60,14 @@ export {
 } from './worldSimAuditor';
 
 export {
+  MAX_GEO_LOGISTICS_SOFT_HINT_CHARS,
+  formatGeoLogisticsSoftHint,
+  deriveFactionClockGeoHints,
+  buildUndercurrentGeoSoftHints,
+  type GeoLogisticsSoftHint,
+} from './geopoliticsSoftHints';
+
+export {
   createWorldClockEngine,
   createIpcWorldSimLlmDriver,
   shouldTriggerAutoWorldSimTick,

@@ -19,6 +19,12 @@ import {
   type Terrain2,
 } from './geometry';
 import { finiteDijkstra, type WeightedArc } from './geography-dijkstra';
+import {
+  applyTerrainBrushStroke,
+  buildNaturalTerrainRegions,
+  priorityFloodFillTerrain,
+  traceDrainageRiverPath,
+} from './terrain-hydrology';
 import { cloneJson, ownValue, stableStringify, validateAtlasWorkspace } from './validation';
 
 export const GEOGRAPHY_GENERATOR_VERSION = 'closure-grid-geography/1';
@@ -107,6 +113,10 @@ export interface TerrainBrush {
   strength: number;
   mode: 'raise' | 'lower' | 'set';
   lockedCellIndices?: readonly number[];
+  composeMode?: 'additive' | 'max';
+  lockCoast?: boolean;
+  waterLevel?: number;
+  strokeBaseValues?: readonly number[];
 }
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const inside = (p: Point2, b: Bounds2) =>
@@ -134,31 +144,7 @@ const square = (
 });
 /** Editing returns new values/origin; neither the source terrain nor lock list is mutated. */
 export function applyTerrainBrush(terrain: Terrain2, brush: TerrainBrush): Terrain2 {
-  if (
-    validateGeometry(terrain).length ||
-    !finitePoint(brush.center) ||
-    !Number.isFinite(brush.radius) ||
-    brush.radius <= 0 ||
-    !Number.isFinite(brush.strength) ||
-    brush.strength < 0 ||
-    brush.strength > 1
-  )
-    throw new RangeError('Invalid terrain brush or source field.');
-  const locks = new Set(brush.lockedCellIndices ?? []);
-  const values = terrain.values.map((value, index) => {
-    if (locks.has(index)) return value;
-    const x = terrain.origin.x + ((index % terrain.width) + 0.5) * terrain.cellSize;
-    const y = terrain.origin.y + (Math.floor(index / terrain.width) + 0.5) * terrain.cellSize;
-    const d = Math.hypot(x - brush.center.x, y - brush.center.y);
-    if (d > brush.radius) return value;
-    const influence = 1 - d / brush.radius;
-    return clamp(
-      brush.mode === 'set'
-        ? value + (brush.strength - value) * influence
-        : value + influence * brush.strength * (brush.mode === 'raise' ? 1 : -1),
-    );
-  });
-  return { ...terrain, origin: { ...terrain.origin }, values };
+  return applyTerrainBrushStroke(terrain, brush);
 }
 /** FNV-1a seed expansion and xorshift32 are fixed by generator version. */
 function seededRandom(seed: string): () => number {
@@ -675,7 +661,10 @@ export function generateGeography(
     }
     coverage.water = true;
     stage('rivers');
-    // Drainage picks strictly lower neighbors, as in Azgaar's addDownhill; sinks are reported, not invented outlets.
+    // Priority-flood builds a derived drainage surface; terrain.values and its fingerprint stay untouched.
+    const drainageValues = priorityFloodFillTerrain(values, width, height, {
+      waterLevel,
+    }).filledValues;
     const high = values
       .map((v, i) => ({ v, i }))
       .filter(({ v }) => v > waterLevel + 0.12)
@@ -686,30 +675,21 @@ export function generateGeography(
       checkCancel();
       if (madeRivers >= riverCount) break;
       if (riverCells.has(source.i)) continue;
-      const path = [source.i];
-      let current = source.i;
-      while (path.length < n) {
-        const next = neighbors(current).sort((a, b) => values[a]! - values[b]! || a - b)[0];
-        if (next === undefined || values[next]! >= values[current]!) break;
-        path.push(next);
-        if (values[next]! <= waterLevel || riverCells.has(next)) break;
-        current = next;
-      }
+      const { path, outlet } = traceDrainageRiverPath(
+        source.i,
+        drainageValues,
+        values,
+        width,
+        height,
+        waterLevel,
+        riverCells,
+      );
       if (path.length < 3) continue;
-      const mouth = path[path.length - 1]!;
       const river = makeObject(`${family}:river-${madeRivers++}`, 'river', '河流', {
         type: 'polyline',
         points: path.map(point),
       });
-      river.properties = {
-        ...river.properties,
-        outlet:
-          values[mouth]! <= waterLevel
-            ? 'water'
-            : riverCells.has(mouth)
-              ? 'confluence'
-              : 'local-sink',
-      };
+      river.properties = { ...river.properties, outlet };
       objects.push(river);
       path.forEach((i) => riverCells.add(i));
     }
@@ -973,20 +953,40 @@ export function generateGeography(
     }
     coverage.roads = true;
     stage('regions');
-    // Regions are editable planning bands; they do not invent political ownership or faction facts.
-    const regionExtent = local ?? extent;
-    for (let i = 0; i < regionCount; i++) {
-      const x0 = regionExtent.minX + ((regionExtent.maxX - regionExtent.minX) * i) / regionCount,
-        x1 = regionExtent.minX + ((regionExtent.maxX - regionExtent.minX) * (i + 1)) / regionCount;
+    // Natural Dijkstra bands respect slope, ridges, rivers, and water without inventing factions.
+    const regionSeeds = settlements
+      .filter((o) => o.geometry?.type === 'point' && inside(o.geometry.point, local ?? extent))
+      .sort((a, b) => (a.objectId < b.objectId ? -1 : a.objectId > b.objectId ? 1 : 0))
+      .map((o, regionIndex) => ({
+        regionIndex,
+        cellIndex: cell(
+          (o.geometry as Extract<SpatialObject['geometry'], { type: 'point' }>).point,
+        ),
+      }));
+    const bands = buildNaturalTerrainRegions({
+      width,
+      height,
+      origin,
+      cellSize,
+      values,
+      waterLevel,
+      riverCells,
+      regionCount,
+      seedCells: regionSeeds,
+      slopeCost: preset.slopeCost,
+      localBounds: local,
+      cancelled: control.cancelled,
+    });
+    checkCancel();
+    for (const band of bands)
       objects.push(
         makeObject(
-          `${family}:region-${i}`,
+          `${family}:region-${band.regionIndex}`,
           'region',
-          `候选区域 ${i + 1}`,
-          square(x0, regionExtent.minY, x1, regionExtent.maxY),
+          `候选区域 ${band.regionIndex + 1}`,
+          band.polygon,
         ),
       );
-    }
     coverage.regions = true;
     stage('candidate');
     if (

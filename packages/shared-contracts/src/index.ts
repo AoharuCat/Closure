@@ -298,6 +298,7 @@ export * from './platform/macosJunkFilter';
 export * from './contracts/windowTray';
 export * from './contracts/agyQuotaSaver';
 export type * from './naming/nameAudit';
+export * from './naming/nameGenerator';
 export * from './contracts/hindsightMemory';
 export * from './contracts/screenwritingBlueprint';
 export * from './contracts/screenwritingContextCompiler';

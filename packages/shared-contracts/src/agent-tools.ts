@@ -10,6 +10,7 @@
 export * from './contracts/pre-write-valve';
 export * from './contracts/cognition';
 export * from './naming/nameAudit';
+export * from './naming/nameGenerator';
 export * from './contracts/chapter-brief';
 export * from './contracts/style-stats';
 export * from './contracts/pipeline-stage';
