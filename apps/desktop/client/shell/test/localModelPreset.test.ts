@@ -204,17 +204,26 @@ describe('W2 local service flag and task preset local marks', () => {
     const redactedKey = redacted.keys.find((key) => key.id === 'self-hosted');
     expect(redactedKey).toMatchObject({ localService: true, apiKey: '' });
 
-    // Saving unrelated fields from a payload that omits localService keeps the stored label.
+    // Round-tripping the redacted payload (which carries the mark) keeps the stored label.
     const renamed = structuredClone(redacted);
     const renamedKey = renamed.keys.find((key) => key.id === 'self-hosted');
     if (!renamedKey) throw new Error('expected self-hosted key');
-    delete renamedKey.localService;
     renamedKey.name = 'Self-hosted renamed';
     await saveModelConfig(renamed);
     expect(keyFlat('self-hosted').localService).toBe(true);
     expect(keyFlat('self-hosted').name).toBe('Self-hosted renamed');
 
+    // An omitted mark means "unchecked": it no longer sticks from the previous file.
+    const omitted = await loadRedactedConfig();
+    const omittedKey = omitted.keys.find((key) => key.id === 'self-hosted');
+    if (!omittedKey) throw new Error('expected self-hosted key');
+    delete omittedKey.localService;
+    await saveModelConfig(omitted);
+    expect(keyFlat('self-hosted').localService).toBeUndefined();
+
     // An explicit false from the form clears the label (two-state storage).
+    await saveModelConfig({ keys: [selfHosted] } as ModelConfig);
+    expect(keyFlat('self-hosted').localService).toBe(true);
     const cleared = await loadRedactedConfig();
     const clearedKey = cleared.keys.find((key) => key.id === 'self-hosted');
     if (!clearedKey) throw new Error('expected self-hosted key');
@@ -368,6 +377,20 @@ describe('W2 local service flag and task preset local marks', () => {
       parseFlatYaml(readFileSync(presetPath('local-stack'), 'utf-8')).presetLocal,
     ).toBeUndefined();
     expect(presetSummary('local-stack')?.localInvalid).toBeUndefined();
+
+    // Malformed payloads are rejected before any preset file is touched.
+    const cleanBytes = readFileSync(presetPath('local-stack'));
+    const setLocal = handlerFor('taskPresets:set-local');
+    for (const bad of [
+      undefined,
+      null,
+      { name: 'local-stack' },
+      { name: 'local-stack', local: 'true' },
+      { local: true },
+    ]) {
+      await expect(Promise.resolve().then(() => setLocal({}, bad))).rejects.toThrow(/set-local/);
+    }
+    expect(readFileSync(presetPath('local-stack')).equals(cleanBytes)).toBe(true);
   });
 
   it('deleting the active preset clears activePreset while slots and main sidecar have no mark', async () => {
@@ -397,7 +420,7 @@ describe('isProjectLocalOnly and local loopback delegation', () => {
     return projectDir;
   }
 
-  it('reads creative_preferences.localModelOnly from real project.yaml files and fails safe', () => {
+  it('reads creative_preferences.localModelOnly from real project.yaml files and fails closed on corruption', () => {
     expect(isProjectLocalOnly(projectWith({ localModelOnly: true }))).toBe(true);
     expect(isProjectLocalOnly(projectWith({ localModelOnly: false }))).toBe(false);
     expect(isProjectLocalOnly(projectWith({}))).toBe(false);
@@ -405,6 +428,7 @@ describe('isProjectLocalOnly and local loopback delegation', () => {
     expect(isProjectLocalOnly(undefined)).toBe(false);
     expect(isProjectLocalOnly(path.join(rootDir, 'missing-project'))).toBe(false);
 
+    // Corrupt YAML that never mentions the switch is provably off.
     const corruptDir = mkdtempSync(path.join(rootDir, 'corrupt-'));
     writeFileSync(
       path.join(corruptDir, 'project.yaml'),
@@ -412,6 +436,15 @@ describe('isProjectLocalOnly and local loopback delegation', () => {
       'utf-8',
     );
     expect(isProjectLocalOnly(corruptDir)).toBe(false);
+
+    // Corrupt YAML that mentions the switch cannot be proven off and fails closed.
+    const corruptLocalDir = mkdtempSync(path.join(rootDir, 'corrupt-local-'));
+    writeFileSync(
+      path.join(corruptLocalDir, 'project.yaml'),
+      'creative_preferences:\n  localModelOnly: true\n  broken: [unterminated',
+      'utf-8',
+    );
+    expect(isProjectLocalOnly(corruptLocalDir)).toBe(true);
   });
 
   it('local loopback helper delegates to the shared strict single source', () => {

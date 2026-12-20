@@ -33,6 +33,7 @@ import {
 
 import { rerankCandidates } from './closureRerank';
 import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
 
 import { getLogger } from '../logger';
 
@@ -659,14 +660,13 @@ export async function searchClosure(
   if (ids.length && !vectorIntegrationAvailable())
     session.diagnostics.fallbacks.push('vector-runtime-unavailable:fts-only');
   try {
-    dense = await searchWriterVectors(query, 'entry', ids, candidateLimit, {
+    const vectorIds = await localOnlyVectorIds(rerankLocalOnly, ids, session.diagnostics.fallbacks);
+    dense = await searchWriterVectors(query, 'entry', vectorIds, candidateLimit, {
       projectId,
       signal: opts?.signal,
       session,
       onArchiveSelection: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            vectorSelection = { basis, assertCurrent };
-          }
+        ? (basis, assertCurrent) => void (vectorSelection = { basis, assertCurrent })
         : undefined,
     });
   } catch (error) {

@@ -52,6 +52,7 @@ const REGISTRY_ENTRIES: ModelRegistryEntry[] = [
   // visionModel 转述安全路径，绝不盲发主模型（中转站静默剥 image part = 幻觉红线）。
   // OpenAI 侧刻意不标：gpt-5*（gpt-5-codex 变体存疑）/ o1*（o1-preview/o1-mini 纯文本）/
   // o3*（o3-mini 纯文本）/ gpt-4*（2024-04 前老 4 系纯文本）——家族内混有非多模态变体。
+  { pattern: 'gpt-6*', capability: 'text', alias: 'GPT-6', thinking: 'gpt5' },
   {
     pattern: 'gpt-5*',
     capability: 'text',
@@ -83,6 +84,11 @@ const REGISTRY_ENTRIES: ModelRegistryEntry[] = [
     limits: { contextWindow: 200_000, maxOutputTokens: 100_000 },
     vision: true,
   },
+  { pattern: 'o5*', capability: 'text', alias: 'o5', thinking: 'openai-o' },
+  { pattern: 'o6*', capability: 'text', alias: 'o6', thinking: 'openai-o' },
+  { pattern: 'o7*', capability: 'text', alias: 'o7', thinking: 'openai-o' },
+  { pattern: 'o8*', capability: 'text', alias: 'o8', thinking: 'openai-o' },
+  { pattern: 'o9*', capability: 'text', alias: 'o9', thinking: 'openai-o' },
   // Claude (thinking adapters task): generation split — specific version
   // patterns FIRST, generic `claude-*` fallback last. Design §1.3:
   // fable/mythos → claude-forced; opus-5/sonnet-5 → claude-5;

@@ -37,7 +37,10 @@ export function ComposerPresetSection({
       <div className="composer-model-section" onClick={(event) => event.stopPropagation()}>
         <Switch
           checked={projectLocalOnly}
-          onChange={(_, data) => onSetProjectLocalOnly?.(data.checked)}
+          disabled={disabled || !onSetProjectLocalOnly}
+          onChange={(_, data) => {
+            if (!disabled) onSetProjectLocalOnly?.(data.checked);
+          }}
           label={t('agent.composerProjectLocalOnly')}
         />
         <Text size={200} className="composer-model-empty">

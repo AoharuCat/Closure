@@ -15,10 +15,12 @@ export function modelDisplayName(
   ref: ModelRef | undefined,
 ): string {
   if (!ref) return '';
+  const route = (provider: string) =>
+    [provider.trim(), ref.modelId.trim()].filter(Boolean).join(' / ');
   const key = modelConfig?.keys.find((k) => k.id === ref.keyId);
-  if (!key) return `${ref.keyId} / ${ref.modelId}`;
+  if (!key) return route(ref.keyId);
   const model = key.models.find((m) => m.id === ref.modelId);
-  return model?.alias && model.alias.length > 0 ? model.alias : `${key.name} / ${ref.modelId}`;
+  return model?.alias && model.alias.length > 0 ? model.alias : route(key.name);
 }
 
 /**
@@ -72,13 +74,14 @@ export function modelProviderName(
   return providerNameForKeyId(modelConfig?.keys, ref.keyId);
 }
 
-/** 实际供应商 / 模型标识（`连接名 / modelId`）：链卡环节、尝试行与回退 from→to 共用。 */
+/** 实际供应商 / 模型标识（`连接名 / modelId`）：链卡环节、尝试行与回退 from→to 共用；空段不拼分隔符。 */
 export function modelRouteLabel(
   modelConfig: ModelConfig | undefined,
   ref: ModelRef | undefined,
 ): string {
   if (!ref) return '';
-  return `${modelProviderName(modelConfig, ref)} / ${ref.modelId}`;
+  const provider = ref.keyId.trim() ? modelProviderName(modelConfig, ref).trim() : '';
+  return [provider, ref.modelId.trim()].filter(Boolean).join(' / ');
 }
 
 /** 回退原因展示：已知 kind → 本地化短标签；未知/自定义 reason → 原文；空 → 空串。 */

@@ -157,6 +157,17 @@
   color: var(--on-surface);
 }
 
+/* 运行记录供应商名独占一行，避免与其下 modelId 文字粘连（如 OpenAIgpt-4o）。 */
+.usage-model-provider {
+  display: block;
+  margin-block-end: var(--space-3xs);
+  max-width: 18rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
 .usage-model-sub {
   max-width: 22rem;
   white-space: normal;

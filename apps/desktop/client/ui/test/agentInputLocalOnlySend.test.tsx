@@ -1,12 +1,15 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyEntry, ModelConfig } from '@closure/shared-contracts';
 import { AgentInput } from '../src/features/agent-panel/AgentInput';
 import { evaluateLocalOnlySendReadiness } from '../src/features/agent-panel/composer/localOnly';
+import { checkLocalOnlyStoreSend } from '../src/shared/model/localOnlyReadiness';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { translate } from '../src/shared/i18n/useI18n';
+
+const realSendAgentMessage = useAppStore.getState().sendAgentMessage;
 
 const localKey: ApiKeyEntry = {
   id: 'local-key',
@@ -162,7 +165,7 @@ describe('AgentInput local-only send preflight', () => {
     expect(useToastStore.getState().toasts).toHaveLength(0);
   });
 
-  it('requires an enabled local text model even when every configured slot points to local', async () => {
+  it('requires an enabled local text model even when the dialogue slot points to local', async () => {
     const imageOnlyConfig: ModelConfig = {
       keys: [
         {
@@ -182,6 +185,132 @@ describe('AgentInput local-only send preflight', () => {
         async () => null,
       ),
     ).toEqual({ ok: false, messageKey: 'agent.localOnlySendBlocked' });
+  });
+
+  it('re-validates the dialogue slot under a local-marked preset but ignores cloud fallbacks (filtered at dispatch)', async () => {
+    const localPreset = async () => [
+      { name: 'local-preset', slotCount: 1, hasFallbacks: false, local: true },
+    ];
+    expect(
+      await evaluateLocalOnlySendReadiness(
+        {
+          keys: [localKey, cloudKey],
+          activePreset: 'local-preset',
+          taskModels: { dialogue: { keyId: 'cloud-key', modelId: 'cloud-model' } },
+        },
+        localPreset,
+      ),
+    ).toEqual({ ok: false, messageKey: 'agent.localOnlyInvalidConfig' });
+    expect(
+      await evaluateLocalOnlySendReadiness(
+        {
+          keys: [localKey, cloudKey],
+          taskModels: {
+            dialogue: {
+              keyId: 'local-key',
+              modelId: 'local-model',
+              fallbacks: [{ keyId: 'cloud-key', modelId: 'cloud-model' }],
+            },
+          },
+        },
+        localPreset,
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it('allows sending when non-dialogue slots (image, embedding, writer-draft) are cloud and dialogue is local', async () => {
+    const cloudMediaKey: ApiKeyEntry = {
+      ...cloudKey,
+      models: [
+        ...cloudKey.models,
+        { id: 'cloud-image', alias: 'Cloud Image', capability: 'image', enabled: true },
+        { id: 'cloud-embed', alias: 'Cloud Embed', capability: 'embedding', enabled: true },
+      ],
+    };
+    const mixedConfig: ModelConfig = {
+      keys: [localKey, cloudMediaKey],
+      visionModel: { keyId: 'cloud-key', modelId: 'cloud-image' },
+      embeddingModel: { keyId: 'cloud-key', modelId: 'cloud-embed' },
+      taskModels: {
+        dialogue: { keyId: 'local-key', modelId: 'local-model' },
+        'writer-draft': { keyId: 'cloud-key', modelId: 'cloud-model' },
+        ...({ image: { keyId: 'cloud-key', modelId: 'cloud-image' } } as Record<string, unknown>),
+      } as ModelConfig['taskModels'],
+    };
+    const localPreset = async () => [
+      { name: 'local-preset', slotCount: 2, hasFallbacks: false, local: true },
+    ];
+
+    expect(await evaluateLocalOnlySendReadiness(mixedConfig)).toEqual({ ok: true });
+    expect(
+      await evaluateLocalOnlySendReadiness(
+        { ...mixedConfig, activePreset: 'local-preset' },
+        localPreset,
+      ),
+    ).toEqual({ ok: true });
+    expect(
+      await evaluateLocalOnlySendReadiness({
+        keys: [localKey, cloudMediaKey],
+        taskModels: { 'writer-draft': { keyId: 'cloud-key', modelId: 'cloud-model' } },
+      }),
+    ).toEqual({ ok: true });
+    expect(
+      checkLocalOnlyStoreSend({
+        creativeFields: { creative_preferences: { localModelOnly: true } },
+        modelConfig: mixedConfig,
+        resolvedLocale: 'en-US',
+      }),
+    ).toBe(true);
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+
+    const sendAgentMessage = vi.fn(async () => true);
+    seedStore({ modelConfig: mixedConfig, sendAgentMessage });
+    render(<AgentInput />);
+
+    await userEvent.type(textarea(), 'send with cloud image slot');
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(sendAgentMessage).toHaveBeenCalledWith('send with cloud image slot'),
+    );
+    await waitFor(() => expect(textarea().value).toBe(''));
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+  });
+
+  it('drops the send when the session switches while the preflight is pending', async () => {
+    const sendAgentMessage = vi.fn(async () => true);
+    let releasePresets: (value: unknown) => void = () => {};
+    (window as any).closureDesktop.settings.listTaskPresets = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          releasePresets = resolve;
+        }),
+    );
+    seedStore({ modelConfig: localConfig({ activePreset: 'local-preset' }), sendAgentMessage });
+    render(<AgentInput />);
+
+    await userEvent.type(textarea(), 'raced draft');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect((window as any).closureDesktop.settings.listTaskPresets).toHaveBeenCalled(),
+    );
+    act(() => {
+      useAppStore.setState({ agentSessionId: 'session-2' } as any);
+    });
+    await act(async () => {
+      releasePresets([{ name: 'local-preset', slotCount: 1, hasFallbacks: false, local: true }]);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sendAgentMessage).not.toHaveBeenCalled();
+  });
+
+  it('store sendAgentMessage refuses a non-local config for a local-only project', async () => {
+    seedStore({ modelConfig: cloudConfig(), sendAgentMessage: realSendAgentMessage });
+    await expect(useAppStore.getState().sendAgentMessage('programmatic')).resolves.toBe(false);
+    expect(useToastStore.getState().toasts[0]).toMatchObject({
+      message: translate('en-US', 'agent.localOnlyInvalidConfig'),
+      level: 'warning',
+    });
   });
 
   it('writes the project local-only switch through updateField and preserves other preferences', async () => {

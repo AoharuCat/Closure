@@ -274,7 +274,8 @@ export function ChainRunCard({
               new Set(
                 (run.modelSelections ?? [])
                   .filter((selection) => selection.nodeId === nodeId)
-                  .map((selection) => modelRouteLabel(modelConfigForCard, selection.modelRef)),
+                  .map((selection) => modelRouteLabel(modelConfigForCard, selection.modelRef))
+                  .filter((label) => label.length > 0),
               ),
             );
             return (

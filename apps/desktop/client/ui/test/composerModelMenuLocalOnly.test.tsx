@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyEntry, ModelConfig, TaskPresetSummary } from '@closure/shared-contracts';
 import { ComposerModelMenu } from '../src/features/agent-panel/composer/ComposerModelMenu';
+import { ComposerPresetSection } from '../src/features/agent-panel/composer/ComposerPresetSection';
+import { evaluateLocalOnlySendReadiness } from '../src/features/agent-panel/composer/localOnly';
 import { useToastStore } from '../src/shared/store/toastStore';
 
 const cloudKey: ApiKeyEntry = {
@@ -166,5 +168,88 @@ describe('ComposerModelMenu local-only mode', () => {
       keyId: 'local-key',
       modelId: 'local-model',
     });
+  });
+
+  it('keeps global cloud fallbacks and drops a stale preset marker when a local model is picked', async () => {
+    const user = userEvent.setup();
+    const fallbacks = [{ keyId: 'cloud-key', modelId: 'cloud-model' }];
+    const { props } = renderMenu({
+      modelConfig: localConfig({
+        activePreset: 'cloud-group',
+        taskModels: { dialogue: { keyId: 'local-key', modelId: 'local-model', fallbacks } },
+      }),
+    });
+    await openMenu(user);
+    await user.click(await screen.findByRole('menuitem', { name: /LocalBox - Local Model/ }));
+    await waitFor(() => expect(props.onSetModelConfig).toHaveBeenCalled());
+    const nextConfig = vi.mocked(props.onSetModelConfig).mock.calls[0]![0] as ModelConfig;
+    expect(nextConfig.taskModels?.dialogue?.fallbacks).toEqual(fallbacks);
+    expect(nextConfig).not.toHaveProperty('activePreset');
+  });
+
+  it('allows dialogue send readiness after picking a local model even when a cloud image slot remains', async () => {
+    const user = userEvent.setup();
+    const cloudWithImage: ApiKeyEntry = {
+      ...cloudKey,
+      models: [
+        ...cloudKey.models,
+        { id: 'cloud-image', alias: 'Cloud Image', capability: 'image', enabled: true },
+      ],
+    };
+    const { props } = renderMenu({
+      modelConfig: {
+        keys: [cloudWithImage, localKey],
+        activePreset: 'cloud-group',
+        visionModel: { keyId: 'cloud-key', modelId: 'cloud-image' },
+        taskModels: {
+          dialogue: { keyId: 'cloud-key', modelId: 'cloud-model' },
+          'writer-draft': { keyId: 'cloud-key', modelId: 'cloud-model' },
+          ...({ image: { keyId: 'cloud-key', modelId: 'cloud-image' } } as Record<string, unknown>),
+        } as ModelConfig['taskModels'],
+      },
+    });
+    await openMenu(user);
+    await user.click(await screen.findByRole('menuitem', { name: /LocalBox - Local Model/ }));
+    await waitFor(() => expect(props.onSetModelConfig).toHaveBeenCalled());
+    const nextConfig = vi.mocked(props.onSetModelConfig).mock.calls[0]![0] as ModelConfig;
+    expect(nextConfig.taskModels?.dialogue).toMatchObject({
+      keyId: 'local-key',
+      modelId: 'local-model',
+    });
+    expect(nextConfig.taskModels?.['writer-draft']).toMatchObject({
+      keyId: 'cloud-key',
+      modelId: 'cloud-model',
+    });
+    expect(await evaluateLocalOnlySendReadiness(nextConfig)).toEqual({ ok: true });
+  });
+
+  it('honors disabled on the project local-only switch', async () => {
+    const user = userEvent.setup();
+    const bridge = {
+      settings: {
+        listTaskPresets: vi.fn().mockResolvedValue(defaultPresets),
+        applyTaskPreset: vi.fn(),
+      },
+    };
+    (window as any).closureDesktop = bridge;
+    const onSetProjectLocalOnly = vi.fn();
+    render(
+      <ComposerPresetSection
+        t={(key: string) => key}
+        presets={defaultPresets}
+        presetsLoading={false}
+        activePreset={undefined}
+        disabled
+        applyingPreset={null}
+        projectLocalOnly
+        onSetProjectLocalOnly={onSetProjectLocalOnly}
+        onApplyPreset={vi.fn()}
+        onManagePresets={vi.fn()}
+      />,
+    );
+    const localSwitch = screen.getByRole('switch', { name: 'agent.composerProjectLocalOnly' });
+    expect(localSwitch).toBeDisabled();
+    await user.click(localSwitch);
+    expect(onSetProjectLocalOnly).not.toHaveBeenCalled();
   });
 });

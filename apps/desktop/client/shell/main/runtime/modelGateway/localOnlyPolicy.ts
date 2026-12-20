@@ -1,7 +1,9 @@
 import {
   isLocalProviderKey,
   validateLocalRef,
+  type ApiKeyEntry,
   type GenerateFallbackEntry,
+  type ModelCapability,
   type ModelConfig,
   type ModelRef,
   type ResolvedModel,
@@ -10,9 +12,9 @@ import {
 } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { isProjectLocalOnly } from '../../sync/projectLocalOnlyPolicy';
-import { resolveModel } from './modelResolution';
+import { ModelResolutionError, resolveModel } from './modelResolution';
 
-export { isProjectLocalOnly };
+export { isProjectLocalOnly, ModelResolutionError };
 
 export type LocalOnlyModelBlockedReason = TaskPresetLocalViolationReason | 'no-local-model';
 
@@ -43,11 +45,19 @@ export class LocalOnlyModelBlockedError extends Error {
   }
 }
 
+const isSentinelId = (id: string | undefined): boolean => !id || id === 'default';
+
 const isSentinelRef = (ref: ModelRef): boolean =>
-  !ref.keyId || ref.keyId === 'default' || !ref.modelId || ref.modelId === 'default';
+  isSentinelId(ref.keyId) || isSentinelId(ref.modelId);
 
 function localScopeKeys(config: ModelConfig) {
   return config.keys.filter((key) => !key.decision && isLocalProviderKey(key));
+}
+
+/** Auto-pick capability: non-text slots name their own capability; every other slot picks text. */
+function autoPickCapability(slot: string, explicit: ModelCapability | undefined): ModelCapability {
+  if (explicit) return explicit;
+  return slot === 'image' || slot === 'embedding' || slot === 'rerank' ? slot : 'text';
 }
 
 /** Restrict auto-pick and fallback candidate lists to local, non-decision connections. */
@@ -68,9 +78,79 @@ function blockedViolation(
 }
 
 /**
+ * Rewrite a sentinel ref (`default`/blank key or model) to a concrete local `{ keyId, modelId }`
+ * so no downstream unscoped `resolveModel(default)` can land on a cloud connection.
+ */
+function concreteLocalTarget(
+  config: ModelConfig,
+  ref: ModelRef,
+  slot: string,
+  capability: ModelCapability,
+): ModelRef {
+  const localKeys = localScopeKeys(config);
+  const picks = (model: ApiKeyEntry['models'][number]) =>
+    model.enabled !== false && model.capability === capability;
+  if (!isSentinelId(ref.keyId)) {
+    const key = localKeys.find((candidate) => candidate.id === ref.keyId);
+    if (key === undefined) {
+      const violation = blockedViolation(config, { keyId: ref.keyId, modelId: 'default' }, slot);
+      throw new LocalOnlyModelBlockedError(
+        [violation ?? { path: slot, keyId: ref.keyId, modelId: 'default', reason: 'unknown-key' }],
+        { slot },
+      );
+    }
+    const model = key.models.find(picks);
+    if (model === undefined) {
+      throw new LocalOnlyModelBlockedError(
+        [
+          {
+            path: slot,
+            keyId: key.id,
+            modelId: ref.modelId || 'default',
+            reason: 'model-not-found',
+          },
+        ],
+        { slot },
+      );
+    }
+    return { keyId: key.id, modelId: model.id };
+  }
+  if (!isSentinelId(ref.modelId)) {
+    const owner = localKeys.find((key) =>
+      key.models.some((model) => model.id === ref.modelId && model.capability !== 'decision'),
+    );
+    if (owner !== undefined) return { keyId: owner.id, modelId: ref.modelId };
+    const cloudOwner = config.keys.find((key) => key.models.some((m) => m.id === ref.modelId));
+    const violation = cloudOwner
+      ? blockedViolation(config, { keyId: cloudOwner.id, modelId: ref.modelId }, slot)
+      : undefined;
+    throw new LocalOnlyModelBlockedError(
+      [
+        violation ?? {
+          path: slot,
+          keyId: 'default',
+          modelId: ref.modelId,
+          reason: 'model-not-found',
+        },
+      ],
+      { slot },
+    );
+  }
+  for (const key of localKeys) {
+    const model = key.models.find(picks);
+    if (model) return { keyId: key.id, modelId: model.id };
+  }
+  throw new LocalOnlyModelBlockedError(
+    [{ path: slot, keyId: 'default', modelId: 'default', reason: 'unknown-key' }],
+    { slot, noLocalModel: true },
+  );
+}
+
+/**
  * Resolve a model under the project's local-only policy. With the switch off (or no
  * project context) this is exactly `resolveModel`. With it on, concrete refs must name
- * an enabled model on a local non-decision connection; sentinels auto-pick local keys only.
+ * an enabled model on a local non-decision connection; sentinels are rewritten to a
+ * concrete local target (text capability unless the slot names image/embedding/rerank).
  */
 export function resolveModelForProject(
   ref: ModelRef,
@@ -78,6 +158,7 @@ export function resolveModelForProject(
     projectPath?: string;
     config?: ModelConfig;
     slot?: string;
+    capability?: ModelCapability;
     resolve?: typeof resolveModel;
   } = {},
 ): ResolvedModel {
@@ -88,55 +169,13 @@ export function resolveModelForProject(
   }
   const config = opts.config ?? readModelConfigFromDisk();
   if (isSentinelRef(ref)) {
-    const scoped = scopeConfigForLocalOnly(projectPath, config);
-    const hasAutoCandidate = scoped.keys.some((key) =>
-      key.models.some((model) => model.enabled !== false && model.capability !== 'decision'),
+    const target = concreteLocalTarget(
+      config,
+      ref,
+      slot,
+      autoPickCapability(slot, opts.capability),
     );
-    if (!hasAutoCandidate) {
-      const explicitKey =
-        ref.keyId && ref.keyId !== 'default'
-          ? config.keys.find((candidate) => candidate.id === ref.keyId)
-          : undefined;
-      const violation = explicitKey
-        ? blockedViolation(config, { keyId: ref.keyId, modelId: ref.modelId || 'default' }, slot)
-        : undefined;
-      throw new LocalOnlyModelBlockedError(
-        violation
-          ? [violation]
-          : [
-              {
-                path: slot,
-                keyId: ref.keyId || 'default',
-                modelId: ref.modelId || 'default',
-                reason: 'unknown-key',
-              },
-            ],
-        { slot, noLocalModel: violation === undefined },
-      );
-    }
-    const keyIdIsSentinel = !ref.keyId || ref.keyId === 'default';
-    if (keyIdIsSentinel) return resolve(ref, scoped);
-    const targetKey = scoped.keys.find((key) => key.id === ref.keyId);
-    if (targetKey === undefined) {
-      throw new LocalOnlyModelBlockedError([], { slot, noLocalModel: true });
-    }
-    const model = targetKey.models.find(
-      (candidate) => candidate.enabled !== false && candidate.capability !== 'decision',
-    );
-    if (model === undefined) {
-      throw new LocalOnlyModelBlockedError(
-        [
-          {
-            path: slot,
-            keyId: targetKey.id,
-            modelId: ref.modelId || 'default',
-            reason: 'model-not-found',
-          },
-        ],
-        { slot },
-      );
-    }
-    return resolve({ keyId: targetKey.id, modelId: model.id }, scoped);
+    return resolve(target, scopeConfigForLocalOnly(projectPath, config));
   }
   const namedKey = config.keys.find((key) => key.id === ref.keyId);
   if (namedKey?.decision) {

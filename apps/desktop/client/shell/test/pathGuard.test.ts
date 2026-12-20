@@ -6,7 +6,13 @@ import {
   assertNotDangerousExecutableFile,
   assertSafePath,
   assertWithinProject,
+  clearTransientFileGrants,
+  hasValidTransientFileGrantForPath,
   isDangerousExecutableExtension,
+  isExactByteSafePath,
+  isSafePath,
+  isStrictlyInside,
+  issueTransientFileGrant,
   revokePath,
 } from '../main/ipc/pathGuard';
 
@@ -59,6 +65,48 @@ describe('path guard', () => {
     ]) {
       expect(isDangerousExecutableExtension(safeFile)).toBe(false);
       expect(() => assertNotDangerousExecutableFile(safeFile)).not.toThrow();
+    }
+  });
+
+  it('treats backslashes as literal filename chars on Linux and macOS (never path separators)', () => {
+    const desc = Object.getOwnPropertyDescriptor(process, 'platform');
+    try {
+      for (const platform of ['linux', 'darwin'] as const) {
+        Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+        clearTransientFileGrants();
+        const root = '/home/user/Closure';
+        const backslashSibling = '/home/user/Closure\\x';
+        const realChild = '/home/user/Closure/x';
+
+        expect(isExactByteSafePath(root, backslashSibling)).toBe(false);
+        expect(isSafePath(root, backslashSibling)).toBe(false);
+        expect(isStrictlyInside(root, backslashSibling)).toBe(false);
+        expect(isExactByteSafePath(root, realChild)).toBe(true);
+        expect(isSafePath(root, realChild)).toBe(true);
+        expect(isStrictlyInside(root, realChild)).toBe(true);
+
+        issueTransientFileGrant(realChild, {
+          senderId: 42,
+          purpose: 'create-project-parent',
+          ttlMs: 60_000,
+          maxUses: 1,
+        });
+        expect(
+          hasValidTransientFileGrantForPath(backslashSibling, {
+            senderId: 42,
+            purpose: 'create-project-parent',
+          }),
+        ).toBe(false);
+        expect(
+          hasValidTransientFileGrantForPath(realChild, {
+            senderId: 42,
+            purpose: 'create-project-parent',
+          }),
+        ).toBe(true);
+      }
+    } finally {
+      clearTransientFileGrants();
+      if (desc) Object.defineProperty(process, 'platform', desc);
     }
   });
 });

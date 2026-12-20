@@ -185,4 +185,29 @@ describe('RolesPresetCard local model groups', () => {
     );
     await waitFor(() => expect(listTaskPresets).toHaveBeenCalledTimes(3));
   });
+
+  it('offers turning a stale local-invalid preset off so it can be cleared', async () => {
+    const listTaskPresets = vi
+      .fn()
+      .mockResolvedValue([
+        { name: 'stale-group', slotCount: 1, hasFallbacks: false, localInvalid: true },
+      ]);
+    const bridge = setBridge({ listTaskPresets });
+    renderCard();
+    const manage = screen.getByRole('button', { name: t('modelRoles.presetManage') });
+    await waitFor(() => expect(manage).not.toBeDisabled());
+    await userEvent.click(manage);
+    const items = await screen.findAllByRole('menuitem');
+    const disableStale = items.find((item) =>
+      item.textContent?.includes(t('modelRoles.presetLocalDisable', { name: 'stale-group' })),
+    );
+    expect(disableStale).toBeTruthy();
+    await userEvent.click(disableStale!);
+    await waitFor(() =>
+      expect(bridge.settings.setTaskPresetLocal).toHaveBeenCalledWith({
+        name: 'stale-group',
+        local: false,
+      }),
+    );
+  });
 });

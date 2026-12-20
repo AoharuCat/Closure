@@ -1167,12 +1167,34 @@ describe('Google readiness, authority and pricing boundaries', () => {
     expect(googlePromptPriceBand('unknown', 'vertex', 999999)).toBeUndefined();
     expect(googlePromptPriceBand('gemini-3.1-pro-preview', 'studio-web', 999999)).toBeUndefined();
   });
-  it('uses exact model/channel context limits and explicit overrides without a universal Google 1M assertion', () => {
+  it('uses official/registry limits on non-studio Google channels and explicit overrides', () => {
     expect(
       googleModelLimits('gemini-2.5-pro', { channel: 'gemini-developer', identity: 'fixture' }),
     ).toMatchObject({ contextWindow: 1048576, maxOutputTokens: 65536 });
     expect(
-      googleModelLimits('gemini-unknown', { channel: 'gemini-developer', identity: 'fixture' }),
+      googleModelLimits('gemini-4-neon', { channel: 'gemini-developer', identity: 'fixture' }),
+    ).toEqual({ contextWindow: 1048576, maxOutputTokens: 65536 });
+    expect(
+      googleModelLimits('gemini-4-hydrogen', {
+        channel: 'vertex',
+        identity: 'fixture',
+        project: 'p',
+        location: 'global',
+        credentialRef: 'google-selected:00000000-0000-0000-0000-000000000001',
+      }),
+    ).toEqual({ contextWindow: 1048576, maxOutputTokens: 65536 });
+    expect(
+      googleModelLimits(
+        'gemini-4-neon',
+        { channel: 'gemini-developer', identity: 'fixture' },
+        { contextWindow: 500000 },
+      ),
+    ).toEqual({ contextWindow: 500000, maxOutputTokens: 65536 });
+    expect(
+      googleModelLimits('custom-unregistered-model', {
+        channel: 'gemini-developer',
+        identity: 'fixture',
+      }),
     ).toBeUndefined();
     expect(
       googleModelLimits('gemini-2.5-pro', { channel: 'studio-web', identity: 'fixture' }),

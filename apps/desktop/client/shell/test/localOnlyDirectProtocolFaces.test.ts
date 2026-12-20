@@ -140,9 +140,9 @@ describe('local-only direct protocol faces', () => {
       apiKey: 'sk-test',
       capability: 'image' as const,
     }));
-    expect(
+    expect(() =>
       resolveConfiguredImageTargetStrict('openai_gpt_image_1_5', cloudConfig(), resolve, dir),
-    ).toBeNull();
+    ).toThrow(/local-only-model-blocked/);
     expect(resolve).not.toHaveBeenCalled();
     const selected = resolveConfiguredImageTargetStrict(
       'openai_gpt_image_1_5',

@@ -187,6 +187,12 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   gap: var(--space-md);
 }
 
+.model-roles-preset-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
 .model-roles-preset-name.model-roles-preset-name {
   width: min(320px, 100%);
   min-width: 0;

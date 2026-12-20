@@ -20,12 +20,7 @@ import {
   PanelShell,
 } from '../../shared/components/panel';
 import { SlideIn } from '../../shared/components/motion';
-import {
-  fetchAgentSession,
-  listAgentSessions,
-  readAgentNativeHistory,
-  type AgentSessionMeta,
-} from '../../shared/api/agent';
+import { listAgentSessions, type AgentSessionMeta } from '../../shared/api/agent';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { roleLabel } from './toolMeta';
@@ -33,11 +28,10 @@ import {
   childInspectorTree,
   childMessageEntries,
   mergeChildEntries,
-  nativeChildEntries,
   type ChildInspectorNode,
-  type ReadonlyChildEntry,
 } from './childInspectorData';
 import { bgTaskStatusPresentation } from './BgTaskBar';
+import { useChildSessionDetail } from './useChildSessionDetail';
 import { WorkbenchChildControls } from './WorkbenchChildControls';
 import { WorkbenchTaskDetails } from './WorkbenchTaskDetails';
 import { useWorkbenchTaskView } from './useWorkbenchTaskView';
@@ -49,16 +43,6 @@ type Props = {
   onSelect: (id: string | null) => void;
   onClose: () => void;
   messageBuffers?: Map<string, string>;
-};
-type Detail = {
-  key: string;
-  saved: ReadonlyChildEntry[];
-  native: ReadonlyChildEntry[];
-  loading: boolean;
-  error: string | null;
-  cursor?: string;
-  conversationId?: string;
-  history?: import('@closure/shared-contracts').ChainModelHistory[];
 };
 function flatten(nodes: readonly ChildInspectorNode[]): ChildInspectorNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children)]);
@@ -92,16 +76,6 @@ export function ChildInspector({
   const [query, setQuery] = useState('');
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   const [revision, setRevision] = useState(0);
-  const [detail, setDetail] = useState<Detail>({
-    key: '',
-    saved: [],
-    native: [],
-    loading: false,
-    error: null,
-  });
-  const [olderBusy, setOlderBusy] = useState(false);
-  const detailEpoch = useRef(0);
-  const usedCursors = useRef(new Set<string>());
   const panelRef = useRef<HTMLElement>(null);
   const localMessageBuffers = useRef(new Map<string, string>());
   useEffect(() => {
@@ -199,7 +173,6 @@ export function ChildInspector({
     revision,
   );
   const actualParent = taskRead.view?.ancestry.at(-1)?.parentSessionId ?? selectedParent;
-  const detailKey = JSON.stringify([projectPath, selectedParent, selectedId]);
   const selectedLive = useMemo(
     () =>
       childMessageEntries(
@@ -211,103 +184,16 @@ export function ChildInspector({
       ),
     [liveMessages, selectedId, selectedParent],
   );
-  useEffect(() => {
-    if (!selectedId) return;
-    const epoch = ++detailEpoch.current;
-    usedCursors.current.clear();
-    setOlderBusy(false);
-    setDetail({ key: detailKey, saved: [], native: [], loading: true, error: null });
-    void (async () => {
-      let saved: ReadonlyChildEntry[] = [];
-      let history: import('@closure/shared-contracts').ChainModelHistory[] | undefined;
-      try {
-        const session = await fetchAgentSession(selectedId, projectPath);
-        if (
-          !session ||
-          session.id !== selectedId ||
-          session.sessionRole !== 'child' ||
-          session.parentId !== selectedParent
-        )
-          throw new Error(t('agent.childRecordUnavailable'));
-        if (detailEpoch.current !== epoch) return;
-        history = session.chainModelHistory;
-        saved = childMessageEntries(session.messages);
-        setDetail({ key: detailKey, saved, native: [], loading: true, error: null, history });
-        // A JSON presentation must not suppress the original native history and paging.
-        const native = await readAgentNativeHistory(selectedId);
-        if (detailEpoch.current !== epoch) return;
-        if (native.status !== 'ok' || native.sessionId !== selectedId || !native.conversationId)
-          throw new Error(t('agent.childRecordUnavailable'));
-        setDetail({
-          key: detailKey,
-          saved,
-          native: nativeChildEntries(native.entries),
-          loading: false,
-          error: null,
-          cursor: native.nextCursor,
-          conversationId: native.conversationId,
-          history,
-        });
-      } catch (cause) {
-        if (detailEpoch.current === epoch)
-          setDetail({
-            key: detailKey,
-            saved,
-            native: [],
-            loading: false,
-            error: cause instanceof Error ? cause.message : String(cause),
-            history,
-          });
-      }
-    })();
-    return () => {
-      detailEpoch.current += 1;
-    };
-  }, [selectedId, selectedParent, detailKey, projectPath, revision, t]);
-  const loadOlder = async () => {
-    const cursor = detail.cursor;
-    if (!selectedId || olderBusy || detail.key !== detailKey || !cursor || !detail.conversationId)
-      return;
-    const epoch = detailEpoch.current;
-    const conversationId = detail.conversationId;
-    setOlderBusy(true);
-    try {
-      const page = await readAgentNativeHistory(selectedId, cursor);
-      if (detailEpoch.current !== epoch) return;
-      if (
-        page.status !== 'ok' ||
-        page.sessionId !== selectedId ||
-        page.conversationId !== conversationId ||
-        page.nextCursor === cursor ||
-        (page.nextCursor !== undefined && usedCursors.current.has(page.nextCursor))
-      )
-        throw new Error(t('agent.childRecordUnavailable'));
-      usedCursors.current.add(cursor);
-      setDetail((current) => {
-        if (current.key !== detailKey) return current;
-        const seen = new Set(current.native.map((entry) => entry.id));
-        return {
-          ...current,
-          error: null,
-          native: [
-            ...nativeChildEntries(page.entries).filter((entry) => !seen.has(entry.id)),
-            ...current.native,
-          ],
-          cursor: page.nextCursor,
-        };
-      });
-    } catch (cause) {
-      if (detailEpoch.current === epoch)
-        setDetail((current) => ({
-          ...current,
-          error: cause instanceof Error ? cause.message : String(cause),
-        }));
-    } finally {
-      if (detailEpoch.current === epoch) setOlderBusy(false);
-    }
-  };
-
-  const currentDetail = detail.key === detailKey ? detail : undefined;
+  const { currentDetail, childFallbacks, olderBusy, loadOlder } = useChildSessionDetail({
+    projectPath,
+    parentSessionId,
+    selectedId,
+    selectedParent,
+    selectedRole: selected?.role,
+    selectedUpdatedAt: selected?.updatedAt,
+    revision,
+    t,
+  });
   const entries = mergeChildEntries(
     currentDetail?.native ?? [],
     currentDetail?.saved ?? [],
@@ -454,7 +340,7 @@ export function ChildInspector({
                   view={taskRead.view}
                   loading={taskRead.loading}
                   failed={taskRead.failed}
-                  modelFallbacks={currentDetail?.history?.flatMap((h) => h.modelFallbacks ?? [])}
+                  modelFallbacks={childFallbacks}
                   onRefresh={() => setRevision((value) => value + 1)}
                 />
                 {selectedLive.length > 0 && (

@@ -18,7 +18,21 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] as string[] })),
   initRepo: vi.fn(async () => ({ initialized: true })),
+  darwinCaseInsensitiveOverride: undefined as boolean | undefined,
 }));
+
+vi.mock('../main/platform/macosPath', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/platform/macosPath')>();
+  return {
+    ...actual,
+    isCaseInsensitiveVolumeSync: (targetPath: string, deps?: any) => {
+      if (process.platform === 'darwin' && mocks.darwinCaseInsensitiveOverride !== undefined) {
+        return mocks.darwinCaseInsensitiveOverride;
+      }
+      return actual.isCaseInsensitiveVolumeSync(targetPath, deps);
+    },
+  };
+});
 
 vi.mock('electron', () => ({
   app: { getPath: () => os.tmpdir(), isPackaged: false },
@@ -46,11 +60,18 @@ import {
 } from '../main/ipc/projectParentIpc';
 import {
   clearTransientFileGrants,
+  consumeTransientFileGrantForPath,
   getWritableProjectRoots,
+  hasValidTransientFileGrantForPath,
   initProjectsRoot,
   issueTransientFileGrant,
   revokePath,
 } from '../main/ipc/pathGuard';
+import {
+  resolveCreateParent,
+  validateNewProjectParent,
+  validateProjectParentDirectory,
+} from '../main/ipc/projectParentPolicy';
 import {
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
@@ -102,6 +123,8 @@ beforeEach(() => {
   mocks.handlers.clear();
   mocks.showOpenDialog.mockReset().mockResolvedValue({ canceled: true, filePaths: [] });
   mocks.initRepo.mockReset().mockResolvedValue({ initialized: true });
+  mocks.darwinCaseInsensitiveOverride = undefined;
+  mocks.darwinCaseInsensitiveOverride = undefined;
   clearTransientFileGrants();
   clearSenderProjectBootstrapGrants();
   registerProjectParentIpc();
@@ -112,6 +135,7 @@ afterEach(() => {
   for (const root of getWritableProjectRoots()) {
     if (root.startsWith(tmpBase) && root !== projectsRoot) revokePath(root);
   }
+  mocks.darwinCaseInsensitiveOverride = undefined;
   clearTransientFileGrants();
   clearSenderProjectBootstrapGrants();
   vi.restoreAllMocks();
@@ -358,17 +382,118 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
     }
   });
 
-  it('00000 示范书目录及其内部在 pick 与 create 两端被拒', async () => {
+  it('00000 示范书目录及其内部在 pick 与 create 两端被拒；外部无关 00000 目录不误杀', async () => {
     const ev = makeMainEvent(122);
-    const zeroDir = path.join(externalParent, '00000');
-    const zeroInner = path.join(zeroDir, 'chapters');
-    mkdirSync(zeroInner, { recursive: true });
-    for (const dir of [zeroDir, zeroInner]) {
+    const rootShowcase = path.join(projectsRoot, '00000');
+    const rootShowcaseInner = path.join(rootShowcase, 'chapters');
+    const bundledShowcase = path.join(
+      externalParent,
+      'showcase-sandbox',
+      'magical-girl-rice-shower',
+    );
+    mkdirSync(rootShowcaseInner, { recursive: true });
+    mkdirSync(bundledShowcase, { recursive: true });
+    for (const dir of [rootShowcase, rootShowcaseInner, bundledShowcase]) {
       await expect(pickParent(ev, dir)).rejects.toThrow(/00000 showcase/i);
       issueParentGrant(122, dir);
-      await expect(createDir(ev, dir, '示范书写入')).rejects.toThrow(/00000 showcase/i);
+      await expect(createDir(ev, dir, '示范书写入')).rejects.toThrow(
+        /00000 showcase|showcase-sandbox-readonly/i,
+      );
     }
-    expect(existsSync(path.join(zeroDir, '示范书写入'))).toBe(false);
+    expect(existsSync(path.join(rootShowcase, '示范书写入'))).toBe(false);
+
+    // 即使尚未存在，也不允许在默认 PROJECTS_ROOT 下新建名为 00000 的项目
+    rmBestEffort(rootShowcase);
+    await expect(createDir(ev, undefined, '00000')).rejects.toThrow(/00000 showcase/i);
+    await expect(createDir(ev, projectsRoot, '00000')).rejects.toThrow(/00000 showcase/i);
+    expect(existsSync(rootShowcase)).toBe(false);
+
+    // 外部非示范书路径下恰好名为 00000 的普通用户目录不应被误判拒绝
+    const unrelatedZero = path.join(externalParent, '00000');
+    mkdirSync(unrelatedZero, { recursive: true });
+    const pickedZero = await pickParent(ev, unrelatedZero);
+    expect(pickedZero).toBe(unrelatedZero);
+    const createdUnderZero = await createDir(ev, pickedZero!, '普通书');
+    expect(existsSync(createdUnderZero)).toBe(true);
+    revokePath(createdUnderZero);
+  });
+
+  it('默认 PROJECTS_ROOT 在启动后被删除时，新建默认项目会自动补建根并成功创建', async () => {
+    const ev = makeMainEvent(124);
+    rmBestEffort(projectsRoot);
+    expect(existsSync(projectsRoot)).toBe(false);
+    const created = await createDir(ev, undefined, '重建根书');
+    expect(created).toBe(path.join(projectsRoot, '重建根书'));
+    expect(existsSync(created)).toBe(true);
+    revokePath(created);
+  });
+
+  it('新建子目录与 Closure 应用数据目录同名碰撞时在 mkdir 前被拦截', async () => {
+    const ev = makeMainEvent(125);
+    const fakeHome = path.join(tmpBase, 'child-collision-home');
+    mkdirSync(fakeHome, { recursive: true });
+    const homedirSpy = vi.spyOn(os, 'homedir').mockReturnValue(fakeHome);
+    try {
+      const picked = await pickParent(ev, fakeHome);
+      expect(picked).toBe(fakeHome);
+      await expect(createDir(ev, picked!, '.closure')).rejects.toThrow(
+        /internal project metadata|Closure application data/i,
+      );
+      expect(existsSync(path.join(fakeHome, '.closure'))).toBe(false);
+    } finally {
+      homedirSpy.mockRestore();
+    }
+  });
+
+  it('上级祖先联接允许合法工作区，但经祖先联接落入 ~/.closure 时仍拒绝', async () => {
+    const ev = makeMainEvent(126);
+    const realAncestor = path.join(tmpBase, 'external', 'real-ancestor');
+    const nestedWorkspace = path.join(realAncestor, 'workspace');
+    mkdirSync(nestedWorkspace, { recursive: true });
+    const linkedAncestor = path.join(tmpBase, 'external', 'linked-ancestor');
+    symlinkSync(realAncestor, linkedAncestor, tempLinkType());
+
+    const safeChild = path.join(linkedAncestor, 'workspace');
+    const picked = await pickParent(ev, safeChild);
+    expect(picked).toBe(safeChild);
+    const created = await createDir(ev, picked!, '祖先联接书');
+    expect(existsSync(created)).toBe(true);
+    revokePath(created);
+
+    const fakeHome = path.join(tmpBase, 'ancestor-denied-home');
+    const deniedInner = path.join(fakeHome, '.closure', 'books');
+    mkdirSync(deniedInner, { recursive: true });
+    const linkedDenied = path.join(tmpBase, 'external', 'linked-closure');
+    symlinkSync(path.join(fakeHome, '.closure'), linkedDenied, tempLinkType());
+    const homedirSpy = vi.spyOn(os, 'homedir').mockReturnValue(fakeHome);
+    try {
+      await expect(pickParent(ev, path.join(linkedDenied, 'books'))).rejects.toThrow(
+        /Closure application data/i,
+      );
+    } finally {
+      homedirSpy.mockRestore();
+    }
+  });
+
+  it('悬空符号链接、Windows 扩展卷根与 macOS /Volumes/<vol> 卷根均被拒', () => {
+    const missingTarget = path.join(tmpBase, 'external', 'does-not-exist');
+    const danglingLink = path.join(tmpBase, 'external', 'dangling-link');
+    symlinkSync(missingTarget, danglingLink, tempLinkType());
+    const danglingCheck = validateProjectParentDirectory(danglingLink);
+    expect(danglingCheck.ok).toBe(false);
+
+    for (const rootLike of [
+      '\\\\?\\',
+      '\\\\?\\C:\\',
+      '\\\\?\\UNC\\server\\share',
+      '/Volumes/ExternalDisk',
+    ]) {
+      const res = validateProjectParentDirectory(rootLike);
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.reason).toMatch(/drive, volume, or UNC share root/i);
+      const newRes = validateNewProjectParent(rootLike);
+      expect(newRes.ok).toBe(false);
+    }
   });
 
   it('已有项目内部（project.yaml 标记）在 pick 与 create 两端被拒', async () => {
@@ -465,6 +590,98 @@ describe('Issue #1: 新建小说外部父目录临时授权', () => {
       expect(created).toBe(path.join(nfc, '精确书'));
       expect(existsSync(created)).toBe(true);
       revokePath(created);
+
+      // Linux 下 PROJECTS_ROOT 包含判定必须按精确字节匹配，未授权的 NFD 兄弟目录不得命中 NFC PROJECTS_ROOT
+      const nfcDocs = path.join(tmpBase, 'linux-docs-\u00e9');
+      const nfdDocs = path.join(tmpBase, 'linux-docs-e\u0301');
+      mkdirSync(path.join(nfcDocs, 'Closure'), { recursive: true });
+      mkdirSync(path.join(nfdDocs, 'Closure'), { recursive: true });
+      initProjectsRoot(nfcDocs);
+      const nfdRootCheck = resolveCreateParent(path.join(nfdDocs, 'Closure'));
+      expect(nfdRootCheck.ok).toBe(false);
+    } finally {
+      if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor);
+    }
+  });
+
+  it('macOS 区分大小写 APFS 卷：.../Books 授权不命中 .../books', () => {
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    mocks.darwinCaseInsensitiveOverride = false;
+    try {
+      const upperDir = path.join(externalParent, 'Books');
+      const lowerDir = path.join(externalParent, 'books');
+      issueTransientFileGrant(upperDir, {
+        senderId: 160,
+        purpose: 'create-project-parent',
+        ttlMs: 5 * 60_000,
+        maxUses: 1,
+      });
+      expect(
+        hasValidTransientFileGrantForPath(lowerDir, {
+          senderId: 160,
+          purpose: 'create-project-parent',
+        }),
+      ).toBe(false);
+      expect(
+        consumeTransientFileGrantForPath(lowerDir, {
+          senderId: 160,
+          purpose: 'create-project-parent',
+        }),
+      ).toBe(false);
+      expect(
+        consumeTransientFileGrantForPath(upperDir, {
+          senderId: 160,
+          purpose: 'create-project-parent',
+        }),
+      ).toBe(true);
+    } finally {
+      if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor);
+    }
+  });
+
+  it('macOS 初始空卷（isCaseInsensitiveVolumeSync 从 false 翻转为 true）后，有效期内既有授权仍匹配', () => {
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true });
+    mocks.darwinCaseInsensitiveOverride = false;
+    try {
+      const targetDir = path.join(externalParent, 'EmptyVolBooks');
+      mkdirSync(targetDir, { recursive: true });
+      issueTransientFileGrant(targetDir, {
+        senderId: 161,
+        purpose: 'create-project-parent',
+        ttlMs: 5 * 60_000,
+        maxUses: 1,
+      });
+      issueTransientFileGrant(targetDir, {
+        senderId: 161,
+        purpose: 'import-file',
+        ttlMs: 5 * 60_000,
+        maxUses: 1,
+      });
+
+      // 在空卷上创建条目后，探针从 false（不确定）翻转为 true（不区分大小写 APFS）
+      writeFileSync(path.join(targetDir, 'Probe.txt'), 'ok', 'utf8');
+      mocks.darwinCaseInsensitiveOverride = true;
+
+      expect(
+        hasValidTransientFileGrantForPath(targetDir, {
+          senderId: 161,
+          purpose: 'create-project-parent',
+        }),
+      ).toBe(true);
+      expect(
+        consumeTransientFileGrantForPath(targetDir, {
+          senderId: 161,
+          purpose: 'create-project-parent',
+        }),
+      ).toBe(true);
+      expect(
+        consumeTransientFileGrantForPath(targetDir, {
+          senderId: 161,
+          purpose: 'import-file',
+        }),
+      ).toBe(true);
     } finally {
       if (platformDescriptor) Object.defineProperty(process, 'platform', platformDescriptor);
     }

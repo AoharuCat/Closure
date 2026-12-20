@@ -234,7 +234,7 @@ export function WorkbenchTaskDetails({
               <p className="agent-settings-note">{t('workbench.child.usageScope')}</p>
               <p>{t('workbench.child.costUnknown')}</p>
               {attempts.map((attempt, index) => {
-                const matchedFallback = matchedFallbacks[index];
+                const matchedChain = matchedFallbacks[index] ?? [];
                 return (
                   <div key={attempt.attemptId}>
                     <p>
@@ -252,13 +252,14 @@ export function WorkbenchTaskDetails({
                     ) : (
                       <p>{t('workbench.child.physicalUnknown')}</p>
                     )}
-                    {matchedFallback && (
+                    {matchedChain.map((fallback) => (
                       <ModelFallbackRow
+                        key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}`}
                         modelConfig={modelConfig}
-                        fallback={matchedFallback}
+                        fallback={fallback}
                         t={t}
                       />
-                    )}
+                    ))}
                     <p>
                       {t('workbench.child.knownAttemptTokens', {
                         count:
@@ -270,21 +271,21 @@ export function WorkbenchTaskDetails({
                   </div>
                 );
               })}
-              {looseFallbacks.length > 0 && (
-                <div className="workbench-child-fallbacks">
-                  {looseFallbacks.map((fallback, index) => (
-                    <ModelFallbackRow
-                      key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}:${index}`}
-                      modelConfig={modelConfig}
-                      fallback={fallback}
-                      t={t}
-                    />
-                  ))}
-                </div>
-              )}
             </>
           ) : (
             <p>{t('workbench.child.unknownUsage')}</p>
+          )}
+          {looseFallbacks.length > 0 && (
+            <div className="workbench-child-fallbacks">
+              {looseFallbacks.map((fallback, index) => (
+                <ModelFallbackRow
+                  key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}:${index}`}
+                  modelConfig={modelConfig}
+                  fallback={fallback}
+                  t={t}
+                />
+              ))}
+            </div>
           )}
         </Collapsible>
         {(enhancedRuntime.goals.length > 0 || enhancedRuntime.status === 'error') && (

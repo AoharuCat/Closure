@@ -85,32 +85,42 @@ describe('task-14 native input and safety-fallback residual gates', () => {
   it('worldSim enhanced fallback keeps the original refusal when local-only and never builds a cloud driver', async () => {
     const refusal = new Error('prohibited_content safety refusal');
     const fallbackCfg = {
-      keys: [cloudKey],
+      keys: [cloudKey, localKey],
       enhancedGeneration: enhancedGenerationConfigSchema.parse({
         safetyRefusalFallback: true,
         directModel: cloudRef,
       }),
     } as Pick<ModelConfig, 'keys' | 'enhancedGeneration'>;
     const created: string[] = [];
-    const wrapped = wrapWorldSimLlmWithEnhancedFallback(
-      {
-        proposeActorMoves: async () => {
-          throw refusal;
+    let primaryCalls = 0;
+    const wrap = (currentRef: ModelRef) =>
+      wrapWorldSimLlmWithEnhancedFallback(
+        {
+          proposeActorMoves: async () => {
+            primaryCalls += 1;
+            throw refusal;
+          },
         },
-      },
-      {
-        projectPath: localProject,
-        readModelConfig: () => fallbackCfg,
-        createFallbackLlm: (ref) => {
-          created.push(`${ref.keyId}/${ref.modelId}`);
-          return {
-            proposeActorMoves: async () => ({ moves: [], summary: 'cloud fallback' }) as never,
-          };
+        {
+          projectPath: localProject,
+          currentRef,
+          readModelConfig: () => fallbackCfg,
+          createFallbackLlm: (ref) => {
+            created.push(`${ref.keyId}/${ref.modelId}`);
+            return {
+              proposeActorMoves: async () => ({ moves: [], summary: 'cloud fallback' }) as never,
+            };
+          },
         },
-      },
-    );
-    await expect(wrapped.proposeActorMoves!({} as never)).rejects.toBe(refusal);
+      );
+    await expect(wrap(localRef).proposeActorMoves!({} as never)).rejects.toBe(refusal);
     expect(created).toEqual([]);
+    // A cloud primary is refused before any dispatch under local-only.
+    primaryCalls = 0;
+    await expect(wrap(cloudRef).proposeActorMoves!({} as never)).rejects.toThrow(
+      /local-only-model-blocked/,
+    );
+    expect(primaryCalls).toBe(0);
   });
 
   it('selectTavernNovelizeModelRef restricts candidates to local models and the runner returns null without one', async () => {

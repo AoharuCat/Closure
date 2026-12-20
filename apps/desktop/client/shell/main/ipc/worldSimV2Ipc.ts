@@ -18,6 +18,7 @@ import type {
 } from '@closure/desktop-agent';
 import * as desktopLocalBff from '../sync';
 import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { assertLocalOnlyPrimary } from '../runtime/modelGateway/localOnlyAdapters';
 import {
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
   WORLD_SIM_UNDERCURRENT_COLLISIONS_MAX_CHARS,
@@ -1540,10 +1541,8 @@ export function wrapWorldSimLlmWithEnhancedFallback(
     readonly projectPath?: string;
   },
 ): WorldSimLlmDriver {
-  if (!options?.createFallbackLlm) {
-    return llm;
-  }
-  const createFallbackLlm = options.createFallbackLlm;
+  const localOnly = isProjectLocalOnly(options?.projectPath);
+  if (!options || (!options.createFallbackLlm && !localOnly)) return llm;
   const resolveCurrentRef = (
     cfg?: Pick<ModelConfig, 'keys' | 'enhancedGeneration' | 'taskModels'>,
   ): ModelRef | undefined => {
@@ -1555,30 +1554,31 @@ export function wrapWorldSimLlmWithEnhancedFallback(
     if (slot?.keyId && slot?.modelId) return { keyId: slot.keyId, modelId: slot.modelId };
     return undefined;
   };
-  const resolveFallbackDriver = (): WorldSimLlmDriver | undefined => {
-    let cfg: Pick<ModelConfig, 'keys' | 'enhancedGeneration' | 'taskModels'> | undefined;
-    if (options.readModelConfig) {
-      cfg = options.readModelConfig();
-    } else {
-      try {
-        cfg = readModelConfigFromDisk();
-      } catch {
-        cfg = undefined;
-      }
+  const readCfg = () => {
+    if (options.readModelConfig) return options.readModelConfig();
+    try {
+      return readModelConfigFromDisk();
+    } catch {
+      return undefined;
     }
+  };
+  const assertPrimaryLocal = (cfg = readCfg() as ModelConfig | undefined) =>
+    assertLocalOnlyPrimary(options.projectPath, resolveCurrentRef(cfg), 'worldsim', cfg);
+  const resolveFallbackDriver = (): WorldSimLlmDriver | undefined => {
+    const cfg = readCfg();
     const currentRef = resolveCurrentRef(cfg);
     const resolvedTrack = typeof options.track === 'function' ? options.track() : options.track;
     const fallbackRef = resolveEnhancedSafetyFallbackModelRef(currentRef, cfg, resolvedTrack, {
-      localOnly: isProjectLocalOnly(options.projectPath),
+      localOnly,
     });
-    if (!fallbackRef) return undefined;
-    return createFallbackLlm(fallbackRef);
+    return fallbackRef ? options.createFallbackLlm?.(fallbackRef) : undefined;
   };
   const wrapWithFallback = <TInput, TResult>(
     fn: (input: TInput) => Promise<TResult>,
     pickFallback: (driver: WorldSimLlmDriver) => ((input: TInput) => Promise<TResult>) | undefined,
   ) => {
     return async (input: TInput): Promise<TResult> => {
+      if (localOnly) assertPrimaryLocal();
       try {
         return await fn(input);
       } catch (err) {

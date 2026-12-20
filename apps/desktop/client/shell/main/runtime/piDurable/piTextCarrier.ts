@@ -949,8 +949,8 @@ async function runPiTextAttemptCore(
       ([k, v]) =>
         /^(?:authorization|x-api-key)$/i.test(k) && typeof v === 'string' && v.trim().length > 0,
     );
-    const keylessLoopback =
-      !resolved.apiKey.trim() && !hasExplicitAuth && isLocalLoopbackProviderUrl(resolved.baseUrl);
+    const localEndpoint = resolved.localService || isLocalLoopbackProviderUrl(resolved.baseUrl);
+    const keylessLocal = !resolved.apiKey.trim() && !hasExplicitAuth && localEndpoint;
     const transport: typeof globalThis.fetch = async (input, init) => {
       try {
         if (google && googlePhysicalStarted)
@@ -1012,7 +1012,7 @@ async function runPiTextAttemptCore(
             : undefined;
         const defaultFetch = insecureDispatcher !== undefined ? globalThis.fetch : systemFetch;
         let sanitizedHeaders = init?.headers;
-        if (keylessLoopback && sanitizedHeaders !== undefined) {
+        if (keylessLocal && sanitizedHeaders !== undefined) {
           const cleaned = new Headers(sanitizedHeaders);
           if (cleaned.get('authorization')?.includes(LOOPBACK_KEYLESS_SENTINEL))
             cleaned.delete('authorization');
@@ -1099,7 +1099,7 @@ async function runPiTextAttemptCore(
         : undefined;
       const googleSdkThinking = googleThinkingOption(googleWireThinking);
       const options = {
-        apiKey: keylessLoopback ? LOOPBACK_KEYLESS_SENTINEL : resolved.apiKey,
+        apiKey: keylessLocal ? LOOPBACK_KEYLESS_SENTINEL : resolved.apiKey,
         headers,
         env: {},
         fetch: transport,

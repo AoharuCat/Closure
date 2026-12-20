@@ -238,6 +238,26 @@ describe('原生 R18 工作台历史归档（Issue #2）', () => {
     });
   });
 
+  it('dual_track_hybrid 成人会话重复归档旧审阅保持幂等且不抛冲突', () => {
+    const dir = tempProject('dual_track_hybrid');
+    const sessionId = 'hybrid-adult-legacy';
+    writeSessionMeta(dir, sessionId, 'adult');
+    const db = openDb();
+    const data: Json = {
+      producer: 'closure-chain:story-sync',
+      content: { exact: 'R18 限制级旧审阅：双轨成人会话幂等归档' },
+    };
+    insertLegacyReview(db, 3, data);
+    const owner = ownerOf(dir, sessionId);
+    db.transactionSync((tx) => {
+      const firstRef = archiveWorkbenchLegacyReview(tx, owner, 3, data, () => 1000);
+      expect(firstRef).toEqual({ sessionId, draftId: 'legacy-review:3', version: 1 });
+      const secondRef = archiveWorkbenchLegacyReview(tx, owner, 3, data, () => 2000);
+      expect(secondRef).toEqual(firstRef);
+      expect(draftCount(tx)).toBe(1);
+    });
+  });
+
   it.each([
     {
       label: 'public_serialized 项目',
@@ -308,7 +328,7 @@ describe('工作台讨论材料读取的双轨作用域', () => {
       const ref = { sessionId, draftId: written.id, version: written.version };
       const materials = readWorkbenchDiscussionMaterials(
         tx,
-        { projectPath: dir, workId: 'A', now: () => 2000 },
+        { projectPath: dir, workId: 'A', callerSessionId: sessionId, now: () => 2000 },
         [ref],
       );
       expect(materials).toEqual([
@@ -345,10 +365,31 @@ describe('工作台讨论材料读取的双轨作用域', () => {
         version: adult.version,
       };
       expect(
-        readWorkbenchDiscussionMaterials(tx, { projectPath: dir, workId: 'A', now: () => 2000 }, [
-          adultRef,
-        ]),
+        readWorkbenchDiscussionMaterials(
+          tx,
+          {
+            projectPath: dir,
+            workId: 'A',
+            callerSessionId: 'hybrid-adult-material',
+            now: () => 2000,
+          },
+          [adultRef],
+        ),
       ).toMatchObject([{ ref: adultRef, title: adultDraft.title, body: adultDraft.body }]);
+
+      // 公开会话传入成人会话的 draftRef 时必须按调用方轨道拒绝，防止跨轨泄露。
+      expect(() =>
+        readWorkbenchDiscussionMaterials(
+          tx,
+          {
+            projectPath: dir,
+            workId: 'A',
+            callerSessionId: 'hybrid-public-material',
+            now: () => 2000,
+          },
+          [adultRef],
+        ),
+      ).toThrow('workbench-discussion-draft-unavailable');
 
       // 公开会话即使行内带 adult_only，读取也必须被会话轨道拒绝。
       const publicDraft = store.write(
@@ -364,9 +405,16 @@ describe('工作台讨论材料读取的双轨作用域', () => {
         version: publicDraft.version,
       };
       expect(() =>
-        readWorkbenchDiscussionMaterials(tx, { projectPath: dir, workId: 'A', now: () => 2000 }, [
-          publicRef,
-        ]),
+        readWorkbenchDiscussionMaterials(
+          tx,
+          {
+            projectPath: dir,
+            workId: 'A',
+            callerSessionId: 'hybrid-public-material',
+            now: () => 2000,
+          },
+          [publicRef],
+        ),
       ).toThrow('workbench-discussion-draft-unavailable');
     });
   });

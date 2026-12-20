@@ -1,16 +1,18 @@
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, rmdirSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME, foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { resolveClosureUserDirs } from '../bootstrap/closureUserDirs';
-import { isMacosSystemRootSymlinkAlias } from '../platform/macosPath';
+import { normalizeScopePathForCompare } from '../platform/macosPath';
 import {
   consumeTransientFileGrantForPath,
   getProjectsRoot,
   hasValidTransientFileGrantForPath,
-  isSafePath,
+  isExactByteSafePath,
+  isStrictlyInside,
   isSystemSensitiveDirectoryPath,
   issueTransientFileGrant,
+  realResolve,
 } from './pathGuard';
 import { isInsideOrAtExistingProject } from './projectPathOwnership';
 import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
@@ -31,18 +33,43 @@ function isAbsoluteLikePath(target: string): boolean {
   );
 }
 
+function stripExtendedWindowsPrefix(value: string): string {
+  if (/^\\\\\?\\UNC\\/i.test(value)) return `\\\\${value.slice(8)}`;
+  if (/^\\\\[?.]\\/.test(value)) return value.slice(4);
+  return value;
+}
+
+export function stripTrailingSeparator(dirPath: string): string {
+  const resolved = path.resolve(dirPath);
+  const root = path.parse(resolved).root;
+  if (resolved.length <= root.length) return resolved;
+  return resolved.replace(/[\\/]+$/u, '');
+}
+
 function isFilesystemOrVolumeRootPath(target: string): boolean {
   const trimmed = target.trim();
   if (!trimmed) return false;
+  if (/^\\\\[?.]\\(?:(?:[a-zA-Z]:|Volume\{[^}]+\}|[^\\/]+)[\\/]*)?$/i.test(trimmed)) return true;
+  if (/^\\\\[?.]\\UNC\\[^\\/]+\\[^\\/]+[\\/]*$/i.test(trimmed)) return true;
   if (/^[a-zA-Z]:[\\/]*$/.test(trimmed)) return true;
   if (/^\\\\[^\\/]+\\[^\\/]+[\\/]*$/.test(trimmed)) return true;
   if (/^\/\/[^/]+\/[^/]+\/*$/.test(trimmed)) return true;
   if (/^\/+$/.test(trimmed)) return true;
+  if (/^\/Volumes(?:\/[^/]+)?\/*$/i.test(trimmed.replace(/\\/g, '/'))) return true;
   try {
     const resolved = path.resolve(trimmed);
     const root = path.parse(resolved).root;
     const strip = (value: string) => value.replace(/[\\/]+$/u, '').toLowerCase();
     if (strip(resolved) === strip(root)) return true;
+    if (process.platform !== 'win32') {
+      const real = realpathSync.native(resolved);
+      const parent = path.dirname(real);
+      if (parent !== real) {
+        const selfStat = statSync(real);
+        const parentStat = statSync(parent);
+        if (selfStat.dev !== parentStat.dev) return true;
+      }
+    }
   } catch {
     /* ignore */
   }
@@ -76,53 +103,52 @@ function closureOwnedDirs(): string[] {
 }
 
 function denyNorm(value: string): string {
-  return foldPathForDenyOrKey(path.resolve(value)).replace(/[\\/]+$/u, '');
+  return foldPathForDenyOrKey(path.resolve(stripExtendedWindowsPrefix(value))).replace(
+    /[\\/]+$/u,
+    '',
+  );
+}
+
+function denyNormVariants(value: string): string[] {
+  const variants = new Set<string>();
+  const stripped = stripExtendedWindowsPrefix(value);
+  variants.add(denyNorm(stripped));
+  try {
+    variants.add(denyNorm(realpathSync.native(stripped)));
+  } catch {
+    try {
+      variants.add(denyNorm(realResolve(stripped)));
+    } catch {
+      /* ignore */
+    }
+  }
+  return [...variants];
 }
 
 function isSameOrInsideDeniedDir(candidate: string, deniedDir: string): boolean {
-  const target = denyNorm(candidate);
-  const base = denyNorm(deniedDir);
-  return target === base || target.startsWith(`${base}/`);
-}
-
-function hasShowcase00000Segment(target: string): boolean {
-  return target.split(/[\\/]+/u).some((segment) => segment.trim().toLowerCase() === '00000');
-}
-
-/**
- * Reject any symlink/junction in the parent path without confusing Windows 8.3 short
- * names (e.g. `USERNA~1`) with link traversal. Only macOS's three system aliases are exempt.
- */
-function findSymlinkComponent(targetPath: string): string | null {
-  const resolved = path.resolve(targetPath);
-  const root = path.parse(resolved).root;
-  const segments = resolved.slice(root.length).split(path.sep).filter(Boolean);
-  let current = root;
-  for (const segment of segments) {
-    current = path.join(current, segment);
-    try {
-      if (!lstatSync(current).isSymbolicLink()) continue;
-      if (process.platform === 'darwin') {
-        try {
-          const real = realpathSync.native(current);
-          if (isMacosSystemRootSymlinkAlias(current, real)) continue;
-        } catch {
-          /* fall through and reject */
-        }
-      }
-      return current;
-    } catch {
-      return current;
+  const targets = denyNormVariants(candidate);
+  const bases = denyNormVariants(deniedDir);
+  for (const target of targets) {
+    for (const base of bases) {
+      if (target === base || target.startsWith(`${base}/`)) return true;
     }
   }
-  return null;
+  return false;
+}
+
+/** Reject only actual Closure 00000 showcase locations, never unrelated user folders named 00000. */
+function isShowcase00000Path(target: string): boolean {
+  if (isShowcaseSandboxTarget(target)) return true;
+  const projectsRootShowcase = path.join(getProjectsRoot(), '00000');
+  return isSameOrInsideDeniedDir(target, projectsRootShowcase);
 }
 
 function baseLocationRejection(target: string): string | null {
   if (isFilesystemOrVolumeRootPath(target)) {
     return `Chosen location cannot be a drive, volume, or UNC share root: ${target}`;
   }
-  if (isSystemSensitiveDirectoryPath(target)) {
+  const stripped = stripExtendedWindowsPrefix(target);
+  if (isSystemSensitiveDirectoryPath(target) || isSystemSensitiveDirectoryPath(stripped)) {
     return `Chosen location targets a protected system directory: ${target}`;
   }
   for (const dir of closureOwnedDirs()) {
@@ -167,24 +193,39 @@ export function validateProjectParentDirectory(
   const invalid = invalidLocation(target);
   if (invalid) return invalid;
   const trimmed = target.trim();
-  let lexical = path.resolve(trimmed);
-  let realPath = lexical;
+  const lexical = stripTrailingSeparator(trimmed);
+  let realPath: string;
   try {
     realPath = realpathSync.native(trimmed);
   } catch {
-    /* keep lexical; base location checks below stay pure */
+    try {
+      if (lstatSync(trimmed).isSymbolicLink()) {
+        return {
+          ok: false,
+          reason: `Chosen location is a broken symbolic link: ${trimmed}`,
+        };
+      }
+    } catch {
+      /* path does not exist yet; resolve existing ancestors + symlinks below */
+    }
+    try {
+      realPath = realResolve(trimmed);
+    } catch {
+      return {
+        ok: false,
+        reason: `Chosen location cannot be resolved: ${trimmed}`,
+      };
+    }
   }
   const variants = [trimmed, lexical, realPath];
   for (const variant of variants) {
     const rejection = baseLocationRejection(variant);
     if (rejection) return { ok: false, reason: rejection };
-    if (options.rejectShowcase) {
-      if (hasShowcase00000Segment(variant) || isShowcaseSandboxTarget(variant)) {
-        return {
-          ok: false,
-          reason: `Chosen location targets the read-only 00000 showcase book: ${variant}`,
-        };
-      }
+    if (options.rejectShowcase && isShowcase00000Path(variant)) {
+      return {
+        ok: false,
+        reason: `Chosen location targets the read-only 00000 showcase book: ${variant}`,
+      };
     }
   }
   if (options.rejectExistingProject) {
@@ -197,16 +238,15 @@ export function validateProjectParentDirectory(
       }
     }
   }
-  lexical = path.resolve(trimmed);
   return { ok: true, dir: lexical };
 }
 
-/** Full validation for a new-project parent: existing, non-link, safe, not a project/00000. */
+/** Full validation for a new-project parent: existing, non-link dir, safe, not a project/00000. */
 export function validateNewProjectParent(target: string): ProjectParentCheckResult {
   const invalid = invalidLocation(target);
   if (invalid) return invalid;
   const trimmed = target.trim();
-  const lexical = path.resolve(trimmed);
+  const lexical = stripTrailingSeparator(trimmed);
   if (isFilesystemOrVolumeRootPath(trimmed)) {
     return {
       ok: false,
@@ -234,17 +274,10 @@ export function validateNewProjectParent(target: string): ProjectParentCheckResu
   } catch {
     return { ok: false, reason: `Chosen location cannot be resolved: ${trimmed}` };
   }
-  const linkedComponent = findSymlinkComponent(lexical);
-  if (linkedComponent) {
-    return {
-      ok: false,
-      reason: `Chosen location cannot traverse a symbolic link or junction: ${linkedComponent}`,
-    };
-  }
   for (const variant of [trimmed, lexical, realPath]) {
     const rejection = baseLocationRejection(variant);
     if (rejection) return { ok: false, reason: rejection };
-    if (hasShowcase00000Segment(variant) || isShowcaseSandboxTarget(variant)) {
+    if (isShowcase00000Path(variant)) {
       return {
         ok: false,
         reason: `Chosen location targets the read-only 00000 showcase book: ${variant}`,
@@ -258,6 +291,63 @@ export function validateNewProjectParent(target: string): ProjectParentCheckResu
     }
   }
   return { ok: true, dir: lexical };
+}
+
+/** Reject creating a new project dir that collides with 00000 showcase, Closure data, or system dirs. */
+export function assertNotDeniedNewProjectChild(projectDir: string): void {
+  const lexical = stripTrailingSeparator(projectDir);
+  let resolved = lexical;
+  try {
+    resolved = realResolve(lexical);
+  } catch {
+    throw new Error(`Project folder cannot be resolved: ${projectDir}`);
+  }
+  for (const variant of [projectDir, lexical, resolved]) {
+    const rejection = baseLocationRejection(variant);
+    if (rejection) throw new Error(rejection);
+    if (isShowcase00000Path(variant)) {
+      throw new Error(`Chosen location targets the read-only 00000 showcase book: ${variant}`);
+    }
+  }
+}
+
+/** Ensure the default PROJECTS_ROOT exists on disk before creating a child project dir. */
+export function ensureDefaultProjectsRootExists(parentDir: string): void {
+  try {
+    lstatSync(parentDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      mkdirSync(parentDir, { recursive: true });
+    }
+  }
+}
+
+/** Verify the just-created dir remained a direct strict child of pre-mkdir realParent; remove on escape. */
+export function verifyCreatedProjectDirOrCleanup(
+  normalizedParent: string,
+  expectedRealParent: string,
+  projectDir: string,
+): void {
+  try {
+    const currentRealParent = realpathSync.native(normalizedParent);
+    const createdReal = realpathSync.native(projectDir);
+    const sameParent =
+      normalizeScopePathForCompare(currentRealParent) ===
+      normalizeScopePathForCompare(expectedRealParent);
+    const directChild =
+      normalizeScopePathForCompare(path.dirname(createdReal)) ===
+      normalizeScopePathForCompare(expectedRealParent);
+    if (!sameParent || !isStrictlyInside(expectedRealParent, createdReal) || !directChild) {
+      throw new Error('Created project folder escaped the chosen parent folder');
+    }
+  } catch (err) {
+    try {
+      if (lstatSync(projectDir).isDirectory()) rmdirSync(projectDir);
+    } catch {
+      /* best-effort cleanup of the just-created empty folder */
+    }
+    throw err;
+  }
 }
 
 /**
@@ -283,8 +373,10 @@ export function resolveCreateParent(
     };
   }
   const trimmed = parentDir.trim();
-  if (isSafePath(root, trimmed)) return { ok: true, dir: path.resolve(trimmed) };
-  if (hasParentGrant?.(trimmed)) return { ok: true, dir: path.resolve(trimmed) };
+  if (isExactByteSafePath(root, trimmed)) {
+    return { ok: true, dir: stripTrailingSeparator(trimmed) };
+  }
+  if (hasParentGrant?.(trimmed)) return { ok: true, dir: stripTrailingSeparator(trimmed) };
   return {
     ok: false,
     reason: `Chosen location is outside the projects root (${root}) or its parent-folder authorization expired. Please select the folder again.`,

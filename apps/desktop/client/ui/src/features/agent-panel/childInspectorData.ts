@@ -1,8 +1,44 @@
-import type { PiNativeSessionHistoryEntry } from '@closure/shared-contracts';
+import type {
+  ChainModelFallback,
+  ChainModelHistory,
+  PiNativeSessionHistoryEntry,
+} from '@closure/shared-contracts';
 import type { AgentMessage, AgentSessionMeta } from '../../shared/api/agent';
 import type { AgentBgTaskView } from '../../shared/store/agentEvents';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { parseChildTag } from './toolMeta';
+
+/**
+ * Fallback records shown for one child. The child's own history is authoritative. Parent (leader)
+ * histories are shared by every child, so only records whose role/node equal the child role are
+ * kept, and only from one run: the single matching run, or the run nearest the child's last
+ * activity. Ambiguous runs yield no records instead of crossing tasks; undefined = nothing readable.
+ */
+export function childScopedModelFallbacks(
+  child: { role?: string; updatedAt?: number },
+  own: readonly ChainModelHistory[] | undefined,
+  parent: readonly ChainModelHistory[] | undefined,
+): ChainModelFallback[] | undefined {
+  if (own && own.length > 0) return own.flatMap((history) => history.modelFallbacks);
+  if (!parent) return own ? [] : undefined;
+  const role = child.role;
+  if (!role) return [];
+  const owned = (record: { role: string; nodeId: string }) =>
+    record.role === role || record.nodeId === role;
+  const runs = parent.filter(
+    (history) => history.modelFallbacks.some(owned) || history.modelSelections.some(owned),
+  );
+  let run = runs.length === 1 ? runs[0] : undefined;
+  if (runs.length > 1 && child.updatedAt !== undefined) {
+    const at = child.updatedAt;
+    const timed = runs
+      .filter((history) => history.updatedAt !== undefined)
+      .map((history) => ({ history, distance: Math.abs(history.updatedAt! - at) }))
+      .sort((a, b) => a.distance - b.distance);
+    if (timed.length > 0 && timed[0]!.distance !== timed[1]?.distance) run = timed[0]!.history;
+  }
+  return run ? run.modelFallbacks.filter(owned) : [];
+}
 
 export type ReadonlyChildEntry = {
   id: string;

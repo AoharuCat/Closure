@@ -1596,8 +1596,8 @@ function writeModelConfig(
       if (key.clientIdentity === 'pi-default' || key.clientIdentity === 'closure') {
         flat.clientIdentity = key.clientIdentity;
       }
-      const localService = key.localService ?? previous?.localService;
-      if (localService && LOCAL_MODEL_PROTOCOLS.has(key.protocol)) flat.localService = true;
+      const localService = key.localService === true && LOCAL_MODEL_PROTOCOLS.has(key.protocol);
+      if (localService) flat.localService = true;
     }
     if (key.verifySsl === true) flat.verifySsl = true;
     if (key.decision) {

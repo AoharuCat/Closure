@@ -186,4 +186,44 @@ describe('ChainRunCard 实际供应商/模型与回退原因', () => {
     expect(notice).not.toBeNull();
     expect(notice?.textContent).not.toContain('reason:');
   });
+
+  it('filters blank step model refs and avoids dangling slashes on blank provider or model', () => {
+    render(
+      <ChainRunCard
+        run={baseRun({
+          completedNodes: ['brief-compiler-node', 'draft-writer-agent', 'revision-guard-agent'],
+          modelSelections: [
+            {
+              runId: 'run-1',
+              nodeId: 'brief-compiler-node',
+              role: 'brief',
+              modelRef: { keyId: '  ', modelId: '  ' },
+              source: 'native-frozen-selection',
+            },
+            {
+              runId: 'run-1',
+              nodeId: 'draft-writer-agent',
+              role: 'writer',
+              modelRef: { keyId: '', modelId: 'gpt-x' },
+              source: 'native-frozen-selection',
+            },
+            {
+              runId: 'run-1',
+              nodeId: 'revision-guard-agent',
+              role: 'reviewer',
+              modelRef: { keyId: 'key_local', modelId: '' },
+              source: 'native-frozen-selection',
+            },
+          ],
+        })}
+      />,
+    );
+    expect(document.querySelector('[data-chain-step-model="brief-compiler-node"]')).toBeNull();
+    expect(
+      document.querySelector('[data-chain-step-model="draft-writer-agent"]')?.textContent,
+    ).toBe('Model: gpt-x');
+    expect(
+      document.querySelector('[data-chain-step-model="revision-guard-agent"]')?.textContent,
+    ).toBe('Model: Local llama');
+  });
 });

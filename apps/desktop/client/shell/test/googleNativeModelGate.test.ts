@@ -2,13 +2,15 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  GoogleConnection,
-  ModelProtocol,
-  ModelRef,
-  PiNativeTurnInput,
-  PiNativeTurnResult,
-  ResolvedModel,
+import {
+  STUDIO_COMMUNITY_COMMIT,
+  type GoogleConnection,
+  type ModelCapability,
+  type ModelProtocol,
+  type ModelRef,
+  type PiNativeTurnInput,
+  type PiNativeTurnResult,
+  type ResolvedModel,
 } from '@closure/shared-contracts';
 
 const state = vi.hoisted(() => ({
@@ -37,6 +39,14 @@ vi.mock('../main/net/systemFetch', async (importOriginal) => {
     systemFetch: (input: unknown, init?: unknown) => state.fetch(input, init),
   };
 });
+
+vi.mock('../main/runtime/piDurable/googleCredentials', () => ({
+  resolveSelectedGoogleAuth: () => ({
+    accessToken: 'synthetic-vertex-adc-token',
+    assertDispatchCurrent: () => undefined,
+    assertCurrent: () => undefined,
+  }),
+}));
 
 import {
   openClosureDialogueHost,
@@ -67,8 +77,35 @@ const studioConnection: GoogleConnection = {
   channel: 'studio-web',
   identity: 'synthetic-studio@example.invalid',
 };
+const STUDIO_BASE_URL = 'http://127.0.0.1:9187/v1beta';
+const qualifiedStudioConnection: GoogleConnection = {
+  channel: 'studio-web',
+  identity: 'synthetic-studio@example.invalid',
+  qualification: {
+    implementation: 'CLIProxyAPI-aistudio',
+    commit: STUDIO_COMMUNITY_COMMIT,
+    endpoint: STUDIO_BASE_URL,
+    identity: 'synthetic-studio@example.invalid',
+    evidenceId: 'synthetic-native-wire-contract',
+    verifiedAt: '2026-10-31T00:00:00Z',
+    nativeTools: true,
+    thoughtSignatures: true,
+    finalUsage: true,
+    finishReasons: true,
+    safetyTransmission: true,
+    fullCompressedHistory: true,
+    statelessNewSession: true,
+    cancel: true,
+    noAutomaticRetry: true,
+    noAccountOrBillingSwitch: true,
+    outputLimit: true,
+    jsonResponse: true,
+  },
+};
 
 const DEVELOPER_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
+const VERTEX_BASE_URL =
+  'https://aiplatform.googleapis.com/v1/projects/synthetic-project/locations/global/publishers/google';
 
 function googleDeveloper(modelId: string): ResolvedModel {
   return {
@@ -82,11 +119,36 @@ function googleDeveloper(modelId: string): ResolvedModel {
   };
 }
 
+function googleVertex(modelId: string): ResolvedModel {
+  return {
+    keyId: 'google-vertex',
+    modelId,
+    protocol: 'google-vertex',
+    google: vertexConnection,
+    baseUrl: VERTEX_BASE_URL,
+    apiKey: '',
+    capability: 'text',
+  };
+}
+
+function googleStudio(modelId: string, qualified: boolean): ResolvedModel {
+  return {
+    keyId: qualified ? 'google-studio-qualified' : 'google-studio-unqualified',
+    modelId,
+    protocol: 'google-studio',
+    google: qualified ? qualifiedStudioConnection : studioConnection,
+    baseUrl: STUDIO_BASE_URL,
+    apiKey: 'synthetic-studio-key',
+    capability: 'text',
+  };
+}
+
 function genericModel(
   keyId: string,
   modelId: string,
   protocol: ModelProtocol,
   google?: GoogleConnection,
+  capability: ModelCapability = 'text',
 ): ResolvedModel {
   return {
     keyId,
@@ -95,7 +157,7 @@ function genericModel(
     ...(google ? { google } : {}),
     baseUrl: 'https://fixture.invalid/v1',
     apiKey: 'synthetic-key',
-    capability: 'text',
+    capability,
   };
 }
 
@@ -153,7 +215,20 @@ describe('Google Gemini Developer native admission through both host gates', () 
     }
   });
 
-  it('both gates reject Vertex, Studio webpage, missing/unknown channel and non-Gemini protocols', async () => {
+  it('both gates admit Vertex and Studio native text models when protocol matches channel', async () => {
+    const projectPath = join(root, 'gate-admits-vertex-studio');
+    const host = await openClosureDialogueHost({ projectPath, resolveExternalModel: lookup });
+    hosts.push(host);
+
+    const vertexRef = register(googleVertex('gemini-4-neon'));
+    const studioRef = register(googleStudio('gemini-4-carbon', true));
+    expect(await nativeDialoguePorts.supportsNativeModel(vertexRef)).toBe(true);
+    expect(await host.ports.supportsNativeModel(vertexRef)).toBe(true);
+    expect(await nativeDialoguePorts.supportsNativeModel(studioRef)).toBe(true);
+    expect(await host.ports.supportsNativeModel(studioRef)).toBe(true);
+  });
+
+  it('both gates reject mismatched channel, missing channel, non-text Google capability, and CLI protocols', async () => {
     const projectPath = join(root, 'gate-refusals');
     const host = await openClosureDialogueHost({ projectPath, resolveExternalModel: lookup });
     hosts.push(host);
@@ -182,16 +257,41 @@ describe('Google Gemini Developer native admission through both host gates', () 
         resolved: genericModel('google-dev', 'gemini-4-carbon', 'google-generative-ai'),
       },
       {
-        label: 'google-vertex protocol + vertex channel',
-        resolved: genericModel('google-vertex', 'gemini-4-neon', 'google-vertex', vertexConnection),
+        label: 'google-vertex paired with developer channel',
+        resolved: genericModel(
+          'google-vertex',
+          'gemini-4-neon',
+          'google-vertex',
+          developerConnection,
+        ),
       },
       {
-        label: 'google-studio protocol + studio-web channel',
+        label: 'google-studio paired with vertex channel',
         resolved: genericModel(
           'google-studio',
           'gemini-4-carbon',
           'google-studio',
-          studioConnection,
+          vertexConnection,
+        ),
+      },
+      {
+        label: 'google-generative-ai embedding capability',
+        resolved: genericModel(
+          'google-embed',
+          'gemini-embedding-001',
+          'google-generative-ai',
+          developerConnection,
+          'embedding',
+        ),
+      },
+      {
+        label: 'google-vertex image capability',
+        resolved: genericModel(
+          'google-img',
+          'imagen-4',
+          'google-vertex',
+          vertexConnection,
+          'image',
         ),
       },
       {
@@ -235,12 +335,15 @@ describe('Google Gemini Developer native admission through both host gates', () 
       baseUrl: '',
       apiKey: '',
     });
+    const malformedPlan = register(genericModel('plan-bad', 'gpt-6.1-sol', 'openai-chatgpt'));
 
     expect(await nativeDialoguePorts.supportsNativeModel(openai)).toBe(true);
     expect(await nativeDialoguePorts.supportsNativeModel(anthropic)).toBe(true);
     expect(await nativeDialoguePorts.supportsNativeModel(unregisteredPlan)).toBe(true);
+    expect(await nativeDialoguePorts.supportsNativeModel(malformedPlan)).toBe(false);
     // A fresh gateway without prepareChatgptPlan keeps its stricter host gate.
     expect(await host.ports.supportsNativeModel(unregisteredPlan)).toBe(false);
+    expect(await host.ports.supportsNativeModel(malformedPlan)).toBe(false);
     expect(await host.ports.supportsNativeModel(openai)).toBe(true);
     expect(await host.ports.supportsNativeModel(anthropic)).toBe(true);
     expect(await host.ports.supportsExternalModel?.(openai)).toBe(false);
@@ -341,5 +444,127 @@ describe('Google Gemini Developer native admission through both host gates', () 
     expect(JSON.stringify(bodies[1])).toContain('本地工具结果: 42');
     expect(JSON.stringify(bodies[1])).toContain(toolSignature);
     expect(JSON.stringify(events)).toContain('Google 原生工具闭环完成');
+  });
+
+  it.each([
+    {
+      name: 'Google Vertex (ADC)',
+      model: () => googleVertex('gemini-4-neon'),
+      expectedUrl: `${VERTEX_BASE_URL}/models/gemini-4-neon:streamGenerateContent?alt=sse`,
+      answer: 'Vertex 原生工具闭环完成。',
+    },
+    {
+      name: 'qualified Google Studio',
+      model: () => googleStudio('gemini-4-hydrogen', true),
+      expectedUrl: `${STUDIO_BASE_URL}/models/gemini-4-hydrogen:streamGenerateContent?alt=sse`,
+      answer: 'Studio 原生工具闭环完成。',
+    },
+  ])('runs a full native tool-call loop on $name', async ({ model, expectedUrl, answer }) => {
+    const resolvedModel = model();
+    const ref = register(resolvedModel);
+    const projectPath = join(root, `loop-${resolvedModel.keyId}`);
+    const host = await openClosureDialogueHost({ projectPath, resolveExternalModel: lookup });
+    hosts.push(host);
+
+    const toolSignature = Buffer.from(`sig-${resolvedModel.keyId}`).toString('base64');
+    const usage = { promptTokenCount: 10, candidatesTokenCount: 6, totalTokenCount: 16 };
+    const chunk = (parts: Record<string, unknown>[], finishReason: string) => ({
+      candidates: [{ index: 0, content: { role: 'model', parts }, finishReason }],
+      usageMetadata: usage,
+    });
+    const sse = (rows: unknown[]) =>
+      new Response(rows.map((row) => `data: ${JSON.stringify(row)}\n\n`).join(''), {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+
+    const bodies: Record<string, unknown>[] = [];
+    state.fetch.mockImplementation(async (input: unknown, init?: { body?: unknown }) => {
+      const raw =
+        input instanceof URL ? input.href : input instanceof Request ? input.url : String(input);
+      expect(raw).toBe(expectedUrl);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      bodies.push(body);
+      if (bodies.length === 1) {
+        return sse([
+          chunk(
+            [
+              {
+                functionCall: { id: 'call-1', name: 'lookup', args: { value: '测试' } },
+                thoughtSignature: toolSignature,
+              },
+            ],
+            'STOP',
+          ),
+        ]);
+      }
+      return sse([chunk([{ text: answer }], 'STOP')]);
+    });
+
+    const executed: unknown[] = [];
+    const result = await host.ports.runNativeTurn(
+      {
+        projectPath,
+        sessionId: `session-${resolvedModel.keyId}`,
+        requestId: `req-${resolvedModel.keyId}`,
+        modelRef: ref,
+        userContent: '请调用工具后回答',
+        thinkingLevel: 'medium',
+        permissionMode: 'default',
+        tools: [
+          {
+            id: 'lookup',
+            description: 'Read admitted data',
+            parametersJson: {
+              type: 'object',
+              properties: { value: { type: 'string' } },
+              required: ['value'],
+              additionalProperties: false,
+            },
+          },
+        ],
+        abort: new AbortController().signal,
+        onEvent: () => undefined,
+      },
+      async (call) => {
+        executed.push(call);
+        return { output: '工具结果: OK', isError: false };
+      },
+    );
+
+    expect(result, JSON.stringify(result)).toMatchObject({ status: 'completed' });
+    expect(executed).toHaveLength(1);
+    expect(bodies).toHaveLength(2);
+    expect(JSON.stringify(bodies[1])).toContain('工具结果: OK');
+    expect(JSON.stringify(bodies[1])).toContain(toolSignature);
+  });
+
+  it('fails closed for unqualified google-studio with google-studio-native-capabilities-unverified', async () => {
+    const ref = register(googleStudio('gemini-4-carbon', false));
+    const projectPath = join(root, 'studio-unqualified-fail-closed');
+    const host = await openClosureDialogueHost({ projectPath, resolveExternalModel: lookup });
+    hosts.push(host);
+
+    const result = await host.ports.runNativeTurn(
+      {
+        projectPath,
+        sessionId: 'studio-unqualified',
+        requestId: 'studio-unqualified-1',
+        modelRef: ref,
+        userContent: 'hello',
+        thinkingLevel: 'medium',
+        permissionMode: 'default',
+        tools: [],
+        abort: new AbortController().signal,
+        onEvent: () => undefined,
+      },
+      async () => ({ output: '', isError: false }),
+    );
+
+    expect(result.status).toBe('error');
+    if (result.status === 'error') {
+      expect(result.error).toContain('google-studio-native-capabilities-unverified');
+    }
+    expect(state.fetch).not.toHaveBeenCalled();
   });
 });

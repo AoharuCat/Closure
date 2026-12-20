@@ -5,8 +5,13 @@ import type {
   ModelRef,
   ResolvedModel,
 } from '@closure/shared-contracts';
+import { isCliProtocol } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { resolveEnhancedSafetyFallbackModelRef } from '../piDurable/nativeEnhancedSafetyFallback';
+import {
+  TavernRefusalInterceptedError,
+  type TavernSecondaryFallbackContext,
+} from '../tavernCompat/carrier/carrierTypes';
 import {
   resolveTaskSlotWithFallbacks,
   type UnifiedSlotOneShotParams,
@@ -19,19 +24,32 @@ import {
   resolveModelForProject,
   scopeConfigForLocalOnly,
 } from './localOnlyPolicy';
-import { resolveDefaultNativeModelRef, resolveModel } from './modelResolution';
+import {
+  ModelResolutionError,
+  resolveDefaultNativeModelRef,
+  resolveModel,
+} from './modelResolution';
 
+export { isProjectLocalOnly };
+
+const isSentinelModelRef = (ref: ModelRef): boolean =>
+  !ref.keyId || ref.keyId === 'default' || !ref.modelId || ref.modelId === 'default';
+
+/** Under local-only, missing or sentinel refs become a concrete local `{ keyId, modelId }`. */
 export function resolveNativeModelRefForProject(
   ref: ModelRef | undefined,
   projectPath?: string,
 ): ModelRef {
+  if (isProjectLocalOnly(projectPath)) {
+    if (ref && !isSentinelModelRef(ref)) return ref;
+    const resolved = resolveModelForProject(ref ?? { keyId: 'default', modelId: 'default' }, {
+      projectPath,
+      slot: 'auto',
+    });
+    return { keyId: resolved.keyId, modelId: resolved.modelId };
+  }
   if (ref) return ref;
-  const resolved = isProjectLocalOnly(projectPath)
-    ? resolveModelForProject(
-        { keyId: 'default', modelId: 'default' },
-        { projectPath, slot: 'auto' },
-      )
-    : resolveModel(resolveDefaultNativeModelRef());
+  const resolved = resolveModel(resolveDefaultNativeModelRef());
   return { keyId: resolved.keyId, modelId: resolved.modelId };
 }
 
@@ -46,6 +64,72 @@ export function prepareLocalOnlyTextPayload(
   return { ...payload, fallbacks: filterLocalFallbacks(projectPath, config, payload.fallbacks) };
 }
 
+/** Local-only text payload for routed one-shots: concrete local primary, cloud fallbacks dropped. */
+export function scopeLocalOnlyTextPayload(
+  payload: GenerateTextPayload,
+  projectPath: string | undefined,
+  config?: ModelConfig,
+): GenerateTextPayload {
+  if (!isProjectLocalOnly(projectPath)) return payload;
+  const cfg = config ?? readModelConfigFromDisk();
+  const resolved = resolveModelForProject(payload.ref, {
+    projectPath,
+    config: cfg,
+    slot: 'generate',
+  });
+  const ref = { keyId: resolved.keyId, modelId: resolved.modelId };
+  const fallbacks = filterLocalFallbacks(projectPath, cfg, payload.fallbacks);
+  const { fallbacks: _dropped, ...rest } = payload;
+  return {
+    ...rest,
+    ref,
+    request: { ...payload.request, model: ref.modelId },
+    ...(fallbacks.length > 0 ? { fallbacks } : {}),
+  };
+}
+
+/** Tavern secondary fallback target: local-only scoped and limited to direct-HTTP carriers. */
+export function tavernSecondaryFallbackModel(
+  fallbackKind: string,
+  ctx: TavernSecondaryFallbackContext,
+  track: Parameters<typeof resolveEnhancedSafetyFallbackModelRef>[2],
+  projectPath: string | undefined,
+): ResolvedModel {
+  const unavailable = (detail: string) =>
+    new TavernRefusalInterceptedError(
+      `Tavern-compat secondary fallback "${fallbackKind}" unavailable (${detail}).`,
+      ctx.decision,
+      ctx.failedError,
+    );
+  const ref = resolveEnhancedSafetyFallbackModelRef(
+    { keyId: ctx.resolved.keyId, modelId: ctx.resolved.modelId },
+    undefined,
+    track,
+    { localOnly: isProjectLocalOnly(projectPath) },
+  );
+  if (!ref) throw unavailable('no-candidate');
+  let resolved: ResolvedModel;
+  try {
+    resolved = safetyFallbackModelFor(ref, projectPath);
+  } catch (err) {
+    if (err instanceof LocalOnlyModelBlockedError) throw unavailable('local-only');
+    throw err;
+  }
+  if (isCliProtocol(resolved.protocol) || resolved.protocol === 'openai-chatgpt')
+    throw unavailable(`unsupported-carrier:${resolved.protocol}`);
+  return resolved;
+}
+
+/** Optional local-only lookups: a policy block means "not available", other errors propagate. */
+export function unlessLocalOnlyBlocked<T>(run: () => T): T | undefined {
+  try {
+    return run();
+  } catch (err) {
+    if (err instanceof LocalOnlyModelBlockedError) return undefined;
+    throw err;
+  }
+}
+
 export function nativeInputForProject<
   T extends {
     projectPath: string;
@@ -55,19 +139,32 @@ export function nativeInputForProject<
 >(input: T, slot: string): T {
   if (!isProjectLocalOnly(input.projectPath)) return input;
   const config = readModelConfigFromDisk();
-  if (input.modelRef !== undefined)
-    assertRefLocalForProject(input.projectPath, config, input.modelRef, slot);
-  if (!input.fallbacks?.length) return input;
-  return { ...input, fallbacks: filterLocalFallbacks(input.projectPath, config, input.fallbacks) };
+  let scoped = input;
+  if (input.modelRef !== undefined) {
+    if (isSentinelModelRef(input.modelRef)) {
+      const resolved = resolveModelForProject(input.modelRef, {
+        projectPath: input.projectPath,
+        config,
+        slot,
+      });
+      scoped = { ...scoped, modelRef: { keyId: resolved.keyId, modelId: resolved.modelId } };
+    } else {
+      assertRefLocalForProject(input.projectPath, config, input.modelRef, slot);
+    }
+  }
+  if (!input.fallbacks?.length) return scoped;
+  return { ...scoped, fallbacks: filterLocalFallbacks(input.projectPath, config, input.fallbacks) };
 }
 
 export function assertLocalOnlyPrimary(
   projectPath: string | undefined,
-  ref: ModelRef,
+  ref: ModelRef | undefined,
   slot: string,
   config?: ModelConfig,
 ): void {
   if (!isProjectLocalOnly(projectPath)) return;
+  // An unknown primary identity cannot be proven local.
+  if (!ref) throw new LocalOnlyModelBlockedError([], { slot, noLocalModel: true });
   assertRefLocalForProject(projectPath, config ?? readModelConfigFromDisk(), ref, slot);
 }
 
@@ -194,8 +291,10 @@ export function resolveUnifiedLocalOnlyTarget(
     });
     return { target, localOnly };
   } catch (err) {
-    if (err instanceof LocalOnlyModelBlockedError || !localOnly) throw err;
-    throw new LocalOnlyModelBlockedError([], { slot: 'unified-oneshot', noLocalModel: true });
+    if (localOnly && err instanceof ModelResolutionError) {
+      throw new LocalOnlyModelBlockedError([], { slot: 'unified-oneshot', noLocalModel: true });
+    }
+    throw err;
   }
 }
 

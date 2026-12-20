@@ -51,7 +51,7 @@ import { existsSync } from 'node:fs';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { isEnhancedGenerationCapturedOrArmed } from './nativeEnhancedCapture';
 import { resolveModel } from '../../ipc/modelGatewayIpc';
-import { isGeminiDeveloperNativeModel } from '@closure/desktop-agent';
+import { isGoogleNativeModel } from '@closure/desktop-agent';
 import { getCliProviderAdapter, qualifyCliExecution } from '../cliBridge/providerRegistry';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -1971,11 +1971,13 @@ export const nativeDialoguePorts: NativeDialoguePorts &
   },
   async supportsNativeModel(ref) {
     const resolved = resolveModel(ref ?? { keyId: 'default', modelId: 'default' });
+    if (resolved.protocol === 'openai-chatgpt') {
+      return resolved.baseUrl === '' && resolved.apiKey === '';
+    }
     return (
       resolved.protocol === 'openai-compatible' ||
       resolved.protocol === 'anthropic-compatible' ||
-      resolved.protocol === 'openai-chatgpt' ||
-      isGeminiDeveloperNativeModel(resolved)
+      isGoogleNativeModel(resolved)
     );
   },
   async supportsExternalModel(ref) {
@@ -1999,9 +2001,7 @@ export const nativeDialoguePorts: NativeDialoguePorts &
     const host = await ensureHost(input.projectPath);
     return host.ports.runNativeOneShot(input);
   },
-  // D5 run-budget：当前 run 的生产取消/吊销公共端口（session_map 解析会话族 →
-  // 同一 native authority cancelAuthority + conversation.abort）。per-project host
-  // 单源；保留 held 预算（cancel ≠ 零消费证据）。
+  // Public cancel/revoke port for active runs; retains held budget records.
   async cancelNativeRun(input) {
     const host = await ensureHost(input.projectPath);
     return host.ports.cancelNativeRun(input);

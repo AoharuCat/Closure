@@ -142,4 +142,61 @@ describe('ChildInspector 注入当前会话 chainModelHistory.modelFallbacks', (
     await screen.findByText('Child output');
     expect(captured.getAttribute('data-fallbacks')).toBe('null');
   });
+
+  it('reads chain history from the parent session and keeps only the child role run', async () => {
+    const writerOld: ChainModelFallback = { ...fallbackA, runId: 'run-old' };
+    const writerNew: ChainModelFallback = { ...fallbackA, runId: 'run-new', attempt: 2 };
+    const reviewerNew: ChainModelFallback = { ...fallbackB, runId: 'run-new' };
+    bridge.agent.listAgentSessions.mockResolvedValue({
+      sessions: [
+        {
+          id: 'child-a',
+          projectPath: PROJECT,
+          sessionRole: 'child',
+          parentId: PARENT,
+          agentName: 'writer',
+          title: 'Writer',
+          updatedAt: 2_000,
+        },
+      ],
+    });
+    bridge.agent.getAgentSession.mockImplementation(async (id: string) =>
+      id === PARENT
+        ? {
+            id: PARENT,
+            status: 'completed',
+            messages: [],
+            chainModelHistory: [
+              { ...history('run-old', [writerOld]), sessionId: PARENT, updatedAt: 100 },
+              {
+                ...history('run-new', [writerNew, reviewerNew]),
+                sessionId: PARENT,
+                updatedAt: 1_990,
+              },
+            ],
+          }
+        : {
+            id: 'child-a',
+            status: 'completed',
+            sessionRole: 'child',
+            parentId: PARENT,
+            messages: [{ id: 'm1', role: 'assistant', content: 'Child output', createdAt: 1 }],
+          },
+    );
+    render(
+      <ChildInspector
+        projectPath={PROJECT}
+        parentSessionId={PARENT}
+        selectedId="child-a"
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const captured = screen.getByTestId('captured-task-details');
+    await screen.findByText('Child output');
+    await waitFor(() =>
+      expect(JSON.parse(captured.getAttribute('data-fallbacks') ?? 'null')).toEqual([writerNew]),
+    );
+    expect(bridge.agent.getAgentSession).toHaveBeenCalledWith(PARENT, PROJECT);
+  });
 });

@@ -36,7 +36,7 @@ import {
   type RetrievalDeps,
 } from './closureRetrieval';
 import { rerankCandidates } from './closureRerank';
-import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { isProjectLocalOnly, localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
 
 import { getLogger } from '../logger';
 
@@ -510,13 +510,12 @@ export async function searchCraft(
   let vectorSelection: { basis: unknown; assertCurrent: () => void } | undefined;
   let rerankStage: { basis: unknown; assertCurrent: () => void } | undefined;
   try {
-    dense = await searchWriterVectors(query, 'craft', ids, limit, {
+    const vectorIds = await localOnlyVectorIds(rerankLocalOnly, ids, session.diagnostics.fallbacks);
+    dense = await searchWriterVectors(query, 'craft', vectorIds, limit, {
       signal: opts?.signal,
       session,
       onArchiveSelection: opts?.onArchiveSelection
-        ? (basis, assertCurrent) => {
-            vectorSelection = { basis, assertCurrent };
-          }
+        ? (basis, assertCurrent) => void (vectorSelection = { basis, assertCurrent })
         : undefined,
     });
   } catch (error) {

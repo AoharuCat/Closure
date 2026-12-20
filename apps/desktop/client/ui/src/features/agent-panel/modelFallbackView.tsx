@@ -16,8 +16,8 @@ export type ModelFallbackAttemptFacts = {
 };
 
 export type ModelFallbackAttribution = {
-  /** Attempt-order aligned matches; undefined unless attribution is unique. */
-  readonly matches: readonly (ChainModelFallback | undefined)[];
+  /** Attempt-order aligned hop chains (oldest hop first); empty unless attribution is unique. */
+  readonly matches: readonly (readonly ChainModelFallback[])[];
   /** Records without a unique attempt stay visible once (loose), never duplicated inline. */
   readonly loose: readonly ChainModelFallback[];
 };
@@ -25,33 +25,56 @@ export type ModelFallbackAttribution = {
 const sameRef = (a: ModelRef, b: ModelRef): boolean =>
   a.keyId === b.keyId && a.modelId === b.modelId;
 
+const phaseConflict = (a: string | undefined, b: string | undefined): boolean =>
+  a !== undefined && b !== undefined && a !== b;
+
 /**
- * Compatibility plus evidence score for pairing one fallback record with one admitted attempt.
- * Run/node/role exist only on the fallback record; an attempt exposes modelRef, phase,
- * physicalTarget and fallbackIndex. Conflicting phases or physical targets are never paired.
+ * Compatibility plus evidence score for pairing one fallback record (the final hop) with one
+ * admitted attempt. Run/node/role exist only on the fallback record; an attempt exposes modelRef,
+ * phase, physicalTarget and fallbackIndex. Conflicting phases or a recorded physical target that
+ * the record does not land on are never paired.
  */
 function attributionScore(
   attempt: ModelFallbackAttemptFacts,
   fallback: ChainModelFallback,
 ): number {
-  if (
-    attempt.phase !== undefined &&
-    fallback.phase !== undefined &&
-    attempt.phase !== fallback.phase
-  )
-    return -1;
+  if (phaseConflict(attempt.phase, fallback.phase)) return -1;
   const target = attempt.physicalTarget;
-  const matchesAdmitted = sameRef(fallback.to, attempt.modelRef);
-  const matchesPhysical = target !== undefined && sameRef(fallback.to, target.modelRef);
-  if (!matchesAdmitted && !matchesPhysical) return -1;
-  if (matchesPhysical && target !== undefined && fallback.attempt !== target.fallbackIndex)
+  if (target !== undefined) {
+    if (!sameRef(fallback.to, target.modelRef) || fallback.attempt !== target.fallbackIndex)
+      return -1;
+  } else if (!sameRef(fallback.to, attempt.modelRef)) {
     return -1;
+  }
   let score = 0;
   if (attempt.phase !== undefined && fallback.phase !== undefined) score += 2;
-  if (matchesPhysical) score += 2;
-  if (target !== undefined && fallback.attempt === target.fallbackIndex) score += 1;
+  if (target !== undefined) score += 3;
   if (sameRef(fallback.from, attempt.modelRef)) score += 1;
   return score;
+}
+
+/** Earlier hop of the same run/node/role that handed over to `hop.from`, only when unique. */
+function uniquePredecessor(
+  hop: ChainModelFallback,
+  records: readonly ChainModelFallback[],
+  consumed: readonly boolean[],
+): number {
+  let found = -1;
+  for (const [index, record] of records.entries()) {
+    if (
+      consumed[index] ||
+      record.runId !== hop.runId ||
+      record.nodeId !== hop.nodeId ||
+      record.role !== hop.role ||
+      record.attempt >= hop.attempt ||
+      phaseConflict(record.phase, hop.phase) ||
+      !sameRef(record.to, hop.from)
+    )
+      continue;
+    if (found !== -1) return -1;
+    found = index;
+  }
+  return found;
 }
 
 /**
@@ -110,8 +133,20 @@ export function attributeModelFallbacks(
       if (!locked) break;
     }
   }
+  // Multi-hop: walk back from each locked final hop through unique same-run predecessors.
+  const chains = matchedIndex.map((index) => {
+    if (index === -1) return [];
+    const chain = [records[index]!];
+    for (;;) {
+      const previous = uniquePredecessor(chain[0]!, records, consumed);
+      if (previous === -1) break;
+      consumed[previous] = true;
+      chain.unshift(records[previous]!);
+    }
+    return chain;
+  });
   return {
-    matches: matchedIndex.map((index) => (index === -1 ? undefined : records[index])),
+    matches: chains,
     loose: records.filter((_, index) => !consumed[index]),
   };
 }

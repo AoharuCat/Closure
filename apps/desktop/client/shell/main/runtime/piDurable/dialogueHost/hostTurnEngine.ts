@@ -40,6 +40,7 @@ import type {
   TextContent,
 } from '@earendil-works/pi-ai';
 import { ProtocolCapabilityError } from '@closure/model-protocols';
+import { isPiTextCarrierProtocol } from '@closure/desktop-agent';
 import type {
   PiNativeThinkingLevel,
   PiNativeThinkingOverride,
@@ -1433,11 +1434,7 @@ export function createHostTurnEngine(deps: {
                 : model;
             let resolved = qualificationModel(configuredModel);
             const cliPrimary = isCliProtocol(resolved.protocol);
-            if (
-              mixedHttpPrimary &&
-              resolved.protocol !== 'openai-compatible' &&
-              resolved.protocol !== 'anthropic-compatible'
-            )
+            if (mixedHttpPrimary && !isPiTextCarrierProtocol(resolved.protocol))
               return { status: 'error', error: 'native-http-primary-protocol-unavailable' };
             const adapter = isCliProtocol(resolved.protocol)
               ? getCliProviderAdapter(resolved.protocol)
@@ -2035,10 +2032,7 @@ export function createHostTurnEngine(deps: {
                     ...(entry.thinking ? { thinking: entry.thinking } : {}),
                   };
                   if (!isCliProtocol(selected.protocol)) {
-                    if (
-                      selected.protocol !== 'openai-compatible' &&
-                      selected.protocol !== 'anthropic-compatible'
-                    )
+                    if (!isPiTextCarrierProtocol(selected.protocol))
                       throw new NativeExternalFallbackConfigurationError(
                         'HTTP fallback protocol unavailable',
                       );

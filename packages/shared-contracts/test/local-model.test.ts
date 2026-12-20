@@ -9,7 +9,12 @@ import {
   validateLocalRef,
   validateTaskSlotsLocal,
 } from '../src/contracts/local-model';
-import { isLoopbackEndpoint as rootIsLoopbackEndpoint } from '../src';
+import {
+  desktopIpcSchema,
+  isLoopbackEndpoint as rootIsLoopbackEndpoint,
+  resolveModelFamily,
+  resolveModelInfo,
+} from '../src';
 import {
   apiKeyEntrySchema,
   modelConfigSaveSchema,
@@ -75,11 +80,20 @@ const httpEntry = {
 describe('local-model: loopback endpoint predicate', () => {
   it.each([
     'http://127.0.0.1:11434/v1',
+    'http://127.0.0.2:8080/v1',
+    'http://127.255.255.254:11434/v1',
+    'http://127.0.0.0:11434',
     'http://localhost:1234/v1',
     'https://localhost/v1',
     'https://LOCALHOST:8443',
+    'http://ollama.localhost:11434/v1',
+    'http://a.b.localhost:8080',
     'http://[::1]:8080/v1',
     'http://[::1]',
+    'http://[0:0:0:0:0:0:0:1]:8080',
+    'http://[::ffff:127.0.0.1]:8080/v1',
+    'http://[::ffff:127.255.255.254]:8080',
+    'http://[::ffff:7f00:1]:8080',
     'http://127.0.0.1',
   ])('accepts loopback URL %s', (url) => {
     expect(isLoopbackEndpoint(url)).toBe(true);
@@ -93,6 +107,15 @@ describe('local-model: loopback endpoint predicate', () => {
     'not-a-url',
     'http://localhost.evil.com',
     'http://127.0.0.1.evil.com',
+    'http://127.0.0.1@evil.com',
+    'http://.localhost:8080',
+    'http://foo..localhost:8080',
+    'http://localhost.:8080',
+    'http://foo.localhost.:8080',
+    'http://-bad.localhost:8080',
+    'http://127.256.0.1:8080',
+    'http://[::ffff:128.0.0.1]:8080',
+    'http://[::ffff:192.168.1.1]:8080',
     'http://0.0.0.0:8080',
     'http://192.168.1.50:11434/v1',
     'http://10.0.0.8/v1',
@@ -270,12 +293,54 @@ describe('local-model: validateLocalRef violations', () => {
         baseUrl: 'https://generativelanguage.googleapis.com',
         models: [{ id: 'gemini-x' }],
       }),
+      key({
+        id: 'dec-llama',
+        protocol: 'openai-compatible',
+        service: {
+          backend: 'llama-systemone',
+          endpoint: 'http://127.0.0.1:8080',
+        } as ApiKeyConfig['decision'],
+        models: [{ id: 'decision-m', capability: 'decision' }],
+      }),
+      key({
+        id: 'lm-mixed',
+        protocol: 'openai-compatible',
+        baseUrl: 'http://127.0.0.1:1234/v1',
+        models: [{ id: 'decision-only', capability: 'decision' }],
+      }),
     ],
   };
 
   it('returns undefined for a valid local enabled ref (loopback and labeled)', () => {
     expect(validateLocalRef(config, { keyId: 'lm', modelId: 'qwen-local' }, 'p')).toBeUndefined();
     expect(validateLocalRef(config, { keyId: 'lab', modelId: 'lab-model' }, 'p')).toBeUndefined();
+  });
+
+  it('rejects decision-only keys and decision-capability models in task slots', () => {
+    expect(validateLocalRef(config, { keyId: 'dec-llama', modelId: 'decision-m' }, 'p')).toEqual({
+      path: 'p',
+      keyId: 'dec-llama',
+      modelId: 'decision-m',
+      reason: 'protocol-not-local',
+    });
+    expect(validateLocalRef(config, { keyId: 'lm-mixed', modelId: 'decision-only' }, 'p')).toEqual({
+      path: 'p',
+      keyId: 'lm-mixed',
+      modelId: 'decision-only',
+      reason: 'protocol-not-local',
+    });
+    expect(
+      validateTaskSlotsLocal(config, {
+        dialogue: slot('dec-llama', 'decision-m'),
+      }),
+    ).toEqual([
+      {
+        path: 'taskModels.dialogue',
+        keyId: 'dec-llama',
+        modelId: 'decision-m',
+        reason: 'protocol-not-local',
+      },
+    ]);
   });
 
   it('reports each violation reason with the echoed path', () => {
@@ -506,6 +571,42 @@ describe('model contract: connection-level localService field', () => {
     expect(apiKeyEntrySchema.parse(anthropic).localService).toBe(true);
   });
 
+  it('allows keyless HTTP-compatible entries when localService is true or endpoint is loopback', () => {
+    const remoteLocalNoKey = {
+      id: 'k-lan-local',
+      name: 'LAN Ollama',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://192.168.1.50:11434/v1',
+      localService: true,
+      models: [{ id: 'qwen', alias: 'Qwen', capability: 'text', enabled: true }],
+    };
+    expect(apiKeyEntrySchema.safeParse(remoteLocalNoKey).success).toBe(true);
+    expect(apiKeyEntrySchema.safeParse({ ...remoteLocalNoKey, apiKey: '' }).success).toBe(true);
+    expect(modelConfigSaveSchema.safeParse({ keys: [remoteLocalNoKey] }).success).toBe(true);
+
+    const loopbackNoKey = {
+      id: 'k-loopback',
+      name: 'Loopback Ollama',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      models: [{ id: 'qwen', alias: 'Qwen', capability: 'text', enabled: true }],
+    };
+    expect(apiKeyEntrySchema.safeParse(loopbackNoKey).success).toBe(true);
+    expect(apiKeyEntrySchema.safeParse({ ...loopbackNoKey, apiKey: '' }).success).toBe(true);
+    expect(modelConfigSaveSchema.safeParse({ keys: [loopbackNoKey] }).success).toBe(true);
+
+    const remoteNoKey = {
+      id: 'k-remote',
+      name: 'Remote',
+      protocol: 'openai-compatible',
+      baseUrl: 'https://api.example.com/v1',
+      models: [],
+    };
+    expect(apiKeyEntrySchema.safeParse(remoteNoKey).success).toBe(false);
+    expect(apiKeyEntrySchema.safeParse({ ...remoteNoKey, apiKey: '' }).success).toBe(false);
+    expect(modelConfigSaveSchema.safeParse({ keys: [remoteNoKey] }).success).toBe(false);
+  });
+
   it('leaves localService absent for old configs (no materialized default)', () => {
     const parsed = apiKeyEntrySchema.parse(httpEntry);
     expect(parsed.localService).toBeUndefined();
@@ -601,9 +702,23 @@ describe('IPC contract: taskPresets:set-local registry entry', () => {
       domain: 'config-preferences',
       risk: 'write',
       mainFrameOnly: true,
+      origin: 'audited-wave-w3b',
     });
+    expect(desktopIpcSchema.shape.channel.parse('taskPresets:set-local')).toBe(
+      'taskPresets:set-local',
+    );
     expect(PRELOAD_NAMESPACE_MEMBERS.settings).toContain('setTaskPresetLocal');
     expect(PRELOAD_TOP_LEVEL_KEYS.length).toBeLessThanOrEqual(PRELOAD_MAX_TOP_LEVEL_KEYS);
+  });
+
+  it('recognizes gpt-6* and o5..o9* reasoning models in the model registry', () => {
+    expect(resolveModelInfo('gpt-6')).toMatchObject({ capability: 'text', thinking: 'gpt5' });
+    expect(resolveModelInfo('gpt-6.1-sol')).toMatchObject({ capability: 'text', thinking: 'gpt5' });
+    expect(resolveModelFamily('gpt-6.1-sol')).toBe('gpt');
+    for (const id of ['o5', 'o5-mini', 'o6-preview', 'o7', 'o8-mini', 'o9']) {
+      expect(resolveModelInfo(id), id).toMatchObject({ capability: 'text', thinking: 'openai-o' });
+      expect(resolveModelFamily(id), id).toBe('o');
+    }
   });
 
   it('keeps the preset mutation result contract additive (optional violations, new local-invalid code)', () => {

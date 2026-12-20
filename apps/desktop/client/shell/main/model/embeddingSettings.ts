@@ -12,7 +12,7 @@ import {
 } from '../db/vectorIntegration';
 import { validateVector } from '../db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
-import { assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
+import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
 import { getLogger } from '../logger';
 import type { LocalResources } from '../runtime/localResources';
 import {
@@ -173,6 +173,16 @@ export class EmbeddingSettings {
     }
     return this.artifacts.sweepStaleStagingDirectories(options);
   }
+  private isOwnerActive(): boolean {
+    return (
+      this.runtime.phase === 'ready' &&
+      this.snapshot.runtime.phase === 'ready' &&
+      (this.activation.phase === 'active' || this.activation.phase === 'provider-active') &&
+      Boolean(this.activeOwner) &&
+      this.options.publishedVectorOwner() === this.activeOwner
+    );
+  }
+
   /** Transparently cold-starts local EmbeddingGemma 2 on demand (single-flight). */
   async ensureLoadedForCall(signal?: AbortSignal): Promise<boolean> {
     if (signal?.aborted) {
@@ -187,13 +197,7 @@ export class EmbeddingSettings {
     } catch {
       return false;
     }
-    const isAlreadyActive = () =>
-      this.runtime.phase === 'ready' &&
-      this.snapshot.runtime.phase === 'ready' &&
-      (this.activation.phase === 'active' || this.activation.phase === 'provider-active') &&
-      Boolean(this.activeOwner) &&
-      this.options.publishedVectorOwner() === this.activeOwner;
-    if (isAlreadyActive()) return true;
+    if (this.isOwnerActive()) return true;
     if (this.selection.backend !== 'local') return false;
     if (!this.snapshot.catalog.supported) return false;
     if (this.artifacts.snapshot.phase === 'downloading') return false;
@@ -209,7 +213,7 @@ export class EmbeddingSettings {
           if (this.stopped || this.nativeCleanup) return false;
           if (this.preparing) {
             await this.preparing.catch(() => {});
-            if (isAlreadyActive()) return true;
+            if (this.isOwnerActive()) return true;
           }
           try {
             this.configurationChanged();
@@ -240,12 +244,12 @@ export class EmbeddingSettings {
           if (this.stopped || this.selection.backend !== 'local' || revision !== this.revision) {
             return false;
           }
-          if (isAlreadyActive()) return true;
+          if (this.isOwnerActive()) return true;
           const loaded = await this.runCommand(
             { action: 'load', catalogId: ARTIFACT_ID, selectionRevision: revision },
             'startup',
           );
-          return loaded.ok && isAlreadyActive();
+          return loaded.ok && this.isOwnerActive();
         } catch (error) {
           getLogger().warn({ err: error }, 'local embedding on-demand cold start failed');
           return false;
@@ -929,12 +933,7 @@ export class EmbeddingSettings {
           this.assertCurrent(input.selectionRevision);
           if (this.preparing)
             throw Object.assign(new Error('Model load in progress'), { code: 'embedding-busy' });
-          const alreadyActive = () =>
-            this.runtime.phase === 'ready' &&
-            this.snapshot.runtime.phase === 'ready' &&
-            (this.activation.phase === 'active' || this.activation.phase === 'provider-active') &&
-            this.options.publishedVectorOwner() === this.activeOwner;
-          if (alreadyActive()) break;
+          if (this.isOwnerActive() && activeEmbeddingAllowed(this.activeOwner, scope)) break;
           loadEpoch = ++this.operationEpoch;
           this.loadAbort = new AbortController();
           const controller = this.loadAbort;
@@ -948,7 +947,7 @@ export class EmbeddingSettings {
             await this.closeCandidate();
             this.assertCurrent(input.selectionRevision);
             controller.signal.throwIfAborted();
-            if (alreadyActive()) return;
+            if (this.isOwnerActive() && activeEmbeddingAllowed(this.activeOwner, scope)) return;
             await this.prepare(input.selectionRevision, controller.signal, purpose, capture, scope);
           })();
           this.preparing = preparing;

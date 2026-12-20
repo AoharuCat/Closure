@@ -335,7 +335,7 @@ export {
   type MergedWorldWrite,
 } from './nodes/world-state-merge';
 export { projectToolSpecForNative } from './runtime/workflow';
-export { isGeminiDeveloperNativeModel } from './runtime/nativeModelCarrier';
+export * from './runtime/nativeModelCarrier';
 // Host-injected TVD kernel; native operation/budget/effect ownership stays in shell.
 export * from './runtime/enhancedGeneration';
 

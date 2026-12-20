@@ -17,7 +17,20 @@ export const LOCAL_MODEL_PROTOCOLS: ReadonlySet<ModelProtocol> = new Set<ModelPr
   'anthropic-compatible',
 ]);
 
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '::1']);
+function isValidIpv4Tail(a: string, b: string, c: string): boolean {
+  return Number(a) <= 255 && Number(b) <= 255 && Number(c) <= 255;
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '::1') return true;
+  if (/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+localhost$/.test(hostname)) return true;
+  const ipv4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+  if (ipv4) return isValidIpv4Tail(ipv4[1]!, ipv4[2]!, ipv4[3]!);
+  if (/^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(hostname)) return true;
+  const mapped = /^::ffff:127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+  if (mapped) return isValidIpv4Tail(mapped[1]!, mapped[2]!, mapped[3]!);
+  return false;
+}
 
 /**
  * Stricter single-source loopback check. WHATWG URL hostnames keep IPv6
@@ -36,7 +49,7 @@ export function isLoopbackEndpoint(raw: string | null | undefined): boolean {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
   const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return LOOPBACK_HOSTS.has(hostname);
+  return isLoopbackHostname(hostname);
 }
 
 export type LocalProviderKeyLike = Pick<
@@ -112,7 +125,7 @@ export function validateLocalRef(
   }
   const key = config.keys.find((candidate) => candidate.id === keyId);
   if (!key) return { path, keyId, modelId, reason: 'unknown-key' };
-  if (!LOCAL_MODEL_PROTOCOLS.has(key.protocol)) {
+  if (!LOCAL_MODEL_PROTOCOLS.has(key.protocol) || key.decision !== undefined) {
     return { path, keyId, modelId, reason: 'protocol-not-local' };
   }
   if (!isLocalProviderKey(key)) {
@@ -121,6 +134,9 @@ export function validateLocalRef(
   if (modelId.length === 0) return { path, keyId, modelId, reason: 'model-not-found' };
   const model = key.models.find((candidate) => candidate.id === modelId);
   if (!model) return { path, keyId, modelId, reason: 'model-not-found' };
+  if (model.capability === 'decision') {
+    return { path, keyId, modelId, reason: 'protocol-not-local' };
+  }
   if (model.enabled === false) return { path, keyId, modelId, reason: 'model-disabled' };
   return undefined;
 }

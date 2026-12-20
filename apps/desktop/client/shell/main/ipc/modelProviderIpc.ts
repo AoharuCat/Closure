@@ -1,4 +1,8 @@
-import { BLOCKED_CUSTOM_HEADER_NAMES, isCliProtocol } from '@closure/shared-contracts';
+import {
+  BLOCKED_CUSTOM_HEADER_NAMES,
+  isCliProtocol,
+  LOCAL_MODEL_PROTOCOLS,
+} from '@closure/shared-contracts';
 import type {
   ListRemoteModelsRequest,
   LocalRuntimeProbeItem,
@@ -70,6 +74,17 @@ function resolveKeyHeaders(
   return Object.keys(resolved).length > 0 ? resolved : undefined;
 }
 
+function isKeylessLocalModelRequest(
+  protocol: ModelProtocol,
+  baseUrl: string | undefined,
+  localService: boolean | undefined,
+): boolean {
+  return (
+    LOCAL_MODEL_PROTOCOLS.has(protocol) &&
+    (localService === true || isLocalLoopbackProviderUrl(baseUrl))
+  );
+}
+
 function resolveListModelsRequest(request: ListRemoteModelsRequest): {
   protocol: ModelProtocol;
   baseUrl: string;
@@ -84,12 +99,22 @@ function resolveListModelsRequest(request: ListRemoteModelsRequest): {
     const effectiveProtocol = request.protocol ?? key.protocol;
     const requestedBaseUrl = request.baseUrl?.trim();
     const effectiveBaseUrl = requestedBaseUrl || key.baseUrl;
-    const allowKeylessLoopback = isLocalLoopbackProviderUrl(effectiveBaseUrl);
+    const effectiveLocalService =
+      request.localService !== undefined
+        ? request.localService === true
+        : key.localService === true;
+    const allowKeylessLocal = isKeylessLocalModelRequest(
+      effectiveProtocol,
+      effectiveBaseUrl,
+      effectiveLocalService,
+    );
+    const hasRequestKey = Boolean(request.apiKey?.trim());
+    const hasStoredKey = Boolean(key.apiKey?.trim());
     if (
       isCliProtocol(key.protocol) ||
       isCliProtocol(effectiveProtocol) ||
       !key.baseUrl ||
-      (!key.apiKey && !request.apiKey && !allowKeylessLoopback)
+      (!hasStoredKey && !hasRequestKey && !allowKeylessLocal)
     ) {
       throw new Error(
         `Model key '${request.keyId}' has no HTTP baseUrl/apiKey (CLI-form keys are discovered via the Antigravity CLI, not list-remote-models)`,
@@ -98,7 +123,7 @@ function resolveListModelsRequest(request: ListRemoteModelsRequest): {
     const baseUrlChanged =
       Boolean(requestedBaseUrl) &&
       normalizeComparableBaseUrl(requestedBaseUrl!) !== normalizeComparableBaseUrl(key.baseUrl);
-    if (baseUrlChanged && !request.apiKey) {
+    if (baseUrlChanged && !hasRequestKey && (hasStoredKey || !allowKeylessLocal)) {
       throw new Error(BASE_URL_CHANGED_REQUIRES_SAVE_OR_KEY);
     }
     const headers = resolveKeyHeaders(request.customHeaders, key.customHeaders, !baseUrlChanged);
@@ -111,16 +136,22 @@ function resolveListModelsRequest(request: ListRemoteModelsRequest): {
         request.verifySsl !== undefined ? request.verifySsl === true : key.verifySsl === true,
     };
   }
-  const allowKeylessLoopback = isLocalLoopbackProviderUrl(request.baseUrl);
-  if (!request.baseUrl || (!request.apiKey && !allowKeylessLoopback)) {
+  const effectiveProtocol = request.protocol ?? 'openai-compatible';
+  const trimmedBaseUrl = request.baseUrl?.trim();
+  const allowKeylessLocal = isKeylessLocalModelRequest(
+    effectiveProtocol,
+    trimmedBaseUrl,
+    request.localService,
+  );
+  if (!trimmedBaseUrl || (!request.apiKey?.trim() && !allowKeylessLocal)) {
     throw new Error('baseUrl and apiKey are required when keyId is not provided');
   }
   // ad-hoc 路径（首键设置）：ListRemoteModelsRequest 自带的 customHeaders/verifySsl
   // 上车（契约注释指定行为——网关经自定义头鉴权时发现请求才不至于恒失败），仍须剥离禁传头。
   const headers = filterBlockedCustomHeaders(request.customHeaders);
   return {
-    protocol: request.protocol ?? 'openai-compatible',
-    baseUrl: request.baseUrl,
+    protocol: effectiveProtocol,
+    baseUrl: trimmedBaseUrl,
     apiKey: request.apiKey ?? '',
     ...(headers ? { headers } : {}),
     insecure: request.verifySsl === true,

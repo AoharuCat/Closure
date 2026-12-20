@@ -177,7 +177,7 @@ import {
   type TurnOutcome,
 } from './typesAndGuards';
 import { getAgentSession, resolveActiveSkillLayers } from '@closure/desktop-agent';
-import { isGeminiDeveloperNativeModel } from '@closure/desktop-agent';
+import { isGoogleNativeModel } from '@closure/desktop-agent';
 import * as localOnlyAdapters from '../../modelGateway/localOnlyAdapters';
 import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
@@ -5040,7 +5040,7 @@ export function createHostCorePorts(deps: {
         return (
           resolved.protocol === 'openai-compatible' ||
           resolved.protocol === 'anthropic-compatible' ||
-          isGeminiDeveloperNativeModel(resolved)
+          isGoogleNativeModel(resolved)
         );
       }),
     async dispatchDeepCardBoard(input) {

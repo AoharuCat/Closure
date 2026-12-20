@@ -4,6 +4,7 @@ import type {
   WorkbenchDraftRef,
   WorkbenchHistoryMigration,
 } from '@closure/shared-contracts';
+import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
 import { canonicalJsonHash } from '../storeRuntimeCore';
 import { WorkbenchDraftStore } from './workbenchDrafts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
@@ -234,7 +235,8 @@ export function archiveWorkbenchLegacyReview(
   )
     throw new Error('workbench-legacy-evidence-mismatch');
   const store = new WorkbenchDraftStore(owner.workId, now, owner.projectPath);
-  if (!store.read(tx, ref)) {
+  const allowAdult = resolveWorkbenchDraftAllowAdult(owner.projectPath, owner.sessionId);
+  if (!store.read(tx, ref, { allowAdult })) {
     const body = JSON.stringify(data, null, 2);
     store.write(tx, owner.sessionId, {
       expectedVersion: 0,

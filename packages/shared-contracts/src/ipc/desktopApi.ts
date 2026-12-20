@@ -412,27 +412,7 @@ import type {
   SystemFontEntry,
   VisualStudioDesktopApi,
 } from './desktopApiSharedTypes';
-export type {
-  ElectronCreditNoticeItem,
-  ElectronCreditNoticeResponse,
-  ExternalMcpConfigSource,
-  ExternalOpenPayload,
-  ImportFileBufferEntry,
-  LocalRuntimeKind,
-  LocalRuntimeProbeItem,
-  PickedImportFile,
-  PowerMonitorEventType,
-  ReadFileChunkInput,
-  ReadFileChunkResult,
-  RunAuditRescueBridgeFn,
-  RunAuditRescueOutcome,
-  RunAuditRescueSinglePayload,
-  RunAuditRescueTwoArgPayload,
-  RunEpisodeBatchReviewOutcome,
-  SaveWritingRulesOutcome,
-  SystemFontEntry,
-  VisualStudioDesktopApi,
-} from './desktopApiSharedTypes';
+export type * from './desktopApiSharedTypes';
 type ChapterRuntimeApi = EnhancedGenerationRuntimeApi &
   FocusedStateRepairDesktopApi &
   ChapterSwipesDesktopApi;

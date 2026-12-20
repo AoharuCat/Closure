@@ -11,6 +11,7 @@ import {
 } from './enhancedGeneration';
 import { decisionRoutingConfigSchema, decisionRoutingConfigIssues } from './decisionRouting';
 import { usageCurrencySchema, usagePriceComponentsSchema } from './usage';
+import { isLoopbackEndpoint, type TaskPresetLocalViolation } from './local-model';
 
 // `rerank` is the cross-encoder rerank capability (Story 2.1 KB retrieval stage).
 // A model whose capability === 'rerank' is auto-detected by resolveRerankModel
@@ -90,28 +91,8 @@ export const modelLimitsSchema = z.object({
 });
 
 /**
- * Task-oriented routing slots (C3.2): which pipeline stage a model override
- * targets (writer self-check / writer draft / review judges / extraction /
- * dispatch / dialogue). One record (`ModelConfig.taskModels`) covers all
- * slots — adding a slot later (e.g. multi-reader fan-out once built) is an
- * enum-member change that keeps existing configs parsing unchanged. Naming
- * deliberately avoids `routeKey` (collides with the chain-tail route-agent /
- * route_decision review semantics).
- *
- * 09-13 chain-flow restructure R1b — review-lineage fine slots: the coarse
- * `review-judge` is refined into four audit stages (`plan-review` = brief
- * reviewer / `multi-review` = the multi-dimension readthrough family /
- * `route-judge` = chain-tail route decision + gray-zone adjudicator /
- * `revision-guard` = meaning-preservation gate). Rationale (user decision
- * 2026-09-13): heterogeneous review — different models carry training- and
- * post-training-correlated blind spots, so letting each audit stage run on a
- * DIFFERENT model cross-examines the text from uncorrelated perspectives and
- * finds more gaps. `review-judge` stays as the COMPAT FALLBACK slot: a fine
- * slot left unconfigured resolves through it before the provider auto-pick
- * (the single fallback chain lives in the agent runtime's taskModelRouting).
- * Pure enum-member addition — old sidecar configs parse unchanged, and the
- * disk read side iterates these options, so the new members' keys are picked
- * up with zero read-path changes.
+ * Task-oriented routing slots for pipeline stages; fine review slots fall back
+ * to `review-judge` before provider auto-pick.
  */
 export const taskModelSlotSchema = z.enum([
   'writer-selfcheck',
@@ -450,8 +431,8 @@ export const apiKeyConfigSchema = z.object({
   streamingDisabled: z.boolean().optional(),
   /** Skip TLS certificate verification for this key's requests (per-key undici dispatcher; default off = verify ON). */
   verifySsl: z.boolean().optional(),
-  /* Non-sensitive user declaration: this HTTP-compatible connection is a self-hosted/local service. ABSENT = not declared; rejected on Google-native/ChatGPT-plan/CLI protocols by apiKeyFormRefine. */ localService:
-    z.boolean().optional(),
+  /** Non-sensitive user declaration: HTTP-compatible connection is a self-hosted/local service. */
+  localService: z.boolean().optional(),
 });
 
 /**
@@ -824,8 +805,11 @@ function apiKeyFormRefine(saveFace: boolean) {
         message: `baseUrl is required for '${entry.protocol}' keys`,
       });
     }
+    const keylessLocal =
+      entry.localService === true ||
+      (typeof entry.baseUrl === 'string' && isLoopbackEndpoint(entry.baseUrl));
     if (saveFace) {
-      if (entry.apiKey === undefined) {
+      if (!keylessLocal && entry.apiKey === undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['apiKey'],
@@ -834,7 +818,7 @@ function apiKeyFormRefine(saveFace: boolean) {
       }
       return;
     }
-    if (typeof entry.apiKey !== 'string' || entry.apiKey.length === 0) {
+    if (!keylessLocal && (typeof entry.apiKey !== 'string' || entry.apiKey.length === 0)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['apiKey'],
@@ -853,76 +837,14 @@ export const modelConfigSchema = z.object({
   keys: z.array(apiKeyEntrySchema),
   enhancedGeneration: enhancedGenerationConfigSchema.optional(),
   decisionRouting: decisionRoutingConfigSchema.optional(),
-  /**
-   * Optional user-named embedding model used for KB indexing (VS1). When set,
-   * the indexer uses this exact `{keyId, modelId}` regardless of pattern
-   * auto-detection. Absent (`undefined`) → resolveEmbeddingModel falls back to
-   * the first enabled model whose capability === 'embedding' (pattern detect).
-   * Persisted in a sidecar file (see configIpc); `.optional()` means existing
-   * configs without the field parse unchanged (no data migration).
-   */
   embeddingBackend: embeddingBackendSchema.optional(),
   embeddingModel: modelRefSchema.optional(),
-  /**
-   * Optional user-named rerank model used for the KB retrieval rerank stage
-   * (Story 2.1). When set, the retrieval core uses this exact `{keyId, modelId}`
-   * for cross-encoder reranking regardless of capability auto-detection. Absent
-   * (`undefined`) -> resolveRerankModel falls back to the first enabled model
-   * whose capability === 'rerank' (auto-detect). Persisted in a sidecar file
-   * (mirror of embeddingModel); `.optional()` means existing configs without the
-   * field parse unchanged (no data migration).
-   */
   rerankModel: modelRefSchema.optional(),
   rerankBackend: z.enum(['remote', 'local']).optional(),
-  /**
-   * Optional user-named vision model used for image analysis (Story 3.6 R9b).
-   * When set, `runVisionAnalysis` sends multimodal parts messages to this exact
-   * `{keyId, modelId}`. Absent (`undefined`) -> the vision path degrades to the
-   * MANUAL export protocol (image saved + copied to clipboard + suggested
-   * prompt) — the main text model is NEVER blind-tried with images (a middleman
-   * that silently strips them would turn analysis into hallucination).
-   * Persisted in a sidecar file (mirror of embeddingModel/rerankModel);
-   * `.optional()` means existing configs without the field parse unchanged
-   * (no data migration).
-   */
   visionModel: modelRefSchema.optional(),
-  /**
-   * Task-oriented model routing (C3.2 + thinking policy): per-slot assignments
-   * (model ref + optional thinking policy, see slotAssignmentSchema) for the
-   * writing pipeline stages (see taskModelSlotSchema). A slot absent from the
-   * record → resolveTaskModel yields undefined → the provider default
-   * sentinel → shell resolveModel auto-picks (the pre-routing behavior).
-   * Persisted in a sidecar file (mirror of embeddingModel/rerankModel/
-   * visionModel); `.optional()` means existing configs without the field parse
-   * unchanged (no data migration), and ref-only slot values keep parsing
-   * unchanged too (the policy fields are optional).
-   */
   taskModels: taskModelRecordSchema.optional(),
-  /**
-   * Model pools (9.8 创作模式 W1, design §1.2): user-named pools of model refs
-   * for DIVERSITY-oriented dispatch (council / multi-model discussion). Members
-   * are references to existing key configs — never redefinitions. Consumed by
-   * the agent dispatch seam's `pool:<name>` override via the injected pool
-   * resolver; edited on the settings page next to the slot table. This is an
-   * orchestration-parameter config face, NOT a second user model-control plane
-   * (2026-08-21 decision 6dc39ac3 extinguished the workbench per-session
-   * selector; per-call refs keep flowing on the wire). Persisted in the same
-   * task-models sidecar (`pools.<name>.N.*` flat keys); `.optional()` means
-   * existing configs parse unchanged (no migration). Presets deliberately do
-   * NOT snapshot pools (slot snapshots only — mirror of the embed/rerank/vision
-   * exclusion; applying a preset preserves the on-disk pools).
-   */
   pools: taskModelPoolRecordSchema.optional(),
-  /**
-   * Name of the task-model preset currently applied to the sidecar (C3.2 W2
-   * 多套预设). Written by the `taskPresets:apply` path ONLY — the save face
-   * (modelConfigSaveSchema) deliberately omits this field, so any manual
-   * slot-designation save strips the key on disk = the「自定义」marker (explicit
-   * marker, no content comparison — a hand-edited preset file would make a
-   * comparison lie). Load-face `.optional()` means existing configs parse
-   * unchanged; the sidecar reader ignores keys outside the slot enum, so the
-   * marker is invisible to the pre-existing disk reader (rollback-safe).
-   */
+  /** Active task-model preset name; written only by `taskPresets:apply` and stripped on manual save. */
   activePreset: z.string().min(1).optional(),
 });
 
@@ -1012,19 +934,12 @@ export const taskPresetSummarySchema = z.object({
   name: z.string().min(1),
   slotCount: z.number().int().nonnegative(),
   hasFallbacks: z.boolean(),
-  /** local = stored mark AND still all-local under current keys (ABSENT=false); localInvalid = stale mark. */ local:
-    z.boolean().optional(),
+  /** Stored mark AND still all-local under current keys (ABSENT=false); localInvalid = stale mark. */
+  local: z.boolean().optional(),
   localInvalid: z.boolean().optional(),
 });
 export type TaskPresetSummary = z.infer<typeof taskPresetSummarySchema>;
 
-/**
- * 模式 A typed result for save/apply/delete (预期内用户失败不 throw——见
- * spec shell/ipc-handlers 错误返回契约)。Stable machine-readable codes:
- * `invalid-name`（zod name 校验失败）/ `not-found`（预设档不存在或无有效档）/
- * `no-slots`（save 时当前无任何任务档指派可快照）/ `operation-failed`
- * （磁盘读写异常）。
- */
 export type TaskPresetErrorCode =
   | 'invalid-name'
   | 'not-found'
@@ -1036,7 +951,7 @@ export type TaskPresetMutationResult =
   | {
       ok: false;
       error: TaskPresetErrorCode;
-      violations?: import('./local-model').TaskPresetLocalViolation[];
+      violations?: TaskPresetLocalViolation[];
     };
 export type ModelDefaults = z.infer<typeof modelDefaultsSchema>;
 export type ModelPricing = z.infer<typeof pricingSchema>;
@@ -1122,6 +1037,8 @@ export type ResolvedModel = {
   verifySsl?: boolean;
   /** SSE fuse — shell gateway short-circuits streaming to the non-streaming path when true. */
   streamingDisabled?: boolean;
+  /** Key declares a local HTTP-compatible service (`isLocalProviderKey`): keyless dispatch admitted like loopback. */
+  localService?: true;
 };
 
 // ── Model registry types ──

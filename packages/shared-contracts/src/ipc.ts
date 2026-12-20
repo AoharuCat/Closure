@@ -551,13 +551,12 @@ export const desktopIpcSchema = z.object({
     'window:is-full-screen',
     'window:resolve-close-request',
     'window:get-tray-state',
-    // C3.2 W2 多套预设：任务档预设四通道（machine 级 sidecar 读写，无窗口面无
-    // pathGuard 面——mirror usage 通道先例；载荷契约单源 contracts/model.ts
-    // taskPreset* 段）。
+    // Task-model presets (machine-level sidecar; contracts/model.ts taskPreset* schemas).
     'taskPresets:list',
     'taskPresets:save',
     'taskPresets:apply',
     'taskPresets:delete',
+    'taskPresets:set-local',
     'research:load-config',
     'research:save-config',
     'research:probe-doc-parser',
@@ -924,11 +923,8 @@ export type UsageClearResult =
   | { ok: false; error: 'operation-failed' };
 
 /**
- * Request to list models from a remote endpoint. `customHeaders`/`verifySsl`
- * (09-12 子3, design §2 #6) ride the ad-hoc path (first-key setup, no keyId
- * yet): a gateway authenticating via custom headers would otherwise make the
- * discovery request fail forever. The keyId path ignores them — the shell
- * reads the persisted key's own fields.
+ * Request to list models from a remote endpoint. `customHeaders`/`verifySsl`/`localService`
+ * carry unsaved draft overrides for ad-hoc or keyId discovery.
  */
 export type ListRemoteModelsRequest = {
   keyId?: string;
@@ -937,6 +933,7 @@ export type ListRemoteModelsRequest = {
   baseUrl?: string;
   customHeaders?: Record<string, string>;
   verifySsl?: boolean;
+  localService?: boolean;
 };
 
 /**

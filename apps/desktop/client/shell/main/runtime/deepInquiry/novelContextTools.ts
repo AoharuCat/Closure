@@ -2659,10 +2659,8 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
       // Also recall matching Scheme C research cache entries on `search` / `expand`
       if (query) {
         try {
-          const cacheHits = searchResearchCachePool({
-            query,
-            limit: Math.min(8, limit),
-          });
+          const cacheQuery = { projectPath: root, query, limit: Math.min(8, limit) };
+          const cacheHits = searchResearchCachePool(cacheQuery);
           for (const ch of cacheHits) {
             extraLines.push(
               `- **[考据缓存池/${ch.sourceKind}] ${ch.title}**（${ch.url}）：${ch.snippet}`,

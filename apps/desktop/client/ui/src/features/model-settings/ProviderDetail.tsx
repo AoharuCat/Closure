@@ -41,13 +41,8 @@ import {
 import { useProviderActionClearance } from './useProviderActionClearance';
 import { managedCodexErrorMessage } from '../../shared/model/managedCodexError';
 import type { ModelLibraryActions, ModelLibraryState } from './useModelLibrary';
-import {
-  emptyModelDefaults,
-  emptyModelPricing,
-  isLocalLoopbackBaseUrl,
-  type KeyDraft,
-  type KeyDraftHeader,
-} from './utils';
+import { isKeylessLocalHttp, isStoredProviderApiKey } from './localLoopback';
+import { emptyModelDefaults, emptyModelPricing, type KeyDraft, type KeyDraftHeader } from './utils';
 
 type Props = {
   lib: ModelLibraryState & ModelLibraryActions;
@@ -97,34 +92,14 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
     clientIdentity: useId(),
     agyGuide: useId(),
   };
-  const selectedKeyRecord = lib.selectedKey as
-    | (typeof lib.selectedKey & {
-        keyPreview?: string;
-        hasStoredApiKey?: boolean;
-      })
-    | undefined;
-  const hasExplicitStoredKeySignal = Boolean(
-    selectedKeyRecord?.hasStoredApiKey ||
-      (typeof selectedKeyRecord?.keyPreview === 'string' &&
-        selectedKeyRecord.keyPreview.trim().length > 0),
-  );
-  // 渲染层拿不到已存密钥（读盘即脱敏为空串）——远端 HTTP 供应商盘上必带密钥，而本机回环
-  // 端点默认允许无 Key 落盘；仅远端已存或带显式已存密钥信号时显示绿色「已配置」徽标，
-  // 避免重新编辑无 Key 本地回环供应商时误显已配置。
+  const keyStored = isStoredProviderApiKey(lib.selectedKey ?? undefined, draft, {
+    isNew,
+    isCli,
+    isDecision,
+  });
+  // 本机回环或声明为本地服务的 HTTP 兼容连接允许无 Key；提示文案与徽标据此区分。
   const isLoopbackHttp =
-    !isCli &&
-    !isDecision &&
-    !isGoogleProtocol(draft.protocol) &&
-    draft.protocol !== 'openai-chatgpt' &&
-    isLocalLoopbackBaseUrl(draft.baseUrl);
-  const savedOriginIsLoopback = isLocalLoopbackBaseUrl(lib.selectedKey?.baseUrl);
-  const keyStored =
-    !isNew &&
-    !isCli &&
-    !isDecision &&
-    draft.protocol !== 'openai-chatgpt' &&
-    !draft.apiKey &&
-    ((!isLoopbackHttp && !savedOriginIsLoopback) || hasExplicitStoredKeySignal);
+    !isDecision && isKeylessLocalHttp(draft.protocol, draft.baseUrl, draft.localService);
   const title = draft.name.trim() || (isNew ? t('settings.newProvider') : draft.id!);
   const advancedCustomized =
     draft.customHeaders.length > 0 ||

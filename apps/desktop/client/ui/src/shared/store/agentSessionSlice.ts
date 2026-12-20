@@ -97,6 +97,7 @@ import {
   type ContextUsageSnapshot,
 } from './agentEvents';
 import { omitSessionRetryKey } from './agentModelRetry';
+import { checkLocalOnlyStoreSend } from '../model/localOnlyReadiness';
 import { forgetSessionStreams, purgeSessionStreams } from './agentStreamBuffer';
 import {
   beginSessionRunPhase,
@@ -366,6 +367,7 @@ export type AgentSessionSlice = {
 
 type Deps = AgentSessionSlice & {
   modelConfig?: ModelConfig;
+  creativeFields?: { creative_preferences?: unknown };
   currentProject: { path?: string } | null;
   activeChapterId: string | null;
   resolvedLocale?: string;
@@ -2269,13 +2271,10 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
       const anchorChainStatus = anchorChainSid
         ? state.chainRunBySession?.[anchorChainSid]?.status
         : undefined;
+      const isRetryableChainStatus = (s: string | undefined) =>
+        s === 'error' || s === 'aborted' || s === 'interrupted';
       const hasRetryableChain =
-        ownChainStatus === 'error' ||
-        ownChainStatus === 'aborted' ||
-        ownChainStatus === 'interrupted' ||
-        anchorChainStatus === 'error' ||
-        anchorChainStatus === 'aborted' ||
-        anchorChainStatus === 'interrupted';
+        isRetryableChainStatus(ownChainStatus) || isRetryableChainStatus(anchorChainStatus);
       const canRetryOrResume = Boolean(
         state.agentError ||
           state.agentSessionStatus === 'interrupted' ||
@@ -2293,7 +2292,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
           retryMessage.content !== content)
       )
         return false;
-      if (state.agentViewReadonly) return false;
+      if (state.agentViewReadonly || !checkLocalOnlyStoreSend(state)) return false;
       const existingSid = state.agentSessionId;
       const pendingQuestionsBySession = (
         state as unknown as {

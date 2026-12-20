@@ -120,7 +120,7 @@ export interface InquiryModelCallResult {
 
 export interface InquiryModelDriver {
   complete(input: InquiryModelCallInput): Promise<InquiryModelCallResult>;
-  supportsVisionForRole(role: InquiryModelRole, roleModels?: DeepInquiryRoleModels): boolean;
+  supportsVisionForRole(r: InquiryModelRole, m?: DeepInquiryRoleModels, p?: string): boolean;
 }
 
 export function estimateTextTokens(text: string): number {
@@ -840,11 +840,11 @@ const REASONING_CONCISE_BUDGET_GUARD =
   '【输出长度护栏】请控制内部思考篇幅，优先确保完整输出最终要求的 JSON 或 Markdown 正文，切勿在内部推演中耗尽输出长度上限。';
 
 const productionInquiryModelDriver: InquiryModelDriver = {
-  supportsVisionForRole(role: InquiryModelRole, roleModels?: DeepInquiryRoleModels): boolean {
+  supportsVisionForRole(role, roleModels, projectPath) {
     try {
-      const config = readModelConfigFromDisk();
-      const { resolved } = resolveInquiryRoleAssignment(role, roleModels, false, config);
-      return checkModelSupportsVision(config, resolved);
+      const cfg = readModelConfigFromDisk();
+      const { resolved } = resolveInquiryRoleAssignment(role, roleModels, false, cfg, projectPath);
+      return checkModelSupportsVision(cfg, resolved);
     } catch {
       return false;
     }

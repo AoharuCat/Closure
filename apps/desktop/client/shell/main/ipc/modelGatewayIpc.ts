@@ -91,12 +91,12 @@ import {
 } from '../runtime/modelGateway/modelResolution';
 import * as localPolicy from '../runtime/modelGateway/localOnlyPolicy';
 import {
-  assertLocalOnlyPrimary,
   fallbackErrorReason,
   loopModelFor,
   prepareLocalOnlyTextPayload,
   projectSafetyFallback,
-  safetyFallbackModelFor,
+  scopeLocalOnlyTextPayload,
+  tavernSecondaryFallbackModel,
   textProjectPath,
 } from '../runtime/modelGateway/localOnlyAdapters';
 const logger = getLogger();
@@ -112,7 +112,7 @@ export {
 export { isEnhancedSafetyRefusalSignal, resolveEnhancedSafetyFallbackModelRef };
 /** Inline AI edit safety-refusal fallback hook (retries once on enhanced low-moderation model only). */
 export async function runModelGenerateTextWithEnhancedFallback(
-  parsed: GenerateTextPayload,
+  payload: GenerateTextPayload,
   senderId?: number,
   deps?: {
     readonly runOneShot?: typeof runRoutedHostContextOneShot;
@@ -122,7 +122,7 @@ export async function runModelGenerateTextWithEnhancedFallback(
   const runOneShot = deps?.runOneShot ?? runRoutedHostContextOneShot;
   const projectDir = resolveSenderWatchedProjectDirSafe(senderId);
   const localConfig = deps?.readConfig?.() as ModelConfig | undefined;
-  assertLocalOnlyPrimary(projectDir, parsed.ref, 'generate', localConfig);
+  const parsed = scopeLocalOnlyTextPayload(payload, projectDir, localConfig);
   const resolveFallback = () => {
     const ch = parsed.targetChapterId?.trim() || undefined;
     const track = projectDir
@@ -296,9 +296,13 @@ function announceFallbackSwitch(
  * to the pre-fallback handlers; the loop only adds per-entry request overwrite
  * around it.
  */
-function assertOrdinaryApiModel(resolved: ResolvedModel): void {
+function assertOrdinaryApiModel(resolved: ResolvedModel, httpOnlySurface?: string): void {
   if (resolved.protocol === 'openai-chatgpt')
     throw new ProtocolCapabilityError('chatgpt-plan-native-admission-required');
+  if (httpOnlySurface && (isCliProtocol(resolved.protocol) || isGoogleProtocol(resolved.protocol)))
+    throw new ProtocolCapabilityError(
+      `${httpOnlySurface}-protocol-unsupported:${resolved.protocol}`,
+    );
 }
 async function resolveAttemptRequest(
   ref: ModelRef,
@@ -378,8 +382,10 @@ function extractLastUserInputFromRequest(request: TextGenerationRequest | undefi
  * SSoT delegation to `createDefaultTavernDecisionRunner` (local `llama-systemone` first,
  * then user-declared `providerTag === 'unmoderated'` hosted HTTP decision backend).
  */
-export function createDefaultLocalTavernDecisionRunner(): TavernDecisionRunner | undefined {
-  return createDefaultTavernDecisionRunner();
+export function createDefaultLocalTavernDecisionRunner(
+  projectPath?: string,
+): TavernDecisionRunner | undefined {
+  return createDefaultTavernDecisionRunner(projectPath ? { projectPath } : undefined);
 }
 function emitGatewayStreamReplacedNotice(
   projectPath: string | undefined,
@@ -494,7 +500,7 @@ function buildGatewayTavernOptions(params: {
   if (!projectPath && !explicit) return undefined;
   const userInput = explicit?.sceneContext?.userInput ?? extractLastUserInputFromRequest(request);
   const defaultDecisionRunner =
-    explicit?.deps?.decisionRunner ?? createDefaultLocalTavernDecisionRunner();
+    explicit?.deps?.decisionRunner ?? createDefaultLocalTavernDecisionRunner(projectPath);
   const defaultRunSecondaryFallback: NonNullable<
     TavernCarrierCallOptions['runSecondaryFallback']
   > = async (fallbackKind, fbCtx) => {
@@ -504,16 +510,7 @@ function buildGatewayTavernOptions(params: {
           targetChapterId ? { targetChapterId } : undefined,
         ).track
       : fbCtx.policyTrack;
-    const fbRef = resolveEnhancedSafetyFallbackModelRef(
-      { keyId: fbCtx.resolved.keyId, modelId: fbCtx.resolved.modelId },
-      undefined,
-      track,
-      { localOnly: localPolicy.isProjectLocalOnly(projectPath) },
-    );
-    if (!fbRef) throw new Error(`tavern-secondary-fallback-unavailable:${fallbackKind}`);
-    const fbResolved = safetyFallbackModelFor(fbRef, projectPath);
-    if (isCliProtocol(fbResolved.protocol))
-      throw new ProtocolNotImplementedError('tavern-secondary-fallback-cli-unsupported');
+    const fbResolved = tavernSecondaryFallbackModel(fallbackKind, fbCtx, track, projectPath);
     const lane = normalizeRequestLane(fbCtx.originalRequest.lane);
     const fbMode: 'json' | 'stream' = fbResolved.streamingDisabled
       ? 'json'
@@ -853,7 +850,6 @@ async function runFallbackLoop(
           (classification.kind === 'interrupted' || classification.kind === 'refusal');
         if (!classification.eligible || (producedDelta && !isRecoverableDraftFailure)) throw err;
         if (isRecoverableDraftFailure && next !== undefined) {
-          const projectPath = tavern?.projectPath ?? native?.preparation?.projectPath;
           const tavernArmed =
             !tavern?.bypass && isProjectTavernArmed(projectPath, tavern?.targetChapterId);
           if (tavernArmed || tavern?.onStreamReplacedNotice) {
@@ -1112,7 +1108,7 @@ export async function handleGenerateImage(
   projectPath?: string,
 ): Promise<ImageGenerationResponse> {
   const resolved = localPolicy.resolveModelForProject(payload.ref, { projectPath, slot: 'image' });
-  assertOrdinaryApiModel(resolved);
+  assertOrdinaryApiModel(resolved, 'image');
   // C3.1 计量台账：taskType 走 ctx 通道（image wrapper 落列）——网关是生图唯一调用面，
   // 'image-gen' 标签在此单点标注（token 列端点无信号如实全 NULL，image_count = n ?? 1）。
   // CR-6 复核：callId 同在回退环外恰生成一次（mirror 文本两 handler 的不变式——生图
@@ -1136,7 +1132,7 @@ export async function handleGenerateEmbedding(
     projectPath,
     slot: 'embedding',
   });
-  assertOrdinaryApiModel(resolved);
+  assertOrdinaryApiModel(resolved, 'embedding');
   // C3.1 复核 CR-5：渲染前门两通道补描述性标签（此前 task_type NULL——调用方未知组）。
   // KB/检索面调用方在 shell main 直调时各自标注（'kb-query-embed' 等）；这两 handler
   // 是 renderer 直发的 embed/rerank 通道——标签防未来 UI 消费者把 NULL 归因行落库。
@@ -1149,6 +1145,6 @@ export async function handleRerank(
   projectPath?: string,
 ): Promise<RerankResponse> {
   const resolved = localPolicy.resolveModelForProject(payload.ref, { projectPath, slot: 'rerank' });
-  assertOrdinaryApiModel(resolved);
+  assertOrdinaryApiModel(resolved, 'rerank');
   return rerank(resolved, payload.request, { signal, taskType: 'renderer-rerank' }); // CR-5：同 handleGenerateEmbedding
 }

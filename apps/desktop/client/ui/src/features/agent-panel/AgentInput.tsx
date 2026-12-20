@@ -269,10 +269,9 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
     if (!trimmed || inputBusy || uploadsInFlight || sendPendingRef.current || unresolvedSameMessage)
       return;
     if (activeSessionRunning && pendingAttachments.length > 0) return;
-    if (!(await guardLocalOnlySend(sendPendingRef, setSendPending, t))) return;
     const capturedKey = composerKey;
-    sendPendingRef.current = true;
-    setSendPending(true);
+    if (!(await guardLocalOnlySend(sendPendingRef, setSendPending, t, capturedKey, composerKeyRef)))
+      return;
     if (!activeSessionRunning) {
       supplements.clearTransientError();
       updateText('');
@@ -392,10 +391,9 @@ export function AgentInput({ stateControl, tavernExtensionMenu }: AgentInputProp
 
   const handleContinue = useCallback(async () => {
     if (!canContinue || sendPendingRef.current) return;
-    if (!(await guardLocalOnlySend(sendPendingRef, setSendPending, t))) return;
     const capturedKey = composerKey;
-    sendPendingRef.current = true;
-    setSendPending(true);
+    if (!(await guardLocalOnlySend(sendPendingRef, setSendPending, t, capturedKey, composerKeyRef)))
+      return;
     try {
       const targetUserMessageId = resolveContinueTargetUserMessageId(agentMessages);
       const accepted = await s.resumeAgentTurn({

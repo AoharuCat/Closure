@@ -441,12 +441,15 @@ export async function runUnifiedSlotOneShot(
     );
     if (!fb) return undefined;
     const r = await dispatch(fb.ref, fb.resolved, undefined, undefined, ':sf');
+    const failedIndex = [target.ref, ...fbs.map((e) => e.ref)].findIndex(
+      (e) => e.keyId === cur.keyId && e.modelId === cur.modelId,
+    );
     try {
       params.onFallback?.({
         from: cur,
         to: fb.ref,
         reason: 'safety:enhanced-safety-refusal',
-        attempt: fbs.length + 1,
+        attempt: (failedIndex < 0 ? fbs.length : failedIndex) + 1,
       });
     } catch (err) {
       getLogger().warn({ err }, 'safety fallback event callback failed');

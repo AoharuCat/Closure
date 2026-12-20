@@ -224,7 +224,7 @@ export function RolesPresetCard({
         </div>
       </CollapseMotion>
       {taggedPresets.length > 0 ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
+        <div className="model-roles-preset-tags">
           {taggedPresets.map((preset) => (
             <Badge
               key={preset.name}
@@ -339,9 +339,13 @@ export function RolesPresetCard({
                       {presetSuffix(p)}
                       {activePreset === p.name ? ` ${t('modelRoles.presetActiveMark')}` : ''}
                     </MenuItem>
-                    <MenuItem onClick={() => void onToggleLocal(p, p.local !== true)}>
+                    <MenuItem
+                      onClick={() =>
+                        void onToggleLocal(p, !(p.local === true || p.localInvalid === true))
+                      }
+                    >
                       {t(
-                        p.local === true
+                        p.local === true || p.localInvalid === true
                           ? 'modelRoles.presetLocalDisable'
                           : 'modelRoles.presetLocalEnable',
                         { name: p.name },

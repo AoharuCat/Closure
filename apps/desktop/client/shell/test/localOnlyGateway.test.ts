@@ -446,8 +446,9 @@ describe('unified local-only one-shot and auxiliary entry points', () => {
     expect(state.attempt.mock.calls.map(([resolved]) => (resolved as ResolvedModel).keyId)).toEqual(
       ['local-a', 'local-b'],
     );
+    // The refusing primary is attempt 1 (1-based ordinal of the failed chain entry).
     expect(events).toEqual([
-      { from: localARef, to: localBRef, reason: 'safety:enhanced-safety-refusal', attempt: 2 },
+      { from: localARef, to: localBRef, reason: 'safety:enhanced-safety-refusal', attempt: 1 },
     ]);
   });
 

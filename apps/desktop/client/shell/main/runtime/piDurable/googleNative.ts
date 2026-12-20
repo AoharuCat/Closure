@@ -2,6 +2,7 @@ import {
   GOOGLE_SAFETY_CATEGORIES,
   googleConnectionSchema,
   isGoogleProtocol,
+  resolveModelInfo,
   type ApiKeyEntry,
   type GoogleConnection,
   type ResolvedModel,
@@ -75,16 +76,17 @@ export function resolveGoogleConfig(key: ApiKeyEntry): {
   return { google: structuredClone(connection), baseUrl };
 }
 
-/** Official native API limits for these exact model IDs; webpage deployments and other IDs need an explicit declaration. */
+/** Official native API limits for non-studio channels, falling back to registry limits; explicit defaults override per-field. */
 export function googleModelLimits(
   modelId: string,
   connection: GoogleConnection,
   defaults?: ApiKeyEntry['models'][number]['defaults'],
 ): ResolvedModel['limits'] {
   const known =
-    connection.channel !== 'studio-web' &&
-    ['gemini-3.1-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'].includes(modelId)
-      ? { contextWindow: 1048576, maxOutputTokens: 65536 }
+    connection.channel !== 'studio-web'
+      ? ['gemini-3.1-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'].includes(modelId)
+        ? { contextWindow: 1048576, maxOutputTokens: 65536 }
+        : resolveModelInfo(modelId).limits
       : undefined;
   const limits = {
     ...(known ?? {}),

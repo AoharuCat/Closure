@@ -3330,6 +3330,16 @@ html[data-transparency="off"] .agent-typewriter-skip.fui-Button {
   white-space: nowrap;
 }
 
+.chain-run-card-step-model {
+  min-width: 0;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-2xs);
+  color: var(--on-surface-variant);
+}
+
 .chain-run-card-body {
   display: flex;
   flex-direction: column;

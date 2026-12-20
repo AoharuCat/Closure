@@ -26,13 +26,14 @@ import {
   emptyModelPricing,
   findKeyDraftIssue,
   isKeyDirty,
-  isLocalLoopbackBaseUrl,
+  isKeylessLocalHttp,
   keyToDraft,
   nextKeyId,
   updateDecisionDraft,
   type KeyDraft,
   type KeyDraftModel,
 } from './utils';
+import { buildRemoteModelsRequest } from './localLoopback';
 import { localizeIssueVars, PROTOCOL_LABEL_KEYS } from './providerLabels';
 import { shouldAutoEnableAntigravityModel } from './antigravityModelFilter';
 import {
@@ -273,6 +274,7 @@ export function useModelLibrary({
       setNotice(null);
       setRemoteModels([]);
     }
+    if (values.localService !== undefined) setRefreshError(null);
     setDraft((prev) => {
       const next = updateDecisionDraft(prev, values);
       if (prev.decision || next.decision) return next;
@@ -752,7 +754,12 @@ export function useModelLibrary({
       setNotice(t('settings.googleLocalCatalog'));
       return;
     }
-    if (!draft.baseUrl || (!draft.apiKey && !draft.id && !isLocalLoopbackBaseUrl(draft.baseUrl))) {
+    if (
+      !draft.baseUrl.trim() ||
+      (!draft.apiKey.trim() &&
+        !draft.id &&
+        !isKeylessLocalHttp(draft.protocol, draft.baseUrl, draft.localService))
+    ) {
       setRefreshError(t('settings.missingUrlOrKey'));
       return;
     }
@@ -761,23 +768,8 @@ export function useModelLibrary({
     setNotice(null);
     const version = ++discoveryVersion.current;
     try {
-      const draftHeaders = draftCustomHeadersRecord(draft);
       const models = await loadRemoteModels(
-        draft.id && !draft.apiKey
-          ? {
-              keyId: draft.id,
-              protocol: draft.protocol,
-              baseUrl: draft.baseUrl,
-              customHeaders: draftHeaders ?? {},
-              verifySsl: Boolean(draft.verifySsl),
-            }
-          : {
-              protocol: draft.protocol,
-              apiKey: draft.apiKey,
-              baseUrl: draft.baseUrl,
-              ...(draftHeaders ? { customHeaders: draftHeaders } : {}),
-              ...(draft.verifySsl ? { verifySsl: true } : {}),
-            },
+        buildRemoteModelsRequest(draft, draftCustomHeadersRecord(draft), selectedKey?.localService),
       );
       if (
         !discoveryMounted.current ||

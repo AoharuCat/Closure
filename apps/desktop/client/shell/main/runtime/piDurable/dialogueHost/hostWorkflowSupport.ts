@@ -1,14 +1,31 @@
 import { readNativeEnhancedChapterMaterial } from '../nativeEnhancedChapter';
 import {
   WORKSPACE_DIRECTORY_NAME,
+  chapterReadEligibility,
+  isCliProtocol,
+  narrowReadContext,
+  nativeReadContextSchema,
   orderedChapterEpisodes,
+  workbenchChildRoundTargetSchema,
+  workbenchDraftRefSchema,
+  workbenchRecallBasisSchema,
   worldPatchAxisSchema,
+  type Json,
+  type NativeReadContext,
   type PiNativeEnhancedGoalConsumer,
   type PiNativeEnhancedGoalRunInput,
+  type PiNativeLiveToolOccurrence,
+  type PiNativeOperationRef,
   type PiNativeResearchManifestCapture,
   type PiNativeResearchManifestCaptureInput,
   type PiNativeResearchManifestLocator,
+  type PiNativeSessionForkInput,
+  type PiNativeSessionForkResult,
+  type PiNativeToolCall,
+  type PiNativeToolExecutionResult,
   type SourceQualification,
+  type WorkbenchDiscussionMaterial,
+  type WorkbenchDraftRef,
 } from '@closure/shared-contracts';
 import { readNativeEnhancedGoalState, nativeEnhancedGoalId } from '../nativeEnhancedGoalStore';
 import { consumeNativeEnhancedAttempt } from '../nativeEnhancedAttempts';
@@ -59,18 +76,21 @@ import type {
 import { DOC_SUMMARY_PROMPT } from '../../../db/docSummary';
 import { getCraftKbUserDir } from '../../../db/craftKbPaths';
 import { isSafePath } from '../../../ipc/pathGuard';
-import { extractJson } from '@closure/desktop-agent';
 import {
   type NativeEnhancedSummaryIntake,
   readNativeEnhancedSummaryIntake,
   nativeSummaryBodyHash,
 } from '../nativeEnhancedSummary';
-import { parseAxisExtraction, loadAgentPrompt, renderTemplate } from '@closure/desktop-agent';
+import {
+  extractJson,
+  parseAxisExtraction,
+  loadAgentPrompt,
+  renderTemplate,
+} from '@closure/desktop-agent';
 import { resolveEpisodeMetaForChapter, readChapterSource } from '../../../db/chapterChunkIndexer';
 import { readNativeConsumedFile } from '../../nativeConsumedFiles';
 import { latestWorldGeneration } from '../../../db/worldStateRepository';
 import { writeWorldEventsHandler } from '../../../ipc/toolHandlers/worldStateHandlers';
-import { workbenchChildRoundTargetSchema } from '@closure/shared-contracts';
 import {
   type DiscussionExecutionBudget,
   createWorkbenchDiscussionPlans,
@@ -78,16 +98,7 @@ import {
 } from '../workbenchDiscussionPlans';
 import { WorkbenchDraftStore } from '../workbenchDrafts';
 import { resolveWorkbenchDraftAllowAdult as allowAdult } from '../../../ipc/dualTrackShellHelpers';
-import { workbenchDraftRefSchema } from '@closure/shared-contracts';
-import type { WorkbenchDraftRef, WorkbenchDiscussionMaterial } from '@closure/shared-contracts';
 import { createReadContextQuestions } from '../readContextQuestions';
-import { workbenchRecallBasisSchema } from '@closure/shared-contracts';
-import {
-  chapterReadEligibility,
-  narrowReadContext,
-  nativeReadContextSchema,
-} from '@closure/shared-contracts';
-import type { NativeReadContext } from '@closure/shared-contracts';
 import { readWorkbenchRecallIdentityFactsInTx } from '../workbenchRecallRead';
 import {
   readRecoveredAuthorQuestion,
@@ -98,21 +109,12 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { assertProjectRestoreAdmissionOpen } from '../../../fs/projectWriteLock';
 import type { EntryId, ConversationId, Conversation } from '@earendil-works/pi-durable';
-import type {
-  PiNativeSessionForkInput,
-  PiNativeSessionForkResult,
-  PiNativeOperationRef,
-  Json,
-  PiNativeLiveToolOccurrence,
-  PiNativeToolExecutionResult,
-  PiNativeToolCall,
-} from '@closure/shared-contracts';
 import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModelForProject } from '../../modelGateway/localOnlyPolicy';
 import {
   type NativeOriginalRequestBookend,
   captureNativeOriginalRequestRecord,
 } from '../nativeOriginalRequestBookend';
-import { isCliProtocol } from '@closure/shared-contracts';
 import {
   parseNativeLiveToolOccurrence,
   qualifyNativeOriginalAnswer,
@@ -134,6 +136,7 @@ import {
 } from '../nativeOperation';
 import {
   assertNativeOperationToolsSettledInTx,
+  captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
   NATIVE_TOOL_PRODUCER_REVISION,
   parseNativeToolProducer,
@@ -157,7 +160,6 @@ import {
   withNativeReadonlySnapshot,
   withNativeReadonlyConnection,
 } from '../nativeReadonlySnapshot';
-import { captureNativeToolManifest as captureToolManifest } from '../nativeOperationTool';
 import {
   assertConfiguredRoleControls,
   type ClosureDialogueHost,
@@ -188,12 +190,14 @@ import type { HostToolsAndProjection } from './hostToolsAndProjection';
 
 export function readWorkbenchDiscussionMaterials(
   tx: BetterSqliteTransactionContext,
-  scope: { readonly projectPath: string; readonly workId: string; readonly now: () => number },
+  scope: { projectPath: string; workId: string; callerSessionId: string; now: () => number },
   refs: readonly WorkbenchDraftRef[],
 ): readonly WorkbenchDiscussionMaterial[] {
   const store = new WorkbenchDraftStore(scope.workId, scope.now, scope.projectPath);
+  const callerAllow = allowAdult(scope.projectPath, scope.callerSessionId);
   return refs.map((ref) => {
-    const r = store.read(tx, ref, { allowAdult: allowAdult(scope.projectPath, ref.sessionId) });
+    const canRead = callerAllow && allowAdult(scope.projectPath, ref.sessionId);
+    const r = store.read(tx, ref, { allowAdult: canRead });
     if (!r || r.workId !== scope.workId || r.sessionId !== ref.sessionId)
       return sessionRefusal('workbench-discussion-draft-unavailable');
     if (r.id !== ref.draftId || r.version !== ref.version || r.deleted || r.excluded)
@@ -471,18 +475,16 @@ export function createHostWorkflowSupport(deps: {
             continue;
           }
           if (!isPlainObject(draft) || draft.workId !== workId) continue;
-          const ref = workbenchDraftRefSchema.safeParse({
-            sessionId: draft.sessionId,
-            draftId: draft.id,
-            version: draft.version,
-          });
+          const raw = { sessionId: draft.sessionId, draftId: draft.id, version: draft.version };
+          const ref = workbenchDraftRefSchema.safeParse(raw);
           if (ref.success) {
             refs = [ref.data];
             break;
           }
         }
       }
-      return readWorkbenchDiscussionMaterials(tx, { projectPath, workId, now }, refs ?? []);
+      const scope = { projectPath, workId, callerSessionId: operation.sessionId, now };
+      return readWorkbenchDiscussionMaterials(tx, scope, refs ?? []);
     },
     continuation: (tx, target) => {
       const host = mutable.state;
@@ -503,15 +505,11 @@ export function createHostWorkflowSupport(deps: {
       const host = await ensureHost();
       const id = await readMappedConversationId(host, 'session', sessionId);
       if (!id) return sessionRefusal('workbench-discussion-owner-unavailable');
-      const conversation = await host.runtime.harness.conversation(
-        Number(id) as ConversationId,
-        host.context,
-      );
+      const convId = Number(id) as ConversationId;
+      const conversation = await host.runtime.harness.conversation(convId, host.context);
       if (!conversation) return sessionRefusal('workbench-discussion-owner-unavailable');
-      const submitted = await conversation.submit(
-        { type: 'write', requestId, entry },
-        host.context,
-      );
+      const writeReq = { type: 'write' as const, requestId, entry };
+      const submitted = await conversation.submit(writeReq, host.context);
       const result = await submitted.status(host.context);
       if (result.entry === undefined) return sessionRefusal('workbench-discussion-uncommitted');
       return String(result.entry);
@@ -525,10 +523,8 @@ export function createHostWorkflowSupport(deps: {
         original.snapshot.parentOperation !== undefined
       )
         return sessionRefusal('workbench-discussion-ordinary-author-required');
-      const controls = readTurnControls<NativeTurnControls>(
-        original.revisions[TURN_CONTROLS_REVISION],
-        { projectPath },
-      )!;
+      const rawControls = original.revisions[TURN_CONTROLS_REVISION];
+      const controls = readTurnControls<NativeTurnControls>(rawControls, { projectPath })!;
       if (
         !controls.toolManifest?.some((tool) => tool.id === occurrence.toolName) ||
         !['workbench_plan_discussion', 'dispatch_council_member'].includes(occurrence.toolName)
@@ -620,7 +616,9 @@ export function createHostWorkflowSupport(deps: {
       };
     },
     selection: (ref, tools, maxRounds) => {
-      const resolved = (options.resolveExternalModel ?? resolveModel)(ref);
+      const resolve = options.resolveExternalModel ?? resolveModel;
+      const opts = { projectPath, slot: 'discussion-member', resolve };
+      const resolved = resolveModelForProject(ref, opts);
       if (resolved.capability === 'image')
         return sessionRefusal('workbench-discussion-text-model-required');
       const modelRef = { keyId: resolved.keyId, modelId: resolved.modelId };

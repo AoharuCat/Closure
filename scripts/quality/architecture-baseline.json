@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1618,
+  "totalViolations": 1617,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 73,
     "no-main-process-import-cycle": 287,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 377,
+    "no-new-file-over-500-lines": 376,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
@@ -308,7 +308,7 @@
       "symbol": "db->ipc",
       "anchor": "ef6a893148e1b6b3",
       "sample": "../ipc/modelGatewayIpc (resolves to apps/desktop/client/shell/main/ipc/modelGatewayIpc)",
-      "line": 273,
+      "line": 276,
       "count": 1
     },
     {
@@ -2948,7 +2948,7 @@
       "symbol": "cancelAgent->window.closureDesktop",
       "anchor": "312037da86a1f62d",
       "sample": "await window.closureDesktop?.agent?.abortAgentRun?.(sid);",
-      "line": 2792,
+      "line": 2791,
       "count": 1
     },
     {
@@ -2958,7 +2958,7 @@
       "symbol": "createAgentSessionSlice->window.closureDesktop",
       "anchor": "5f2d1ff4622276ce",
       "sample": "titleWin.__agentSessionTitleUnsubscribe = window.closureDesktop.agent.onAgentStreamEvent(",
-      "line": 437,
+      "line": 439,
       "count": 1
     },
     {
@@ -2968,7 +2968,7 @@
       "symbol": "createAgentSessionSlice->window.closureDesktop",
       "anchor": "6b9cd33a223949d6",
       "sample": "typeof window.closureDesktop?.agent?.onAgentStreamEvent === 'function'",
-      "line": 433,
+      "line": 435,
       "count": 1
     },
     {
@@ -2978,7 +2978,7 @@
       "symbol": "deleteAgentSession->window.closureDesktop",
       "anchor": "b610fc2c2be4c2e1",
       "sample": "if (!derivedRow) void window.closureDesktop.agent.abortAgentRun(sessionId);",
-      "line": 3446,
+      "line": 3445,
       "count": 1
     },
     {
@@ -2988,7 +2988,7 @@
       "symbol": "renameAgentSession->window.closureDesktop",
       "anchor": "9e18a0abb7c91efb",
       "sample": "typeof window.closureDesktop?.agent?.renameAgentSession === 'function';",
-      "line": 3525,
+      "line": 3524,
       "count": 1
     },
     {
@@ -4452,10 +4452,10 @@
       "file": "apps/desktop/client/shell/main/db/closureCraftRetrieval.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "832 lines (limit 800)",
-      "line": 832,
+      "sample": "831 lines (limit 800)",
+      "line": 831,
       "count": 1,
-      "maxLines": 832
+      "maxLines": 831
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/closureRetrieval.ts|<file-lines>|max-lines:800",
@@ -5090,10 +5090,10 @@
       "file": "apps/desktop/client/shell/main/ipc/modelGatewayIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1155 lines (limit 800)",
-      "line": 1155,
+      "sample": "1151 lines (limit 800)",
+      "line": 1151,
       "count": 1,
-      "maxLines": 1155
+      "maxLines": 1151
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/pathGuard.ts|<file-lines>|max-lines:800",
@@ -5101,10 +5101,10 @@
       "file": "apps/desktop/client/shell/main/ipc/pathGuard.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "836 lines (limit 800)",
-      "line": 836,
+      "sample": "820 lines (limit 800)",
+      "line": 820,
       "count": 1,
-      "maxLines": 836
+      "maxLines": 820
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/projectFileIpc.ts|<file-lines>|max-lines:800",
@@ -5112,10 +5112,10 @@
       "file": "apps/desktop/client/shell/main/ipc/projectFileIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1866 lines (limit 800)",
-      "line": 1866,
+      "sample": "1865 lines (limit 800)",
+      "line": 1865,
       "count": 1,
-      "maxLines": 1866
+      "maxLines": 1865
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/projectIpc.ts|<file-lines>|max-lines:800",
@@ -5574,10 +5574,10 @@
       "file": "apps/desktop/client/shell/main/model/embeddingSettings.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1347 lines (limit 800)",
-      "line": 1347,
+      "sample": "1346 lines (limit 800)",
+      "line": 1346,
       "count": 1,
-      "maxLines": 1347
+      "maxLines": 1346
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/model/localEmbedding/artifactStore.ts|<file-lines>|max-lines:800",
@@ -5728,10 +5728,10 @@
       "file": "apps/desktop/client/shell/main/research/media/asrTranscribe.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "884 lines (limit 800)",
-      "line": 884,
+      "sample": "877 lines (limit 800)",
+      "line": 877,
       "count": 1,
-      "maxLines": 884
+      "maxLines": 877
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/research/media/publicVideoIngest.ts|<file-lines>|max-lines:800",
@@ -5948,10 +5948,10 @@
       "file": "apps/desktop/client/shell/main/runtime/cliBridge/nativeExternalTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2986 lines (limit 800)",
-      "line": 2986,
+      "sample": "2984 lines (limit 800)",
+      "line": 2984,
       "count": 1,
-      "maxLines": 2986
+      "maxLines": 2984
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/cocreationKernelLedgerService.ts|<file-lines>|max-lines:800",
@@ -6058,10 +6058,10 @@
       "file": "apps/desktop/client/shell/main/runtime/deepInquiry/novelContextTools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4591 lines (limit 800)",
-      "line": 4591,
+      "sample": "4589 lines (limit 800)",
+      "line": 4589,
       "count": 1,
-      "maxLines": 4591
+      "maxLines": 4589
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts|<file-lines>|max-lines:800",
@@ -6256,10 +6256,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostTurnEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3401 lines (limit 800)",
-      "line": 3401,
+      "sample": "3395 lines (limit 800)",
+      "line": 3395,
       "count": 1,
-      "maxLines": 3401
+      "maxLines": 3395
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostWorkflowSupport.ts|<file-lines>|max-lines:800",
@@ -6267,10 +6267,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostWorkflowSupport.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3405 lines (limit 800)",
-      "line": 3405,
+      "sample": "3403 lines (limit 800)",
+      "line": 3403,
       "count": 1,
-      "maxLines": 3405
+      "maxLines": 3403
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/ownerReadSelectors.ts|<file-lines>|max-lines:800",
@@ -6399,10 +6399,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeOperation.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1267 lines (limit 800)",
-      "line": 1267,
+      "sample": "1266 lines (limit 800)",
+      "line": 1266,
       "count": 1,
-      "maxLines": 1267
+      "maxLines": 1266
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeOperationTool.ts|<file-lines>|max-lines:800",
@@ -7103,10 +7103,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/ProviderDetail.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "988 lines (limit 800)",
-      "line": 988,
+      "sample": "963 lines (limit 800)",
+      "line": 963,
       "count": 1,
-      "maxLines": 988
+      "maxLines": 963
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/RolesEnhancedGenerationGroup.tsx|<file-lines>|max-lines:800",
@@ -7136,10 +7136,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/useModelLibrary.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1010 lines (limit 800)",
-      "line": 1010,
+      "sample": "1002 lines (limit 800)",
+      "line": 1002,
       "count": 1,
-      "maxLines": 1010
+      "maxLines": 1002
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/observability/DiagnosticReportDialog.tsx|<file-lines>|max-lines:800",
@@ -7708,10 +7708,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentSessionSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3560 lines (limit 800)",
-      "line": 3560,
+      "sample": "3559 lines (limit 800)",
+      "line": 3559,
       "count": 1,
-      "maxLines": 3560
+      "maxLines": 3559
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/agentSettingsSlice.ts|<file-lines>|max-lines:800",
@@ -8137,10 +8137,10 @@
       "file": "packages/shared-contracts/src/contracts/model.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1144 lines (limit 800)",
-      "line": 1144,
+      "sample": "1061 lines (limit 800)",
+      "line": 1061,
       "count": 1,
-      "maxLines": 1144
+      "maxLines": 1061
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/narrative-time/scene-plan-query.ts|<file-lines>|max-lines:800",
@@ -8302,10 +8302,10 @@
       "file": "packages/shared-contracts/src/ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3441 lines (limit 800)",
-      "line": 3441,
+      "sample": "3438 lines (limit 800)",
+      "line": 3438,
       "count": 1,
-      "maxLines": 3441
+      "maxLines": 3438
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/ipc/desktopApi.ts|<file-lines>|max-lines:800",
@@ -8313,10 +8313,10 @@
       "file": "packages/shared-contracts/src/ipc/desktopApi.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1424 lines (limit 800)",
-      "line": 1424,
+      "sample": "1404 lines (limit 800)",
+      "line": 1404,
       "count": 1,
-      "maxLines": 1424
+      "maxLines": 1404
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/logging/eventNames.ts|<file-lines>|max-lines:800",
@@ -13570,21 +13570,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentInput.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "682 lines (limit 500)",
-      "line": 682,
+      "sample": "680 lines (limit 500)",
+      "line": 680,
       "count": 1,
-      "maxLines": 682
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/ChildInspector.tsx|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/agent-panel/ChildInspector.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "589 lines (limit 500)",
-      "line": 589,
-      "count": 1,
-      "maxLines": 589
+      "maxLines": 680
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/agent-panel/composer/borderBeamRenderer.ts|<file-lines>|max-lines:500",
@@ -14197,10 +14186,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/utils.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "760 lines (limit 500)",
-      "line": 760,
+      "sample": "758 lines (limit 500)",
+      "line": 758,
       "count": 1,
-      "maxLines": 760
+      "maxLines": 758
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/notifications/NotificationCenter.tsx|<file-lines>|max-lines:500",
@@ -14813,10 +14802,10 @@
       "file": "apps/desktop/client/ui/src/shared/components/SettingsDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "625 lines (limit 500)",
-      "line": 625,
+      "sample": "617 lines (limit 500)",
+      "line": 617,
       "count": 1,
-      "maxLines": 625
+      "maxLines": 617
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/components/VirtualList.tsx|<file-lines>|max-lines:500",
@@ -16285,7 +16274,7 @@
       "symbol": "registerModelProviderIpc->registerGuardedIpc(cli-bridge:get-consent)",
       "anchor": "e85904e0f6bd31b7",
       "sample": "registerGuardedIpc('cli-bridge:get-consent', {",
-      "line": 150,
+      "line": 181,
       "count": 1
     },
     {
@@ -16295,7 +16284,7 @@
       "symbol": "registerModelProviderIpc->registerGuardedIpc(cli-bridge:set-consent)",
       "anchor": "04ede9b3e97f4006",
       "sample": "registerGuardedIpc('cli-bridge:set-consent', {",
-      "line": 154,
+      "line": 185,
       "count": 1
     },
     {
@@ -16305,7 +16294,7 @@
       "symbol": "registerModelProviderIpc->registerGuardedIpc(model:discover-cli)",
       "anchor": "5bf67b8ea6d2aaad",
       "sample": "registerGuardedIpc('model:discover-cli', {",
-      "line": 132,
+      "line": 163,
       "count": 1
     },
     {
@@ -16315,7 +16304,7 @@
       "symbol": "registerModelProviderIpc->registerGuardedIpc(model:list-remote-models)",
       "anchor": "b129a870f6fc6cd3",
       "sample": "registerGuardedIpc('model:list-remote-models', {",
-      "line": 164,
+      "line": 195,
       "count": 1
     },
     {

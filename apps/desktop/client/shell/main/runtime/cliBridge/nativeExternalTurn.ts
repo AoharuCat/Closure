@@ -19,6 +19,7 @@ import {
   truncateForLedger,
   usageToLedgerTokenFields,
 } from '@closure/model-protocols';
+import { resolvePiTextCarrierApi } from '@closure/desktop-agent';
 import {
   cliModelIdentitySchema,
   generationUsageSchema,
@@ -1797,10 +1798,7 @@ class NativeExternalInvocation {
     partial.provider = this.input.keyId;
     partial.model = this.input.modelId;
     if (this.httpCandidate)
-      partial.api =
-        this.httpCandidate.resolved.protocol === 'anthropic-compatible'
-          ? 'anthropic-messages'
-          : 'openai-completions';
+      partial.api = resolvePiTextCarrierApi(this.httpCandidate.resolved.protocol);
     delete partial.responseModel;
   }
   private observeRetiredIdentity(attemptId: string, identity: CliModelIdentity, id: string): void {

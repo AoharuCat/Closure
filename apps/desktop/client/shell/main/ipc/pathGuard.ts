@@ -2,8 +2,12 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
-import { foldPathForDenyOrKey, hasDangerousMacosBundleSegment } from '@closure/shared-contracts';
-import { isCaseInsensitiveVolumeSync, normalizeScopePathForCompare } from '../platform/macosPath';
+import {
+  foldPathForDenyOrKey,
+  hasDangerousMacosBundleSegment,
+  normalizePathForAllowCompare,
+} from '@closure/shared-contracts';
+import { isCaseInsensitiveVolumeSync } from '../platform/macosPath';
 
 let PROJECTS_ROOT = path.join(os.homedir(), 'Documents', 'Closure');
 
@@ -60,34 +64,44 @@ export function getProjectsRoot(): string {
 
 const MAX_SYMLINK_DEPTH = 16;
 
+const isWinHostNonPosix = (p: string): boolean => path.sep === '\\' && !p.startsWith('/');
+const pathOpsFor = (p: string) =>
+  process.platform === 'win32' || isWinHostNonPosix(p) ? path : path.posix;
+const stripPosixTrailingSlash = (p: string): string => {
+  const collapsed = p.replace(/\/{2,}/g, '/');
+  return collapsed.length > 1 ? collapsed.replace(/\/+$/u, '') || '/' : collapsed;
+};
+
 /** Resolve symlinks (including dangling ones) before scope checks. */
-function realResolve(target: string, depth = 0): string {
+export function realResolve(target: string, depth = 0): string {
+  const ops = pathOpsFor(target);
   if (depth > MAX_SYMLINK_DEPTH) {
-    throw new Error(`Too many levels of symbolic links: ${path.resolve(target)}`);
+    throw new Error(`Too many levels of symbolic links: ${ops.resolve(target)}`);
   }
-  let current = path.resolve(target);
+  let current = ops.resolve(target);
   const tail: string[] = [];
   for (;;) {
+    if (path.sep === '\\' && current === '/') return ops.resolve(target);
     try {
       const real = realpathSync.native(current);
-      return tail.length > 0 ? path.join(real, ...tail.reverse()) : real;
+      return tail.length > 0 ? ops.join(real, ...tail.reverse()) : real;
     } catch {
       try {
         const st = lstatSync(current);
         if (st.isSymbolicLink()) {
           const linkTarget = readlinkSync(current);
-          const resolvedLink = path.isAbsolute(linkTarget)
+          const resolvedLink = ops.isAbsolute(linkTarget)
             ? linkTarget
-            : path.resolve(path.dirname(current), linkTarget);
-          const next = tail.length > 0 ? path.join(resolvedLink, ...tail.reverse()) : resolvedLink;
+            : ops.resolve(ops.dirname(current), linkTarget);
+          const next = tail.length > 0 ? ops.join(resolvedLink, ...tail.reverse()) : resolvedLink;
           return realResolve(next, depth + 1);
         }
       } catch {
         // current genuinely does not exist on disk yet — keep walking up
       }
-      const parent = path.dirname(current);
-      if (parent === current) return path.resolve(target); // reached root, nothing existed
-      tail.push(path.basename(current));
+      const parent = ops.dirname(current);
+      if (parent === current) return ops.resolve(target); // reached root, nothing existed
+      tail.push(ops.basename(current));
       current = parent;
     }
   }
@@ -116,6 +130,14 @@ function matchesAnyRoot(normResolvedTarget: string, roots: ReadonlySet<string>):
 export function isSafePath(base: string, target: string): boolean {
   const resolved = normalizeForCompare(realResolve(target));
   return isNormalizedSafePath(resolved, base);
+}
+
+/** Containment check using exact raw bytes on Linux (no NFC folding). */
+export function isExactByteSafePath(base: string, target: string): boolean {
+  if (process.platform !== 'linux') return isSafePath(base, target);
+  const resolvedBase = exactGrantPathKey(realResolve(base));
+  const resolvedTarget = exactGrantPathKey(realResolve(target));
+  return resolvedTarget === resolvedBase || resolvedTarget.startsWith(prefixWithSep(resolvedBase));
 }
 
 /** Strict descendant check: target must resolve strictly underneath base. */
@@ -604,7 +626,6 @@ export interface TransientFileGrant {
 }
 
 interface StoredTransientGrant extends TransientFileGrant {
-  normalizedRealPath: string;
   senderId?: number;
 }
 
@@ -623,14 +644,13 @@ function pruneExpiredGrants(now = Date.now()): void {
 const CREATE_PROJECT_PARENT_PURPOSE = 'create-project-parent';
 /** Purpose-scoped realpath identity: exact bytes on Linux, case-folded on Windows, volume-aware on macOS. */
 function exactGrantPathKey(realPath: string): string {
-  const normalized = path.resolve(realPath);
-  if (process.platform === 'win32') {
+  const normalized = pathOpsFor(realPath).resolve(realPath);
+  if (process.platform === 'win32')
     return normalized.replace(/\\/g, '/').replace(/\/+$/u, '').toLowerCase();
-  }
-  if (process.platform === 'darwin' && isCaseInsensitiveVolumeSync(normalized)) {
-    return normalizeScopePathForCompare(normalized);
-  }
-  return normalized.replace(/\/+$/u, '');
+  if (process.platform === 'darwin') return normalizeForCompare(normalized);
+  return isWinHostNonPosix(normalized)
+    ? normalized.replace(/\\/g, '/').replace(/\/+$/u, '')
+    : stripPosixTrailingSlash(normalized);
 }
 export function issueTransientFileGrant(
   filePath: string,
@@ -659,7 +679,6 @@ export function issueTransientFileGrant(
   const stored: StoredTransientGrant = {
     grantId,
     filePath: resolved,
-    normalizedRealPath: normalizeForCompare(resolved),
     expiresAt: now + ttlMs,
     remainingUses: maxUses,
     ...(opts.purpose ? { purpose: opts.purpose } : {}),
@@ -697,7 +716,7 @@ export function consumeTransientFileGrant(
   }
   if (opts.expectedPath !== undefined) {
     const expectedNorm = normalizeForCompare(realResolve(opts.expectedPath));
-    if (entry.normalizedRealPath !== expectedNorm) {
+    if (normalizeForCompare(entry.filePath) !== expectedNorm) {
       throw new Error(`Transient file grant path mismatch: ${grantId}`);
     }
   }
@@ -708,46 +727,35 @@ export function consumeTransientFileGrant(
   return entry.filePath;
 }
 
-export function consumeTransientFileGrantForPath(
+function findMatchingTransientGrantForPath(
   filePath: string,
   opts: { senderId?: number; purpose?: string } = {},
-): boolean {
+): [string, StoredTransientGrant] | undefined {
   if (
     typeof filePath !== 'string' ||
     !filePath.trim() ||
     filePath.includes('\0') ||
     !path.isAbsolute(filePath)
   ) {
-    return false;
+    return undefined;
   }
-  const now = Date.now();
-  pruneExpiredGrants(now);
-  let targetNorm = '';
-  let exactTarget: string | null = null;
+  pruneExpiredGrants(Date.now());
+  let realTarget: string;
   try {
-    const realTarget = realResolve(filePath);
-    if (opts.purpose === CREATE_PROJECT_PARENT_PURPOSE) {
-      exactTarget = exactGrantPathKey(realTarget);
-    } else {
-      targetNorm = normalizeForCompare(realTarget);
-    }
+    realTarget = realResolve(filePath);
   } catch {
-    return false;
+    return undefined;
   }
+  const wantParent = opts.purpose === CREATE_PROJECT_PARENT_PURPOSE;
+  const targetKey = wantParent ? exactGrantPathKey(realTarget) : normalizeForCompare(realTarget);
   for (const [id, entry] of transientGrants) {
-    const isParentGrant =
-      entry.purpose === CREATE_PROJECT_PARENT_PURPOSE ||
-      opts.purpose === CREATE_PROJECT_PARENT_PURPOSE;
+    const isParentGrant = wantParent || entry.purpose === CREATE_PROJECT_PARENT_PURPOSE;
     if (isParentGrant) {
-      if (
-        opts.purpose !== CREATE_PROJECT_PARENT_PURPOSE ||
-        entry.purpose !== CREATE_PROJECT_PARENT_PURPOSE
-      )
-        continue;
-      if (entry.senderId !== opts.senderId) continue;
-      if (exactGrantPathKey(entry.filePath) !== exactTarget) continue;
+      if (!wantParent || entry.purpose !== CREATE_PROJECT_PARENT_PURPOSE) continue;
+      if (typeof opts.senderId !== 'number' || entry.senderId !== opts.senderId) continue;
+      if (exactGrantPathKey(entry.filePath) !== targetKey) continue;
     } else {
-      if (entry.normalizedRealPath !== targetNorm) continue;
+      if (normalizeForCompare(entry.filePath) !== targetKey) continue;
       if (
         entry.senderId !== undefined &&
         opts.senderId !== undefined &&
@@ -761,11 +769,21 @@ export function consumeTransientFileGrantForPath(
       )
         continue;
     }
-    entry.remainingUses -= 1;
-    if (entry.remainingUses <= 0) transientGrants.delete(id);
-    return true;
+    return [id, entry];
   }
-  return false;
+  return undefined;
+}
+
+export function consumeTransientFileGrantForPath(
+  filePath: string,
+  opts: { senderId?: number; purpose?: string } = {},
+): boolean {
+  const match = findMatchingTransientGrantForPath(filePath, opts);
+  if (!match) return false;
+  const [id, entry] = match;
+  entry.remainingUses -= 1;
+  if (entry.remainingUses <= 0) transientGrants.delete(id);
+  return true;
 }
 
 /** Non-consuming check used when a grant may only be consumed after a guarded operation succeeds. */
@@ -773,48 +791,7 @@ export function hasValidTransientFileGrantForPath(
   filePath: string,
   opts: { senderId?: number; purpose?: string } = {},
 ): boolean {
-  if (
-    typeof filePath !== 'string' ||
-    !filePath.trim() ||
-    filePath.includes('\0') ||
-    !path.isAbsolute(filePath)
-  ) {
-    return false;
-  }
-  const now = Date.now();
-  pruneExpiredGrants(now);
-  let targetNorm = '';
-  let exactTarget: string | null = null;
-  try {
-    const realTarget = realResolve(filePath);
-    if (opts.purpose === CREATE_PROJECT_PARENT_PURPOSE) {
-      exactTarget = exactGrantPathKey(realTarget);
-    } else {
-      targetNorm = normalizeForCompare(realTarget);
-    }
-  } catch {
-    return false;
-  }
-  for (const entry of transientGrants.values()) {
-    const isParentGrant =
-      entry.purpose === CREATE_PROJECT_PARENT_PURPOSE ||
-      opts.purpose === CREATE_PROJECT_PARENT_PURPOSE;
-    if (isParentGrant) {
-      if (
-        opts.purpose !== CREATE_PROJECT_PARENT_PURPOSE ||
-        entry.purpose !== CREATE_PROJECT_PARENT_PURPOSE
-      )
-        continue;
-      if (entry.senderId !== opts.senderId) continue;
-      if (exactTarget === null || exactGrantPathKey(entry.filePath) !== exactTarget) continue;
-    } else {
-      if (entry.normalizedRealPath !== targetNorm) continue;
-      if (opts.senderId !== undefined && entry.senderId !== opts.senderId) continue;
-      if (opts.purpose !== undefined && entry.purpose !== opts.purpose) continue;
-    }
-    return true;
-  }
-  return false;
+  return findMatchingTransientGrantForPath(filePath, opts) !== undefined;
 }
 
 export function revokeTransientFileGrant(grantId: string): void {
@@ -826,7 +803,14 @@ export function clearTransientFileGrants(): void {
 }
 
 function normalizeForCompare(value: string): string {
-  return normalizeScopePathForCompare(value);
+  const platform = process.platform;
+  const ci = platform === 'win32' || (platform === 'darwin' && isCaseInsensitiveVolumeSync(value));
+  if (platform === 'win32' || isWinHostNonPosix(value)) {
+    return normalizePathForAllowCompare(value, { platform, caseInsensitiveVolume: ci });
+  }
+  // On POSIX, backslashes are literal filename characters, never path separators.
+  const nfc = stripPosixTrailingSlash(value.normalize('NFC'));
+  return ci ? nfc.toLowerCase() : nfc;
 }
 
 /** Lexical project registry key: resolve + platform fold (no realpath). */

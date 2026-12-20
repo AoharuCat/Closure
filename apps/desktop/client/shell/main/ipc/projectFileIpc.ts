@@ -46,6 +46,7 @@ import {
   consumeTransientFileGrantForPath,
   getProjectsRoot,
   isDangerousExecutableExtension,
+  isExactByteSafePath,
   isInternalProjectMetadataPath,
   isProtectedRootPath,
   isSafePath,
@@ -53,10 +54,14 @@ import {
   issueTransientFileGrant,
 } from './pathGuard';
 import {
+  assertNotDeniedNewProjectChild,
   consumeCreateProjectParentGrant,
+  ensureDefaultProjectsRootExists,
   hasCreateProjectParentGrant,
   resolveCreateParent,
+  stripTrailingSeparator,
   validateNewProjectParent,
+  verifyCreatedProjectDirOrCleanup,
 } from './projectParentPolicy';
 import { collectPathVariants, isInsideOtherProject } from './projectPathOwnership';
 export { isInsideOtherProject } from './projectPathOwnership';
@@ -651,10 +656,16 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
         hasCreateProjectParentGrant(senderId, dir),
       );
       if (!parent.ok) throw new Error(parent.reason);
-      const insideProjectsRoot = !parentDir || isSafePath(getProjectsRoot(), parent.dir);
+      const insideProjectsRoot = !parentDir || isExactByteSafePath(getProjectsRoot(), parent.dir);
+      if (
+        !parentDir ||
+        (insideProjectsRoot && isExactByteSafePath(parent.dir, getProjectsRoot()))
+      ) {
+        ensureDefaultProjectsRootExists(parent.dir);
+      }
       const checkedParent = parentDir ? validateNewProjectParent(parent.dir) : parent;
       if (!checkedParent.ok) throw new Error(checkedParent.reason);
-      const safeParentDir = checkedParent.dir;
+      const safeParentDir = stripTrailingSeparator(checkedParent.dir);
       if (insideProjectsRoot) assertWritableSafePath(safeParentDir);
       if (typeof name !== 'string' || name.trim() === '') throw new Error('项目名称为空');
       if (name.trim() === '..') throw new Error('项目名称不能是相对路径段（..）');
@@ -663,10 +674,12 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
         throw new Error('项目名称必须是单个文件夹名称');
       }
       const projectDir = path.join(safeParentDir, name);
-      if (path.dirname(projectDir) !== safeParentDir) {
+      if (stripTrailingSeparator(path.dirname(projectDir)) !== safeParentDir) {
         throw new Error('Project folder must be a direct child of the chosen parent folder');
       }
       assertNotInternalProjectMetadataPath(projectDir);
+      assertNotDeniedNewProjectChild(projectDir);
+      if (insideProjectsRoot) assertWritableSafePath(projectDir);
       try {
         lstatSync(projectDir);
         throw new Error(`A folder or file with this name already exists: ${projectDir}`);
@@ -675,6 +688,8 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
       }
       const recheckParent = parentDir ? validateNewProjectParent(safeParentDir) : parent;
       if (!recheckParent.ok) throw new Error(recheckParent.reason);
+      const expectedRealParent = realpathSync.native(safeParentDir);
+      assertNotDeniedNewProjectChild(path.join(expectedRealParent, name));
       try {
         mkdirSync(projectDir);
       } catch (err) {
@@ -683,23 +698,7 @@ export function registerProjectFileIpc(deps?: ProjectFileIpcDeps): void {
         }
         throw err;
       }
-      try {
-        const realParent = realpathSync.native(safeParentDir);
-        const createdReal = realpathSync.native(projectDir);
-        const directChild =
-          normalizeScopePathForCompare(path.dirname(createdReal)) ===
-          normalizeScopePathForCompare(realParent);
-        if (!isStrictlyInside(realParent, createdReal) || !directChild) {
-          throw new Error('Created project folder escaped the chosen parent folder');
-        }
-      } catch (err) {
-        try {
-          if (lstatSync(projectDir).isDirectory()) rmdirSync(projectDir);
-        } catch {
-          /* best-effort cleanup of the just-created empty folder */
-        }
-        throw err;
-      }
+      verifyCreatedProjectDirOrCleanup(safeParentDir, expectedRealParent, projectDir);
       if (!insideProjectsRoot) {
         if (!consumeCreateProjectParentGrant(senderId, safeParentDir)) {
           try {

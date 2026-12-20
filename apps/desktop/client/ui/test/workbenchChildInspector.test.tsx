@@ -210,7 +210,16 @@ describe('detached child inspector ownership', () => {
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('grandchild');
     view.rerender(inspector('grandchild', PROJECT, PARENT, onSelect));
     await screen.findByText('Nested original');
-    expect(bridge.agent.getAgentSession).toHaveBeenCalledExactlyOnceWith('grandchild', PROJECT);
+    const childReads = () =>
+      bridge.agent.getAgentSession.mock.calls.filter((call) => call[0] === 'grandchild');
+    expect(childReads()).toEqual([['grandchild', PROJECT]]);
+    await waitFor(() =>
+      expect(bridge.agent.getAgentSession.mock.calls.map((call) => call[0]).sort()).toEqual([
+        'child-a',
+        'grandchild',
+        PARENT,
+      ]),
+    );
     expect(useAppStore.getState().agentSessionId).toBe(PARENT);
   });
 
@@ -303,7 +312,9 @@ describe('detached child inspector ownership', () => {
     expect(
       screen.queryByRole('button', { name: /apply|approve|send|retry tool/i }),
     ).not.toBeInTheDocument();
-    expect(bridge.agent.getAgentSession).toHaveBeenCalledExactlyOnceWith('child-a', PROJECT);
+    expect(bridge.agent.getAgentSession.mock.calls.filter((call) => call[0] === 'child-a')).toEqual(
+      [['child-a', PROJECT]],
+    );
     await waitFor(() =>
       expect(bridge.agent.readAgentNativeHistory).toHaveBeenCalledWith('child-a', { limit: 100 }),
     );
@@ -325,7 +336,9 @@ describe('detached child inspector ownership', () => {
       ],
     });
     render(inspector('child-a'));
-    await waitFor(() => expect(bridge.agent.getAgentSession).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(bridge.agent.getAgentSession).toHaveBeenCalledWith('child-a', PROJECT),
+    );
     expect(screen.getByText('First selected fragment')).toBeInTheDocument();
     expect(screen.getByText('Second selected fragment')).toBeInTheDocument();
     expect(screen.queryByText('Other child fragment')).not.toBeInTheDocument();
@@ -390,11 +403,11 @@ describe('detached child inspector ownership', () => {
       pendingB.resolve(snapshot('child-a', 'Obsolete B'));
       await Promise.all([oldA.promise, pendingB.promise]);
     });
-    expect(bridge.agent.getAgentSession.mock.calls.map((call) => call[1])).toEqual([
-      PROJECT,
-      OTHER_PROJECT,
-      PROJECT,
-    ]);
+    expect(
+      bridge.agent.getAgentSession.mock.calls
+        .filter((call) => call[0] === 'child-a')
+        .map((call) => call[1]),
+    ).toEqual([PROJECT, OTHER_PROJECT, PROJECT]);
     expect(screen.getByText('Fresh return to A')).toBeInTheDocument();
     expect(screen.queryByText(/Obsolete/)).not.toBeInTheDocument();
   });

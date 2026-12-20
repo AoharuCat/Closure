@@ -22,7 +22,10 @@ import { NavIndicator } from './NavIndicator';
 import { FadeRise } from './motion';
 import { useDialogMotion } from './settings/useDialogMotion';
 import { useModalStackRegistration, useModalStackStore } from '../store/modalStackStore';
-import { SettingsLeaveGuardContext, type SettingsLeaveGuard } from './settings/settingsLeaveGuard';
+import {
+  SettingsLeaveGuardContext,
+  useSettingsLeaveController,
+} from './settings/settingsLeaveGuard';
 import { SettingsScrollResetContext } from './settings/settingsScroll';
 import {
   consumePendingEnhancedGenerationFocus,
@@ -305,34 +308,22 @@ function SettingsDialogContent({ onClose, open }: Props) {
   }, [internalOpen, onClose, open]);
 
   // W9（design §14.4）：分页登记的离开守卫——切分页 / 关闭前询问（如模型详情有未保存的更改）。
-  const leaveGuard = useRef<SettingsLeaveGuard | null>(null);
-  const registerLeaveGuard = useCallback((guard: SettingsLeaveGuard | null) => {
-    leaveGuard.current = guard;
-  }, []);
-  // 无守卫时同步执行（不引入微任务延迟，焦点与既有测试时序不变）；有守卫时等它答复。
-  const whenLeaveAllowed = (proceed: () => void) => {
-    const guard = leaveGuard.current;
-    if (!guard) {
-      proceed();
-      return;
-    }
-    // 守卫自身抛错（如组件已卸载后 setState）按「不允许离开」处理并吞掉 rejection——
-    // 否则 void 链产生 unhandled rejection。
-    void Promise.resolve(guard())
-      .then((ok) => {
-        if (ok) proceed();
-      })
-      .catch(() => {});
-  };
+  const {
+    surfaceRef,
+    registerLeaveGuard,
+    clearLeaveGuard,
+    whenLeaveAllowed,
+    mergeSurfaceBackdrop,
+  } = useSettingsLeaveController();
 
   const closeDialog = useCallback(
     () =>
       whenLeaveAllowed(() => {
-        leaveGuard.current = null;
+        clearLeaveGuard();
         if (open === undefined) setInternalOpen(false);
         else onClose();
       }),
-    [onClose, open],
+    [clearLeaveGuard, onClose, open, whenLeaveAllowed],
   );
   closeDialogRef.current = closeDialog;
 
@@ -533,10 +524,11 @@ function SettingsDialogContent({ onClose, open }: Props) {
       {...motion.dialog}
     >
       <DialogSurface
+        ref={surfaceRef}
         className="settings-dialog closure-settings-dialog"
         aria-labelledby={titleId}
-        backdrop={{ onMouseDown: (event) => leaveGuard.current && event.preventDefault() }}
         {...motion.surface}
+        backdrop={mergeSurfaceBackdrop(motion.surface)}
       >
         <div className="settings-dialog-header">
           <DialogTitle id={titleId} className="settings-dialog-title">

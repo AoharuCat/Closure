@@ -14,15 +14,16 @@ import {
   isGoogleProtocol,
   googleConnectionSchema,
   KEY_TIMEOUT_SECONDS_RANGE,
+  LOCAL_MODEL_PROTOCOLS,
   MODEL_DEFAULT_RANGES,
   MODEL_PRICING_RANGE,
   decisionConnectionSchema,
   providerTagSchema,
   pricingSchema,
 } from '@closure/shared-contracts';
-import { isLocalLoopbackBaseUrl } from './localLoopback';
+import { isKeylessLocalHttp, isLocalLoopbackBaseUrl } from './localLoopback';
 
-export { isLocalLoopbackBaseUrl };
+export { isKeylessLocalHttp, isLocalLoopbackBaseUrl };
 
 /** 子3：模型默认参数六字段的 string 中间态（空串 = 未填；空串写侧不落键）。 */
 export type KeyDraftModelDefaults = {
@@ -387,7 +388,7 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
         ? { timeoutSeconds: draftNum(draft.timeoutSeconds) }
         : {}),
       ...(draft.verifySsl ? { verifySsl: true } : {}),
-      ...(draft.localService ? { localService: true } : {}),
+      localService: Boolean(draft.localService),
     };
   }
   // CLI 形态：路径留空 = 自动选择当前安装；只有作者明确填写才持久化覆盖路径。baseUrl 不进载荷
@@ -435,7 +436,9 @@ export function draftToKey(draft: KeyDraft, fallbackId: string): ApiKeyEntry {
     ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {}),
     ...(draft.streamingDisabled ? { streamingDisabled: true } : {}),
     ...(draft.verifySsl ? { verifySsl: true } : {}),
-    ...(draft.localService ? { localService: true } : {}),
+    ...(LOCAL_MODEL_PROTOCOLS.has(draft.protocol)
+      ? { localService: Boolean(draft.localService) }
+      : {}),
   };
 }
 
@@ -729,7 +732,7 @@ export function findKeyDraftIssue(draft: KeyDraft, saved?: ApiKeyEntry): KeyDraf
     !saved &&
     !draft.id &&
     !draft.apiKey.trim() &&
-    !isLocalLoopbackBaseUrl(draft.baseUrl)
+    !isKeylessLocalHttp(draft.protocol, draft.baseUrl, draft.localService)
   ) {
     return {
       key: draft.baseUrl.trim() ? 'settings.remoteApiKeyRequired' : 'settings.missingUrlOrKey',
@@ -751,9 +754,4 @@ export function nextKeyId(keys: ApiKeyEntry[]): string {
   let index = 1;
   while (existing.has(`key_${String(index).padStart(3, '0')}`)) index += 1;
   return `key_${String(index).padStart(3, '0')}`;
-}
-
-function _formatModelLabel(key: ApiKeyEntry, modelId: string): string {
-  const entry = key.models.find((m) => m.id === modelId);
-  return `${key.name} · ${entry?.alias ?? modelId}`;
 }

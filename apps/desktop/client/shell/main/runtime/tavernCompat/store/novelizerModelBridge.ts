@@ -26,6 +26,8 @@ const HOSTED_DECISION_TIMEOUT_MS = 15_000;
 
 export interface CreateDefaultTavernDecisionRunnerOptions {
   readonly readConfig?: () => ModelConfig;
+  /** Local-only projects only admit loopback/localService hosted decision connections. */
+  readonly projectPath?: string;
   readonly localResolver?: ReturnType<typeof getOptionalDecisionLocalRuntimeResolver>;
   readonly fetchImpl?: typeof globalThis.fetch;
   readonly isLocalWeightsInstalled?: () => boolean;
@@ -317,6 +319,10 @@ export function createDefaultTavernDecisionRunner(
   if (!hostedTarget || !hostedDecision || hostedDecision.backend === 'semif') {
     return undefined;
   }
+  // Local-only projects only admit a localService or loopback hosted decision connection.
+  const keyIsLocal =
+    hostedTarget.key.localService === true || isLocalLoopbackProviderUrl(hostedDecision.endpoint);
+  if (isProjectLocalOnly(options?.projectPath) && !keyIsLocal) return undefined;
   const { key, modelId } = hostedTarget;
   const backend = hostedDecision.backend;
   const decisionConfig = hostedDecision;
@@ -377,7 +383,9 @@ function isEligibleNovelizeTextKey(key: ModelConfig['keys'][number]): boolean {
   }
   const hasApiKey = typeof key.apiKey === 'string' && key.apiKey.trim().length > 0;
   const isLoopback = Boolean(key.baseUrl && isLocalLoopbackProviderUrl(key.baseUrl));
-  return hasApiKey || isLoopback;
+  // Stored localService marks only exist on HTTP-compatible keys (schema invariant).
+  const hasVertexCredential = key.google?.channel === 'vertex' && Boolean(key.google.credentialRef);
+  return hasApiKey || isLoopback || key.localService === true || hasVertexCredential;
 }
 
 /**

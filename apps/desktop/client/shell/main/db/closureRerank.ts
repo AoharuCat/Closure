@@ -21,6 +21,7 @@ import {
 } from '../model/localReranker/windows';
 import { LocalEmbeddingError } from '../model/localEmbedding/types';
 import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import type { resolveRerankModel as ResolveRerankModel } from '../ipc/modelGatewayIpc';
 
 export type RerankStatus =
   | 'called'
@@ -268,9 +269,13 @@ export async function rerankCandidates<
         deps?.localOnly === true ||
         isProjectLocalOnly(deps?.projectPath) ||
         isProjectIdLocalOnly(deps?.identity?.projectId);
-      if (!localOnly) {
+      // Local-only still admits configured local HTTP (loopback/localService) rerank keys; an
+      // injected resolver is not local-only aware, so local-only projects skip it.
+      if (!localOnly || !deps?.resolveModel) {
         if (!deps?.resolveModel) {
           defaultResolveRerankModel = (await import('../ipc/modelGatewayIpc')).resolveRerankModel;
+          const resolveRerank: typeof ResolveRerankModel = defaultResolveRerankModel;
+          if (localOnly) defaultResolveRerankModel = () => resolveRerank(undefined, { localOnly });
         }
         model = (deps?.resolveModel ?? defaultResolveRerankModel!)();
         targetResolved = true;

@@ -118,7 +118,22 @@ describe('WorkbenchTaskDetails 实际供应商与回退记录', () => {
       render(
         <WorkbenchTaskDetails
           locale="en-US"
-          view={view()}
+          view={view([
+            {
+              attemptId: 'attempt-a',
+              conversationId: '20',
+              taskId: '30',
+              phase: 'draft',
+              modelRef: { keyId: 'key_local', modelId: 'qwen' },
+              providerId: 'provider-a',
+              status: 'unknown',
+              physicalTarget: {
+                protocol: 'openai-compatible',
+                modelRef: { keyId: 'key_local', modelId: 'qwen' },
+                fallbackIndex: 1,
+              },
+            },
+          ])}
           loading={false}
           failed={false}
           modelFallbacks={modelFallbacks}
@@ -129,7 +144,7 @@ describe('WorkbenchTaskDetails 实际供应商与回退记录', () => {
       fireEvent.click(screen.getByText('Model calls and usage'));
       expect(screen.getByText('Admitted model route · Local llama / qwen')).toBeInTheDocument();
       expect(
-        screen.getByText('Recorded physical route · Cloud Relay / gpt-x · fallback index 1'),
+        screen.getByText('Recorded physical route · Local llama / qwen · fallback index 1'),
       ).toBeInTheDocument();
       const matched = screen.getByText(
         'Model fallback: Cloud Relay / gpt-x → Local llama / qwen · attempt 1 · quota or rate limit',
@@ -360,6 +375,127 @@ describe('WorkbenchTaskDetails 实际供应商与回退记录', () => {
       expect(safety.closest('.workbench-child-fallbacks')).toBeNull();
       expect(quota.closest('.workbench-child-fallbacks')).not.toBeNull();
       expect(document.querySelectorAll('.workbench-child-fallback')).toHaveLength(2);
+    } finally {
+      useAppStore.setState({ modelConfig: previous } as any);
+    }
+  });
+
+  const hop = (
+    attempt: number,
+    from: [string, string],
+    to: [string, string],
+    reason = 'quota: HTTP 429',
+  ): ChainModelFallback => ({
+    runId: 'run-1',
+    nodeId: 'draft-writer-agent',
+    role: 'writer',
+    phase: 'draft',
+    from: { keyId: from[0], modelId: from[1] },
+    to: { keyId: to[0], modelId: to[1] },
+    reason,
+    attempt,
+  });
+  const openUsage = () => {
+    fireEvent.click(screen.getByText(/Task and execution/));
+    fireEvent.click(screen.getByText('Model calls and usage'));
+  };
+
+  it('a record that conflicts with the recorded physical target is never paired inline', () => {
+    const previous = useAppStore.getState().modelConfig;
+    useAppStore.setState({ modelConfig } as any);
+    try {
+      render(
+        <WorkbenchTaskDetails
+          locale="en-US"
+          view={view()}
+          loading={false}
+          failed={false}
+          modelFallbacks={[hop(1, ['key_cloud', 'gpt-x'], ['key_local', 'qwen'])]}
+          onRefresh={vi.fn()}
+        />,
+      );
+      openUsage();
+      const row = screen.getByText(
+        'Model fallback: Cloud Relay / gpt-x → Local llama / qwen · attempt 1 · quota or rate limit',
+      );
+      expect(row.closest('.workbench-child-fallbacks')).not.toBeNull();
+    } finally {
+      useAppStore.setState({ modelConfig: previous } as any);
+    }
+  });
+
+  it('attributes a multi-hop fallback chain to one attempt in hop order', () => {
+    const previous = useAppStore.getState().modelConfig;
+    useAppStore.setState({ modelConfig } as any);
+    const attempts = [
+      {
+        attemptId: 'attempt-a',
+        conversationId: '20',
+        taskId: '30',
+        phase: 'draft',
+        modelRef: { keyId: 'key_cloud', modelId: 'gpt-x' },
+        providerId: 'provider-a',
+        status: 'unknown',
+        physicalTarget: {
+          protocol: 'openai-compatible',
+          modelRef: { keyId: 'key_local', modelId: 'other-model' },
+          fallbackIndex: 2,
+        },
+      },
+    ];
+    try {
+      render(
+        <WorkbenchTaskDetails
+          locale="en-US"
+          view={view(attempts)}
+          loading={false}
+          failed={false}
+          modelFallbacks={[
+            hop(2, ['key_local', 'qwen'], ['key_local', 'other-model']),
+            hop(1, ['key_cloud', 'gpt-x'], ['key_local', 'qwen']),
+          ]}
+          onRefresh={vi.fn()}
+        />,
+      );
+      openUsage();
+      expect(document.querySelector('.workbench-child-fallbacks')).toBeNull();
+      const rows = Array.from(document.querySelectorAll('.workbench-child-fallback'));
+      expect(rows.map((row) => row.getAttribute('data-model-fallback-attempt'))).toEqual([
+        '1',
+        '2',
+      ]);
+    } finally {
+      useAppStore.setState({ modelConfig: previous } as any);
+    }
+  });
+
+  it('still lists recorded fallbacks when usage is unavailable', () => {
+    const previous = useAppStore.getState().modelConfig;
+    useAppStore.setState({ modelConfig } as any);
+    try {
+      render(
+        <WorkbenchTaskDetails
+          locale="en-US"
+          view={
+            {
+              ...view(),
+              usage: { status: 'unavailable', reason: 'fixture' },
+            } as WorkbenchTaskView
+          }
+          loading={false}
+          failed={false}
+          modelFallbacks={[hop(1, ['key_cloud', 'gpt-x'], ['key_local', 'qwen'])]}
+          onRefresh={vi.fn()}
+        />,
+      );
+      openUsage();
+      expect(
+        screen.getByText('Some or all usage is unknown; it is not counted as zero.'),
+      ).toBeInTheDocument();
+      const row = screen.getByText(
+        'Model fallback: Cloud Relay / gpt-x → Local llama / qwen · attempt 1 · quota or rate limit',
+      );
+      expect(row.closest('.workbench-child-fallbacks')).not.toBeNull();
     } finally {
       useAppStore.setState({ modelConfig: previous } as any);
     }

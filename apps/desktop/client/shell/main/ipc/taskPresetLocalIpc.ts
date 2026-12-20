@@ -9,6 +9,16 @@ export function registerTaskPresetLocalIpc(
   registrar.action<[{ name: string; local: boolean }], TaskPresetMutationResult>({
     channel: 'taskPresets:set-local',
     auth: 'frame-only',
-    handler: (_context, input) => setTaskPresetLocal(input),
+    handler: (_context, input) => {
+      if (
+        typeof input !== 'object' ||
+        input === null ||
+        typeof input.name !== 'string' ||
+        typeof input.local !== 'boolean'
+      ) {
+        throw new TypeError('taskPresets:set-local: expected { name: string; local: boolean }');
+      }
+      return setTaskPresetLocal({ name: input.name, local: input.local });
+    },
   });
 }

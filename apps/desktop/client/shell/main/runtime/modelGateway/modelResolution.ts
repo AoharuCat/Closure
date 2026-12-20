@@ -2,6 +2,7 @@ import {
   isCliProtocol,
   isGoogleProtocol,
   isLocalProviderKey,
+  LOCAL_MODEL_PROTOCOLS,
   resolveModelInfoWithDefaults,
   type ModelConfig,
   type ModelRef,
@@ -77,10 +78,10 @@ export function resolveModel(
         `HTTP-form key '${key.name}' is missing its baseUrl — fix the key in settings`,
       );
     }
-    if (
-      (!key.apiKey || key.apiKey.trim().length === 0) &&
-      !isLocalLoopbackProviderUrl(key.baseUrl)
-    ) {
+    const keylessLocal =
+      isLocalLoopbackProviderUrl(key.baseUrl) ||
+      (key.localService === true && LOCAL_MODEL_PROTOCOLS.has(key.protocol));
+    if ((!key.apiKey || key.apiKey.trim().length === 0) && !keylessLocal) {
       throw new ModelResolutionError(
         `HTTP-form key '${key.name}' is missing its apiKey — fix the key in settings`,
       );
@@ -134,6 +135,9 @@ export function resolveModel(
     ...(key.timeoutSeconds !== undefined ? { timeoutSeconds: key.timeoutSeconds } : {}),
     ...(key.verifySsl !== undefined ? { verifySsl: key.verifySsl } : {}),
     ...(key.streamingDisabled !== undefined ? { streamingDisabled: key.streamingDisabled } : {}),
+    ...(key.localService === true && LOCAL_MODEL_PROTOCOLS.has(key.protocol)
+      ? { localService: true as const }
+      : {}),
   };
 }
 

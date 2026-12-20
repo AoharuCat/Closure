@@ -35,7 +35,7 @@ import { useAgyBridgeStore } from '../../../shared/store/agyBridgeStore';
 import type { AgentMessage } from '../../../shared/api/agent';
 import { AgentFluentIcon } from '../fluentAgentIcons';
 import { ComposerPresetSection } from './ComposerPresetSection';
-import { isLocalOnlyBlocked, keepLocalFallbacks, orderDialogueOptions } from './localOnly';
+import { isLocalOnlyBlocked, orderDialogueOptions, withDialogueTaskModels } from './localOnly';
 
 export interface ComposerModelMenuProps {
   modelConfig: ModelConfig;
@@ -68,13 +68,12 @@ function resolveFallbackDialogueRef(
   config: ModelConfig,
   projectLocalOnly: boolean,
 ): ModelRef | undefined {
-  if (config.taskModels?.dialogue) {
-    return { keyId: config.taskModels.dialogue.keyId, modelId: config.taskModels.dialogue.modelId };
-  }
+  const dialogue = config.taskModels?.dialogue;
+  if (dialogue) return { keyId: dialogue.keyId, modelId: dialogue.modelId };
   for (const key of config.keys) {
     if (key.decision || key.protocol === 'codex-cli') continue;
     if (projectLocalOnly && !isLocalModelRef(config, { keyId: key.id, modelId: '' })) continue;
-    const first = key.models.find((m) => m.enabled && m.capability === 'text');
+    const first = key.models.find((m) => m.enabled !== false && m.capability === 'text');
     if (first) return { keyId: key.id, modelId: first.id };
   }
   return undefined;
@@ -212,7 +211,7 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
       if (!value) {
         const nextTaskModels = removeTaskSlot(modelConfig.taskModels ?? {}, 'dialogue');
         setNeedsNewSessionNotice(false);
-        void onSetModelConfig({ ...modelConfig, taskModels: nextTaskModels });
+        void onSetModelConfig(withDialogueTaskModels(modelConfig, nextTaskModels));
         return;
       }
       const parsed = parseRefValue(value);
@@ -233,20 +232,19 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
       const nextSlot: SlotAssignment = {
         keyId: parsed.keyId,
         modelId: parsed.modelId,
-        // Always preserve existing fallback chain when switching primary dialogue model,
-        // but never carry over the previous model's contextWindowTokens override.
-        ...keepLocalFallbacks(prev?.fallbacks, modelConfig, projectLocalOnly),
+        // Always preserve the global fallback chain when switching primary dialogue model; local-only
+        // filtering happens at dispatch. Never carry over the previous contextWindowTokens override.
+        ...(prev?.fallbacks?.length ? { fallbacks: prev.fallbacks } : {}),
         ...(preserveThinking ? { thinking: prev.thinking } : {}),
       };
 
       checkCompatibilityAndWarn(parsed);
-      void onSetModelConfig({
-        ...modelConfig,
-        taskModels: {
+      void onSetModelConfig(
+        withDialogueTaskModels(modelConfig, {
           ...(modelConfig.taskModels ?? {}),
           dialogue: nextSlot,
-        },
-      });
+        }),
+      );
     },
     [checkCompatibilityAndWarn, disabled, modelConfig, onSetModelConfig, projectLocalOnly],
   );
@@ -258,21 +256,20 @@ export const ComposerModelMenu = memo(function ComposerModelMenu({
       const nextSlot: SlotAssignment = {
         keyId: prev?.keyId ?? effectiveRef.keyId,
         modelId: prev?.modelId ?? effectiveRef.modelId,
-        ...keepLocalFallbacks(prev?.fallbacks, modelConfig, projectLocalOnly),
+        ...(prev?.fallbacks?.length ? { fallbacks: prev.fallbacks } : {}),
         ...(prev?.contextWindowTokens !== undefined
           ? { contextWindowTokens: prev.contextWindowTokens }
           : {}),
         ...(level !== 'auto' ? { thinking: level } : {}),
       };
-      void onSetModelConfig({
-        ...modelConfig,
-        taskModels: {
+      void onSetModelConfig(
+        withDialogueTaskModels(modelConfig, {
           ...(modelConfig.taskModels ?? {}),
           dialogue: nextSlot,
-        },
-      });
+        }),
+      );
     },
-    [disabled, effectiveRef, localOnlyBlocked, modelConfig, onSetModelConfig, projectLocalOnly],
+    [disabled, effectiveRef, localOnlyBlocked, modelConfig, onSetModelConfig],
   );
 
   const handleApplyPreset = useCallback(

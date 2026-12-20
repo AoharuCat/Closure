@@ -30,7 +30,7 @@ import {
   type ThreeWayPovContext,
 } from './threeWayGenCache';
 import { hasSqliteTable } from '../db/vectorSpaceProbe';
-import { isProjectIdLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { embeddingAllowedForProject, isProjectIdLocalOnly } from '../model/embeddingLocalOnlyGuard';
 export interface ProductionThreeWayEmbedder {
   readonly modelSig: string;
   readonly embedDocuments: (texts: readonly string[], signal?: AbortSignal) => Promise<number[][]>;
@@ -44,7 +44,7 @@ export async function resolveProductionThreeWayEmbedder(
   try {
     const vi = await import('../db/vectorIntegration');
     const owner = vi.publishedVectorIntegrationOwner?.();
-    if (owner?.provider && !(localOnly && owner.provider.descriptor.mode === 'remote')) {
+    if (owner?.provider && embeddingAllowedForProject(projectId, owner.provider.descriptor)) {
       const desc = owner.provider.descriptor;
       const modelSig = `local:${desc.recipeId}`;
       const runBatch = async (

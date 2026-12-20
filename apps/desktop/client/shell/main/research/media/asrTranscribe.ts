@@ -6,6 +6,7 @@ import {
   isCliProtocol,
   isDetachedProcessGroupSupported,
   isGoogleProtocol,
+  isLocalProviderKey,
   type ApiKeyEntry,
   type ModelConfig,
 } from '@closure/shared-contracts';
@@ -20,6 +21,10 @@ import {
   resolveMacosSystemProxy,
   type SystemProxyResolverDeps,
 } from '../../platform/systemProxyResolver';
+import {
+  LocalOnlyModelBlockedError,
+  isProjectLocalOnly,
+} from '../../runtime/modelGateway/localOnlyPolicy';
 import { resolveGoogleConfig } from '../../runtime/piDurable/googleNative';
 import {
   getResearchAsrMode,
@@ -73,16 +78,12 @@ function matchesHostList(hostname: string, list: readonly string[]): boolean {
 export function isAsrCapableApiKey(key: ApiKeyEntry): boolean {
   if (key.decision || isCliProtocol(key.protocol)) return false;
   const apiKey = (key.apiKey ?? '').trim();
-  if (!apiKey) return false;
+  const keylessLocal = key.protocol === 'openai-compatible' && isLocalProviderKey(key);
+  if (!apiKey && !keylessLocal) return false;
   const enabledModels = key.models.filter((m) => m.enabled !== false);
   if (enabledModels.length === 0) return false;
-
-  if (isGoogleProtocol(key.protocol)) {
-    return true;
-  }
-  if (key.protocol !== 'openai-compatible') {
-    return false;
-  }
+  if (isGoogleProtocol(key.protocol)) return enabledModels.some((m) => /gemini/i.test(m.id));
+  if (key.protocol !== 'openai-compatible') return false;
 
   const rawBaseUrl = (key.baseUrl ?? '').trim();
   if (!rawBaseUrl) return false;
@@ -437,7 +438,7 @@ async function transcribeWithOpenAiEndpoint(options: {
   const { key, audioBytes, mimeType, language, durationMs, offsetMs, signal, fetchFn } = options;
   const baseUrl = (key.baseUrl ?? '').trim().replace(/\/+$/, '');
   const apiKey = (key.apiKey ?? '').trim();
-  if (!baseUrl || !apiKey) {
+  if (!baseUrl || (!apiKey && !isLocalProviderKey(key))) {
     throw new Error(`模型密钥「${key.name}」缺少 API 地址或密钥`);
   }
 
@@ -462,7 +463,7 @@ async function transcribeWithOpenAiEndpoint(options: {
     method: 'POST',
     redirect: 'error',
     headers: {
-      authorization: `Bearer ${apiKey}`,
+      ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
       ...(key.customHeaders ?? {}),
     },
     body: form,
@@ -536,8 +537,8 @@ async function transcribeWithGeminiEndpoint(options: {
   if (!apiKey) {
     throw new Error(`Google 模型配置「${key.name}」未配置直接 API Key`);
   }
-  const model =
-    key.models.find((m) => m.enabled !== false && /gemini/i.test(m.id))?.id ?? 'gemini-2.5-flash';
+  const model = key.models.find((m) => m.enabled !== false && /gemini/i.test(m.id))?.id;
+  if (!model) throw new Error(`Google 模型配置「${key.name}」未启用任何 Gemini 模型`);
   let endpointBase = 'https://generativelanguage.googleapis.com/v1beta';
   if (key.google) {
     endpointBase = resolveGoogleConfig(key).baseUrl;
@@ -741,9 +742,14 @@ export async function runAsrTranscribe(
       cues = parseSubtitleTextToCues(srtText, startMs);
       providerLabel = `本地 Whisper (${path.basename(whisper.executable)})`;
     } else {
+      const localOnly = isProjectLocalOnly(input.projectPath);
       const modelConfig = (deps.readModelConfig ?? readModelConfigFromDisk)();
-      const httpKeys = modelConfig.keys.filter(isAsrCapableApiKey);
+      const httpKeys = modelConfig.keys.filter(
+        (k) => isAsrCapableApiKey(k) && (!localOnly || isLocalProviderKey(k)),
+      );
       if (httpKeys.length === 0) {
+        if (localOnly)
+          throw new LocalOnlyModelBlockedError([], { slot: 'asr', noLocalModel: true });
         throw new Error(
           '当前未配置可用于语音转写的在线模型 API Key。请在「模型设置」中添加 OpenAI / Gemini API 密钥，或前往「设置 → 联网研究 → 本地媒体与扩展组件」切换为「本地离线 Whisper」。',
         );
@@ -767,42 +773,29 @@ export async function runAsrTranscribe(
         );
       }
 
-      // Sort keys: Google Gemini multimodal & keys with explicit whisper/audio models first, then general OpenAI keys
-      const orderedKeys = [...httpKeys].sort((a, b) => {
-        const score = (k: ApiKeyEntry) => {
-          if (k.models.some(isExplicitAudioModel)) return 0;
-          if (isGoogleProtocol(k.protocol)) return 1;
-          return 2;
-        };
-        return score(a) - score(b);
-      });
+      // Sort keys: explicit whisper/audio models first, then Gemini multimodal, then general OpenAI
+      const score = (k: ApiKeyEntry) =>
+        k.models.some(isExplicitAudioModel) ? 0 : isGoogleProtocol(k.protocol) ? 1 : 2;
+      const orderedKeys = [...httpKeys].sort((a, b) => score(a) - score(b));
 
       const attemptErrors: string[] = [];
       let succeeded = false;
       for (const key of orderedKeys) {
         input.signal?.throwIfAborted();
         try {
+          const opts = {
+            key,
+            audioBytes,
+            mimeType,
+            language: normalizedLanguage,
+            durationMs,
+            offsetMs: startMs,
+            signal: input.signal,
+            fetchFn,
+          };
           const res = isGoogleProtocol(key.protocol)
-            ? await transcribeWithGeminiEndpoint({
-                key,
-                audioBytes,
-                mimeType,
-                language: normalizedLanguage,
-                durationMs,
-                offsetMs: startMs,
-                signal: input.signal,
-                fetchFn,
-              })
-            : await transcribeWithOpenAiEndpoint({
-                key,
-                audioBytes,
-                mimeType,
-                language: normalizedLanguage,
-                durationMs,
-                offsetMs: startMs,
-                signal: input.signal,
-                fetchFn,
-              });
+            ? await transcribeWithGeminiEndpoint(opts)
+            : await transcribeWithOpenAiEndpoint(opts);
           cues = res.cues;
           providerLabel = res.providerLabel;
           succeeded = true;

@@ -4,19 +4,6 @@ import {
   assignmentThinkingControl,
   resolveTaskModel,
 } from '@closure/desktop-agent';
-import type {
-  ModelRef,
-  PiNativeGenerationControls,
-  PiNativeOperationCapture,
-  PiNativeOperationRoleConfig,
-  PiNativeThinkingLevel,
-  GenerateFallbackEntry,
-  PiNativeToolSpec,
-  PiNativeAuthorOperationInput,
-  PiNativeOperationRef,
-  PiNativeLiveToolOccurrence,
-  ResolvedModel,
-} from '@closure/shared-contracts';
 import {
   taskModelSlotSchema,
   textGenerationRequestSchema,
@@ -25,6 +12,17 @@ import {
   isEnhancedGenerationArmed,
   UNIFIED_RETRIEVAL_TOOL_IDS,
   ALL_CORE_READONLY_TOOL_IDS,
+  type ModelRef,
+  type PiNativeGenerationControls,
+  type PiNativeOperationCapture,
+  type PiNativeOperationRoleConfig,
+  type PiNativeThinkingLevel,
+  type GenerateFallbackEntry,
+  type PiNativeToolSpec,
+  type PiNativeAuthorOperationInput,
+  type PiNativeOperationRef,
+  type PiNativeLiveToolOccurrence,
+  type ResolvedModel,
 } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { resolveModel, resolveSummaryModel } from '../../ipc/modelGatewayIpc';
@@ -364,9 +362,9 @@ const isPermissionMode = (value: unknown): value is string =>
   (workbenchStateSchema.safeParse(value).success ||
     ['readonly', 'suggest', 'auto'].includes(value));
 
-/** Reads the genuine dedicated vision setting at intake, never inside image preparation. */
+/** Reads the dedicated vision setting at intake; local-only blocks degrade to no vision. */
 export function captureNativeVisionRole(projectPath?: string): NativeConfiguredRole | undefined {
-  const vision = captureVisionRoleWithModel(projectPath);
+  const vision = adapters.unlessLocalOnlyBlocked(() => captureVisionRoleWithModel(projectPath));
   if (vision === undefined) return undefined;
   return isCliProtocol(vision.resolved.protocol)
     ? {
@@ -560,7 +558,8 @@ export function captureNativeOperation(
       projectTrackDecision.source === 'fail_closed',
   };
   const billingConfig = operationConfig ?? readModelConfigFromDisk();
-  const enhancedGeneration = captureNativeEnhancedGeneration(billingConfig, enhancedCaptureOpts);
+  const policyConfig = localPolicy.scopeConfigForLocalOnly(input.projectPath, billingConfig);
+  const enhancedGeneration = captureNativeEnhancedGeneration(policyConfig, enhancedCaptureOpts);
   const modelBilling = captureNativeModelBilling(
     billingConfig,
     [
@@ -921,10 +920,10 @@ export function captureNativeAuthorOperation(
   if (Object.keys(roles).length === 0) {
     const plan = parseRunBudgetPlan(resolvePlan(runPlan.planId));
     if (plan === undefined) throw new Error('native-operation-plan-unresolvable');
-    const vision = captureNativeVisionRole();
+    const vision = captureNativeVisionRole(input.projectPath);
     token = Object.freeze({ kind: 'native-operation-capture' });
     const enhancedGeneration = captureNativeEnhancedGeneration(
-      readModelConfigFromDisk(),
+      authorPolicyConfig,
       enhancedCaptureOpts,
     );
     captures.set(token, {

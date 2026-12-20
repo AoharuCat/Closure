@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  isLocalProviderKey,
   VISUAL_MODEL_NOT_IMPLEMENTED_IN_050_CODE,
   type ModelConfig,
   type ModelRef,
@@ -26,7 +27,11 @@ import {
 } from '@closure/novelai-core/preciseReference';
 import { getVisualAsset } from '../db/visualRegistryRepository';
 import { assertStrictlyInside, assertWithinProject } from '../ipc/pathGuard';
-import { resolveModelForProject } from '../runtime/modelGateway/localOnlyPolicy';
+import {
+  LocalOnlyModelBlockedError,
+  ModelResolutionError,
+  resolveModelForProject,
+} from '../runtime/modelGateway/localOnlyPolicy';
 import {
   resolveFailClosedVisualRatingScope,
   type ResolveGeneratedAssetRatingInput,
@@ -429,9 +434,7 @@ export function resolveConfiguredImageTargetStrict(
   projectPath?: string,
 ): { resolved: ResolvedModel; imageApi?: 'novelai' } | null {
   // 11A-c (0.5.0): `google_gemini_imagen_4` has no real transport in 0.5.0; never resolve or bill it.
-  if (engine === 'google_gemini_imagen_4') {
-    return null;
-  }
+  if (engine === 'google_gemini_imagen_4') return null;
 
   const candidates: Array<{
     keyId: string;
@@ -472,30 +475,27 @@ export function resolveConfiguredImageTargetStrict(
 
   candidates.sort((a, b) => a.priority - b.priority);
 
+  let localBlock: LocalOnlyModelBlockedError | undefined;
+  const resolve =
+    resolveModelRef as unknown as typeof import('../ipc/modelGatewayIpc').resolveModel;
   for (const candidate of candidates) {
     try {
+      const ref = { keyId: candidate.keyId, modelId: candidate.modelId };
       const resolved = projectPath
-        ? resolveModelForProject(
-            { keyId: candidate.keyId, modelId: candidate.modelId },
-            {
-              projectPath,
-              config,
-              slot: 'image',
-              resolve:
-                resolveModelRef as unknown as typeof import('../ipc/modelGatewayIpc').resolveModel,
-            },
-          )
-        : resolveModelRef({ keyId: candidate.keyId, modelId: candidate.modelId }, config);
+        ? resolveModelForProject(ref, { projectPath, config, slot: 'image', resolve })
+        : resolveModelRef(ref, config);
       if (resolved.protocol !== 'openai-compatible' || resolved.capability !== 'image') continue;
-      if (!resolved.baseUrl.trim() || !resolved.apiKey.trim()) continue;
-      return {
-        resolved,
-        ...(candidate.imageApi ? { imageApi: candidate.imageApi } : {}),
-      };
-    } catch {
-      // Skip incomplete/unconfigured entries and continue searching admitted targets.
+      const key = config.keys.find((k) => k.id === resolved.keyId);
+      const keyless = !resolved.apiKey.trim() && !(key && isLocalProviderKey(key));
+      if (!resolved.baseUrl.trim() || keyless) continue;
+      return { resolved, ...(candidate.imageApi ? { imageApi: candidate.imageApi } : {}) };
+    } catch (err) {
+      // Incomplete config entries are skipped; a local-only block surfaces once nothing admits.
+      if (err instanceof LocalOnlyModelBlockedError) localBlock ??= err;
+      else if (!(err instanceof ModelResolutionError)) throw err;
     }
   }
+  if (localBlock) throw localBlock;
   return null;
 }
 

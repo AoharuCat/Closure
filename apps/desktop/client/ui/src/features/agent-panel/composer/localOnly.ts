@@ -3,15 +3,14 @@ import type {
   CreativePreferences,
   ModelConfig,
   ModelRef,
-  SlotAssignment,
   TaskPresetSummary,
 } from '@closure/shared-contracts';
-import {
-  hasEnabledLocalTextModel,
-  isLocalModelRef,
-  validateTaskSlotsLocal,
-} from '@closure/shared-contracts';
+import { isLocalModelRef } from '@closure/shared-contracts';
 import { listTaskPresets } from '../../../shared/api/taskPresets';
+import {
+  isLocalOnlyProject,
+  localOnlyDialogueReady,
+} from '../../../shared/model/localOnlyReadiness';
 import { useAppStore } from '../../../shared/store/appStore';
 import { useToastStore } from '../../../shared/store/toastStore';
 
@@ -28,7 +27,12 @@ export type OrderedPresetChoice = {
   disabled: boolean;
 };
 
-/** Fail-closed front-end preflight for a local-only project. */
+/**
+ * Fail-closed front-end preflight for a local-only project. Only the dialogue primary that will
+ * dispatch (plus an enabled local text model) must be local, even under a local-marked preset.
+ * Non-dialogue slots and fallback chains stay untouched: the shell drops cloud fallbacks at
+ * dispatch (`filterLocalFallbacks`) and enforces local-only on other slots at their own dispatch.
+ */
 export async function evaluateLocalOnlySendReadiness(
   modelConfig: ModelConfig,
   listPresets: () => Promise<TaskPresetSummary[] | null> = listTaskPresets,
@@ -44,40 +48,42 @@ export async function evaluateLocalOnlySendReadiness(
     const current = Array.isArray(presets)
       ? presets.find((preset) => preset.name === activePreset)
       : undefined;
-    return current?.local === true
-      ? { ok: true }
-      : { ok: false, messageKey: 'agent.localOnlySendBlocked' };
+    if (current?.local !== true) return { ok: false, messageKey: 'agent.localOnlySendBlocked' };
   }
-  const violations = validateTaskSlotsLocal(modelConfig, modelConfig.taskModels ?? {});
-  if (violations.length > 0) return { ok: false, messageKey: 'agent.localOnlyInvalidConfig' };
-  if (!hasEnabledLocalTextModel(modelConfig)) {
-    return { ok: false, messageKey: 'agent.localOnlyInvalidConfig' };
-  }
-  return { ok: true };
+  return localOnlyDialogueReady(modelConfig)
+    ? { ok: true }
+    : { ok: false, messageKey: 'agent.localOnlyInvalidConfig' };
 }
 
 /**
- * Async local-only check used before clearing the composer or dispatching.
- * Holds the composer send lock while the active preset is re-validated.
+ * Async local-only preflight before clearing the composer or dispatching. Takes the composer send
+ * lock synchronously, checks session switching across the await, and keeps the lock held on success
+ * until the caller's `finally` releases it.
  */
 export async function guardLocalOnlySend(
   lock: { current: boolean },
   setPending: (pending: boolean) => void,
   t: (key: string) => string,
+  capturedKey?: string,
+  currentKeyRef?: { current: string },
 ): Promise<boolean> {
-  const state = useAppStore.getState();
-  const preferences = state.creativeFields.creative_preferences as CreativePreferences | undefined;
-  if (preferences?.localModelOnly !== true) return true;
   lock.current = true;
   setPending(true);
+  if (!isLocalOnlyProject(useAppStore.getState().creativeFields)) return true;
+  let ok = false;
   try {
-    const verdict = await evaluateLocalOnlySendReadiness(state.modelConfig);
-    if (verdict.ok) return true;
-    useToastStore.getState().showToast(t(verdict.messageKey), 'warning');
-    return false;
+    const verdict = await evaluateLocalOnlySendReadiness(useAppStore.getState().modelConfig);
+    if (capturedKey !== undefined && currentKeyRef && currentKeyRef.current !== capturedKey) {
+      return false;
+    }
+    ok = verdict.ok;
+    if (!verdict.ok) useToastStore.getState().showToast(t(verdict.messageKey), 'warning');
+    return ok;
   } finally {
-    lock.current = false;
-    setPending(false);
+    if (!ok) {
+      lock.current = false;
+      setPending(false);
+    }
   }
 }
 
@@ -143,13 +149,11 @@ export function isLocalOnlyBlocked(
   return projectLocalOnly && ref !== undefined && !isLocalModelRef(modelConfig, ref);
 }
 
-export function keepLocalFallbacks(
-  fallbacks: SlotAssignment['fallbacks'] | undefined,
+/** Dialogue slot rewrite: a manual slot change leaves any applied preset (the shell clears it too). */
+export function withDialogueTaskModels(
   modelConfig: ModelConfig,
-  projectLocalOnly: boolean,
-): { fallbacks: SlotAssignment['fallbacks'] } | Record<string, never> {
-  const kept = projectLocalOnly
-    ? fallbacks?.filter((fallback) => isLocalModelRef(modelConfig, fallback))
-    : fallbacks;
-  return kept && kept.length > 0 ? { fallbacks: kept } : {};
+  taskModels: ModelConfig['taskModels'],
+): ModelConfig {
+  const { activePreset: _leftPreset, ...rest } = modelConfig;
+  return { ...rest, taskModels };
 }
