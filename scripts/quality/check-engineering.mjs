@@ -131,7 +131,7 @@ export function checkStrictTsconfigs() {
 
 /**
  * 2. Enforce zero forbidden heavy dependencies in desktop runtime packages
- *    (per `.trellis/spec/shell/storage-lifecycle-bundle-contract.md` §3-4).
+ *    (per `docs/architecture/shell/storage-lifecycle-bundle-contract.md` §3-4).
  */
 export function checkForbiddenRuntimeDeps() {
   const issues = [];

@@ -1,5 +1,5 @@
 // dependency-cruiser — enforces cross-layer / cross-package direction rules
-// from docs/architecture/module-boundaries.md. Run via `pnpm lint`.
+// from docs/architecture/core/module-boundaries.md. Run via `pnpm lint`.
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [

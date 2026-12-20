@@ -1,17 +1,18 @@
 # Closure 贡献指南 · Contributing Guide
 
-> **English quick start:** Fork `AoharuCat/Closure` → create a branch from `main` → verify Node `>=24.22.3 <25` (`.nvmrc`) & `corepack enable` (`pnpm >=12`) → run `pnpm install && pnpm rebuild -r better-sqlite3 && node scripts/setup-git-hooks.mjs` → implement your focused change → pass the quality gates (`pnpm check:standards && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test && pnpm credits:check && node scripts/publish-public.mjs --check-sanitized`) → open a Pull Request against `main`. CI runs standards gates, typecheck, lint, unit/integration tests, shell build, and real Electron startup smoke across Linux, Windows, and macOS. By submitting a contribution, you agree to license it under **AGPL-3.0-or-later**.
+> **English quick start:** Fork `AoharuCat/Closure` → create a branch from `dev` or `main` → verify Node `>=24.22.3 <25` (`.nvmrc`) & `corepack enable` (`pnpm >=12`) → run `pnpm install && pnpm rebuild -r better-sqlite3 && node scripts/setup-git-hooks.mjs` → implement your focused change → pass the quality gates (`pnpm check:standards && pnpm format:check && pnpm typecheck && pnpm lint && pnpm test && pnpm credits:check && node scripts/check-sanitized.mjs`) → open a Pull Request against `main` or `dev`. CI runs standards gates, sanitization check, typecheck, lint, unit/integration tests, shell build, and real Electron startup smoke across Linux, Windows, and macOS. By submitting a contribution, you agree to license it under **AGPL-3.0-or-later**.
 
-感谢你为 Closure 贡献代码、文档或反馈！Closure 是开源、本地优先的长篇 AI 小说创作 IDE / 叙事操作系统（基于 Electron `45.6.1` + React 19 + TypeScript 构建）。本指南涵盖双仓协作模型、本地环境搭建、真实脚本说明与提交门禁。
+感谢你为 Closure 贡献代码、文档或反馈！Closure 是开源、本地优先的长篇 AI 小说创作 IDE / 叙事操作系统（基于 Electron `45.6.1` + React 19 + TypeScript 构建）。本指南涵盖单公开仓协作模型、本地环境搭建、真实脚本说明与提交门禁。
 
-## 双仓协作模型（先读）
+## 协作与分支模型（先读）
 
-Closure 采用公开协作仓与内部开发仓定期同步的双仓架构：
+Closure 采用单一公开代码仓库协作模型：
 
-- **公开仓库 [`AoharuCat/Closure`](https://github.com/AoharuCat/Closure)**（`main` 分支）——公开发布、社区讨论与外部协作入口。**所有外部 Issue 与 Pull Request 均在此提交**，GitHub Actions 会在 Linux、Windows、macOS 三平台自动执行完整验证门禁。
-- **内部维护开发仓**（`dev` 分支）——核心维护团队日常迭代分支，通过白名单脱敏同步脚本（`scripts/publish-public.mjs`，生成 `sync: dev@<hash>` 快照）发布至公仓，并将外部合入的 PR 自动回注。
+- **公开仓库 [`AoharuCat/Closure`](https://github.com/AoharuCat/Closure)**：所有源代码、公开架构文档、Issue 与 Pull Request 均在此统一维护；GitHub Actions 会在 Linux、Windows、macOS 三平台自动执行完整验证门禁。
+- **`main` 发布分支**：保持稳定可发布状态，仅合并经验证的变更与版本发布。
+- **`dev` 开发分支**：日常功能集成与迭代分支，阶段验证通过后合并至 `main`。
 
-因此公仓提交历史呈现清晰的阶段快照形态——这是双仓脱敏发布机制的正常表现。**外部贡献者只需直接操作公仓**：Fork `AoharuCat/Closure` → 从 `main` 切出特性分支 → 提交 PR。
+外部贡献者请直接 Fork `AoharuCat/Closure`，从 `main` 或 `dev` 切出特性分支提交 PR；提交流水线会通过 `node scripts/check-sanitized.mjs` 自动校验零敏感标识与零本地私有路径泄漏。
 
 ## 环境准备
 
@@ -49,7 +50,7 @@ pnpm rebuild -r better-sqlite3
 | `pnpm lint` | 运行 ESLint 代码规范检查 + `dependency-cruiser` 模块依赖与安全边界门禁 |
 | `pnpm deadcode` | 运行 `knip` 检查未使用的文件、导出与冗余依赖 |
 | `pnpm credits:check` | 校验第三方开源许可证声明与打包致谢清单是否同步（变更依赖后用 `pnpm credits:generate` 更新） |
-| `node scripts/publish-public.mjs --check-sanitized` | 扫描公仓同步白名单（`scripts/publish-paths.json`）内全部文件，确保零敏感标识泄漏 |
+| `node scripts/check-sanitized.mjs`（或 `pnpm check:sanitized`） | 扫描公开仓全部 Git 跟踪及未忽略文件，确保零敏感标识与零本地私有路径回流 |
 
 > **测试注意事项**：请始终使用根命令 `pnpm test`（或定向过滤如 `pnpm test -- --filter=@closure/desktop-agent`），**切勿在仓库根目录裸跑 `npx vitest run`**——根级直接调用会绕过 `scripts/run-tests.mjs` 的合成环境隔离并丢失 UI 子包的 `jsdom` 配置，导致大量误报失败。
 
@@ -66,13 +67,14 @@ pnpm rebuild -r better-sqlite3
 - `packages/model-protocols`（`@closure/model-protocols`）— 多通道模型协议、BYO 酒馆桥接与本地 CLI 桥接适配层
 - `packages/novelai-core`（`@closure/novelai-core`）— Visual Studio `2.0.10` 核心编排与自包含离线视觉词典构建（支持 Fork 仓库无需外部私仓即可独立构包）
 - `packages/story-sync`（`@closure/story-sync`）— 架空世界地图、故事结构与章节状态的同步契约与差异引擎
+- `docs/architecture/` — 模块边界、创作循环、安全沙盒、存储生命周期与 UI 设计规范等公开架构契约（总索引见 [docs/architecture/README.md](docs/architecture/README.md)）
 - `docs/guides/`、`docs/diagrams/`、`docs/assets/` — 用户实操指南（见 [快速上手与安装指南](docs/guides/快速上手与安装指南.md)、[长篇防写崩与双轨创作指南](docs/guides/长篇防写崩与双轨创作指南.md)、[时间线指南](docs/guides/时间线指南.md)）、架构图源与视觉资产；完整在线文档见 [Closure 官方网站](https://aoharucat.github.io/Closure/)
 - `LICENSES/` 与 [`NOTICE`](NOTICE) — 第三方开源组件许可证全文、参考项目致谢（`SOURCES.json`）与合规清单
-- `scripts/` — 隔离测试入口、许可证核验、版本号同步、发布预检与公仓白名单同步脚本
+- `scripts/` — 隔离测试入口、许可证核验、版本号同步、发布预检与公开仓脱敏扫描脚本
 
 ## 开发与提交流程
 
-1. Fork 公仓 `AoharuCat/Closure`，从 `main` 创建语义清晰的分支（如 `fix/timeline-diff-scroll`、`feat/atlas-export-scale`）。
+1. Fork 公仓 `AoharuCat/Closure`，从 `main` 或 `dev` 创建语义清晰的分支（如 `fix/timeline-diff-scroll`、`feat/atlas-export-scale`）。
 2. 保持改动聚焦：一个 PR 只解决一件事，避免顺手混入无关格式化或大面积重构。
 3. **提交 PR 前请在本地完整通过以下门禁**：
    ```bash
@@ -82,11 +84,11 @@ pnpm rebuild -r better-sqlite3
    pnpm lint
    pnpm test
    pnpm credits:check
-   node scripts/publish-public.mjs --check-sanitized
+   node scripts/check-sanitized.mjs
    ```
-   若新增或升级了第三方依赖，请先运行 `pnpm credits:generate` 并确认新增许可证文件已登记在 [`NOTICE`](NOTICE) 与 `scripts/publish-paths.json` 中。
-4. 若改动涉及用户可见交互、安装配置或核心功能边界，请同步更新 [`README.md`](README.md) / [`README.en.md`](README.en.md)、[`CHANGELOG.md`](CHANGELOG.md)（`[Unreleased]` 段）及 [`docs/guides/`](docs/guides/快速上手与安装指南.md) 下相关指南（公仓不同步裸 `docs/` 根目录下的内部规划文件，公开文档链接请始终指向 `docs/guides/`、`docs/assets/` 或 [官方网站](https://aoharucat.github.io/Closure/)）。
-5. 向 `AoharuCat/Closure` 的 `main` 分支发起 Pull Request，按模板填写改动原因与验证结果。三平台 CI（含 Electron 真主进程启动冒烟）全部通过后由维护者审阅合并。
+   若新增或升级了第三方依赖，请先运行 `pnpm credits:generate` 并确认新增许可证文件已登记在 [`NOTICE`](NOTICE) 中且通过 `pnpm credits:check` / `pnpm credits:test`。
+4. 若改动涉及用户可见交互、安装配置或核心功能边界，请同步更新 [`README.md`](README.md) / [`README.en.md`](README.en.md)、[`CHANGELOG.md`](CHANGELOG.md)（`[Unreleased]` 段）以及 [`docs/architecture/`](docs/architecture/README.md) 或 [`docs/guides/`](docs/guides/快速上手与安装指南.md) 下相关文档。
+5. 向 `AoharuCat/Closure` 的 `main` 或 `dev` 分支发起 Pull Request，按模板填写改动原因与验证结果。三平台 CI（含脱敏门禁与 Electron 真主进程启动冒烟）全部通过后由维护者审阅合并。
 
 ## 代码与界面规范
 

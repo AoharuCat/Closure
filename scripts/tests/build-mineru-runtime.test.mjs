@@ -90,10 +90,10 @@ test('build-mineru-runtime.yml is valid YAML, workflow_dispatch only, with least
   const inputs = workflow.on.workflow_dispatch.inputs;
   assert.equal(inputs.target.default, 'win32-x64-cpu');
   assert.equal(inputs.publish_release.default, false);
-  assert.equal(inputs.allow_private_run.default, false);
+  assert.equal(inputs.allow_private_run, undefined, 'allow_private_run must be removed');
 });
 
-test('build-mineru-runtime.yml enforces env: binding (zero raw inputs/needs interpolation in run:) and private-repo guard', () => {
+test('build-mineru-runtime.yml enforces env: binding (zero raw inputs/needs interpolation in run:) and single-repo layout', () => {
   for (const [jobName, job] of Object.entries(workflow.jobs)) {
     for (const step of job.steps ?? []) {
       if (typeof step.run !== 'string') continue;
@@ -105,11 +105,12 @@ test('build-mineru-runtime.yml enforces env: binding (zero raw inputs/needs inte
     }
   }
 
-  for (const jobName of ['build-runtime', 'publish-runtime']) {
-    const cond = String(workflow.jobs[jobName].if ?? '');
-    assert.match(cond, /AoharuCat\/Closure-private/);
-    assert.match(cond, /inputs\.allow_private_run == true/);
-  }
+  assert.doesNotMatch(rawYaml, /Closure-private/);
+  assert.doesNotMatch(rawYaml, /allow_private_run/);
+  assert.match(
+    String(workflow.jobs['publish-runtime'].if ?? ''),
+    /inputs\.publish_release == true|needs\.prepare\.outputs\.publish_release == 'true'/,
+  );
 
   assert.equal(workflow.env.MINERU_VERSION, MINERU_TARGET_VERSION);
   assert.equal(workflow.env.PYTHON_VERSION, MINERU_PYTHON_VERSION);

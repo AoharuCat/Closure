@@ -118,7 +118,7 @@ set "LAST_EXIT=!ERRORLEVEL!"
 goto done
 
 :cmd_sanitized
-node scripts/publish-public.mjs --check-sanitized
+node scripts/check-sanitized.mjs
 set "LAST_EXIT=!ERRORLEVEL!"
 goto done
 

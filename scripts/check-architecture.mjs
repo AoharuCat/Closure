@@ -59,7 +59,6 @@ const SKIP_DIRS = new Set([
   '.vite',
   '.trellis',
   'tmp-profiles',
-  'closure-stable',
   'NovelAIPromptStudio',
   'vendor',
   'fixtures',

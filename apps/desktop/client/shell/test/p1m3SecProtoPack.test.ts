@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,7 +74,13 @@ import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { fetchClosureFile } from '../main/orisonFileProtocol';
 import { startObservability, stopObservability } from '../main/observability/runtime';
 import afterPackSlim from '../build/afterPackSlim.mjs';
-import { parseLsTreeBlobs } from '../../../../../scripts/publish-public.mjs';
+import {
+  parseCliArgs,
+  parseLocalSanitizePatterns,
+  parseLsTreeBlobs,
+  scanEntries,
+  scanStaged,
+} from '../../../../../scripts/check-sanitized.mjs';
 
 function makeMainEvent(url = 'file:///C:/app/index.html', senderId = 77) {
   const mainFrame = { url, isDestroyed: () => false };
@@ -306,17 +313,123 @@ describe('P1 Micro Batch 3 security, observability, packaging & script hardening
     }
   });
 
-  it('publish-public parseLsTreeBlobs parses NUL-delimited ls-tree output with spaces and Unicode paths in one batch', () => {
+  it('check-sanitized parseLsTreeBlobs parses NUL-delimited ls-tree output with spaces and Unicode paths in one batch', () => {
     const sample = [
       '100644 blob aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tREADME.md',
       '100644 blob bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\tdocs/guides/时间线 指南.md',
-      '100755 blob cccccccccccccccccccccccccccccccccccccccc\tscripts/publish-public.mjs',
+      '100755 blob cccccccccccccccccccccccccccccccccccccccc\tscripts/check-sanitized.mjs',
       '',
     ].join('\0');
     const map = parseLsTreeBlobs(sample, true);
     expect(map.size).toBe(3);
     expect(map.get('README.md')).toBe('a'.repeat(40));
     expect(map.get('docs/guides/时间线 指南.md')).toBe('b'.repeat(40));
-    expect(map.get('scripts/publish-public.mjs')).toBe('c'.repeat(40));
+    expect(map.get('scripts/check-sanitized.mjs')).toBe('c'.repeat(40));
+  });
+
+  it('check-sanitized scanEntries blocks private workflow paths, symlinks, generic OS user leaks, and local wordlist hits', () => {
+    const localPatterns = parseLocalSanitizePatterns(
+      '# comment\n/[invalid-regex/i\nsecret-codename-xyz\n/forbidden_handle_\\d+/i\n',
+    );
+    const findings = scanEntries(
+      [
+        { file: '.trellis/spec/core/foo.md', readBytes: () => Buffer.from('internal') },
+        {
+          file: 'AGENTS.md',
+          isSymlink: true,
+          linkTarget: '../Closure-private/AGENTS.md',
+          readBytes: () => null,
+        },
+        {
+          file: 'docs/guide.md',
+          readBytes: () =>
+            Buffer.from(
+              'see C:\\Users\\jdoe\\Downloads\\x.json and C:\\Users\\JDOE~1\\Temp and Closure-private',
+            ),
+        },
+        {
+          file: 'apps/desktop/client/shell/test/sample.test.ts',
+          readBytes: () =>
+            Buffer.from(
+              'const p = "/home/jdoe/work/a.txt"; const r = "C:/AI/demo"; // secret-codename-xyz',
+            ),
+        },
+        {
+          file: 'apps/desktop/client/shell/main/safeExample.ts',
+          readBytes: () =>
+            Buffer.from(
+              '// TEMP=C:\\Users\\USERNA~1\\Temp and /home/linuxbrew/.linuxbrew/bin/agy and https://ai/docs',
+            ),
+        },
+        {
+          file: 'apps/desktop/client/shell/test/polishWaveA1InfraSec.test.ts',
+          readBytes: () => Buffer.from("expect(prepSrc).not.toContain('closure-stable');"),
+        },
+      ],
+      { extraPatterns: localPatterns },
+    );
+    expect(findings.some((item) => item.includes('.trellis/spec/core/foo.md'))).toBe(true);
+    expect(findings.some((item) => item.includes('AGENTS.md') && item.includes('受保护路径'))).toBe(
+      true,
+    );
+    expect(findings.some((item) => item.includes('AGENTS.md') && item.includes('符号链接'))).toBe(
+      true,
+    );
+    expect(findings.some((item) => item.includes('docs/guide.md') && item.includes('jdoe'))).toBe(
+      true,
+    );
+    expect(findings.some((item) => item.includes('Closure-private'))).toBe(true);
+    expect(
+      findings.some((item) => item.includes('sample.test.ts') && item.includes('/home/jdoe')),
+    ).toBe(true);
+    expect(
+      findings.some((item) => item.includes('sample.test.ts') && item.includes('[A-Z]:/AI/')),
+    ).toBe(true);
+    expect(
+      findings.some((item) => item.includes('sample.test.ts') && item.includes('本地私有脱敏词表')),
+    ).toBe(true);
+    expect(findings.some((item) => item.includes('safeExample.ts'))).toBe(false);
+    expect(findings.some((item) => item.includes('polishWaveA1InfraSec.test.ts'))).toBe(false);
+  });
+
+  it('check-sanitized parseCliArgs supports --staged, --ref <ref>, and --ref=<ref>', () => {
+    expect(parseCliArgs([])).toEqual({ staged: false, ref: null });
+    expect(parseCliArgs(['--staged'])).toEqual({ staged: true, ref: null });
+    expect(parseCliArgs(['--ref', 'HEAD'])).toEqual({ staged: false, ref: 'HEAD' });
+    expect(parseCliArgs(['--ref=main'])).toEqual({ staged: false, ref: 'main' });
+    expect(() => parseCliArgs(['--staged', '--ref=HEAD'])).toThrow();
+  });
+
+  it('check-sanitized scanStaged catches staged OS user leaks, forbidden paths, and local sanitize-local.txt words', () => {
+    const tmpRepo = mkdtempSync(path.join(os.tmpdir(), 'closure-sanitized-staged-'));
+    try {
+      execFileSync('git', ['init'], { cwd: tmpRepo, stdio: 'ignore' });
+      writeFileSync(
+        path.join(tmpRepo, '.git', 'info', 'sanitize-local.txt'),
+        'custom-private-token-999\n',
+        'utf8',
+      );
+      writeFileSync(path.join(tmpRepo, 'clean.txt'), 'hello public world\n', 'utf8');
+      execFileSync('git', ['add', 'clean.txt'], { cwd: tmpRepo, stdio: 'ignore' });
+      expect(scanStaged(tmpRepo).findings).toEqual([]);
+
+      writeFileSync(
+        path.join(tmpRepo, 'leak.ts'),
+        'const x = "C:/Users/jdoe/Downloads/secret.json"; // custom-private-token-999\n',
+        'utf8',
+      );
+      writeFileSync(path.join(tmpRepo, 'AGENTS.md'), '# private\n', 'utf8');
+      execFileSync('git', ['add', 'leak.ts', 'AGENTS.md'], { cwd: tmpRepo, stdio: 'ignore' });
+      const stagedRes = scanStaged(tmpRepo);
+      expect(stagedRes.findings.some((f) => f.includes('leak.ts') && f.includes('jdoe'))).toBe(
+        true,
+      );
+      expect(
+        stagedRes.findings.some((f) => f.includes('leak.ts') && f.includes('本地私有脱敏词表')),
+      ).toBe(true);
+      expect(stagedRes.findings.some((f) => f.includes('AGENTS.md'))).toBe(true);
+    } finally {
+      rmBestEffort(tmpRepo);
+    }
   });
 });

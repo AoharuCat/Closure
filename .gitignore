@@ -26,6 +26,7 @@ docs/tests/
 # ── Secrets / env ──
 .env
 .env.local
+.env.*.local
 .env.agent.local
 .observability.local.json
 **/wrangler.local.jsonc
@@ -39,82 +40,17 @@ logs/
 # ── Tooling / editor ──
 .DS_Store
 .worktrees/
-.omc/
-# .claude/ 整体本地；例外：Closure 自有 workflow skill（Phase 2.3 强制 gate，无 installer 兜底）随仓版本化；其余（装机 skill / settings.local）维持本地
-.claude/*
-!.claude/skills
-.claude/skills/*
-!.claude/skills/closure-code-review/
-!.claude/skills/daytime-runner/
 
-# Local links to Claude-installed shared skills. Recreate with
-# scripts/setup-codex-shared-skills.ps1; their sources are local-only.
-/.agents/skills/anysearch-skill
-/.agents/skills/brandkit
-/.agents/skills/brutalist-skill
-/.agents/skills/closure-code-review
-/.agents/skills/code-humanizer
-/.agents/skills/gpt-tasteskill
-/.agents/skills/image-to-code-skill
-/.agents/skills/imagegen-frontend-mobile
-/.agents/skills/imagegen-frontend-web
-/.agents/skills/minimalist-skill
-/.agents/skills/mineru
-/.agents/skills/onetake
-/.agents/skills/output-skill
-/.agents/skills/playwright-cli
-/.agents/skills/redesign-skill
-/.agents/skills/soft-skill
-/.agents/skills/stitch-skill
-/.agents/skills/taste-skill
-/.agents/skills/taste-skill-v1
-/.agents/skills/wds-*
-
-# ── Local working drafts (plans / reviews / specs) — not version-controlled ──
-.scratch/
-docs/internal/archive/
-docs/internal/*-plan.md
-
-# ── 外部下载的第三方插件项目（非本仓库内容）──
-oh-story-claudecode-main/
-
-# ── 外部参考资料与本地宣传片音视频素材（明确不版本控制）──
-docs/参考资料（不要git）/
-docs/music/
-docs/videos/
-videos/
-
-# CodeGraph index (tool artifact)
-.codegraph/
-# playwright MCP / CLI 目检遗留（截图/DOM 快照/控制台日志——临时产物不入库）
-.playwright-mcp/
-.playwright-cli/
-
-# 测试运行 cwd 残留（rm-residue-registry 登记的已知形态）
+# ── Test residues & local runtime staging ──
 apps/**/test-tmp-*/
 apps/desktop/client/shell/resources/local-embedding/
-# 由 scripts/prepare-local-runtimes.mjs 在打包期暂存，避免构建期意外入库
+# Staged by scripts/prepare-local-runtimes.mjs during packaging
 apps/desktop/client/shell/resources/local-llama/
 apps/desktop/client/shell/resources/research-engine/
-.gstack/
 tmp-profiles/
-.trellis/tmp-profiles/
-.t/
 **/.vitest/
-# 可由构建脚本确定性重建的 41.74 MB 视觉词典 SQLite（保留 manifest.json 入库）
+# Deterministically rebuilt 41.74 MB visual dictionary SQLite (manifest.json stays tracked)
 apps/desktop/client/shell/resources/visual-kb/visual-dictionary.sqlite
-# Python 字节码缓存（含 scripts/tests/__pycache__）
+# Python bytecode cache (including scripts/tests/__pycache__)
 __pycache__/
 *.pyc
-
-# >>> AI-WORKFLOW:START >>>
-# Managed by ai-workflow (<workflow-root>) — edits outside this block are preserved.
-.codegraph/
-.scratch/
-.playwright-mcp/
-tmp-profiles/
-.trellis/tmp-profiles/
-.env
-.env.local
-.env.*.local
-# <<< AI-WORKFLOW:END <<<

@@ -1,6 +1,6 @@
 # 全应用共享组件与 Fluent 原语复用速查目录
 
-> **写新 UI 前必查此表**（见 `.trellis/spec/ui/design-system.md` §0.1）：优先复用本目录与 Fluent UI v9 原生件；禁止在 `features/**` 内手写裸 `<select>`、裸 `<details>`、手搓 6px 状态圆点、重复错误横幅或裸色值。
+> **写新 UI 前必查此表**（见 `docs/architecture/ui/design-system.md` §0.1）：优先复用本目录与 Fluent UI v9 原生件；禁止在 `features/**` 内手写裸 `<select>`、裸 `<details>`、手搓 6px 状态圆点、重复错误横幅或裸色值。
 
 ## 1. Fluent UI v9 官方原语出口（`shared/components/fluent`）
 

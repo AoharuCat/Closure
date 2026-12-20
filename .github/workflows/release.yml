@@ -46,11 +46,6 @@ on:
         required: false
         default: false
         type: boolean
-      allow_private_run:
-        description: 'Explicitly allow running heavy packaging jobs on AoharuCat/Closure-private'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -63,12 +58,11 @@ env:
   MAX_GITHUB_RELEASE_ASSET_BYTES: '2000000000'
 
 jobs:
-  # Lightweight resolver: computes version, publication mode, manifest cache keys,
-  # and enforces the private-repo cost guard before spinning up heavy runners.
+  # Lightweight resolver: computes version, publication mode, and manifest cache keys
+  # before spinning up heavy platform runners.
   prepare:
     runs-on: ubuntu-latest
     outputs:
-      run_allowed: ${{ steps.meta.outputs.run_allowed }}
       version: ${{ steps.meta.outputs.version }}
       tag_name: ${{ steps.meta.outputs.tag_name }}
       publish_mode: ${{ steps.meta.outputs.publish_mode }}
@@ -91,7 +85,6 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          REPOSITORY: ${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
           SHORT_SHA: ${{ github.sha }}
           INPUT_VERSION: ${{ inputs.version }}
@@ -100,16 +93,8 @@ jobs:
           INPUT_INCLUDE_WIN_FULL: ${{ inputs.include_windows_full }}
           INPUT_INCLUDE_MACOS: ${{ inputs.include_macos }}
           INPUT_INCLUDE_LINUX: ${{ inputs.include_linux }}
-          INPUT_ALLOW_PRIVATE: ${{ inputs.allow_private_run }}
         run: |
           set -euo pipefail
-
-          if [ "${REPOSITORY}" = "AoharuCat/Closure-private" ] && ! { [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_ALLOW_PRIVATE}" = "true" ]; }; then
-            RUN_ALLOWED="false"
-            echo "[prepare] Private-repo cost guard active on ${REPOSITORY} (set allow_private_run=true via workflow_dispatch to override)."
-          else
-            RUN_ALLOWED="true"
-          fi
 
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             PUBLISH_MODE="${INPUT_PUBLISH_MODE:-draft}"
@@ -148,7 +133,6 @@ jobs:
           FULL_HASH="$(node scripts/fetch-full-runtime-assets.mjs --mode full --manifest-hash)"
 
           {
-            echo "run_allowed=${RUN_ALLOWED}"
             echo "version=${VERSION}"
             echo "tag_name=${TAG_NAME}"
             echo "publish_mode=${PUBLISH_MODE}"
@@ -160,7 +144,7 @@ jobs:
             echo "full_manifest_hash=${FULL_HASH}"
           } >> "${GITHUB_OUTPUT}"
 
-          echo "[prepare] run_allowed=${RUN_ALLOWED} version=${VERSION} tag=${TAG_NAME} publish_mode=${PUBLISH_MODE}"
+          echo "[prepare] version=${VERSION} tag=${TAG_NAME} publish_mode=${PUBLISH_MODE}"
           echo "[prepare] targets: win_lite=${INC_WIN_LITE} win_full=${INC_WIN_FULL} macos=${INC_MACOS} linux=${INC_LINUX}"
           echo "[prepare] cache keys: lite=${LITE_HASH} full=${FULL_HASH}"
 
@@ -168,7 +152,6 @@ jobs:
   preflight:
     needs: [prepare]
     if: >-
-      needs.prepare.outputs.run_allowed == 'true' &&
       !(github.event_name == 'workflow_dispatch' && inputs.skip_preflight == true)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -194,7 +177,7 @@ jobs:
         run: pnpm check:standards
 
       - name: Public repository sanitization gate
-        run: node scripts/publish-public.mjs --check-sanitized
+        run: node scripts/check-sanitized.mjs
 
       - name: Verify Full runtime manifest & release pipeline tests
         run: |
@@ -207,8 +190,6 @@ jobs:
     needs: [prepare, preflight]
     if: >-
       always() &&
-      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
-      needs.prepare.outputs.run_allowed == 'true' &&
       needs.prepare.outputs.include_windows_lite == 'true' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: windows-latest
@@ -265,8 +246,8 @@ jobs:
 
       - name: Build renderer + main
         env:
-          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
-          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
       - name: Build Windows x64 Lite NSIS installer + latest.yml
@@ -352,8 +333,6 @@ jobs:
     needs: [prepare, preflight]
     if: >-
       always() &&
-      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
-      needs.prepare.outputs.run_allowed == 'true' &&
       needs.prepare.outputs.include_windows_full == 'true' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: windows-latest
@@ -409,8 +388,8 @@ jobs:
 
       - name: Build renderer + main
         env:
-          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
-          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
       - name: Build Windows Full x64 NSIS installer (isolated from latest.yml)
@@ -453,8 +432,6 @@ jobs:
     needs: [prepare, preflight]
     if: >-
       always() &&
-      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
-      needs.prepare.outputs.run_allowed == 'true' &&
       needs.prepare.outputs.include_macos == 'true' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: macos-latest
@@ -497,8 +474,8 @@ jobs:
 
       - name: Build renderer + main
         env:
-          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
-          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
       - name: Build macOS app (arm64 + x64)
@@ -555,8 +532,6 @@ jobs:
     needs: [prepare, preflight]
     if: >-
       always() &&
-      (github.repository != 'AoharuCat/Closure-private' || (github.event_name == 'workflow_dispatch' && inputs.allow_private_run == true)) &&
-      needs.prepare.outputs.run_allowed == 'true' &&
       needs.prepare.outputs.include_linux == 'true' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
     runs-on: ubuntu-latest
@@ -599,8 +574,8 @@ jobs:
 
       - name: Build renderer + main
         env:
-          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
-          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ (github.repository == 'AoharuCat/Closure' || github.repository == 'AoharuCat/Closure-private') && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
+          CLOSURE_OBSERVABILITY_BUILD_URL: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_BUILD_URL || '' }}
+          CLOSURE_OBSERVABILITY_INGEST_KEY: ${{ github.repository == 'AoharuCat/Closure' && secrets.CLOSURE_OBSERVABILITY_INGEST_KEY || '' }}
         run: pnpm --filter @closure/desktop-shell build
 
       - name: Build Linux AppImage and deb (x64 + arm64)
@@ -667,7 +642,6 @@ jobs:
       - release-linux
     if: >-
       always() &&
-      needs.prepare.outputs.run_allowed == 'true' &&
       (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled') &&

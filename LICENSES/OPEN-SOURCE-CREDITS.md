@@ -132,7 +132,7 @@ each modified package's `CLOSURE-MODIFICATIONS.json` (the former `@google/genai`
 transport patch was retired upon upgrading to upstream `@google/genai@2.32.0`).
 
 Additional 0.5.0 upstream license and closure texts preserved under `LICENSES/`
-and published in `scripts/publish-paths.json` include:
+in this repository include:
 
 - `LICENSES/claude-agent-sdk-LICENSE.md` (`@anthropic-ai/claude-agent-sdk`)
 - `LICENSES/jose-6.2.12-MIT.txt` (`jose`)
@@ -142,9 +142,9 @@ and published in `scripts/publish-paths.json` include:
 - `LICENSES/studio-markdown-1.9.14-closure-LICENSES.json` (historical upstream
   license closure snapshot)
 
-The public-source allowlist includes the original license inputs required by
-both this generator and the existing packaging hook; including a research
-reference's retained document there does not automatically add a dependency
+This repository tracks the original license inputs required by both this
+generator and the existing packaging hook; retaining a research reference's
+license document under `LICENSES/` does not automatically add a dependency
 entry.
 
 Outputs are sorted and contain no generation timestamp or absolute machine

@@ -67,7 +67,7 @@ const DIFF_ARCHAEOLOGY_RE =
   /(?:\bWave\s+\d+[A-Za-z0-9-]*\b|\bRound\s+\d+\b|\bCR-#\d+[A-Za-z0-9-]*\b)/;
 
 const DIFF_SKIP_PATH_RE =
-  /(?:^|\/)(?:node_modules|dist|out|release|portable|coverage|\.git|\.turbo|\.vite|\.trellis|tmp-profiles|closure-stable|NovelAIPromptStudio|vendor|test|tests|__tests__|__mocks__|fixtures|__fixtures__|e2e)\//;
+  /(?:^|\/)(?:node_modules|dist|out|release|portable|coverage|\.git|\.turbo|\.vite|tmp-profiles|NovelAIPromptStudio|vendor|test|tests|__tests__|__mocks__|fixtures|__fixtures__|e2e)\//;
 
 const DEAD_CODE_LINE_RE =
   /^[ \t]*\/\/[ \t]*(?:(?:const|let|var|return|throw|await|import|export|function|class|interface|type)\s+\w+|if\s*\(|for\s*\(|while\s*\(|switch\s*\(|console\.(?:log|debug|info|warn|error)\(|[a-zA-Z_$][\w$.]*\([^)]*\)\s*;|\}\s*(?:else|catch|finally)?\s*\{?|\]\s*;|\)\s*;)[ \t]*$/;

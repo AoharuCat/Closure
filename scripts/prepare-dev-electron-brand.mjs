@@ -336,7 +336,7 @@ export function prepareDevElectronBrand(options = {}) {
   const outDir = path.resolve(
     options.outDir ??
       process.env.CLOSURE_DEV_RUNTIME_DIR ??
-      path.join(repoRoot, '.trellis', 'test-environments', 'closure-stable', 'dev-runtime'),
+      path.join(repoRoot, 'tmp-profiles', 'dev-runtime'),
   );
   const force = options.force === true;
   const preferredPatcher = options.patcher ?? 'auto';

@@ -1,6 +1,7 @@
 // Regression: stale pnpm store nodes, build dependencies and multi-version
 // transitives must not become an invented flat list of runtime MIT projects.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdtempSync,
@@ -408,11 +409,8 @@ test('vendored source manifest is required rather than silently dropping project
   assert.deepEqual(readAdditionalProjects(f.rootDir), [{ id: 'test' }]);
 });
 
-test('public source allowlist covers credits outputs, declared vendored inputs and every raw font notice import', () => {
+test('all credits outputs, declared vendored inputs and raw font notice imports exist and are not gitignored', () => {
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-  const allowlist = JSON.parse(
-    readFileSync(path.join(rootDir, 'scripts/publish-paths.json'), 'utf8'),
-  );
   const required = new Set([
     'LICENSES/open-source-extra-projects.json',
     'LICENSES/OPEN-SOURCE-CREDITS.md',
@@ -448,17 +446,33 @@ test('public source allowlist covers credits outputs, declared vendored inputs a
         .join('/'),
     );
   }
-  for (const file of required) {
-    assert.ok(
-      allowlist.files.includes(file) ||
-        allowlist.dirs.some((directory) => file.startsWith(`${directory}/`)),
-      `not published: ${file}`,
-    );
+  const requiredList = [...required];
+  for (const file of requiredList) {
     assert.doesNotThrow(
       () => readFileSync(path.join(rootDir, file)),
       `missing build input/output: ${file}`,
     );
   }
+  const checkIgnore = spawnSync(
+    'git',
+    ['-c', 'core.quotepath=false', 'check-ignore', '--no-index', '-z', '--stdin'],
+    {
+      cwd: rootDir,
+      input: `${requiredList.join('\0')}\0`,
+      encoding: 'utf8',
+    },
+  );
+  assert.equal(checkIgnore.error, undefined, `git check-ignore failed: ${checkIgnore.error}`);
+  assert.ok(
+    checkIgnore.status === 0 || checkIgnore.status === 1,
+    `git check-ignore exited unexpectedly (${checkIgnore.status}): ${checkIgnore.stderr}`,
+  );
+  const ignored = checkIgnore.status === 0 ? checkIgnore.stdout.split('\0').filter(Boolean) : [];
+  assert.deepEqual(
+    ignored,
+    [],
+    `required credits/license files are gitignored: ${ignored.join(', ')}`,
+  );
 });
 
 test('embedded projects require a reachable runtime package and bind to its current artifacts', () => {

@@ -44,4 +44,4 @@ body:
       description: >-
         Any workarounds you've considered? If you plan to open a PR, please ensure
         your change passes the 0.5.0 gates (`pnpm typecheck`, `pnpm lint`,
-        `pnpm test`, `pnpm credits:check`, and `node scripts/publish-public.mjs --check-sanitized` — see CONTRIBUTING.md).
+        `pnpm test`, `pnpm credits:check`, and `node scripts/check-sanitized.mjs` — see CONTRIBUTING.md).

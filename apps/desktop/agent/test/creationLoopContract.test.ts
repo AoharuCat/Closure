@@ -80,7 +80,7 @@ import {
 import type { ChainNodeDef } from '../src/contracts/run';
 
 /**
- * 架构护栏单测（.trellis/spec/agent/creation-loop-and-tools-contract.md）：
+ * 架构护栏单测（docs/architecture/agent/creation-loop-and-tools-contract.md）：
  * 永久钉死 Wave 6 六大只读门面、零幽灵工具、裁决零工具单轮、五态权限对等、
  * WS-2 关系图/伏笔单源合流、1A 缺分场诚实门禁、规划环结构指纹早退、2A 提醒与 auditRescue 清理。
  */

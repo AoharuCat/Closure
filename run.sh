@@ -43,7 +43,7 @@ run_choice() {
     7|deadcode) pnpm deadcode ;;
     8|test:e2e) pnpm test:e2e ;;
     9|credits:check) pnpm credits:check ;;
-    10|check:sanitized) node scripts/publish-public.mjs --check-sanitized ;;
+    10|check:sanitized) node scripts/check-sanitized.mjs ;;
     11|package:desktop:lite) pnpm package:desktop:lite ;;
     12|package:desktop:full) pnpm package:desktop:full ;;
     13|package:desktop:portable:lite|package:desktop:portable) pnpm package:desktop:portable:lite ;;

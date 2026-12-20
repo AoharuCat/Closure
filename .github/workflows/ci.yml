@@ -48,6 +48,9 @@ jobs:
       - name: Standards gates (engineering ratchet, i18n parity & dead keys, docs hygiene, architecture tests)
         run: pnpm check:standards
 
+      - name: Public repository sanitization gate
+        run: node scripts/check-sanitized.mjs
+
       - name: Open-source credits unit tests
         run: pnpm credits:test
 

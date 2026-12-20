@@ -9,7 +9,7 @@ import path from 'node:path';
  * - Packaged builds ALWAYS return `process.resourcesPath` unconditionally.
  * - Unpackaged dev launches (`!app.isPackaged`) honor an explicit absolute
  *   `CLOSURE_DEV_RESOURCES_ROOT` directory when it exists on disk (used by
- *   `Start-Closure-Dev.cmd` to reuse `closure-stable/app/resources` without
+ *   dev launch scripts to reuse pre-staged dev runtime `app/resources` without
  *   staging ~1GB runtimes into the git working tree), otherwise fall back to
  *   `path.join(app.getAppPath(), 'resources')`.
  */

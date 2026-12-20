@@ -18,11 +18,6 @@ on:
         required: false
         default: false
         type: boolean
-      allow_private_run:
-        description: 'Explicitly allow running heavy MinerU runtime build jobs on AoharuCat/Closure-private'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -44,28 +39,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      run_allowed: ${{ steps.guard.outputs.run_allowed }}
       target: ${{ steps.guard.outputs.target }}
       publish_release: ${{ steps.guard.outputs.publish_release }}
       matrix_json: ${{ steps.guard.outputs.matrix_json }}
     steps:
-      - name: Evaluate private-repo cost guard & target matrix
+      - name: Evaluate target matrix
         id: guard
         shell: bash
         env:
-          REPOSITORY: ${{ github.repository }}
           INPUT_TARGET: ${{ inputs.target }}
           INPUT_PUBLISH_RELEASE: ${{ inputs.publish_release }}
-          INPUT_ALLOW_PRIVATE: ${{ inputs.allow_private_run }}
         run: |
           set -euo pipefail
-
-          if [ "${REPOSITORY}" = "AoharuCat/Closure-private" ] && [ "${INPUT_ALLOW_PRIVATE}" != "true" ]; then
-            RUN_ALLOWED="false"
-            echo "[prepare] Private-repo cost guard active on ${REPOSITORY} (set allow_private_run=true to override)."
-          else
-            RUN_ALLOWED="true"
-          fi
 
           case "${INPUT_TARGET}" in
             win32-x64-cpu)
@@ -78,7 +63,6 @@ jobs:
           esac
 
           {
-            echo "run_allowed=${RUN_ALLOWED}"
             echo "target=${INPUT_TARGET}"
             echo "publish_release=${INPUT_PUBLISH_RELEASE}"
             echo "matrix_json=${MATRIX_JSON}"
@@ -86,9 +70,6 @@ jobs:
 
   build-runtime:
     needs: [prepare]
-    if: >-
-      (github.repository != 'AoharuCat/Closure-private' || inputs.allow_private_run == true) &&
-      needs.prepare.outputs.run_allowed == 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.prepare.outputs.matrix_json) }}
@@ -434,8 +415,6 @@ jobs:
     needs: [prepare, build-runtime]
     if: >-
       always() &&
-      (github.repository != 'AoharuCat/Closure-private' || inputs.allow_private_run == true) &&
-      needs.prepare.outputs.run_allowed == 'true' &&
       needs.prepare.outputs.publish_release == 'true' &&
       needs.build-runtime.result == 'success'
     runs-on: ubuntu-latest

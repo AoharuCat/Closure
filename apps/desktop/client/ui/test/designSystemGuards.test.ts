@@ -1,7 +1,7 @@
 /**
  * 设计系统护栏（R11.3 / AC14）——扫描 `src/**\/*.css`（排除 YAML 生成的
  * `shared/styles/tokens.css`），对下列规则做「棘轮」式守门。规范见
- * `.trellis/spec/ui/design-system.md`（§9 自动化护栏）与 `theme-tokens.md`。
+ * `docs/architecture/ui/design-system.md`（§9 自动化护栏）与 `theme-tokens.md`。
  *
  * 规则（只看声明值，不看选择器——`#root` / `.foo-red` 不算；注释先剥离）：
  *
@@ -71,7 +71,7 @@ import { describe, expect, it } from 'vitest';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = resolve(HERE, '../src');
 const BASELINE_PATH = resolve(HERE, 'designSystemGuards.baseline.json');
-const SPEC_POINTER = '.trellis/spec/ui/design-system.md';
+const SPEC_POINTER = 'docs/architecture/ui/design-system.md';
 const GENERATED_EXCLUDES = new Set(['shared/styles/tokens.css']);
 const VENDOR_CSS_PREFIX_EXCLUDES = ['features/editor/visualAssets/studio/vendor/'];
 const BACKDROP_ALLOWED_FILES = new Set(['shared/styles/materials.css']);

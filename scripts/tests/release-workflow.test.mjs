@@ -61,10 +61,10 @@ test('release.yml parses cleanly, declares dual triggers, and enforces least-pri
     'include_macos',
     'include_linux',
     'skip_preflight',
-    'allow_private_run',
   ]) {
     assert.ok(inputs[key], `Missing workflow_dispatch input: ${key}`);
   }
+  assert.equal(inputs.allow_private_run, undefined, 'allow_private_run must be removed');
 });
 
 test('prepare regex matches set-version.mjs and no run: block raw-interpolates needs/inputs (B-6)', () => {
@@ -86,8 +86,11 @@ test('prepare regex matches set-version.mjs and no run: block raw-interpolates n
   }
 });
 
-test('every heavy packaging job enforces the AoharuCat/Closure-private cost guard and --publish never', () => {
+test('preflight runs check-sanitized.mjs and every heavy packaging job enforces --publish never and AoharuCat/Closure secrets guard', () => {
   assert.doesNotMatch(rawYaml, /--publish\s+always/);
+  assert.doesNotMatch(rawYaml, /Closure-private/);
+  assert.doesNotMatch(rawYaml, /allow_private_run/);
+  assert.match(JSON.stringify(workflow.jobs.preflight.steps), /node scripts\/check-sanitized\.mjs/);
   for (const jobName of [
     'release-windows',
     'release-windows-full',
@@ -96,9 +99,9 @@ test('every heavy packaging job enforces the AoharuCat/Closure-private cost guar
   ]) {
     const job = workflow.jobs[jobName];
     assert.deepEqual(job.needs, ['prepare', 'preflight']);
-    assert.match(String(job.if), /AoharuCat\/Closure-private/);
-    assert.match(String(job.if), /allow_private_run == true/);
-    assert.match(JSON.stringify(job.steps), /--publish never/);
+    const stepsText = JSON.stringify(job.steps);
+    assert.match(stepsText, /--publish never/);
+    assert.match(stepsText, /github\.repository == 'AoharuCat\/Closure'/);
   }
 });
 

@@ -17,14 +17,14 @@
 - [ ] `pnpm lint` passes (ESLint + `dependency-cruiser` boundary/security gates)
 - [ ] `pnpm test` passes (isolated synthetic profile via `scripts/run-tests.mjs`)
 - [ ] `pnpm credits:check` passes (open-source license & attribution metadata synced)
-- [ ] `node scripts/publish-public.mjs --check-sanitized` passes (zero sensitive strings or private paths)
+- [ ] `node scripts/check-sanitized.mjs` passes (zero sensitive strings or private paths)
 - [ ] `pnpm deadcode` checked (when adding/removing modules, exports, or dependencies)
 - [ ] Verified in `pnpm dev` or `pnpm test:e2e` (for UI / Electron shell changes)
 
 ## Public Repo & Documentation Sync
 
 - [ ] `CHANGELOG.md` updated symmetrically in Chinese & English (or not needed for internal-only refactor/test)
-- [ ] If adding new files under `LICENSES/` or updating public docs, verified `NOTICE` and `scripts/publish-paths.json` are aligned with zero links to private-only paths
+- [ ] If adding new files under `LICENSES/` or updating public docs, verified `NOTICE` and `pnpm credits:check` are aligned with zero links to private-only paths
 
 ## Related Issues
 

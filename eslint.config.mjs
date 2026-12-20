@@ -1,15 +1,51 @@
 // ESLint flat config — enforces module-boundary and security rules from
-// docs/architecture/module-boundaries.md as CI-checkable gates.
+// docs/architecture/core/module-boundaries.md as CI-checkable gates.
+//
+// Tooling split: Biome handles formatting (formatter-only); ESLint +
+// dependency-cruiser enforce code standards, module security boundaries,
+// and i18n rules.
 //
 // Strategy: security red-lines are `error` (zero current hits, pure
 // regression guard). Structural-boundary rules start as `warn` so the
 // existing backlog does not block CI today; they get promoted to `error`
 // per-area as cleanup lands.
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';
 import i18next from 'eslint-plugin-i18next';
 import reactHooks from 'eslint-plugin-react-hooks';
+
+const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
+
+/** Load non-comment, non-negated entries from `.git/info/exclude` (standard & worktree). */
+export function readGitInfoExcludeIgnores(repoRoot = REPO_ROOT) {
+  const dotGit = resolve(repoRoot, '.git');
+  if (!existsSync(dotGit)) return [];
+  let gitDir = dotGit;
+  if (statSync(dotGit).isFile()) {
+    const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'));
+    if (!m) return [];
+    const target = m[1].trim();
+    gitDir = isAbsolute(target) ? target : resolve(repoRoot, target);
+  }
+  const commonDirFile = resolve(gitDir, 'commondir');
+  const baseDir = existsSync(commonDirFile)
+    ? resolve(gitDir, readFileSync(commonDirFile, 'utf8').trim())
+    : gitDir;
+  const excludeFile = resolve(baseDir, 'info', 'exclude');
+  if (!existsSync(excludeFile)) return [];
+  return readFileSync(excludeFile, 'utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#') && !line.startsWith('!'))
+    .flatMap((line) => {
+      const clean = line.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+      return clean ? [clean, `${clean}/**`] : [];
+    });
+}
 
 const NO_BRIDGE_IN_FEATURES = {
   selector: "MemberExpression[object.name='window'][property.name='closureDesktop']",
@@ -33,28 +69,11 @@ export default tseslint.config(
       '**/*.d.ts',
       '**/.turbo/**',
       '**/.wrangler/**',
-      // 非产品码目录：技能模板 / Trellis 知识库与测试环境 / 打包产物 / 本地临时数据 / 参考资料
-      '.claude/**',
-      '**/.claude/**',
-      '.agents/**',
-      '.agy-staff/**',
-      '.codegraph/**',
-      '.codex/**',
-      '.orison/**',
-      '.playwright-cli/**',
-      '.playwright-mcp/**',
-      '.scratch/**',
-      '.t/**',
-      '.trellis/**',
-      '_bmad/**',
-      '_bmad-output/**',
+      // 非产品码目录：构建缓存 / 打包产物 / 本地临时数据 / 运维脚本
+      ...readGitInfoExcludeIgnores(),
       'release/**',
       'tmp-profiles/**',
-      'videos/**',
-      'Documents/**',
-      'NVIDIA Corporation/**',
       '**/.backup-*/**',
-      'docs/参考资料（不要git）/**',
       'scripts/**',
       // vendored upstream 源码副本（patch ledger 管理，不逐行整改）：
       // llmlint（agent lint 规则上游）/ search-boost（SearchBoost 0.2.4 pin）。

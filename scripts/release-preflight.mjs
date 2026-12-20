@@ -6,7 +6,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scanPublicWorktreeWhitelist } from './publish-public.mjs';
+import { scanWorktree } from './check-sanitized.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fail = [];
@@ -60,10 +60,8 @@ const SLUG_FILES = [
   'SECURITY.md',
   'CHANGELOG.md',
   'package.json',
-  'scripts/publish-public.mjs',
   '.github/ISSUE_TEMPLATE/config.yml',
   'docs/deployment/windows-installer.md',
-  '_bmad-output/planning-artifacts/architecture.md',
   'apps/desktop/client/shell/electron-builder.yml',
   'apps/desktop/client/shell/electron-builder.lite.yml',
   'apps/desktop/client/shell/electron-builder.portable.yml',
@@ -86,13 +84,18 @@ for (const rel of SLUG_FILES) {
       `${rel}: 陈旧 owner 引用 ${[...new Set(stale)].join(', ')}（应为 ${EXPECTED_OWNER}）`,
     );
   }
-  // 裸 profile 链接（github.com/<owner> 不带 /Closure）也核对——历史事故形态之一
-  const bare = [...text.matchAll(/github\.com\/(AoharuCat|legacy-owner)\b(?!\/Closure)/g)].map(
-    (m) => m[1],
+  // 裸 profile 链接（github.com/<owner> 不带 /<repo>）也核对，避免残留历史个人账号链接
+  const bare = [...text.matchAll(/github\.com\/([A-Za-z0-9_.-]+)(?![/\w.-])/g)].map((m) => m[1]);
+  const staleBare = bare.filter(
+    (owner) =>
+      owner !== EXPECTED_OWNER &&
+      !['settings', 'features', 'orgs', 'sponsors', 'pricing', 'about', 'security'].includes(
+        owner.toLowerCase(),
+      ),
   );
-  if (bare.includes('legacy-owner')) {
+  if (staleBare.length > 0) {
     slugOk = false;
-    fail.push(`${rel}: 残留 github.com/legacy-owner 裸链接`);
+    fail.push(`${rel}: 残留非预期 GitHub 裸 profile 链接 ${[...new Set(staleBare)].join(', ')}`);
   }
 }
 if (slugOk) {
@@ -113,16 +116,16 @@ if (changelog !== null && rootVersion !== null) {
   }
 }
 
-// ── 4. 公仓白名单脱敏扫描（拦截真实 Cloudflare Workers 子域 / D1 database_id / 私密观测配置）──
+// ── 4. 公开仓脱敏扫描（拦截真实 Cloudflare Workers 子域 / D1 database_id / 私密观测配置 / 私仓回流）──
 try {
-  const { fileCount, findings } = scanPublicWorktreeWhitelist(ROOT);
+  const { fileCount, findings } = scanWorktree(ROOT);
   if (findings.length === 0) {
-    ok.push(`公仓白名单脱敏扫描通过（${fileCount} 个跟踪文件零敏感标识残留）`);
+    ok.push(`公开仓脱敏扫描通过（${fileCount} 个文件零敏感标识残留）`);
   } else {
     for (const item of findings) fail.push(`防泄漏扫描拦截: ${item}`);
   }
 } catch (err) {
-  fail.push(`公仓白名单脱敏扫描执行失败: ${err instanceof Error ? err.message : String(err)}`);
+  fail.push(`公开仓脱敏扫描执行失败: ${err instanceof Error ? err.message : String(err)}`);
 }
 
 // ── 4b. macOS entitlements 与 electron-builder*.yml mac: 引用一致性 ──
@@ -203,7 +206,7 @@ if (macEntOk) {
   );
 }
 
-// ── 5. 工作树干净（publish-public 同步只认 HEAD）──
+// ── 5. 工作树干净（发布 tag 只认 HEAD）──
 import { execSync } from 'node:child_process';
 let dirty = '';
 try {
@@ -213,7 +216,7 @@ try {
 }
 if (dirty !== '') {
   fail.push(
-    `工作树不干净（${dirty.trim().split('\n').length} 项未提交）——publish 同步与 tag 只认 HEAD，先 commit`,
+    `工作树不干净（${dirty.trim().split('\n').length} 项未提交）——发布 tag 只认 HEAD，先 commit`,
   );
 } else {
   ok.push('工作树干净');
