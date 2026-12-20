@@ -380,7 +380,7 @@
 .editor-status-goal-pct {
   margin-left: var(--space-xs);
   padding: 0.05rem var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--text-3xs);

@@ -9,9 +9,9 @@ researchSettings:
   saveFailed: "Échec d'enregistrement : {reason}"
   unsavedChanges: "Modifications non enregistrées"
   searchTitle: "Recherche web et encyclopédies"
-  searchSubtitle: "Moteurs gratuits et wikis intégrés prêts d'emblée ; cliquez sur une pastille pour activer ou couper une source."
+  searchSubtitle: "Moteurs gratuits et wikis intégrés prêts d’emblée ; cliquez sur un sélecteur de source pour activer ou couper."
   freeEnginesTitle: "Moteurs gratuits intégrés"
-  freeEnginesDesc: "Les sources gratuites activées tournent en parallèle par défaut. Cliquez sur une pastille pour basculer."
+  freeEnginesDesc: "Les sources gratuites activées tournent en parallèle par défaut. Cliquez sur un sélecteur pour basculer."
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu"
   freeEngine_sogou: "Sogou"
@@ -58,8 +58,6 @@ researchSettings:
   wikiHint: "Renseignez un ID, un nom et une URL de base (ex. https://prts.wiki)."
   readingGroupTitle: "Lecture web & navigateur contrôlé"
   readingGroupSubtitle: "Extraction d'articles intégrée, rendu dynamique masqué et prise en charge isolée du navigateur local."
-  builtinReaderTitle: "Extracteur de texte + rendu dynamique masqué prêts"
-  builtinReaderDesc: "Extrait le texte propre et restitue les pages dynamiques automatiquement sans service tiers."
   badgeReady: "Prêt"
   browserRowTitle: "Navigateur de recherche contrôlé"
   browserRowDesc: "Exécute Chrome / Edge local dans un profil isolé, distinct de votre navigation personnelle."
@@ -314,7 +312,7 @@ researchFast:
   reprobeTools: "Redétecter"
   reprobingTools: "Détection…"
   reprobedToast: "Composants locaux redétectés"
-  wikiPresetToggleHint: "Cliquez sur les capsules pour activer/désactiver les sources wiki publiques (Wikipédia ZH/EN, Moegirl et Wikidata activés par défaut ; wikis spécialisés à la demande). Enregistrez pour appliquer."
+  wikiPresetToggleHint: "Cliquez sur les sélecteurs pour activer/désactiver les sources wiki publiques (Wikipédia ZH/EN, Moegirl et Wikidata activés par défaut ; wikis spécialisés à la demande). Enregistrez pour appliquer."
 
 # ── searchBoostSettings ──
 searchBoostSettings:

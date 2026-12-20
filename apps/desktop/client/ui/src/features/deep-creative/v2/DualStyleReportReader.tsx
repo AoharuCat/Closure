@@ -13,6 +13,7 @@ import { useI18n } from '../../../shared/i18n/useI18n';
 import {
   Badge,
   Button,
+  FluentIcon,
   MessageBar,
   MessageBarActions,
   MessageBarBody,
@@ -50,6 +51,11 @@ export function extractSandboxBranchPlans(
     ? detail.applyPlanCandidates.filter((c) => c.targetKind === 'world-undercurrent-plan')
     : [];
   const out: SandboxBranchPlanView[] = [];
+  const trimStr = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  const strList = (v: unknown): string[] =>
+    Array.isArray(v)
+      ? v.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [];
   for (const cand of candidates) {
     const payload =
       cand.structuredPayload &&
@@ -57,36 +63,18 @@ export function extractSandboxBranchPlans(
       !Array.isArray(cand.structuredPayload)
         ? (cand.structuredPayload as Record<string, unknown>)
         : {};
-    const branchId =
-      typeof payload.branchId === 'string' && payload.branchId.trim()
-        ? payload.branchId.trim()
-        : cand.candidateId;
-    const title =
-      typeof payload.title === 'string' && payload.title.trim() ? payload.title.trim() : cand.title;
-    const summary =
-      typeof payload.summary === 'string' && payload.summary.trim()
-        ? payload.summary.trim()
-        : cand.summary;
-    const pros = Array.isArray(payload.pros)
-      ? payload.pros.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      : [];
-    const cons = Array.isArray(payload.cons)
-      ? payload.cons.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      : [];
+    const affectedChaptersHint = trimStr(payload.affectedChaptersHint);
+    const asOfEpisodeId = trimStr(payload.asOfEpisodeId);
     out.push({
-      branchId,
+      branchId: trimStr(payload.branchId) || cand.candidateId,
       candidateId: cand.candidateId,
-      title,
-      summary,
-      pros,
-      cons,
+      title: trimStr(payload.title) || cand.title,
+      summary: trimStr(payload.summary) || cand.summary,
+      pros: strList(payload.pros),
+      cons: strList(payload.cons),
       recommended: payload.recommended === true,
-      ...(typeof payload.affectedChaptersHint === 'string' && payload.affectedChaptersHint.trim()
-        ? { affectedChaptersHint: payload.affectedChaptersHint.trim() }
-        : {}),
-      ...(typeof payload.asOfEpisodeId === 'string' && payload.asOfEpisodeId.trim()
-        ? { asOfEpisodeId: payload.asOfEpisodeId.trim() }
-        : {}),
+      ...(affectedChaptersHint ? { affectedChaptersHint } : {}),
+      ...(asOfEpisodeId ? { asOfEpisodeId } : {}),
       actorPlanCount: Array.isArray(payload.actorAgendaPlans) ? payload.actorAgendaPlans.length : 0,
       factionClockCount: Array.isArray(payload.factionClocks) ? payload.factionClocks.length : 0,
       rippleCount: Array.isArray(payload.causalRipples) ? payload.causalRipples.length : 0,
@@ -100,21 +88,15 @@ export interface DualStyleReportReaderProps {
   onJumpToReadingDoc?: (docId: string, physicalPage?: number) => void;
 }
 
-function verifyBadgeMeta(status: DocVerifyStatus): {
-  labelKey: string;
-  color: 'success' | 'warning' | 'danger' | 'subtle';
-} {
-  switch (status) {
-    case 'on_page':
-      return { labelKey: 'deepCreative.v2.report.verifyOnPage', color: 'success' };
-    case 'elsewhere':
-      return { labelKey: 'deepCreative.v2.report.verifyElsewhere', color: 'warning' };
-    case 'not_found':
-      return { labelKey: 'deepCreative.v2.report.verifyNotFound', color: 'danger' };
-    case 'no_document':
-      return { labelKey: 'deepCreative.v2.report.verifyNoDoc', color: 'subtle' };
-  }
-}
+const VERIFY_BADGE_META: Record<
+  DocVerifyStatus,
+  { labelKey: string; color: 'success' | 'warning' | 'danger' | 'subtle'; icon?: 'check' | 'error' }
+> = {
+  on_page: { labelKey: 'deepCreative.v2.report.verifyOnPage', color: 'success', icon: 'check' },
+  elsewhere: { labelKey: 'deepCreative.v2.report.verifyElsewhere', color: 'warning' },
+  not_found: { labelKey: 'deepCreative.v2.report.verifyNotFound', color: 'danger', icon: 'error' },
+  no_document: { labelKey: 'deepCreative.v2.report.verifyNoDoc', color: 'subtle' },
+};
 
 function CitationVerifyRow({
   cit,
@@ -127,7 +109,7 @@ function CitationVerifyRow({
 }) {
   const [open, setOpen] = useState(false);
   const [triggerEl, setTriggerEl] = useState<HTMLElement | null>(null);
-  const meta = verifyBadgeMeta(cit.verifyStatus);
+  const meta = VERIFY_BADGE_META[cit.verifyStatus];
 
   return (
     <div className="di-source-row" data-verify-status={cit.verifyStatus}>
@@ -154,6 +136,7 @@ function CitationVerifyRow({
             data-testid={`di-verify-badge-${cit.citationId}`}
           >
             <Badge appearance="tint" color={meta.color} shape="rounded">
+              {meta.icon && <FluentIcon name={meta.icon} width={11} height={11} />}{' '}
               {t(meta.labelKey, {
                 phys: cit.physicalPage ?? cit.claimedPage ?? '?',
                 printed: cit.printedPage ?? '-',
@@ -834,6 +817,7 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
           <div className="di-sandbox-outcome-section__head">
             <div>
               <h4 className="di-sandbox-outcome-section__title">
+                <FluentIcon name="shield" width={14} height={14} />{' '}
                 {t('deepCreative.v2.sandbox.reportTitle')}
               </h4>
               <p className="di-sandbox-outcome-section__subtitle">
@@ -970,6 +954,7 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
             <Button
               size="small"
               appearance="secondary"
+              icon={<FluentIcon name="globe" width={14} height={14} />}
               data-testid="di-preview-route-on-atlas-btn"
               onClick={handlePreviewRouteOnAtlas}
             >

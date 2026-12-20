@@ -276,11 +276,14 @@ function ToolRows({ tools }: { tools: TimelineNodeEntry['tools'] }) {
           <span className="writing-tool-tn">{tool.toolName}</span>
           {tool.inputSummary ? <span className="writing-tool-arg">{tool.inputSummary}</span> : null}
           <span className={`writing-tool-ts writing-tool-ts--${tool.status}`}>
-            {tool.status === 'ok'
-              ? tool.resultCount !== undefined
-                ? `✓ ${tool.resultCount}`
-                : '✓'
-              : '✗'}
+            {tool.status === 'ok' ? (
+              <>
+                <FluentIcon name="check" width={11} height={11} />
+                {tool.resultCount !== undefined ? ` ${tool.resultCount}` : null}
+              </>
+            ) : (
+              <FluentIcon name="close" width={11} height={11} />
+            )}
           </span>
         </div>
       ))}
@@ -632,7 +635,6 @@ export function ChainTimelineFeed({ timeline, run, now: nowProp }: FeedProps) {
 }
 
 // ── 运行摘要条 ──
-
 type MetaBarProps = {
   run: ChainRunState | undefined;
   timeline: ChainTimelineState | undefined;
@@ -669,7 +671,6 @@ export function ChainRunMetaBar({
   const now = nowProp ?? tickNow;
   const terminal = status === 'completed' || status === 'error' || status === 'aborted';
   const elapsedEnd = terminal && run !== undefined ? run.updatedAt : now;
-
   const meta = useMemo(() => projectTimelineFeedMeta(timeline?.entries ?? []), [timeline]);
   const syncMode = useMemo(() => {
     const ids: Array<string | null | undefined> = [];
@@ -681,7 +682,6 @@ export function ChainRunMetaBar({
     return resolveObservedChainPostWriteMode(ids, run?.totalNodeCount);
   }, [timeline, run]);
   const title = chapterTitle ?? t('writing.run.fallbackTitle');
-
   return (
     <div className="writing-runmeta" data-writing-runmeta data-run-status={status}>
       <span className="writing-runmeta-chapter">{title}</span>

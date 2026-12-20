@@ -270,6 +270,7 @@ nav:
   groupMoreTools: 更多工具
   expandMoreTools: 展開更多工具（{count}）
   collapseMoreTools: 收合更多工具
+  moreToolsActiveAria: 更多工具（目前頁面在此分組內，共 {count} 項）
 
 # ── auth ──
 auth:

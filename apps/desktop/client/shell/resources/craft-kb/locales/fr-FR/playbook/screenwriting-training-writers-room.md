@@ -5,7 +5,7 @@ craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
 summary: "Tronc 3 du système artisanal Closure Une Épine Dorsale, Quatre Troncs (flux de répétition, musculation créative et atelier de révision) : réunit le séquencier en boîtes (Box-Script) avec creux-avant-l'élan et budget à double foyer, l'entraînement duel improvisé vs. non improvisé (dont auto-jeu filmé en 3 temps et relecture à froid à 30 jours), la rédaction en trois passes par pistes (piste audio → piste visuelle → unisson romanesque), lecture à la table d'atelier / test de voix anonyme / table de décodage de Neil Gaiman / chirurgie en cinq passes / réorganisation en six couleurs sans réécrire un mot, plus secours 4D anti-blocage et contrôle en 5 signaux contre la dérive paresseuse."
-tags: [playbook, creux-avant-elan, budget-double-foyer, trois-passes, atelier-ecriture, entrainement-improvise, secours-blocage, une-epine-quatre-troncs]
+tags: [playbook, creux-avant-elan, budget-double-foyer, trois-passes, atelier-ecriture, entrainement-improvise, secours-blocage]
 ---
 
 # Entraînement Scénaristique Improvisé/Non Improvisé × Rédaction en Trois Passes × Atelier de Révision et Secours 4D contre la Panne
@@ -18,15 +18,15 @@ tags: [playbook, creux-avant-elan, budget-double-foyer, trois-passes, atelier-ec
 
 Avant d'écrire une ligne de prose définitive, extrayez chaque unité moyenne (4 actes ou 3–10 chapitres) en légères **boîtes** pour régler le tempo et couper 80 % des reprises :
 
-1. **Quatre Champs Impératifs par Boîte** : Notez uniquement `Espace-temps & parlants (≤ 5)` + `Un fait d'action observable (≤ 25 mots)` + `Polarité entrée→sortie (+→- / -→+ / -→--)` + `Étiquette de budget` (`heavy_dramatize` / `standard` / `functional_summary`).
+1. **Quatre Champs Impératifs par Boîte** : Notez uniquement `Espace-temps & parlants (≤ 5)` + `Un fait d'action observable (≤ 25 mots)` + `Polarité entrée→sortie (+→- / -→+ / -→--)` + `Étiquette de budget` (heavy dramatize / standard / functional summary).
 2. **Chaîne Causale « Donc / Mais »** : Deux boîtes voisines ne se lient que par **« Donc » (progression causale)** ou **« Mais » (obstacle imprévu)**. Dès qu'apparaît **« Et puis » (simple suite temporelle sans lien)**, supprimez la scène, fusionnez-la ou rétablissez un crochet causal.
 3. **Ouverture d'Acte 1 / d'Unité Impérativement en « Creux Avant l'Élan (*Dip Before Rise*) »** :
    - **Creux (*Dip*)** : Posez vite la donne actuelle et assénez un revers ou une humiliation qui brise l'équilibre ;
    - **Élan (*Rise*)** : Avant que le moral ne touche le fond, le protagoniste affiche aussitôt une posture inattendue, saisit un levier ou déclare sa contre-attaque.
    - **Ligne rouge** : Enchaîner les coups subis sans réaction active (*creux sans élan*) détruit l'agentivité du héros et fait s'effondrer le rythme.
 4. **Loi du Budget Détaillé à Double Foyer** :
-   - Dans une unité moyenne, n'allumez **au maximum que 1 ou 2 pics fortement théâtralisés (`heavy_dramatize`)** (assemblage type : première percée ascendante du protagoniste + climax central de l'unité).
-   - Mise en place, trajets, nettoyages de routine et retombées passent en **résumé fonctionnel (`functional_summary`)** : la fonction prime sur l'esbroufe ; délayer 4 000 mots ornementaux à chaque chapitre noie le climax.
+   - Dans une unité moyenne, n'allumez **au maximum que 1 ou 2 pics fortement théâtralisés** (assemblage type : première percée ascendante du protagoniste + climax central de l'unité).
+   - Mise en place, trajets, nettoyages de routine et retombées passent en **résumé fonctionnel** : la fonction prime sur l'esbroufe ; délayer 4 000 mots ornementaux à chaque chapitre noie le climax.
 5. **Tressage Tricolore A / B / C** : Fil A (conflit externe ~55 %) × Fil B (liens et confiance ~30 %) × Fil C (sous-courant / respiration ~15 %). Interdisez à un seul fil de monopoliser > 4 scènes d'affilée ; placez au point médian et au climax une **Scène Carrefour** où B ou C renverse la solution de A.
 
 ---
@@ -50,7 +50,7 @@ La musculature narrative repose sur deux pôles distincts : **l'instinct scéniq
 
 ## 3. Chaîne Anti-Surcharge pour Scènes Fortes : Rédaction en Trois Passes par Pistes
 
-Lorsqu'on écrit une scène `heavy_dramatize`, vouloir contrôler d'un coup intrigue, déplacements, focales, répliques et style sature le cerveau. Séparez les pistes pour que chaque passe ne fasse qu'un métier :
+Lorsqu'on écrit une scène heavy dramatize, vouloir contrôler d'un coup intrigue, déplacements, focales, répliques et style sature le cerveau. Séparez les pistes pour que chaque passe ne fasse qu'un métier :
 
 1. **Passe 1 · Piste Audio Uniquement (Courbe sonore + Montée + Tampon de figurants)** :
    - Oubliez style et détails ; tracez seulement l'onde auditive et rythmique : où les voix s'agglutinent, quel claquement concret (poing sur table / porte / cloche) impose le silence net, quelles 1–2 piques de seconds rôles servent de tremplin au protagoniste, et où la voix baisse avant d'éclater.
@@ -117,8 +117,8 @@ Lorsque l'élan d'écriture dévie de votre plan initial, arbitrez selon cinq si
 
 ## 6. Liste de Clôture d'Atelier et Persistance dans Closure
 
-- [ ] Le séquencier en boîtes respecte les liaisons « donc / mais », l'ouverture en « creux avant l'élan » et ≤ 2 pics `heavy_dramatize`.
+- [ ] Le séquencier en boîtes respecte les liaisons « donc / mais », l'ouverture en « creux avant l'élan » et ≤ 2 pics heavy dramatize.
 - [ ] Les scènes majeures ont suivi les Trois Passes par Pistes (Audio → Visuel → Unisson romanesque) sans perte de repères par surcharge.
 - [ ] Lecture à la Table à l'aveugle, Test de la Voix Anonyme (≥ 85 %) et décodage en 3 colonnes effectués avant les passes chirurgicales ciblées.
 - [ ] Les écarts au plan ont passé l'audit en 5 signaux comme élévations organiques authentiques et non dérives paresseuses.
-- **Persistance Closure** : `outline_update` (`boxScriptBudget.dipBeforeRise`, `heavyFocusSceneIds`) / `episode_outlines_update` (`dramaticBudget`) / `draw_variants` (reprise sous contrainte) / `rewrite_passage` (chirurgie ciblée) / `story_decisions_update` (ADR des élévations organiques validées).
+- **Enregistrement dans Closure** : Suivez les rythmes creux-puis-rebond et les scènes majeures dans le plan et le conducteur, utilisez Variantes pour les rejeux sous contrainte et consignez les pivots validés dans les Décisions narratives.

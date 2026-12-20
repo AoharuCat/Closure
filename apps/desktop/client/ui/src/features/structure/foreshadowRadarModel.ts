@@ -1,3 +1,4 @@
+import type { FluentIconName } from '../../shared/components/fluent/icons';
 import {
   episodeOutlineSchema,
   promiseEntrySchema,
@@ -18,7 +19,7 @@ export type RadarChapterMarker = {
   chapterIndex: number;
   kind: RadarMarkerKind;
   rawKind: PromiseBeatKind;
-  glyph: '🌱' | '🌿' | '💥';
+  icon: FluentIconName;
   note?: string;
   source: 'occurrence' | 'arrangement' | 'legacy_beat';
   episodeId?: string;
@@ -51,11 +52,11 @@ export type ForeshadowRadarRow = {
 
 function mapBeatKindToRadar(kind: PromiseBeatKind): {
   kind: RadarMarkerKind;
-  glyph: '🌱' | '🌿' | '💥';
+  icon: FluentIconName;
 } {
-  if (kind === 'plant') return { kind: 'plant', glyph: '🌱' };
-  if (kind === 'payoff') return { kind: 'payoff', glyph: '💥' };
-  return { kind: 'feed', glyph: '🌿' };
+  if (kind === 'plant') return { kind: 'plant', icon: 'pin' };
+  if (kind === 'payoff') return { kind: 'payoff', icon: 'flash' };
+  return { kind: 'feed', icon: 'refresh' };
 }
 
 function safeParseEpisodes(raw: unknown): EpisodeOutline[] {
@@ -82,8 +83,8 @@ export function normalizePromiseRegistry(raw: unknown): PromiseRegistry {
 }
 
 /**
- * Derive compact chapter-aligned lifelines (`🌱 埋 — 🌿 喂草 — 💥 收/反转`) and
- * `cadenceChapters`-driven donkey-carrot overdue alerts (`🫏 断草 +N 章`).
+ * Derive compact chapter-aligned lifelines (plant / feed / payoff) and
+ * `cadenceChapters`-driven overdue alerts.
  * High-priority / overdue entries are sorted to the top so the `<= 96px` default
  * band surfaces urgent risks immediately.
  */
@@ -161,7 +162,7 @@ export function buildForeshadowRadarRows(input: {
       chapterIndex: ch,
       kind: mapped.kind,
       rawKind: occ.kind,
-      glyph: mapped.glyph,
+      icon: mapped.icon,
       note: occ.note,
       source: 'occurrence',
       episodeId: occ.episodeId,
@@ -177,7 +178,7 @@ export function buildForeshadowRadarRows(input: {
       chapterIndex: ch,
       kind: mapped.kind,
       rawKind: arr.kind,
-      glyph: mapped.glyph,
+      icon: mapped.icon,
       note: arr.note,
       source: 'arrangement',
       episodeId: arr.episodeId,
@@ -193,7 +194,7 @@ export function buildForeshadowRadarRows(input: {
       chapterIndex: ch,
       kind: mapped.kind,
       rawKind: beat.kind,
-      glyph: mapped.glyph,
+      icon: mapped.icon,
       note: beat.note,
       source: 'legacy_beat',
       episodeId: beat.episodeId,

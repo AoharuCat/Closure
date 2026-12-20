@@ -1,3 +1,4 @@
+import type { FluentIconName } from '../../shared/components/fluent/icons';
 import {
   applyEpisodeActions,
   applyOutlineV2Actions,
@@ -66,6 +67,7 @@ export type ReservoirDiagnosticCapsule = {
   id: string;
   kind: ReservoirDiagnosticKind;
   severity: 'alert' | 'warning' | 'soft';
+  icon: FluentIconName;
   badge: string;
   summary: string;
   chapterIndex?: number;
@@ -329,17 +331,15 @@ export function buildReservoirBandModel(input: {
     structureStrictness: strictness,
     plotRuler,
   });
-
   const antiFormulaicMonotony = collectAntiFormulaicMonotonyCandidates({
     storyUnits,
     episodes,
   });
-
   const diagnostics: ReservoirDiagnosticCapsule[] = [];
 
-  // 1. 🚨 未蓄势廉价爽点
+  // 1. 未蓄势廉价爽点
   // 尊重 `literary_freeform` 全局豁免及单章/所属单元/分卷级 `freeform_override` 豁免，
-  // 避免底层 `reboundEvents` 遥测绕过豁免与平和 `🕊️ 刻意破格/留白` 徽章并排冲突。
+  // 避免底层 `reboundEvents` 遥测绕过豁免与平和 `刻意破格/留白` 徽章并排冲突。
   const unearnedEvents =
     strictness === 'literary_freeform' || !readerTopology.unearnedPayoffDetected
       ? []
@@ -361,7 +361,8 @@ export function buildReservoirBandModel(input: {
       id: 'diag-unearned-payoff',
       kind: 'unearned_payoff',
       severity: 'alert',
-      badge: '🚨 未蓄势廉价爽点',
+      icon: 'error',
+      badge: '未蓄势廉价爽点',
       summary: `第 ${reboundChapter + 1} 章爽点前缺少足够下压蓄水，建议在第 ${priorChapter + 1} 章补足受挫或危机压迫`,
       chapterIndex: priorChapter,
       jumpTarget: {
@@ -373,7 +374,7 @@ export function buildReservoirBandModel(input: {
     });
   }
 
-  // 2. ⚠️ 贤者时间平线（缺续命钩）
+  // 2. 贤者时间平线（缺续命钩）
   if (antiDeflation.length > 0) {
     const first = antiDeflation[0]!;
     const targetUnit = first.scope === 'story_unit' ? unitById.get(first.targetId) : undefined;
@@ -397,14 +398,15 @@ export function buildReservoirBandModel(input: {
       id: 'diag-post-climax-void',
       kind: 'post_climax_void',
       severity: 'warning',
-      badge: '⚠️ 贤者时间平线（缺续命钩）',
+      icon: 'warning',
+      badge: '贤者时间平线（缺续命钩）',
       summary: first.summary,
       chapterIndex: targetEp?.index,
       jumpTarget,
     });
   }
 
-  // 3. 🥀 核心卖点断粮
+  // 3. 核心卖点断粮
   if (sellingPointStarvation) {
     const firstEpId = sellingPointStarvation.starvedEpisodeIds[0];
     const targetEp = firstEpId ? episodeById.get(firstEpId) : episodes[episodes.length - 1];
@@ -412,7 +414,8 @@ export function buildReservoirBandModel(input: {
       id: 'diag-selling-point-starvation',
       kind: 'selling_point_starvation',
       severity: 'warning',
-      badge: '🥀 核心卖点断粮',
+      icon: 'warning',
+      badge: '核心卖点断粮',
       summary: sellingPointStarvation.summary,
       chapterIndex: targetEp?.index,
       jumpTarget: targetEp
@@ -426,7 +429,7 @@ export function buildReservoirBandModel(input: {
     });
   }
 
-  // 4. 🎭 节奏过于工整（柔和提示 + [刻意为之 · 标记破格]）
+  // 4. 节奏过于工整（柔和提示 + [刻意为之 · 标记破格]）
   if (antiFormulaicMonotony.length > 0) {
     const first = antiFormulaicMonotony[0]!;
     const unitIds = first.unitIds;
@@ -439,7 +442,8 @@ export function buildReservoirBandModel(input: {
       id: 'diag-anti-formulaic-monotony',
       kind: 'anti_formulaic_monotony',
       severity: 'soft',
-      badge: '🎭 节奏过于工整',
+      icon: 'review',
+      badge: '节奏过于工整',
       summary: first.message,
       chapterIndex: lastUnitEp?.index,
       jumpTarget: lastUnit
@@ -455,7 +459,7 @@ export function buildReservoirBandModel(input: {
     });
   }
 
-  // Collect active `🕊️ 刻意破格` overrides (phase / unit / episode)
+  // Collect active `刻意破格` overrides (phase / unit / episode)
   const activeOverrides: ReservoirBandModel['activeOverrides'] = [];
   const pushOverride = (
     targetKind: 'phase' | 'unit' | 'episode',
@@ -481,7 +485,6 @@ export function buildReservoirBandModel(input: {
   for (const phase of phases) pushOverride('phase', phase);
   for (const unit of storyUnits) pushOverride('unit', unit);
   for (const ep of episodes) pushOverride('episode', ep);
-
   return {
     granularity: emotionCurve?.unit ?? 'none',
     samples,
@@ -497,7 +500,7 @@ export function buildReservoirBandModel(input: {
 /**
  * Persist `freeform_override: true` + `intentional_variance_reason` onto the target
  * StoryUnit(s) in `outline` (or fallback Episode(s) in `episode_outlines`) so the
- * `anti_formulaic_monotony` warning clears immediately and the `🕊️ 刻意破格` badge lights up.
+ * `anti_formulaic_monotony` warning clears immediately and the intentional-variance badge lights up.
  */
 export function buildIntentionalVariancePersistence(input: {
   rawOutline: unknown;
@@ -509,7 +512,6 @@ export function buildIntentionalVariancePersistence(input: {
   const trimmedReason = input.reason.trim() || '刻意变奏留白';
   const parsedOutline = outlineV2Schema.safeParse(input.rawOutline);
   const targetUnitIds = (input.unitIds ?? []).filter(Boolean);
-
   if (parsedOutline.success && targetUnitIds.length > 0) {
     const nextOutline = applyOutlineV2Actions(
       parsedOutline.data,
@@ -524,7 +526,6 @@ export function buildIntentionalVariancePersistence(input: {
     );
     return { nextOutline };
   }
-
   const episodes = safeParseEpisodes(input.rawEpisodes);
   const targetEpisodeIds = (input.episodeIds ?? []).filter(Boolean);
   if (episodes.length > 0 && targetEpisodeIds.length > 0) {
@@ -541,6 +542,5 @@ export function buildIntentionalVariancePersistence(input: {
     );
     return { nextEpisodes };
   }
-
   return {};
 }

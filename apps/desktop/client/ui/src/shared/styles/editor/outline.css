@@ -92,7 +92,7 @@
   gap: var(--space-3xs);
   margin-right: var(--space-md);
   padding: 0 var(--space-md);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--warning-bg);
   color: var(--warning);
   font-size: var(--fontSizeBase200);
@@ -453,7 +453,7 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 16em;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--fontSizeBase200);
@@ -466,7 +466,7 @@
   flex-shrink: 0;
   padding: 0 var(--space-2xs) 0 var(--space-md);
   border: 1px dashed var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200);
 }
@@ -589,7 +589,7 @@
 
 .outline-ep-count {
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--active-indicator);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200);
@@ -659,7 +659,7 @@
 .outline-ep-status {
   flex-shrink: 0;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container-high);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200);
@@ -746,7 +746,7 @@
   min-width: 0;
   max-width: 100%;
   border: 1px solid var(--layer-stroke);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
 }
 
@@ -846,7 +846,7 @@
   min-height: 30px;
   padding: 2px var(--space-md);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
   font-family: var(--font-ui);
@@ -978,7 +978,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--layer-fill);
   color: var(--on-surface);

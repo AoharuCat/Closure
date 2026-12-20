@@ -160,7 +160,7 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
                           if (diag.jumpTarget) jumpToOutlineFromStructure(diag.jumpTarget);
                         }}
                       >
-                        {diag.badge}
+                        <FluentIcon name={diag.icon} width={12} height={12} /> {diag.badge}
                       </button>
                     </Tooltip>
                     {reasonInputOpen ? (
@@ -215,7 +215,9 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
                       if (diag.jumpTarget) jumpToOutlineFromStructure(diag.jumpTarget);
                     }}
                   >
-                    <span>{diag.badge}</span>
+                    <span>
+                      <FluentIcon name={diag.icon} width={12} height={12} /> {diag.badge}
+                    </span>
                     <span className="structure-reservoir-capsule__cta">
                       {t('structure.reservoir.jumpOutline')}
                     </span>

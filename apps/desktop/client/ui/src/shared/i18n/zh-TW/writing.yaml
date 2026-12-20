@@ -82,7 +82,7 @@ writing:
     enterReview: "進審閱"
     lapsDone: "自審收斂 {n} 圈"
     syncModeCompact: 精簡同步 · 11 步
-    syncModeFull: 全量五軸 · 23 步
+    syncModeFull: 完整同步 · 23 步
   timeline:
     idleRunning: "正在產生…"
     idlePaused: "已暫停——等待審閱"
@@ -404,10 +404,10 @@ writingReferenceDrawer:
     locationArtUnbound: 尚未綁定概念圖
 
 chapterRuleCapsule:
-  barAriaLabel: "單章規則膠囊與雙軌工具列"
-  trackInterludeSanitized: "🔓 {displayNumber} 解限番外 · 事實去識別隔離"
-  trackInterludeIsolated: "🔓 {displayNumber} 解限番外 · IF 平行隔離"
-  trackNativeUnlocked: "🔥 {displayNumber} 原生全貫通"
+  barAriaLabel: "單章規則與雙軌工具列"
+  trackInterludeSanitized: "{displayNumber} 解限番外 · 事實去識別隔離"
+  trackInterludeIsolated: "{displayNumber} 解限番外 · IF 平行隔離"
+  trackNativeUnlocked: "{displayNumber} 原生全貫通"
   titleCandidatesBtn: "備選章名 ({count})"
   titleCandidatesMenuAria: "主標題與備選鉤子標題切換選單"
   primaryTitleTag: "目前主標題"
@@ -592,7 +592,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "直接自訂五環節細節"
     unestablishedCardsHint: "選中上方任一套流派基準後，即可在此展開五環節細節逐條微調。"
     r18SuiteTag: "R18 專屬"
-    generalSuiteTag: "通用流派"
     recommendedSuiteBadge: "契合本書流派"
     slots:
       opening: "開局切入"

@@ -270,6 +270,7 @@ nav:
   groupMoreTools: その他のツール
   expandMoreTools: その他のツールを表示（{count}）
   collapseMoreTools: その他のツールを閉じる
+  moreToolsActiveAria: その他のツール（現在のページはこのグループ内・計 {count} 件）
 
 # ── auth ──
 auth:

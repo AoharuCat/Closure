@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "差異內容較長，已做安全截斷展示；可切換至全文頁複製完整正文。"
   fileDrawerClose: "關閉"
   ifAtlasEvolutionHint: "目前平行支線擁有獨立的世界地圖演化狀態，切回主線時自動隔離同步。"
-  atlasDiffTitle: "🗺️ 地圖變更"
+  atlasDiffTitle: "地圖變更"
   atlasDiffAddedLocations: "+{count} 地點"
   atlasDiffRemovedLocations: "-{count} 地點"
   atlasDiffPassageOrState: "{count} 項通路／狀態調整"

@@ -163,7 +163,7 @@
     color var(--duration-faster) var(--curve-easy-ease);
 }
 .icon-rail--motion .icon-rail-label {
-  animation: closure-nav-label-fade-in 120ms var(--curve-easy-ease) both;
+  animation: closure-nav-label-fade-in var(--duration-faster) var(--curve-easy-ease) both;
 }
 @keyframes closure-nav-label-fade-in {
   from {

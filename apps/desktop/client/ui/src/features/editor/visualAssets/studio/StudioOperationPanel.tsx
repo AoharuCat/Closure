@@ -1400,10 +1400,7 @@ export function StudioOperationPanel(props: Props) {
                           data-testid={`studio-set-atlas-base-${candidate.candidateId}`}
                           onClick={() => handleSetAtlasBaseClick(media.relativePath)}
                         >
-                          {t('imageStudio.atlas.setAsBaseImage').replace(
-                            /^(?:[\u{1F300}-\u{1FAFF}\s]|\uFE0F)+/u,
-                            '',
-                          )}
+                          {t('imageStudio.atlas.setAsBaseImage')}
                         </Button>
                         <Button
                           appearance="subtle"
@@ -1415,10 +1412,7 @@ export function StudioOperationPanel(props: Props) {
                             handleOpenBindLandmark(candidate.assetId, media.relativePath)
                           }
                         >
-                          {t('imageStudio.atlas.bindAsLandmark').replace(
-                            /^(?:[\u{1F300}-\u{1FAFF}\s]|\uFE0F)+/u,
-                            '',
-                          )}
+                          {t('imageStudio.atlas.bindAsLandmark')}
                         </Button>
                       </div>
                     )}

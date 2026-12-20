@@ -76,7 +76,7 @@ cocreation:
       pending: 待审核
       rejected: 已忽略
     submitRecord: 保存为待审样本
-    subtitle: 从作者真实改稿 Diff 中提炼文风偏好，按需采纳并注入后续创作
+    subtitle: 从作者真实改稿修改前后对照中提炼文风偏好，按需采纳并注入后续创作
     title: 改稿文风学习
     toast:
       approve: 已采纳该样本，将参与后续文风注入

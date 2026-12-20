@@ -82,7 +82,7 @@ writing:
     enterReview: "Abrir revisión"
     lapsDone: "Autorrevisión: {n} vueltas"
     syncModeCompact: Compacto · 11 pasos
-    syncModeFull: 5 ejes · 23 pasos
+    syncModeFull: Sincronización completa · 23 pasos
   timeline:
     idleRunning: "Generando…"
     idlePaused: "En pausa — esperando revisión"
@@ -403,10 +403,10 @@ writingReferenceDrawer:
     dismissBtn: Descartar
     locationArtUnbound: Sin arte conceptual
 chapterRuleCapsule:
-  barAriaLabel: "Cápsula de reglas del capítulo y doble vía"
-  trackInterludeSanitized: "🔓 {displayNumber} Extra desbloqueado · Hechos depurados"
-  trackInterludeIsolated: "🔓 {displayNumber} Extra desbloqueado · IF aislado"
-  trackNativeUnlocked: "🔥 {displayNumber} Canon completo nativo"
+  barAriaLabel: "Barra de reglas del capítulo y doble vía"
+  trackInterludeSanitized: "{displayNumber} Extra desbloqueado · Hechos depurados"
+  trackInterludeIsolated: "{displayNumber} Extra desbloqueado · IF aislado"
+  trackNativeUnlocked: "{displayNumber} Canon completo nativo"
   titleCandidatesBtn: "Títulos gancho ({count})"
   titleCandidatesMenuAria: "Menú de título principal y ganchos candidatos"
   primaryTitleTag: "Título activo"
@@ -590,7 +590,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "Personalizar etapas directamente"
     unestablishedCardsHint: "Elige un conjunto de estilo arriba para desplegar y ajustar cada una de las cinco etapas de escritura abajo."
     r18SuiteTag: "R18"
-    generalSuiteTag: "General"
     recommendedSuiteBadge: "Afín al género"
     slots:
       opening: "Gancho inicial"

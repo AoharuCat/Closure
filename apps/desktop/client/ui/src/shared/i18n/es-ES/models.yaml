@@ -999,13 +999,13 @@ tavernCompat:
       native_per_role: "Enrutamiento por rol"
       raw_st_passthrough: "Paso directo ST bruto"
     recompileBtn: "Compilar matriz"
-    heuristicCheckBtn: "Chequeo rápido 0-LLM"
+    heuristicCheckBtn: "Revisión local por reglas"
     progressTitle: "Compilando matriz de conflicto de 7 roles"
     progressCurrentPrompt: "Analizando: {prompt}"
     backendDecisionModel: "Modelo Decision local"
-    backendHeuristic: "Heurística 0-LLM"
-    heuristicFallbackNotice: "Matriz compilada mediante heurística 0-LLM. Configura un modelo Decision local para una clasificación semántica más precisa."
-    decisionModelMissingNotice: No se detectó ningún modelo de decisión local activo ni un juez en línea marcado como Sin moderación. Se ejecuta con heurística 0-LLM (menor precisión en presets mixtos); descarga un modelo local o marca tu juez en línea como sin moderación.
+    backendHeuristic: "Heurística por reglas"
+    heuristicFallbackNotice: "Matriz compilada mediante heurística local por reglas. Configura un modelo Decision local para una clasificación semántica más precisa."
+    decisionModelMissingNotice: No se detectó ningún modelo de decisión local activo ni un juez en línea marcado como Sin moderación. Se ejecuta con heurística local por reglas (menor precisión en presets mixtos); descarga un modelo local o marca tu juez en línea como sin moderación.
     configureDecisionModelAction: "Configurar modelo Decision"
     autoStripRpLabel: Quitar frases de RP puro automáticamente en novela
     actionsColumnHeader: Acciones
@@ -1016,7 +1016,7 @@ tavernCompat:
     filterConflictAll: "Todos los conflictos"
     promptColumnHeader: "Bloque del preset"
     noMatrixTitle: "Matriz de enrutamiento sin compilar"
-    noMatrixDesc: "Selecciona un preset activo arriba y pulsa «Compilar matriz» o «Chequeo rápido 0-LLM»."
+    noMatrixDesc: "Selecciona un preset activo arriba y pulsa «Compilar matriz» o «Revisión local por reglas»."
     showcaseLockedHint: "Compilar o guardar matrices está desactivado en el proyecto de demostración 00000."
     roles:
       prose_writer: "Redactor"
@@ -1155,7 +1155,7 @@ tavernCompat:
       closure_first: Closure conserva la soberanía estilística, elimina estilos conflictivos y RP en local y noveliza reglas narrativas complementarias.
     minimalPrincipleNotice: "Los 3 modos cumplen el principio de reescritura mínima: preservan voz e intención original; los bloques explícitos se congelan en local y nunca salen a la nube."
     runAiBtn: Dividir y reescribir mínimamente
-    runLocalBtn: Solo quitar RP en local (0-LLM)
+    runLocalBtn: Solo quitar RP en local
     runningLabel: Dividiendo y reescribiendo…
     statFrozen: "Anclas locales congeladas: {count}"
     statRpStripped: "Bloques RP quitados: {count}"
@@ -1194,7 +1194,7 @@ tavernCompat:
       rewriter_error: Error al invocar el modelo de reescritura
       frozen_safety_leak_guard: El filtro saliente bloqueó una posible fuga de bloque congelado
     fallbackReasons:
-      rewriter_unavailable: No hay modelo de reescritura configurado; se usó la limpieza local 0-LLM.
+      rewriter_unavailable: No hay modelo de reescritura configurado; se usó la limpieza local sin modelo.
       genericFallback: "Respaldo local sin pérdida: {reason}"
     originalLabel: Original del preset (solo lectura)
     draftLabel: Vista previa novelizada (editable)
@@ -1394,7 +1394,7 @@ tavernCompat:
     IO_ERROR: "Error al leer o escribir almacenamiento local. Verifica espacio y permisos."
     INVALID_BINDING: "Configuración inválida de vínculo Tavern del proyecto."
     PRESET_NOT_FOUND: "No se encontró el preset activo seleccionado."
-    COMPILE_FAILED: "Falló la compilación de la matriz. Reintenta o usa el chequeo rápido 0-LLM."
+    COMPILE_FAILED: "Falló la compilación de la matriz. Reintenta o ejecuta la revisión local por reglas."
     SCRIPT_NOT_ENABLED: "Activa este script en el taller antes de ejecutar acciones o abrir su panel."
     SANDBOX_UNAVAILABLE: "La vista del sandbox aislado no está disponible."
     BUTTON_NOT_FOUND: "No se encontró el botón de acción solicitado en el script."

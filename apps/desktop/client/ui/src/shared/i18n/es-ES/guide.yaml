@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: "Abrir tour «Magical Girl Rice Shower»"
     defaultBadge: "Por defecto"
     sandbox:
-      bannerTitle: "✨ Demostración virtual · Magical Girl Rice Shower"
+      bannerTitle: "Demostración virtual · Magical Girl Rice Shower"
       bannerSubtitle: "Entorno aislado — nunca entra en tu estantería real ni gasta cuota"
-      restartTour: "🎯 Reiniciar tour de 6 paradas"
+      restartTour: "Reiniciar tour de 6 paradas"
       resetSandbox: "↺ Reiniciar demo"
-      exitAndCreate: "🚀 Salir y crear mi obra"
+      exitAndCreate: "Salir y crear mi obra"
       readOnlyPromptNotice: "Esta demo es de solo lectura y sin coste. Crea tu propia obra para chatear con modelos conectados."
     tour:
       stepCounter: "Parada {current} de {total}"
       prev: "Anterior"
       next: "Siguiente"
       skip: "Saltar tour"
-      finishCreate: "🚀 Salir y crear mi primera obra"
+      finishCreate: "Salir y crear mi primera obra"
       finishStay: "Seguir explorando la demo"
       switchCharacterGraph: "Ver grafo de relaciones"
       stop1Title: "Inicio y guardarraíles de coherencia"
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: "Revisión en 14 ejes, anticliché y pulido fiel"
           entry: "Escribir / Panel de revisión"
-          desc: "Revisa 14 dimensiones narrativas y de estilo con pulido fiel al sentido y limpieza local anti-cliché sin coste (protegiendo diálogos y muletillas)."
+          desc: "Revisa 14 dimensiones narrativas y de estilo con pulido fiel al sentido y limpieza local anti-cliché sin coste (conservando la voz del personaje)."
         writing_4:
           title: "Centro de conocimiento global · Cascadas por género"
           entry: "Oficio / Resumen"
@@ -396,7 +396,6 @@ guide:
     step4:
       title: "Listo para empezar"
       subtitle: "Haz un recorrido sin coste dentro del libro demo integrado o crea directamente tu primer proyecto."
-      pillAppearance: "Aspecto listo: {theme} · {palette}"
       pillModelReady: "Modelo IA listo"
       pillModelOffline: "Modo offline (conecta cuando quieras en Ajustes)"
       showcaseBadge: "Recomendado · Cuota cero · Entorno aislado"

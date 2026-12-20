@@ -674,6 +674,7 @@ materials:
     deepRead: 共読 DAG で精読
     deepReadHint: この資料を共読 DAG ワークスペースで開き、クロージャと精読します
     deepReadNotReady: 資料の取り込みが完了していないため、完了後に共読 DAG で開けます
+    moreMenu: その他の操作
   detail:
     label: "素材の詳細と出典"
     close: "詳細パネルを閉じる"

@@ -534,6 +534,7 @@ export function CardSchemaDrawer({
                               )}
                               {applied && (
                                 <span className="setting-schema-badge is-applied">
+                                  <FluentIcon name="check" width={11} height={11} />{' '}
                                   {t('settingPage.schemaDrawer.presets.appliedBadge')}
                                 </span>
                               )}
@@ -1248,7 +1249,6 @@ export function CardSchemaDrawer({
               )}
             </ContentTransition>
           </DialogContent>
-
           <DialogActions>
             <Button
               size="small"

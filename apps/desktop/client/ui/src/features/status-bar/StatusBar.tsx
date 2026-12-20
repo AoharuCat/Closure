@@ -74,6 +74,7 @@ export function StatusBar() {
     openFiles,
     resolvedLocale,
     activePage,
+    mainView,
     saveStatus,
     lastSavedAt,
     projectPath,
@@ -93,6 +94,7 @@ export function StatusBar() {
       openFiles: s.openFiles,
       resolvedLocale: s.resolvedLocale,
       activePage: s.activePage,
+      mainView: s.mainView,
       saveStatus: s.saveStatus,
       lastSavedAt: s.lastSavedAt,
       projectPath: s.currentProject?.path ?? null,
@@ -278,7 +280,7 @@ export function StatusBar() {
   return (
     <div className="status-bar">
       <div className="status-bar-left">
-        {!activeFile && (
+        {(mainView !== 'files' || !activeFile) && (
           <span className="status-bar-item status-bar-page">{t(`nav.${activePage}`)}</span>
         )}
         {isSandboxShowcase && (

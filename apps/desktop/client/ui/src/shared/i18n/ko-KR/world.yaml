@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "차이 내용이 길어 안전하게 일부만 표시했습니다. 전문 탭에서 전체 파일을 복사할 수 있습니다."
   fileDrawerClose: "닫기"
   ifAtlasEvolutionHint: "현재 평행 분기는 독립적인 세계 지도 변화 상태를 추적하며, 메인 타임라인으로 돌아갈 때 자동으로 격리 동기화됩니다."
-  atlasDiffTitle: "🗺️ 지도 변경 사항"
+  atlasDiffTitle: "지도 변경 사항"
   atlasDiffAddedLocations: "+{count} 장소"
   atlasDiffRemovedLocations: "-{count} 장소"
   atlasDiffPassageOrState: "통로/상태 조정 {count}건"

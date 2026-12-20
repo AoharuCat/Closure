@@ -184,8 +184,8 @@ imageStudio:
     handoffPromptAtmosphere: '地點氛圍與環境特徵：{atmosphere}。'
     returnToAtlas: '返回世界圖冊'
     dismissBanner: '知道了'
-    setAsBaseImage: '🗺️ 設為地圖底圖'
-    bindAsLandmark: '📍 綁定為地標概念圖'
+    setAsBaseImage: '設為地圖底圖'
+    bindAsLandmark: '綁定為地標概念圖'
     selectMapTitle: '選擇目標地圖'
     selectMapLabel: '將此圖片設為哪張地圖的底圖？'
     selectMapConfirm: '設為底圖並進入四角對齊'
@@ -772,7 +772,7 @@ imageStudio:
       legacyEngineReadonlyBadge: 歷史模型（0.5.0 僅唯讀）
     publish:
       title: '出版與衍生打包'
-      hardlinkNotice: 已開啟原圖保護：匯出修改或清理圖片資訊時會自動隔離副本，絕不更動原始圖庫。
+      hardlinkNotice: 匯出時自動保護原圖，不更動原始圖庫。
       metadataPolicyTitle: 匯出圖片資訊隱私策略（互斥單選）
       policyWipe: '對外發布 · 徹底抹除中繼資料（推薦發平台、社群與電子書，防洩漏私人提示詞）'
       policyRestore: 內部歸檔 · 高畫質放大後保留原配方資訊（便於日後追溯重現）
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "{count} 個同名檔案已存在，已略過。"
   dropAborted: "專案已切換，剩餘拖入檔案未匯入。"
   atlasSectionTitle: "世界圖冊連動"
-  setAsAtlasBase: "🗺️ 設為地圖底圖"
-  bindAsLandmark: "📍 綁定為地標概念圖"
+  setAsAtlasBase: "設為地圖底圖"
+  bindAsLandmark: "綁定為地標概念圖"
   atlasSelectMapTitle: "選擇目標地圖"
   atlasSelectMapLabel: "將此圖片設為哪張地圖的底圖？"
   atlasSelectMapConfirm: "設為底圖並進入四角對齊"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF 已收入 inbox/，可拖入對話框讓 Agent 解析讀取"
   mapsDir: 世界圖冊
   settingsDir: 寫作規則
+  materials: 材料
 
 # ── inspector ──
 inspector:

@@ -832,7 +832,7 @@ export function WritingRulesPage() {
       <PanelHeader
         className="wr-panel-header"
         icon={<FluentIcon name="quote" />}
-        titleAs="h2"
+        titleAs="h1"
         title={t('writingRulesStudio.page.title')}
         extra={
           <div className="wr-header-controls">

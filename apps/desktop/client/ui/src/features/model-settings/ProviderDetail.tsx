@@ -43,7 +43,6 @@ import { managedCodexErrorMessage } from '../../shared/model/managedCodexError';
 import type { ModelLibraryActions, ModelLibraryState } from './useModelLibrary';
 import { isKeylessLocalHttp, isStoredProviderApiKey } from './localLoopback';
 import { emptyModelDefaults, emptyModelPricing, type KeyDraft, type KeyDraftHeader } from './utils';
-
 type Props = {
   lib: ModelLibraryState & ModelLibraryActions;
   /** 面包屑「模型」：返回列表（脏态确认由页面负责）。 */
@@ -51,7 +50,6 @@ type Props = {
   onSave: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
-
 /**
  * 供应商详情子页（W9 design §14.2，Win11 设置「二级页」）：面包屑页首 +「连接」组 +
  * 「模型」组 + 底部固定操作条。所有编辑先进草稿，点「保存」才落盘；删除供应商即时生效。
@@ -237,7 +235,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
             />
           }
         />
-
         <SettingsCard
           icon={<FluentIcon name="shield" />}
           header={t('settings.connectionKind')}
@@ -268,7 +265,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
             </Select>
           }
         />
-
         {isDecision ? (
           <>
             <DecisionConnectionSection
@@ -388,7 +384,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                 </Select>
               }
             />
-
             {!isCli && draft.protocol !== 'codex-cli' ? (
               <SettingsCard
                 icon={<FluentIcon name="shield" />}
@@ -413,7 +408,6 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                 }
               />
             ) : null}
-
             {draft.protocol === 'openai-chatgpt' ? (
               <ChatGPTConnectionSection
                 draft={draft}
@@ -463,6 +457,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                             className="cli-channel-pill cli-channel-pill--ready"
                             data-agy-channel-state="ready"
                           >
+                            <FluentIcon name="flash" width={12} height={12} />{' '}
                             {t('settings.agyChannelAcpReady')}
                           </span>
                         </Tooltip>
@@ -471,6 +466,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                           className="cli-channel-pill cli-channel-pill--warning"
                           data-agy-channel-state="upgrade-needed"
                         >
+                          <FluentIcon name="settings" width={12} height={12} />{' '}
                           {t('settings.agyChannelCliUpgradeNeeded')}
                         </span>
                       ) : (
@@ -478,6 +474,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                           className="cli-channel-pill cli-channel-pill--neutral"
                           data-agy-channel-state="pending-auth"
                         >
+                          <FluentIcon name="power" width={12} height={12} />{' '}
                           {t('settings.agyChannelPendingAuth')}
                         </span>
                       )}
@@ -585,7 +582,10 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                           aria-controls={agyGuideExpanded ? ids.agyGuide : undefined}
                           onClick={() => setAgyGuideOverride(!agyGuideExpanded)}
                         >
-                          <span>{t('settings.agyKeylessGuideToggle')}</span>
+                          <span>
+                            <FluentIcon name="book" width={12} height={12} />{' '}
+                            {t('settings.agyKeylessGuideToggle')}
+                          </span>
                           <FluentIcon
                             name="chevronDown"
                             className={`agy-keyless-guide__chevron${agyGuideExpanded ? ' is-open' : ''}`}

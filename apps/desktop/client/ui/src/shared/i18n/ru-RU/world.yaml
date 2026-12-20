@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "Единый Diff сокращён при показе; перейдите к тексту версии для полного копирования."
   fileDrawerClose: "Закрыть"
   ifAtlasEvolutionHint: "Эта ветка IF ведёт независимую эволюцию карты мира; возврат к основной ветке восстанавливает пространственное состояние главной ленты."
-  atlasDiffTitle: "🗺️ Изменения Атласа"
+  atlasDiffTitle: "Изменения Атласа"
   atlasDiffAddedLocations: "+{count} локаций"
   atlasDiffRemovedLocations: "-{count} локаций"
   atlasDiffPassageOrState: "Правок путей/состояний: {count}"

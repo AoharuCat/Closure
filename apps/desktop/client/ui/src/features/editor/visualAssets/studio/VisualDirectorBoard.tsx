@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/components/fluent';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { buildDirectorCandidatePrompt, estimateVisualBatchAnlas } from './visualStudioWave6Helpers';
 import { formatVisualDirectorCandidateRationale } from './visualDirectorI18n';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
@@ -91,16 +92,7 @@ function mapSubjectKind(
   return subjectKind;
 }
 
-/**
- * Smart Visual Director Production Board (`VisualDirectorBoard`).
- *
- * Wired directly to `assessVisualDirector` / `visualStudioSlice`:
- * - Displays 6 asset classes with 0–100 deterministic scores
- * - Tier S / A / B / C filtering
- * - 4 VisualCadencePresets & 3 VisualDirectorPolicies (`auto_propose` / `milestone_only` / `manual_only`)
- * - Topological DAG execution order display
- * - One-click "Add to Authorized Draft Queue" (strictly `authorActionId: null`, zero silent spend!)
- */
+/** Smart Visual Director Production Board. */
 export function VisualDirectorBoard({
   projectId,
   onEnqueuedProposal,
@@ -115,6 +107,7 @@ export function VisualDirectorBoard({
   const stylePacks = useAppStore((s) => s.visualStylePacks);
   const visualAssets = useAppStore((s) => s.visualAssets);
   const currentProject = useAppStore((s) => s.currentProject);
+  const isReadOnly = isSandboxShowcaseMeta(currentProject);
   const novelChapters = useAppStore((s) => s.novelChapters);
   const creativeFields = useAppStore((s) => {
     const raw = s.creativeFields;
@@ -619,9 +612,10 @@ export function VisualDirectorBoard({
           )}
         </div>
         <Button
-          appearance="primary"
+          appearance={isReadOnly ? 'secondary' : 'primary'}
           size="small"
-          disabled={loading}
+          disabled={loading || isReadOnly}
+          disabledFocusable={isReadOnly}
           data-testid="vs-director-assess-btn"
           onClick={() => void handleAssess()}
         >
@@ -767,7 +761,7 @@ export function VisualDirectorBoard({
           {filteredCandidates.map((candidate) => (
             <article
               key={candidate.candidateId}
-              className="vs-surface-subtle"
+              className="vs-surface-subtle vs-director-card"
               data-director-candidate={candidate.candidateId}
             >
               <div className="vs-row-between">
@@ -807,11 +801,12 @@ export function VisualDirectorBoard({
                 </p>
               )}
 
-              <div className="vs-row">
+              <div className="vs-row vs-director-card__actions">
                 <Button
                   size="small"
-                  appearance="primary"
-                  disabled={Boolean(enqueuedIds[candidate.candidateId])}
+                  appearance="secondary"
+                  disabled={Boolean(enqueuedIds[candidate.candidateId]) || isReadOnly}
+                  disabledFocusable={isReadOnly}
                   data-testid={`vs-enqueue-draft-${candidate.candidateId}`}
                   onClick={() => void handleEnqueueDraft(candidate)}
                 >

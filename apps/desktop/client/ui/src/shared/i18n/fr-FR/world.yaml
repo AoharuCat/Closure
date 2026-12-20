@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "Diff tronqué pour l'affichage ; passez sur Contenu historique pour copier tout le fichier."
   fileDrawerClose: "Fermer"
   ifAtlasEvolutionHint: "Cette branche IF suit une évolution indépendante de la carte du monde ; revenir au principal rétablit la chronologie spatiale principale."
-  atlasDiffTitle: "🗺️ Changements d'atlas"
+  atlasDiffTitle: "Changements d'atlas"
   atlasDiffAddedLocations: "+{count} lieu(x)"
   atlasDiffRemovedLocations: "-{count} lieu(x)"
   atlasDiffPassageOrState: "{count} modif(s) passage/état"

@@ -301,6 +301,7 @@ nav:
   groupMoreTools: More Tools
   expandMoreTools: Show more tools ({count})
   collapseMoreTools: Hide more tools
+  moreToolsActiveAria: More tools (current page is in this group, {count} items)
 
 # ── auth ──
 auth:

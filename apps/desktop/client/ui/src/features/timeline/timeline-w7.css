@@ -67,7 +67,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 600;

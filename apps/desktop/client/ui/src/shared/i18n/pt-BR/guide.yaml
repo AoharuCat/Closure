@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: "Abrir tour ao vivo de Garota Mágica Rice Shower"
     defaultBadge: "Padrão"
     sandbox:
-      bannerTitle: "✨ Vitrine Virtual · Garota Mágica Rice Shower"
+      bannerTitle: "Vitrine Virtual · Garota Mágica Rice Shower"
       bannerSubtitle: "Sandbox isolado — nunca entra na sua estante real e consome zero cota de modelo"
-      restartTour: "🎯 Reiniciar tour de 6 paradas"
+      restartTour: "Reiniciar tour de 6 paradas"
       resetSandbox: "↺ Redefinir sandbox de demonstração"
-      exitAndCreate: "🚀 Sair e criar meu projeto"
+      exitAndCreate: "Sair e criar meu projeto"
       readOnlyPromptNotice: "Este é um sandbox de demonstração somente leitura e custo zero. Crie seu projeto para conversar ao vivo com os modelos conectados."
     tour:
       stepCounter: "Parada {current} de {total}"
       prev: "Anterior"
       next: "Próxima"
       skip: "Pular tour"
-      finishCreate: "🚀 Sair da demo e criar meu primeiro projeto"
+      finishCreate: "Sair da demo e criar meu primeiro projeto"
       finishStay: "Continuar explorando a demo"
       switchCharacterGraph: "Espiar Grafo de Personagens"
       stop1Title: "Configuração e guardrails de consistência"
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: "Revisão em 14 Dimensões, Anti-clichê e Polimento Seguro"
           entry: "Escrita / Painel de Revisão"
-          desc: "Avalia 14 dimensões narrativas e de estilo com polimento fiel ao sentido e limpeza local anti-clichê sem custo (protegendo diálogos e cacoetes)."
+          desc: "Avalia 14 dimensões narrativas e de estilo com polimento fiel ao sentido e limpeza local anti-clichê gratuita (preservando a voz dos personagens)."
         writing_4:
           title: "Central Global de Conhecimento e Cascatas de Gênero"
           entry: "Ofício / Visão Geral"
@@ -396,7 +396,6 @@ guide:
     step4:
       title: "Pronto para decolar: Livro de demonstração"
       subtitle: "Faça um tour gratuito pelo livro de demonstração integrado ou crie logo o seu primeiro projeto."
-      pillAppearance: "Visual pronto: {theme} · {palette}"
       pillModelReady: "Modelo de IA pronto"
       pillModelOffline: "Modo offline (conecte quando quiser nas Configurações)"
       showcaseBadge: "Recomendado · Custo Zero · Sandbox Isolado"

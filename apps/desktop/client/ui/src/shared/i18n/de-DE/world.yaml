@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "Diff zur Anzeige gekürzt; wechsle zu „Dateistand“, um die vollständige Datei zu kopieren."
   fileDrawerClose: "Schließen"
   ifAtlasEvolutionHint: "Dieser IF-Zweig führt eine eigene Weltkarten-Entwicklung; beim Rückwechsel zur Hauptlinie wird deren räumlicher Zustand wiederhergestellt."
-  atlasDiffTitle: "🗺️ Kartenänderungen"
+  atlasDiffTitle: "Kartenänderungen"
   atlasDiffAddedLocations: "+{count} Ort(e)"
   atlasDiffRemovedLocations: "-{count} Ort(e)"
   atlasDiffPassageOrState: "{count} Pfad-/Zustandsänderung(en)"

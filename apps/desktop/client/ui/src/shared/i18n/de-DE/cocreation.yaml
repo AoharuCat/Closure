@@ -76,7 +76,7 @@ cocreation:
       pending: Ausstehend
       rejected: Abgelehnt
     submitRecord: Als ausstehend speichern
-    subtitle: Stilpräferenzen aus echten Korrektur-Diffs ableiten und freigegebene Beispiele künftig einbinden
+    subtitle: Stilpräferenzen aus echten Vorher/Nachher-Korrekturen ableiten und freigegebene Beispiele künftig nutzen
     title: Stil-Lernen aus Korrekturen
     toast:
       approve: Beispiel für künftige Stilinjektion übernommen

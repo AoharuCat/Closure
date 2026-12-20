@@ -52,8 +52,8 @@ const DEFAULT_VISIBLE_RADAR_ROWS = 2;
  *
  * - Default compact mode stays `<= 96px` tall, surfacing overdue & high-priority
  *   items at the top with an expand/collapse control for remaining entries.
- * - Shows `🌱 埋 — 🌿 喂草 — 💥 收/反转` lifelines aligned to chapter tracks.
- * - Marks `🫏 断草 +N 章` based on `cadenceChapters` with 1-click
+ * - Shows plant / feed / payoff lifelines aligned to chapter tracks.
+ * - Marks overdue alerts based on `cadenceChapters` with 1-click
  *   `[在对应章补喂草拍]` and inline cadence adjustment.
  */
 export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandProps) {
@@ -306,6 +306,7 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
                 className="structure-radar-overdue-summary"
                 data-radar-overdue-total={overdueCount}
               >
+                <FluentIcon name="warning" width={12} height={12} />{' '}
                 {t('structure.radar.overdueSummary', { n: overdueCount })}
               </span>
             )}
@@ -399,6 +400,7 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
                       className="structure-radar-overdue-pill"
                       data-radar-overdue-badge={row.promiseId}
                     >
+                      <FluentIcon name="warning" width={11} height={11} />{' '}
                       {t('structure.radar.overdueTag', { n: row.overdueBy })}
                     </span>
                   )}
@@ -466,7 +468,6 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
                   </Popover>
                 </div>
               </div>
-
               {/* Lifeline span bar connecting first marker to last marker */}
               {row.firstChapter !== undefined &&
                 row.lastChapter !== undefined &&
@@ -480,7 +481,6 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
                     aria-hidden="true"
                   />
                 )}
-
               {/* Per-chapter marker slots */}
               {Array.from({ length: trackCols }, (_, c) => {
                 const cellMarkers = markersByCol.get(c);
@@ -500,7 +500,7 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
                           className={`structure-radar-marker structure-radar-marker--${m.kind}`}
                           data-radar-marker={m.kind}
                         >
-                          {m.glyph}
+                          <FluentIcon name={m.icon} width={12} height={12} />
                         </span>
                       </Tooltip>
                     ))}

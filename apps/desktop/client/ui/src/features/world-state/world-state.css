@@ -590,7 +590,7 @@
   margin: 0 2px;
   padding: 0 var(--space-xs);
   border: 1px solid var(--accent);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--accent);
   font-family: inherit;
@@ -610,7 +610,7 @@
 .world-issue-badge {
   display: inline-block;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--warning-bg);
   color: var(--warning);
   font-size: var(--text-sm);
@@ -1097,7 +1097,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container);
   color: var(--on-surface-variant);
   font-size: var(--text-xs);
@@ -1572,7 +1572,7 @@
 .world-spatial-sync-count {
   margin-left: auto;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--atlas-override-bg);
   color: var(--atlas-override-fg);
   font-size: var(--text-sm);
@@ -1593,7 +1593,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   background: var(--warning-bg);
@@ -1813,7 +1813,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 18px;
@@ -2022,7 +2022,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
@@ -2175,7 +2175,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--world-sim-undercurrent-bg);
   color: var(--world-sim-undercurrent);
   font-size: var(--text-sm);

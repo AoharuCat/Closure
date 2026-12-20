@@ -184,8 +184,8 @@
     "handoffPromptAtmosphere": "地点氛围与环境特征：{atmosphere}。"
     "returnToAtlas": "返回世界图册"
     "dismissBanner": "知道了"
-    "setAsBaseImage": "🗺️ 设为地图底图"
-    "bindAsLandmark": "📍 绑定为地标概念图"
+    "setAsBaseImage": "设为地图底图"
+    "bindAsLandmark": "绑定为地标概念图"
     "selectMapTitle": "选择目标地图"
     "selectMapLabel": "将此图片设为哪张地图的底图？"
     "selectMapConfirm": "设为底图并进入四角对齐"
@@ -772,7 +772,7 @@
       legacyEngineReadonlyBadge: 历史模型（0.5.0 仅只读）
     "publish":
       "title": "出版与衍生打包"
-      "hardlinkNotice": "已开启原图保护：导出修改或清理图片信息时会自动隔离副本，绝不改动原始图库。"
+      "hardlinkNotice": "导出时自动保护原图，不改动原始图库。"
       "metadataPolicyTitle": "导出图片信息隐私策略（互斥单选）"
       "policyWipe": "对外发布 · 彻底抹除元数据（推荐发平台、社交与电子书，防泄露私人提示词）"
       "policyRestore": "内部归档 · 高清放大后保留原配方信息（便于日后追溯重现）"
@@ -1082,8 +1082,8 @@ assets:
   dropDuplicates: "{count} 个同名文件已存在，已跳过。"
   dropAborted: "项目已切换，剩余拖入文件未导入。"
   atlasSectionTitle: "世界图册联动"
-  setAsAtlasBase: "🗺️ 设为地图底图"
-  bindAsLandmark: "📍 绑定为地标概念图"
+  setAsAtlasBase: "设为地图底图"
+  bindAsLandmark: "绑定为地标概念图"
   atlasSelectMapTitle: "选择目标地图"
   atlasSelectMapLabel: "将此图片设为哪张地图的底图？"
   atlasSelectMapConfirm: "设为底图并进入四角对齐"
@@ -1230,6 +1230,7 @@ projectTree:
   pdfNoPreview: "PDF 已收入 inbox/，可拖入对话框让 Agent 解析读取"
   mapsDir: 世界图册
   settingsDir: 写作规则
+  materials: 材料
 
 # ── inspector ──
 inspector:

@@ -5,7 +5,7 @@ craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
 summary: "Stamm 2 des Handwerkssystems Closure Ein Rückgrat, vier Stämme (Szenendramaturgie und romanhafte Inszenierung): baut lebendige Einzelszenen mit Mamet/Sorkins drei Fragen, drei taktischen Eskalationsrunden, Wertpolaritäts-Umschlag (+/-), Spät-Rein/Früh-Raus und Hitchcocks Informationsgefälle-Haken; ersetzt leere Kulissen durch 3×3-Ortsfindung, Drei-Szenarien-Schwenk (Paradigmen A/B/C) und die drei Gegenfragen des Dieners/Zhouben; hebt Milieu/Plot/Figur auf Bühne×Spiel×Figur; und erzwingt fünf harte Übersetzungsregeln gegen Drehbuchton."
-tags: [qiaoduan, polaritaetsumschlag, szenario-3x3, drei-szenarien-schwenk, buehne-spiel-figur, anti-drehbuchton, zhouben-gegenfragen, ein-rueckgrat-vier-staemme]
+tags: [qiaoduan, polaritaetsumschlag, szenario-3x3, drei-szenarien-schwenk, buehne-spiel-figur, anti-drehbuchton, zhouben-gegenfragen]
 ---
 
 # Szenische Polaritätsumkehr `+/-` × 3×3-Szenario-Engineering (Drei-Szenarien-Schwenk) × Bühne × Spiel × Figur & Fünf harte Anti-Drehbuchton-Regeln
@@ -33,11 +33,11 @@ Prüfe vor jeder Schlüsselszene fünf Punkte, um „flache Dialoge, starres Wor
 4. **Spät einsteigen, früh aussteigen (*Enter Late, Leave Early*)**:
    - Streiche das erste Drittel aus Anmarsch, Eintreten, Floskeln und Tee-Einschenken; steige direkt in dem Satz ein, an dem die Reibung bereits brennt.
    - Streiche nachträgliche Erklärungen und höfliches Verabschieden; schneide 1–2 Sinnes- oder Handlungsimpulse nach dem Umschlag ab.
-5. **Hitchcocks Informationsgefälle-Haken (`infoGapHook`: Bombe unter dem Tisch)**:
+5. **Hitchcocks Informationsgefälle-Haken (info gap hook: Bombe unter dem Tisch)**:
    - Eine plötzliche Explosion erschreckt nur 15 Sekunden; zeigst du dem Leser zuerst eine 5-Minuten-Zeitbombe unterm Tisch, während oben zwei Ahnungslose plaudern und ihren Aufbruch hinauszögern, presst du ganze Seiten voll atemloser **dramatischer Ironie** heraus.
    - Drei Pflichtelemente: **Countdown + Auslösebedingung + tödliche Konsequenz**, bei strikter POV-Abschottung, damit ahnungslose Figuren niemals hellseherisch handeln.
-6. **Flexibler Szenen-Linsenwechsel (`activePhilosophyLens`) × EP13 Null-Einweg-Integration × EP21 Rückwärts-Motivschürfung**:
-   - Die 6 Philosophien sind keine exklusiven Käfige: Jede Szene kann `craftBlueprint.activePhilosophyLens` flexibel umschalten (z. B. Ermittlungspassage unter `plot_drive`, direkt gefolgt von `emotion_drive` oder `target_climax` für die öffentliche Konfrontation).
+6. **Flexibler Szenen-Linsenwechse × EP13 Null-Einweg-Integration × EP21 Rückwärts-Motivschürfung**:
+   - Die 6 Philosophien sind keine exklusiven Käfige: Jede Szene kann active philosophy lens flexibel umschalten (z. B. Ermittlungspassage unter plot drive, direkt gefolgt von emotion drive oder target climax für die öffentliche Konfrontation).
    - Setze **EP13-Null-Einweg-Integration** durch (vorhandene Figuren, Eigenheiten und Requisiten wiederverwenden statt Einmal-Werkzeuge einzufliegen) und nutze **EP21-Rückwärts-Motivschürfung**, um Restfolgen der Szene in frühere Kapitel zurückzuverfolgen und durchgehende Gegnerspuren zu knüpfen.
 
 ### Praxisbeispiel: Polaritäts- und Taktikzerlegung einer 90-Sekunden-Pfändungsverhandlung
@@ -61,9 +61,9 @@ Schluss damit, Schlüsselszenen reflexhaft in „Teehaus / Wohnzimmer / Konferen
 | **2. In 3 harte Raumfaktoren übersetzen** | Aufgaben in sichtbare räumliche Bedingungen fassen | ① Offener Platz mit natürlichem Publikumsstrom; ② direkt neben dem Stammsitz des Rivalen; ③ bewegliche Plattform oder Flucht über Höhenunterschied. | ① Enger, halbtransparenter Raum; ② gleichbleibend laute Geräuschkulisse zum Stimmenverdecken; ③ Flächen, die Tinte, Öl oder Staubabdrücke halten. |
 | **3. Reibungssingularität erzwingen** | Raumbedingungen gegeneinander pressen, bis Requisite/Handlung entspringt | *„Fester Stand flieht nicht“* × *„muss Menge sammeln“* → **Fahrende Wanderbühne / Prunkwagen!** | *„Muss schalldicht bleiben“* × *„geschlossene Tür weckt Verdacht“* → **Neben dem zischenden Dampfventil einer laufenden alten Färberei!** |
 
-### 2. Drei-Szenarien-Schwenk (`scenario_pivot` · Den ersten mittelmäßigen Einfall verwerfen)
+### 2. Drei-Szenarien-Schwenk (scenario pivot · Den ersten mittelmäßigen Einfall verwerfen)
 
-Entwirf für jede `heavy_dramatize`-Szene drei gegensätzliche Raumkonzepte nach drei Profimustern (blind vergleichbar oder kombinierbar über `draw_variants`):
+Entwirf für jede heavy dramatize-Szene drei gegensätzliche Raumkonzepte nach drei Profimustern (blind vergleichbar oder kombinierbar über draw variants):
 - **Paradigma A · Inszenierungsrhythmus (Archetyp: Blumenboot)**:
   - Takt: `Omen-Stau → differenzierter Ausbruchshöhepunkt (szenische Überzeugungskraft vor kleinkarierter Detailklauberei) → doppeltes Echo (Aufruhr der Menge + stilles Eigenecho des Helden)`.
   - Signaturzug: Zwischen Höhepunkt und Echo ein **Doppel-Standbild aus Nah und Fern (Ruhe im Sturm)** einschalten — im Vordergrund toben Menge oder Wasser, im Zentrum setzt die Hauptfigur eine winzige, gebändigte Geste oder einen Blick.
@@ -93,9 +93,9 @@ Wer klassisches „Umfeld / Handlung / Figur“ zu drei Spiel-Pfeilern aufwertet
 | **Figur** | **Figur/Bild (Interaktion schleift Profil)** | Jeder Konter, jede Ausrede und Pointe muss das spezifische Profil beider Seiten schärfen — niemals alle zu identischen Sprücheklopfern einebnen. | Kühler Stratege und jähzorniger Söldner keifen exakt im selben Internet-Sarkasmus. |
 
 - **Subtext & Oberflächen-Tiefe-Versatz**: Lass Figuren in riskanten Gefühlskämpfen (Bruch, Treueprobe, letzter Auftrag) möglichst über einen konkreten Alltagskram streiten (Abrechnung prüfen, Gemüse schneiden, Schlüssel zurückgeben), sodass der eigentliche Anspruch durch Ausweichmanöver und stockende Hände sickert.
-- **EP19 Spielmotivation (4 Quellen · Heilung gegen „höfliches Pflicht-Q&A“ `flat_polite_exchange`)**:
+- **EP19 Spielmotivation (4 Quellen · Heilung gegen „höfliches Pflicht-Q&A“ flat polite exchange)**:
   - Trenne **Handlungsmotiv** (Plot von A nach B bringen) vom **Spielmotiv** (warum genau diese Darbietung jetzt *sehenswert* ist) — fehlt Letzteres, verkommt selbst logisch einwandfreie Prosa zum öden Frage-Antwort-Handbuch.
-  - Vier Quellen (`staging.performanceMotivation`): ① **`deus_ex_micro`** (Mikro-Zufall Spannung→Entladung; wirkungsvoll wenn geistreich, gefährlich bei Übergebrauch mit sichtbarer Autoren-Hand); ② **`character_source`** (eine spielfreudige oder kleinliche Figur stößt das Spiel an; freieste Quelle mit unendlichen Lösungen — nutze **Klammer-Platzhalter** wie `[hier bissige Replik]` im Rohentwurf, um den Takt nicht zu bremsen); ③ **`plot_contrast`** (situative Umkehr oder Fallhöhe); ④ **`env_rule_trial`** (Ensemble-Fehlversuche `1..N-1` zeigen Weltregeln und Bühnenwitz, ehe Versuch `N` durchbricht).
+  - Vier Quellen : ① **deus ex micro** (Mikro-Zufall Spannung→Entladung; wirkungsvoll wenn geistreich, gefährlich bei Übergebrauch mit sichtbarer Autoren-Hand); ② **character source** (eine spielfreudige oder kleinliche Figur stößt das Spiel an; freieste Quelle mit unendlichen Lösungen — nutze **Klammer-Platzhalter** wie `[hier bissige Replik]` im Rohentwurf, um den Takt nicht zu bremsen); ③ **plot contrast** (situative Umkehr oder Fallhöhe); ④ **env rule trial** (Ensemble-Fehlversuche `1..N-1` zeigen Weltregeln und Bühnenwitz, ehe Versuch `N` durchbricht).
   - **Harte rote Linie**: Spielmotivation muss dem **Handlungsmotiv streng untergeordnet** bleiben und die drei Grenzen wahren (Hauptlinie nicht verbiegen / Figur nicht brechen / Realitätsklima wahren); ihre Häufigkeit regelt das Temperament (hoch = lebhaft-comicnah; gezügelt = lyrisch-abstrakt).
 - **EP22 Drei-Sinne-Absatzrhythmus (`Auftakt / Entwicklung / Abschluss` · Ritual × Frische)**:
   - Behandle jede eigenständige Absatzeinheit als Dreischritt aus **klarem Kontrast × Mittelwechsel**: ① **Drei-Elemente-Einstieg** (Umgebungsruf oder aktiver Vorstoß setzt das Auftaktgefühl); ② **Starke Emotions-Störung** (greifbare Kontrollverlust-Geste, hartes Geräusch oder punktgenaue spitze Bemerkung/Fluch direkt anstelle hohler Scheinübergänge wie *„die Stimmung kippte plötzlich“*); ③ **Urteil / trockene Pointe** (knapper Schlusssatz oder schlagfertiger Konter schnürt die Einheit sauber ab).
@@ -134,4 +134,4 @@ Wer klassisches „Umfeld / Handlung / Figur“ zu drei Spiel-Pfeilern aufwertet
 - [ ] 3×3-Ortsfindung und Drei Gegenfragen des Dieners/Zhouben bestanden (nicht unverändert in leerem weißem Raum spielbar); Schlüsselszenen über Drei-Szenarien-Schwenk verglichen.
 - [ ] Null rohe Kamerabegriffe, null Gefühls-Klammern, null Zerren zwischen Nahdialog und Fernbeschreibung.
 - [ ] Jeder Humor-Impuls besteht alle vier Schleusen (Bühnenerlaubnis → Handlungsspiel → Figur → indirekte Pointe); höfliche Leerlauf-Dialoge sind über EP19-Spielmotivation (dem Handlungsmotiv untergeordnet) geheilt, und EP22-Drei-Sinne-Absatzrhythmus samt vollständigen Prüfgrenzen sind gewahrt.
-- **Closure-Persistenz**: `scene_graph_update` (`craftBlueprint.activePhilosophyLens`, `goal/obstacle/tacticShift`, `polarity`, `scenario3x3`, `staging` inkl. `performanceMotivation`, `cadenceAndAnchors`, `infoGapHook`, `novelTranslationCues`), `info_release_map_update` und `draw_variants(mode="scenario_pivot")`.
+- **In Closure speichern**: Pflege Ziel, Hindernis, Taktikwechsel, Polarität, 3×3-Schauplatz, Spielmotivation und Informationsgefälle im Szenendetail und vergleiche drei Schauplätze über Varianten.

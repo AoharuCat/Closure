@@ -81,10 +81,10 @@ settingPage:
     autoBadge: "Inferred: {tier}"
     resetAuto: "Auto-infer"
     promoteTo: "↑ Promote to Tier {tier}"
-    maxTierReached: "★ Max Tier S"
+    maxTierReached: "Max Tier S"
     tierSIncomplete: "Tier S (anchors pending)"
     completenessLabel: "Anchors {satisfied}/{required}"
-    completenessReady: "✓ Required tier anchors complete"
+    completenessReady: "Required tier anchors complete"
     missingPrefix: "Missing anchors:"
     anchors:
       desire_and_bottomline: Core desire & OOC bottom-line anchors
@@ -172,7 +172,7 @@ settingPage:
       categories: "Custom Categories ({count})"
       fields: "Field Schema ({count})"
     presets:
-      appliedBadge: "✓ Applied"
+      appliedBadge: "Applied"
       recommendedBadge: "Genre Match"
       adultBadge: "Adult Track"
       adultLockedNotice: "Standard track active — adult expansion preset pack is hidden and locked"
@@ -462,16 +462,16 @@ settingPage:
     evidenceFeedback:
       unavailable: "The chapter file for this prose evidence cannot be opened right now"
       stale: "The chapter manuscript has changed since this prose evidence was recorded"
-    boundaryDisclaimer: "📝 Author planning profile above · Canon prose temporal evidence below"
-    domainFact: "📘 Objective Fact"
-    domainBelief: "🔮 Subjective Belief · {name}"
-    domainBeliefGeneric: "🔮 Subjective Belief"
-    domainPublicClaim: "📢 Public Claim / Rumor"
+    boundaryDisclaimer: "Author planning profile above · Canon prose temporal evidence below"
+    domainFact: "Objective Fact"
+    domainBelief: "Subjective Belief · {name}"
+    domainBeliefGeneric: "Subjective Belief"
+    domainPublicClaim: "Public Claim / Rumor"
     opSet: "Updated to"
     opIncrement: "Adjusted by"
     opAppend: "Added"
     opRemove: "Cleared"
-    jumpToProse: "📖 Jump to Prose"
+    jumpToProse: "Jump to Prose"
     jumpDisabledCharacterPov: "Whole-chapter jump is locked under Character POV to prevent spoiler bleed; switch to Reader POV to jump"
     rawRecordsDrawerTitle: "Cross-Domain Raw Assertion Ledger (Advanced)"
     legacyRecordsDrawerTitle: "Legacy Record-Order Archive (Reference Only)"
@@ -807,10 +807,10 @@ settingPage:
     stateDestroyed: "Destroyed"
     stateSealed: "Sealed"
     stateSecret: "Unrevealed secret"
-    characterLocation: "📍 Currently at: {location}"
+    characterLocation: "Currently at: {location}"
     characterTrailCount: "Visited {count} place(s)"
     characterTrailBtn: "View trail"
-    factionTerritory: "🚩 Territory held: {count} region(s)"
+    factionTerritory: "Territory held: {count} region(s)"
     factionTerritoryBtn: "View territory"
   visualMorph:
     optionalAvatarLabel: Optional avatar (Visual Studio)
@@ -885,9 +885,9 @@ settingLocksTimeline:
     fromChapter: From Ch. {chapter}
     fromAgent: From AI Tool
     fromStorySync: From Story Sync
-    rowAccept: ✓ Accept
+    rowAccept: Accept
     rowAcceptAria: Accept AI supplement for {name}
-    rowRejectDelete: ✕ Delete
+    rowRejectDelete: Delete
     rowRejectAria: Remove or revert AI supplement for {name}
     bulkAcceptGroup: Accept All in Group
     bannerNewCardTitle: Created by AI supplement — review and accept or delete anytime
@@ -899,9 +899,9 @@ settingLocksTimeline:
       trustShift: Trust shift
       currentLocation: Current location
       injuryState: Injury state
-    acceptAction: ✓ Accept
+    acceptAction: Accept
     revertAction: ↶ Revert Supplement
-    deleteNewAction: ✕ Delete Supplement Card
+    deleteNewAction: Delete Supplement Card
     fieldUpdatedTag: AI Updated
   viewTabs:
     ariaLabel: Card View Switcher
@@ -1139,7 +1139,7 @@ settingLocksTimeline:
       identity_value_mismatch: Identity vs. Worldview Contrast
       forced_persona_contrast: Disguise vs. True Nature
     misalignmentIncompleteHint: Fill inner trait, outer role, at least one cue word, and payoff to save cleanly
-    promoteTitle: "✨ Suggested Promotion to A-Tier Active Player"
+    promoteTitle: "Suggested Promotion to A-Tier Active Player"
     promoteDefaultReason: This character is appearing often or driving core threads; promoting unlocks an independent agenda seat
     promoteReasonTemplate: "{name} (Tier {tier}): {reasons} — ready for promotion to Tier A Active Actor"
     promoteReasonSeparator: ", "
@@ -1147,7 +1147,7 @@ settingLocksTimeline:
     promoteReasonChapters: appeared in {count} chapter(s)
     promoteReasonStateChanges: "{count} state change(s)"
     promoteReasonMentions: mentioned {count} time(s)
-    promoteBtn: "✨ Promote to A-Tier Active Player"
+    promoteBtn: "Promote to A-Tier Active Player"
     promoteConfirmTitle: Promote "{name}" to A-Tier Active Player?
     promoteConfirmHint: Promotion enables the top independent agenda card and includes this character in future off-screen simulation without altering written chapters.
     promoteConfirmAction: Confirm Promotion

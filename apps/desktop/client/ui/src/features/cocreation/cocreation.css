@@ -716,7 +716,7 @@
   align-items: center;
   gap: var(--space-2xs);
   padding: var(--space-3xs) var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   border: 1px solid var(--border-subtle);
   background: var(--colorNeutralBackground2);
   font-size: var(--fontSizeBase200, 12px);

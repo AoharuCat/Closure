@@ -766,7 +766,7 @@
   flex-shrink: 0;
   min-width: 18px;
   padding: 0 5px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--active-indicator);
   font-size: 12px;
   font-weight: 600;

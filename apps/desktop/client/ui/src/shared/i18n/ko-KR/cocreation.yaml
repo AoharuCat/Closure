@@ -76,7 +76,7 @@ cocreation:
       pending: 검토 대기
       rejected: 제외됨
     submitRecord: 검토 대기 샘플로 저장
-    subtitle: 작가의 실제 퇴고 Diff에서 문체 취향을 추출하고 채택한 샘플을 이후 집필에 반영합니다
+    subtitle: 작가의 실제 퇴고 전후 비교에서 문체 취향을 추출하고 채택한 샘플을 이후 집필에 반영합니다
     title: 퇴고 문체 학습
     toast:
       approve: 샘플을 채택했습니다. 이후 문체 주입에 반영됩니다

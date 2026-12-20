@@ -1,3 +1,4 @@
+import type { FluentIconName } from '../../shared/components/fluent/icons';
 import {
   inferPlotLineFamily,
   PLOT_LINE_FUNCTION_VOCAB,
@@ -32,6 +33,7 @@ export const FIVE_FAMILY_ORDER: readonly PlotLineFamily[] = [
 
 export type FiveFamilyMeta = {
   family: FiveFamilyLineBucket;
+  icon: FluentIconName;
   emoji: string;
   labelKey: string;
   descKey: string;
@@ -40,36 +42,42 @@ export type FiveFamilyMeta = {
 export const FIVE_FAMILY_META: Readonly<Record<FiveFamilyLineBucket, FiveFamilyMeta>> = {
   continuous: {
     family: 'continuous',
-    emoji: '🔥',
+    icon: 'flash',
+    emoji: '',
     labelKey: 'structure.fiveFamily.continuous',
     descKey: 'structure.fiveFamily.continuousDesc',
   },
   prerequisite: {
     family: 'prerequisite',
-    emoji: '🔑',
+    icon: 'key',
+    emoji: '',
     labelKey: 'structure.fiveFamily.prerequisite',
     descKey: 'structure.fiveFamily.prerequisiteDesc',
   },
   delayed: {
     family: 'delayed',
-    emoji: '⏳',
+    icon: 'history',
+    emoji: '',
     labelKey: 'structure.fiveFamily.delayed',
     descKey: 'structure.fiveFamily.delayedDesc',
   },
   foreshadowing: {
     family: 'foreshadowing',
-    emoji: '🕸️',
+    icon: 'branch',
+    emoji: '',
     labelKey: 'structure.fiveFamily.foreshadowing',
     descKey: 'structure.fiveFamily.foreshadowingDesc',
   },
   pacing_side: {
     family: 'pacing_side',
-    emoji: '🍃',
+    icon: 'sparkle',
+    emoji: '',
     labelKey: 'structure.fiveFamily.pacing_side',
     descKey: 'structure.fiveFamily.pacing_sideDesc',
   },
   unclassified: {
     family: 'unclassified',
+    icon: 'info',
     emoji: '◇',
     labelKey: 'structure.fiveFamily.unclassified',
     descKey: 'structure.fiveFamily.unclassifiedDesc',
@@ -262,7 +270,6 @@ function resolveLineAnchorPoint(
 ): { point: PixelPoint; nodeId?: string; colValue?: number } | null {
   const rIdx = input.rowIndex.get(lineId);
   if (rIdx === undefined) return null;
-
   const lineCards: Array<{ nodeId: string; colValue: number; subIndex: number }> = [];
   for (const [, stack] of input.layout.causalSlots) {
     for (const card of stack) {
@@ -361,10 +368,8 @@ export function resolveSupplyEdges(input: ResolveSupplyEdgesInput): ResolvedSupp
       unitTargetCol.set(uRef, ep.index);
     }
   }
-
   const out: ResolvedSupplyEdge[] = [];
   const seen = new Set<string>();
-
   for (const line of graph.lines) {
     if (!rowIndex.has(line.id)) continue;
     const targets = [
@@ -372,9 +377,7 @@ export function resolveSupplyEdges(input: ResolveSupplyEdgesInput): ResolvedSupp
       ...normalizeSupplyTargetIds(line.payoff_prerequisite_for_units),
     ];
     if (targets.length === 0) continue;
-
     const status = statusByLine.get(line.id) ?? 'pending';
-
     for (const targetId of targets) {
       if (targetId === line.id) continue;
       const key = `${line.id}=>${targetId}`;
@@ -491,7 +494,6 @@ export function resolveSupplyEdges(input: ResolveSupplyEdgesInput): ResolvedSupp
         let targetLineId: string | undefined = mainLine?.id;
         let targetNodeId: string | undefined;
         let resolvedCol = unitCol;
-
         if (unitChapters && unitChapters.size > 0) {
           const unitCards: Array<{
             nodeId: string;
@@ -561,7 +563,6 @@ export function resolveSupplyEdges(input: ResolveSupplyEdgesInput): ResolvedSupp
             }
           }
         }
-
         const sourceAnchor = resolveLineAnchorPoint(line.id, 'latest', input, resolvedCol);
         if (sourceAnchor && targetPt) {
           out.push({
@@ -581,7 +582,6 @@ export function resolveSupplyEdges(input: ResolveSupplyEdgesInput): ResolvedSupp
       }
     }
   }
-
   return out;
 }
 

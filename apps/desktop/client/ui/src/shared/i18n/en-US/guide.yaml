@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: Open Magical Girl Rice Shower Live Tour
     defaultBadge: Default
     sandbox:
-      bannerTitle: '✨ Virtual Showcase · Magical Girl Rice Shower'
+      bannerTitle: 'Virtual Showcase · Magical Girl Rice Shower'
       bannerSubtitle: Isolated sandbox—never added to your real bookshelf and consumes zero model quota
-      restartTour: '🎯 Restart 6-Stop Tour'
+      restartTour: 'Restart 6-Stop Tour'
       resetSandbox: '↺ Reset Showcase Sandbox'
-      exitAndCreate: '🚀 Exit & Create My Project'
+      exitAndCreate: 'Exit & Create My Project'
       readOnlyPromptNotice: This is a read-only zero-cost showcase sandbox. Create your own project to chat live with connected models.
     tour:
       stepCounter: 'Stop {current} of {total}'
       prev: Previous
       next: Next
       skip: Skip tour
-      finishCreate: '🚀 Exit Showcase & Create My First Project'
+      finishCreate: 'Exit Showcase & Create My First Project'
       finishStay: Stay & browse showcase freely
       switchCharacterGraph: Peek at Character Graph
       stop1Title: Project Setup & Consistency Guardrails
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: 14-Dimension Review, Anti-Cliché & Meaning-Safe Polish
           entry: Writing / Review Panel
-          desc: "Inspect 14 narrative and prose dimensions with meaning-preserving polish and zero-cost local anti-cliché cleanup (protecting character dialogue and speech quirks)."
+          desc: "Inspect 14 narrative and prose dimensions with meaning-preserving polish and zero-cost local de-AI polish (preserving character voice)."
         writing_4:
           title: Global Knowledge & Presets Center · Genre Cascades
           entry: Craft / Overview
@@ -396,7 +396,6 @@ guide:
     step4:
       title: Ready to Launch
       subtitle: Take a zero-cost tour inside the built-in demo book, or jump straight into your first project.
-      pillAppearance: 'Look ready: {theme} · {palette}'
       pillModelReady: 'AI model ready'
       pillModelOffline: 'Offline mode (connect anytime in Settings)'
       showcaseBadge: 'Recommended · Zero Quota · Isolated Sandbox'
@@ -414,7 +413,7 @@ guide:
     next: "Next Stop"
     skip: "Skip Tour"
     switchToCharacterGraph: "View Character Graph"
-    switchToWorldAtlas: "Back to World Atlas"
+    switchToWorldAtlas: "Switch back to World Atlas"
     finishPrimaryCta: "Exit Demo & Create My First Work"
     finishSecondaryCta: "Stay & Browse Demo Freely"
     dialogAriaLabel: "Magical Girl Rice Shower Live Spotlight Tour"

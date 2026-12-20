@@ -275,7 +275,7 @@ outlinePage:
     addEpisodeInUnit: "在本单元加一章"
     unitEpCount: "{count} 章"
     unitEpPlanned: "{count}/{planned} 章"
-    unitSignalSupply: "供能 ➔ {targets}"
+    unitSignalSupply: "供能 → {targets}"
     unitSignalPaired: "阻碍↔解法已配对"
     unitSignalMissingSolution: "有阻碍缺解法"
     unitSignalRenewal: "续命钩"
@@ -748,14 +748,14 @@ overviewSetup:
   newProjectModeAllAges: "全年龄（常规连载）"
   newProjectModeAllAgesDesc: "默认启用公开连载平台高频敏感词提示与合规留白张力配置，隐藏 R18 专属标签与流派手册。"
   newProjectModeR18: "R18（成人向创作）"
-  newProjectModeR18Desc: "初始化原生 R18 创作配置（S4 / V2），关闭公开平台敏感词拦截，完整开放 R18 专属标签、手册与亲密戏推进规则。"
+  newProjectModeR18Desc: "初始化完整成人创作尺度配置，关闭公开平台敏感词拦截，完整开放 R18 专属标签、手册与亲密戏推进规则。"
 
   # ── 跨档切换二次确认弹窗（ContentModeSwitchConfirmDialog）──
   switchToR18Title: "切换为 R18（成人向创作）项目？"
   switchToAllAgesTitle: "切换回全年龄（常规连载）项目？"
   switchLeadToR18: "即将把本书发行与尺度定位从「{fromLabel}」切换至「{toLabel}」，请确认以下变更："
   switchLeadToAllAges: "即将把本书发行与尺度定位从「{fromLabel}」切换至「{toLabel}」，请确认以下变更："
-  switchImpactToR18_1: "关闭公开连载平台高频敏感词提示与导出拦截，全书默认切换至原生 R18 尺度配置（S4 / V2）。"
+  switchImpactToR18_1: "关闭公开连载平台高频敏感词提示与导出拦截，全书默认切换至完整成人创作尺度配置。"
   switchImpactToR18_2: "解锁五维流派库中的 R18 专属标签、专属流派手册召回与深度亲密戏推进引擎。"
   switchImpactToR18_3: "既有大纲、设定卡与已写章节（当前共 {count} 章）100% 原样完好保留，不做任何自动改写或覆盖。"
   switchImpactToAllAges_1: "启用公开连载平台高频敏感词提示与导出预检，后续新写公开章节按留白张力规则执行。"
@@ -1526,7 +1526,7 @@ structure:
   # dogfood R2 批次 A：role 四值（右键菜单与抽屉 select 同源标签）。
   role:
     normal: "● 普通"
-    coreAnchor: "★ 核心锚点"
+    coreAnchor: "核心锚点"
     secondaryAnchor: "◇ 次级锚点"
     forkPoint: "◆ 分叉点"
   # dogfood R2 批次 A（SP-3）：线管理。
@@ -1737,7 +1737,7 @@ structure:
     chapterRange: "聚焦第 {from}–{to} 章{label}"
     chapterRangeShort: "第 {from}–{to} 章"
     returnOutline: "↩ 返回大纲"
-    clearFocus: "✕ 清除聚焦"
+    clearFocus: "清除聚焦"
   storyUnitsBand:
     empty: "当前大纲尚未拆分小故事单元"
     openInOutline: "大纲"
@@ -1761,13 +1761,13 @@ structure:
     compressLegend: "-1 蓄水池"
     arousalLegend: "● 唤醒度"
   radar:
-    overdueSummary: "🫏 {n} 条断草超期"
-    lifelineLegend: "🌱 埋 — 🌿 喂草 — 💥 收/反转"
+    overdueSummary: "{n} 条断草超期"
+    lifelineLegend: "埋设 — 喂草 — 回收/反转"
     expandAll: "展开其余 {n} 条"
     collapse: "收起"
     openFullList: "打开伏笔清单"
     empty: "当前尚未登记伏笔条目"
-    overdueTag: "🫏 断草 +{n} 章"
+    overdueTag: "断草 +{n} 章"
     feedBeatAtChapter: "在第 {n} 章补喂草拍"
     feedBeatNote: "为「{title}」在第 {n} 章补充吊驴草回响推进"
     feedFocusLabel: "{title} · 喂草回响"
@@ -1776,9 +1776,9 @@ structure:
     cadenceLabel: "建议回响周期（章）"
     cadenceSave: "保存"
     kind:
-      plant: "🌱 埋设"
-      feed: "🌿 喂草回响"
-      payoff: "💥 回收/反转"
+      plant: "埋设"
+      feed: "喂草回响"
+      payoff: "回收/反转"
   createSceneDialog:
     title: "新建场景"
     sceneTitleLabel: "场景标题"
@@ -1808,7 +1808,7 @@ structure:
       fused: "融合法（同场多线合流）"
     cadenceLabel: "建议活跃步频（章）"
     cadencePlaceholder: "例如 6"
-    supplyTitle: "🔑 前提供能目标（为谁攒筹码）"
+    supplyTitle: "前提供能目标（为谁攒筹码）"
     supplyHint: "勾选这条线在为哪条主线、哪个小故事单元或哪场关键戏提供情报、战力、道具或前置条件。"
     targetLines: "供能给剧情线"
     targetUnits: "供能给小故事单元"
@@ -2137,7 +2137,7 @@ sceneDetail:
   createChapterBtn: "新建并前往写作"
   aiDraftBtn: "AI 起草本章"
   twistFairness:
-    title: "🎭 反转公平性三件套"
+    title: "反转公平性三件套"
     disguiserLabel: "① 关联伪装人物"
     noDisguiserBound: "尚未绑定伪装人物（可从已有马甲人物中选择）"
     bindDisguiser: "+ 绑定 {name}"

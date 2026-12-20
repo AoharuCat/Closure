@@ -331,7 +331,7 @@ button.card-form-sect-header:hover {
   gap: var(--space-2xs);
   background: var(--surface-container-high, var(--surface-container));
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-2xs) var(--space-3xs) var(--space-md);
   font-size: var(--fontSizeBase200, 0.75rem);
 }
@@ -352,7 +352,7 @@ button.card-form-sect-header:hover {
 .card-form-chip-input {
   background: transparent;
   border: 1px dashed var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--on-surface);
   padding: var(--space-3xs) var(--space-md);
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -406,7 +406,7 @@ button.card-form-sect-header:hover {
 .card-form-quickpick-item {
   background: var(--surface-container-high, var(--surface-container));
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--on-surface);
   cursor: pointer;
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -582,7 +582,7 @@ button.card-form-sect-header:hover {
   font-size: var(--fontSizeBase200, 0.75rem);
   color: var(--on-surface-variant);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: 0 var(--space-sm);
 }
 
@@ -928,7 +928,7 @@ button.card-form-sect-header:hover {
   align-items: center;
   gap: var(--space-2xs);
   padding: 2px var(--space-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200, 0.75rem);
   font-weight: 500;
 }
@@ -1304,7 +1304,7 @@ button.card-form-sect-header:hover {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-strong, var(--accent));
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -1408,7 +1408,7 @@ button.card-form-sect-header:hover {
   border: 1px solid var(--border-default);
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -1427,7 +1427,7 @@ button.card-form-sect-header:hover {
   border: 1px solid var(--border-default);
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -1455,7 +1455,7 @@ button.card-form-sect-header:hover {
   border: 1px dashed var(--border-default);
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -1639,7 +1639,7 @@ button.card-form-sect-header:hover {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200, 0.75rem);
   line-height: var(--lineHeightBase200, 1rem);
 }
@@ -1741,7 +1741,7 @@ button.card-form-sect-header:hover {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
@@ -1774,7 +1774,7 @@ button.card-form-sect-header:hover {
   border: 1px dashed var(--warning, var(--border-default));
   background: var(--surface-container-lowest);
   color: var(--on-surface);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: var(--space-3xs) var(--space-sm);
   font: inherit;
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -1836,7 +1836,7 @@ button.card-form-sect-header:hover {
   align-items: center;
   gap: var(--space-3xs);
   padding: 0 var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-lowest);
   color: var(--on-surface-variant);
@@ -2052,7 +2052,7 @@ button.card-form-field-lock-pill {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200, 0.75rem);
   line-height: var(--lineHeightBase200, 1rem);
   background: var(--surface-container-high);
@@ -2135,7 +2135,7 @@ button.card-form-field-lock-pill {
   align-items: center;
   gap: var(--space-3xs);
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   font-weight: var(--fontWeightSemibold);
   background: var(--world-sim-undercurrent-bg);
@@ -2288,7 +2288,7 @@ button.card-form-field-lock-pill {
   align-items: center;
   gap: var(--space-3xs);
   padding: 2px var(--space-xs) 2px var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-lowest);
   color: var(--on-surface);

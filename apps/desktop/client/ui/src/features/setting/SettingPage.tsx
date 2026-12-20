@@ -786,7 +786,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   const showDocsTab = onDocsTab ? !docsDead : docs.entries.length > 0;
   const effectiveTab: SettingPageTab = onDocsTab && docsDead ? 'cards' : settingView.tab;
   const onTablesTab = effectiveTab === 'tables';
-
   const showDocDetail = effectiveTab === 'docs';
   const hasDetail =
     effectiveTab === 'docs' ? openDoc !== null : effectiveTab === 'cards' && selectedId !== null;
@@ -794,7 +793,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     if (!hasDetail) setDetailOpenNarrow(false);
   }, [hasDetail]);
   const detailOpen = detailOpenNarrow && hasDetail;
-
   const handleSelectCard = (id: string) => {
     selectSettingCard(id);
     setDetailOpenNarrow(true); // 窄窗翻详情面；宽窗无害
@@ -823,7 +821,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   // W11b：卡内关系的目标卡名解析（id → 卡名；不在库返回 null，表单回落显示 id 且不可点）。
   const resolveCardName = (id: string): string | null =>
     rows.find((c) => c.id === id)?.name ?? null;
-
   const activeFormCard: AssetCard | null =
     formCard === null
       ? null
@@ -845,7 +842,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         : undefined,
     [activeFormCard, effectiveRelationshipGraph, rows],
   );
-
   const handleDeepInquirySelectedCard = () => {
     if (!selected) return;
     const rawCustomCategory =
@@ -870,7 +866,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
       }),
     });
   };
-
   return (
     <div className={`setting-page${isSandboxShowcase ? ' setting-page--sandbox-readonly' : ''}`}>
       {/* W11b 页头一行：标题 + ⓘ（来源说明进提示）+ 右侧命令区（字段状态 / 搜索 / 新建）。
@@ -893,16 +888,22 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
         </div>
         <div className="setting-commands">
           {!isSandboxShowcase && <SettingFieldStatus />}
-          <Input
-            size="small"
-            className="setting-search"
-            type="search"
-            contentBefore={<FluentIcon name="search" />}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('settingPage.toolbar.searchPlaceholder')}
-            aria-label={t('settingPage.toolbar.searchPlaceholder')}
-          />
+          {!onTablesTab && (
+            <Input
+              size="small"
+              className="setting-search"
+              type="search"
+              contentBefore={<FluentIcon name="search" />}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                onDocsTab ? t('settingPage.tab.docs') : t('settingPage.toolbar.searchPlaceholder')
+              }
+              aria-label={
+                onDocsTab ? t('settingPage.tab.docs') : t('settingPage.toolbar.searchPlaceholder')
+              }
+            />
+          )}
           {!isSandboxShowcase && (
             <Button
               size={controlSize.compact}
@@ -1279,7 +1280,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
           </div>
         )}
       </div>
-
       {!isSandboxShowcase && (
         <CardSchemaDrawer
           open={schemaDrawerOpen}

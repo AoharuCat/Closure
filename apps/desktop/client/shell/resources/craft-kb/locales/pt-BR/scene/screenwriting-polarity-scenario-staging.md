@@ -5,7 +5,7 @@ craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
 summary: "Tronco 2 do sistema artesanal Closure Uma Coluna, Quatro Troncos (mecânica dramática de cena e encenação romanesca): constrói cenas vivas com as três perguntas de Mamet/Sorkin, três rodadas de escalada tática, virada de polaridade de valor (+/-), entrar tarde/sair cedo e ganchos hitchcockianos de assimetria informacional; combate cenários mortos via seleção física 3×3, Pivô dos Três Cenários (Paradigmas A/B/C) e as Três Perguntas Inversas do Servo/Zhouben; eleva ambiente/trama/personagem a Palco×Atuação×Imagem; e impõe cinco regras duras de tradução para eliminar o tom de roteiro na prosa final."
-tags: [qiaoduan, inversao-polaridade, cenarios-3x3, pivo-tres-cenarios, palco-atuacao-imagem, sem-tom-roteiro, perguntas-zhouben, uma-coluna-quatro-troncos]
+tags: [qiaoduan, inversao-polaridade, cenarios-3x3, pivo-tres-cenarios, palco-atuacao-imagem, sem-tom-roteiro, perguntas-zhouben]
 ---
 
 # Inversão de Polaridade Cênica `+/-` × Engenharia de Cenários 3×3 (Pivô dos Três Cenários) × Palco × Atuação × Imagem e Cinco Regras contra Tom de Roteiro
@@ -33,11 +33,11 @@ Antes de redigir qualquer cena de peso, rode cinco checagens para erradicar «di
 4. **Entrar Tarde, Sair Cedo (*Enter Late, Leave Early*)**:
    - Corte o primeiro terço de trajeto, chegada à porta, cumprimentos e chá servido; entre direto na fala em que o atrito já pega fogo.
    - Corte explicações pós-virada e despedidas formais; feche 1–2 batidas sensoriais ou físicas após o golpe assentar.
-5. **Gancho Hitchcockiano de Assimetria Informacional (`infoGapHook`: Bomba sob a Mesa)**:
+5. **Gancho Hitchcockiano de Assimetria Informacional (info gap hook: Bomba sob a Mesa)**:
    - Explosão surpresa só assusta por 15 segundos; mostrar antes ao leitor uma bomba-relógio de 5 minutos sob a mesa enquanto dois desavisados batem papo e adiam a saída extrai uma cena inteira de **ironia dramática** sufocante.
    - Três peças obrigatórias: **contagem regressiva + regra de disparo + consequência fatal**, mantendo isolamento estrito de POV para que quem não sabe nunca aja como vidente.
-6. **Troca Flexível de Lente por Cena (`activePhilosophyLens`) × Integração Sem Uso Único EP13 × Mineração Reversa de Motivos EP21**:
-   - As 6 filosofias nunca são gaiolas excludentes: qualquer cena pode trocar `craftBlueprint.activePhilosophyLens` (ex.: investigação prévia em `plot_drive`, virando logo para `emotion_drive` ou `target_climax` no clímax de confronto público).
+6. **Troca Flexível de Lente por Cen × Integração Sem Uso Único EP13 × Mineração Reversa de Motivos EP21**:
+   - As 6 filosofias nunca são gaiolas excludentes: qualquer cena pode trocar active philosophy lens (ex.: investigação prévia em plot drive, virando logo para emotion drive ou target climax no clímax de confronto público).
    - Aplique a **integração lógica sem uso único EP13** (reaproveite traços, figuras e adereços já postos; proibido jogar figurante descartável) e a **mineração reversa de motivos EP21** (puxe sobras da cena para trás em capítulos anteriores, tecendo pistas contínuas do antagonista sem ilhar a cena).
 
 ### Demonstração Prática: Negociação de Lacração em 90 Segundos
@@ -61,9 +61,9 @@ Chega de jogar toda cena decisiva numa «casa de chá / sala de estar / sala de 
 | **2. Traduzir em 3 critérios físicos** | Converta metas em condições espaciais visíveis | ① Praça aberta de fluxo natural; ② colada à fachada ou ponto do rival; ③ plataforma móvel ou rota de fuga em desnível. | ① Espaço apertado semitransparente; ② ruído contínuo alto mascarando voz; ③ superfícies que retenham tinta, óleo ou impressões. |
 | **3. Espremer a singularidade de atrito** | Faça os critérios colidirem gerando aparato único | *«Barraca fixa não foge»* × *«precisa juntar multidão»* → **Palco ambulante / carro alegórico móvel!** | *«Sigilo acústico»* × *«fechar a porta levanta suspeita»* → **Ao lado da válvula de vapor ativa de uma velha tinturaria!** |
 
-### 2. Pivô dos Três Cenários (`scenario_pivot` · Proibido Aceitar o Primeiro Cenário Medíocre)
+### 2. Pivô dos Três Cenários (scenario pivot · Proibido Aceitar o Primeiro Cenário Medíocre)
 
-Em cenas `heavy_dramatize`, elabore três encarnações espaciais por três paradigmas profissionais (comparáveis ou combináveis às cegas via `draw_variants`):
+Em cenas heavy dramatize, elabore três encarnações espaciais por três paradigmas profissionais (comparáveis ou combináveis às cegas via draw variants):
 - **Paradigma A · Ritmo de Espetáculo (Arquétipo: Barco das Flores)**:
   - Batidas: `Acúmulo de presságio → clímax disruptivo diferenciado (convicção cênica acima de picuinha de detalhe) → eco duplo (alvoroço da multidão + eco silencioso íntimo do protagonista)`.
   - Golpe assinatura: Insira entre clímax e eco um **quadro congelado duplo perto–longe (quietude dentro do movimento)** — primeiro plano fervendo em massa ou águas, centro contido num microgesto ou olhar.
@@ -93,9 +93,9 @@ Elevar «Ambiente / Enredo / Personagem» a três pilares de palco cura rascunho
 | **Personagem** | **Imagem (Interação Esculpe Perfil)** | Cada resposta, esquiva e tirada precisa polir o traço específico daquela figura — jamais achate o elenco em piadistas idênticos. | Estrategista frio e mercenário esquentado brigando com a exata mesma gíria irônica de internet. |
 
 - **Subtexto e Desvio Superfície–Fundo**: Em embates afetivos de alto risco (rompimento, teste de lealdade, legado final), faça-os brigar por uma miudeza ou objeto concreto à frente (conferir conta, picar legumes, devolver chave) para que o pedido real vaze pelos desvios de fala e pausas das mãos.
-- **Motivação de Atuação EP19 (4 Fontes · Cura do «Bate-Bola Educado Plano» `flat_polite_exchange`)**:
+- **Motivação de Atuação EP19 (4 Fontes · Cura do «Bate-Bola Educado Plano» flat polite exchange)**:
   - Separe **motivação de história** (levar o fato de A para B) de **motivação de atuação** (por que vale a pena *assistir à encenação* deste lance agora); sem a segunda, cenas logicamente certas viram manuais educados de perguntas e respostas.
-  - Quatro fontes (`staging.performanceMotivation`): ① **`deus_ex_micro`** (microcoincidência tensão→alívio; ótima quando espirituosa, perigosa se abusada deixando a mão do autor visível); ② **`character_source`** (um personagem travesso ou metódico empurra o jogo; fonte mais livre e inesgotável — use **marcadores entre colchetes** como `[aqui fala ácida]` no rascunho para manter o fluxo); ③ **`plot_contrast`** (virada ou contraste situacional); ④ **`env_rule_trial`** (tentativas corais `1..N-1` exibindo regras do mundo e brilho cênico antes que a tentativa `N` rompa o impasse).
+  - Quatro fontes : ① **deus ex micro** (microcoincidência tensão→alívio; ótima quando espirituosa, perigosa se abusada deixando a mão do autor visível); ② **character source** (um personagem travesso ou metódico empurra o jogo; fonte mais livre e inesgotável — use **marcadores entre colchetes** como `[aqui fala ácida]` no rascunho para manter o fluxo); ③ **plot contrast** (virada ou contraste situacional); ④ **env rule trial** (tentativas corais `1..N-1` exibindo regras do mundo e brilho cênico antes que a tentativa `N` rompa o impasse).
   - **Linha Vermelha Dura**: A motivação de atuação deve **obedecer estritamente à de história** e respeitar os três limites (sem entortar a linha principal / sem quebrar o perfil / sem trair a atmosfera real); sua frequência regula o temperamento da obra (alta = pegada viva de HQ/mangá; contida = lírica/abstrata).
 - **Ritmo de Parágrafo em Três Sentidos EP22 (`Abertura / Progressão / Fechamento` · Ritual × Frescor)**:
   - Trate cada unidade autônoma de parágrafo em três batidas movidas por **contraste + rodízio de recursos**: ① **Entrada em Três Elementos** (chamado de ambiente ou irrupção ativa firmando o senso de abertura); ② **Ruptura Emocional Forte** (gesto físico descontrolado, som seco ou comentário mordaz / palavrão na hora exata substituindo diretamente pseudotransições como *«o clima mudou de repente»*); ③ **Veredito / Tirada Seca** (frase incisiva ou réplica afiada fechando o bloco).
@@ -134,4 +134,4 @@ Elevar «Ambiente / Enredo / Personagem» a três pilares de palco cura rascunho
 - [ ] Passou pela engenharia física 3×3 e pelas Três Perguntas Inversas do Servo/Zhouben (não sobrevive igual numa sala branca vazia); cenas pesadas comparadas pelo Pivô dos Três Cenários.
 - [ ] Zero termos crus de câmera, zero rótulos emocionais entre parênteses e zero puxa-empurra entre fala próxima e paisagem distante.
 - [ ] Todo alívio cômico passou nas quatro travas (Palco → Atuação → Imagem → Sugestão indireta); trocas educadas vazias foram curadas via motivação de atuação EP19 (subordinada à história) e respeitam unidades de três sentidos EP22 e fronteiras íntegras de revisão.
-- **Persistência no Closure**: `scene_graph_update` (`craftBlueprint.activePhilosophyLens`, `goal/obstacle/tacticShift`, `polarity`, `scenario3x3`, `staging` incl. `performanceMotivation`, `cadenceAndAnchors`, `infoGapHook`, `novelTranslationCues`), `info_release_map_update` e `draw_variants(mode="scenario_pivot")`.
+- **Salvar no Closure**: Mantenha objetivo, obstáculo, mudança tática, polaridade, cenário 3×3, motivação cênica e gancho de assimetria no detalhe da cena, comparando três cenários com Variantes.

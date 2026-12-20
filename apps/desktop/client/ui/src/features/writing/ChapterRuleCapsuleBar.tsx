@@ -1198,6 +1198,11 @@ export function ChapterRuleCapsuleBar({
             }`}
             data-testid="chapter-track-badge"
           >
+            <FluentIcon
+              name={writingRules.bookDistributionProfile === 'adult_native_r18' ? 'flash' : 'key'}
+              width={12}
+              height={12}
+            />{' '}
             {trackBadgeLabel}
           </span>
         ) : null}
@@ -1576,7 +1581,6 @@ export function ChapterRuleCapsuleBar({
         )}
 
         <div className="writing-capsule-spacer" />
-
         <Button
           appearance="subtle"
           size="small"
@@ -1588,7 +1592,6 @@ export function ChapterRuleCapsuleBar({
           <FluentIcon name="copy" width={12} height={12} />
           <span>{t('chapterRuleCapsule.copySafeBtn')}</span>
         </Button>
-
         {/* Overflow menu for low-frequency specialist chapter tools (reclaims 2 rows of vertical headroom) */}
         <Popover
           open={moreToolsOpen}
@@ -1650,7 +1653,6 @@ export function ChapterRuleCapsuleBar({
                     })}
                   </span>
                 </Button>
-
                 <Button
                   appearance="subtle"
                   size="small"
@@ -1670,7 +1672,6 @@ export function ChapterRuleCapsuleBar({
                 </Button>
               </div>
             )}
-
             <label
               className="writing-capsule-field writing-capsule-more-select"
               title={
@@ -1702,7 +1703,6 @@ export function ChapterRuleCapsuleBar({
           </PopoverSurface>
         </Popover>
       </div>
-
       {activeWarningText && (
         <MessageBar
           intent="warning"

@@ -76,7 +76,7 @@ cocreation:
       pending: Pending
       rejected: Rejected
     submitRecord: Save Sample
-    subtitle: Distill voice preferences from author revision diffs and approve samples for future drafting
+    subtitle: Extract style preferences from your real before/after edits and apply approved samples to future drafting
     title: Style Learning
     toast:
       approve: Sample approved for future style injection

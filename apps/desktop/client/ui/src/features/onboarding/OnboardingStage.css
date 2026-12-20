@@ -293,7 +293,7 @@
   min-height: 30px;
   height: 30px;
   padding: 0 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm, 6px);
   border: 1px solid var(--onb-border);
   background: var(--onb-surface-card);
   color: var(--onb-text-secondary);
@@ -324,6 +324,12 @@
   flex-shrink: 0;
 }
 
+.closure-onb-palette-dot[data-palette="sakura"] {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--colorNeutralBackground1) 78%, transparent),
+    0 0 0 1px var(--border-subtle);
+}
+
 .closure-onb-section,
 .closure-onb-channel-list {
   display: flex;
@@ -336,7 +342,7 @@
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: 12px;
   font-weight: 600;
   color: var(--onb-ready-text);
@@ -593,7 +599,7 @@ html[data-theme="dark"] .closure-onb-footer__left .fui-Button {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -712,7 +718,7 @@ html[data-theme="dark"] .closure-onb-footer__left .fui-Button {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--onb-surface-muted);
   border: 1px solid var(--onb-border-subtle);
   color: var(--onb-text-secondary);
@@ -740,7 +746,7 @@ html[data-theme="dark"] .closure-onb-footer__left .fui-Button {
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   font-size: 12px;
   font-weight: 600;
 }
@@ -762,7 +768,7 @@ html[data-theme="dark"] .closure-onb-footer__left .fui-Button {
 .closure-onb-launch-hero__badge {
   align-self: flex-start;
   padding: 2px 9px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs, 4px);
   background: var(--onb-accent-soft);
   color: var(--onb-text);
   font-size: 12px;

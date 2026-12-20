@@ -74,6 +74,116 @@ const yaml = requireFromUi('yaml');
 const UTF8_BOM = 0xfeff;
 const PLACEHOLDER_RE = /\{(\w+)\}/g;
 
+export const RAW_UI_EMOJI_RE =
+  /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u2713\u2714\u2715\u2716\u2717\u2718\u26A0\u2705\u274C\u2728\u2B50\u2605\u2606\u23F3\u23F0\u231A\u231B]/u;
+
+/** Exact compact matrix-legend keys exempted from the UI locale raw-emoji guard. */
+export const RAW_UI_EMOJI_ALLOWED_KEYS = new Set([
+  'outlinePage.v3.infoGap.legend_protagonist_advantage',
+  'outlinePage.v3.infoGap.legend_reveal_first',
+  'outlinePage.v3.infoGap.legend_sustain_unknown',
+  'outlinePage.v3.infoGap.legend_method_foreseen',
+  'outlinePage.v3.infoGap.legend_omniscient_coincidence',
+  'outlinePage.v3.infoGap.legend_subjective_mislead',
+]);
+
+export const FORBIDDEN_AUTHOR_JARGON_RULES = [
+  { name: 'opus-0-anlas', regex: /\b(?:Opus\s*0-Anlas|0-Anlas|0\s+Anlas)\b/i },
+  { name: 'zero-llm', regex: /\b0-LLM\b/i },
+  { name: 'sqlite-fts5', regex: /\b(?:SQLite\s+)?FTS5\b/i },
+  { name: 'final-context', regex: /\bFinalContext\b/i },
+  { name: 'sanitized-fact-summary', regex: /\bsanitized_fact_summary\b/i },
+  { name: 'llmlint', regex: /\bllmlint\b/i },
+  { name: 'internal-scoring-jargon', regex: /全量五轴|15\s*项落盘目标|S\/A\s*分级/ },
+  { name: 'internal-codename', regex: /\bWave\s*19\b|一脉四干/i },
+  { name: 'four-verb-pov', regex: /4\s*动词\s*POV/i },
+  { name: 'arc-ch05-seal', regex: /\barc-ch05-seal\b/i },
+  { name: 'pure-css', regex: /纯\s*CSS|\bPure\s+CSS\b/i },
+  { name: 'draw-mode', regex: /\bDraw\s+Mode\b/i },
+  { name: 'poison-source', regex: /\bpoison_source\b/i },
+  {
+    name: 'prose-scale-enum',
+    regex: /\b(?:popular_clarity|dramatic_immersion|literary_resonance)\b/i,
+  },
+  {
+    name: 'internal-changelog-slogan',
+    regex: /4\s*倍额度消耗|物理屏蔽宿主内置工具|零成人露骨正文入源码/,
+  },
+];
+
+function iterateEntries(collection) {
+  if (collection instanceof Map) return collection.entries();
+  if (collection && typeof collection === 'object') return Object.entries(collection);
+  return [];
+}
+
+function iterLeafStringValues(perFileLeaves) {
+  const out = [];
+  for (const [file, leaves] of iterateEntries(perFileLeaves)) {
+    for (const [keyPath, val] of iterateEntries(leaves)) {
+      if (typeof val === 'string') {
+        out.push({ file, key: keyPath, baseKey: keyPath, text: val });
+      } else if (Array.isArray(val)) {
+        for (let idx = 0; idx < val.length; idx++) {
+          if (typeof val[idx] === 'string') {
+            out.push({ file, key: `${keyPath}[${idx}]`, baseKey: keyPath, text: val[idx] });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Scan UI locale leaf string values for raw emoji / raw UI symbols.
+ * Explicitly allows the Closure brand sparkle (`✦`, U+2726), standard typography
+ * punctuation, and the 6 whitelisted `outlinePage.v3.infoGap.legend_*` matrix keys.
+ */
+export function scanRawUiEmojiInLocaleLeaves(locale, perFileLeaves) {
+  const violations = [];
+  for (const { file, key, baseKey, text } of iterLeafStringValues(perFileLeaves)) {
+    if (RAW_UI_EMOJI_ALLOWED_KEYS.has(baseKey)) continue;
+    const scrubbed = text.replace(/\u2726/g, '');
+    const match = RAW_UI_EMOJI_RE.exec(scrubbed);
+    if (match) {
+      const trimmed = text.trim();
+      violations.push({
+        locale,
+        file,
+        key,
+        match: match[0],
+        snippet: trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed,
+      });
+    }
+  }
+  return violations;
+}
+
+/**
+ * Scan UI locale leaf string values for forbidden internal engineering jargon.
+ */
+export function scanForbiddenAuthorJargonInLocaleLeaves(locale, perFileLeaves) {
+  const violations = [];
+  for (const { file, key, text } of iterLeafStringValues(perFileLeaves)) {
+    for (const { name, regex } of FORBIDDEN_AUTHOR_JARGON_RULES) {
+      const match = regex.exec(text);
+      if (match) {
+        const trimmed = text.trim();
+        violations.push({
+          locale,
+          file,
+          key,
+          rule: name,
+          match: match[0],
+          snippet: trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed,
+        });
+      }
+    }
+  }
+  return violations;
+}
+
 function parseArgs(argv) {
   const opts = {
     requireAll10: false,
@@ -316,12 +426,29 @@ function checkUiI18n(opts) {
       }
     }
 
+    const rawEmojiHits = scanRawUiEmojiInLocaleLeaves(locale, loaded.perFileLeaves);
+    const jargonHits = scanForbiddenAuthorJargonInLocaleLeaves(locale, loaded.perFileLeaves);
+
     if (missingKeys > 0) localeErrors.push(`${missingKeys} missing leaf key(s)`);
     if (extraKeys > 0) localeErrors.push(`${extraKeys} extra leaf key(s)`);
     if (typeMismatches > 0) localeErrors.push(`${typeMismatches} leaf type mismatch(es)`);
     if (placeholderMismatches > 0)
       localeErrors.push(`${placeholderMismatches} placeholder mismatch(es)`);
     if (emptyStrings > 0) localeErrors.push(`${emptyStrings} empty string value(s)`);
+    if (rawEmojiHits.length > 0) {
+      localeErrors.push(`${rawEmojiHits.length} raw UI emoji/symbol violation(s)`);
+      for (const hit of rawEmojiHits.slice(0, 10)) {
+        localeErrors.push(`  raw-emoji ${hit.file}:${hit.key} (${hit.match}): ${hit.snippet}`);
+      }
+    }
+    if (jargonHits.length > 0) {
+      localeErrors.push(`${jargonHits.length} forbidden author jargon violation(s)`);
+      for (const hit of jargonHits.slice(0, 10)) {
+        localeErrors.push(
+          `  forbidden-jargon ${hit.file}:${hit.key} [${hit.rule}] (${hit.match}): ${hit.snippet}`,
+        );
+      }
+    }
     for (const s of sampleIssues) localeErrors.push(`  sample: ${s}`);
 
     localeReports[locale] = {
@@ -336,6 +463,8 @@ function checkUiI18n(opts) {
       placeholderMismatches,
       emptyStrings,
       collisions: loaded.collisions.length,
+      rawUiEmoji: rawEmojiHits.length,
+      forbiddenJargon: jargonHits.length,
       errors: localeErrors,
     };
 
@@ -757,7 +886,7 @@ function main() {
     for (const [locale, report] of Object.entries(ui.locales)) {
       const status = report.ok ? 'PASS' : 'FAIL';
       console.log(
-        `  [UI] ${locale.padEnd(6)} ${status} | files=${report.files}/${ui.baselineFiles} | keys=${report.leafKeys}/${ui.baselineLeafCount} | missing=${report.missingKeys} extra=${report.extraKeys} ph=${report.placeholderMismatches} empty=${report.emptyStrings} col=${report.collisions}`,
+        `  [UI] ${locale.padEnd(6)} ${status} | files=${report.files}/${ui.baselineFiles} | keys=${report.leafKeys}/${ui.baselineLeafCount} | missing=${report.missingKeys} extra=${report.extraKeys} ph=${report.placeholderMismatches} empty=${report.emptyStrings} col=${report.collisions} emoji=${report.rawUiEmoji} jargon=${report.forbiddenJargon}`,
       );
     }
 

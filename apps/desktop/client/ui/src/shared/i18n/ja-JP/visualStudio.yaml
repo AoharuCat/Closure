@@ -184,8 +184,8 @@ imageStudio:
     handoffPromptAtmosphere: '地点の雰囲気と環境特徴：{atmosphere}。'
     returnToAtlas: '世界図鑑に戻る'
     dismissBanner: '了解'
-    setAsBaseImage: '🗺️ 地図ベース画像に設定'
-    bindAsLandmark: '📍 ランドマーク概念画として紐付け'
+    setAsBaseImage: '地図ベース画像に設定'
+    bindAsLandmark: 'ランドマーク概念画として紐付け'
     selectMapTitle: '対象マップを選択'
     selectMapLabel: 'この画像をどの地図のベース画像に設定しますか？'
     selectMapConfirm: 'ベースに設定して四隅を合わせる'
@@ -772,7 +772,7 @@ imageStudio:
       legacyEngineReadonlyBadge: 旧モデル（0.5.0 閲覧専用）
     publish:
       title: '出版・関連パッケージ化'
-      hardlinkNotice: 元画像保護が有効です：書き出しや画像情報の削除時は自動で複製を分離し、元ライブラリは一切変更しません。
+      hardlinkNotice: 書き出し時は元画像を自動保護し、元ライブラリは変更しません。
       metadataPolicyTitle: 書き出し時の画像情報プライバシー方針（排他選択）
       policyWipe: '一般公開用 · メタデータを完全消去（投稿サイト・SNS・電子書籍向け、独自プロンプト漏洩防止）'
       policyRestore: 内部アーカイブ · 高画質拡大後も元のレシピ情報を保持（後から再現・追跡可能）
@@ -1077,8 +1077,8 @@ assets:
   dropDuplicates: "同名のファイル {count} 件がすでに存在するためスキップしました。"
   dropAborted: "プロジェクトが切り替わったため、残りのドロップファイルはインポートされませんでした。"
   atlasSectionTitle: "世界図鑑連携"
-  setAsAtlasBase: "🗺️ マップ背景図に設定"
-  bindAsLandmark: "📍 ランドマーク設定画として紐付け"
+  setAsAtlasBase: "マップ背景図に設定"
+  bindAsLandmark: "ランドマーク設定画として紐付け"
   atlasSelectMapTitle: "対象マップを選択"
   atlasSelectMapLabel: "この画像をどのマップの背景図に設定しますか？"
   atlasSelectMapConfirm: "背景図に設定して四隅を合わせる"
@@ -1222,6 +1222,7 @@ projectTree:
   pdfNoPreview: "PDF を inbox/ に保存しました。チャット欄へドラッグしてエージェントに解析・読込させられます"
   mapsDir: ワールドアトラス
   settingsDir: 文体ルール
+  materials: 資料
 
 # ── inspector ──
 inspector:

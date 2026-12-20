@@ -1016,13 +1016,13 @@ tavernCompat:
       native_per_role: "Pro-Rolle-Routing"
       raw_st_passthrough: "ST-Rohpaket direkt"
     recompileBtn: "Matrix kompilieren"
-    heuristicCheckBtn: "0-LLM-Schnellcheck"
+    heuristicCheckBtn: "Lokale Regelprüfung"
     progressTitle: "7-Rollen-Konfliktmatrix wird kompiliert"
     progressCurrentPrompt: "Prüfe: {prompt}"
     backendDecisionModel: "Lokales Decision-Modell"
-    backendHeuristic: "0-LLM-Heuristik"
-    heuristicFallbackNotice: "Matrix per 0-LLM-Heuristik erstellt. Ein lokales Decision-Modell ermöglicht feinere semantische Einstufung."
-    decisionModelMissingNotice: Kein aktives lokales Entscheidungsmodell und kein als unmoderiert markierter Online-Prüfer erkannt. Betrieb per 0-LLM-Regelheuristik (geringere Präzision bei gemischten Presets); lade ein lokales Modell oder markiere einen Online-Prüfer als unmoderiert.
+    backendHeuristic: "Lokale Regelheuristik"
+    heuristicFallbackNotice: "Matrix per lokaler Regelheuristik erstellt. Ein lokales Decision-Modell ermöglicht feinere semantische Einstufung."
+    decisionModelMissingNotice: Kein aktives lokales Entscheidungsmodell und kein als unmoderiert markierter Online-Prüfer erkannt. Betrieb per lokaler Regelheuristik (geringere Präzision bei gemischten Presets); lade ein lokales Modell oder markiere einen Online-Prüfer als unmoderiert.
     configureDecisionModelAction: "Decision-Modell einrichten"
     autoStripRpLabel: Reine RP-Sätze in Romanszenen auto. entfernen
     actionsColumnHeader: Aktionen
@@ -1033,7 +1033,7 @@ tavernCompat:
     filterConflictAll: "Alle Konflikte"
     promptColumnHeader: "Preset-Block"
     noMatrixTitle: "Matrix noch nicht kompiliert"
-    noMatrixDesc: "Wähle oben ein aktives Preset und klicke auf „Matrix kompilieren“ oder „0-LLM-Schnellcheck“."
+    noMatrixDesc: "Wähle oben ein aktives Preset und klicke auf „Matrix kompilieren“ oder „Lokale Regelprüfung“."
     showcaseLockedHint: "Im 00000-Demoprojekt sind Kompilieren und Speichern der Matrix gesperrt."
     roles:
       prose_writer: "Textautor"
@@ -1172,7 +1172,7 @@ tavernCompat:
       closure_first: Closure behält die Stilhoheit, entfernt kollidierende Stil- und RP-Blöcke lokal und novelliert ergänzende Plot-/Figurenregeln.
     minimalPrincipleNotice: "Alle 3 Modi folgen dem Prinzip der minimalen Umschreibung: Originalstil und Absicht bleiben erhalten; explizite Blöcke bleiben lokal eingefroren und verlassen nie das Gerät."
     runAiBtn: Zerlegen & minimal umschreiben
-    runLocalBtn: Nur lokal 0-LLM RP entfernen
+    runLocalBtn: Nur lokal RP entfernen
     runningLabel: Zerlegung & Umschreibung läuft…
     statFrozen: "Lokal eingefroren: {count}"
     statRpStripped: "RP lokal entfernt: {count}"
@@ -1211,7 +1211,7 @@ tavernCompat:
       rewriter_error: Fehler beim Aufruf des Umschreibemodells
       frozen_safety_leak_guard: Ausgangsschutz blockierte ein mögliches Leck eines eingefrorenen Blocks
     fallbackReasons:
-      rewriter_unavailable: Kein Umschreibemodell konfiguriert; lokale 0-LLM-Bereinigung verwendet.
+      rewriter_unavailable: Kein Umschreibemodell konfiguriert; lokale modellfreie Bereinigung verwendet.
       genericFallback: "Fallback auf lokale Bereinigung: {reason}"
     originalLabel: Preset-Original (schreibgeschützt)
     draftLabel: Novellierte Vorschau (bearbeitbar)
@@ -1411,7 +1411,7 @@ tavernCompat:
     IO_ERROR: "Lokaler Speicherfehler beim Lesen oder Schreiben. Prüfe Speicherplatz und Rechte."
     INVALID_BINDING: "Ungültige projektbezogene Tavern-Bindungskonfiguration."
     PRESET_NOT_FOUND: "Das ausgewählte aktive Preset wurde nicht gefunden."
-    COMPILE_FAILED: "Matrix-Kompilierung fehlgeschlagen. Erneut versuchen oder 0-LLM-Schnellcheck nutzen."
+    COMPILE_FAILED: "Matrix-Kompilierung fehlgeschlagen. Erneut versuchen oder lokale Regelprüfung nutzen."
     SCRIPT_NOT_ENABLED: "Aktiviere das Skript zuerst in der Werkbank, bevor du Aktionen ausführst oder das Panel öffnest."
     SANDBOX_UNAVAILABLE: "Die isolierte Sandbox-Ansicht ist derzeit nicht verfügbar."
     BUTTON_NOT_FOUND: "Die angeforderte Skript-Schaltfläche wurde nicht gefunden."

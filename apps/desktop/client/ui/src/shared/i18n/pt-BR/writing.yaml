@@ -82,7 +82,7 @@ writing:
     enterReview: "Abrir revisão"
     lapsDone: "Autorrevisão: {n} voltas"
     syncModeCompact: Compacto · 11 etapas
-    syncModeFull: 5 eixos · 23 etapas
+    syncModeFull: Sincronização completa · 23 etapas
   timeline:
     idleRunning: "Gerando…"
     idlePaused: "Pausado — aguardando revisão"
@@ -403,10 +403,10 @@ writingReferenceDrawer:
     dismissBtn: Ignorar
     locationArtUnbound: Sem arte conceitual
 chapterRuleCapsule:
-  barAriaLabel: "Cápsula de regras do capítulo e barra dupla trilha"
-  trackInterludeSanitized: "🔓 {displayNumber} Bônus Liberado · Fatos Sanitizados"
-  trackInterludeIsolated: "🔓 {displayNumber} Bônus Liberado · IF Isolado"
-  trackNativeUnlocked: "🔥 {displayNumber} Cânone Nativo Completo"
+  barAriaLabel: "Barra de regras do capítulo e faixa dupla"
+  trackInterludeSanitized: "{displayNumber} Bônus Liberado · Fatos Sanitizados"
+  trackInterludeIsolated: "{displayNumber} Bônus Liberado · IF Isolado"
+  trackNativeUnlocked: "{displayNumber} Cânone Nativo Completo"
   titleCandidatesBtn: "Títulos ({count})"
   titleCandidatesMenuAria: "Menu de título principal e opções de gancho"
   primaryTitleTag: "Título Ativo"
@@ -590,7 +590,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "Personalizar Etapas Diretamente"
     unestablishedCardsHint: "Escolha um conjunto de gênero acima para expandir e ajustar cada uma das cinco etapas abaixo."
     r18SuiteTag: "Exclusivo R18"
-    generalSuiteTag: "Geral"
     recommendedSuiteBadge: "Combina com o Livro"
     slots:
       opening: "Gancho Inicial"

@@ -478,18 +478,18 @@ export function CharacterTierStudioSection({
               {t('settingPage.characterTier.autoBadge', { tier: effectiveTier })}
             </span>
           )}
-          <span
-            className={`card-form-char-tier-completeness${completeness.complete ? ' is-complete' : ''}`}
-            data-character-tier-completeness={`${completeness.satisfiedCount}/${completeness.requiredCount}`}
-            data-character-tier-complete={completeness.complete ? 'true' : 'false'}
-          >
-            {completeness.complete
-              ? t('settingPage.characterTier.completenessReady')
-              : t('settingPage.characterTier.completenessLabel', {
-                  satisfied: completeness.satisfiedCount,
-                  required: completeness.requiredCount,
-                })}
-          </span>
+          {!completeness.complete && (
+            <span
+              className="card-form-char-tier-completeness"
+              data-character-tier-completeness={`${completeness.satisfiedCount}/${completeness.requiredCount}`}
+              data-character-tier-complete="false"
+            >
+              {t('settingPage.characterTier.completenessLabel', {
+                satisfied: completeness.satisfiedCount,
+                required: completeness.requiredCount,
+              })}
+            </span>
+          )}
         </div>
 
         <div className="card-form-char-tier-actions">
@@ -504,16 +504,14 @@ export function CharacterTierStudioSection({
             >
               {t('settingPage.characterTier.promoteTo', { tier: nextPromoteTier })}
             </Button>
-          ) : (
+          ) : !completeness.complete ? (
             <span
-              className={`card-form-char-tier-max${completeness.complete ? '' : ' is-pending'}`}
-              data-character-tier-max={completeness.complete ? 'complete' : 'incomplete'}
+              className="card-form-char-tier-max is-pending"
+              data-character-tier-max="incomplete"
             >
-              {completeness.complete
-                ? t('settingPage.characterTier.maxTierReached')
-                : t('settingPage.characterTier.tierSIncomplete')}
+              {t('settingPage.characterTier.tierSIncomplete')}
             </span>
-          )}
+          ) : null}
           {explicitTier !== undefined && !readOnly && (
             <Button
               size="small"
@@ -821,6 +819,7 @@ export function CharacterTierStudioSection({
           <div className="card-form-promote-banner__row">
             <div className="card-form-promote-banner__copy">
               <span className="card-form-promote-banner__title">
+                <FluentIcon name="sparkle" width={13} height={13} />{' '}
                 {t('settingLocksTimeline.chessCard.promoteTitle')}
               </span>
               <p className="card-form-promote-banner__desc">{promotionReasonText}</p>
@@ -834,6 +833,7 @@ export function CharacterTierStudioSection({
               <Button
                 size="small"
                 appearance="primary"
+                icon={<FluentIcon name="sparkle" />}
                 disabled={readOnly || isCardLocked || promoting}
                 data-character-promote-active-actor
                 onClick={() => setPromoteConfirmOpen(true)}

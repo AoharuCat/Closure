@@ -591,25 +591,6 @@ export function OnboardingStage() {
     [t],
   );
 
-  const themeLabel =
-    theme === 'light'
-      ? t('guide.v3.step1.themeLight')
-      : theme === 'dark'
-        ? t('guide.v3.step1.themeDark')
-        : t('guide.v3.step1.themeSystem');
-
-  const paletteLabel =
-    themePalette === 'sakura'
-      ? t('guide.v3.step1.paletteSakura')
-      : themePalette === 'skyline'
-        ? t('guide.v3.step1.paletteSkyline')
-        : t('guide.v3.step1.paletteSerene');
-
-  const appearanceLabel = t('guide.v3.step4.pillAppearance', {
-    theme: themeLabel,
-    palette: paletteLabel,
-  });
-
   const handleSelectLocale = useCallback(
     (next: LocaleSetting) => {
       userInteractedRef.current = true;
@@ -804,7 +785,6 @@ export function OnboardingStage() {
               {currentStep === 4 && (
                 <Step4LaunchShowcase
                   t={t}
-                  appearanceLabel={appearanceLabel}
                   hasModelReady={modelSummary.ready}
                   launching={launchingShowcase}
                   launchError={launchError}

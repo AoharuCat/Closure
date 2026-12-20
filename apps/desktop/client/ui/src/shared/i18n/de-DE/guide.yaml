@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: "Live-Rundgang „Magical Girl Rice Shower“ öffnen"
     defaultBadge: "Standard"
     sandbox:
-      bannerTitle: "✨ Virtuelle Demo · Magical Girl Rice Shower"
+      bannerTitle: "Virtuelle Demo · Magical Girl Rice Shower"
       bannerSubtitle: "Isolierte Sandbox – mischt sich nie unter deine echten Werke und verbraucht null Modellkontingent"
-      restartTour: "🎯 6-Stopp-Rundgang neu starten"
+      restartTour: "6-Stopp-Rundgang neu starten"
       resetSandbox: "↺ Demo-Sandbox zurücksetzen"
-      exitAndCreate: "🚀 Beenden & eigenes Projekt anlegen"
+      exitAndCreate: "Beenden & eigenes Projekt anlegen"
       readOnlyPromptNotice: "Dies ist eine schreibgeschützte, kostenfreie Demo-Sandbox. Lege ein eigenes Projekt an, um live mit Modellen zu chatten."
     tour:
       stepCounter: "Station {current} / {total}"
       prev: "Zurück"
       next: "Weiter"
       skip: "Rundgang überspringen"
-      finishCreate: "🚀 Demo verlassen & erstes Werk anlegen"
+      finishCreate: "Demo verlassen & erstes Werk anlegen"
       finishStay: "In der Demo bleiben & frei stöbern"
       switchCharacterGraph: "Blick ins Figurennetz werfen"
       stop1Title: "Projektanlage & Konsistenz-Leitplanken"
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: "14-Achsen-Prüfung, Anti-Klischee & Sinnwahrender Schliff"
           entry: "Schreiben / Prüfpanel"
-          desc: "Prüft 14 Erzähl- und Stildimensionen samt sinntreuem Feinschliff und kostenfreier lokaler Anti-KI-Klischee-Prüfung (schützt Dialoge & Eigenheiten)."
+          desc: "Prüft 14 Erzähl- und Stildimensionen samt sinntreuem Feinschliff und kostenloser lokaler Anti-KI-Bereinigung (bewahrt Figurensprache)."
         writing_4:
           title: "Globales Wissenszentrum · Genre-Kaskaden"
           entry: "Handwerk / Übersicht"
@@ -396,7 +396,6 @@ guide:
     step4:
       title: "Startklar: Live-Demobuch entdecken"
       subtitle: "Erkunde erst das kostenfreie Demobuch oder starte direkt dein erstes eigenes Werk."
-      pillAppearance: "Design bereit: {theme} · {palette}"
       pillModelReady: "KI-Modell bereit"
       pillModelOffline: "Offline-Modus (jederzeit unter Einstellungen verbindbar)"
       showcaseBadge: "Empfohlen · 0 Verbrauch · Isolierte Sandbox"

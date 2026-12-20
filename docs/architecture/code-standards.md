@@ -7,29 +7,31 @@
 | 支柱 | 硬性工程标准 | 机械强制门禁 |
 |---|---|---|
 | **1. 极简代码 · 一次提炼全量删旧**<br>*(Minimal Code / Lift-Once-and-Delete)* | 同类规则/守卫/归一化/UI 原语全仓**唯一真源**；提炼公共实现同波次删净旧副本；零推测性空壳包装与死代码；新建生产文件严守 **`<= 500L`**（`501..800L` 旧文件零增长棘轮，`> 800L` 归 Rule 6）。 | `scripts/check-architecture.mjs`（Rule 6 `>800L`、**Rule 10** `<= 500L` 新文件、**Rule 11** 零 Fluent/图标 `import *`、**Rule 12** `callDesktop` 桥接棘轮、**Rule 15** 新 IPC 必用 `defineDomainAction`）+ `pnpm deadcode`（`knip`）+ `scripts/i18n-sync.mjs --report-dead --fail-on-dead` |
-| **2. 一次性数据演进**<br>*(Convert-Once Data Evolution)* | Schema / 存储格式升级在迁移边界执行**备份安全、幂等、可校验的一次性转换**；迁移完成后运行时仅读写最新 Schema，严禁无限期叠加 `if (legacy)` 双轨税（短期保留须在对应契约登记退役条件）。 | `scripts/check-architecture.mjs`（持久化/契约单源守卫）+ `scripts/check-i18n-parity.mjs --require-all-10`（含 `orison_` 存储前缀归零） |
-| **3. 零跨包越界与严格无环分层**<br>*(Zero Cross-Package Escapes)* | 严禁 `../../../packages/...` 或 `../../../apps/...` 相对越界；跨包类型/Schema/IPC 一律经 `@closure/shared-contracts`（渲染层严禁引 `{server,agent-tools}`）；严守 `shared-contracts` → `agent`/`shell`/`ui` 无环分层并守住包体预算。 | `scripts/check-architecture.mjs`（15 条 AST 规则，含跨包越界与渲染层隔离）+ `pnpm lint`（ESLint + `depcruise`）+ `scripts/check-bundle-size.mjs`（Wave 24 收紧包体上限） |
+| **2. 一次性数据演进**<br>*(Convert-Once Data Evolution)* | Schema / 存储格式升级在迁移边界执行**备份安全、幂等、可校验的一次性转换**；迁移完成后运行时仅读写最新 Schema，严禁无限期叠加 `if (legacy)` 双轨税（短期保留须在对应契约登记退役条件）。 | `scripts/check-architecture.mjs`（持久化/契约单源守卫）+ `scripts/check-i18n-parity.mjs --require-all-10`（含 `orison_` 前缀归零、G1a Raw Emoji 禁令与 G3a 15 组作者可见禁词守卫） |
+| **3. 零跨包越界与严格无环分层**<br>*(Zero Cross-Package Escapes)* | 严禁 `../../../packages/...` 或 `../../../apps/...` 相对越界；跨包类型/Schema/IPC 一律经 `@closure/shared-contracts`（渲染层严禁引 `{server,agent-tools}`）；严守 `shared-contracts` → `agent`/`shell`/`ui` 无环分层并守住包体预算。 | `scripts/check-architecture.mjs`（16 条 AST 规则，含跨包越界、渲染层隔离与主进程版本单源守卫）+ `pnpm lint`（ESLint + `depcruise`）+ `scripts/check-bundle-size.mjs`（Wave 24 收紧包体上限） |
 | **4. 主路径仅留现行真理 · 定期归档**<br>*(Active-Only Design Truth)* | 旧设计/过时交接**严禁直接删除**，须 `git mv` 归档至对应 `archive/` 目录；主检索路径（`docs/architecture/`、`docs/guides/`、`README.md` 等公开活跃文档）只保留现行真理并维持活动文档 **0 断链**与精简篇幅。 | `scripts/check-docs-hygiene.mjs`（活动文档 0 断链 + 篇幅硬上限：`docs/architecture/architecture-map.md <= 180L`、`docs/architecture/modules/*.md <= 130L`、`docs/architecture/code-standards.md <= 110L`、`docs/architecture/README.md <= 16 KiB`） |
 | **5. 严禁低效递归、盲目轮询与多趟重扫**<br>*(No Wasteful Loops)* | 图/树遍历须带深度/节点上限与成环检测；异步状态等待优先事件驱动或条件唤醒，严禁新增裸 `setInterval` 盲轮询（确有正当理由须标 `// interval-guard-allow: <reason>`）；避免同文本/目录重复多趟扫描。 | `scripts/check-architecture.mjs`（**Rule 13** `no-bare-set-interval` 棘轮） |
 | **6. 收束缺降级的过度刚性硬中止**<br>*(Relax Over-Strict Hard-Aborts)* | **真红线恒定 Fail-Closed**：凭据加密、SSRF、`00000` 沙盒、全龄/R18 双轨、防丢数据写盘绝不放宽。**非安全路径优雅降级**：禁裸调 `projectDocumentSchema.parse` 粗暴崩溃，改用 `parseProjectDocumentLenient` / `safeParse` 并保留可恢复诊断。 | `scripts/check-architecture.mjs`（**Rule 14** `no-unwrapped-project-parse` 棘轮）+ `securitySurface.test.ts`（安全面不降级） |
 | **7. 注释卫生**<br>*(Comment Hygiene)* | 严禁新增 `Wave N` / `Round N` / `CR-#N` 过程考古注释、逐行复述代码的旁白注释及注释掉的死代码块（历史交 Git log）；仅保留解释非显而易见不变量、协议怪癖、并发时序或安全红线的简短 `why` 注释。 | `scripts/clean-stale-comments.mjs --check-diff`（`--staged` 接入 pre-commit，实时阻断新增考古注释） |
 
-## `scripts/check-architecture.mjs` 15 条 AST 规则速查
+## `scripts/check-architecture.mjs` 16 条 AST 规则速查
 
 - **Rules 1–9（既有硬门禁）**：IPC 通道注册表与受守卫注册完整度、零裸 `localStorage`、跨包相对越界禁令、单文件 `> 800L` 神文件棘轮（Rule 6）、渲染层禁引服务端/工具契约子入口（Rule 9）等核心架构不变式。
-- **Rules 10–15（Wave 25 防退化增补）**：
+- **Rules 10–16（防退化与单源增补）**：
   - **Rule 10 (`no-new-file-over-500-lines`)**：新建/未入基线的生产 TS/TSX 必须 `<= 500L`；既有 `501..800L` 文件零行数增长棘轮。
   - **Rule 11 (`no-fluent-namespace-import`)**：零债务硬错，严禁 `import * as X from '@fluentui/*' | 'lucide-react' | '@heroicons/*'`。
   - **Rule 12 (`no-direct-desktop-bridge`)**：渲染层 `window.closureDesktop` 裸调用零新增，统一走 `apps/desktop/client/ui/src/shared/api/callDesktop.ts`。
   - **Rule 13 (`no-bare-set-interval`)**：生产 TS/TSX 裸 `setInterval(` 零新增（正当定时须标注 `// interval-guard-allow: <reason>`）。
   - **Rule 14 (`no-unwrapped-project-parse`)**：生产 TS/TSX 裸 `projectDocumentSchema.parse(` 零新增，改用 `parseProjectDocumentLenient` / `safeParse`。
   - **Rule 15 (`no-raw-guarded-ipc-in-new-domain`)**：新 IPC 域文件与已采用 `defineDomainAction` / `createDomainActionRegistrar` 的文件严禁裸调 `registerGuardedIpc(`。
+  - **Rule 16 (`no-bare-app-get-version`)**：零债务硬错，禁止 `apps/desktop/client/shell/main/**`（仅豁免 `appVersion.ts` 单源与测试）裸调 `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()`（含可选链），防开发态版本泄漏。
 
 ## 统一校验入口、格式化与轻量 Pre-Commit
 
 | 工具 / 命令 | 职责与执行范围 |
 |---|---|
-| **`pnpm check:standards`** | **全仓统一规范总门禁**（CI 同步执行）：`check-engineering.mjs --strict-ratchet`（含 15 条架构规则零反弹）+ `check-i18n-parity.mjs --require-all-10` + `i18n-sync.mjs --report-dead --fail-on-dead` + `check-docs-hygiene.mjs` + `scripts/quality/check-architecture.test.mjs`。 |
+| **`pnpm check:standards`** | **全仓统一规范总门禁**（CI 同步执行）：`check-engineering.mjs --strict-ratchet`（含 16 条架构规则零反弹）+ `check-i18n-parity.mjs --require-all-10`（含 G1a 10 语 Raw Emoji 0 新增与 G3a 15 组内部黑话 0 债务硬错，`scripts/quality/check-i18n-guards.test.mjs` 单测守护）+ `i18n-sync.mjs --report-dead --fail-on-dead` + `check-docs-hygiene.mjs` + `scripts/quality/check-architecture.test.mjs`。 |
+| **`pnpm check:ui-probe`** | 隔离只读隐藏窗 CDP 视觉与 8 项不变量回归探针（`scripts/quality/ui-visual-probe.mjs`，固化 `1280×800@1x` / `1100×760@1x` DPI 归一化，支持 `--self-test` 离线校验与 `--screenshots <dir>` 截图复拍）。 |
 | **`pnpm verify`** | 本地/发版快速综合校验：`typecheck:fast` + `pnpm check:standards` + `pnpm check:bundle-size`（锁定 Wave 24 包体上限）。 |
 | **`pnpm format` / `pnpm format:check`** | **Biome 格式化器（`biome.json`，仅启用 formatter，关闭 linter/assist 不与 ESLint 冲突）**：统一 2 空格、LF、100 列宽、单引号、分号与尾逗号。 |
 | **`.githooks/pre-commit`** | 通过 **`node scripts/setup-git-hooks.mjs`**（或 `pnpm hooks:install`）一键启用；仅扫描暂存区变更文件（`< 3s`）：JS/TS/TSX/CSS 跑 `clean-stale-comments.mjs --check-diff --staged` 与 Biome 格式化校验，`.md` 跑 `check-docs-hygiene.mjs`。 |

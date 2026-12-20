@@ -11,6 +11,12 @@
   container-type: inline-size;
 }
 
+.closure-character-graph .closure-panel__title {
+  font-size: var(--fontSizeBase500, 20px);
+  line-height: 1.3;
+  font-weight: 600;
+}
+
 .closure-character-graph__header-extra {
   display: inline-flex;
   align-items: center;
@@ -468,7 +474,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container);
   color: var(--on-surface);
   font-size: var(--fontSizeBase200);
@@ -568,7 +574,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   font-weight: 500;
 }
@@ -600,7 +606,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   font-weight: 600;
   background: var(--world-sim-tension-bg);
@@ -622,7 +628,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   font-weight: 500;
   white-space: nowrap;
@@ -696,7 +702,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--fontSizeBase200);
   font-weight: 600;
 }
@@ -760,7 +766,7 @@
 
 .closure-character-graph__flip-alert-pill {
   padding: 0 var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--world-sim-flip-threshold-bg);
   color: var(--world-sim-flip-threshold);
   font-size: var(--fontSizeBase200);
@@ -867,7 +873,7 @@
 
 .closure-character-graph__chip-item {
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-container);
   color: var(--on-surface);
   font-size: var(--fontSizeBase200);

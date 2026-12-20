@@ -76,7 +76,7 @@ cocreation:
       pending: Pendente
       rejected: Rejeitada
     submitRecord: Salvar como pendente
-    subtitle: Extraia preferências de voz a partir das suas revisões reais e aprove amostras para futuros capítulos
+    subtitle: Extraia preferências de estilo a partir das suas revisões de antes e depois e aprove amostras para futuros capítulos
     title: Aprendizado de estilo
     toast:
       approve: Amostra aprovada para futuras injeções de estilo

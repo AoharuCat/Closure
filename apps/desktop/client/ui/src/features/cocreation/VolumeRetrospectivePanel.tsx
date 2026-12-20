@@ -739,7 +739,7 @@ export function VolumeRetrospectivePanel({
                   </h3>
                   <Button
                     size="small"
-                    appearance="primary"
+                    appearance="secondary"
                     icon={<FluentIcon name="shield" />}
                     disabled={auditingPov}
                     data-testid="retro-pov-audit-btn"

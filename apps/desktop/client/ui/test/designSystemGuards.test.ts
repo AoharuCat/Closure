@@ -92,7 +92,8 @@ type GuardRule =
   | 'no-raw-status-container'
   | 'no-duplicate-status-keyframes'
   | 'no-raw-action-button'
-  | 'pill-radius-ratchet';
+  | 'pill-radius-ratchet'
+  | 'no-raw-ui-emoji';
 
 const RULES: GuardRule[] = [
   'raw-color',
@@ -109,6 +110,7 @@ const RULES: GuardRule[] = [
   'no-duplicate-status-keyframes',
   'no-raw-action-button',
   'pill-radius-ratchet',
+  'no-raw-ui-emoji',
 ];
 
 interface Violation {
@@ -644,6 +646,122 @@ const RAW_STATUS_EXEMPT_FILE_RE =
 const RAW_BUTTON_EXEMPT_RE =
   /(?:\brole\s*=\s*(?:["'](?:radio|tab|option)["']|\{\s*["'](?:radio|tab|option)["']\s*\})|\baria-expanded\b|\bclosure-settings-card\b)/;
 
+const RAW_UI_EMOJI_RE =
+  /[\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u2713\u2714\u2715\u2716\u2717\u2718\u26A0\u2705\u274C\u2728\u2B50\u2605\u2606\u23F3\u23F0\u231A\u231B]/u;
+const EMOJI_GUARD_ALLOW_MARKER = 'emoji-guard-allow:';
+
+interface SplitSourceLine {
+  raw: string;
+  code: string;
+  comment: string;
+  isCommentOnly: boolean;
+}
+
+/** Line-preserving comment splitter that strips `//`, `/* *\/`, and JSX `{/* *\/}` comments. */
+function splitTsLinesForGuards(source: string): SplitSourceLine[] {
+  const lines = source.split(/\r?\n/);
+  const out: SplitSourceLine[] = [];
+  let inBlock = false;
+  for (const raw of lines) {
+    let code = '';
+    let comment = '';
+    let quote: string | null = null;
+    let i = 0;
+    while (i < raw.length) {
+      const ch = raw[i]!;
+      const next = raw[i + 1];
+      if (inBlock) {
+        if (ch === '*' && next === '/') {
+          comment += '*/';
+          inBlock = false;
+          i += 2;
+        } else {
+          comment += ch;
+          i++;
+        }
+        continue;
+      }
+      if (quote) {
+        code += ch;
+        if (ch === '\\' && i + 1 < raw.length) {
+          code += next ?? '';
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+        i++;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') {
+        quote = ch;
+        code += ch;
+        i++;
+        continue;
+      }
+      if (ch === '/' && next === '/' && raw[i - 1] !== ':' && raw[i - 1] !== '\\') {
+        comment += raw.slice(i);
+        break;
+      }
+      if (ch === '/' && next === '*') {
+        comment += '/*';
+        inBlock = true;
+        i += 2;
+        continue;
+      }
+      code += ch;
+      i++;
+    }
+    const cleanedCode = code.replace(/\{\s*\}/g, ' ');
+    out.push({
+      raw,
+      code: cleanedCode,
+      comment,
+      isCommentOnly: cleanedCode.trim().length === 0 && comment.trim().length > 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * G1b: Scan `src/**\/*.{ts,tsx}` (excluding `dev/`, `shared/i18n/`, comments, `import` lines,
+ * brand mark `✦`, and `// emoji-guard-allow:` lines) for raw UI emojis or raw status glyphs.
+ */
+function collectRawUiEmojiViolations(files: TsxFile[]): Violation[] {
+  const out: Violation[] = [];
+  for (const { file, source } of files) {
+    if (file.startsWith('dev/') || file.startsWith('shared/i18n/')) continue;
+    const lines = splitTsLinesForGuards(source);
+    for (let i = 0; i < lines.length; i++) {
+      const cur = lines[i]!;
+      const trimmedCode = cur.code.trim();
+      if (!trimmedCode || /^import\b/.test(trimmedCode)) continue;
+      const prev = i > 0 ? lines[i - 1]! : null;
+      const prev2 = i > 1 ? lines[i - 2]! : null;
+      const allowed =
+        cur.comment.includes(EMOJI_GUARD_ALLOW_MARKER) ||
+        Boolean(prev && prev.isCommentOnly && prev.comment.includes(EMOJI_GUARD_ALLOW_MARKER)) ||
+        Boolean(
+          prev &&
+            prev2 &&
+            prev2.isCommentOnly &&
+            prev2.comment.includes(EMOJI_GUARD_ALLOW_MARKER) &&
+            /=\s*$/.test(prev.code.trim()),
+        );
+      if (allowed) continue;
+      const scrubbed = trimmedCode.replace(/\u2726/g, '');
+      if (RAW_UI_EMOJI_RE.test(scrubbed)) {
+        out.push({
+          rule: 'no-raw-ui-emoji',
+          file,
+          selector: '<ui-source>',
+          snippet: norm(trimmedCode).slice(0, 140),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 function collectTsxViolations(files: TsxFile[]): Violation[] {
   const out: Violation[] = [];
   for (const { file, source } of files) {
@@ -1028,6 +1146,7 @@ const coverage = motionFile ? reducedMotionCoverage(motionFile.css) : null;
 const current = tally([
   ...collectViolations(sourceFiles, coverage?.matchers ?? []),
   ...collectTsxViolations(tsxFiles),
+  ...collectRawUiEmojiViolations(tsAndTsxFiles),
 ]);
 
 if (UPDATE) {
@@ -1051,8 +1170,13 @@ if (UPDATE) {
 
 const baseline: Map<string, BaselineEntry> = (() => {
   if (!existsSync(BASELINE_PATH)) return new Map();
-  const parsed = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { violations: BaselineEntry[] };
-  return new Map(parsed.violations.map((e) => [keyOf(e), e]));
+  const parsed = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as {
+    violations?: BaselineEntry[] | Record<string, BaselineEntry[]>;
+  };
+  const list = Array.isArray(parsed.violations)
+    ? parsed.violations
+    : RULES.flatMap((r) => parsed.violations?.[r] ?? []);
+  return new Map(list.map((e) => [keyOf(e), e]));
 })();
 
 const describeEntry = (e: Violation, n: number) =>
@@ -1441,6 +1565,359 @@ describe('no-orphan-css-modifier guard: TSX --error/--warning/--paused/--running
   });
 });
 
+// ─────────────────────────────── G2 + G4a + G4c guards ──────────────────────
+
+const MICROSECOND_DURATION_RE = /(?:^|[^\d.])0?\.01ms\b/i;
+const REDUCED_MOTION_CTX_RE =
+  /prefers-reduced-motion\s*:\s*reduce|\[data-motion=["']?reduced["']?\]/i;
+const REDUCED_SCALE_VALUE_RE = /^(?:none|1)(?:\s*!important)?$/i;
+const WORKSPACE_KEYFRAMES_RE = /^@(?:-webkit-)?keyframes\s+closure-workspace-/i;
+const WORKSPACE_REFLOW_PROPS = new Set([
+  'grid-template-columns',
+  'width',
+  'height',
+  'margin-left',
+  'padding-left',
+  'border-width',
+]);
+const WORKSPACE_REFLOW_TRANSITION_RE =
+  /(?<![\w-])(?:grid-template-columns|width|height|margin-left|padding-left|border-width)(?![\w-])/i;
+const WORKSPACE_LAYOUT_SELECTOR_RE =
+  /\.(?:workspace-body|workspace-sidebar|workspace-agent-pane|workspace-main)(?:--[\w-]+)?(?![\w-])/;
+
+function findMicrosecondReducedMotionDecls(files: CssFile[]): string[] {
+  const hits: string[] = [];
+  for (const { file, css } of files) {
+    for (const d of css.decls) {
+      if (MICROSECOND_DURATION_RE.test(d.value)) {
+        hits.push(`${file} :: ${contextOf(d.context)} :: ${snippetOf(d)}`);
+      }
+    }
+  }
+  return hits;
+}
+
+function findReducedMotionScalePropDecls(files: CssFile[]): string[] {
+  const hits: string[] = [];
+  for (const { file, css } of files) {
+    for (const d of css.decls) {
+      if (d.prop.toLowerCase() !== 'scale') continue;
+      if (!REDUCED_SCALE_VALUE_RE.test(d.value)) continue;
+      if (d.context.some((ctx) => REDUCED_MOTION_CTX_RE.test(ctx))) {
+        hits.push(`${file} :: ${contextOf(d.context)} :: ${snippetOf(d)}`);
+      }
+    }
+  }
+  return hits;
+}
+
+function findWorkspaceLayoutReflowMotion(files: CssFile[]): string[] {
+  const hits: string[] = [];
+  for (const { file, css } of files) {
+    for (const d of css.decls) {
+      const prop = d.prop.toLowerCase();
+      if (
+        d.context.some((ctx) => WORKSPACE_KEYFRAMES_RE.test(ctx)) &&
+        WORKSPACE_REFLOW_PROPS.has(prop)
+      ) {
+        hits.push(`${file} :: ${contextOf(d.context)} :: ${snippetOf(d)}`);
+        continue;
+      }
+      if (prop !== 'transition' && prop !== 'transition-property') continue;
+      if (!WORKSPACE_REFLOW_TRANSITION_RE.test(d.value)) continue;
+      const inner = d.context[d.context.length - 1] ?? '';
+      if (!inner || inner.startsWith('@')) continue;
+      const branches = splitTopLevel(inner, (ch) => ch === ',');
+      const offending = branches.some(
+        (branch) => WORKSPACE_LAYOUT_SELECTOR_RE.test(branch) && !/\.icon-rail\b/.test(branch),
+      );
+      if (offending) {
+        hits.push(`${file} :: ${contextOf(d.context)} :: ${snippetOf(d)}`);
+      }
+    }
+  }
+  return hits;
+}
+
+function checkWorkspaceSidebarClosingGridAuto(workspaceCss: ParsedCss): string[] {
+  const groups = new Map<string, Map<string, string[]>>();
+  for (const d of workspaceCss.decls) {
+    const inner = d.context[d.context.length - 1] ?? '';
+    if (!inner || inner.startsWith('@')) continue;
+    const branches = splitTopLevel(inner, (ch) => ch === ',');
+    const matchesClosing = branches.some((branch) =>
+      subjectClasses(subjectCompound(branch)).includes('workspace-sidebar--closing'),
+    );
+    if (!matchesClosing) continue;
+    const ctxKey = contextOf(d.context);
+    let props = groups.get(ctxKey);
+    if (!props) {
+      props = new Map();
+      groups.set(ctxKey, props);
+    }
+    const prop = d.prop.toLowerCase();
+    const list = props.get(prop) ?? [];
+    list.push(d.value);
+    props.set(prop, list);
+  }
+  const hasCompliantRule = [...groups.values()].some((props) => {
+    const gridCols = props.get('grid-column') ?? [];
+    const positions = props.get('position') ?? [];
+    return (
+      gridCols.some((v) => /^auto(?:\s*!important)?$/i.test(v)) &&
+      positions.some((v) => /^absolute(?:\s*!important)?$/i.test(v))
+    );
+  });
+  return hasCompliantRule
+    ? []
+    : [
+        'shared/styles/layout/workspace.css must declare both `grid-column: auto` and `position: absolute` on a rule targeting `.workspace-sidebar--closing`',
+      ];
+}
+
+function checkAppDrawerShellRules(shellsCss: ParsedCss): string[] {
+  const issues: string[] = [];
+  let hasTopbarAvoidance = false;
+  let hasForbiddenZeroTop = false;
+  let hasStatusBarBottom = false;
+  let hasRightBorderLeft = false;
+
+  for (const d of shellsCss.decls) {
+    const inner = d.context[d.context.length - 1] ?? '';
+    if (!inner || inner.startsWith('@')) continue;
+    const prop = d.prop.toLowerCase();
+    const val = norm(d.value);
+    const branches = splitTopLevel(inner, (ch) => ch === ',').map(norm);
+
+    if (branches.includes('.closure-app-drawer-root')) {
+      if (prop === 'top' && /^var\(--closure-topbar-height\b/i.test(val)) {
+        hasTopbarAvoidance = true;
+      }
+      if (
+        (prop === 'top' && /^0(?:px)?(?:\s*!important)?$/i.test(val)) ||
+        (prop === 'inset' && /^0(?:px)?(?:\s+0(?:px)?){0,3}(?:\s*!important)?$/i.test(val))
+      ) {
+        hasForbiddenZeroTop = true;
+      }
+    }
+    if (branches.includes('body:has(.status-bar) .closure-app-drawer-root')) {
+      if (prop === 'bottom' && /^var\(--closure-statusbar-height\b/i.test(val)) {
+        hasStatusBarBottom = true;
+      }
+    }
+    if (branches.includes('.closure-app-drawer--right')) {
+      if (prop === 'border-left' && /^1px\s+solid\s+var\(--layer-stroke\)$/i.test(val)) {
+        hasRightBorderLeft = true;
+      }
+    }
+  }
+
+  if (!hasTopbarAvoidance || hasForbiddenZeroTop) {
+    issues.push(
+      '.closure-app-drawer-root must declare `top: var(--closure-topbar-height, ...)` and forbid `top: 0` / `inset: 0`',
+    );
+  }
+  if (!hasStatusBarBottom) {
+    issues.push(
+      'body:has(.status-bar) .closure-app-drawer-root must declare `bottom: var(--closure-statusbar-height, ...)`',
+    );
+  }
+  if (!hasRightBorderLeft) {
+    issues.push(
+      '.closure-app-drawer--right must declare `border-left: 1px solid var(--layer-stroke)`',
+    );
+  }
+  return issues;
+}
+
+const ARIA_HIDDEN_TRUE_RE = /\baria-hidden\s*=\s*(?:["']true["']|\{\s*(?:true|["']true["'])\s*\})/;
+const BACKDROP_SCRIM_CLASS_RE = /\bclassName\s*=\s*["'][^"']*backdrop[^"']*["']/i;
+const ARIA_HIDDEN_CLICKABLE_EXEMPTIONS: Record<string, string> = {
+  'features/world-state/WorldSubjectView.tsx':
+    'Redundant mouse-only anchor dot with explicit tabIndex={-1} paired with an adjacent accessible cut button',
+};
+
+/** Replace `{...}` JSX expression bodies in an opening tag so nested props never bleed into top-level attribute checks. */
+function extractTopLevelTagAttrs(openTag: string): string {
+  let out = '';
+  let i = 0;
+  while (i < openTag.length) {
+    const ch = openTag[i]!;
+    if (ch === '"' || ch === "'") {
+      const end = skipJsString(openTag, i);
+      out += openTag.slice(i, end);
+      i = end;
+      continue;
+    }
+    if (ch === '{') {
+      const close = matchBrace(openTag, i);
+      const expr = openTag.slice(i + 1, close).trim();
+      out +=
+        expr === 'true' || expr === '"true"' || expr === "'true'" || expr === '-1'
+          ? `{${expr}}`
+          : '{...}';
+      i = close + 1;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function findMatchingClosingTagStart(clean: string, tagName: string, searchFrom: number): number {
+  const escaped = tagName.replace(/\./g, '\\.');
+  const tagRe = new RegExp(`<(/?)${escaped}(?=[\\s/>])`, 'g');
+  tagRe.lastIndex = searchFrom;
+  let nest = 1;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(clean))) {
+    if (m[1] === '/') {
+      nest--;
+      if (nest === 0) return m.index;
+      continue;
+    }
+    let k = m.index + m[0].length;
+    let braceDepth = 0;
+    while (k < clean.length) {
+      const ch = clean[k]!;
+      if (ch === '"' || ch === "'" || ch === '`') {
+        k = skipJsString(clean, k);
+        continue;
+      }
+      if (ch === '{') braceDepth++;
+      else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+      else if (braceDepth === 0 && ch === '>') {
+        if (!/\/\s*>$/.test(clean.slice(m.index, k + 1))) nest++;
+        tagRe.lastIndex = k + 1;
+        break;
+      }
+      k++;
+    }
+  }
+  return -1;
+}
+
+function findClickableInAriaHidden(
+  files: TsxFile[],
+  exemptions: Record<string, string> = ARIA_HIDDEN_CLICKABLE_EXEMPTIONS,
+): string[] {
+  const hits: string[] = [];
+  for (const { file, source } of files) {
+    if (file.startsWith('dev/')) continue;
+    const clean = stripJsComments(source);
+    const openRe = /<([A-Za-z][\w.]*)(?=[\s/>])/g;
+    let m: RegExpExecArray | null;
+    while ((m = openRe.exec(clean))) {
+      let i = m.index + m[0].length;
+      let braceDepth = 0;
+      while (i < clean.length) {
+        const ch = clean[i]!;
+        if (ch === '"' || ch === "'" || ch === '`') {
+          i = skipJsString(clean, i);
+          continue;
+        }
+        if (ch === '{') braceDepth++;
+        else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+        else if (braceDepth === 0 && ch === '>') {
+          const openTag = clean.slice(m.index, i + 1);
+          const topAttrs = extractTopLevelTagAttrs(openTag);
+          if (ARIA_HIDDEN_TRUE_RE.test(topAttrs)) {
+            const tag = m[1]!;
+            const isSelfClosing = /\/\s*>$/.test(openTag);
+            if (/\bonClick\s*=/.test(topAttrs)) {
+              const isBackdropScrim =
+                isSelfClosing && tag === 'div' && BACKDROP_SCRIM_CLASS_RE.test(topAttrs);
+              const isExempt = Boolean(exemptions[file]?.trim());
+              if (!isBackdropScrim && !isExempt) {
+                hits.push(`${file} :: same-tag :: ${norm(topAttrs).slice(0, 120)}`);
+              }
+            }
+            if (!isSelfClosing) {
+              const closeIdx = findMatchingClosingTagStart(clean, tag, i + 1);
+              if (closeIdx !== -1) {
+                const inner = clean.slice(i + 1, closeIdx);
+                if (/\bonClick\s*=|<button(?=[\s/>])|<Button(?=[\s/>])/.test(inner)) {
+                  hits.push(
+                    `${file} :: container <${tag} aria-hidden="true"> :: ${norm(inner).slice(0, 120)}`,
+                  );
+                }
+              }
+            }
+          }
+          break;
+        }
+        i++;
+      }
+    }
+  }
+  return hits;
+}
+
+describe('motion & reduced-motion anti-regression guards (0-debt hard errors)', () => {
+  const workspaceFile = sourceFiles.find((f) => f.file === 'shared/styles/layout/workspace.css');
+
+  it('no-microsecond-reduced-motion: forbids 0.01ms / .01ms duration declarations across all CSS', () => {
+    const hits = findMicrosecondReducedMotionDecls(sourceFiles);
+    expect(
+      hits,
+      `Forbidden 0.01ms duration detected (${SPEC_POINTER} §5):\n${hits.map((x) => `  - ${x}`).join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('no-reduced-motion-scale-prop: forbids standalone scale: none|1 inside reduced-motion rules', () => {
+    const hits = findReducedMotionScalePropDecls(sourceFiles);
+    expect(
+      hits,
+      `Forbidden reduced-motion scale: none|1 detected (${SPEC_POINTER} §5 — use transform: none !important instead):\n` +
+        hits.map((x) => `  - ${x}`).join('\n'),
+    ).toEqual([]);
+  });
+
+  it('no-workspace-layout-keyframes: forbids reflow properties in closure-workspace-* keyframes and workspace layout transitions (preserving .icon-rail hover)', () => {
+    const hits = findWorkspaceLayoutReflowMotion(sourceFiles);
+    expect(
+      hits,
+      `Forbidden layout-reflow property in workspace animation/transition (${SPEC_POINTER} §10):\n` +
+        hits.map((x) => `  - ${x}`).join('\n'),
+    ).toEqual([]);
+  });
+
+  it('workspace-sidebar-closing-grid-auto: closing sidebar keeps grid-column: auto and position: absolute', () => {
+    expect(workspaceFile, 'shared/styles/layout/workspace.css not found').toBeDefined();
+    expect(checkWorkspaceSidebarClosingGridAuto(workspaceFile!.css)).toEqual([]);
+  });
+});
+
+describe('shell geometry & a11y guards: AppDrawer avoidance and no-clickable-in-aria-hidden', () => {
+  const shellsFile = sourceFiles.find((f) => f.file === 'shared/components/shells/shells.css');
+  const tsxByFile = new Map(tsxFiles.map((f) => [f.file, f.source]));
+
+  it('AppDrawer shells.css locks topbar/statusbar avoidance and right-drawer left stroke', () => {
+    expect(shellsFile, 'shared/components/shells/shells.css not found').toBeDefined();
+    expect(checkAppDrawerShellRules(shellsFile!.css)).toEqual([]);
+  });
+
+  it('no-clickable-in-aria-hidden: forbids onClick / <button> / <Button> inside or on aria-hidden="true"', () => {
+    const hits = findClickableInAriaHidden(tsxFiles);
+    expect(
+      hits,
+      `Interactive element inside aria-hidden="true" (${SPEC_POINTER} §9):\n${hits.map((x) => `  - ${x}`).join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('ARIA_HIDDEN_CLICKABLE_EXEMPTIONS only shrink (no stale entry)', () => {
+    const stale = Object.keys(ARIA_HIDDEN_CLICKABLE_EXEMPTIONS).filter((file) => {
+      const source = tsxByFile.get(file);
+      return source === undefined || findClickableInAriaHidden([{ file, source }], {}).length === 0;
+    });
+    expect(
+      stale,
+      `Stale ARIA_HIDDEN_CLICKABLE_EXEMPTIONS entr(y/ies) — delete them:\n${stale.map((f) => `  - ${f}`).join('\n')}`,
+    ).toEqual([]);
+  });
+});
+
 describe('design system guard detectors (self-test)', () => {
   const fixture = `
     /* #ffffff in a comment, rgb(1,2,3) too, z-index: 999 */
@@ -1791,5 +2268,146 @@ describe('design system guard detectors (self-test)', () => {
         cssDefined,
       ),
     ).toEqual(['Probe.tsx :: .pill--warning']);
+  });
+
+  it('no-raw-ui-emoji detector catches raw emojis/symbols while allowing brand sparkle, comments, and emoji-guard-allow lines', () => {
+    const sampleTsx = `
+      import { CheckRegular } from '@fluentui/react-icons'; // ✓ comment ignored
+      // 🚨 comment ignored
+      /* ⚠️ block comment ignored */
+      export function Probe() {
+        const brand = '✦ Closure';
+        const okRegex = /[🔱📍]/u; // emoji-guard-allow: decorative stripper
+        const leakedNextLine = '⚠️ must not inherit inline allow';
+        // emoji-guard-allow: multiline regex stripper
+        const okMultiline =
+          /[✨⚡]/u;
+        const badObj = { badge: '🚨 告警' };
+        return (
+          <div>
+            {/* 🔑 JSX comment ignored */}
+            <span>✓ 已应用</span>
+            <span>{brand}</span>
+            <span>{badObj.badge}</span>
+            <span>{leakedNextLine}</span>
+          </div>
+        );
+      }
+    `;
+    const hits = collectRawUiEmojiViolations([
+      { file: 'features/demo/Probe.tsx', source: sampleTsx },
+      { file: 'dev/Playground.tsx', source: `export const x = '🚀 dev only';` },
+      { file: 'shared/i18n/zh-CN/demo.ts', source: `export const y = '🚀 i18n dir';` },
+    ]);
+    expect(hits.map((h) => `${h.file} :: ${h.snippet}`)).toEqual([
+      `features/demo/Probe.tsx :: const leakedNextLine = '⚠️ must not inherit inline allow';`,
+      `features/demo/Probe.tsx :: const badObj = { badge: '🚨 告警' };`,
+      `features/demo/Probe.tsx :: <span>✓ 已应用</span>`,
+    ]);
+  });
+
+  it('G2 motion guards catch 0.01ms, reduced-motion scale: none|1, workspace reflow animations, and missing closing grid-column: auto', () => {
+    expect(
+      findMicrosecondReducedMotionDecls([
+        {
+          file: 'probe.css',
+          css: parseCss(`
+            .bad-a { transition-duration: 0.01ms !important; }
+            .bad-b { animation-duration: .01ms; }
+            .ok { transition-duration: 150ms; }
+          `),
+        },
+      ]),
+    ).toEqual([
+      'probe.css :: .bad-a :: transition-duration: 0.01ms !important',
+      'probe.css :: .bad-b :: animation-duration: .01ms',
+    ]);
+
+    expect(
+      findReducedMotionScalePropDecls([
+        {
+          file: 'probe.css',
+          css: parseCss(`
+            @media (prefers-reduced-motion: reduce) {
+              .btn:active { scale: none; }
+              .reader { --reading-font-scale: 1; transform: none !important; }
+            }
+            html[data-motion="reduced"] .card { scale: 1 !important; }
+            .normal { scale: 1; }
+          `),
+        },
+      ]),
+    ).toEqual([
+      'probe.css :: @media (prefers-reduced-motion: reduce) || .btn:active :: scale: none',
+      'probe.css :: html[data-motion="reduced"] .card :: scale: 1 !important',
+    ]);
+
+    expect(
+      findWorkspaceLayoutReflowMotion([
+        {
+          file: 'probe.css',
+          css: parseCss(`
+            @keyframes closure-workspace-bad { from { width: 0; } to { width: 260px; } }
+            @keyframes closure-workspace-ok { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+            .workspace-body { transition: grid-template-columns 200ms ease; }
+            .workspace-agent-pane--motion { transition: opacity 250ms ease; }
+            .icon-rail:not(.icon-rail--labelled) .icon-rail-btn { transition: width 250ms ease; }
+          `),
+        },
+      ]),
+    ).toEqual([
+      'probe.css :: @keyframes closure-workspace-bad || from :: width: 0',
+      'probe.css :: @keyframes closure-workspace-bad || to :: width: 260px',
+      'probe.css :: .workspace-body :: transition: grid-template-columns 200ms ease',
+    ]);
+
+    expect(
+      checkWorkspaceSidebarClosingGridAuto(
+        parseCss(
+          `.workspace-body--sidebar-motion .workspace-sidebar--closing { position: absolute; }`,
+        ),
+      ).length,
+    ).toBe(1);
+    expect(
+      checkWorkspaceSidebarClosingGridAuto(
+        parseCss(
+          `.workspace-body--sidebar-motion .workspace-sidebar--closing { position: absolute; grid-column: auto; }`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('G4a & G4c detectors catch broken AppDrawer avoidance and clickable elements in aria-hidden="true"', () => {
+    expect(
+      checkAppDrawerShellRules(
+        parseCss(`
+          .closure-app-drawer-root { position: fixed; top: 0; bottom: 0; }
+        `),
+      ).length,
+    ).toBe(3);
+
+    const a11yHits = findClickableInAriaHidden(
+      [
+        {
+          file: 'features/demo/BadA11y.tsx',
+          source: `
+            export function Bad({ fn }: { fn: () => void }) {
+              return (
+                <div>
+                  <div aria-hidden="true"><button onClick={fn}>hidden btn</button></div>
+                  <span aria-hidden={true} onClick={fn}>hidden click</span>
+                  <div className="closure-app-drawer-backdrop" aria-hidden="true" onClick={fn} />
+                  <Button icon={<FluentIcon name="check" aria-hidden="true" />} onClick={fn}>ok</Button>
+                </div>
+              );
+            }
+          `,
+        },
+      ],
+      {},
+    );
+    expect(a11yHits.length).toBe(2);
+    expect(a11yHits[0]).toContain('container <div aria-hidden="true">');
+    expect(a11yHits[1]).toContain('same-tag');
   });
 });

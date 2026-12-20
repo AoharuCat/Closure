@@ -208,18 +208,18 @@ guide:
     openShowcaseTour: "Ouvrir la visite de Magical Girl Rice Shower"
     defaultBadge: "Défaut"
     sandbox:
-      bannerTitle: "✨ Démo virtuelle · Magical Girl Rice Shower"
+      bannerTitle: "Démo virtuelle · Magical Girl Rice Shower"
       bannerSubtitle: "Bac à sable isolé — jamais ajouté à votre bibliothèque réelle, zéro consommation"
-      restartTour: "🎯 Relancer le tour en 6 étapes"
+      restartTour: "Relancer le tour en 6 étapes"
       resetSandbox: "↺ Réinitialiser le bac à sable"
-      exitAndCreate: "🚀 Quitter et créer mon projet"
+      exitAndCreate: "Quitter et créer mon projet"
       readOnlyPromptNotice: "Bac à sable en lecture seule et à coût nul. Créez votre projet pour dialoguer en direct avec les modèles."
     tour:
       stepCounter: "Étape {current} / {total}"
       prev: "Précédent"
       next: "Suivant"
       skip: "Passer le tour"
-      finishCreate: "🚀 Quitter la démo et créer mon 1er projet"
+      finishCreate: "Quitter la démo et créer mon 1er projet"
       finishStay: "Rester explorer librement"
       switchCharacterGraph: "Voir le graphe relationnel"
       stop1Title: "Initialisation et garde-fous de cohérence"
@@ -340,7 +340,7 @@ guide:
         writing_3:
           title: "Revue 14 axes, anti-clichés & retouche fidèle"
           entry: "Rédaction / Panneau Revue"
-          desc: "Analysez 14 dimensions narratives et stylistiques avec polissage fidèle au sens et anti-cliché local à coût nul (protégeant dialogues et tics de langage)."
+          desc: "Analysez 14 dimensions narratives et stylistiques avec polissage fidèle au sens et anti-cliché local gratuit (préservant la voix des personnages)."
         writing_4:
           title: "Hub connaissances & préréglages · Cascades de genre"
           entry: "Savoir-faire / Aperçu"
@@ -396,7 +396,6 @@ guide:
     step4:
       title: "Prêt au décollage"
       subtitle: "Faites un tour gratuit dans le livre démo intégré, ou lancez directement votre premier projet."
-      pillAppearance: "Aspect prêt : {theme} · {palette}"
       pillModelReady: "Modèle IA prêt"
       pillModelOffline: "Mode hors ligne (connectable dans Paramètres)"
       showcaseBadge: "Recommandé · Zéro quota · Bac à sable isolé"

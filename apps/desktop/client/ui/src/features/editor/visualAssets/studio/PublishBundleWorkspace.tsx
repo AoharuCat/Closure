@@ -44,6 +44,7 @@ import {
 import { normalizeProjectPathForCompare } from '../../../../shared/store/projectRunBusy';
 import { normalizeRelativePathForCompare } from '../../../../shared/store/canonicalProjectPath';
 import { useAppStore } from '../../../../shared/store/appStore';
+import { isSandboxShowcaseMeta } from '../../../tour/sandboxGuard';
 import { getAsyncShellBridge } from '../../../../shared/store/chapterDiskDerivation';
 import { readVisualAssetMetadataRecord } from './visualStudioWave6Helpers';
 import {
@@ -114,14 +115,7 @@ function resolveRealBoundChapterId(input: {
   return null;
 }
 
-/**
- * Submode 5: Publish & Derivative Bundler (`PublishBundleWorkspace`).
- *
- * - Zero-copy hardlink anti-pollution staging notice (`detachBeforeWrite: true`)
- * - Mutually exclusive metadata policy radio (`wipe_all_for_public_release` vs `restore_original_for_archive`)
- * - Export visual preflight (`exportVisualPreflight`) using REAL chapter bindings & excluding soft-deleted assets
- * - Never fabricates `'cover-asset'` when no active project visual assets exist
- */
+/** Publish & Derivative Bundler. */
 export function PublishBundleWorkspace({
   projectId,
   projectPath,
@@ -129,6 +123,7 @@ export function PublishBundleWorkspace({
   t,
 }: PublishBundleWorkspaceProps) {
   const currentProject = useAppStore((s) => s.currentProject);
+  const isReadOnly = isSandboxShowcaseMeta(currentProject);
   const visualAssets = useAppStore((s) => s.visualAssets);
   const optionalTools = useAppStore((s) => s.visualOptionalTools);
   const preflightReport = useAppStore((s) => s.visualExportPreflight);
@@ -905,9 +900,6 @@ export function PublishBundleWorkspace({
       <div className="vs-surface-card">
         <div className="vs-section-head">
           <h2 className="vs-section-title">{t('imageStudio.workbench.publish.title')}</h2>
-          <span className="vs-pill vs-pill--opus-free">
-            {t('imageStudio.workbench.publish.hardlinkNotice')}
-          </span>
         </div>
 
         {preflightError && (
@@ -926,7 +918,7 @@ export function PublishBundleWorkspace({
           </MessageBar>
         )}
 
-        <div className="vs-split-grid">
+        <div className="vs-split-grid vs-split-grid--equal">
           <div className="vs-surface-subtle">
             {effectiveProfile === 'dual_track_hybrid' && (
               <Field
@@ -1065,9 +1057,10 @@ export function PublishBundleWorkspace({
             />
 
             <Button
-              appearance="primary"
+              appearance={isReadOnly ? 'secondary' : 'primary'}
               size="small"
-              disabled={busy}
+              disabled={busy || isReadOnly}
+              disabledFocusable={isReadOnly}
               data-testid="vs-run-publish-pipeline-btn"
               onClick={() => void handleRunPublish()}
             >
@@ -1136,8 +1129,9 @@ export function PublishBundleWorkspace({
             <div className="vs-row">
               <Button
                 size="small"
-                appearance="primary"
-                disabled={busy}
+                appearance={isReadOnly ? 'secondary' : 'primary'}
+                disabled={busy || isReadOnly}
+                disabledFocusable={isReadOnly}
                 data-testid="vs-export-epub-btn"
                 onClick={() => void handleExportBundle('epub3')}
               >
@@ -1164,6 +1158,9 @@ export function PublishBundleWorkspace({
             </div>
           </div>
         </div>
+        <p className="vs-muted vs-publish-footnote">
+          {t('imageStudio.workbench.publish.hardlinkNotice')}
+        </p>
       </div>
     </div>
   );

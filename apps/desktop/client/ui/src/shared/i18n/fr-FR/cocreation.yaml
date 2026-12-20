@@ -76,7 +76,7 @@ cocreation:
       pending: En attente
       rejected: Écarté
     submitRecord: Enregistrer en attente
-    subtitle: Distillez vos préférences de voix depuis vos corrections réelles et injectez les échantillons validés
+    subtitle: Extrayez vos préférences de style depuis vos corrections avant/après et appliquez les exemples validés
     title: Apprentissage du style
     toast:
       approve: Échantillon approuvé pour les prochaines injections de style

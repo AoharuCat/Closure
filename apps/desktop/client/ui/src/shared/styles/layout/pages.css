@@ -492,6 +492,17 @@
   color: var(--on-surface-variant);
 }
 
+.overview-world-line :is(strong, b) {
+  color: var(--on-surface);
+  font-weight: 600;
+}
+
+.overview-working-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-md) var(--space-lg);
+}
+
 .overview-empty-hint {
   margin: 0;
   font-size: var(--text-sm);
@@ -670,7 +681,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0.05rem 0.4rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--text-2xs);

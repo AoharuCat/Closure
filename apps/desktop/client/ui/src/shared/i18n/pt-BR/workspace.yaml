@@ -270,6 +270,7 @@ nav:
   groupMoreTools: Mais ferramentas
   expandMoreTools: Mostrar mais ferramentas ({count})
   collapseMoreTools: Ocultar mais ferramentas
+  moreToolsActiveAria: Mais ferramentas (a página atual está neste grupo, {count} itens)
 
 # ── auth ──
 auth:

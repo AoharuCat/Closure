@@ -20,6 +20,12 @@ import {
   evaluateQuadraticBezier,
 } from './topologyLayout';
 import { placementToQuad, type BaseImageDragHandle } from './baseImageCornerDrag';
+import {
+  formatAtlasRouteLabel,
+  resolveEdgePills,
+  type PendingEdgePill,
+  type PlacedAtlasLabel,
+} from './atlasLabelCollision';
 
 export interface AtlasSemanticPaintTokens {
   canvasBg: string;
@@ -930,6 +936,7 @@ export function paintAtlas(
   }
 
   const deferredTexts: DeferredTextDraw[] = [];
+  const pendingEdgePills: PendingEdgePill[] = [];
   const connectionCurves = new Map<string, { from: Point2; control: Point2; to: Point2 }>();
 
   // ── Pass 1B: Connections / Passages ──
@@ -1027,33 +1034,16 @@ export function paintAtlas(
         context.stroke();
       }
 
-      const edgeLabel = conn.durationLabel || conn.label;
+      const edgeLabel = formatAtlasRouteLabel(conn.label, conn.durationLabel);
       if (
         edgeLabel &&
         !conn.hiddenByFog &&
         (camera.zoom >= 0.65 || conn.selected || conn.hovered)
       ) {
-        const clipped = truncateChars(edgeLabel, 14);
-        const w = measureLabelWidth(context, clipped, false) + 10;
-        deferredTexts.push({
-          text: clipped,
-          x: mid.x,
-          y: mid.y - 8,
-          font: `12px ${fontFamily}`,
-          fillStyle: conn.status === 'blocked' ? pal.damageText : colors.text,
-          align: 'center',
-          baseline: 'middle',
-          pill: {
-            left: mid.x - w / 2,
-            top: mid.y - 17,
-            width: w,
-            height: 18,
-            radius: 4,
-            fill: pal.canvasBg,
-            stroke: strokeColor,
-            alpha: 0.9,
-          },
-        });
+        const text = truncateChars(edgeLabel, 18);
+        const color = conn.status === 'blocked' ? pal.damageText : colors.text;
+        const w = measureLabelWidth(context, text, false) + 10;
+        pendingEdgePills.push({ text, conn, fromPt, toPt, mid, w, color, stroke: strokeColor });
       }
       context.restore?.();
     }
@@ -1224,7 +1214,6 @@ export function paintAtlas(
     context.fillStyle = isCandidate && options ? pal.candidateBg : colors.fill;
     context.setLineDash(isCandidate ? [5, 4] : []);
 
-    // Mode B: Topology / Floor Card Rendering for Point Nodes
     if (isCardMode && geometry.type === 'point') {
       const screen = worldToScreen(geometry.point, camera);
       const box = buildCardBox(screen, camera.zoom);
@@ -1237,8 +1226,6 @@ export function paintAtlas(
           ? pal.candidateBg
           : pal.nodeCardBg;
       context.fill();
-
-      // Left semantic accent stripe inside card
       const stripeColor = selected
         ? colors.accent
         : hasDamage
@@ -1254,15 +1241,11 @@ export function paintAtlas(
       tracePillRect(context, box.left + 1, box.top + 1, 4, box.height - 2, 2);
       context.fillStyle = stripeColor;
       context.fill();
-
-      // Optional fog or battle damage diagonal hatch overlay
       if (isHiddenByFog || isRumoredFog) {
         paintDiagonalHatch(context, box.left, box.top, box.width, box.height, pal.fogHatch, 10);
       } else if (hasDamage) {
         paintDiagonalHatch(context, box.right - 34, box.top + 2, 32, 18, pal.damageStroke, 6);
       }
-
-      // Outer border
       context.beginPath();
       tracePillRect(context, box.left, box.top, box.width, box.height, 8);
       context.strokeStyle = selected
@@ -2015,6 +1998,7 @@ export function paintAtlas(
   });
 
   const hasViewport = width >= 64 && height >= 64;
+  const placedLabels: PlacedAtlasLabel[] = [];
   for (const candidate of labelCandidates) {
     const { screen, selected, featureId } = candidate;
     if (
@@ -2095,6 +2079,7 @@ export function paintAtlas(
     if (!chosen) continue;
 
     occupiedBoxes.push({ ...chosen.box, ownerFeatureId: featureId, kind: 'label' });
+    placedLabels.push({ rawLabel: candidate.rawLabel, box: chosen.box });
 
     if (chosen.displaced) {
       const targetX = Math.max(chosen.box.left, Math.min(screen.x, chosen.box.right));
@@ -2144,6 +2129,21 @@ export function paintAtlas(
     context.font = font;
     context.fillStyle = candidate.foggy ? pal.fogText : colors.text;
     context.fillText(displayLabel, chosen.textX, chosen.textY);
+  }
+
+  const edgeOpts = {
+    vp: hasViewport ? { w: width, h: height } : null,
+    font: `12px ${fontFamily}`,
+    fill: pal.canvasBg,
+  };
+  for (const { box, draw } of resolveEdgePills(
+    pendingEdgePills,
+    placedLabels,
+    occupiedBoxes,
+    edgeOpts,
+  )) {
+    occupiedBoxes.push({ ...box, ownerFeatureId: '', kind: 'badge' });
+    deferredTexts.push(draw);
   }
 
   // ── Wave 9A Batch 9A.3 Stage B: Collision-Avoiding Undercurrent Pills with Opaque Backing Plate ──

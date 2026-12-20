@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "Diff unificado truncado al mostrarse; cambia a Contenido histórico para copiar el archivo completo."
   fileDrawerClose: "Cerrar"
   ifAtlasEvolutionHint: "Esta rama IF sigue una evolución de mapa mundial independiente; al volver a Principal se restaura el estado espacial principal."
-  atlasDiffTitle: "🗺️ Cambios del atlas"
+  atlasDiffTitle: "Cambios del atlas"
   atlasDiffAddedLocations: "+{count} lugar(es)"
   atlasDiffRemovedLocations: "-{count} lugar(es)"
   atlasDiffPassageOrState: "{count} cambio(s) de paso/estado"

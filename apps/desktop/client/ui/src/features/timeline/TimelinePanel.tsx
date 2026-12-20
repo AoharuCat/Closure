@@ -1303,7 +1303,6 @@ export function TimelinePanel() {
           </div>
         </div>
       )}
-
       {restoreRequest && (
         <MessageBar intent={restoreRequest.result?.state === 'restored' ? 'success' : 'warning'}>
           <MessageBarBody>
@@ -1332,7 +1331,6 @@ export function TimelinePanel() {
           </MessageBarBody>
         </MessageBar>
       )}
-
       {/* Create node form */}
       {showCreateNode && (
         <div className="timeline-create-form">
@@ -1376,7 +1374,6 @@ export function TimelinePanel() {
           </div>
         </div>
       )}
-
       {/* Create IF branch form */}
       {showCreateBranch && (
         <div className="timeline-create-form" data-testid="timeline-create-branch-form">
@@ -1427,7 +1424,6 @@ export function TimelinePanel() {
           </div>
         </div>
       )}
-
       {/* Commit graph list */}
       {commits.length === 0 ? (
         <PanelEmpty
@@ -1466,7 +1462,6 @@ export function TimelinePanel() {
                   ? [t('timeline.changeCount', { n: selectedChangeCount })]
                   : []),
               ].filter(Boolean);
-
               return (
                 <div
                   key={node.commit.oid}
@@ -1549,7 +1544,6 @@ export function TimelinePanel() {
                         .join(' ')}
                     />
                   </svg>
-
                   <button
                     type="button"
                     className="timeline-commit-main"
@@ -1584,12 +1578,15 @@ export function TimelinePanel() {
                         </span>
                       )}
                       <span className="timeline-commit-text">
-                        {node.commit.message.split('\n')[0]}
+                        {node.commit.tag && /^v\d+$/i.test(node.commit.tag)
+                          ? node.commit.message
+                              .split('\n')[0]
+                              .replace(new RegExp(`^${node.commit.tag}[:：]\\s*`, 'i'), '')
+                          : node.commit.message.split('\n')[0]}
                       </span>
                     </span>
                     <span className="timeline-commit-meta">{metaParts.join(' · ')}</span>
                   </button>
-
                   <span className="timeline-commit-actions">
                     <Button
                       appearance="subtle"
@@ -1630,7 +1627,6 @@ export function TimelinePanel() {
           />
         </PanelBody>
       )}
-
       {/* Diff section */}
       <CollapseMotion visible={selectedOid !== null}>
         <div className="timeline-diff-collapse">
@@ -1668,7 +1664,12 @@ export function TimelinePanel() {
                   lineHeight: 1.5,
                 }}
               >
-                <strong>{t('timeline.atlasDiffTitle')}</strong>
+                <strong
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2xs)' }}
+                >
+                  <FluentIcon name="globe" width={13} height={13} />
+                  {t('timeline.atlasDiffTitle')}
+                </strong>
                 <span style={{ color: 'var(--on-surface-variant)' }}>
                   {formatAtlasCommitDiffText(atlasDiffSummary, t)}
                 </span>
@@ -1736,7 +1737,6 @@ export function TimelinePanel() {
           </div>
         </div>
       </CollapseMotion>
-
       {inspectTarget && projectDir && (
         <TimelineFileDiffDrawer
           open={Boolean(inspectTarget)}

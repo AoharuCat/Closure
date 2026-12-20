@@ -76,7 +76,7 @@ cocreation:
       pending: Pendiente
       rejected: Descartada
     submitRecord: Guardar como pendiente
-    subtitle: Extrae preferencias de voz a partir de tus ediciones reales y aprueba muestras para futuros borradores
+    subtitle: Extrae preferencias de estilo a partir de tus cambios reales de antes y después y aplica las muestras aprobadas
     title: Aprendizaje de estilo
     toast:
       approve: Muestra aprobada para la inyección de estilo

@@ -20,6 +20,7 @@ import {
 import { commitAuthorTimeEdit, undoAuthorTimeEdit } from './useAuthorTimeEdit';
 import { unitLabel } from './SceneTimePlanEditor';
 import { buildPromiseSceneFilter } from './promiseSceneFilter';
+import { lineHueIndex } from './linePalette';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 const TIME_DRAG = 'application/x-closure-author-time';
@@ -238,7 +239,6 @@ export function StoryTimeCanvas({ hostedFilters }: { hostedFilters?: StoryTimeFi
     </div>
   );
 }
-
 function TimeDomain({
   items,
   graph,
@@ -490,7 +490,7 @@ function TimeDomain({
         const canDrag = item.editable && !pending && !failure && !isSandboxShowcase;
         return (
           <div
-            className="closure-story-time__row"
+            className={`closure-story-time__row${item.node.lineTags[0] ? ` lane-hue--c${lineHueIndex(item.node.lineTags[0])}` : ''}`}
             key={item.node.id}
             data-node-id={item.node.id}
             data-lane-id={item.node.lineTags[0]}

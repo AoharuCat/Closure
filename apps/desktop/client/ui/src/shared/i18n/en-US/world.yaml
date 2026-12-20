@@ -866,7 +866,7 @@ timeline:
   fileDrawerTruncated: "Unified diff was truncated for display; switch to Historical Content to copy the full file."
   fileDrawerClose: "Close"
   ifAtlasEvolutionHint: "This IF branch tracks an independent world-map evolution; switching back to Main restores the main timeline's spatial state."
-  atlasDiffTitle: "🗺️ Atlas changes"
+  atlasDiffTitle: "Atlas changes"
   atlasDiffAddedLocations: "+{count} location(s)"
   atlasDiffRemovedLocations: "-{count} location(s)"
   atlasDiffPassageOrState: "{count} passage/state change(s)"

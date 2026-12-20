@@ -484,7 +484,7 @@
   color: var(--chip-text);
   background: var(--chip-bg);
   padding: 0.1rem 0.4rem;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
 }
 
 .asset-panel-grid {
@@ -729,7 +729,7 @@
   color: var(--accent-strong);
   background: var(--accent-soft);
   padding: var(--space-3xs) var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
 }
 
 .asset-atlas-actions {

@@ -10,7 +10,7 @@
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   border: 1px solid var(--border-default);
   background: var(--surface-container-low);
 }
@@ -20,7 +20,7 @@
   min-height: 24px;
   height: 24px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-xs, 4px);
   border: 1px solid transparent;
   font-size: 12px;
   font-weight: 600;

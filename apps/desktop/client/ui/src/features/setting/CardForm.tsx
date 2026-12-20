@@ -1281,6 +1281,7 @@ export const CardForm = memo(function CardForm({
                 <Button
                   size="small"
                   appearance="primary"
+                  icon={<FluentIcon name="check" />}
                   data-card-ai-accept
                   onClick={handleAcceptAiSupplement}
                 >
@@ -1289,6 +1290,9 @@ export const CardForm = memo(function CardForm({
                 <Button
                   size="small"
                   appearance="secondary"
+                  icon={
+                    aiSupplement.kind === 'field_update' ? undefined : <FluentIcon name="close" />
+                  }
                   data-card-ai-revert
                   onClick={handleRevertAiSupplement}
                 >
@@ -2742,7 +2746,6 @@ export const CardForm = memo(function CardForm({
                   {card.type === 'character' && <CharacterGraphCardEntry assetCardId={card.id} />}
                 </section>
               )}
-
               {/* ── S5 continuation：高级状态与视角调试台账（Wave 3C 默认折叠收纳，常规阅览优先顶部「按章变化轨迹」）── */}
               {(() => {
                 const ledgerOpen = isGroupOpen('temporal');
@@ -2796,7 +2799,6 @@ export const CardForm = memo(function CardForm({
                   </section>
                 );
               })()}
-
               {/* ── object 数组占位（SKIP_OBJECT_ARRAYS——只读不改值）── */}
               {placeholders.length > 0 && (
                 <section className="card-form-sect card-form-sect-skipnote">
@@ -2811,7 +2813,6 @@ export const CardForm = memo(function CardForm({
                   </ul>
                 </section>
               )}
-
               {/* ── S2 legacyFields 迁移保留原始数据（只读展示，保存时原样保留）── */}
               {legacyFields.length > 0 && (
                 <section
@@ -2840,7 +2841,6 @@ export const CardForm = memo(function CardForm({
                   </ul>
                 </section>
               )}
-
               {/* ── details 自由键值表（schema 已托管键由上方 CustomSchemaFieldsSection 渲染，此处保留自由扩展） ── */}
               {!isCTierMinimal && (
                 <section

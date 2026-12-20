@@ -295,6 +295,7 @@ nav:
   groupMoreTools: "更多工具"
   expandMoreTools: "展开更多工具（{count}）"
   collapseMoreTools: "收起更多工具"
+  moreToolsActiveAria: 更多工具（当前页在此分组内，共 {count} 项）
 
 # ── auth ──
 auth:

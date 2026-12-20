@@ -139,7 +139,9 @@ html[data-motion="reduced"] .closure-nav-indicator {
 }
 
 .closure-empty-state-shell__badge {
-  margin-bottom: var(--space-2xs);
+  margin-bottom: var(--space-sm);
+  border-radius: var(--radius-xs, 4px);
+  padding-inline: var(--space-xs);
 }
 .closure-empty-state--default .closure-empty-state__title {
   font-size: 16px;

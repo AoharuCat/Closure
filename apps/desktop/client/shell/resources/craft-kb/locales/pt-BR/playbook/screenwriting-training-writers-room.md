@@ -5,7 +5,7 @@ craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
 summary: "Tronco 3 do sistema artesanal Closure Uma Coluna, Quatro Troncos (fluxo de ensaio, condicionamento muscular e sala de revisão): reúne a escaleta em caixas (Box-Script) com queda-antes-da-subida e orçamento de foco duplo, treino dual improvisado vs. não improvisado (incluindo autoencenação gravada em 3 etapas e leitura fria aos 30 dias), redação de cenas-chave em três passadas por faixas (faixa sonora → faixa visual → unificação romanesca), leitura de mesa na Writers' Room / teste de voz sem nome / tabela de decodificação de Neil Gaiman / cirurgia em cinco passadas / reorganização em seis cores sem reescrever palavras, mais resgate 4D contra bloqueio e auditoria de 5 sinais contra deriva preguiçosa."
-tags: [playbook, queda-antes-da-subida, orcamento-foco-duplo, tres-passadas, sala-de-roteiristas, treino-improvisado, resgate-bloqueio, uma-coluna-quatro-troncos]
+tags: [playbook, queda-antes-da-subida, orcamento-foco-duplo, tres-passadas, sala-de-roteiristas, treino-improvisado, resgate-bloqueio]
 ---
 
 # Treino de Roteiro Improvisado/Não Improvisado × Redação em Três Passadas × Sala de Roteiristas e Resgate 4D de Bloqueio
@@ -18,15 +18,15 @@ tags: [playbook, queda-antes-da-subida, orcamento-foco-duplo, tres-passadas, sal
 
 Antes de escrever prosa definitiva, desmonte cada unidade média (4 atos ou 3–10 capítulos) em **caixas** leves para acertar o ritmo cedo e cortar 80 % do retrabalho:
 
-1. **Quatro Campos Duros por Caixa**: Anote apenas `Tempo/Espaço e falantes (≤ 5)` + `Um evento de ação observável (≤ 25 palavras)` + `Polaridade entrada→saída (+→- / -→+ / -→--)` + `Etiqueta de orçamento` (`heavy_dramatize` / `standard` / `functional_summary`).
+1. **Quatro Campos Duros por Caixa**: Anote apenas `Tempo/Espaço e falantes (≤ 5)` + `Um evento de ação observável (≤ 25 palavras)` + `Polaridade entrada→saída (+→- / -→+ / -→--)` + `Etiqueta de orçamento` (heavy dramatize / standard / functional summary).
 2. **Cadeia Causal «Portanto / Mas»**: Duas caixas vizinhas só podem se ligar por **«Portanto» (avanço causal)** ou **«Mas» (obstáculo inesperado)**. Onde surgir **«E então» (mera sucessão no tempo sem vínculo)**, corte a cena, funda ou reengate o gancho causal.
 3. **Abertura do Ato 1 / Unidade Obrigatoriamente em «Queda Antes da Subida (*Dip Before Rise*)»**:
    - **Queda (*Dip*)**: Apresente rápido a situação atual e descarregue um revés ou humilhação que quebre o equilíbrio;
    - **Subida (*Rise*)**: Antes que o ânimo bata no fundo do poço, o protagonista mostra uma atitude inesperada, agarra uma alavanca ou declara seu contra-ataque.
    - **Linha vermelha**: Se a sequência inteira só empilha surras e humilhações sem resposta ativa (*queda sem subida*), o leitor perde a agência do herói e o ritmo desaba.
 4. **Regra do Orçamento Detalhado de Foco Duplo**:
-   - Numa unidade média, acenda **no máximo 1 ou 2 pontos de dramatização pesada (`heavy_dramatize`)** (dupla clássica: primeira virada ascendente do protagonista + clímax central da unidade).
-   - Preparação, deslocamentos, limpezas de rotina e ressaca vão para **resumo funcional (`functional_summary`)**: funcionalidade vence exibição; despejar 4.000 palavras ornamentadas em cada capítulo dilui o clímax.
+   - Numa unidade média, acenda **no máximo 1 ou 2 pontos de dramatização pesada** (dupla clássica: primeira virada ascendente do protagonista + clímax central da unidade).
+   - Preparação, deslocamentos, limpezas de rotina e ressaca vão para **resumo funcional**: funcionalidade vence exibição; despejar 4.000 palavras ornamentadas em cada capítulo dilui o clímax.
 5. **Entrelaçamento Tricolor A / B / C**: Linha A (conflito externo ~55 %) × Linha B (relações e confiança ~30 %) × Linha C (subcorrente / respiro ~15 %). Jamais deixe uma única linha monopolizar > 4 cenas seguidas; coloque no ponto médio e no clímax uma **Cena Encruzilhada** onde B ou C alteram como A se resolve.
 
 ---
@@ -50,7 +50,7 @@ O músculo narrativo se divide em dois: **instinto teatral improvisado** (dar vi
 
 ## 3. Linha Anti-Sobrecarga para Cenas Pesadas: Redação em Três Passadas por Faixas
 
-Ao escrever uma cena `heavy_dramatize`, tentar dominar ao mesmo tempo enredo, movimentação, distância, falas e estilo sobrecarrega o cérebro. Separe as faixas para cada passada fazer apenas o seu trabalho:
+Ao escrever uma cena heavy dramatize, tentar dominar ao mesmo tempo enredo, movimentação, distância, falas e estilo sobrecarrega o cérebro. Separe as faixas para cada passada fazer apenas o seu trabalho:
 
 1. **Passada 1 · Só Faixa Sonora (Onda longo–curta + Acúmulo + Colchão de secundários)**:
    - Esqueça enfeites e detalhes; trace só o desenho auditivo e rítmico: onde o falatório se adensa, qual estrondo concreto (mão na mesa / porta batida / sino) silencia a sala na marra, quais 1–2 cutucadas ácidas de secundários servem de degrau ao protagonista e onde a voz baixa antes de explodir.
@@ -117,8 +117,8 @@ Quando um impulso no meio da escrita divergir do plano original, julgue por cinc
 
 ## 6. Checklist Final da Sala de Roteiristas e Persistência no Closure
 
-- [ ] Box-Script da unidade cumpre ligações «portanto / mas», abertura «queda antes da subida» e ≤ 2 picos `heavy_dramatize`.
+- [ ] Box-Script da unidade cumpre ligações «portanto / mas», abertura «queda antes da subida» e ≤ 2 picos heavy dramatize.
 - [ ] Cenas-chave seguiram Três Passadas por Faixas (Áudio → Visual → Unificação romanesca) sem perder âncoras por sobrecarga.
 - [ ] Passaram por Leitura de Mesa, Teste da Voz Sem Nome (≥ 85 %) e decodificação em 3 colunas antes das passadas cirúrgicas necessárias.
 - [ ] Desvios em meio ao rascunho passaram na auditoria de 5 sinais como elevação orgânica real, nunca deriva preguiçosa.
-- **Persistência no Closure**: `outline_update` (`boxScriptBudget.dipBeforeRise`, `heavyFocusSceneIds`) / `episode_outlines_update` (`dramaticBudget`) / `draw_variants` (repetição sob restrição de diretor) / `rewrite_passage` (cirurgia direcionada) / `story_decisions_update` (ADRs das elevações orgânicas aceitas).
+- **Salvar no Closure**: Registre os arcos de queda antes da subida e as cenas de foco no esboço e na escaleta, use Variantes para reencenação com restrições e anote mudanças aceitas em Decisões da história.

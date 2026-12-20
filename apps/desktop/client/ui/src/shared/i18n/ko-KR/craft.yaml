@@ -674,6 +674,7 @@ materials:
     deepRead: 공동 독서 DAG에서 정독
     deepReadHint: 이 자료를 공동 독서 DAG 작업 공간에서 열어 클로저와 정독합니다
     deepReadNotReady: 자료 수집이 아직 완료되지 않았습니다. 준비 후 공동 독서 DAG에서 열 수 있습니다
+    moreMenu: 더 많은 작업
   detail:
     label: "자료 상세 및 출처"
     close: "상세 패널 닫기"

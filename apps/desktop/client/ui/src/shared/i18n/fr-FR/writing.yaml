@@ -82,7 +82,7 @@ writing:
     enterReview: "Ouvrir la relecture"
     lapsDone: "Auto-relecture : {n} tours"
     syncModeCompact: Compact · 11 étapes
-    syncModeFull: 5 axes · 23 étapes
+    syncModeFull: Synchronisation complète · 23 étapes
   timeline:
     idleRunning: "Génération…"
     idlePaused: "En pause — attente de relecture"
@@ -404,10 +404,10 @@ writingReferenceDrawer:
     locationArtUnbound: Aucune illustration liée
 
 chapterRuleCapsule:
-  barAriaLabel: "Capsule de règles du chapitre et barre double voie"
-  trackInterludeSanitized: "🔓 {displayNumber} Hors-série · Faits assainis"
-  trackInterludeIsolated: "🔓 {displayNumber} Hors-série · IF isolé"
-  trackNativeUnlocked: "🔥 {displayNumber} Canon intégral natif"
+  barAriaLabel: "Barre de règles du chapitre et double voie"
+  trackInterludeSanitized: "{displayNumber} Hors-série · Faits assainis"
+  trackInterludeIsolated: "{displayNumber} Hors-série · IF isolé"
+  trackNativeUnlocked: "{displayNumber} Canon intégral natif"
   titleCandidatesBtn: "Titres ({count})"
   titleCandidatesMenuAria: "Menu du titre principal et des variantes d'accroche"
   primaryTitleTag: "Titre actif"
@@ -592,7 +592,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "Personnaliser les étapes directement"
     unestablishedCardsHint: "Choisissez une panoplie de genre ci-dessus pour déplier et ajuster chacune des cinq étapes ci-dessous."
     r18SuiteTag: "Panoplie R18"
-    generalSuiteTag: "Général"
     recommendedSuiteBadge: "Adapté au genre"
     slots:
       opening: "Accroche d'ouverture"

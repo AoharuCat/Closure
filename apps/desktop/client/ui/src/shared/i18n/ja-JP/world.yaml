@@ -848,7 +848,7 @@ timeline:
   fileDrawerTruncated: "差分が長いため安全に表示を省略しています。全文タブから完全な本文をコピーできます。"
   fileDrawerClose: "閉じる"
   ifAtlasEvolutionHint: "この IF ブランチは独立した世界地図の変化状態を保持しており、メインへ戻ると主軸の空間状態が復元されます。"
-  atlasDiffTitle: "🗺️ マップ変更"
+  atlasDiffTitle: "マップ変更"
   atlasDiffAddedLocations: "+{count} 場所"
   atlasDiffRemovedLocations: "-{count} 場所"
   atlasDiffPassageOrState: "経路・状態調整 {count} 件"

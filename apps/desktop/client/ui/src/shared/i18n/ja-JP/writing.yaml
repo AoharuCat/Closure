@@ -82,7 +82,7 @@ writing:
     enterReview: "レビューへ"
     lapsDone: "自己推敲 {n} 周で収束"
     syncModeCompact: 簡易同期・11 工程
-    syncModeFull: 完全5軸・23 工程
+    syncModeFull: 完全同期・23 工程
   timeline:
     idleRunning: "生成中…"
     idlePaused: "一時停止中 — レビュー待ち"
@@ -404,10 +404,10 @@ writingReferenceDrawer:
     locationArtUnbound: コンセプトアート未設定
 
 chapterRuleCapsule:
-  barAriaLabel: "単章ルールカプセルとデュアルトラックツールバー"
-  trackInterludeSanitized: "🔓 {displayNumber} 解除済み番外編 · 事実匿名化隔離"
-  trackInterludeIsolated: "🔓 {displayNumber} 解除済み番外編 · IF 平行隔離"
-  trackNativeUnlocked: "🔥 {displayNumber} ネイティブ全貫通"
+  barAriaLabel: "単章ルールとデュアルトラックツールバー"
+  trackInterludeSanitized: "{displayNumber} 解除済み番外編 · 事実匿名化隔離"
+  trackInterludeIsolated: "{displayNumber} 解除済み番外編 · IF 平行隔離"
+  trackNativeUnlocked: "{displayNumber} ネイティブ全貫通"
   titleCandidatesBtn: "章題候補 ({count})"
   titleCandidatesMenuAria: "メインタイトルとフック候補切り替えメニュー"
   primaryTitleTag: "現在のメインタイトル"
@@ -592,7 +592,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "5 段階を直接カスタマイズ"
     unestablishedCardsHint: "上でジャンル別スタイルセットを選ぶと、下に 5 つの執筆段階の細かい調整項目が開きます。"
     r18SuiteTag: "R18 専用"
-    generalSuiteTag: "汎用ジャンル"
     recommendedSuiteBadge: "本作ジャンルに適合"
     slots:
       opening: "冒頭の導入"

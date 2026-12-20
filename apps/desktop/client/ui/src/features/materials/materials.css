@@ -70,6 +70,12 @@
   padding-inline: var(--space-xl);
 }
 
+.materials-header .closure-panel__title {
+  font-size: var(--fontSizeBase600, 1.5rem);
+  line-height: var(--lineHeightBase600, 2rem);
+  font-weight: 600;
+}
+
 .materials-toolbar--bar.closure-panel-toolbar {
   padding-inline: var(--space-xl);
   padding-block: var(--space-xs);
@@ -367,6 +373,8 @@
 }
 
 .materials-list {
+  --materials-grid-cols: minmax(200px, 2.2fr) minmax(96px, 1fr) minmax(84px, 0.8fr)
+    minmax(130px, 1.2fr) 72px 104px 136px;
   display: flex;
   flex-direction: column;
   background: var(--surface-container-lowest);
@@ -377,10 +385,7 @@
 
 .materials-row {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) minmax(100px, 1fr) minmax(90px, 0.8fr) minmax(
-      150px,
-      1.4fr
-    ) 70px 110px minmax(206px, auto);
+  grid-template-columns: var(--materials-grid-cols);
   align-items: center;
   gap: var(--space-sm);
   padding: var(--space-2xs) var(--space-sm);
@@ -391,6 +396,7 @@
 }
 
 .materials-row--head {
+  grid-template-columns: var(--materials-grid-cols);
   font-size: var(--fontSizeBase200, 0.75rem);
   font-weight: 600;
   color: var(--on-surface-variant);
@@ -456,13 +462,19 @@
 
 .materials-cell--actions {
   justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+
+.materials-cell-empty {
+  color: var(--on-surface-variant);
+  opacity: 0.65;
 }
 
 .materials-chip {
   display: inline-flex;
   align-items: center;
   padding: 1px var(--space-2xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   background: var(--surface-container);
   color: var(--on-surface-variant);
   font-size: var(--fontSizeBase200, 0.75rem);
@@ -581,7 +593,8 @@
 }
 
 .materials-iconbtn--danger:hover:not(:disabled),
-.materials-iconbtn--danger.fui-Button:hover:not(:disabled) {
+.materials-iconbtn--danger.fui-Button:hover:not(:disabled),
+.materials-menuitem--danger {
   color: var(--error);
 }
 
@@ -883,7 +896,7 @@
   }
 
   .materials-cell--name {
-    flex: 1 1 calc(100% - 226px);
+    flex: 1 1 calc(100% - 156px);
     min-width: min(12rem, 100%);
     order: 0;
     gap: var(--space-3xs);
@@ -894,7 +907,7 @@
     overflow-wrap: anywhere;
   }
   .materials-cell--actions {
-    flex: 0 1 206px;
+    flex: 0 1 136px;
     order: 1;
     justify-content: flex-end;
   }
@@ -943,7 +956,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   font-size: var(--fontSizeBase200, 0.75rem);
   line-height: 1.45;
   white-space: nowrap;

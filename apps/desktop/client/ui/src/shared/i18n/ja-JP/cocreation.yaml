@@ -76,7 +76,7 @@ cocreation:
       pending: 審査待ち
       rejected: 却下済み
     submitRecord: 審査待ちサンプルとして保存
-    subtitle: 著者の実際の改稿差分から文体の好みを抽出し、採用分を以降の執筆へ反映します
+    subtitle: 著者の実際の改稿前後比較から文体の好みを抽出し、採用分を以降の執筆へ反映します
     title: 改稿文体学習
     toast:
       approve: サンプルを採用しました。今後の文体注入に反映されます

@@ -38,37 +38,24 @@ function formatBytes(byteLength: number | undefined): string {
   return `${(byteLength / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+const BACKLINK_KIND_KEYS: Partial<Record<MediaUseTarget['kind'], string>> = {
+  'project-cover': 'assets.backlinkKindProjectCover',
+  'volume-cover': 'assets.backlinkKindVolumeCover',
+  'character-avatar': 'assets.backlinkKindCharacterAvatar',
+  'character-identity-sheet': 'assets.backlinkKindCharacterIdentitySheet',
+  'character-portrait': 'assets.backlinkKindCharacterPortrait',
+  'character-stage-portrait': 'assets.backlinkKindCharacterStagePortrait',
+  'character-disguise-portrait': 'assets.backlinkKindCharacterDisguisePortrait',
+  'card-visual': 'assets.backlinkKindCardVisual',
+  'scene-illustration': 'assets.backlinkKindSceneIllustration',
+  'chapter-passage-illustration': 'assets.backlinkKindChapterPassage',
+  'atlas-base-image': 'assets.backlinkKindAtlasBase',
+  'atlas-landmark-visual': 'assets.backlinkKindAtlasLandmark',
+  'world-sim-event': 'assets.backlinkKindWorldSimEvent',
+};
+
 function backlinkKindI18nKey(kind: MediaUseTarget['kind']): string {
-  switch (kind) {
-    case 'project-cover':
-      return 'assets.backlinkKindProjectCover';
-    case 'volume-cover':
-      return 'assets.backlinkKindVolumeCover';
-    case 'character-avatar':
-      return 'assets.backlinkKindCharacterAvatar';
-    case 'character-identity-sheet':
-      return 'assets.backlinkKindCharacterIdentitySheet';
-    case 'character-portrait':
-      return 'assets.backlinkKindCharacterPortrait';
-    case 'character-stage-portrait':
-      return 'assets.backlinkKindCharacterStagePortrait';
-    case 'character-disguise-portrait':
-      return 'assets.backlinkKindCharacterDisguisePortrait';
-    case 'card-visual':
-      return 'assets.backlinkKindCardVisual';
-    case 'scene-illustration':
-      return 'assets.backlinkKindSceneIllustration';
-    case 'chapter-passage-illustration':
-      return 'assets.backlinkKindChapterPassage';
-    case 'atlas-base-image':
-      return 'assets.backlinkKindAtlasBase';
-    case 'atlas-landmark-visual':
-      return 'assets.backlinkKindAtlasLandmark';
-    case 'world-sim-event':
-      return 'assets.backlinkKindWorldSimEvent';
-    default:
-      return 'assets.backlinkKindCardVisual';
-  }
+  return BACKLINK_KIND_KEYS[kind] ?? 'assets.backlinkKindCardVisual';
 }
 
 function derivationKindI18nKey(kind: VisualAssetRecord['derivationKind'] | undefined): string {
@@ -598,6 +585,7 @@ export function AssetsDetailPane({
               type="button"
               size="small"
               appearance="secondary"
+              icon={<FluentIcon name="globe" />}
               disabled={atlasActionBusy || !hasProjectPath}
               data-testid="asset-set-atlas-base-btn"
               onClick={onSetAsAtlasBase}
@@ -608,6 +596,7 @@ export function AssetsDetailPane({
               type="button"
               size="small"
               appearance="subtle"
+              icon={<FluentIcon name="pin" />}
               disabled={atlasActionBusy || !hasProjectPath}
               data-testid="asset-bind-atlas-landmark-btn"
               onClick={onOpenBindLandmark}

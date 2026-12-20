@@ -277,7 +277,7 @@ export const STEER_INTENTS: ReadonlyArray<{ value: SteerIntentKind; labelKey: st
 export function receiptLabelKey(
   status: SteerDeliveryStatus,
   cardStatus: InquirySisterCardView['status'],
-): { key: string; undelivered: boolean } {
+): { key: string; undelivered: boolean; icon?: 'check' } {
   if (status === 'queued' && (isCardStoppedOrFailed(cardStatus) || cardStatus === 'completed')) {
     return { key: 'deepCreative.v2.sisters.receiptUndeliveredStopped', undelivered: true };
   }
@@ -287,6 +287,10 @@ export function receiptLabelKey(
     case 'injected':
       return { key: 'deepCreative.v2.sisters.receiptInjected', undelivered: false };
     case 'acknowledged':
-      return { key: 'deepCreative.v2.sisters.receiptAcknowledged', undelivered: false };
+      return {
+        key: 'deepCreative.v2.sisters.receiptAcknowledged',
+        undelivered: false,
+        icon: 'check',
+      };
   }
 }

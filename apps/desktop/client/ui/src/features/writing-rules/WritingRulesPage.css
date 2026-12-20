@@ -29,7 +29,8 @@
 }
 
 .wr-panel-header .closure-panel__title {
-  font-size: 16px;
+  font-size: 24px;
+  line-height: 1.25;
   font-weight: 600;
   flex-shrink: 0;
   white-space: nowrap;
@@ -225,8 +226,14 @@
 
 .wr-suite-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (max-width: 1120px) {
+  .wr-suite-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .wr-suite-card {
@@ -627,7 +634,7 @@ html[data-theme="dark"] .wr-suite-card:hover:not(.is-locked) {
 
 .wr-welfare-methods-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 16px;
 }
 

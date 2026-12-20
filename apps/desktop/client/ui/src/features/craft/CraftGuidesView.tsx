@@ -251,15 +251,17 @@ export function CraftGuidesView({
                         <Badge size="small" appearance="tint" color="informative">
                           {craftDocTypeLabel(doc.craftType, t)}
                         </Badge>
-                        <Badge
-                          size="small"
-                          appearance={doc.hasUserOverlay ? 'filled' : 'tint'}
-                          color={doc.hasUserOverlay ? 'brand' : 'subtle'}
-                        >
-                          {doc.hasUserOverlay
-                            ? t('craft.hub.guides.overlayBadge')
-                            : craftDocSourceLabel(doc.source, t)}
-                        </Badge>
+                        {(doc.hasUserOverlay || doc.source !== 'bundled') && (
+                          <Badge
+                            size="small"
+                            appearance={doc.hasUserOverlay ? 'filled' : 'tint'}
+                            color={doc.hasUserOverlay ? 'brand' : 'subtle'}
+                          >
+                            {doc.hasUserOverlay
+                              ? t('craft.hub.guides.overlayBadge')
+                              : craftDocSourceLabel(doc.source, t)}
+                          </Badge>
+                        )}
                         {isPinned && (
                           <Badge
                             size="small"
@@ -270,7 +272,7 @@ export function CraftGuidesView({
                             {t('craft.hub.guides.pinnedBadge')}
                           </Badge>
                         )}
-                        {isRecommended && (
+                        {isRecommended && !isPinned && !doc.hasUserOverlay && (
                           <Badge size="small" appearance="tint" color="success">
                             {t('craft.hub.guides.recommendedBadge')}
                           </Badge>
@@ -302,17 +304,17 @@ export function CraftGuidesView({
                             if (!clean || seen.has(norm)) continue;
                             seen.add(norm);
                             chips.push({ key: `g:${clean}`, label: clean, isGenre: true });
-                            if (chips.length >= 4) break;
+                            if (chips.length >= 2) break;
                           }
-                          if (chips.length < 4) {
+                          if (chips.length < 2) {
                             for (const tag of doc.tags) {
                               const clean = tag.replace(/^#+/, '').trim();
                               const norm = clean.toLowerCase();
                               if (!clean || seen.has(norm)) continue;
                               if (hideAsciiSlugTags && /^[a-z][a-z0-9_-]*$/i.test(clean)) continue;
                               seen.add(norm);
-                              chips.push({ key: `t:${clean}`, label: `#${clean}`, isGenre: false });
-                              if (chips.length >= 4) break;
+                              chips.push({ key: `t:${clean}`, label: clean, isGenre: false });
+                              if (chips.length >= 2) break;
                             }
                           }
                           if (chips.length === 0) return null;
@@ -349,7 +351,7 @@ export function CraftGuidesView({
                           type="button"
                           size="small"
                           appearance="subtle"
-                          icon={<FluentIcon name={isPinned ? 'pinOff' : 'pin'} />}
+                          icon={<FluentIcon name="pin" filled={isPinned} />}
                           className={`materials-iconbtn${isPinned ? ' materials-iconbtn--active' : ''}`}
                           aria-label={
                             isPinned

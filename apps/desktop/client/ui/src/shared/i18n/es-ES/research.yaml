@@ -9,9 +9,9 @@ researchSettings:
   saveFailed: "Error al guardar: {reason}"
   unsavedChanges: "Cambios sin guardar"
   searchTitle: "Búsqueda web y enciclopedias"
-  searchSubtitle: "Los motores gratuitos y wikis predefinidos vienen listos; pulsa una cápsula para activar o desactivar la fuente."
+  searchSubtitle: "Los motores gratuitos y wikis predefinidos vienen listos; pulsa cualquier selector para activar o desactivar la fuente."
   freeEnginesTitle: "Motores gratuitos integrados"
-  freeEnginesDesc: "Las fuentes gratuitas activas buscan en paralelo por defecto. Pulsa cualquier cápsula para alternarla."
+  freeEnginesDesc: "Las fuentes gratuitas activas buscan en paralelo por defecto. Pulsa cualquier selector para alternarla."
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu"
   freeEngine_sogou: "Sogou"
@@ -58,8 +58,6 @@ researchSettings:
   wikiHint: "Introduce un ID de sitio, nombre visible y URL base (p. ej. https://prts.wiki)."
   readingGroupTitle: "Lectura web y navegador controlado"
   readingGroupSubtitle: "Extracción de artículos en doble capa y renderizado dinámico oculto integrados, más soporte de navegador local aislado."
-  builtinReaderTitle: "Extracción integrada + renderizado dinámico oculto listos"
-  builtinReaderDesc: "Extrae texto limpio de artículos y renderiza páginas dinámicas automáticamente sin servicios externos."
   badgeReady: "Listo"
   browserRowTitle: "Navegador de investigación controlado"
   browserRowDesc: "Ejecuta Chrome / Edge locales con un perfil aislado separado de tus datos personales."
@@ -314,7 +312,7 @@ researchFast:
   reprobeTools: "Redetectar"
   reprobingTools: "Detectando…"
   reprobedToast: "Herramientas locales redetectadas"
-  wikiPresetToggleHint: "Pulsa las cápsulas para activar fuentes wiki públicas (Wikipedia en chino e inglés, Moegirl y Wikidata activas por defecto; las especializadas son opcionales). Guarda para aplicar."
+  wikiPresetToggleHint: "Pulsa los selectores para activar fuentes wiki públicas (Wikipedia en chino e inglés, Moegirl y Wikidata activas por defecto; las especializadas son opcionales). Guarda para aplicar."
 
 # ── searchBoostSettings ──
 searchBoostSettings:

@@ -275,7 +275,7 @@ outlinePage:
     addEpisodeInUnit: "Add Chapter in Unit"
     unitEpCount: "{count} ch"
     unitEpPlanned: "{count}/{planned} ch"
-    unitSignalSupply: "Supplies ➔ {targets}"
+    unitSignalSupply: "Supplies → {targets}"
     unitSignalPaired: "Obstacle ↔ Solution Paired"
     unitSignalMissingSolution: "Obstacle Missing Solution"
     unitSignalRenewal: "Renewal Hook"
@@ -748,14 +748,14 @@ overviewSetup:
   newProjectModeAllAges: "All-Ages (Standard Serial)"
   newProjectModeAllAgesDesc: "Enables public platform keyword hints and high-tension restraint rules; hides R18-exclusive tags and playbooks."
   newProjectModeR18: "R18 (Adult Fiction)"
-  newProjectModeR18Desc: "Initializes native R18 writing rules (S4 / V2), disables public platform keyword blocks, and unlocks R18 tags, playbooks, and intimacy pacing."
+  newProjectModeR18Desc: "Initializes the full adult creative rating profile, disables public platform keyword blocks, and unlocks R18 tags, playbooks, and intimacy pacing."
 
   # ── Cross-Mode Secondary Confirmation Dialog (ContentModeSwitchConfirmDialog) ──
   switchToR18Title: "Switch to R18 (Adult Fiction) Project?"
   switchToAllAgesTitle: "Switch Back to All-Ages (Standard Serial) Project?"
   switchLeadToR18: "You are switching the book distribution & scale profile from \"{fromLabel}\" to \"{toLabel}\". Please confirm the technical changes:"
   switchLeadToAllAges: "You are switching the book distribution & scale profile from \"{fromLabel}\" to \"{toLabel}\". Please confirm the technical changes:"
-  switchImpactToR18_1: "Disables public platform sensitive-keyword alerts and export blocks; sets book default profile to native R18 (S4 / V2)."
+  switchImpactToR18_1: "Disables public platform sensitive-keyword alerts and export blocks; sets the book default to the full adult creative rating profile."
   switchImpactToR18_2: "Unlocks R18-exclusive genre tags, specialized playbooks, and deep intimacy pacing rules."
   switchImpactToR18_3: "All existing outlines, cards, and written chapters ({count} chapters) are preserved 100% intact without any automatic rewrite."
   switchImpactToAllAges_1: "Enables public platform sensitive-keyword hints and export prechecks; newly drafted mainline chapters follow platform restraint rules."
@@ -1535,7 +1535,7 @@ structure:
   # dogfood R2 batch A: the four roles (shared by the context menu + drawer select).
   role:
     normal: "● Normal"
-    coreAnchor: "★ Core anchor"
+    coreAnchor: "Core anchor"
     secondaryAnchor: "◇ Secondary anchor"
     forkPoint: "◆ Fork point"
   # dogfood R2 batch A (SP-3): line management.
@@ -1746,7 +1746,7 @@ structure:
     chapterRange: "Focused on Chapters {from}–{to}{label}"
     chapterRangeShort: "Ch {from}–{to}"
     returnOutline: "↩ Back to outline"
-    clearFocus: "✕ Clear focus"
+    clearFocus: "Clear focus"
   storyUnitsBand:
     empty: "No story units defined in the outline yet"
     openInOutline: "Outline"
@@ -1770,13 +1770,13 @@ structure:
     compressLegend: "-1 Compress"
     arousalLegend: "● Arousal"
   radar:
-    overdueSummary: "🫏 {n} overdue"
-    lifelineLegend: "🌱 Plant — 🌿 Feed — 💥 Payoff/Twist"
+    overdueSummary: "{n} overdue"
+    lifelineLegend: "Plant — Feed — Payoff/Twist"
     expandAll: "Show {n} more"
     collapse: "Collapse"
     openFullList: "Open full list"
     empty: "No promises registered yet"
-    overdueTag: "🫏 Overdue +{n} ch"
+    overdueTag: "Overdue +{n} ch"
     feedBeatAtChapter: "Add feed beat in Ch {n}"
     feedBeatNote: "Keep “{title}” alive with a reminder beat in Chapter {n}"
     feedFocusLabel: "{title} · Echo beat"
@@ -1785,9 +1785,9 @@ structure:
     cadenceLabel: "Reminder cadence (chapters)"
     cadenceSave: "Save"
     kind:
-      plant: "🌱 Plant"
-      feed: "🌿 Feed"
-      payoff: "💥 Payoff / Twist"
+      plant: "Plant"
+      feed: "Feed"
+      payoff: "Payoff / Twist"
   createSceneDialog:
     title: "New Scene"
     sceneTitleLabel: "Scene Title"
@@ -1817,7 +1817,7 @@ structure:
       fused: "Fused"
     cadenceLabel: "Target cadence (chapters)"
     cadencePlaceholder: "e.g. 6"
-    supplyTitle: "🔑 Prerequisite supply targets"
+    supplyTitle: "Prerequisite supply targets"
     supplyHint: "Select which main lines, story units, or key scenes this line supplies intel, power, tools, or prerequisites for."
     targetLines: "Supplies plot lines"
     targetUnits: "Supplies story units"
@@ -2147,7 +2147,7 @@ sceneDetail:
   createChapterBtn: "Create & Write"
   aiDraftBtn: "AI Draft Chapter"
   twistFairness:
-    title: "🎭 Twist Fairness Kit"
+    title: "Twist Fairness Kit"
     disguiserLabel: "① Linked Disguiser"
     noDisguiserBound: "No disguiser character linked yet"
     bindDisguiser: "+ Link {name}"

@@ -82,7 +82,7 @@ writing:
     enterReview: "Открыть проверку"
     lapsDone: "Самопроверка: кругов {n}"
     syncModeCompact: Компакт · 11 шагов
-    syncModeFull: 5 осей · 23 шага
+    syncModeFull: Полная синхронизация · 23 шага
   timeline:
     idleRunning: "Генерация…"
     idlePaused: "Пауза — ждёт проверки"
@@ -403,10 +403,10 @@ writingReferenceDrawer:
     dismissBtn: Скрыть
     locationArtUnbound: Концепт-арт не привязан
 chapterRuleCapsule:
-  barAriaLabel: "Капсула правил главы и панель двух треков"
-  trackInterludeSanitized: "🔓 {displayNumber} Бонус без купюр · Очищенные факты"
-  trackInterludeIsolated: "🔓 {displayNumber} Бонус без купюр · Изолированный IF"
-  trackNativeUnlocked: "🔥 {displayNumber} Полный канон без купюр"
+  barAriaLabel: "Панель правил главы и двух треков"
+  trackInterludeSanitized: "{displayNumber} Бонус без купюр · Очищенные факты"
+  trackInterludeIsolated: "{displayNumber} Бонус без купюр · Изолированный IF"
+  trackNativeUnlocked: "{displayNumber} Полный канон без купюр"
   titleCandidatesBtn: "Варианты заголовка ({count})"
   titleCandidatesMenuAria: "Меню основного и запасных заголовков-крючков"
   primaryTitleTag: "Активный заголовок"
@@ -590,7 +590,6 @@ writingRulesStudio:
     unestablishedCustomBtn: "Настроить этапы вручную"
     unestablishedCardsHint: "Выберите жанровый набор стиля выше, чтобы раскрыть и точно настроить каждый из пяти этапов ниже."
     r18SuiteTag: "Набор R18"
-    generalSuiteTag: "Общий"
     recommendedSuiteBadge: "Подходит жанру"
     slots:
       opening: "Крючок зачина"

@@ -186,6 +186,12 @@
 | `designSystemGuards` · `no-raw-action-button` | 禁止业务 TSX（`shared/components/` 与 `dev/` 外）手写裸 `<button>`（精准放行 `role="radio\|tab\|option"`、`aria-expanded` 折叠头及 `closure-settings-card` 整卡按钮），统一改用 Fluent `<Button>` / `<ToggleButton>`（存量进基线只减不增） |
 | `designSystemGuards` · `agent-panel-status-mount-whitelist` | 扫描 `AgentPanel.tsx` 与 `AgentMessages.tsx` 的 `*Banner`/`*StatusStrip`/`*NoticeStrip`/`*IncidentCard`/`*UnlockCard` 挂载白名单（只减不增），强制新态势统一汇入 `AgentAttentionRail` / `WorkbenchTaskCapsule`，防同屏堆叠多张红卡 |
 | `designSystemGuards` · `no-orphan-css-modifier` | 扫描全仓 `src/**/*.tsx` 声明的 `--error`/`--warning`/`--paused`/`--running` BEM 修饰类，校验至少在一个 CSS 文件中存在对应选择器，防孤儿语义类静默失色 |
+| **G1a / G3a** · `scripts/check-i18n-parity.mjs`（+ `scripts/quality/check-i18n-guards.test.mjs`） | 扫描 10 语 UI YAML 全部字符串叶子值：**G1a**（`scanRawUiEmojiInLocaleLeaves`）禁止界面 Raw Emoji / 裸符号（仅放行品牌星芒 `✦` 与 6 个 `outlinePage.v3.infoGap.legend_*` 矩阵图例白名单键，0 债务硬错）；**G3a**（`scanForbiddenAuthorJargonInLocaleLeaves`）禁止 15 组内部研发黑话回流作者可见文案（保留合法计费 `Token` 与下载 `SHA-256` 校验） |
+| **G1b** · `designSystemGuards` · `no-raw-ui-emoji` | 扫描 `src/**/*.{ts,tsx}`（排除 `dev/`、`shared/i18n/`、注释、`import` 行、品牌星芒 `✦` 及显式 `// emoji-guard-allow: <reason>` 正则清洗器行），禁止裸渲染 Emoji 与 `✓`/`✕`/`✗`/`⚠`（棘轮收紧至 0） |
+| **G2** · `designSystemGuards` · 动效与减少动态 4 条 0 债务硬错 | ① `no-microsecond-reduced-motion`（全仓 CSS 永禁 `0.01ms`/`.01ms`）；② `no-reduced-motion-scale-prop`（减少动态规则内禁独立 `scale: none\|1`，不误伤 `--*` 自定义属性）；③ `no-workspace-layout-keyframes`（`@keyframes closure-workspace-*` 与 `.workspace-{body,sidebar,agent-pane,main}` 过渡禁 `grid-template-columns`/`width`/`height`/`margin-left`/`padding-left`/`border-width`，精确保护 `.icon-rail` 折叠悬停展开）；④ `workspace-sidebar-closing-grid-auto`（`workspace.css` `.workspace-sidebar--closing` 必同时声明 `grid-column: auto` 与 `position: absolute`） |
+| **G3b** · `scripts/check-architecture.mjs` · Rule 16 `no-bare-app-get-version` | AST 守卫 `apps/desktop/client/shell/main/**`（仅豁免单源 `appVersion.ts` 与测试），拦截 `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()` 及可选链调用，杜绝未打包开发态回退显示 Electron 版本 |
+| **G4a / G4b / G4c** · 壳层几何 / 沙盒只读 / A11y 护栏 | **G4a**（`designSystemGuards`）：锁定 `shells.css` `.closure-app-drawer-root` `top: var(--closure-topbar-height, ...)`（禁 `top: 0`/`inset: 0`）、`body:has(.status-bar)` 避让底栏及右抽屉左描边；**G4b**（`test/wave3Guards.test.tsx`）：端到端守卫 `createRecentProjectsSlice` 拦截与自清 `projectId: '00000'` / `isSandboxShowcase: true`；**G4c**（`designSystemGuards`）：`no-clickable-in-aria-hidden` 禁止 `aria-hidden="true"` 元素或容器内挂 `onClick` / `<button>` / `<Button>`（仅放行点击关闭遮罩与只减不增显式豁免） |
+| **G5** · `scripts/quality/ui-visual-probe.mjs`（`pnpm check:ui-probe`） | 隔离只读隐藏窗 CDP 视觉与 8 项不变量巡检 CLI（`CLOSURE_PRIVATE_PROFILE` + `CLOSURE_BACKGROUND_WINDOW=1` + `1280×800@1x` / `1100×760@1x` DPI 归一化 + `finally` 强杀与清临时目录），支持 `--self-test` 离线验证断言器与 `--screenshots <dir>` 留档 |
 
 ## 10. 框架层与侧边导航（W2）
 
@@ -583,7 +589,8 @@
    - `wiki_search` / `web_search` 优先消费 `metadata.query` + `metadata.count` 展示紧凑单行摘要，`web_fetch` 消费 `metadata.finalUrl ?? metadata.url` 提取域名与短路径摘要。
 4. **永久自动化护栏（`apps/desktop/client/ui/test/designSystemGuards.test.ts`）**：
    - CSS 护栏拦截任何对 `.fui-Button` / `.fui-Tab` / `.fui-Input` 覆写 `--radius-pill` / `999px` 的声明（白名单仅放行 `2–3px` `::after` 底线指示条与独立 Composer 胶囊按钮）；
-   - TSX 护栏拦截非纯数字文本 `<Badge>` 新增 `shape="circular"`（历史存量登记于只减不增的 `CIRCULAR_TEXT_BADGE_EXEMPTIONS`）。
+   - TSX 护栏拦截非纯数字文本 `<Badge>` 新增 `shape="circular"`（历史存量登记于只减不增的 `CIRCULAR_TEXT_BADGE_EXEMPTIONS`）；
+   - **收敛水位线（只减不增棘轮）**：`pill-radius-ratchet` 由 `251` 收紧至 `46`、`no-raw-action-button` 当前基线锁定 `204`、`no-raw-ui-emoji` 锁定 **`0`**，配合 G2/G4a/G4c 0 债务硬错共同阻断视觉与交互退化。
 
 ---
 

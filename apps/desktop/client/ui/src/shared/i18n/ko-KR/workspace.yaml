@@ -270,6 +270,7 @@ nav:
   groupMoreTools: 도구 더 보기
   expandMoreTools: 도구 더 보기 ({count})
   collapseMoreTools: 추가 도구 접기
+  moreToolsActiveAria: 더 많은 도구 (현재 페이지가 이 그룹에 있음, 총 {count}개)
 
 # ── auth ──
 auth:

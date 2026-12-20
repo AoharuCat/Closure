@@ -10,9 +10,9 @@ researchSettings:
   unsavedChanges: "有未保存改动"
   # ── Card 1: Web & Wiki Search ──
   searchTitle: "网页与百科检索"
-  searchSubtitle: "内置多源免费搜索与常用百科默认就绪，点按胶囊即可开关来源。"
+  searchSubtitle: "内置多源免费搜索与常用百科默认就绪，点按来源开关即可启停。"
   freeEnginesTitle: "内置免费搜索引擎"
-  freeEnginesDesc: "默认并行检索已开启的免费来源，点击胶囊即可单独开关。"
+  freeEnginesDesc: "默认并行检索已开启的免费来源，点击来源开关即可单独启停。"
   freeEngine_bing: "必应"
   freeEngine_baidu: "百度"
   freeEngine_sogou: "搜狗"
@@ -61,8 +61,6 @@ researchSettings:
   # ── Card 2: Web Reading & Controlled Browser ──
   readingGroupTitle: "网页阅读与受控浏览器"
   readingGroupSubtitle: "内置双层网页提纯与动态隐藏渲染，按需联动本机浏览器处理复杂页面。"
-  builtinReaderTitle: "内置正文提纯 + 动态网页自动隐藏渲染已就绪"
-  builtinReaderDesc: "无需开启任何第三方服务，即可自动提纯静态文章并后台渲染动态网页。"
   badgeReady: "已就绪"
   browserRowTitle: "受控研究浏览器"
   browserRowDesc: "使用独立隔离配置运行本机 Chrome / Edge，不读取个人日常浏览数据。"
@@ -321,7 +319,7 @@ researchFast:
   reprobeTools: 重新检测
   reprobingTools: 检测中…
   reprobedToast: 已完成本地组件重新检测
-  wikiPresetToggleHint: 点击胶囊即可开关公开百科检索源（默认开启中英维基、萌娘百科与维基数据；垂类百科可按需开启），保存后生效。
+  wikiPresetToggleHint: 点击开关标签即可启停公开百科检索源（默认开启中英维基、萌娘百科与维基数据；垂类百科可按需开启），保存后生效。
 
 # ── searchBoostSettings ──
 searchBoostSettings:

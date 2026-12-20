@@ -236,9 +236,11 @@ export function SideNav({
   const isExtendedPageActive =
     mainVisible && mainView === 'page' && EXTENDED_NAV_PAGE_IDS.has(activePage);
   const moreToolsOpen = moreToolsManualOpen || isExtendedPageActive;
-  const moreToolsToggleLabel = t(moreToolsOpen ? 'nav.collapseMoreTools' : 'nav.expandMoreTools', {
-    count: extendedNavItems.length,
-  });
+  const moreToolsToggleLabel = isExtendedPageActive
+    ? t('nav.moreToolsActiveAria', { count: extendedNavItems.length })
+    : t(moreToolsOpen ? 'nav.collapseMoreTools' : 'nav.expandMoreTools', {
+        count: extendedNavItems.length,
+      });
   // W2（design §7.1 / R5.2）：页面项的选中指示条（NavigationView 式滑动）。只跟随
   // aria-current="page" 的页面项——侧栏/工作台/设置是开关（aria-pressed），可与页面
   // 同时点亮，只用填充表达。键含 labelled 与更多工具开合态，几何变化后重新定位。

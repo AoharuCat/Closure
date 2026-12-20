@@ -296,7 +296,7 @@ export function RolesDecisionRoutingGroup({
       title={t('modelRoles.decisionRoutingTitle')}
       description={t('modelRoles.decisionRoutingDesc')}
     >
-      {/* ── 第一层：🔒 硬需求环节（无回退，精简镜像上方增强生成绑定） ── */}
+      {/* ── 第一层：硬需求环节（无回退，精简镜像上方增强生成绑定） ── */}
       <section
         className="decision-routing-tier decision-routing-tier--hard"
         aria-label={t('modelRoles.decisionHardTierTitle')}
@@ -316,7 +316,7 @@ export function RolesDecisionRoutingGroup({
         </div>
       </section>
 
-      {/* ── 第二层：⚡ 可选提速环节（未配置或离线时 100% 自动静默回退） ── */}
+      {/* ── 第二层：可选提速环节（未配置或离线时 100% 自动静默回退） ── */}
       <section
         className="decision-routing-tier decision-routing-tier--optional"
         aria-label={t('modelRoles.decisionOptionalTierTitle')}
@@ -446,7 +446,7 @@ export function RolesDecisionRoutingGroup({
         })}
       </section>
 
-      {/* ── 第三层：🔴 旗舰模型文学质量红线（只读锁定徽章） ── */}
+      {/* ── 第三层：旗舰模型文学质量红线（只读锁定徽章） ── */}
       <section
         className="decision-routing-tier decision-routing-tier--redline"
         aria-label={t('modelRoles.decisionRedlineTierTitle')}

@@ -131,14 +131,14 @@ export function CharacterGraphWorkspace() {
   if (!project?.projectId)
     return (
       <PanelShell data-tour-target="tour-character-graph">
-        <PanelHeader title={t('title')} />
+        <PanelHeader title={t('title')} titleAs="h1" />
         <PanelEmpty title={t('registeredWorkRequired')} decorated={false} />
       </PanelShell>
     );
   if (!api)
     return (
       <PanelShell data-tour-target="tour-character-graph">
-        <PanelHeader title={t('title')} />
+        <PanelHeader title={t('title')} titleAs="h1" />
         <PanelBody>
           <p className="closure-character-graph__status" role="status">
             {t('bridgeUnavailable')}
@@ -1353,13 +1353,13 @@ function GraphWorkScope({
           )}
       </div>
     ) : undefined;
-
   return (
     <div className="closure-character-graph-host" data-tour-target="tour-character-graph">
       {!available && (
         <PanelShell className="closure-character-graph" surface="chrome">
           <PanelHeader
             title={t('title')}
+            titleAs="h1"
             actions={[
               {
                 key: 'refresh',

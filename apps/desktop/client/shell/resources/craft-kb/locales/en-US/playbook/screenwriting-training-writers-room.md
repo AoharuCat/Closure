@@ -4,13 +4,13 @@ title: "Improv & Non-Improv Screenwriting Drills, Dip-Before-Rise Box-Scripts, T
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Trunk 3 of Closure's One-Spine-Four-Trunks craft system (rehearsal workflow, skill drills, and revision room): combines Box-Script dip-before-rise and dual-focus budgeting, improv vs. non-improv screenwriting drills (including 3-stage self-acting/recording and 30-day cold-draft reads), three-pass heavy-scene drafting (audio track → visual track → unified novelistic polish), Writers' Room table reads, nameless voice tests, Neil Gaiman note decoding, five-pass surgical revision, six-color zero-rewrite re-paragraphing, 4D writer's block rescue, and the 5-signal organic elevation check."
-tags: [playbook, dip-before-rise, dual-focus-budget, three-pass-drafting, writers-room, improv-drills, writers-block-rescue, one-spine-four-trunks]
+summary: "Part of Closure’s craft system (rehearsal workflow, skill drills, and revision room): combines Box-Script dip-before-rise and dual-focus budgeting, improv vs. non-improv screenwriting drills (including 3-stage self-acting/recording and 30-day cold-draft reads), three-pass heavy-scene drafting (audio track → visual track → unified novelistic polish), Writers' Room table reads, nameless voice tests, Neil Gaiman note decoding, five-pass surgical revision, six-color zero-rewrite re-paragraphing, 4D writer's block rescue, and the 5-signal organic elevation check."
+tags: [playbook, dip-before-rise, dual-focus-budget, three-pass-drafting, writers-room, improv-drills, writers-block-rescue]
 ---
 
 # Improv & Non-Improv Screenwriting Drills × Three-Pass Drafting × Writers' Room Revision & 4D Writer's Block Rescue
 
-> This guide is **Trunk 3 (Rehearsal Workflow, Craft Conditioning & Revision Room)** of Closure's **"One Spine, Four Trunks"** architecture: replace brute-force inspiration, blank-page stalls, and premature word-polishing with a repeatable, low-overload rehearsal and revision pipeline.
+> This guide is **Rehearsal Workflow, Craft Conditioning & Revision Room** in the Closure craft system: replace brute-force inspiration, blank-page stalls, and premature word-polishing with a repeatable, low-overload rehearsal and revision pipeline.
 
 ---
 
@@ -18,15 +18,15 @@ tags: [playbook, dip-before-rise, dual-focus-budget, three-pass-drafting, writer
 
 Before drafting full prose, break each mid-scale unit (4 acts or 3–10 chapters) into lightweight **Box-Script cards** to tune rhythm early and cut rework by 80%:
 
-1. **Four Hard Fields per Box**: `Time/Space & Speaking Cast (≤ 5)` + `One Observable Action Event (≤ 25 words)` + `Entry → Exit Polarity (+→- / -→+ / -→--)` + `Dramatic Budget Tag` (`heavy_dramatize` / `standard` / `functional_summary`).
+1. **Four Hard Fields per Box**: `Time/Space & Speaking Cast (≤ 5)` + `One Observable Action Event (≤ 25 words)` + `Entry → Exit Polarity (+→- / -→+ / -→--)` + `Dramatic Budget Tag` (heavy dramatize / standard / functional summary).
 2. **The "Therefore / But" Causal Chain**: Every adjacent pair of boxes must connect by **"Therefore" (causal escalation)** or **"But" (unexpected obstruction)**. Any **"And Then" (chronological drift)** must be cut, merged, or re-hooked causally.
 3. **Mandatory "Dip-Before-Rise" on Act 1 / Unit Openers**:
    - **Dip**: Ground the status quo fast, then slam down a destabilizing crisis or humiliation;
    - **Rise**: Before momentum bottoms out, the protagonist declares an unexpected stance, seizes leverage, or commits to a countermove.
    - **Redline**: Pure cascading misery with zero active response (*dip without rise*) collapses reader investment immediately.
 4. **Dual-Focus Dramatic Budget Rule**:
-   - Light up **at most 1–2 `heavy_dramatize` centerpiece beats** per mid-scale unit (typically: protagonist's first upward breakout + arc climax).
-   - Setup, travel, routine cleanup, and aftermath stay in **`functional_summary`**—functional clarity beats showboating; trying to lavish 4,000 ornate words on every chapter flattens the climax into uniform fatigue.
+   - Light up **at most 1–2 heavy dramatize centerpiece beats** per mid-scale unit (typically: protagonist's first upward breakout + arc climax).
+   - Setup, travel, routine cleanup, and aftermath stay in **functional summary**—functional clarity beats showboating; trying to lavish 4,000 ornate words on every chapter flattens the climax into uniform fatigue.
 5. **A / B / C Track Interweaving**: A-plot (external conflict ~55%) × B-plot (relationship/trust ~30%) × C-plot (macro foreshadow/relief ~15%). Never let one track monopolize >4 straight scenes; plant a mid-unit and climax **Crossroads Scene** where B/C shifts alter how A resolves.
 
 ---
@@ -50,7 +50,7 @@ Storytelling muscle splits into two distinct tracks—**Improv Theatrical Instin
 
 ## 3. Anti-Overload Pipeline for Heavy Scenes: Three-Pass Track Drafting
 
-When drafting a `heavy_dramatize` showpiece, juggling plot, blocking, pacing, dialogue, and lyrical polish simultaneously causes cognitive lockup. Separate the tracks so each pass does one job well:
+When drafting a heavy dramatize showpiece, juggling plot, blocking, pacing, dialogue, and lyrical polish simultaneously causes cognitive lockup. Separate the tracks so each pass does one job well:
 
 1. **Pass 1 · Audio Track Only (Sonic Wave + Buildup + Foil Noise Buffer)**:
    - Ignore prose ornament and lore; choreograph only the auditory waveform: where chatter crowds in, which concrete sharp sound (table slam / door bang / bell) snaps the room silent, which 1–2 abrasive supporting remarks act as a **foil noise buffer**, and where the protagonist drops quiet before surging.
@@ -117,8 +117,8 @@ When mid-draft impulses diverge from your outline or scene blueprint, test again
 
 ## 6. Writers' Room Sign-Off Checklist & Closure Persistence Mapping
 
-- [ ] Unit Box-Script enforces *"therefore/but"* links, Dip-Before-Rise opener, and ≤ 2 `heavy_dramatize` peaks.
+- [ ] Unit Box-Script enforces *"therefore/but"* links, Dip-Before-Rise opener, and ≤ 2 heavy dramatize peaks.
 - [ ] Centerpiece scenes drafted via Three-Pass Track workflow (Audio → Visual → Unified Novelistic Polish).
 - [ ] Passed blind Table Read, Nameless Voice Test (≥ 85%), and 3-column note decoding before running targeted surgical passes.
 - [ ] Mid-draft outline divergences passed the 5-signal audit as genuine organic elevation rather than lazy drift.
-- **Closure Persistence**: `outline_update` (`boxScriptBudget.dipBeforeRise`, `heavyFocusSceneIds`) / `episode_outlines_update` (`dramaticBudget`) / `draw_variants` (director-constraint re-runs) / `rewrite_passage` (targeted surgery) / `story_decisions_update` (ADRs for accepted organic elevations).
+- **Saving in Closure**: Track dip-before-rise beats and heavy-focus scenes in Outline and Episode Outlines, use Variants for director-constraint re-runs, and log accepted story pivots in Story Decisions.

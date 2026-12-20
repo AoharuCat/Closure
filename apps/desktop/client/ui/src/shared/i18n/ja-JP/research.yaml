@@ -9,9 +9,9 @@ researchSettings:
   saveFailed: "保存に失敗：{reason}"
   unsavedChanges: "未保存の変更あり"
   searchTitle: "Web・百科事典検索"
-  searchSubtitle: "複数の組み込み無料検索と主要 Wiki プリセットがすぐ使えます。カプセルをクリックしてソースを切り替えられます。"
+  searchSubtitle: "複数の組み込み無料検索と主要 Wiki プリセットがすぐ使えます。ソース切り替えボタンでオン／オフできます。"
   freeEnginesTitle: "組み込み無料検索エンジン"
-  freeEnginesDesc: "有効な無料ソースをデフォルトで並列検索します。カプセルごとに個別切り替え可能です。"
+  freeEnginesDesc: "有効な無料ソースをデフォルトで並列検索します。ソースごとに個別切り替え可能です。"
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu（百度）"
   freeEngine_sogou: "Sogou（捜狗）"
@@ -58,8 +58,6 @@ researchSettings:
   wikiHint: "サイト ID、表示名、ベース URL（例：https://prts.wiki）を入力してください。"
   readingGroupTitle: "Web 閲覧と制御ブラウザ"
   readingGroupSubtitle: "2 層の本文抽出エンジンと非表示動的レンダリングを内蔵。複雑なページはローカルブラウザと連携します。"
-  builtinReaderTitle: "内蔵本文抽出 + 動的ページ自動非表示レンダリングが利用可能"
-  builtinReaderDesc: "外部サービスを有効にせず、静的記事の自動抽出と動的ページのバックグラウンドレンダリングを実行できます。"
   badgeReady: "準備完了"
   browserRowTitle: "リサーチ用制御ブラウザ"
   browserRowDesc: "ローカルの Chrome / Edge を独立プロファイルで実行し、普段の閲覧データには一切触れません。"
@@ -314,7 +312,7 @@ researchFast:
   reprobeTools: "再検出"
   reprobingTools: "検出中…"
   reprobedToast: "ローカルツールの再検出が完了しました"
-  wikiPresetToggleHint: "カプセルをクリックして公開百科事典ソースを切り替えます（中国語・英語版 Wikipedia、萌娘百科、Wikidata はデフォルトで有効、専門 Wiki は必要に応じて有効化）。保存すると反映されます。"
+  wikiPresetToggleHint: "切り替えラベルをクリックして公開百科事典ソースを切り替えます（中国語・英語版 Wikipedia、萌娘百科、Wikidata はデフォルトで有効、専門 Wiki は必要に応じて有効化）。保存すると反映されます。"
 
 # ── searchBoostSettings ──
 searchBoostSettings:

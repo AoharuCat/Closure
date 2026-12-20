@@ -10,9 +10,9 @@ researchSettings:
   unsavedChanges: "Unsaved changes"
   # ── Card 1: Web & Wiki Search ──
   searchTitle: "Web & Wiki Search"
-  searchSubtitle: "Built-in free search engines and wiki presets are ready out of the box; click any capsule to toggle a source."
+  searchSubtitle: "Built-in free search engines and wiki presets are ready out of the box; click any source toggle to turn it on or off."
   freeEnginesTitle: "Built-in free search engines"
-  freeEnginesDesc: "Enabled free sources run in parallel by default. Click any capsule to toggle it."
+  freeEnginesDesc: "Enabled free sources run in parallel by default. Click any source toggle to switch it."
   freeEngine_bing: "Bing"
   freeEngine_baidu: "Baidu"
   freeEngine_sogou: "Sogou"
@@ -61,8 +61,6 @@ researchSettings:
   # ── Card 2: Web Reading & Controlled Browser ──
   readingGroupTitle: "Web Reading & Controlled Browser"
   readingGroupSubtitle: "Built-in dual-layer article extraction and hidden dynamic rendering, plus isolated local browser support."
-  builtinReaderTitle: "Built-in article extraction + hidden dynamic rendering ready"
-  builtinReaderDesc: "Extracts clean article prose and renders dynamic pages automatically without third-party services."
   badgeReady: "Ready"
   browserRowTitle: "Controlled research browser"
   browserRowDesc: "Runs local Chrome / Edge in an isolated profile separate from your personal browsing data."
@@ -321,7 +319,7 @@ researchFast:
   reprobeTools: Re-detect
   reprobingTools: Detecting…
   reprobedToast: Local tools re-detected
-  wikiPresetToggleHint: Click capsules to toggle public wiki sources (Chinese & English Wikipedia, Moegirl, and Wikidata are enabled by default; niche wikis can be enabled on demand). Save to apply.
+  wikiPresetToggleHint: Click source toggles to turn public wiki sources on or off (Chinese & English Wikipedia, Moegirl, and Wikidata are enabled by default; niche wikis can be enabled on demand). Save to apply.
 
 # ── searchBoostSettings ──
 searchBoostSettings:
