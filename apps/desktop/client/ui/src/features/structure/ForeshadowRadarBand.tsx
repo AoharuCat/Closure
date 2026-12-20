@@ -1,11 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  episodeOutlineSchema,
-  isSceneInEpisode,
-  type EpisodeOutline,
-  type SceneGraph,
-} from '@closure/shared-contracts';
+import { isSceneInEpisode, type SceneGraph } from '@closure/shared-contracts';
 import {
   Button,
   FluentIcon,
@@ -18,7 +13,7 @@ import {
 } from '../../shared/components/fluent';
 import { promiseWorkspaceApi } from '../../shared/api/promiseWorkspace';
 import { useAppStore } from '../../shared/store/appStore';
-import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { randomUUID } from '../../shared/util/id';
@@ -26,11 +21,22 @@ import { useForeshadowStructureBridge } from '../foreshadow/ForeshadowAuthorPane
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { isSceneGraphLike } from './layout';
 import {
+  DEFAULT_VISIBLE_RADAR_ROWS,
   applyCadenceUpdateToRegistry,
   applyFeedBeatToRegistry,
   buildForeshadowRadarRows,
+  buildMarkersByColumn,
+  buildRadarArrangementAction,
+  buildRadarCadenceAction,
+  buildRadarFeedFocus,
+  parsePositiveCadenceInput,
+  resolveChapterDraftCadence,
+  resolveRadarFeedEpisode,
+  safeParseEpisodes,
   type ForeshadowRadarRow,
 } from './foreshadowRadarModel';
+import { PropCustodyAlertStrip } from './PropCustodyAlertStrip';
+import { resolveRadarAllowAdult, scanPropCustodyAlerts } from './propCustodyRadar';
 
 function hasPromiseWorkspaceBridge(): boolean {
   return (
@@ -43,8 +49,6 @@ function hasPromiseWorkspaceBridge(): boolean {
 type ForeshadowRadarBandProps = {
   chapterTrackCount: number;
 };
-
-const DEFAULT_VISIBLE_RADAR_ROWS = 2;
 
 /**
  * Collapsible Foreshadow Radar band (吊驴草伏笔雷达) rendered as a DIRECT child
@@ -61,19 +65,31 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
     rawRegistry,
     rawEpisodes,
     rawSceneGraph,
+    rawAssetCards,
+    novelChapters,
+    writingRulesByPath,
     resolvedLocale,
     currentProject,
     updateField,
     setStructureChapterFocus,
+    selectSettingCard,
+    requestSettingDetailOpen,
+    setActivePage,
   } = useAppStore(
     useShallow((s) => ({
       rawRegistry: s.creativeFields.promise_registry,
       rawEpisodes: s.creativeFields.episode_outlines,
       rawSceneGraph: s.creativeFields.scene_graph,
+      rawAssetCards: s.creativeFields.asset_cards,
+      novelChapters: s.novelChapters,
+      writingRulesByPath: s.projectWritingRulesByPath,
       resolvedLocale: s.resolvedLocale,
       currentProject: s.currentProject,
       updateField: s.updateField,
       setStructureChapterFocus: s.setStructureChapterFocus,
+      selectSettingCard: s.selectSettingCard,
+      requestSettingDetailOpen: s.requestSettingDetailOpen,
+      setActivePage: s.setActivePage,
     })),
   );
   const { t } = useI18n(resolvedLocale);
@@ -86,15 +102,30 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
   const sceneGraph = isSceneGraphLike(rawSceneGraph) ? (rawSceneGraph as SceneGraph) : undefined;
   const effectiveRegistry = foreshadowBridge?.liveRegistry ?? rawRegistry;
 
-  const episodes = useMemo<EpisodeOutline[]>(() => {
-    if (!Array.isArray(rawEpisodes)) return [];
-    const out: EpisodeOutline[] = [];
-    for (const item of rawEpisodes) {
-      const p = episodeOutlineSchema.safeParse(item);
-      if (p.success) out.push(p.data);
-    }
-    return out;
-  }, [rawEpisodes]);
+  const episodes = useMemo(() => safeParseEpisodes(rawEpisodes), [rawEpisodes]);
+  const propCustodyAlerts = useMemo(() => {
+    const normPath = currentProject?.path
+      ? normalizeProjectPathForCompare(currentProject.path)
+      : '';
+    const allowAdult = resolveRadarAllowAdult({
+      project: currentProject,
+      writingRulesProfile: normPath
+        ? writingRulesByPath?.[normPath]?.bookDistributionProfile
+        : undefined,
+    });
+    const chapters = novelChapters.map((ch) => ({
+      order: ch.sortOrder,
+      title: ch.title,
+      summary: ch.summary,
+    }));
+    return scanPropCustodyAlerts({ assetCards: rawAssetCards, chapters, allowAdult });
+  }, [rawAssetCards, novelChapters, currentProject, writingRulesByPath]);
+  const propStripOffset = propCustodyAlerts.length > 0 ? 1 : 0;
+  const handleOpenPropCard = (propId: string) => {
+    selectSettingCard(propId);
+    requestSettingDetailOpen();
+    setActivePage('setting');
+  };
 
   const rows = useMemo(
     () =>
@@ -111,17 +142,52 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
   const visibleRows = expanded ? rows : rows.slice(0, DEFAULT_VISIBLE_RADAR_ROWS);
   const hiddenCount = Math.max(0, rows.length - visibleRows.length);
 
+  const commitWorkspaceAction = async (
+    projectDir: string,
+    build: (snap: Extract<Awaited<ReturnType<typeof promiseWorkspaceApi.read>>, { ok: true }>) => {
+      action: Parameters<typeof promiseWorkspaceApi.commit>[0]['actions'][number];
+      onCommitted?: () => void;
+    } | null,
+  ) => {
+    try {
+      const snap = await promiseWorkspaceApi.read({ projectDir });
+      if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
+      if (!snap.ok) {
+        useToastStore.getState().showToast(snap.message, 'error');
+        return;
+      }
+      const plan = build(snap);
+      if (!plan) return;
+      const committed = await promiseWorkspaceApi.commit({
+        projectDir,
+        expectedSource: snap.source,
+        actionKey: randomUUID(),
+        actions: [plan.action],
+      });
+      if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
+      if (!committed.ok) {
+        useToastStore.getState().showToast(committed.message, 'error');
+        return;
+      }
+      if (committed.promiseRegistry) {
+        useAppStore.setState((s) => ({
+          creativeFields: { ...s.creativeFields, promise_registry: committed.promiseRegistry },
+        }));
+      }
+      foreshadowBridge?.syncExternalRegistryMutation?.();
+      plan.onCommitted?.();
+    } catch (err) {
+      if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
+      useToastStore.getState().showToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  };
+
   const handleFeedBeat = async (row: ForeshadowRadarRow) => {
     if (isSandboxShowcase) {
       notifySandboxReadonly(resolvedLocale);
       return;
     }
-    const targetEp =
-      (row.suggestedFeedEpisodeId
-        ? episodes.find((e) => e.id === row.suggestedFeedEpisodeId)
-        : undefined) ??
-      episodes.find((e) => e.index === row.suggestedFeedChapter) ??
-      episodes[episodes.length - 1];
+    const targetEp = resolveRadarFeedEpisode(episodes, row);
     const episodeId = targetEp?.id ?? `ep-${row.suggestedFeedChapter + 1}`;
     const targetScene = sceneGraph?.nodes.find(
       (n) => n.episodeId === episodeId || n.presentationOrder?.chapter === row.suggestedFeedChapter,
@@ -130,73 +196,28 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
       title: row.title,
       n: row.suggestedFeedChapter + 1,
     });
+    const focusLabel = t('structure.radar.feedFocusLabel', { title: row.title });
     const projectDir = currentProject?.path;
     if (projectDir && hasPromiseWorkspaceBridge()) {
-      try {
-        const snap = await promiseWorkspaceApi.read({ projectDir });
-        if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
-        if (!snap.ok) {
-          useToastStore.getState().showToast(snap.message, 'error');
-          return;
-        }
-        const snapEpisodes = snap.episodeOutlines ?? episodes;
-        const resolvedEp =
-          (row.suggestedFeedEpisodeId
-            ? snapEpisodes.find((e) => e.id === row.suggestedFeedEpisodeId)
-            : undefined) ??
-          snapEpisodes.find((e) => e.index === row.suggestedFeedChapter) ??
-          snapEpisodes[snapEpisodes.length - 1];
+      await commitWorkspaceAction(projectDir, (snap) => {
+        const resolvedEp = resolveRadarFeedEpisode(snap.episodeOutlines ?? episodes, row);
         if (!resolvedEp) {
           useToastStore.getState().showToast(t('structure.promise.commitFailed'), 'error');
-          return;
+          return null;
         }
         const boundScene = snap.graph?.nodes.find((n) => isSceneInEpisode(n, resolvedEp.id));
-        const arrangementId = `arr-feed-${randomUUID().slice(0, 8)}`;
-        const committed = await promiseWorkspaceApi.commit({
-          projectDir,
-          expectedSource: snap.source,
-          actionKey: randomUUID(),
-          actions: [
-            {
-              type: 'set_arrangement',
-              arrangementId,
-              expected: null,
-              next: {
-                id: arrangementId,
-                promiseId: row.promiseId,
-                episodeId: resolvedEp.id,
-                ...(boundScene ? { sceneRef: boundScene.id } : {}),
-                kind: 'advance',
-                note,
-              },
-            },
-          ],
-        });
-        if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
-        if (!committed.ok) {
-          useToastStore.getState().showToast(committed.message, 'error');
-          return;
-        }
-        if (committed.promiseRegistry) {
-          useAppStore.setState((s) => ({
-            creativeFields: { ...s.creativeFields, promise_registry: committed.promiseRegistry },
-          }));
-        }
-        foreshadowBridge?.syncExternalRegistryMutation?.();
-        setStructureChapterFocus({
-          phaseId: resolvedEp.phase_ref,
-          unitId: resolvedEp.unit_ref,
-          episodeId: resolvedEp.id,
-          chapterFrom: row.suggestedFeedChapter,
-          chapterTo: row.suggestedFeedChapter,
-          label: t('structure.radar.feedFocusLabel', { title: row.title }),
-        });
-      } catch (err) {
-        if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
-        useToastStore
-          .getState()
-          .showToast(err instanceof Error ? err.message : String(err), 'error');
-      }
+        return {
+          action: buildRadarArrangementAction({
+            arrangementId: `arr-feed-${randomUUID().slice(0, 8)}`,
+            promiseId: row.promiseId,
+            episodeId: resolvedEp.id,
+            sceneRef: boundScene?.id,
+            note,
+          }),
+          onCommitted: () =>
+            setStructureChapterFocus(buildRadarFeedFocus(resolvedEp, row, focusLabel)),
+        };
+      });
       return;
     }
 
@@ -209,14 +230,7 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
     });
     updateField('promise_registry', next);
     foreshadowBridge?.syncExternalRegistryMutation?.();
-    setStructureChapterFocus({
-      phaseId: targetEp?.phase_ref,
-      unitId: targetEp?.unit_ref,
-      episodeId: targetEp?.id,
-      chapterFrom: row.suggestedFeedChapter,
-      chapterTo: row.suggestedFeedChapter,
-      label: t('structure.radar.feedFocusLabel', { title: row.title }),
-    });
+    setStructureChapterFocus(buildRadarFeedFocus(targetEp, row, focusLabel));
   };
 
   const handleSaveCadence = async (row: ForeshadowRadarRow, rawValue: string) => {
@@ -224,53 +238,15 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
       notifySandboxReadonly(resolvedLocale);
       return;
     }
-    const trimmed = rawValue.trim();
-    const parsed = trimmed === '' ? null : Number.parseInt(trimmed, 10);
-    if (trimmed !== '' && (!Number.isInteger(parsed) || (parsed ?? 0) <= 0)) return;
+    const cadenceInput = parsePositiveCadenceInput(rawValue);
+    if (!cadenceInput.valid) return;
+    const parsed = cadenceInput.value;
     const projectDir = currentProject?.path;
     if (projectDir && hasPromiseWorkspaceBridge()) {
-      try {
-        const snap = await promiseWorkspaceApi.read({ projectDir });
-        if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
-        if (!snap.ok) {
-          useToastStore.getState().showToast(snap.message, 'error');
-          return;
-        }
+      await commitWorkspaceAction(projectDir, (snap) => {
         const existing = snap.promiseRegistry?.promises.find((p) => p.id === row.promiseId);
-        if (!existing) return;
-        const committed = await promiseWorkspaceApi.commit({
-          projectDir,
-          expectedSource: snap.source,
-          actionKey: randomUUID(),
-          actions: [
-            {
-              type: 'add_promise',
-              promise: {
-                id: existing.id,
-                title: existing.title,
-                summary: existing.summary,
-                cadenceChapters: parsed,
-              },
-            },
-          ],
-        });
-        if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
-        if (!committed.ok) {
-          useToastStore.getState().showToast(committed.message, 'error');
-          return;
-        }
-        if (committed.promiseRegistry) {
-          useAppStore.setState((s) => ({
-            creativeFields: { ...s.creativeFields, promise_registry: committed.promiseRegistry },
-          }));
-        }
-        foreshadowBridge?.syncExternalRegistryMutation?.();
-      } catch (err) {
-        if (!sameProjectPath(useAppStore.getState().currentProject?.path, projectDir)) return;
-        useToastStore
-          .getState()
-          .showToast(err instanceof Error ? err.message : String(err), 'error');
-      }
+        return existing ? { action: buildRadarCadenceAction(existing, parsed) } : null;
+      });
       return;
     }
 
@@ -348,24 +324,25 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
         </div>
       </div>
 
+      <PropCustodyAlertStrip
+        alerts={propCustodyAlerts}
+        onOpenPropCard={handleOpenPropCard}
+        gridRow={2}
+      />
+
       {/* Lifeline rows aligned 1:1 to chapter columns via subgrid */}
       {rows.length === 0 ? (
-        <div className="structure-subgrid-band__empty" style={{ gridColumn: '1 / -1', gridRow: 2 }}>
+        <div
+          className="structure-subgrid-band__empty"
+          style={{ gridColumn: '1 / -1', gridRow: 2 + propStripOffset }}
+        >
           {t('structure.radar.empty')}
         </div>
       ) : (
         visibleRows.map((row, idx) => {
-          const gridRow = idx + 2;
-          const markersByCol = new Map<number, typeof row.markers>();
-          for (const m of row.markers) {
-            const list = markersByCol.get(m.chapterIndex) ?? [];
-            list.push(m);
-            markersByCol.set(m.chapterIndex, list);
-          }
-
-          const draftVal =
-            cadenceDraftById[row.promiseId] ??
-            (row.cadenceChapters !== undefined ? String(row.cadenceChapters) : '');
+          const gridRow = idx + 2 + propStripOffset;
+          const markersByCol = buildMarkersByColumn(row.markers);
+          const draftVal = resolveChapterDraftCadence(row, cadenceDraftById);
 
           return (
             <div

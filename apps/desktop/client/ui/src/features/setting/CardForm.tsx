@@ -33,7 +33,7 @@
  * 防御性兜底返回 null。卡上 spec 外的未知字段经 formCardOps 浅展平天然保留。
  */
 
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   applyAssetCardActions,
   isAssetCardLocked,
@@ -108,11 +108,14 @@ import {
   setCardDetails,
   setPathValue,
 } from './formCardOps';
+import { projectCardRelationshipView, type CardRelationshipView } from './relationshipProjection';
 import {
-  projectCardRelationshipView,
-  type CardRelationshipView,
-  type EndpointGapReason,
-} from './relationshipProjection';
+  coercePhaseSuggestions,
+  conflictReasonLabel,
+  endpointGapLabel,
+  formatRelationTypeBadge,
+  isFullWidthField,
+} from './cardFormHelpers';
 import {
   ACTUALITY_OPTIONS,
   ASSERTION_KIND_OPTIONS,
@@ -154,6 +157,10 @@ import { CharacterGraphCardEntry } from '../characterGraph/CharacterGraphCardEnt
 import { LocationAtlasMiniCard } from './LocationAtlasMiniCard';
 import { SettingVisualHeadAvatar, SettingVisualMorphStrip } from './SettingVisualMorphStrip';
 import './formCardForm.css';
+
+const LazyCulturalNameDicePopover = lazy(() =>
+  import('./CulturalNameDicePopover').then((m) => ({ default: m.CulturalNameDicePopover })),
+);
 
 export interface CardFormProps {
   card: AssetCard;
@@ -284,98 +291,6 @@ function coerceEpisodeMetaAndSuggestions(raw: unknown): {
     });
   }
   return { episodes, suggestions };
-}
-
-const STANDARD_RELATION_TYPES = new Set([
-  'family',
-  'alliance',
-  'romance',
-  'rivalry',
-  'mentor',
-  'secret',
-  'debt',
-  'organization',
-]);
-
-function formatRelationTypeBadge(
-  relationType: string,
-  originalRelationType: string | undefined,
-  t: (key: string, vars?: Record<string, string | number>) => string,
-): string {
-  if (relationType === 'custom') {
-    const customLabel = t('settingPage.relationships.type.custom');
-    return originalRelationType
-      ? `${customLabel} · ${originalRelationType}`
-      : `${customLabel} (custom)`;
-  }
-  if (STANDARD_RELATION_TYPES.has(relationType)) {
-    return `${t(`settingPage.relationships.type.${relationType}`)} (${relationType})`;
-  }
-  return relationType;
-}
-
-function endpointGapLabel(
-  reason: EndpointGapReason | undefined,
-  t: (key: string, vars?: Record<string, string | number>) => string,
-): string {
-  switch (reason) {
-    case 'ambiguous-node':
-      return t('settingPage.relationships.endpointGap.ambiguousNode');
-    case 'missing-card':
-      return t('settingPage.relationships.endpointGap.missingCard');
-    case 'ambiguous-card-node':
-      return t('settingPage.relationships.endpointGap.ambiguousCardNode');
-    case 'missing-node':
-    default:
-      return t('settingPage.relationships.endpointGap.missingNode');
-  }
-}
-
-function conflictReasonLabel(
-  reason: string,
-  t: (key: string, vars?: Record<string, string | number>) => string,
-): string {
-  switch (reason) {
-    case 'ambiguous-source-card-node':
-      return t('settingPage.relationships.conflictReason.ambiguousSource');
-    case 'unresolved-or-ambiguous-target-card':
-    case 'unresolved-or-ambiguous-node-endpoint':
-      return t('settingPage.relationships.conflictReason.unresolvedTarget');
-    case 'legacy-card-relationship-conflict':
-      return t('settingPage.relationships.conflictReason.legacyMismatch');
-    default:
-      return t('settingPage.relationships.conflictReason.other');
-  }
-}
-
-/** 短身份/感官属性可并排，叙述、标签集合与长文本保留整行；仅影响展示，不改变字段规格。 */
-function isFullWidthField(entry: FieldSpecEntry): boolean {
-  if (entry.control === 'textarea' || entry.control === 'string[]' || entry.control === 'kv')
-    return true;
-  if (entry.control !== 'text') return false;
-  const group = entry.path.split('.')[0];
-  return !['basics', 'environment', 'appearance', 'sensoryDetails'].includes(group);
-}
-
-function coercePhaseSuggestions(raw: unknown): AnchorSuggestionItem[] {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
-  const obj = raw as Record<string, unknown>;
-  const phases = Array.isArray(obj.phases) ? obj.phases : Array.isArray(obj.acts) ? obj.acts : [];
-  const out: AnchorSuggestionItem[] = [];
-  for (let i = 0; i < phases.length; i++) {
-    const p = phases[i];
-    if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
-    const rec = p as Record<string, unknown>;
-    const id = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : `phase-${i + 1}`;
-    const name =
-      typeof rec.name === 'string' && rec.name.trim()
-        ? rec.name.trim()
-        : typeof rec.title === 'string' && rec.title.trim()
-          ? rec.title.trim()
-          : '';
-    out.push({ value: id, gloss: name ? `${id} · ${name}` : id });
-  }
-  return out;
 }
 
 export const CardForm = memo(function CardForm({
@@ -1027,6 +942,18 @@ export const CardForm = memo(function CardForm({
               onCommit={commitName}
             />
           </div>
+          {!readOnly &&
+            (card.type === 'character' ||
+              card.type === 'location' ||
+              card.type === 'organization') && (
+              <Suspense fallback={null}>
+                <LazyCulturalNameDicePopover
+                  cardType={card.type}
+                  projectPath={projectPath}
+                  onSelectName={commitName}
+                />
+              </Suspense>
+            )}
           <Menu positioning="below-end">
             <MenuTrigger disableButtonEnhancement>
               <Button

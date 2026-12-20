@@ -1668,6 +1668,17 @@ structure:
       plant: "Implante"
       feed: "Lembrete"
       payoff: "Retorno / Virada"
+    propCustody:
+      regionLabel: "Alertas de acompanhamento de itens-chave"
+      summary: "{n} itens para conferir"
+      splitBadge: "Posse separada"
+      staleBadge: "Ausente há tempos"
+      splitItem: "{name}: pertence a {owner}, com {holder}"
+      staleItem: "{name}: sem menção há {gap} capítulos"
+      neverSeenItem: "{name}: não aparece nos últimos {gap} capítulos"
+      showMore: "Mais {n}"
+      showLess: "Recolher"
+      openCardHint: "Clique para abrir o cartão deste item"
   createSceneDialog:
     title: "Nova cena"
     sceneTitleLabel: "Título da cena"

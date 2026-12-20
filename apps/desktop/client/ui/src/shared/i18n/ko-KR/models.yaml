@@ -335,6 +335,26 @@ modelRoles:
   subtabWriting: 기본 집필 및 검색
   subtabEnhanced: "SillyTavern 프리셋 호환 및 듀얼 트랙 생성"
   subtabPool: 멀티 모델 토론 풀
+  capabilityProbe:
+    action: "기능 확인"
+    probing: "확인 중…"
+    hint: "직접 클릭할 때만 가벼운 요청을 한 번 보내 구조화 출력과 사고 끄기 지원 여부를 확인합니다. 백그라운드에서 자동 실행되지 않습니다."
+    jsonOutput: "구조화 출력"
+    thinkingOff: "사고 끄기"
+    outcomeSupported: "지원"
+    outcomeUnsupported: "미지원"
+    outcomeInconclusive: "불확실"
+    outcomeSkipped: "건너뜀"
+    probedAt: "최근 확인: {time}"
+    saveFirst: "기능 확인 전에 현재 공급자 설정을 먼저 저장하세요."
+    sandboxBlocked: "시범 도서 모드에서는 실제 기능 확인 요청을 보낼 수 없습니다."
+    localOnlyBlocked: "이 작품은 로컬 모델만 사용하도록 설정되어 외부 연결은 확인할 수 없습니다."
+    unsupportedProtocol: "현재 명령줄 연결 방식은 아직 기능 확인을 지원하지 않습니다."
+    errorExplicitOnly: "기능 확인은 사용자가 직접 시작할 때만 실행됩니다."
+    errorBudgetExceeded: "1회 사용량 한도에 도달해 확인을 중단했습니다."
+    errorNotFound: "저장된 모델 설정을 찾을 수 없습니다. 새로 고침 후 다시 시도하세요."
+    errorUnavailable: "현재 환경에서는 기능 확인을 지원하지 않습니다."
+    errorFailed: "기능 확인을 완료하지 못했습니다. 네트워크, 주소 또는 키를 확인한 뒤 다시 시도하세요."
 
 # ── embeddingSettings ──
 embeddingSettings:

@@ -616,6 +616,8 @@ settingPage:
       basics-type: "Type"
       basics-rarity: "Rarity"
       basics-system: "System"
+      basics-ownerId: "Owner"
+      basics-holderId: "Current Holder"
       appearance-dimensions: "Dimensions"
       appearance-visual: "Visual"
       appearance-sound: "Sound"
@@ -826,6 +828,22 @@ settingPage:
     opusFreeBadge: Standard free size
     openStudioBtn: Visual Studio
     dismissBtn: Dismiss
+  naming:
+    randomTriggerLabel: "Random name"
+    randomTriggerHint: "Generate name suggestions by cultural style, avoiding existing names"
+    cultureLabel: "Cultural style"
+    culture:
+      cn_classical: "Classical Chinese"
+      cn_wuxia: "Wuxia Jianghu"
+      west_latin: "Classical European"
+      west_nordic: "Nordic"
+      jp_classical: "Classical Japanese"
+      fantasy_neutral: "Neutral Fantasy"
+    refresh: "More"
+    loading: "Generating…"
+    empty: "No suggestions available. Try another style or refresh."
+    failed: "Could not generate names. Please try again."
+    footerHint: "Generated locally; existing names are skipped automatically"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

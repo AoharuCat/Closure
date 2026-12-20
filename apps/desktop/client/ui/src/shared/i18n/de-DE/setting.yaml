@@ -568,6 +568,8 @@ settingPage:
       basics-type: "Typ"
       basics-rarity: "Seltenheit"
       basics-system: "System"
+      basics-ownerId: "Eigentümer"
+      basics-holderId: "Aktueller Träger"
       appearance-dimensions: "Abmessungen"
       appearance-visual: "Aussehen"
       appearance-sound: "Klang"
@@ -776,6 +778,22 @@ settingPage:
     opusFreeBadge: Kostenloses Standardformat
     openStudioBtn: Bildstudio
     dismissBtn: Ausblenden
+  naming:
+    randomTriggerLabel: "Zufallsname"
+    randomTriggerHint: "Erzeugt Namensvorschläge nach Kulturstil ohne Duplikate"
+    cultureLabel: "Kulturstil"
+    culture:
+      cn_classical: "Klassisch Chinesisch"
+      cn_wuxia: "Wuxia"
+      west_latin: "Klassisch Europäisch"
+      west_nordic: "Nordisch"
+      jp_classical: "Klassisch Japanisch"
+      fantasy_neutral: "Fantasy neutral"
+    refresh: "Neue Auswahl"
+    loading: "Wird erzeugt…"
+    empty: "Keine Vorschläge verfügbar. Anderen Stil wählen oder erneut versuchen."
+    failed: "Erzeugung fehlgeschlagen. Bitte später erneut versuchen."
+    footerHint: "Lokal erzeugt; vorhandene Namen werden automatisch übersprungen"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

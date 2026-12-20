@@ -323,6 +323,7 @@ export interface AtlasPaintOptions {
   reducedMotion?: boolean;
   /** Skip opaque canvas backdrop fillRect (e.g. wallpaper translucency) while keeping pal.canvasBg / colors.background opaque for foreground labels, pills, pawns, and handles. */
   transparentBackdrop?: boolean;
+  hideGrid?: boolean;
 }
 
 const DEFAULT_STATUS_LABELS: Readonly<Record<string, string>> = {
@@ -865,14 +866,12 @@ export function paintAtlas(
   const showMetrics = visibility.systemMetrics !== false;
   const showFog = visibility.fogLayer !== false;
   const fontFamily = colors.fontFamily || 'sans-serif';
-
   context.clearRect(0, 0, width, height);
   if (!options?.transparentBackdrop && pal.canvasBg) {
     context.fillStyle = pal.canvasBg;
     context.fillRect(0, 0, width, height);
   }
-
-  if (pal.gridStroke) {
+  if (!options?.hideGrid && pal.gridStroke) {
     paintCoordinateGrid(
       context,
       camera,

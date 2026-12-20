@@ -335,6 +335,26 @@ modelRoles:
   subtabWriting: Escrita e Busca
   subtabEnhanced: "Compatibilidade SillyTavern e Geração em Via Dupla"
   subtabPool: Conselho Multimodelo
+  capabilityProbe:
+    action: "Verificar recursos"
+    probing: "Verificando…"
+    hint: "Envia uma solicitação leve apenas ao clicar para testar saída estruturada e desativação de raciocínio. Nunca roda em segundo plano."
+    jsonOutput: "Saída estruturada"
+    thinkingOff: "Desativar raciocínio"
+    outcomeSupported: "Suportado"
+    outcomeUnsupported: "Não suportado"
+    outcomeInconclusive: "Inconclusivo"
+    outcomeSkipped: "Ignorado"
+    probedAt: "Última verificação: {time}"
+    saveFirst: "Salve as configurações do provedor antes de verificar recursos."
+    sandboxBlocked: "Verificações reais ficam desativadas no livro de demonstração."
+    localOnlyBlocked: "Esta obra permite apenas modelos locais; conexões externas não podem ser testadas."
+    unsupportedProtocol: "Este modo de conexão por linha de comando ainda não suporta verificação de recursos."
+    errorExplicitOnly: "A verificação só pode ser iniciada manualmente."
+    errorBudgetExceeded: "A verificação foi interrompida ao atingir o limite único de uso."
+    errorNotFound: "Configuração salva do modelo não encontrada. Atualize e tente novamente."
+    errorUnavailable: "A verificação de recursos não está disponível neste ambiente."
+    errorFailed: "A verificação não foi concluída. Confira a rede, o endereço ou a chave e tente novamente."
 
 # ── embeddingSettings ──
 embeddingSettings:

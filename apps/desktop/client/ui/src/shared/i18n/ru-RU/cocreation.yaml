@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: Итоги тома и аудит POV
     writingMenu: Соавторство
     writingMenuTooltip: Открыть Обучение стилю, Локальную память, Гант саспенса, Итоги тома и Сравнение вариантов
+    contextDelivery: "Передача контекста"
   style:
     afterTextLabel: Авторская редакция
     afterTextPlaceholder: Вставьте или введите отредактированный вами фрагмент…
@@ -458,3 +459,36 @@ cocreation:
       stale: Устаревший контекст исключён
       compacted: Сжато и объединено
       other: Исключено по политике
+  delivery:
+    title: "Передача контекста"
+    subtitle: "Просмотр блоков материалов и лимита, реально переданных в этом проходе черновика"
+    refreshBtn: "Обновить"
+    readOnlyNotice: "Только для чтения. Редактировать или сохранять инструкции здесь нельзя."
+    loading: "Загрузка отчёта передачи…"
+    emptyTitle: "Отчётов передачи пока нет"
+    emptyDesc: "Завершите черновик главы, чтобы увидеть, какие блоки вошли или были обрезаны."
+    slotSelectAria: "Выбрать снимок"
+    slotOption: "Снимок #{seq} ({tokens} Token)"
+    episodeBadge: "Раздел главы: {episode}"
+    episodeFallback: "Текущая глава"
+    budgetBadge: "Оценка {tokens} / {window} Token"
+    statusCount:
+      selected: "Выбрано {count}"
+      compressed: "Сжато {count}"
+      dropped: "Обрезано {count}"
+      missing_required: "Нет обязательных {count}"
+    mutedSlotsNotice: "Отключённые доп. слоты: {slots}"
+    blockMetrics: "Оценка {tokens} Token · {chars} симв."
+    requiredTag: "Обязательно"
+    reasonToggle: "Показать пояснение"
+    status:
+      selected: "Выбрано"
+      compressed: "Сжато"
+      dropped: "Обрезано"
+      missing_required: "Нет обязательного"
+    block:
+      chapterNodes: "Узлы и план главы"
+      spatialWorldSim: "Пространство и состояние мира"
+      writingRulesContract: "Правила и ограничения письма"
+      climaxDirective: "Ориентир темпа кульминации"
+      activeDecisions: "Действующие решения"

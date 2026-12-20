@@ -351,6 +351,26 @@ modelRoles:
   subtabWriting: 基础写作与检索
   subtabEnhanced: "酒馆预设兼容与分轨生成"
   subtabPool: 多模型讨论池
+  capabilityProbe:
+    action: "能力探测"
+    probing: "探测中…"
+    hint: "仅在手动点击时发送一次轻量请求，用于核验该模型是否支持结构化输出与关闭思考；不会在后台自动运行。"
+    jsonOutput: "结构化输出"
+    thinkingOff: "关闭思考"
+    outcomeSupported: "支持"
+    outcomeUnsupported: "不支持"
+    outcomeInconclusive: "待定"
+    outcomeSkipped: "已跳过"
+    probedAt: "最近探测：{time}"
+    saveFirst: "请先保存当前供应商配置后再进行能力探测。"
+    sandboxBlocked: "示范书模式下不可发起真实能力探测请求。"
+    localOnlyBlocked: "当前作品已开启仅使用本地模型，非本地连接不可发起探测。"
+    unsupportedProtocol: "当前命令行连接方式暂不支持能力探测。"
+    errorExplicitOnly: "能力探测仅支持作者手动触发。"
+    errorBudgetExceeded: "本次探测已达到单次用量上限，已中止。"
+    errorNotFound: "未找到对应的已保存模型配置，请刷新后重试。"
+    errorUnavailable: "当前运行环境暂不支持能力探测。"
+    errorFailed: "能力探测未能完成，请检查网络、连接地址或密钥后重试。"
 
 # ── embeddingSettings ──
 embeddingSettings:

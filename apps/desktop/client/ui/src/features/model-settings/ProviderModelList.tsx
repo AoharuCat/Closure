@@ -1,5 +1,6 @@
-import { useId, useMemo, useState } from 'react';
-import type { CliDiscoveryResult } from '@closure/shared-contracts';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import type { CliDiscoveryResult, ModelCapabilityProbeProfile } from '@closure/shared-contracts';
+import { callDesktop, hasDesktopMethod } from '../../shared/api/callDesktop';
 import {
   Badge,
   Button,
@@ -17,6 +18,7 @@ import {
   SettingsExpander,
   SettingsGroup,
 } from '../../shared/components/settings/SettingsCard';
+import { ModelCapabilityProbeControl } from './ModelCapabilityProbeControl';
 import { ModelDefaultsPanel } from './ModelDefaultsPanel';
 import { CAPABILITY_LABEL_KEYS } from './providerLabels';
 import type { KeyDraft, KeyDraftModel } from './utils';
@@ -38,6 +40,8 @@ type Props = {
   onRemoveModel: (index: number) => void;
   onFillNovelAiPreset?: () => void;
   onAddDecisionModel?: (id: string, alias: string) => void;
+  savedKeyId?: string | null;
+  dirty?: boolean;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 
@@ -59,16 +63,63 @@ export function ProviderModelList({
   onRemoveModel,
   onFillNovelAiPreset,
   onAddDecisionModel,
+  savedKeyId = null,
+  dirty = false,
   t,
 }: Props) {
   const [filter, setFilter] = useState('');
   const [decisionModelId, setDecisionModelId] = useState('');
   const [decisionModelAlias, setDecisionModelAlias] = useState('');
   const [decisionAddError, setDecisionAddError] = useState<string | null>(null);
+  const [probeProfiles, setProbeProfiles] = useState<
+    Readonly<Record<string, ModelCapabilityProbeProfile>>
+  >({});
   const imageApiId = useId();
   const decisionModelIdInputId = useId();
   const decisionModelAliasInputId = useId();
   const isDecision = Boolean(draft.decision);
+  const hasTextModels = !isDecision && draft.models.some((m) => m.capability === 'text');
+
+  useEffect(() => {
+    if (!savedKeyId || !hasTextModels || !hasDesktopMethod('models', 'listCapabilityProbes'))
+      return;
+    let cancelled = false;
+    void callDesktop('models', 'listCapabilityProbes')
+      .then((res) => {
+        if (!cancelled) setProbeProfiles(res.profiles);
+      })
+      .catch(() => {
+        /* non-blocking: stale/empty probe cache leaves button usable */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [savedKeyId, hasTextModels]);
+
+  const handleProbeUpdated = useCallback((profile: ModelCapabilityProbeProfile) => {
+    setProbeProfiles((prev) => ({ ...prev, [profile.profileKey]: profile }));
+  }, []);
+
+  const resolveProbeProfile = (modelId: string): ModelCapabilityProbeProfile | null => {
+    if (!savedKeyId) return null;
+    const candidates = Object.values(probeProfiles).filter(
+      (p) => p.keyId === savedKeyId && p.modelId === modelId,
+    );
+    if (candidates.length === 0) return null;
+    let host: string | undefined;
+    try {
+      const parsed = new URL(draft.baseUrl.trim());
+      host = parsed.host ? parsed.host.toLowerCase() : undefined;
+    } catch {
+      host = undefined;
+    }
+    return (
+      candidates.find((p) => p.protocol === draft.protocol && (!host || p.baseUrlHost === host)) ??
+      candidates.find((p) => p.protocol === draft.protocol) ??
+      candidates[0] ??
+      null
+    );
+  };
 
   const handleAddDecisionModel = () => {
     const trimmedId = decisionModelId.trim();
@@ -388,6 +439,19 @@ export function ProviderModelList({
                     onChange={(values) => onUpdateModel(index, values)}
                     t={t}
                   />
+                  {!isDecision && entry.capability === 'text' ? (
+                    <ModelCapabilityProbeControl
+                      savedKeyId={savedKeyId}
+                      dirty={dirty}
+                      protocol={draft.protocol}
+                      baseUrl={draft.baseUrl}
+                      localService={draft.localService}
+                      modelId={entry.id}
+                      profile={resolveProbeProfile(entry.id)}
+                      onProfileUpdated={handleProbeUpdated}
+                      t={t}
+                    />
+                  ) : null}
                 </SettingsExpander>
               );
             })}

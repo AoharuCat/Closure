@@ -10,10 +10,10 @@
     "tsx-bare-z-index": 0,
     "messagebar-multiline": 96,
     "no-bare-messagebar": 211,
-    "no-raw-alert-container": 68,
+    "no-raw-alert-container": 67,
     "no-raw-status-container": 165,
     "no-duplicate-status-keyframes": 8,
-    "no-raw-action-button": 204,
+    "no-raw-action-button": 201,
     "pill-radius-ratchet": 46,
     "no-raw-ui-emoji": 0
   },
@@ -2463,27 +2463,6 @@
     },
     {
       "rule": "no-raw-action-button",
-      "file": "features/editor/FileConflictBanner.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"file-conflict-btn file-conflict-btn--primary\" onClick={() => { void reloadFile(file.path); }} >",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/editor/FileConflictBanner.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"file-conflict-btn file-conflict-btn--primary\" onClick={() => { void saveFile(file.path, { acceptExternalCha",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/editor/FileConflictBanner.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"file-conflict-btn\" onClick={() => keepLocalVersion(file.path)} >",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
       "file": "features/editor/FileTabBar.tsx",
       "selector": "<button>",
       "snippet": "<button type=\"button\" className=\"file-tab-close\" aria-label={t('editor.closeTab', { name: file.name })} onClick={(e) => handleCloseClick(e, ",
@@ -3383,13 +3362,6 @@
       "file": "features/deep-creative/v2/SisterStreamInspector.tsx",
       "selector": "<div role=\"alert\">",
       "snippet": "<div className=\"di-steer-disabled-notice\" role=\"alert\" data-testid=\"di-sister-steer-rejected\" >",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-alert-container",
-      "file": "features/editor/FileConflictBanner.tsx",
-      "selector": "<div role=\"alert\">",
-      "snippet": "<div className=\"file-conflict-banner\" role=\"alert\">",
       "count": 1
     },
     {

@@ -27,8 +27,12 @@ import { useCocreationModalStore } from './cocreationModalStore';
 import { DrawVariantsModalHost } from './DrawVariantsModalHost';
 
 const LazyChapterSwipeSwitcher = lazy(() => import('../writing/ChapterSwipeSwitcher'));
+const LazyChapterProvenanceLockControl = lazy(
+  () => import('../writing/ChapterProvenanceLockControl'),
+);
 const LazyStyleLearningDrawer = lazy(() => import('./StyleLearningDrawer'));
 const LazyRecallPreviewDrawer = lazy(() => import('./RecallPreviewDrawer'));
+const LazyContextDeliveryDrawer = lazy(() => import('./ContextDeliveryDrawer'));
 const LazyForeshadowFooterBar = lazy(() => import('./ForeshadowFooterBar'));
 const LazyForeshadowGanttDrawer = lazy(() => import('./ForeshadowGanttChart'));
 const LazyVolumeRetrospectiveDrawer = lazy(async () => {
@@ -36,7 +40,14 @@ const LazyVolumeRetrospectiveDrawer = lazy(async () => {
   return { default: mod.VolumeRetrospectiveDrawer };
 });
 
-export type WritingCocreationSurface = 'none' | 'style' | 'recall' | 'gantt' | 'retro' | 'draw';
+export type WritingCocreationSurface =
+  | 'none'
+  | 'style'
+  | 'recall'
+  | 'delivery'
+  | 'gantt'
+  | 'retro'
+  | 'draw';
 
 let activeSurface: Exclude<WritingCocreationSurface, 'draw'> = 'none';
 let activeSurfaceProjectKey: string | null = null;
@@ -108,6 +119,7 @@ export function WritingCocreationToolbarSlot({
   const currentProject = useAppStore((s) => s.currentProject);
   const projectPath = currentProject?.path ?? '';
   const projectId = currentProject?.projectId ?? undefined;
+  const agentSessionId = useAppStore((s) => s.agentSessionId ?? '');
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
   const { t } = useI18n(resolvedLocale);
   const drawOpen = useCocreationModalStore((s) => s.open);
@@ -196,6 +208,13 @@ export function WritingCocreationToolbarSlot({
             refreshTick={swipeRefreshTick}
             onSwitched={handleSwitched}
           />
+          <LazyChapterProvenanceLockControl
+            projectPath={projectPath}
+            chapterId={chapterId}
+            manuscriptPath={manuscriptPath}
+            manuscriptText={manuscriptText}
+            readOnly={isSandboxShowcase}
+          />
         </Suspense>
       ) : null}
 
@@ -227,6 +246,13 @@ export function WritingCocreationToolbarSlot({
               onClick={() => openWritingCocreationSurface('recall')}
             >
               {t('cocreation.entry.recallPreview')}
+            </MenuItem>
+            <MenuItem
+              icon={<FluentIcon name="eye" />}
+              data-testid="writing-cocreation-open-delivery"
+              onClick={() => openWritingCocreationSurface('delivery')}
+            >
+              {t('cocreation.entry.contextDelivery')}
             </MenuItem>
             <MenuDivider />
             <MenuItem
@@ -273,6 +299,14 @@ export function WritingCocreationToolbarSlot({
             projectId={projectId}
             currentChapterId={chapterId ?? null}
             currentChapterOrder={Math.max(0, chapterOrder - 1)}
+          />
+        )}
+        {surface === 'delivery' && (
+          <LazyContextDeliveryDrawer
+            open
+            onClose={handleClose}
+            projectPath={projectPath}
+            sessionId={agentSessionId}
           />
         )}
         {surface === 'gantt' && (

@@ -335,6 +335,26 @@ modelRoles:
   subtabWriting: 基本執筆と検索
   subtabEnhanced: "SillyTavern プリセット互換とデュアルトラック生成"
   subtabPool: マルチモデル討議プール
+  capabilityProbe:
+    action: "機能チェック"
+    probing: "確認中…"
+    hint: "クリックしたときだけ軽量なリクエストを1回送り、構造化出力と思考オフの対応を確認します。バックグラウンドで自動実行されることはありません。"
+    jsonOutput: "構造化出力"
+    thinkingOff: "思考オフ"
+    outcomeSupported: "対応"
+    outcomeUnsupported: "非対応"
+    outcomeInconclusive: "未確定"
+    outcomeSkipped: "スキップ"
+    probedAt: "最終確認：{time}"
+    saveFirst: "機能チェックを行う前に現在のプロバイダー設定を保存してください。"
+    sandboxBlocked: "サンプル作品モードでは実際の機能チェックを実行できません。"
+    localOnlyBlocked: "この作品はローカルモデル限定のため、外部接続のチェックはできません。"
+    unsupportedProtocol: "現在のコマンドライン接続方式では機能チェックに対応していません。"
+    errorExplicitOnly: "機能チェックは手動操作でのみ開始できます。"
+    errorBudgetExceeded: "1回あたりの使用上限に達したためチェックを中止しました。"
+    errorNotFound: "保存済みのモデル設定が見つかりませんでした。更新して再試行してください。"
+    errorUnavailable: "現在の環境では機能チェックに対応していません。"
+    errorFailed: "機能チェックを完了できませんでした。ネットワーク、接続先、またはキーを確認して再試行してください。"
 
 # ── embeddingSettings ──
 embeddingSettings:

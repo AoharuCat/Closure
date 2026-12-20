@@ -1,12 +1,31 @@
 import { useCallback, useMemo, useRef, useState, type MutableRefObject } from 'react';
-import type { AtlasWorkspace, MapDocument } from '@closure/shared-contracts/atlas';
+import type {
+  AtlasCommand,
+  AtlasDelta,
+  AtlasWorkspace,
+  MapDocument,
+} from '@closure/shared-contracts/atlas';
+import { showAppToast } from '../../../shared/components/shells';
+import type { AtlasCameraStore } from '../atlasCameraStore';
 import type { AtlasAuthorImageInput } from '../AtlasCanvas';
+import type { RenderItem } from '../editorModel';
 import { useAtlasFilesController } from '../AtlasFilesPanel';
 import { AtlasArchiveAdoptionPanel } from '../AtlasArchiveAdoptionPanel';
 import type { AtlasMessages } from '../messages';
 import type { AtlasEditorPort, AtlasFilePort } from '../ports';
 import type { AtlasWorkspaceHost } from '../atlasWorkspaceHost';
 import type { useAtlasSession } from '../useAtlasSession';
+import {
+  exportAtlasPngBytes,
+  readCanvasPaintColors,
+  type AtlasPngDowngradeInfo,
+  type AtlasPngExportBridge,
+  type AtlasPngExportOptions,
+} from './atlasPngExport';
+import type {
+  AtlasBaseImageExtractBridge,
+  DecodedAtlasBaseImageRef,
+} from './extractBaseImageTerrain';
 import {
   advanceOwnedBase,
   advanceUntouchedBase,
@@ -34,6 +53,17 @@ export interface UseAtlasFileBridgeParams {
   session: ReturnType<typeof useAtlasSession>;
   previewBase: MutableRefObject<InputBase | undefined>;
   m: AtlasMessages;
+  items?: readonly RenderItem[];
+  cameraStore?: AtlasCameraStore;
+  selection?: string[];
+  viewport?: { width: number; height: number };
+  layerId?: string;
+  run?: (
+    deltas: AtlasDelta[],
+    after?: () => void,
+    editIntent?: AtlasCommand['intent'],
+  ) => Promise<void>;
+  t?: (key: string, vars?: Record<string, string | number>) => string;
 }
 
 export function useAtlasFileBridge({
@@ -56,7 +86,33 @@ export function useAtlasFileBridge({
   session,
   previewBase,
   m,
+  items,
+  cameraStore,
+  selection,
+  viewport,
+  layerId,
+  run,
+  t,
 }: UseAtlasFileBridgeParams) {
+  const decodedBaseImageRef = useRef<DecodedAtlasBaseImageRef | null>(null);
+  const getDecodedImage = useCallback(() => decodedBaseImageRef.current, []);
+  const setDecodedImage = useCallback((next: DecodedAtlasBaseImageRef | null) => {
+    decodedBaseImageRef.current = next;
+  }, []);
+  const onExportDowngrade = useCallback(
+    (info: AtlasPngDowngradeInfo) => {
+      if (!t) return;
+      showAppToast({
+        message: t('atlas.files.export.downgraded', {
+          scale: info.effectiveScale,
+          width: info.width,
+          height: info.height,
+        }),
+        level: 'warning',
+      });
+    },
+    [t],
+  );
   const fileActivityRef = useRef(0);
   const [fileActivity, setFileActivity] = useState(0);
   const trackFile = useCallback(async <T,>(invoke: () => Promise<T>): Promise<T> => {
@@ -205,10 +261,99 @@ export function useAtlasFileBridge({
         : undefined,
   });
 
+  const exportWithOptions = useCallback(
+    async (options: AtlasPngExportOptions) => {
+      const captured = exportScope.current;
+      const element = authorCanvas.current;
+      if (
+        !captured.enabled ||
+        !captured.mapId ||
+        captured.revision === undefined ||
+        !element ||
+        !trackedFilePort ||
+        demoReadOnly
+      )
+        return;
+      try {
+        if (options.mode === 'viewport' && !options.hideGrid && !options.transparentBackdrop) {
+          await filesController.write(true);
+          return;
+        }
+        const decoded = getDecodedImage?.();
+        const backgroundImage =
+          decoded && captured.image?.placement
+            ? {
+                image: decoded.image,
+                width: decoded.width,
+                height: decoded.height,
+                placement: captured.image.placement,
+              }
+            : undefined;
+        const result = await exportAtlasPngBytes({
+          items: items ?? [],
+          camera: cameraStore?.get() ?? { x: 48, y: 48, zoom: 1, rotation: 0 },
+          selection: selection ?? [],
+          colors: readCanvasPaintColors(element),
+          baseWidth: viewport?.width ?? element.clientWidth ?? 800,
+          baseHeight: viewport?.height ?? element.clientHeight ?? 540,
+          options,
+          backgroundImage,
+          onDowngrade: onExportDowngrade,
+        });
+        await trackedFilePort.savePng(
+          { mapId: captured.mapId, revision: captured.revision, bytes: result.bytes },
+          new AbortController().signal,
+        );
+      } catch (failure) {
+        const isCanvasErr = failure instanceof Error && failure.message.startsWith('atlas:export-');
+        showAppToast({
+          message: isCanvasErr ? m.files.canvasUnavailable : m.files.rejected,
+          level: 'error',
+        });
+      }
+    },
+    [
+      cameraStore,
+      demoReadOnly,
+      filesController,
+      getDecodedImage,
+      items,
+      m.files.canvasUnavailable,
+      m.files.rejected,
+      onExportDowngrade,
+      selection,
+      trackedFilePort,
+      viewport,
+    ],
+  );
+
+  const pngExportBridge = useMemo<AtlasPngExportBridge>(
+    () => ({ exportWithOptions }),
+    [exportWithOptions],
+  );
+  const noopRun = useCallback(async () => {}, []);
+  const extractBridge = useMemo<AtlasBaseImageExtractBridge>(
+    () => ({
+      getDecodedImage,
+      setDecodedImage,
+      plane,
+      layerId,
+      activeFrame,
+      activeFloor,
+      run: run ?? noopRun,
+      terrainTitle: t ? t('atlas.baseImage.extract.terrainTitle') : 'Terrain',
+      barrierTitle: t ? t('atlas.baseImage.extract.barrierTitle') : 'Barrier',
+    }),
+    [getDecodedImage, setDecodedImage, plane, layerId, activeFrame, activeFloor, run, noopRun, t],
+  );
+
   return {
     trackedFilePort,
     effectiveHost,
     retainCanvas,
     filesController,
+    exportWithOptions,
+    pngExportBridge,
+    extractBridge,
   };
 }

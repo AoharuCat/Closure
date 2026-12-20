@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: Retrospectiva do volume e auditoria POV
     writingMenu: Cocriação
     writingMenuTooltip: Abrir Aprendizado de estilo, Memória local, Gantt de suspense, Retrospectiva do volume e Comparação de variantes
+    contextDelivery: "Entrega de contexto"
   style:
     afterTextLabel: Versão final do autor
     afterTextPlaceholder: Cole ou digite o trecho final revisado por você…
@@ -458,3 +459,36 @@ cocreation:
       stale: Contexto obsoleto removido
       compacted: Compactado
       other: Cortado por política
+  delivery:
+    title: "Entrega de contexto"
+    subtitle: "Visualização somente leitura dos blocos e do orçamento usados nesta rodada de escrita"
+    refreshBtn: "Atualizar"
+    readOnlyNotice: "Apenas conferência. Não é possível editar ou salvar instruções aqui."
+    loading: "Carregando registro de entrega…"
+    emptyTitle: "Nenhum registro de entrega ainda"
+    emptyDesc: "Conclua uma redação de capítulo para ver os blocos incluídos ou cortados."
+    slotSelectAria: "Selecionar lote de snapshot"
+    slotOption: "Snapshot #{seq} ({tokens} Token)"
+    episodeBadge: "Unidade do capítulo: {episode}"
+    episodeFallback: "Capítulo atual"
+    budgetBadge: "Est. {tokens} / {window} Token"
+    statusCount:
+      selected: "Selecionados {count}"
+      compressed: "Comprimidos {count}"
+      dropped: "Cortados {count}"
+      missing_required: "Obrigatórios ausentes {count}"
+    mutedSlotsNotice: "Espaços auxiliares silenciados: {slots}"
+    blockMetrics: "Est. {tokens} Token · {chars} caract."
+    requiredTag: "Obrigatório"
+    reasonToggle: "Ver notas de tratamento"
+    status:
+      selected: "Selecionado"
+      compressed: "Comprimido"
+      dropped: "Cortado"
+      missing_required: "Obrigatório ausente"
+    block:
+      chapterNodes: "Nós e resumo do capítulo"
+      spatialWorldSim: "Estado espacial e do mundo"
+      writingRulesContract: "Regras e limites de escrita"
+      climaxDirective: "Guia de ritmo do clímax"
+      activeDecisions: "Decisões ativas"

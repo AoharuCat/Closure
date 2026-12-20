@@ -568,6 +568,8 @@ settingPage:
       basics-type: "Тип"
       basics-rarity: "Редкость"
       basics-system: "Система"
+      basics-ownerId: "Владелец"
+      basics-holderId: "Текущий владелец"
       appearance-dimensions: "Размеры и материал"
       appearance-visual: "Вид"
       appearance-sound: "Звук"
@@ -776,6 +778,22 @@ settingPage:
     opusFreeBadge: Стандартный бесплатный размер
     openStudioBtn: Визуальная студия
     dismissBtn: Скрыть
+  naming:
+    randomTriggerLabel: "Случайное имя"
+    randomTriggerHint: "Подбирает варианты по культурному стилю без повторов с текущими записями"
+    cultureLabel: "Культурный стиль"
+    culture:
+      cn_classical: "Классический Китай"
+      cn_wuxia: "Уся"
+      west_latin: "Классическая Европа"
+      west_nordic: "Северный"
+      jp_classical: "Классическая Япония"
+      fantasy_neutral: "Нейтральное фэнтези"
+    refresh: "Другие варианты"
+    loading: "Генерация…"
+    empty: "Подходящих вариантов нет. Смените стиль или повторите попытку."
+    failed: "Не удалось подобрать имена. Попробуйте позже."
+    footerHint: "Локальный подбор; совпадения с существующими именами исключаются"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

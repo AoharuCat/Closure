@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: Volume Retrospective & POV Audit
     writingMenu: Co-Create
     writingMenuTooltip: Open Style Learning, Local Recall Preview, Suspense Gantt, Volume Retrospective, and Multi-Draft Variants
+    contextDelivery: "Context delivery"
   style:
     afterTextLabel: Author Final
     afterTextPlaceholder: Paste or enter your revised final excerpt...
@@ -458,3 +459,36 @@ cocreation:
       stale: Stale context pruned
       compacted: Compacted
       other: Pruned by policy
+  delivery:
+    title: "Context delivery"
+    subtitle: "Read-only view of the material blocks and budget used in this drafting round"
+    refreshBtn: "Refresh"
+    readOnlyNotice: "Read-only inspection. Prompts cannot be edited or saved here."
+    loading: "Loading delivery receipt…"
+    emptyTitle: "No delivery receipt yet"
+    emptyDesc: "Complete a chapter draft to inspect which material blocks were included or trimmed."
+    slotSelectAria: "Select snapshot batch"
+    slotOption: "Snapshot #{seq} ({tokens} Token)"
+    episodeBadge: "Chapter unit: {episode}"
+    episodeFallback: "Current chapter"
+    budgetBadge: "Est. {tokens} / {window} Token"
+    statusCount:
+      selected: "Selected {count}"
+      compressed: "Compressed {count}"
+      dropped: "Dropped {count}"
+      missing_required: "Missing required {count}"
+    mutedSlotsNotice: "Muted helper slots: {slots}"
+    blockMetrics: "Est. {tokens} Token · {chars} chars"
+    requiredTag: "Required"
+    reasonToggle: "View handling notes"
+    status:
+      selected: "Selected"
+      compressed: "Compressed"
+      dropped: "Dropped"
+      missing_required: "Missing required"
+    block:
+      chapterNodes: "Chapter nodes & outline"
+      spatialWorldSim: "Space & world state"
+      writingRulesContract: "Writing rules & constraints"
+      climaxDirective: "Climax pacing guide"
+      activeDecisions: "Active decisions"

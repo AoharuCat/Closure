@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: 卷末復盤與 POV 稽核
     writingMenu: 共創工具
     writingMenuTooltip: 開啟文風學習、本地記憶召回預覽、懸念甘特圖、卷末複盤與多版本抽卡
+    contextDelivery: "上下文投遞透視"
   style:
     afterTextLabel: 作者定稿
     afterTextPlaceholder: 貼上或輸入你修改後的定稿片段…
@@ -458,3 +459,36 @@ cocreation:
       stale: 過期上下文淘汰
       compacted: 已壓縮歸併
       other: 策略裁剪
+  delivery:
+    title: "上下文投遞透視"
+    subtitle: "唯讀檢視本輪寫章實際注入的資料區塊與預算狀態"
+    refreshBtn: "重新整理"
+    readOnlyNotice: "僅作唯讀核驗，不支援在此修改或儲存提示詞。"
+    loading: "正在讀取投遞回執…"
+    emptyTitle: "尚無投遞回執"
+    emptyDesc: "完成一次寫章後，這裡會顯示實際投遞的資料區塊與裁切情況。"
+    slotSelectAria: "選擇快照批次"
+    slotOption: "快照 #{seq}（{tokens} Token）"
+    episodeBadge: "章節單元：{episode}"
+    episodeFallback: "目前章"
+    budgetBadge: "估算 {tokens} / {window} Token"
+    statusCount:
+      selected: "已選 {count}"
+      compressed: "已壓縮 {count}"
+      dropped: "已裁切 {count}"
+      missing_required: "缺失必選 {count}"
+    mutedSlotsNotice: "已靜音的輔助槽位：{slots}"
+    blockMetrics: "估算 {tokens} Token · {chars} 字元"
+    requiredTag: "必選"
+    reasonToggle: "檢視處理說明"
+    status:
+      selected: "已選用"
+      compressed: "已壓縮"
+      dropped: "已裁切"
+      missing_required: "缺失必選"
+    block:
+      chapterNodes: "章節節點與梗概"
+      spatialWorldSim: "空間與世界狀態"
+      writingRulesContract: "寫作規則與約束"
+      climaxDirective: "高潮節奏指引"
+      activeDecisions: "生效決策紀錄"

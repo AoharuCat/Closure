@@ -1788,6 +1788,17 @@ structure:
       plant: "Plant"
       feed: "Feed"
       payoff: "Payoff / Twist"
+    propCustody:
+      regionLabel: "Key prop tracking alerts"
+      summary: "{n} props to check"
+      splitBadge: "Custody split"
+      staleBadge: "Long absent"
+      splitItem: "{name}: owned by {owner}, held by {holder}"
+      staleItem: "{name}: unmentioned for {gap} chapters"
+      neverSeenItem: "{name}: not seen in the last {gap} chapters"
+      showMore: "{n} more"
+      showLess: "Show less"
+      openCardHint: "Click to open this prop card"
   createSceneDialog:
     title: "New Scene"
     sceneTitleLabel: "Scene Title"

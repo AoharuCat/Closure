@@ -50,10 +50,7 @@ type Props = {
   onSave: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
-/**
- * 供应商详情子页（W9 design §14.2，Win11 设置「二级页」）：面包屑页首 +「连接」组 +
- * 「模型」组 + 底部固定操作条。所有编辑先进草稿，点「保存」才落盘；删除供应商即时生效。
- */
+/** 供应商详情子页：连接组 + 模型组 + 底部操作条；编辑先进草稿，保存落盘，删除即时生效。 */
 export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
   const dockRef = useProviderActionClearance();
   const { draft } = lib;
@@ -160,8 +157,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
       models: Array.from(existingMap.values()),
     });
   };
-  // D3 客户端标识：显式自定义 User-Agent（大小写不敏感）覆盖所选标识——出站仍单头，
-  // 这里把覆盖来源说清楚（CI-04「UI 能说明覆盖来源」）。
+  // D3 客户端标识：自定义 User-Agent（大小写不敏感）覆盖所选标识。
   const identityOverridden = draft.customHeaders.some(
     (h) => h.name.trim().toLowerCase() === 'user-agent',
   );
@@ -497,12 +493,12 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                     <p role="status" className="cli-login-inline-hint">
                       <span>{t('settings.cliLoginProviderHint')}</span>
                       {draft.protocol === 'antigravity-cli' &&
-                      antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t) ? (
-                        <span>
-                          {' '}
-                          · {antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t)}
-                        </span>
-                      ) : null}
+                        antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t) && (
+                          <span>
+                            {' '}
+                            · {antigravityAcpDiagnosticMessage(lib.cliDiscovery?.detail, t)}
+                          </span>
+                        )}
                     </p>
                   ) : null}
                   {agyCatalogNote ? (
@@ -684,7 +680,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                     }
                   />
                 ) : null}
-                {/* ToS 灰区风险备注（用户 2026-09-12 拍板）——文案单源 settings.cliTosRiskNote。 */}
+                {/* ToS 灰区风险备注——文案单源 settings.cliTosRiskNote。 */}
                 {draft.protocol === 'antigravity-cli' ? (
                   <SettingsCard
                     className="provider-tos-note"
@@ -791,9 +787,7 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
                     ) : undefined
                   }
                 >
-                  {/* D3 客户端标识：该连接出站 User-Agent 槽（两选项名称 = 已批准产品行为表；
-                  '' 是旧配置未设置态的占位——只在值本就是 '' 时显示，避免把旧配置静默
-                  改写成显式选择）。 */}
+                  {/* D3 客户端标识：出站 User-Agent 槽；'' 仅用于保留旧配置未设置态。 */}
                   <SettingsCard
                     header={t('settings.clientIdentity')}
                     labelFor={ids.clientIdentity}
@@ -893,6 +887,8 @@ export function ProviderDetail({ lib, onBack, onSave, t }: Props) {
         onRemoveModel={lib.removeModelEntry}
         onFillNovelAiPreset={fillNovelAiPreset}
         onAddDecisionModel={addDecisionModel}
+        savedKeyId={lib.selectedKey?.id ?? null}
+        dirty={lib.dirty}
         t={t}
       />
 

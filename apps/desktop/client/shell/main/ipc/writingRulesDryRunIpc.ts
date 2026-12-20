@@ -71,7 +71,7 @@ export function runWritingRulesDryRunForProject(
   const rulesConfig: WritingRulesConfig = loadedRules ?? writingRulesConfigSchema.parse({});
 
   // Strictly zero disk writes, zero ephemeralRevisionNote consumption, zero LLM calls.
-  return evaluateWritingRulesDryRun({
+  const evaluated = evaluateWritingRulesDryRun({
     rulesConfig,
     context: {
       applyTo: input.applyTo ?? 'write',
@@ -90,6 +90,10 @@ export function runWritingRulesDryRunForProject(
     ...(input.sampleDraftText !== undefined ? { sampleDraftText: input.sampleDraftText } : {}),
     includeEphemeralNote: input.includeEphemeralNote ?? true,
   });
+
+  return effectiveTrack.allowAdult
+    ? evaluated
+    : { ...evaluated, effectiveRatingTrack: effectiveTrack, allowAdult: false };
 }
 
 export function registerWritingRulesDryRunIpc(

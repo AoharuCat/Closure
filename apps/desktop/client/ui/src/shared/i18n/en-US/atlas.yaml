@@ -165,6 +165,21 @@ atlas:
     savedLabel: 'Saved revision {revision} · {bytes} bytes'
     archivePreviewLabel: 'Project {project} · revision {revision} · {maps} maps · {assets} assets'
     imagePreviewLabel: '{width} × {height} · {bytes} bytes'
+    export:
+      toggle: "HD & layered export"
+      mode: "Export scope"
+      modeViewport: "Current view (1×)"
+      modeFull: "Full map HD"
+      modeLayered: "Transparent layers"
+      scale: "Scale"
+      hideGrid: "Hide coordinate grid"
+      transparentBackdrop: "Transparent background"
+      layerTerrain: "Terrain"
+      layerWater: "Water"
+      layerRoutes: "Routes"
+      layerLabels: "Labels"
+      run: "Export PNG"
+      downgraded: "Target size exceeded the limit; adjusted to {scale}× ({width} × {height} px)."
   reading:
     title: "Selected reading"
     mode: "Atlas mode"
@@ -612,6 +627,18 @@ atlas:
     sizeLabel: "Decoded image: {width} × {height} pixels"
     placementLabel: "Accepted origin ({originX}, {originY}) · X axis ({xAxisX}, {xAxisY}) · Y axis ({yAxisX}, {yAxisY})"
     pointLabel: "Control point {index}"
+    extract:
+      title: "Extract terrain from base image"
+      resolution: "Sampling resolution"
+      resolutionOption: "{size} cells"
+      darkOcean: "Invert dark ocean"
+      includeBarriers: "Also extract mountain barriers"
+      run: "Extract"
+      success: "Extracted terrain and {count} barriers from the base image. You can undo anytime."
+      unavailable: "The base image is not ready or aligned yet. Finish aligning it first."
+      terrainTitle: "Extracted terrain"
+      barrierTitle: "Extracted barrier"
+      failed: "Extraction failed. Check image clarity and try again."
 
   sandbox:
     returnToOrigin: "Back to {page}"

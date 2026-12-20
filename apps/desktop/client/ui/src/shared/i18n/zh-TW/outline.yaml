@@ -1670,6 +1670,17 @@ structure:
       plant: "埋設"
       feed: "餵草迴響"
       payoff: "回收／反轉"
+    propCustody:
+      regionLabel: "關鍵道具追蹤提醒"
+      summary: "{n} 項道具待留意"
+      splitBadge: "歸屬分離"
+      staleBadge: "久未登場"
+      splitItem: "{name}：歸屬 {owner}，現由 {holder} 持有"
+      staleItem: "{name}：已 {gap} 章未提及"
+      neverSeenItem: "{name}：近 {gap} 章未見提及"
+      showMore: "其餘 {n} 項"
+      showLess: "收合"
+      openCardHint: "點擊開啟對應道具設定卡"
   createSceneDialog:
     title: "新建場景"
     sceneTitleLabel: "場景標題"

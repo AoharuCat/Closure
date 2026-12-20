@@ -59,7 +59,9 @@ function mapBeatKindToRadar(kind: PromiseBeatKind): {
   return { kind: 'feed', icon: 'refresh' };
 }
 
-function safeParseEpisodes(raw: unknown): EpisodeOutline[] {
+export const DEFAULT_VISIBLE_RADAR_ROWS = 2;
+
+export function safeParseEpisodes(raw: unknown): EpisodeOutline[] {
   if (!Array.isArray(raw)) return [];
   const out: EpisodeOutline[] = [];
   for (const item of raw) {
@@ -67,6 +69,100 @@ function safeParseEpisodes(raw: unknown): EpisodeOutline[] {
     if (parsed.success) out.push(parsed.data);
   }
   return out;
+}
+
+export function buildMarkersByColumn(
+  markers: readonly RadarChapterMarker[],
+): Map<number, RadarChapterMarker[]> {
+  const byCol = new Map<number, RadarChapterMarker[]>();
+  for (const m of markers) {
+    const list = byCol.get(m.chapterIndex) ?? [];
+    list.push(m);
+    byCol.set(m.chapterIndex, list);
+  }
+  return byCol;
+}
+
+export function resolveChapterDraftCadence(
+  row: Pick<ForeshadowRadarRow, 'promiseId' | 'cadenceChapters'>,
+  draftById: Readonly<Record<string, string>>,
+): string {
+  return (
+    draftById[row.promiseId] ??
+    (row.cadenceChapters !== undefined ? String(row.cadenceChapters) : '')
+  );
+}
+
+export function resolveRadarFeedEpisode(
+  episodes: readonly EpisodeOutline[],
+  row: Pick<ForeshadowRadarRow, 'suggestedFeedEpisodeId' | 'suggestedFeedChapter'>,
+): EpisodeOutline | undefined {
+  return (
+    (row.suggestedFeedEpisodeId
+      ? episodes.find((e) => e.id === row.suggestedFeedEpisodeId)
+      : undefined) ??
+    episodes.find((e) => e.index === row.suggestedFeedChapter) ??
+    episodes[episodes.length - 1]
+  );
+}
+
+export function buildRadarFeedFocus(
+  ep: Pick<EpisodeOutline, 'phase_ref' | 'unit_ref' | 'id'> | undefined,
+  row: Pick<ForeshadowRadarRow, 'suggestedFeedChapter'>,
+  label: string,
+) {
+  return {
+    phaseId: ep?.phase_ref,
+    unitId: ep?.unit_ref,
+    episodeId: ep?.id,
+    chapterFrom: row.suggestedFeedChapter,
+    chapterTo: row.suggestedFeedChapter,
+    label,
+  };
+}
+
+export function parsePositiveCadenceInput(rawValue: string): {
+  valid: boolean;
+  value: number | null;
+} {
+  const trimmed = rawValue.trim();
+  const parsed = trimmed === '' ? null : Number.parseInt(trimmed, 10);
+  if (trimmed !== '' && (!Number.isInteger(parsed) || (parsed ?? 0) <= 0)) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: parsed };
+}
+
+export function buildRadarArrangementAction(input: {
+  arrangementId: string;
+  promiseId: string;
+  episodeId: string;
+  sceneRef?: string;
+  note: string;
+}) {
+  return {
+    type: 'set_arrangement' as const,
+    arrangementId: input.arrangementId,
+    expected: null,
+    next: {
+      id: input.arrangementId,
+      promiseId: input.promiseId,
+      episodeId: input.episodeId,
+      ...(input.sceneRef ? { sceneRef: input.sceneRef } : {}),
+      kind: 'advance' as const,
+      note: input.note,
+    },
+  };
+}
+
+export function buildRadarCadenceAction(
+  existing: Pick<PromiseEntry, 'id' | 'title' | 'summary'>,
+  cadenceChapters: number | null,
+) {
+  return {
+    type: 'add_promise' as const,
+    promise: { id: existing.id, title: existing.title, summary: existing.summary, cadenceChapters },
+  };
 }
 
 export function normalizePromiseRegistry(raw: unknown): PromiseRegistry {

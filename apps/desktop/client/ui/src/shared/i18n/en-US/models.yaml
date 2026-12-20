@@ -351,6 +351,26 @@ modelRoles:
   subtabWriting: Writing & Retrieval
   subtabEnhanced: "SillyTavern Compat & Dual-Track Generation"
   subtabPool: Discussion Pool
+  capabilityProbe:
+    action: "Check capabilities"
+    probing: "Checking…"
+    hint: "Sends one lightweight request only when clicked to verify structured output and disabling thinking. Never runs automatically."
+    jsonOutput: "Structured output"
+    thinkingOff: "Disable thinking"
+    outcomeSupported: "Supported"
+    outcomeUnsupported: "Unsupported"
+    outcomeInconclusive: "Inconclusive"
+    outcomeSkipped: "Skipped"
+    probedAt: "Last checked: {time}"
+    saveFirst: "Save the current provider settings before checking capabilities."
+    sandboxBlocked: "Real capability checks are disabled in the showcase book."
+    localOnlyBlocked: "This project uses local models only, so non-local connections cannot be checked."
+    unsupportedProtocol: "This command-line connection does not support capability checks yet."
+    errorExplicitOnly: "Capability checks can only be started manually."
+    errorBudgetExceeded: "The check stopped after reaching its single-run usage limit."
+    errorNotFound: "Could not find the saved model configuration. Refresh and try again."
+    errorUnavailable: "Capability checks are unavailable in this environment."
+    errorFailed: "Capability check did not finish. Check your network, address, or API key and try again."
 
 # ── embeddingSettings ──
 embeddingSettings:

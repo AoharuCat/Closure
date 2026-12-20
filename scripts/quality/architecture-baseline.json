@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1617,
+  "totalViolations": 1616,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 73,
     "no-main-process-import-cycle": 287,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 376,
+    "no-new-file-over-500-lines": 375,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
@@ -1789,7 +1789,7 @@
       "symbol": "hasPromiseWorkspaceBridge->window.closureDesktop",
       "anchor": "9a018260fb7bf3a7",
       "sample": "typeof window.closureDesktop?.setting?.readPromiseWorkspace === 'function' &&",
-      "line": 38,
+      "line": 44,
       "count": 1
     },
     {
@@ -1799,7 +1799,7 @@
       "symbol": "hasPromiseWorkspaceBridge->window.closureDesktop",
       "anchor": "d42f35a11fed63c3",
       "sample": "typeof window.closureDesktop?.setting?.commitPromiseWorkspace === 'function'",
-      "line": 39,
+      "line": 45,
       "count": 1
     },
     {
@@ -3189,7 +3189,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "4d2419258d8972ae",
       "sample": "const exists = await window.closureDesktop.fs.pathExists(tab.path);",
-      "line": 941,
+      "line": 929,
       "count": 1
     },
     {
@@ -3199,7 +3199,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "590cffb33bd9c561",
       "sample": "const html = await window.closureDesktop?.fs?.docxToHtml?.(path);",
-      "line": 869,
+      "line": 850,
       "count": 1
     },
     {
@@ -3209,7 +3209,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "5b2ba1e6778c8aea",
       "sample": "const html = await window.closureDesktop?.fs?.docxToHtml?.(tab.path);",
-      "line": 952,
+      "line": 940,
       "count": 1
     },
     {
@@ -3219,7 +3219,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "6ac4df7497fbc5cd",
       "sample": "if (typeof window.closureDesktop?.fs?.pathExists === 'function') {",
-      "line": 939,
+      "line": 927,
       "count": 1
     },
     {
@@ -3229,7 +3229,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "6af6ad2f166415f3",
       "sample": "const content = await window.closureDesktop?.fs?.readFile(last.path);",
-      "line": 640,
+      "line": 627,
       "count": 1
     },
     {
@@ -3239,7 +3239,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "9900b5d17c0c2aba",
       "sample": "const raw = await window.closureDesktop?.fs?.readFile?.(path);",
-      "line": 881,
+      "line": 862,
       "count": 1
     },
     {
@@ -3249,7 +3249,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "b736e5fe2e4f8ba6",
       "sample": "if (typeof window.closureDesktop?.fs?.readFile !== 'function') {",
-      "line": 978,
+      "line": 964,
       "count": 1
     },
     {
@@ -3259,7 +3259,7 @@
       "symbol": "createFileTabsSlice->window.closureDesktop",
       "anchor": "e051884c500d6844",
       "sample": "const raw = await window.closureDesktop.fs.readFile(tab.path);",
-      "line": 982,
+      "line": 968,
       "count": 1
     },
     {
@@ -3269,7 +3269,7 @@
       "symbol": "loadSingleCandidate->window.closureDesktop",
       "anchor": "0338b1d5aa3e52ec",
       "sample": "const html = await window.closureDesktop?.fs?.docxToHtml?.(saved.path);",
-      "line": 769,
+      "line": 750,
       "count": 1
     },
     {
@@ -3279,7 +3279,7 @@
       "symbol": "loadSingleCandidate->window.closureDesktop",
       "anchor": "c42bb3ba46652729",
       "sample": "const raw = await window.closureDesktop?.fs?.readFile(saved.path);",
-      "line": 759,
+      "line": 740,
       "count": 1
     },
     {
@@ -3289,7 +3289,7 @@
       "symbol": "reloadFile->window.closureDesktop",
       "anchor": "206ab2daf6953db8",
       "sample": "const raw = await window.closureDesktop?.fs?.readFile(path);",
-      "line": 1049,
+      "line": 1056,
       "count": 1
     },
     {
@@ -3299,7 +3299,7 @@
       "symbol": "saveFileWithOutcome->window.closureDesktop",
       "anchor": "7b95222c6bdccc38",
       "sample": "const ok = await window.closureDesktop?.fs?.writeFile(file.path, contentToSave, expected);",
-      "line": 283,
+      "line": 274,
       "count": 1
     },
     {
@@ -3309,7 +3309,7 @@
       "symbol": "saveFileWithOutcome->window.closureDesktop",
       "anchor": "eb57bc3810e64d0e",
       "sample": "? await window.closureDesktop?.fs?.readFile(file.path)",
-      "line": 277,
+      "line": 268,
       "count": 1
     },
     {
@@ -6653,10 +6653,10 @@
       "file": "apps/desktop/client/ui/src/features/atlas/AtlasCanvas.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1251 lines (limit 800)",
-      "line": 1251,
+      "sample": "1226 lines (limit 800)",
+      "line": 1226,
       "count": 1,
-      "maxLines": 1251
+      "maxLines": 1226
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/atlas/AtlasEditor.tsx|<file-lines>|max-lines:800",
@@ -6664,10 +6664,10 @@
       "file": "apps/desktop/client/ui/src/features/atlas/AtlasEditor.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "830 lines (limit 800)",
-      "line": 830,
+      "sample": "814 lines (limit 800)",
+      "line": 814,
       "count": 1,
-      "maxLines": 830
+      "maxLines": 814
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/atlas/AtlasEvolutionTab.tsx|<file-lines>|max-lines:800",
@@ -6752,10 +6752,10 @@
       "file": "apps/desktop/client/ui/src/features/atlas/paintAtlas.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2321 lines (limit 800)",
-      "line": 2321,
+      "sample": "2320 lines (limit 800)",
+      "line": 2320,
       "count": 1,
-      "maxLines": 2321
+      "maxLines": 2320
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/atlas/useAtlasSession.ts|<file-lines>|max-lines:800",
@@ -7104,10 +7104,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/ProviderDetail.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "963 lines (limit 800)",
-      "line": 963,
+      "sample": "959 lines (limit 800)",
+      "line": 959,
       "count": 1,
-      "maxLines": 963
+      "maxLines": 959
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/RolesEnhancedGenerationGroup.tsx|<file-lines>|max-lines:800",
@@ -7302,10 +7302,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardForm.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2866 lines (limit 800)",
-      "line": 2866,
+      "sample": "2793 lines (limit 800)",
+      "line": 2793,
       "count": 1,
-      "maxLines": 2866
+      "maxLines": 2793
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardSchemaDrawer.tsx|<file-lines>|max-lines:800",
@@ -7467,10 +7467,10 @@
       "file": "apps/desktop/client/ui/src/features/usage/UsageSettingsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1126 lines (limit 800)",
-      "line": 1126,
+      "sample": "1069 lines (limit 800)",
+      "line": 1069,
       "count": 1,
-      "maxLines": 1126
+      "maxLines": 1069
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/world-state/WorldStatePanel.tsx|<file-lines>|max-lines:800",
@@ -7544,10 +7544,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/WritingRulesPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1073 lines (limit 800)",
-      "line": 1073,
+      "sample": "1068 lines (limit 800)",
+      "line": 1068,
       "count": 1,
-      "maxLines": 1073
+      "maxLines": 1068
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/writing/AuditRescueDrawer.tsx|<file-lines>|max-lines:800",
@@ -7797,10 +7797,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/fileTabsSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1223 lines (limit 800)",
-      "line": 1223,
+      "sample": "1204 lines (limit 800)",
+      "line": 1204,
       "count": 1,
-      "maxLines": 1223
+      "maxLines": 1204
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/projectSlice.ts|<file-lines>|max-lines:800",
@@ -13703,10 +13703,10 @@
       "file": "apps/desktop/client/ui/src/features/atlas/AtlasFilesPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "641 lines (limit 500)",
-      "line": 641,
+      "sample": "635 lines (limit 500)",
+      "line": 635,
       "count": 1,
-      "maxLines": 641
+      "maxLines": 635
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/atlas/AtlasOnboardingGuide.tsx|<file-lines>|max-lines:500",
@@ -14422,17 +14422,6 @@
       "line": 623,
       "count": 1,
       "maxLines": 623
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/structure/ForeshadowRadarBand.tsx|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/structure/ForeshadowRadarBand.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "517 lines (limit 500)",
-      "line": 517,
-      "count": 1,
-      "maxLines": 517
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/structure/reservoirBandModel.ts|<file-lines>|max-lines:500",

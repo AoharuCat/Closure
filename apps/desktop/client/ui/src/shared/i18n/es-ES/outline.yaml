@@ -1668,6 +1668,17 @@ structure:
       plant: "Siembra"
       feed: "Toque"
       payoff: "Cobro / Giro"
+    propCustody:
+      regionLabel: "Avisos de seguimiento de objetos clave"
+      summary: "{n} objetos por revisar"
+      splitBadge: "Posesión separada"
+      staleBadge: "Ausente mucho tiempo"
+      splitItem: "{name}: de {owner}, en poder de {holder}"
+      staleItem: "{name}: sin mencionar durante {gap} capítulos"
+      neverSeenItem: "{name}: no aparece en los últimos {gap} capítulos"
+      showMore: "{n} más"
+      showLess: "Contraer"
+      openCardHint: "Haz clic para abrir la ficha del objeto"
   createSceneDialog:
     title: "Nueva escena"
     sceneTitleLabel: "Título de la escena"

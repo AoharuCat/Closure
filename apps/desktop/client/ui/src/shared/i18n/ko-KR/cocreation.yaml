@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: 권말 회고 및 POV 감사
     writingMenu: 공동 창작
     writingMenuTooltip: 문체 학습, 로컬 기억 회상, 복선 간트, 권말 회고, 다중 버전 비교 열기
+    contextDelivery: "컨텍스트 전달 내역"
   style:
     afterTextLabel: 작가 최종본
     afterTextPlaceholder: 직접 다듬은 최종 원고 구절을 붙여넣거나 입력하세요…
@@ -458,3 +459,36 @@ cocreation:
       stale: 오래된 컨텍스트 정리됨
       compacted: 압축 병합됨
       other: 정책에 따라 제외됨
+  delivery:
+    title: "컨텍스트 전달 내역"
+    subtitle: "이번 집필에 실제로 포함된 자료 블록과 예산 상태를 읽기 전용으로 확인합니다"
+    refreshBtn: "새로 고침"
+    readOnlyNotice: "확인 전용 화면입니다. 여기서 프롬프트를 편집하거나 저장할 수 없습니다."
+    loading: "전달 기록 불러오는 중…"
+    emptyTitle: "전달 기록이 아직 없습니다"
+    emptyDesc: "집필을 한 번 완료하면 실제로 전달된 자료 블록과 축소 내역이 표시됩니다."
+    slotSelectAria: "스냅샷 배치 선택"
+    slotOption: "스냅샷 #{seq} ({tokens} Token)"
+    episodeBadge: "챕터 단위: {episode}"
+    episodeFallback: "현재 챕터"
+    budgetBadge: "추정 {tokens} / {window} Token"
+    statusCount:
+      selected: "선택 {count}"
+      compressed: "압축 {count}"
+      dropped: "제외 {count}"
+      missing_required: "필수 누락 {count}"
+    mutedSlotsNotice: "비활성화된 보조 슬롯: {slots}"
+    blockMetrics: "추정 {tokens} Token · {chars}자"
+    requiredTag: "필수"
+    reasonToggle: "처리 설명 보기"
+    status:
+      selected: "선택됨"
+      compressed: "압축됨"
+      dropped: "제외됨"
+      missing_required: "필수 누락"
+    block:
+      chapterNodes: "챕터 노드 및 줄거리"
+      spatialWorldSim: "공간 및 세계 상태"
+      writingRulesContract: "집필 규칙 및 제약"
+      climaxDirective: "절정 호흡 안내"
+      activeDecisions: "적용 중인 결정 기록"

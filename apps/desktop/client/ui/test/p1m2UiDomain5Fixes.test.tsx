@@ -361,9 +361,15 @@ describe('P1 Micro Batch 2 — Domain 5 UI Fixes (#3–#9)', () => {
       resolve(__dirname, '../src/features/structure/ForeshadowRadarBand.tsx'),
       'utf8',
     );
-    expect(radarSrc).toContain(
+    const modelSrc = readFileSync(
+      resolve(__dirname, '../src/features/structure/foreshadowRadarModel.ts'),
+      'utf8',
+    );
+    expect(radarSrc).toContain('parsePositiveCadenceInput(rawValue)');
+    expect(modelSrc).toContain(
       "const parsed = trimmed === '' ? null : Number.parseInt(trimmed, 10);",
     );
+    expect(modelSrc).toContain('cadenceChapters');
   });
 
   it('#8 VolumeRetrospectivePanel selects real phase.id, auto-loads persisted retro, and saves author notes', async () => {

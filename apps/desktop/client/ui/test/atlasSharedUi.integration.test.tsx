@@ -210,6 +210,8 @@ describe('actual shared Atlas UI and bilingual loader', () => {
         'atlas.undercurrent.',
         'atlas.genrePreset.',
         'atlas.visualBackdrop.',
+        'atlas.baseImage.extract.',
+        'atlas.files.export.',
         'atlasDetail.',
       ];
       const directPrefixedYamlKeys = localYaml
@@ -475,6 +477,8 @@ describe('actual shared Atlas UI and bilingual loader', () => {
         distance: 12,
         mode: 'walk',
         shortcut: 'Ctrl+Z',
+        scale: 2,
+        size: 64,
       };
       for (const leaf of localYaml) {
         expect(typeof leaf.value, leaf.path).toBe('string');

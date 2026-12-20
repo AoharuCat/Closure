@@ -1706,6 +1706,17 @@ structure:
       plant: "Setzung"
       feed: "Echo-Pflege"
       payoff: "Einlösung / Wende"
+    propCustody:
+      regionLabel: "Hinweise zu Schlüsselobjekten"
+      summary: "{n} Objekte zu prüfen"
+      splitBadge: "Getrennter Besitz"
+      staleBadge: "Lange nicht erwähnt"
+      splitItem: "{name}: Eigentümer {owner}, getragen von {holder}"
+      staleItem: "{name}: seit {gap} Kapiteln unerwähnt"
+      neverSeenItem: "{name}: in den letzten {gap} Kapiteln nicht aufgetaucht"
+      showMore: "{n} weitere"
+      showLess: "Einklappen"
+      openCardHint: "Klicken, um diese Objektkarte zu öffnen"
   createSceneDialog:
     title: "Neue Szene"
     sceneTitleLabel: "Szenentitel"

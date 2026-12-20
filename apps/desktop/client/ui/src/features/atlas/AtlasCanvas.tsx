@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -31,7 +32,7 @@ import {
   type EditorTool,
   type RenderItem,
 } from './editorModel';
-import { paintAtlas, type AtlasPaintOptions, type AtlasSemanticPaintTokens } from './paintAtlas';
+import { paintAtlas, type AtlasPaintOptions } from './paintAtlas';
 import {
   applyBaseImageCornerDrag,
   hitTestBaseImageHandle,
@@ -40,6 +41,12 @@ import {
 } from './baseImageCornerDrag';
 import { Button } from '../../shared/components/fluent';
 import type { AtlasCameraStore } from './atlasCameraStore';
+import {
+  observeAtlasCanvasHost,
+  readAtlasSemanticTokens,
+  syncCanvasBackingSize,
+} from './editor/atlasCanvasViewport';
+import { AtlasBaseImageExtractContext } from './editor/extractBaseImageTerrain';
 import type { AtlasFilePort } from './ports';
 import type { AtlasMessages } from './messages';
 
@@ -116,46 +123,6 @@ export interface AtlasCanvasProps {
   onPlaybackDragAttempt?(): void;
   topOverlay?: ReactNode;
   bottomLeftOverlay?: ReactNode;
-}
-
-function readAtlasSemanticTokens(style: CSSStyleDeclaration): Partial<AtlasSemanticPaintTokens> {
-  const token = (name: string) => style.getPropertyValue(name).trim() || undefined;
-  const factions = [0, 1, 2, 3, 4, 5].map((i) => ({
-    fill: style.getPropertyValue(`--atlas-faction-${i}-fill`).trim(),
-    stroke: style.getPropertyValue(`--atlas-faction-${i}-stroke`).trim(),
-  }));
-  const hasAllFactions = factions.every((f) => Boolean(f.fill && f.stroke));
-  return {
-    canvasBg: token('--atlas-canvas-bg'),
-    gridStroke: token('--atlas-grid-stroke'),
-    nodeCardBg: token('--atlas-node-card-bg'),
-    nodeCardStroke: token('--atlas-node-card-stroke'),
-    candidateBg: token('--atlas-candidate-bg'),
-    candidateStroke: token('--atlas-candidate-stroke'),
-    candidateText: token('--atlas-candidate-text'),
-    passageOpen: token('--atlas-passage-open'),
-    passageSecret: token('--atlas-passage-secret'),
-    passageBlocked: token('--atlas-passage-blocked'),
-    routeHighlight: token('--atlas-route-highlight'),
-    routeFootprint: token('--atlas-route-footprint'),
-    pawnProtagonist: token('--atlas-pawn-protagonist'),
-    pawnAlly: token('--atlas-pawn-ally'),
-    pawnRival: token('--atlas-pawn-rival'),
-    threatBg: token('--atlas-threat-bg'),
-    threatStroke: token('--atlas-threat-stroke'),
-    threatText: token('--atlas-threat-text'),
-    damageBg: token('--atlas-damage-bg'),
-    damageStroke: token('--atlas-damage-stroke'),
-    damageText: token('--atlas-damage-text'),
-    fogFill: token('--atlas-fog-fill'),
-    fogStroke: token('--atlas-fog-stroke'),
-    fogHatch: token('--atlas-fog-hatch'),
-    fogText: token('--atlas-fog-text'),
-    overrideBg: token('--atlas-override-bg'),
-    overrideStroke: token('--atlas-override-stroke'),
-    overrideFg: token('--atlas-override-fg'),
-    ...(hasAllFactions ? { factions } : {}),
-  };
 }
 
 function cursorForCornerHandle(handle: BaseImageDragHandle | null): string | undefined {
@@ -417,6 +384,9 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | undefined>(undefined);
   const [size, setSize] = useState({ width: 800, height: 540 });
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const extractCtx = useContext(AtlasBaseImageExtractContext);
   const liveDecodedRef = useRef<ManagedImageResource | undefined>(undefined);
   const lastImageRetryRef = useRef(0);
   const [decoded, setDecoded] = useState<{
@@ -608,24 +578,31 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
   }, [authorImage, imageRetry, onImageState]);
 
   useEffect(() => {
+    extractCtx?.setDecodedImage(
+      decoded
+        ? {
+            source: decoded.source,
+            image: decoded.image,
+            width: decoded.width,
+            height: decoded.height,
+          }
+        : null,
+    );
+  }, [extractCtx, decoded]);
+  useEffect(() => {
     const element = host.current;
     if (!element) return;
-    const measure = () => {
-      const next = {
-        width: Math.max(1, element.clientWidth),
-        height: Math.max(1, element.clientHeight),
-      };
-      setSize(next);
-      onSize(next);
-    };
-    measure();
-    if (typeof ResizeObserver !== 'function') {
-      window.addEventListener('resize', measure);
-      return () => window.removeEventListener('resize', measure);
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    return observeAtlasCanvasHost(element, {
+      getCanvas: () => canvas.current,
+      paintSync: (next) => {
+        sizeRef.current = next;
+        paintFrameRef.current();
+      },
+      onResize: (next) => {
+        setSize(next);
+        onSize(next);
+      },
+    });
   }, [onSize]);
 
   const effectivePaintOptions = useMemo<AtlasPaintOptions | undefined>(() => {
@@ -663,11 +640,12 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
   ]);
 
   const paintFrame = useCallback(() => {
+    const frameSize = sizeRef.current;
     const activeCamera = getCamera();
     if (minimapViewportRef.current) {
       minimapViewportRef.current.setAttribute(
         'points',
-        computeClampedMinimapPoints(activeCamera, miniCamera, size.width, size.height),
+        computeClampedMinimapPoints(activeCamera, miniCamera, frameSize.width, frameSize.height),
       );
     }
     const element = canvas.current;
@@ -692,10 +670,7 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
       return;
     }
     const ratio = window.devicePixelRatio || 1;
-    const targetW = Math.round(size.width * ratio);
-    const targetH = Math.round(size.height * ratio);
-    if (element.width !== targetW) element.width = targetW;
-    if (element.height !== targetH) element.height = targetH;
+    syncCanvasBackingSize(element, frameSize.width, frameSize.height, ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     const style = getComputedStyle(element);
     const color = (token: string) => style.getPropertyValue(token).trim();
@@ -737,8 +712,8 @@ export function AtlasCanvas(props: AtlasCanvasProps) {
         water: color('--colorPaletteBlueBackground2'),
         tokens: semanticTokens,
       },
-      size.width,
-      size.height,
+      frameSize.width,
+      frameSize.height,
       tool === 'vertex',
       currentImage,
       framePaintOptions,

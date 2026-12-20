@@ -568,6 +568,8 @@ settingPage:
       basics-type: "種別"
       basics-rarity: "希少度"
       basics-system: "所属体系"
+      basics-ownerId: "所有者"
+      basics-holderId: "現在の所持者"
       appearance-dimensions: "寸法と材質"
       appearance-visual: "視覚要素"
       appearance-sound: "聴覚要素"
@@ -776,6 +778,22 @@ settingPage:
     opusFreeBadge: 標準無料サイズ
     openStudioBtn: スタジオを開く
     dismissBtn: 閉じる
+  naming:
+    randomTriggerLabel: "ランダム命名"
+    randomTriggerHint: "文化圏に合わせて候補名を生成し、既存の名称との重複を自動で回避します"
+    cultureLabel: "文化圏"
+    culture:
+      cn_classical: "中華古典"
+      cn_wuxia: "武侠・江湖"
+      west_latin: "欧州古典"
+      west_nordic: "北欧風"
+      jp_classical: "和風古典"
+      fantasy_neutral: "ファンタジー汎用"
+    refresh: "別の候補"
+    loading: "生成中…"
+    empty: "利用できる候補がありません。文化圏を変えるか再試行してください"
+    failed: "生成に失敗しました。しばらくしてから再試行してください"
+    footerHint: "ローカルで生成され、既存の名称との重複は自動で除外されます"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

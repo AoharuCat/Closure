@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AtlasFilePreview,
   AtlasFileSaveResult,
@@ -23,31 +23,15 @@ import {
   PopoverTrigger,
   Select,
   Spinner,
-  makeStyles,
 } from '../../shared/components/fluent';
-import { useConfirmStore } from '../../shared/store/confirmStore';
-import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
+import { AtlasPngExportContext } from './editor/atlasPngExport';
+import {
+  AtlasPngExportMenuItems,
+  isAtlasMenuEscapeBlocked,
+  useAtlasFilesMenuStyles,
+} from './editor/AtlasPngExportMenuItems';
 import type { AtlasMessages } from './messages';
 import type { AtlasFilePort } from './ports';
-
-const useAtlasFilesMenuStyles = makeStyles({
-  popoverSurface: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '2px',
-    minWidth: '196px',
-    padding: 'var(--space-2xs)',
-  },
-});
-
-function isEscapeDismissBlocked(event?: { defaultPrevented?: boolean }): boolean {
-  return (
-    Boolean(event?.defaultPrevented) ||
-    useModalStackStore.getState().hasAnyModal() ||
-    useConfirmStore.getState().confirmOpen ||
-    hasActiveBlockingModal()
-  );
-}
 
 type PointInput = { pixelX: string; pixelY: string; planeX: string; planeY: string };
 const emptyPoints = (): [PointInput, PointInput, PointInput] => [
@@ -332,10 +316,11 @@ export function AtlasFilesMenu({ controller }: { controller: AtlasFilesControlle
   } = controller;
   const f = m.files;
   const styles = useAtlasFilesMenuStyles();
+  const pngExportCtx = useContext(AtlasPngExportContext);
 
   const handleOpenChange = useCallback(
     (event: { type?: string; defaultPrevented?: boolean } | undefined, data: { open: boolean }) => {
-      if (!data.open && event?.type === 'keydown' && isEscapeDismissBlocked(event)) {
+      if (!data.open && event?.type === 'keydown' && isAtlasMenuEscapeBlocked(event)) {
         return;
       }
       setMenuOpen(data.open);
@@ -347,7 +332,7 @@ export function AtlasFilesMenu({ controller }: { controller: AtlasFilesControlle
     if (!menuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (isEscapeDismissBlocked(event)) return;
+      if (isAtlasMenuEscapeBlocked(event)) return;
       setMenuOpen(false);
     };
     document.addEventListener('keydown', onKeyDown);
@@ -415,6 +400,15 @@ export function AtlasFilesMenu({ controller }: { controller: AtlasFilesControlle
           >
             {f.savePng}
           </Button>
+          {pngExportCtx && (
+            <AtlasPngExportMenuItems
+              disabled={!enabled || busy || unknown || !canExport}
+              onExport={(options) => {
+                setMenuOpen(false);
+                void pngExportCtx.exportWithOptions(options);
+              }}
+            />
+          )}
           <p className="atlas-viewport-hint">{f.viewportHint}</p>
         </PopoverSurface>
       </Popover>

@@ -203,6 +203,10 @@ let openExternalMock: ReturnType<typeof vi.fn>;
 let loadPrefsMock: ReturnType<typeof vi.fn>;
 let savePrefsMock: ReturnType<typeof vi.fn>;
 
+async function waitForOverviewTiles(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: '用量概览' });
+}
+
 beforeEach(() => {
   usageOverviewMock = vi.fn();
   usageClearMock = vi.fn();
@@ -277,7 +281,8 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
 
   it('聚合瓦片：千分位 tokens 大数字 + 调用/失败 + 细分 + ¥ 小字带「仅供参考」', async () => {
     renderPage();
-    expect(await screen.findByText('今日')).not.toBeNull();
+    const overviewSection = await waitForOverviewTiles();
+    expect(within(overviewSection).getByText('今日')).not.toBeNull();
     expect(screen.getByText('1,670')).not.toBeNull(); // 今日 tokens
     expect(screen.getByText('147,625')).not.toBeNull(); // 累计 tokens
     expect(screen.getByText('3 次调用 · 失败 1 次')).not.toBeNull();
@@ -420,7 +425,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
       },
     });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     const tiles = screen.getAllByTestId('usage-tile');
     const todayTile = tiles[0]!;
     expect(within(todayTile).getByText('未上报')).not.toBeNull();
@@ -443,7 +448,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
 
   it('CR-13：聚合瓦片 section 标签中性（「用量概览」，非「累计」）', async () => {
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     const section = document.querySelector('section.usage-tiles');
     expect(section?.getAttribute('aria-label')).toBe('用量概览');
   });
@@ -455,7 +460,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
       byTask: [],
     });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     // total.calls > 0（非整页空态）但两分解表空——空态提示（recentEmpty 同款文案）×2。
     expect(screen.queryAllByText('暂无调用记录。').length).toBeGreaterThanOrEqual(2);
     // 两 section 内均无 table（header-only 空表不渲染；recent 表的「档位」列不受影响）。
@@ -514,13 +519,13 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
 
   it('ToS 风险备注行渲染（共享组件，文案单源 settings.cliTosRiskNote）', async () => {
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     expect(screen.getByText(translate('zh-CN', 'settings.cliTosRiskNote'))).not.toBeNull();
   });
 
   it('保留天数输入在位：初值 = overview.retentionDays；清空钮在位', async () => {
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     // C3.2 W3 起页面有三枚 number 输入——按 id 定位保留天数框。
     expect((document.getElementById('usage-retention-days-input') as HTMLInputElement).value).toBe(
       '90',
@@ -532,7 +537,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
   it('清空 confirm 流：确认 → usageClear → 重拉 overview + toast', async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     expect(usageOverviewMock).toHaveBeenCalledTimes(1);
     usageClearMock.mockResolvedValue({ ok: true, deleted: 7 });
 
@@ -549,7 +554,7 @@ describe('UsageSettingsPage 聚合与分解（加载完成）', () => {
   it('清空 confirm 流：取消 → 不清空不刷新', async () => {
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     await user.click(screen.getByRole('button', { name: '清空全部记录' }));
     const dialog = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
     await user.click(within(dialog).getByRole('button', { name: '取消' }));
@@ -575,7 +580,7 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
       .mockResolvedValueOnce(overviewFixture)
       .mockResolvedValue({ ...overviewFixture, retentionDays: 30 });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     fireEvent.change(retentionInput(), { target: { value: '30' } });
     fireEvent.blur(retentionInput());
     await vi.waitFor(() => expect(savePrefsMock).toHaveBeenCalledTimes(1));
@@ -593,7 +598,7 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
       .mockResolvedValueOnce({ ...overviewFixture, retentionDays: 7 })
       .mockResolvedValue({ ...overviewFixture, retentionDays: 730 });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     fireEvent.change(retentionInput(), { target: { value: '5' } });
     expect(screen.getByText(t('usagePanel.retentionRangeWarn'))).not.toBeNull();
     fireEvent.blur(retentionInput());
@@ -615,7 +620,7 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
 
   it('空输入：blur 回存量显示，零保存', async () => {
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     fireEvent.change(retentionInput(), { target: { value: '' } });
     expect(screen.getByText(t('usagePanel.retentionInvalidWarn'))).not.toBeNull();
     fireEvent.blur(retentionInput());
@@ -628,7 +633,7 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
       .mockResolvedValueOnce(overviewFixture)
       .mockResolvedValue({ ...overviewFixture, retentionDays: 30 });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     fireEvent.change(retentionInput(), { target: { value: '30' } });
     fireEvent.blur(retentionInput());
     await vi.waitFor(() => expect(retentionInput().value).toBe('30'));
@@ -639,7 +644,7 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
 
   it('保存失败：error toast + 回存量显示（不丢原值）', async () => {
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     savePrefsMock.mockRejectedValue(new Error('disk full'));
     fireEvent.change(retentionInput(), { target: { value: '30' } });
     fireEvent.blur(retentionInput());
@@ -666,11 +671,12 @@ describe('保留天数输入（blur 落盘 / 越界钳制 / 回声抑制）', ()
       .mockResolvedValue({ ...overviewFixture, retentionDays: 45 }); // 手动刷新重拉：45
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     // blur 提交 30 → save 悬挂（pending）；期间用户手动刷新 → prop 翻新 45 → 回显 45。
     fireEvent.change(retentionInput(), { target: { value: '30' } });
     fireEvent.blur(retentionInput());
-    await user.click(screen.getByRole('button', { name: '刷新' }));
+    const pageHeader = document.querySelector('header')!;
+    await user.click(within(pageHeader).getByRole('button', { name: '刷新' }));
     await vi.waitFor(() => expect(retentionInput().value).toBe('45'));
     // save 失败落地：回滚必须读 ref 最新值 45（旧闭包 value=90 会把输入打回陈旧值）。
     rejectSave(new Error('disk full'));
@@ -726,7 +732,7 @@ describe('UsageSettingsPage 纯只读用量视图（移除文本月度预算 & �
       budget: { softCny: 0.5, hardCny: 2, state: 'hard', monthSpentCny: 3.5 },
     });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     expect(screen.queryByTestId('usage-budget-section')).toBeNull();
     expect(document.getElementById('usage-budget-soft-input')).toBeNull();
     expect(document.getElementById('usage-budget-hard-input')).toBeNull();
@@ -744,7 +750,7 @@ describe('UsageSettingsPage 纯只读用量视图（移除文本月度预算 & �
       recent: [overviewFixture.recent[0]!],
     });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
     expect(screen.queryByText('月度 AI 积分（Google One）')).toBeNull();
     expect(screen.queryByText('5 小时/周窗口查看指引')).toBeNull();
   });
@@ -787,13 +793,13 @@ describe('UsageSettingsPage 多量纲多币种计费展示契约', () => {
       },
     });
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
 
     // 概览卡严格保持 3 张（今日 / 近 7 日 / 累计），不挂载第 4 张「本月」卡。
     const tiles = screen.getAllByTestId('usage-tile');
     expect(tiles).toHaveLength(3);
     expect(document.querySelector('section.usage-tiles--with-month')).toBeNull();
-    expect(screen.queryByText('本月')).toBeNull();
+    expect(within(screen.getByRole('region', { name: '用量概览' })).queryByText('本月')).toBeNull();
     expect(screen.queryByTestId('usage-budget-section')).toBeNull();
     expect(screen.queryByTestId('usage-billing-group')).toBeNull();
 
@@ -832,7 +838,8 @@ describe('UsageSettingsPage 多量纲多币种计费展示契约', () => {
       },
     });
     renderPage();
-    await screen.findByText('本月');
+    const overviewSection = await waitForOverviewTiles();
+    expect(within(overviewSection).getByText('本月')).not.toBeNull();
 
     const tilesSection = document.querySelector('section.usage-tiles');
     expect(tilesSection?.classList.contains('usage-tiles--with-month')).toBe(true);
@@ -869,7 +876,8 @@ describe('UsageSettingsPage 多量纲多币种计费展示契约', () => {
       },
     });
     renderPage();
-    await screen.findByText('本月');
+    const overviewSection = await waitForOverviewTiles();
+    expect(within(overviewSection).getByText('本月')).not.toBeNull();
     const tiles = screen.getAllByTestId('usage-tile');
     expect(tiles).toHaveLength(4);
     expect(within(tiles[2]!).getByText('3 次调用未配组件单价')).toBeInTheDocument();
@@ -940,7 +948,7 @@ describe('UsageSettingsPage 多量纲多币种计费展示契约', () => {
     });
 
     renderPage();
-    await screen.findByText('今日');
+    await waitForOverviewTiles();
 
     const last7dTile = screen.getAllByTestId('usage-tile')[1]!;
     // 1. 实报 0 用量（complete: true, knownSubtotal: 0）合法显示 ≈ 0

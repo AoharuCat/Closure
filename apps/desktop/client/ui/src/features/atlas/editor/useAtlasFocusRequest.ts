@@ -3,18 +3,71 @@ import type {
   AtlasWorkspace,
   BaseImagePlacementV1,
   Camera2,
+  CollectionName,
+  Entity,
+  HistoryEntry,
   MapDocument,
   SpatialObject,
 } from '@closure/shared-contracts/atlas';
-import { isBaseImagePlacement, isRecord, ownValue } from '@closure/shared-contracts/atlas';
+import {
+  isBaseImagePlacement,
+  isRecord,
+  ownValue,
+  resolveAtlasLinearHistoryStacks,
+  stableStringify,
+} from '@closure/shared-contracts/atlas';
 import type { AtlasHorizonViewMode, WorldMapFocusRequest } from '../../../shared/store/panelsSlice';
 import type { AtlasCameraStore } from '../atlasCameraStore';
-import { fitCamera, visibleItems, type RenderItem } from '../editorModel';
+import { visibleItems, type RenderItem } from '../editorModel';
+import { fitCameraInSafeRect, type AtlasViewportInsets } from './atlasSafeViewport';
 import { createDefaultBaseImagePlacement } from '../baseImageCornerDrag';
 import type { AtlasOverlayVisibility, AtlasPaintRouteOverlay } from '../paintAtlas';
 import type { TemporalChapterTick } from '../AtlasTemporalBar';
 import type { AtlasProjectedMetricConfig, AtlasTranslateFn } from './atlasEditorTypes';
 import type { AtlasCharacterRoleInfo } from './useAtlasEcosystemProjection';
+
+function equalEntityBody(a: Entity | null, b: Entity | null): boolean {
+  try {
+    const strip = (e: Entity | null) => {
+      if (!e) return null;
+      const { version: _v, ...rest } = e;
+      return rest;
+    };
+    return stableStringify(strip(a)) === stableStringify(strip(b));
+  } catch {
+    return false;
+  }
+}
+
+/** Aligns Undo/Redo buttons with the classic linear history stacks in `commands.ts`. */
+export function selectReplayableAtlasHistoryTargets(workspace: AtlasWorkspace | undefined): {
+  undoTarget: HistoryEntry | undefined;
+  redoTarget: HistoryEntry | undefined;
+} {
+  if (!workspace?.history.length) return { undoTarget: undefined, redoTarget: undefined };
+  const { undoTarget, redoTarget } = resolveAtlasLinearHistoryStacks(workspace);
+  const canApply = (target: HistoryEntry | undefined): HistoryEntry | undefined => {
+    if (!target) return undefined;
+    for (const d of target.extensionChanges ?? []) {
+      const actual = (workspace.extensions ?? []).filter(
+        (e) => e.namespace === d.namespace && e.schemaVersion === d.schemaVersion,
+      );
+      try {
+        if (actual.length > 1 || stableStringify(actual[0] ?? null) !== stableStringify(d.after))
+          return undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    for (const d of target.deltas) {
+      const actual =
+        ownValue(workspace[d.collection as CollectionName] as Record<string, Entity>, d.id) ?? null;
+      if (!equalEntityBody(actual, d.after)) return undefined;
+    }
+    return target;
+  };
+  return { undoTarget: canApply(undoTarget), redoTarget: canApply(redoTarget) };
+}
 
 export interface UseAtlasFocusRequestParams {
   focusRequest?: WorldMapFocusRequest;
@@ -53,6 +106,7 @@ export interface UseAtlasFocusRequestParams {
   selectObjectById: (objectId: string | null) => void;
   selectConnectionById: (connectionId: string | null) => void;
   onClearFocusRequest?: (requestId: number) => void;
+  getFocusInsets?: () => AtlasViewportInsets;
   t: AtlasTranslateFn;
 }
 
@@ -91,6 +145,7 @@ export function useAtlasFocusRequest({
   selectObjectById,
   selectConnectionById,
   onClearFocusRequest,
+  getFocusInsets,
   t,
 }: UseAtlasFocusRequestParams) {
   const resolveFocusedPovChapterOrdinal = useCallback((): number => {
@@ -195,7 +250,9 @@ export function useAtlasFocusRequest({
         const list = visibleItems(workspace, targetMapId, undefined, displayName).filter(
           (item) => item.object && targetSet.has(item.object.objectId),
         );
-        if (list.length > 0) setCamera(fitCamera(list, viewport.width, viewport.height));
+        if (list.length > 0) {
+          setCamera(fitCameraInSafeRect(list, viewport, getFocusInsets?.()));
+        }
       }
     };
 
@@ -408,6 +465,7 @@ export function useAtlasFocusRequest({
     selectObjectById,
     selectConnectionById,
     onClearFocusRequest,
+    getFocusInsets,
     setMapId,
     setFloorId,
     setCamera,

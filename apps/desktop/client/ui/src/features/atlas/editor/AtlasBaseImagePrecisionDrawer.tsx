@@ -1,8 +1,25 @@
-import { useState } from 'react';
-import { Button, Field, FluentIcon, Input, Select } from '../../../shared/components/fluent';
+import { useContext, useState } from 'react';
+import {
+  Button,
+  Field,
+  FluentIcon,
+  Input,
+  Select,
+  Switch,
+} from '../../../shared/components/fluent';
+import { InlineNotice } from '../../../shared/components/feedback';
 import { SlideIn, useReducedMotion } from '../../../shared/components/motion';
+import { showAppToast } from '../../../shared/components/shells';
+import { useAppStore } from '../../../shared/store/appStore';
+import { useI18n } from '../../../shared/i18n/useI18n';
 import type { MapDocument } from '@closure/shared-contracts/atlas';
 import type { AtlasMessages } from '../messages';
+import {
+  AtlasBaseImageExtractContext,
+  buildBaseImageTerrainDeltas,
+  sampleBaseImageRgba,
+  type BaseImageTerrainResolution,
+} from './extractBaseImageTerrain';
 import type { useAtlasBaseImage } from './useAtlasBaseImage';
 
 export interface AtlasBaseImagePrecisionDrawerProps {
@@ -37,8 +54,14 @@ export function AtlasBaseImagePrecisionDrawer({
     applyImageMapping: onApplyImageMapping,
     clearImageDraft: onClearImageDraft,
   } = baseImage;
+  const { t } = useI18n(useAppStore((s) => s.resolvedLocale));
+  const extractCtx = useContext(AtlasBaseImageExtractContext);
   const reduced = useReducedMotion();
   const [settledClosed, setSettledClosed] = useState(!precisionBaseImageOpen);
+  const [resolution, setResolution] = useState<BaseImageTerrainResolution>(64);
+  const [darkOcean, setDarkOcean] = useState(false);
+  const [includeBarriers, setIncludeBarriers] = useState(true);
+  const [extracting, setExtracting] = useState(false);
   if (precisionBaseImageOpen && settledClosed) {
     setSettledClosed(false);
   }
@@ -46,6 +69,56 @@ export function AtlasBaseImagePrecisionDrawer({
   const closing = !precisionBaseImageOpen && !collapsed;
 
   if (!map.baseImageRef) return null;
+
+  const canExtract = Boolean(
+    !blocked &&
+      !busy &&
+      !hasCandidate &&
+      !extracting &&
+      authorImage?.placement &&
+      imagePainted &&
+      extractCtx?.plane &&
+      extractCtx.layerId,
+  );
+
+  const handleExtract = async () => {
+    if (!canExtract || !extractCtx || !authorImage?.placement || !extractCtx.layerId) return;
+    const decoded = extractCtx.getDecodedImage();
+    if (!decoded) {
+      showAppToast({ message: t('atlas.baseImage.extract.unavailable'), level: 'warning' });
+      return;
+    }
+    setExtracting(true);
+    try {
+      const sampled = sampleBaseImageRgba(decoded.image, decoded.width, decoded.height);
+      if (!sampled) {
+        showAppToast({ message: t('atlas.baseImage.extract.failed'), level: 'error' });
+        return;
+      }
+      const result = buildBaseImageTerrainDeltas({
+        rgba: sampled.rgba,
+        width: sampled.width,
+        height: sampled.height,
+        map,
+        layerId: extractCtx.layerId,
+        frameId: extractCtx.activeFrame,
+        floorId: extractCtx.activeFloor,
+        placement: authorImage.placement,
+        options: { resolution, darkOcean, includeBarriers },
+        terrainTitle: extractCtx.terrainTitle,
+        barrierTitle: extractCtx.barrierTitle,
+      });
+      await extractCtx.run(result.deltas, undefined, 'design_revision');
+      showAppToast({
+        message: t('atlas.baseImage.extract.success', { count: result.barrierCount }),
+        level: 'success',
+      });
+    } catch {
+      showAppToast({ message: t('atlas.baseImage.extract.failed'), level: 'error' });
+    } finally {
+      setExtracting(false);
+    }
+  };
 
   return (
     <SlideIn
@@ -163,6 +236,61 @@ export function AtlasBaseImagePrecisionDrawer({
             </Button>
           </div>
         </fieldset>
+        {extractCtx && (
+          <fieldset
+            className="atlas-section-card"
+            disabled={blocked || hasCandidate || busy || extracting}
+            aria-label={t('atlas.baseImage.extract.title')}
+          >
+            <legend>{t('atlas.baseImage.extract.title')}</legend>
+            {(!authorImage?.placement || !imagePainted || !extractCtx.plane) && (
+              <InlineNotice intent="info">{t('atlas.baseImage.extract.unavailable')}</InlineNotice>
+            )}
+            <div className="atlas-fields">
+              <Field label={t('atlas.baseImage.extract.resolution')} size="small">
+                <Select
+                  size="small"
+                  value={String(resolution)}
+                  disabled={!canExtract}
+                  onChange={(_, data) => {
+                    const next = Number(data.value) as BaseImageTerrainResolution;
+                    if (next === 48 || next === 64 || next === 96) setResolution(next);
+                  }}
+                >
+                  {([48, 64, 96] as const).map((sz) => (
+                    <option key={sz} value={String(sz)}>
+                      {t('atlas.baseImage.extract.resolutionOption', { size: sz })}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Switch
+                checked={darkOcean}
+                disabled={!canExtract}
+                label={t('atlas.baseImage.extract.darkOcean')}
+                onChange={(_, data) => setDarkOcean(Boolean(data.checked))}
+              />
+              <Switch
+                checked={includeBarriers}
+                disabled={!canExtract}
+                label={t('atlas.baseImage.extract.includeBarriers')}
+                onChange={(_, data) => setIncludeBarriers(Boolean(data.checked))}
+              />
+            </div>
+            <div className="atlas-actions">
+              <Button
+                size="small"
+                appearance="primary"
+                data-testid="atlas-extract-base-terrain-btn"
+                icon={<FluentIcon name="sparkle" />}
+                disabled={!canExtract}
+                onClick={() => void handleExtract()}
+              >
+                {t('atlas.baseImage.extract.run')}
+              </Button>
+            </div>
+          </fieldset>
+        )}
       </div>
     </SlideIn>
   );

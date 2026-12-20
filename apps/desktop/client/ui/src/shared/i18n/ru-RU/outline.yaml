@@ -1668,6 +1668,17 @@ structure:
       plant: "Закладка"
       feed: "Подпитка"
       payoff: "Выстрел / Твист"
+    propCustody:
+      regionLabel: "Оповещения по ключевым предметам"
+      summary: "Требуют внимания: {n}"
+      splitBadge: "Разное владение"
+      staleBadge: "Давно не встречался"
+      splitItem: "{name}: владелец — {owner}, сейчас у {holder}"
+      staleItem: "{name}: не упоминался {gap} глав"
+      neverSeenItem: "{name}: не встречался за последние {gap} глав"
+      showMore: "Ещё {n}"
+      showLess: "Свернуть"
+      openCardHint: "Нажмите, чтобы открыть карточку предмета"
   createSceneDialog:
     title: "Новая сцена"
     sceneTitleLabel: "Название сцены"

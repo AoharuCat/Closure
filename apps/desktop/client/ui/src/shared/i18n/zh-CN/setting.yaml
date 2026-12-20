@@ -615,6 +615,8 @@ settingPage:
       basics-type: "类型"
       basics-rarity: "稀有度"
       basics-system: "所属体系"
+      basics-ownerId: "归属者"
+      basics-holderId: "当前持有人"
       appearance-dimensions: "尺寸与材质"
       appearance-visual: "视觉"
       appearance-sound: "听觉"
@@ -825,6 +827,22 @@ settingPage:
     opusFreeBadge: 标准免费画幅
     openStudioBtn: 去视觉工坊
     dismissBtn: 忽略
+  naming:
+    randomTriggerLabel: "随机起名"
+    randomTriggerHint: "按文化风貌生成备选名称，自动避开现有设定重名"
+    cultureLabel: "文化风貌"
+    culture:
+      cn_classical: "古风雅韵"
+      cn_wuxia: "江湖武侠"
+      west_latin: "欧陆古典"
+      west_nordic: "北欧凛冽"
+      jp_classical: "和风古典"
+      fantasy_neutral: "幻想通用"
+    refresh: "换一批"
+    loading: "正在生成…"
+    empty: "暂未生成可用候选，请切换风貌或再试一次"
+    failed: "生成失败，请稍后重试"
+    footerHint: "本地生成，已自动避开现有设定重名"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

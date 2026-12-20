@@ -1670,6 +1670,17 @@ structure:
       plant: "仕込み"
       feed: "維持・餌やり"
       payoff: "回収／反転"
+    propCustody:
+      regionLabel: "重要アイテム追跡アラート"
+      summary: "要確認のアイテム {n} 件"
+      splitBadge: "所持分離"
+      staleBadge: "未登場"
+      splitItem: "{name}：所有者 {owner}、現在の所持者 {holder}"
+      staleItem: "{name}：{gap} 章未言及"
+      neverSeenItem: "{name}：直近 {gap} 章で未登場"
+      showMore: "ほか {n} 件"
+      showLess: "折りたたむ"
+      openCardHint: "クリックして対応するアイテム設定を開く"
   createSceneDialog:
     title: "シーンを新規作成"
     sceneTitleLabel: "シーンタイトル"

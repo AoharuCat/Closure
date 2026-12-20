@@ -10,19 +10,11 @@ import {
 } from 'react';
 import { Button, FluentIcon, Tab, TabList } from '../../shared/components/fluent';
 import { createAtlasCameraStore, type AtlasCameraStore } from './atlasCameraStore';
-import type {
-  AtlasCommand,
-  AtlasDelta,
-  AtlasWorkspace,
-  Camera2,
-  CollectionName,
-  Entity,
-  HistoryEntry,
-} from '@closure/shared-contracts/atlas';
 import {
   ownValue,
-  resolveAtlasLinearHistoryStacks,
-  stableStringify,
+  type AtlasCommand,
+  type AtlasDelta,
+  type Camera2,
 } from '@closure/shared-contracts/atlas';
 import {
   PanelBody,
@@ -41,7 +33,10 @@ import type {
 } from '../../shared/store/panelsSlice';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
-import { fitCamera, previewCandidate, visibleItems } from './editorModel';
+import { previewCandidate, visibleItems } from './editorModel';
+import { computeAtlasDrawerInsets, fitCameraInSafeRect } from './editor/atlasSafeViewport';
+import { AtlasBaseImageExtractContext } from './editor/extractBaseImageTerrain';
+import { AtlasPngExportContext } from './editor/atlasPngExport';
 import type { AtlasOverlayVisibility, AtlasPaintRouteOverlay } from './paintAtlas';
 import { useAtlasMessages, type AtlasLocale } from './messages';
 import type { AtlasEditorPort, AtlasFilePort } from './ports';
@@ -56,7 +51,10 @@ import {
 import { useAtlasEcosystemProjection } from './editor/useAtlasEcosystemProjection';
 import { useAtlasPaintScene } from './editor/useAtlasPaintScene';
 import { useAtlasBaseImage } from './editor/useAtlasBaseImage';
-import { useAtlasFocusRequest } from './editor/useAtlasFocusRequest';
+import {
+  selectReplayableAtlasHistoryTargets,
+  useAtlasFocusRequest,
+} from './editor/useAtlasFocusRequest';
 import { useAtlasGeometryEditing } from './editor/useAtlasGeometryEditing';
 import { useAtlasTerrainGeneration } from './editor/useAtlasTerrainGeneration';
 import { useAtlasAuthoringActions } from './editor/useAtlasAuthoringActions';
@@ -96,48 +94,7 @@ export interface AtlasEditorProps {
   embeddedHeaderSlot?: HTMLElement | null;
 }
 
-function equalEntityBody(a: Entity | null, b: Entity | null): boolean {
-  try {
-    const strip = (e: Entity | null) => {
-      if (!e) return null;
-      const { version: _v, ...rest } = e;
-      return rest;
-    };
-    return stableStringify(strip(a)) === stableStringify(strip(b));
-  } catch {
-    return false;
-  }
-}
-
-/** Aligns Undo/Redo buttons with the classic linear history stacks in `commands.ts`. */
-export function selectReplayableAtlasHistoryTargets(workspace: AtlasWorkspace | undefined): {
-  undoTarget: HistoryEntry | undefined;
-  redoTarget: HistoryEntry | undefined;
-} {
-  if (!workspace?.history.length) return { undoTarget: undefined, redoTarget: undefined };
-  const { undoTarget, redoTarget } = resolveAtlasLinearHistoryStacks(workspace);
-  const canApply = (target: HistoryEntry | undefined): HistoryEntry | undefined => {
-    if (!target) return undefined;
-    for (const d of target.extensionChanges ?? []) {
-      const actual = (workspace.extensions ?? []).filter(
-        (e) => e.namespace === d.namespace && e.schemaVersion === d.schemaVersion,
-      );
-      try {
-        if (actual.length > 1 || stableStringify(actual[0] ?? null) !== stableStringify(d.after))
-          return undefined;
-      } catch {
-        return undefined;
-      }
-    }
-    for (const d of target.deltas) {
-      const actual =
-        ownValue(workspace[d.collection as CollectionName] as Record<string, Entity>, d.id) ?? null;
-      if (!equalEntityBody(actual, d.after)) return undefined;
-    }
-    return target;
-  };
-  return { undoTarget: canApply(undoTarget), redoTarget: canApply(redoTarget) };
-}
+export { selectReplayableAtlasHistoryTargets };
 
 /** Host supplies a stable port and a fresh epoch for every project open. */
 export function AtlasEditor(props: AtlasEditorProps) {
@@ -188,8 +145,6 @@ function AtlasEditorSession({
       if (next) void ecosystem.loadWorldSimDashboard();
     }
   }, [undercurrentOpen, onToggleUndercurrentOverlay, ecosystem.loadWorldSimDashboard]);
-
-  // Core map / selection / camera state
   const editorRootRef = useRef<HTMLDivElement | null>(null);
   const userToggledDirectoryRef = useRef(false);
   const [mapId, setMapId] = useState('');
@@ -257,8 +212,6 @@ function AtlasEditorSession({
       setDirectoryOpen(false);
     }
   }, [inspectorOpen]);
-
-  // Wave 8B live temporal + fog + overlays + onboarding states
   const [temporalMode, setTemporalMode] = useState<'baseline' | 'playback'>('baseline');
   const [asOfChapterOrdinal, setAsOfChapterOrdinal] = useState<number | undefined>(undefined);
   const [horizonMode, setHorizonMode] = useState<AtlasHorizonViewMode>('author');
@@ -414,7 +367,24 @@ function AtlasEditorSession({
       !onboardingDraft,
   );
 
-  const { trackedFilePort, effectiveHost, retainCanvas, filesController } = useAtlasFileBridge({
+  const getFocusInsets = useCallback(
+    (overrideInspectorOpen?: boolean) =>
+      computeAtlasDrawerInsets({
+        rootWidth: editorRootRef.current?.clientWidth ?? 0,
+        directoryOpen,
+        inspectorOpen,
+        pendingInspectorOpen: Boolean(overrideInspectorOpen && !inspectorOpen),
+      }),
+    [directoryOpen, inspectorOpen],
+  );
+  const {
+    trackedFilePort,
+    effectiveHost,
+    retainCanvas,
+    filesController,
+    pngExportBridge,
+    extractBridge,
+  } = useAtlasFileBridge({
     projectId,
     invalidationToken,
     port,
@@ -434,6 +404,13 @@ function AtlasEditorSession({
     session,
     previewBase,
     m,
+    items,
+    cameraStore,
+    selection,
+    viewport,
+    layerId: layer?.layerId,
+    run,
+    t,
   });
 
   // Demo showcase initial focus
@@ -441,7 +418,7 @@ function AtlasEditorSession({
   useEffect(() => {
     if (!demoReadOnly || !map || !items.length || entry || focusRequest) return;
     if (!userAdjustedCamera.current && viewport.width > 120 && viewport.height > 120) {
-      setCamera(fitCamera(items, viewport.width, viewport.height));
+      setCamera(fitCameraInSafeRect(items, viewport, getFocusInsets()));
     }
     if (!demoSelectedOnce.current && workspace && ownValue(workspace.features, 'feat-belltower')) {
       demoSelectedOnce.current = true;
@@ -457,6 +434,7 @@ function AtlasEditorSession({
     focusRequest,
     workspace,
     setCamera,
+    getFocusInsets,
   ]);
 
   const { undoTarget, redoTarget } = useMemo(
@@ -520,9 +498,10 @@ function AtlasEditorSession({
     const focused = visibleItems(workspace, match.mapId, match.floorId, port.displayName).filter(
       (item) => item.feature.featureId === match.featureId,
     );
-    if (focused.length) setCamera(fitCamera(focused, viewport.width, viewport.height));
+    if (focused.length) setCamera(fitCameraInSafeRect(focused, viewport, getFocusInsets(true)));
   };
 
+  const getSafeFocusInsets = useCallback(() => getFocusInsets(true), [getFocusInsets]);
   const { resolveFocusedPovChapterOrdinal, handleHorizonModeChange } = useAtlasFocusRequest({
     focusRequest,
     workspace,
@@ -558,6 +537,7 @@ function AtlasEditorSession({
     selectObjectById,
     selectConnectionById,
     onClearFocusRequest,
+    getFocusInsets: getSafeFocusInsets,
     t,
   });
 
@@ -729,101 +709,105 @@ function AtlasEditorSession({
   }
 
   return (
-    <AtlasEditorWorkbenchView
-      editorRootRef={editorRootRef}
-      userToggledDirectoryRef={userToggledDirectoryRef}
-      panel={panel}
-      setPanel={setPanel}
-      helpId={helpId}
-      embeddedInWorkspace={embeddedInWorkspace}
-      embeddedHeaderSlot={embeddedHeaderSlot}
-      modeTabs={modeTabs}
-      workspace={workspace}
-      effectiveWorkspace={effectiveWorkspace}
-      displayWorkspace={displayWorkspace}
-      scene={scene}
-      floorId={floorId}
-      setMapId={setMapId}
-      setLayerId={setLayerId}
-      directoryOpen={directoryOpen}
-      setDirectoryOpen={setDirectoryOpen}
-      inspectorOpen={inspectorOpen}
-      setInspectorOpen={setInspectorOpen}
-      selection={selection}
-      selectedConnectionId={selectedConnectionId}
-      multi={multi}
-      setMulti={setMulti}
-      viewport={viewport}
-      setViewport={setViewport}
-      overlays={overlays}
-      setOverlays={setOverlays}
-      overlayMenuOpen={overlayMenuOpen}
-      setOverlayMenuOpen={setOverlayMenuOpen}
-      layoutMenuOpen={layoutMenuOpen}
-      setLayoutMenuOpen={setLayoutMenuOpen}
-      temporalMode={temporalMode}
-      setTemporalMode={setTemporalMode}
-      asOfChapterOrdinal={asOfChapterOrdinal}
-      setAsOfChapterOrdinal={setAsOfChapterOrdinal}
-      resolveFocusedPovChapterOrdinal={resolveFocusedPovChapterOrdinal}
-      horizonMode={horizonMode}
-      handleHorizonModeChange={handleHorizonModeChange}
-      viewpointId={viewpointId}
-      setViewpointId={setViewpointId}
-      showLockedOutline={showLockedOutline}
-      setShowLockedOutline={setShowLockedOutline}
-      onOpenQualifiedAudit={onOpenQualifiedAudit}
-      playbackLocked={playbackLocked}
-      playbackDragHintVisible={playbackDragHintVisible}
-      setPlaybackDragHintVisible={setPlaybackDragHintVisible}
-      undercurrentOpen={undercurrentOpen}
-      handleToggleUndercurrent={handleToggleUndercurrent}
-      activeRouteResult={activeRouteResult}
-      setActiveRouteResult={setActiveRouteResult}
-      unitFootprintOverlay={unitFootprintOverlay}
-      setUnitFootprintOverlay={setUnitFootprintOverlay}
-      inquiryPreviewOverlay={inquiryPreviewOverlay}
-      setInquiryPreviewOverlay={setInquiryPreviewOverlay}
-      phaseHighlightObjectIds={phaseHighlightObjectIds}
-      setPhaseHighlightObjectIds={setPhaseHighlightObjectIds}
-      projectedMetricConfig={projectedMetricConfig}
-      setProjectedMetricConfig={setProjectedMetricConfig}
-      onboardingDraft={onboardingDraft}
-      setOnboardingDraft={setOnboardingDraft}
-      readOnly={readOnly}
-      demoReadOnly={demoReadOnly}
-      blocked={blocked}
-      retryBlocked={retryBlocked}
-      editable={editable}
-      canDraw={canDraw}
-      contextAvailable={contextAvailable}
-      candidateStale={candidateStale}
-      undoTarget={undoTarget}
-      redoTarget={redoTarget}
-      onRetryLastEdit={() => void retryLastEdit()}
-      cameraStore={cameraStore}
-      handleSetCamera={handleSetCamera}
-      retainCanvas={retainCanvas}
-      trackedFilePort={trackedFilePort}
-      filesController={filesController}
-      effectiveHost={effectiveHost}
-      choose={choose}
-      selectObjectById={selectObjectById}
-      selectConnectionById={selectConnectionById}
-      focusEntry={focusEntry}
-      run={run}
-      port={port}
-      projectPath={projectPath}
-      entry={entry}
-      locale={locale}
-      session={session}
-      ecosystem={ecosystem}
-      geo={geo}
-      baseImage={baseImage}
-      terrainGen={terrainGen}
-      authoring={authoring}
-      m={m}
-      t={t}
-    />
+    <AtlasBaseImageExtractContext.Provider value={extractBridge}>
+      <AtlasPngExportContext.Provider value={pngExportBridge}>
+        <AtlasEditorWorkbenchView
+          editorRootRef={editorRootRef}
+          userToggledDirectoryRef={userToggledDirectoryRef}
+          panel={panel}
+          setPanel={setPanel}
+          helpId={helpId}
+          embeddedInWorkspace={embeddedInWorkspace}
+          embeddedHeaderSlot={embeddedHeaderSlot}
+          modeTabs={modeTabs}
+          workspace={workspace}
+          effectiveWorkspace={effectiveWorkspace}
+          displayWorkspace={displayWorkspace}
+          scene={scene}
+          floorId={floorId}
+          setMapId={setMapId}
+          setLayerId={setLayerId}
+          directoryOpen={directoryOpen}
+          setDirectoryOpen={setDirectoryOpen}
+          inspectorOpen={inspectorOpen}
+          setInspectorOpen={setInspectorOpen}
+          selection={selection}
+          selectedConnectionId={selectedConnectionId}
+          multi={multi}
+          setMulti={setMulti}
+          viewport={viewport}
+          setViewport={setViewport}
+          overlays={overlays}
+          setOverlays={setOverlays}
+          overlayMenuOpen={overlayMenuOpen}
+          setOverlayMenuOpen={setOverlayMenuOpen}
+          layoutMenuOpen={layoutMenuOpen}
+          setLayoutMenuOpen={setLayoutMenuOpen}
+          temporalMode={temporalMode}
+          setTemporalMode={setTemporalMode}
+          asOfChapterOrdinal={asOfChapterOrdinal}
+          setAsOfChapterOrdinal={setAsOfChapterOrdinal}
+          resolveFocusedPovChapterOrdinal={resolveFocusedPovChapterOrdinal}
+          horizonMode={horizonMode}
+          handleHorizonModeChange={handleHorizonModeChange}
+          viewpointId={viewpointId}
+          setViewpointId={setViewpointId}
+          showLockedOutline={showLockedOutline}
+          setShowLockedOutline={setShowLockedOutline}
+          onOpenQualifiedAudit={onOpenQualifiedAudit}
+          playbackLocked={playbackLocked}
+          playbackDragHintVisible={playbackDragHintVisible}
+          setPlaybackDragHintVisible={setPlaybackDragHintVisible}
+          undercurrentOpen={undercurrentOpen}
+          handleToggleUndercurrent={handleToggleUndercurrent}
+          activeRouteResult={activeRouteResult}
+          setActiveRouteResult={setActiveRouteResult}
+          unitFootprintOverlay={unitFootprintOverlay}
+          setUnitFootprintOverlay={setUnitFootprintOverlay}
+          inquiryPreviewOverlay={inquiryPreviewOverlay}
+          setInquiryPreviewOverlay={setInquiryPreviewOverlay}
+          phaseHighlightObjectIds={phaseHighlightObjectIds}
+          setPhaseHighlightObjectIds={setPhaseHighlightObjectIds}
+          projectedMetricConfig={projectedMetricConfig}
+          setProjectedMetricConfig={setProjectedMetricConfig}
+          onboardingDraft={onboardingDraft}
+          setOnboardingDraft={setOnboardingDraft}
+          readOnly={readOnly}
+          demoReadOnly={demoReadOnly}
+          blocked={blocked}
+          retryBlocked={retryBlocked}
+          editable={editable}
+          canDraw={canDraw}
+          contextAvailable={contextAvailable}
+          candidateStale={candidateStale}
+          undoTarget={undoTarget}
+          redoTarget={redoTarget}
+          onRetryLastEdit={() => void retryLastEdit()}
+          cameraStore={cameraStore}
+          handleSetCamera={handleSetCamera}
+          retainCanvas={retainCanvas}
+          trackedFilePort={trackedFilePort}
+          filesController={filesController}
+          effectiveHost={effectiveHost}
+          choose={choose}
+          selectObjectById={selectObjectById}
+          selectConnectionById={selectConnectionById}
+          focusEntry={focusEntry}
+          run={run}
+          port={port}
+          projectPath={projectPath}
+          entry={entry}
+          locale={locale}
+          session={session}
+          ecosystem={ecosystem}
+          geo={geo}
+          baseImage={baseImage}
+          terrainGen={terrainGen}
+          authoring={authoring}
+          m={m}
+          t={t}
+        />
+      </AtlasPngExportContext.Provider>
+    </AtlasBaseImageExtractContext.Provider>
   );
 }

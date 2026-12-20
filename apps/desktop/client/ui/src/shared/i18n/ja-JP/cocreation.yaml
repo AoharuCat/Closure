@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: 巻末振り返り・POV監査
     writingMenu: 共創ツール
     writingMenuTooltip: 文体学習、ローカル記憶検索、伏線ガント、巻末振り返り、複数案比較を開く
+    contextDelivery: "コンテキスト投入の内訳"
   style:
     afterTextLabel: 著者決定稿
     afterTextPlaceholder: 修正後の決定稿を貼り付けまたは入力…
@@ -458,3 +459,36 @@ cocreation:
       stale: 古いコンテキストを除外
       compacted: 圧縮・統合済み
       other: ポリシーにより除外
+  delivery:
+    title: "コンテキスト投入の内訳"
+    subtitle: "今回の執筆で実際に投入された資料ブロックと予算状況を読み取り専用で確認します"
+    refreshBtn: "更新"
+    readOnlyNotice: "確認専用です。ここでプロンプトを編集・保存することはできません。"
+    loading: "投入レポートを読み込み中…"
+    emptyTitle: "投入レポートはまだありません"
+    emptyDesc: "執筆を1回完了すると、実際に使われた資料ブロックと削減状況が表示されます。"
+    slotSelectAria: "スナップショットを選択"
+    slotOption: "スナップショット #{seq}（{tokens} Token）"
+    episodeBadge: "対象単位：{episode}"
+    episodeFallback: "現在の章"
+    budgetBadge: "推定 {tokens} / {window} Token"
+    statusCount:
+      selected: "採用 {count}"
+      compressed: "圧縮 {count}"
+      dropped: "削減 {count}"
+      missing_required: "必須不足 {count}"
+    mutedSlotsNotice: "無音化された補助枠：{slots}"
+    blockMetrics: "推定 {tokens} Token · {chars} 文字"
+    requiredTag: "必須"
+    reasonToggle: "処理の説明を表示"
+    status:
+      selected: "採用"
+      compressed: "圧縮"
+      dropped: "削減"
+      missing_required: "必須不足"
+    block:
+      chapterNodes: "章の構成ノードと概要"
+      spatialWorldSim: "空間と世界の状態"
+      writingRulesContract: "執筆ルールと制約"
+      climaxDirective: "山場のテンポ指針"
+      activeDecisions: "有効な決定記録"

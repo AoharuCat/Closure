@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: Band-Rückblick & POV-Audit
     writingMenu: Co-Creation
     writingMenuTooltip: Stil-Lernen, Lokale Erinnerungsvorschau, Spannungs-Gantt, Band-Rückblick und Variantenvergleich öffnen
+    contextDelivery: "Kontextübergabe"
   style:
     afterTextLabel: Autorenfassung
     afterTextPlaceholder: Überarbeitete Endfassung hier einfügen oder eingeben…
@@ -458,3 +459,36 @@ cocreation:
       stale: Veralteter Kontext entfernt
       compacted: Verdichtet
       other: Nach Richtlinie gekürzt
+  delivery:
+    title: "Kontextübergabe"
+    subtitle: "Schreibgeschützte Ansicht der in dieser Schreibrunde genutzten Textblöcke und des Budgets"
+    refreshBtn: "Aktualisieren"
+    readOnlyNotice: "Nur zur Einsicht. Anweisungen können hier nicht bearbeitet oder gespeichert werden."
+    loading: "Übergabeprotokoll wird geladen…"
+    emptyTitle: "Noch kein Übergabeprotokoll"
+    emptyDesc: "Nach einem abgeschlossenen Kapitelentwurf sehen Sie hier alle verwendeten und gekürzten Blöcke."
+    slotSelectAria: "Schnappschuss-Stapel wählen"
+    slotOption: "Schnappschuss #{seq} ({tokens} Token)"
+    episodeBadge: "Kapiteleinheit: {episode}"
+    episodeFallback: "Aktuelles Kapitel"
+    budgetBadge: "Gesch. {tokens} / {window} Token"
+    statusCount:
+      selected: "Gewählt {count}"
+      compressed: "Komprimiert {count}"
+      dropped: "Gekürzt {count}"
+      missing_required: "Pflicht fehlt {count}"
+    mutedSlotsNotice: "Stummgeschaltete Nebenplätze: {slots}"
+    blockMetrics: "Gesch. {tokens} Token · {chars} Zeichen"
+    requiredTag: "Pflicht"
+    reasonToggle: "Hinweise anzeigen"
+    status:
+      selected: "Gewählt"
+      compressed: "Komprimiert"
+      dropped: "Gekürzt"
+      missing_required: "Pflicht fehlt"
+    block:
+      chapterNodes: "Kapitelknoten & Umriss"
+      spatialWorldSim: "Raum- & Weltzustand"
+      writingRulesContract: "Schreibregeln & Vorgaben"
+      climaxDirective: "Spannungskurven-Hinweis"
+      activeDecisions: "Aktive Entscheidungen"

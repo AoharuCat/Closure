@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GenerationCallRecord } from '@closure/model-protocols';
 import {
   parseChapterAuthorProvenance,
+  writingRulesConfigSchema,
+  type EffectiveRatingTrackDecision,
   type ModelConfig,
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
@@ -43,6 +45,7 @@ import {
   computeChapterContentHash,
 } from '../main/fs/chapterCommitKernel';
 import {
+  registerChapterProvenanceIpc,
   setChapterProvenanceLockUnlocked,
   writeChapterFileCasUnlocked,
 } from '../main/ipc/chapterProvenanceIpc';
@@ -194,6 +197,50 @@ describe('Wave 0 Shell IPC modules (Phase 0C)', () => {
           NOOP_POST_WRITE,
         ),
       ).rejects.toThrow();
+    });
+
+    it('resolves relative chapterPath and fullPath inside pathScope gate (#8)', async () => {
+      const handlers = new Map<
+        string,
+        (e: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>
+      >();
+      registerChapterProvenanceIpc({
+        registrarDefaults: {
+          ipc: {
+            handle: (ch, fn) => {
+              handlers.set(ch, fn);
+            },
+            removeHandler: () => {},
+          },
+          assertSender: () => {},
+          auth: 'frame-only',
+          withLock: async (_dir, fn) => fn(),
+        },
+        deps: NOOP_POST_WRITE,
+      });
+      const mainFrame = { url: 'app://renderer' };
+      const trustedEvent = {
+        sender: { id: 42, isDestroyed: () => false, mainFrame },
+        senderFrame: mainFrame,
+      } as unknown as IpcMainInvokeEvent;
+      const lockFn = handlers.get('chapter:set-provenance-lock')!;
+      const casFn = handlers.get('project:write-file-cas')!;
+      const resLock = (await lockFn(trustedEvent, {
+        projectPath: PROJECT_DIR,
+        chapterPath: 'chapters/ch01.md',
+        locked: true,
+      })) as { ok: boolean; provenance?: string };
+      expect(resLock.ok).toBe(true);
+      expect(resLock.provenance).toBe('human_locked');
+
+      const resCas = (await casFn(trustedEvent, {
+        projectPath: PROJECT_DIR,
+        fullPath: 'chapters/ch02.md',
+        content: '相对路径写入测试\n',
+        forceOverwrite: true,
+      })) as { ok: boolean; relativePath?: string };
+      expect(resCas.ok).toBe(true);
+      expect(resCas.relativePath).toBe('chapters/ch02.md');
     });
   });
 
@@ -467,6 +514,44 @@ describe('Wave 0 Shell IPC modules (Phase 0C)', () => {
           allowAdult: true,
         } as unknown as Parameters<typeof runWritingRulesDryRunForProject>[0]),
       ).toThrow();
+    });
+
+    it('overrides effectiveRatingTrack with authoritative main-process downgrade track (#9)', () => {
+      const downgradedTrack: EffectiveRatingTrackDecision = {
+        track: 'dual_track_public',
+        allowAdult: false,
+        ratingScope: 'general',
+        source: 'chapter_override',
+        reason: 'chapter_public_platform_downgrade',
+      };
+      const adultRules = writingRulesConfigSchema.parse({
+        bookDistributionProfile: 'adult_native_r18',
+        conditionalFeedbackRules: [
+          {
+            id: 'r-adult-only',
+            title: '秘密成人规则',
+            instruction: '仅成人轨生效',
+            enabled: true,
+            applyTo: ['write'],
+            condition: { always: true },
+            ratingScope: 'adult_only',
+            ruleLayer: 'prose',
+          },
+        ],
+      });
+
+      const res = runWritingRulesDryRunForProject(
+        { projectPath: PROJECT_DIR, applyTo: 'write', chapterId: 'ch09' },
+        {},
+        {
+          readWritingRules: () => adultRules,
+          resolveEffectiveTrack: () => downgradedTrack,
+        },
+      );
+      expect(res.allowAdult).toBe(false);
+      expect(res.effectiveRatingTrack).toEqual(downgradedTrack);
+      expect(res.matchedRules).toHaveLength(0);
+      expect(res.excludedRules[0]?.exclusionReason).toBe('adult_track_blocked');
     });
   });
 });

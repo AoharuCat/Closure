@@ -165,6 +165,21 @@ atlas:
     savedLabel: '已保存修订 {revision} · {bytes} 字节'
     archivePreviewLabel: '项目 {project} · 修订 {revision} · {maps} 张地图 · {assets} 个素材'
     imagePreviewLabel: '{width} × {height} · {bytes} 字节'
+    export:
+      toggle: "高清与分层导出"
+      mode: "导出范围"
+      modeViewport: "当前视口（1×）"
+      modeFull: "高清整图"
+      modeLayered: "透明分层"
+      scale: "清晰度倍率"
+      hideGrid: "隐藏坐标网格"
+      transparentBackdrop: "透明背景"
+      layerTerrain: "地形"
+      layerWater: "水域"
+      layerRoutes: "路线"
+      layerLabels: "标注"
+      run: "导出 PNG"
+      downgraded: "目标尺寸超过上限，已自动调整为 {scale}×（{width} × {height} 像素）。"
   reading:
     title: "按范围阅读"
     mode: "地图模式"
@@ -612,6 +627,18 @@ atlas:
     sizeLabel: "已解码图片：{width} × {height} 像素"
     placementLabel: "已接受原点（{originX}，{originY}）· X 轴（{xAxisX}，{xAxisY}）· Y 轴（{yAxisX}，{yAxisY}）"
     pointLabel: "控制点 {index}"
+    extract:
+      title: "从底图提取地形"
+      resolution: "采样精细度"
+      resolutionOption: "{size} 格"
+      darkOcean: "深色海洋反转"
+      includeBarriers: "同时提取山脉屏障"
+      run: "开始提取"
+      success: "已从底图提取地形与 {count} 处屏障，可随时撤销。"
+      unavailable: "当前底图尚未就绪或平面未定位，请完成定位后再提取。"
+      terrainTitle: "底图提取地形"
+      barrierTitle: "底图提取屏障"
+      failed: "提取失败，请检查底图是否清晰或重试。"
 
   sandbox:
     returnToOrigin: "返回{page}"

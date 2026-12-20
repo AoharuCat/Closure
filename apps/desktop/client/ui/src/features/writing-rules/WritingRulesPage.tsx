@@ -36,6 +36,7 @@ import { ChapterTitlePolicySection, type OutlinePhaseSummary } from './ChapterTi
 import { IntimacyAndWelfareSection } from './IntimacyAndWelfareSection';
 import { ProseScaleCalibrationSection } from './ProseScaleCalibrationSection';
 import { HindsightMemorySection } from './HindsightMemorySection';
+import { STUDIO_TABS, type StudioTab, useWritingRulesTabState } from './writingRulesTabHelpers';
 import {
   ContentModeSwitchConfirmationRequiredError,
   applyPersonalWritingPresetToConfig,
@@ -57,23 +58,7 @@ export { extractGenreTags };
 
 const LazyStyleLearningDrawer = lazy(() => import('../cocreation/StyleLearningDrawer'));
 const LazyConditionalFeedbackSection = lazy(() => import('./ConditionalFeedbackSection'));
-
-const STUDIO_TABS = ['all', 'fiveStage', 'camera', 'titles', 'intimacy', 'hindsight'] as const;
-type StudioTab = (typeof STUDIO_TABS)[number];
-
-const WRITING_RULES_TAB_EVENT = 'closure:writing-rules-tab';
-const WRITING_RULES_TAB_WINDOW_KEY = '__CLOSURE_WRITING_RULES_TAB__';
-
-const isStudioTab = (value: unknown): value is StudioTab =>
-  typeof value === 'string' && (STUDIO_TABS as readonly string[]).includes(value);
-
-function readPendingWritingRulesTab(consume: boolean): StudioTab | null {
-  if (typeof window === 'undefined') return null;
-  const win = window as Window & { [WRITING_RULES_TAB_WINDOW_KEY]?: unknown };
-  const pending = win[WRITING_RULES_TAB_WINDOW_KEY];
-  if (consume && pending !== undefined) delete win[WRITING_RULES_TAB_WINDOW_KEY];
-  return isStudioTab(pending) ? pending : null;
-}
+const LazyWritingRulesDryRunDrawer = lazy(() => import('./WritingRulesDryRunDrawer'));
 
 export function WritingRulesPage() {
   const { resolvedLocale, project, creativeFields, novelChapters, openFile } = useAppStore(
@@ -94,23 +79,10 @@ export function WritingRulesPage() {
     normProjectKey ? s.projectWritingRulesByPath?.[normProjectKey] : undefined,
   );
 
-  const [activeTab, setActiveTab] = useState<StudioTab>(
-    () => readPendingWritingRulesTab(false) ?? 'all',
-  );
+  const [activeTab, setActiveTab] = useWritingRulesTabState();
   const [styleDrawerOpen, setStyleDrawerOpen] = useState(false);
-
-  useEffect(() => {
-    const pending = readPendingWritingRulesTab(true);
-    if (pending) setActiveTab(pending);
-    const onTabIntent = (evt: Event) => {
-      const requested = (evt as CustomEvent<{ tab?: unknown }>).detail?.tab;
-      if (!isStudioTab(requested)) return;
-      if (readPendingWritingRulesTab(false) === requested) readPendingWritingRulesTab(true);
-      setActiveTab(requested);
-    };
-    window.addEventListener(WRITING_RULES_TAB_EVENT, onTabIntent);
-    return () => window.removeEventListener(WRITING_RULES_TAB_EVENT, onTabIntent);
-  }, []);
+  const [dryRunOpen, setDryRunOpen] = useState(false);
+  const [dryRunMounted, setDryRunMounted] = useState(false);
   const [styleDrawerMounted, setStyleDrawerMounted] = useState(false);
   const [config, setConfig] = useState<WritingRulesConfig>(
     () =>
@@ -411,6 +383,7 @@ export function WritingRulesPage() {
     setPendingModeSwitch(null);
     setModeSwitchSubmitting(false);
     setStyleDrawerOpen(false);
+    setDryRunOpen(false);
     setSavingCrossBookPack(false);
     setSaving(getInFlightCount(mountedProjectPath) > 0);
     void refreshPersonalPresets(mountedProjectPath, visitEpoch);
@@ -902,6 +875,18 @@ export function WritingRulesPage() {
             <Button
               size="small"
               appearance="secondary"
+              icon={<FluentIcon name="play" />}
+              data-testid="writing-rules-dryrun-open-btn"
+              onClick={() => {
+                setDryRunMounted(true);
+                setDryRunOpen(true);
+              }}
+            >
+              {t('writing.dryRun.openBtn')}
+            </Button>
+            <Button
+              size="small"
+              appearance="secondary"
               aria-label={t('writingRulesStudio.page.saveCrossBookPackBtn')}
               icon={<FluentIcon name="save" />}
               disabled={savingCrossBookPack}
@@ -1046,6 +1031,16 @@ export function WritingRulesPage() {
             onClose={() => setStyleDrawerOpen(false)}
             projectPath={project.path}
             readOnly={isSandboxShowcase}
+          />
+        </Suspense>
+      )}
+      {dryRunMounted && (
+        <Suspense fallback={null}>
+          <LazyWritingRulesDryRunDrawer
+            open={dryRunOpen}
+            onClose={() => setDryRunOpen(false)}
+            projectPath={project.path}
+            novelChapters={novelChapters}
           />
         </Suspense>
       )}

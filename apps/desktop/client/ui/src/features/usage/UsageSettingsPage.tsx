@@ -12,7 +12,7 @@ import { SettingsPageHeader } from '../../shared/components/settings/SettingsCar
  * 「用量」settings page（09-12 子5 W3，design §5；2026-11-21 分支 2 共识：移除文本大模型
  * 月度预算配置/拦截，仅保留纯只读本地 Token/费用统计展示与记录治理）。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   USAGE_RETENTION_DAYS_MAX,
   USAGE_RETENTION_DAYS_MIN,
@@ -41,6 +41,18 @@ import {
   UsageBillingSummaryBlock,
   UsageCurrencyCostItem,
 } from './UsageBillingSummary';
+import {
+  formatCost,
+  formatLatency,
+  formatTime,
+  isEnhancedUsageTaskType,
+  protocolLabel,
+  sumUsageTaskBucket,
+} from './usageFormatters';
+
+export { formatCost, formatLatency, formatTime, isEnhancedUsageTaskType };
+
+const LazyUsageDrilldownSection = lazy(() => import('./UsageDrilldownSection'));
 
 type Props = { t: (key: string, vars?: Record<string, string | number>) => string };
 
@@ -51,51 +63,6 @@ const GOOGLE_ONE_AI_ACTIVITY_URL = 'https://one.google.com/ai/activity';
 const AGY_USAGE_GUIDE_URL = 'https://antigravity.google/docs/cli/commands/usage/';
 /** Gemini 聊天用量设置——仅 Gemini 聊天产品配额，不含 Antigravity。 */
 const GEMINI_SETTINGS_URL = 'https://gemini.google.com/';
-
-// ── 纯格式化 helper（导出供测试断言；确定性实现，不依赖运行环境 locale）──
-
-/** 金额：最多 4 位小数、去尾零（单价 per-1M 折算后常是小数；整数不带点）。 */
-export function formatCost(n: number): string {
-  return n
-    .toFixed(4)
-    .replace(/(\.\d*?)0+$/, '$1')
-    .replace(/\.$/, '');
-}
-
-/** 耗时：<1s 毫秒整数，≥1s 一位小数秒。 */
-export function formatLatency(ms: number): string {
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
-}
-
-/**
- * 本地时间「YYYY-MM-DD HH:mm」（CR-13：弃 toLocaleString——对齐 formatTokenCount
- * 拒 locale API 先例，不同 node ICU 下形态不漂移）。
- */
-export function formatTime(ts: number): string {
-  const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** 协议 → 既有 i18n 键（settings.protocol*，两 locale 已有）；未知协议回落原文。 */
-function protocolLabel(protocol: string, t: Props['t']): string {
-  switch (protocol) {
-    case 'openai-chatgpt':
-      return t('settings.protocolChatgptPlan');
-    case 'openai-compatible':
-      return t('settings.protocolOpenAICompatible');
-    case 'anthropic-compatible':
-      return t('settings.protocolAnthropicCompatible');
-    case 'antigravity-cli':
-      return t('settings.protocolAntigravityCli');
-    case 'codex-cli':
-      return t('settings.protocolCodexCli');
-    case 'claude-code-cli':
-      return t('settings.protocolClaudeCodeCli');
-    default:
-      return protocol;
-  }
-}
 
 // ── 行渲染零件 ──
 
@@ -391,17 +358,6 @@ function RetentionField({
   );
 }
 
-export function isEnhancedUsageTaskType(taskType: string | null): boolean {
-  if (!taskType) return false;
-  return (
-    taskType.startsWith('enhanced-decision:') ||
-    taskType.startsWith('enhanced-') ||
-    taskType.startsWith('enhanced:') ||
-    taskType.startsWith('tvd-') ||
-    taskType === 'tvd'
-  );
-}
-
 export type EnhancedVsRegularBucket = {
   calls: number;
   failedCalls: number;
@@ -454,37 +410,18 @@ function mergeRecentBilling(rows: readonly UsageRecentCall[]): UsageBillingSumma
 export function aggregateEnhancedVsRegularUsage(
   overview: UsageOverview,
 ): EnhancedVsRegularUsageSummary {
-  const enhancedRows = overview.byTask.filter((r) => isEnhancedUsageTaskType(r.taskType));
-  const regularRows = overview.byTask.filter((r) => !isEnhancedUsageTaskType(r.taskType));
-
-  const sumBucket = (rows: typeof overview.byTask) => {
-    let calls = 0;
-    let failedCalls = 0;
-    let decisionCalls = 0;
-    let reportedTokens = 0;
-    let hasReported = false;
-    for (const row of rows) {
-      calls += row.calls;
-      failedCalls += row.failedCalls;
-      if (row.taskType?.startsWith('enhanced-decision:')) {
-        decisionCalls += row.calls;
-      }
-      if (row.totalTokens !== null) {
-        reportedTokens += row.totalTokens;
-        hasReported = true;
-      }
-    }
-    const totalTokens = calls === 0 ? 0 : hasReported ? reportedTokens : null;
-    return { calls, failedCalls, decisionCalls, totalTokens };
-  };
-
-  const enhStats = sumBucket(enhancedRows);
-  const regStats = sumBucket(regularRows);
-  const recentEnhanced = overview.recent.filter((r) => isEnhancedUsageTaskType(r.taskType));
-  const recentRegular = overview.recent.filter((r) => !isEnhancedUsageTaskType(r.taskType));
-
-  const enhancedBilling = mergeRecentBilling(recentEnhanced);
-  const regularBilling = mergeRecentBilling(recentRegular);
+  const enhStats = sumUsageTaskBucket(
+    overview.byTask.filter((r) => isEnhancedUsageTaskType(r.taskType)),
+  );
+  const regStats = sumUsageTaskBucket(
+    overview.byTask.filter((r) => !isEnhancedUsageTaskType(r.taskType)),
+  );
+  const enhancedBilling = mergeRecentBilling(
+    overview.recent.filter((r) => isEnhancedUsageTaskType(r.taskType)),
+  );
+  const regularBilling = mergeRecentBilling(
+    overview.recent.filter((r) => !isEnhancedUsageTaskType(r.taskType)),
+  );
 
   return {
     enhanced: { ...enhStats, billing: enhancedBilling },
@@ -658,12 +595,14 @@ export function UsageSettingsPage({ t }: Props) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
   const load = useCallback(async () => {
     setRefreshing(true);
     const view = await fetchUsageOverview();
     if (view) {
       setOverview(view);
       setLoadFailed(false);
+      setRefreshToken((n) => n + 1);
     } else {
       setLoadFailed(true);
     }
@@ -777,6 +716,10 @@ export function UsageSettingsPage({ t }: Props) {
           windowNote={t('usagePanel.totalRetentionNote')}
         />
       </section>
+
+      <Suspense fallback={null}>
+        <LazyUsageDrilldownSection t={t} refreshToken={refreshToken} />
+      </Suspense>
 
       {isEmpty ? (
         <p className="usage-empty">

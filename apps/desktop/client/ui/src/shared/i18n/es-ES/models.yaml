@@ -335,6 +335,26 @@ modelRoles:
   subtabWriting: Escritura y búsqueda
   subtabEnhanced: "Compatibilidad SillyTavern y Generación de Doble Vía"
   subtabPool: Consejo multimodelo
+  capabilityProbe:
+    action: "Comprobar capacidades"
+    probing: "Comprobando…"
+    hint: "Envía una solicitud ligera solo al hacer clic para comprobar salida estructurada y desactivación de razonamiento. Nunca se ejecuta en segundo plano."
+    jsonOutput: "Salida estructurada"
+    thinkingOff: "Sin razonamiento"
+    outcomeSupported: "Compatible"
+    outcomeUnsupported: "No compatible"
+    outcomeInconclusive: "No concluyente"
+    outcomeSkipped: "Omitido"
+    probedAt: "Última comprobación: {time}"
+    saveFirst: "Guarda la configuración del proveedor antes de comprobar capacidades."
+    sandboxBlocked: "Las comprobaciones reales están desactivadas en el libro de demostración."
+    localOnlyBlocked: "Esta obra solo permite modelos locales; no se puede comprobar una conexión externa."
+    unsupportedProtocol: "Esta conexión por línea de comandos aún no admite la comprobación de capacidades."
+    errorExplicitOnly: "La comprobación solo puede iniciarse manualmente."
+    errorBudgetExceeded: "La comprobación se detuvo al alcanzar su límite de uso único."
+    errorNotFound: "No se encontró la configuración guardada del modelo. Actualiza e inténtalo de nuevo."
+    errorUnavailable: "La comprobación de capacidades no está disponible en este entorno."
+    errorFailed: "No se pudo completar la comprobación. Revisa la red, dirección o clave y reintenta."
 
 # ── embeddingSettings ──
 embeddingSettings:

@@ -248,6 +248,11 @@ export async function writeChapterFileCasUnlocked(
   }
 }
 
+function resolveScopedTargetPath(projectPath: string, rawPath: string): string {
+  const trimmed = rawPath.trim();
+  return path.isAbsolute(trimmed) ? trimmed : path.resolve(projectPath, trimmed);
+}
+
 export function registerChapterProvenanceIpc(
   options: RegisterChapterProvenanceIpcOptions = {},
 ): DomainActionRegistrar {
@@ -264,7 +269,9 @@ export function registerChapterProvenanceIpc(
     sandboxWrite: 'write',
     pathScope: (_e, input) => ({
       mode: 'write',
-      paths: input.chapterPath ? [input.projectPath, input.chapterPath] : [input.projectPath],
+      paths: input.chapterPath
+        ? [input.projectPath, resolveScopedTargetPath(input.projectPath, input.chapterPath)]
+        : [input.projectPath],
     }),
     projectLock: true,
     handler: (ctx, input) =>
@@ -280,7 +287,7 @@ export function registerChapterProvenanceIpc(
     sandboxWrite: 'write',
     pathScope: (_e, input) => ({
       mode: 'write',
-      paths: [input.projectPath, input.fullPath],
+      paths: [input.projectPath, resolveScopedTargetPath(input.projectPath, input.fullPath)],
     }),
     projectLock: true,
     handler: (ctx, input) =>

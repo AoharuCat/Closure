@@ -568,6 +568,8 @@ settingPage:
       basics-type: "類型"
       basics-rarity: "稀有度"
       basics-system: "所屬體系"
+      basics-ownerId: "歸屬者"
+      basics-holderId: "目前持有人"
       appearance-dimensions: "尺寸與材質"
       appearance-visual: "視覺"
       appearance-sound: "聽覺"
@@ -776,6 +778,22 @@ settingPage:
     opusFreeBadge: 標準免費畫幅
     openStudioBtn: 前往視覺工坊
     dismissBtn: 忽略
+  naming:
+    randomTriggerLabel: "隨機命名"
+    randomTriggerHint: "依文化風貌產生備選名稱，自動避開現有設定重名"
+    cultureLabel: "文化風貌"
+    culture:
+      cn_classical: "古風雅韻"
+      cn_wuxia: "江湖武俠"
+      west_latin: "歐陸古典"
+      west_nordic: "北歐凜冽"
+      jp_classical: "和風古典"
+      fantasy_neutral: "幻想通用"
+    refresh: "換一批"
+    loading: "正在產生…"
+    empty: "暫未產生可用候選，請切換風貌或再試一次"
+    failed: "產生失敗，請稍後重試"
+    footerHint: "本機產生，已自動避開現有設定重名"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

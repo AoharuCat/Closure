@@ -1,4 +1,12 @@
 import type { StateCreator } from 'zustand';
+import {
+  casConflictTabPatch,
+  clearCasFields,
+  isChapterMarkdownPath,
+  patchTabAfterProvenance,
+  runTabCasSave,
+  type ChapterCasConflictResponse,
+} from './chapterCasSaveHelper';
 import { flushPendingEditorContent } from './editorContentFlush';
 import { documentBufferRegistry } from './documentBufferRegistry';
 import { sameProjectPath } from './projectRunBusy';
@@ -14,22 +22,10 @@ let tabIdCounter = 0;
 
 export type FileTabKind = 'text' | 'image' | 'docx';
 
-/**
- * Pending jump-to-position request on a tab (C1.2 CR-004：lint issue 点击定位).
- * Consumed exactly once by whichever editor mounts for the tab (Tiptap /
- * CodeEditor), then cleared via `clearFileReveal`. Transient — deliberately
- * excluded from the session snapshot.
- *
- * - line：1-based 源文本行（lint span 语义，码点列）。
- * - column：1-based 码点列（可选，行内光标偏移）。
- * - text：命中原串（可选）——编辑器优先按文本精确定位（markdown 渲染块结构与源文本行
- *   非一一对应，文本匹配比行号换算可靠）；缺省/未命中降级到行号近似（滚动到段落）。
- */
 export type FileRevealRequest = {
   line: number;
   column?: number;
   text?: string;
-  /** Exact UTF-16 offsets in textarea.value: CRLF normalized to LF, leading BOM retained. */
   sourceRange?: { start: number; end: number };
 };
 
@@ -40,23 +36,16 @@ export type FileTab = {
   content: string;
   savedContent: string;
   kind?: FileTabKind;
-  /** True when restored as an inactive background tab whose body has not been read from disk yet. */
   unloaded?: boolean;
-  /** True when opened for a file absent on disk; first save uses CAS expected=null to create it. */
   diskAbsent?: boolean;
-  /** For image tabs: data URL (`data:image/png;base64,...`) used for rendering. */
   dataUrl?: string;
-  /**
-   * Set when the file changed on disk outside the editor while this tab has
-   * unsaved edits ('changed'), or was deleted on disk ('deleted'). Drives the
-   * conflict banner. Cleared on reload or when the user keeps their version.
-   */
   externalState?: 'changed' | 'deleted';
-  /** Transient identity of the latest conflict; a previous save cannot acknowledge it. */
   externalChangeId?: string;
-  /** One explicit Keep mine action; transient and consumed only by its acknowledged save. */
   externalOverwriteId?: string;
-  /** Pending one-shot reveal (jump to line) — see {@link FileRevealRequest}. */
+  casContentHash?: string;
+  casBaseContent?: string;
+  casConflict?: ChapterCasConflictResponse;
+  casError?: 'locked' | 'failed';
   reveal?: FileRevealRequest;
   selectionStart?: number;
   selectionEnd?: number;
@@ -82,16 +71,8 @@ export type FileTabsSlice = {
   activeFilePath: string | null;
   recentlyClosed: RecentlyClosedTab[];
   pinnedPaths: Set<string>;
-  /** Path of a file waiting on a "save before close?" confirmation. */
   pendingCloseConfirm: string | null;
-  /** Bulk close operation waiting on dirty-file confirmation. */
   pendingBulkClose: PendingBulkClose | null;
-  /**
-   * 打开（或复用）文件标签。`activate` 缺省 true = 激活该标签并切到文件视图（既有行为）；
-   * `activate:false`（W11a，design §16.2）= 只把文件放进 `openFiles`（自动保存 / 脏标记 /
-   * 外部改动横幅 / 关闭确认沿用同一套，照常进会话快照），不动 `mainView` / `activeFilePath`
-   * ——供页面自带列表（写作章节列、设定文档列）在页内详情区编辑。
-   */
   openFile: (
     path: string,
     name: string,
@@ -105,10 +86,7 @@ export type FileTabsSlice = {
     },
   ) => void;
   closeFile: (path: string) => void;
-  /** Force-close the given file and any open files nested under it (used after a
-   *  file/dir is deleted on disk, so no "ghost" tab can re-create it). */
   closeFilesUnder: (pathOrDir: string) => void;
-  /** Close `path` if clean, otherwise set `pendingCloseConfirm` for UI to handle. */
   requestCloseFile: (path: string) => void;
   cancelCloseConfirm: () => void;
   closeOtherFiles: (keepPath: string) => void;
@@ -128,7 +106,18 @@ export type FileTabsSlice = {
   ensureFileTabLoaded: (path: string) => Promise<void>;
   discardUnsavedTabEdits: () => void;
   reloadAllOpenFilesForWorktree: (projectPath: string) => Promise<void>;
-  saveFile: (path: string, options?: { acceptExternalChange: true }) => Promise<boolean>;
+  saveFile: (
+    path: string,
+    options?: { acceptExternalChange?: true; forceOverwrite?: boolean },
+  ) => Promise<boolean>;
+  applyCasMerge: (
+    path: string,
+    mergedText: string,
+    expectedDiskHash: string,
+    diskContent: string,
+  ) => Promise<boolean>;
+  setTabCasConflict: (path: string, conflict: ChapterCasConflictResponse | undefined) => void;
+  applyTabProvenanceUpdate: (path: string, writtenContent: string, contentHash: string) => void;
   saveAllOpenFiles: () => Promise<{ failed: string[]; stillDirty?: string[] }>;
   reloadFile: (path: string) => Promise<void>;
   reconcileExternalFile: (
@@ -136,11 +125,8 @@ export type FileTabsSlice = {
     diskContent: string | null,
     expectedSavedContent: string,
   ) => void;
-  /** Flag a tab as changed/deleted on disk while it had unsaved edits. */
   markExternalChange: (path: string, kind: 'changed' | 'deleted') => void;
-  /** Dismiss the external-change banner, keeping the in-editor (unsaved) version. */
   keepLocalVersion: (path: string, afterConfirmedSave?: boolean) => void;
-  /** Clear a pending one-shot reveal after the editor consumed it (CR-004). */
   clearFileReveal: (path: string) => void;
   hasDirtyFiles: () => boolean;
   togglePinTab: (path: string) => void;
@@ -168,8 +154,6 @@ function buildSessionSnapshot(state: FileTabsSlice): ProjectSessionSnapshot {
   const openPathSet = new Set(state.openFiles.map((file) => file.path));
   return {
     version: 1,
-    // W11a：只有页内打开（activate:false）的文件时 activeFilePath 为 null——如实记 null，
-    // 重开项目时不因这些「后台」标签把作者从页面切到文件视图。
     activeFilePath:
       state.activeFilePath && openPathSet.has(state.activeFilePath) ? state.activeFilePath : null,
     pinnedPaths: [...state.pinnedPaths].filter((path) => openPathSet.has(path)),
@@ -184,26 +168,23 @@ function buildSessionSnapshot(state: FileTabsSlice): ProjectSessionSnapshot {
   };
 }
 
-function persistProjectTabs(
-  state: FileTabsSlice & { currentProject?: { path?: string } | null },
-): void {
-  const projectPath = state.currentProject?.path;
-  if (!projectPath) return;
-  persistProjectSession(projectPath, buildSessionSnapshot(state));
-}
-
-function hasViewportChange(
-  file: FileTab,
-  viewport: { selectionStart?: number; selectionEnd?: number; scrollTop?: number },
-): boolean {
-  return (
-    (viewport.selectionStart !== undefined && file.selectionStart !== viewport.selectionStart) ||
-    (viewport.selectionEnd !== undefined && file.selectionEnd !== viewport.selectionEnd) ||
-    (viewport.scrollTop !== undefined && file.scrollTop !== viewport.scrollTop)
-  );
-}
+const persistProjectTabs = (s: FileTabsSlice & { currentProject?: { path?: string } | null }) => {
+  if (s.currentProject?.path) persistProjectSession(s.currentProject.path, buildSessionSnapshot(s));
+};
+const hasViewportChange = (
+  f: FileTab,
+  v: { selectionStart?: number; selectionEnd?: number; scrollTop?: number },
+) =>
+  (v.selectionStart !== undefined && f.selectionStart !== v.selectionStart) ||
+  (v.selectionEnd !== undefined && f.selectionEnd !== v.selectionEnd) ||
+  (v.scrollTop !== undefined && f.scrollTop !== v.scrollTop);
 
 const VIEWPORT_PERSIST_THROTTLE_MS = 250;
+const CLEARED_EXT = {
+  externalState: undefined,
+  externalChangeId: undefined,
+  externalOverwriteId: undefined,
+} as const;
 
 export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSlice> = (
   set,
@@ -229,6 +210,8 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     lastViewportPersistAt = 0;
     persistProjectTabs(get() as any);
   };
+  const patchTab = (path: string, up: (f: FileTab) => FileTab) =>
+    set((s) => ({ openFiles: s.openFiles.map((f) => (f.path === path ? up(f) : f)) }));
   const persistViewport = () => {
     const now = Date.now();
     const elapsed = now - lastViewportPersistAt;
@@ -238,16 +221,11 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       return;
     }
     if (viewportPersistTimer !== null) return;
-    const targetPath = (get() as { currentProject?: { path?: string } | null }).currentProject
-      ?.path;
+    const targetPath = getCurrentProjectPath();
     viewportPersistTimer = setTimeout(
       () => {
         viewportPersistTimer = null;
-        if (
-          (get() as { currentProject?: { path?: string } | null }).currentProject?.path !==
-          targetPath
-        )
-          return;
+        if (getCurrentProjectPath() !== targetPath) return;
         lastViewportPersistAt = Date.now();
         persistProjectTabs(get() as any);
       },
@@ -256,10 +234,9 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
   };
   const inFlightTabLoads = new Map<string, Promise<void>>();
   let restoringTabs = false;
-
   const saveFileWithOutcome = async (
     path: string,
-    options?: { acceptExternalChange: true },
+    options?: { acceptExternalChange?: true; forceOverwrite?: boolean },
   ): Promise<'saved' | 'still-dirty' | 'failed'> => {
     if (isSandboxShowcaseMeta((get() as { currentProject?: unknown }).currentProject)) {
       notifySandboxReadonly((get() as { resolvedLocale?: string }).resolvedLocale);
@@ -267,10 +244,24 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     }
     flushPendingEditorContent();
     const file = get().openFiles.find((f) => f.path === path);
-    if (!file || documentBufferRegistry.getMeta(path)?.chunkMeta?.eof === false) return 'failed'; // Fail-Closed: block partial-chunk truncation
+    if (!file || documentBufferRegistry.getMeta(path)?.chunkMeta?.eof === false) return 'failed';
     if (file.kind === 'image' || file.unloaded) return 'saved';
     const tabId = file.id;
     const contentToSave = file.content;
+    const casRes = await runTabCasSave({
+      file,
+      projectPath: getCurrentProjectPath() ?? '',
+      contentToSave,
+      options,
+      getOpenFiles: () => get().openFiles,
+      updateTab: (up) =>
+        set((s) => ({
+          openFiles: s.openFiles.map((f) => (f.id === tabId && f.path === path ? up(f) : f)),
+        })),
+      refreshStaleChapters: (get() as unknown as { refreshStaleChapters?: () => Promise<unknown> })
+        .refreshStaleChapters,
+    });
+    if (casRes !== 'unhandled') return casRes;
     try {
       const expected =
         file.externalOverwriteId || options?.acceptExternalChange
@@ -288,11 +279,13 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
             ? {
                 ...f,
                 savedContent: contentToSave,
+                casBaseContent: contentToSave,
+                ...clearCasFields(),
                 ...(f.diskAbsent ? { diskAbsent: false } : {}),
                 ...(f.externalOverwriteId === file.externalOverwriteId
                   ? { externalOverwriteId: undefined }
                   : {}),
-                ...(options?.acceptExternalChange &&
+                ...((options?.acceptExternalChange || options?.forceOverwrite) &&
                 f.externalChangeId === file.externalChangeId &&
                 f.externalState === file.externalState &&
                 f.content === contentToSave
@@ -304,11 +297,10 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       }));
       const current = get().openFiles.find((f) => f.id === tabId && f.path === path);
       if (!current) return 'failed';
-      if (/(?:^|[\\/])chapters[\\/].+\.md$/i.test(path)) {
+      if (isChapterMarkdownPath(path))
         void (
           get() as unknown as { refreshStaleChapters?: () => Promise<unknown> }
         ).refreshStaleChapters?.();
-      }
       return current.content === current.savedContent ? 'saved' : 'still-dirty';
     } catch {
       return 'failed';
@@ -401,7 +393,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       const activate = options?.activate !== false;
       if (activate && get().activeFilePath !== path) flushPendingEditorContent();
       const state = get();
-      // W11a：activate:false 不切视图、不换激活标签（页内编辑）；缺省行为不变。
       const activation = activate ? { activeFilePath: path, mainView: 'files' } : {};
       const existing = state.openFiles.find((f) => f.path === path);
       if (existing) {
@@ -410,8 +401,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         (set as any)({
           ...activation,
           recentlyClosed: dropFromRecentlyClosed(state.recentlyClosed, path),
-          // CR-004：已开 tab 重开也可携带 reveal（重复点击同一 issue 再定位）——更新 tab 上的
-          // pending reveal（编辑器消费后 clearFileReveal 清除；无 reveal 时不覆盖既有状态）。
           ...(shouldUpdateTabs
             ? {
                 openFiles: state.openFiles.map((f) =>
@@ -434,16 +423,14 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         }
         return;
       }
-      // Keep the on-disk text verbatim. A markdownToHtml→htmlToMarkdown round-trip
-      // would silently reformat the user's manuscript (indentation, list markers,
-      // emphasis tokens, line breaks) and falsely mark the tab dirty on open.
-      // TiptapEditor converts markdown→HTML for display on its own.
+      // Keep the on-disk text verbatim.
       const tab: FileTab = {
         id: `tab-${++tabIdCounter}`,
         path,
         name,
         content,
         savedContent: content,
+        casBaseContent: content,
         kind: options?.kind ?? 'text',
         dataUrl: options?.dataUrl,
         reveal: options?.reveal,
@@ -689,10 +676,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     renameOpenFile: (oldPath, newPath, newName) => {
       const state = get();
       const splitFilePath: string | null = (state as any).splitFilePath ?? null;
-      // Match either the renamed entry itself, or — when a *directory* is renamed —
-      // any open file nested under it. A bare `===` check would leave tabs for
-      // `dir/a.md` pointing at the old path after `dir` is renamed, so their next
-      // save would write to a path that no longer exists.
       const oldPrefix = oldPath.endsWith('/') ? oldPath : `${oldPath}/`;
       const rebase = (p: string): string | null => {
         if (p === oldPath) return newPath;
@@ -720,8 +703,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
         openFiles: state.openFiles.map((f) => {
           const np = rebase(f.path);
           if (np === null) return f;
-          // Only the directly renamed file gets the new display name; nested files
-          // keep their own name (only their path prefix changed).
           return f.path === oldPath ? { ...f, path: np, name: newName } : { ...f, path: np };
         }),
         activeFilePath: nextActive,
@@ -891,7 +872,14 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
           set((s) => ({
             openFiles: s.openFiles.map((f) =>
               f.id === capturedTabId && f.path === path && f.unloaded
-                ? { ...f, content: raw, savedContent: raw, unloaded: undefined }
+                ? {
+                    ...f,
+                    content: raw,
+                    savedContent: raw,
+                    casBaseContent: raw,
+                    ...clearCasFields(),
+                    unloaded: undefined,
+                  }
                 : f,
             ),
           }));
@@ -916,9 +904,9 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
             ? {
                 ...f,
                 content: f.savedContent,
-                externalState: undefined,
-                externalChangeId: undefined,
-                externalOverwriteId: undefined,
+                casBaseContent: f.savedContent,
+                ...clearCasFields(),
+                ...CLEARED_EXT,
               }
             : f,
         ),
@@ -962,9 +950,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
                         content: html,
                         savedContent: html,
                         unloaded: undefined,
-                        externalState: undefined,
-                        externalChangeId: undefined,
-                        externalOverwriteId: undefined,
+                        ...CLEARED_EXT,
                       }
                     : f,
                 ),
@@ -991,11 +977,11 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
                       ...f,
                       content: raw,
                       savedContent: raw,
+                      casBaseContent: raw,
+                      ...clearCasFields(),
                       unloaded: undefined,
                       ...(f.diskAbsent ? { diskAbsent: false } : {}),
-                      externalState: undefined,
-                      externalChangeId: undefined,
-                      externalOverwriteId: undefined,
+                      ...CLEARED_EXT,
                     }
                   : f,
               ),
@@ -1010,9 +996,6 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     closeFilesUnder: (pathOrDir) => {
       const state = get();
       const prefix = pathOrDir.endsWith('/') ? pathOrDir : `${pathOrDir}/`;
-      // Close the file itself and anything nested under it (directory delete).
-      // Force-close regardless of dirty state — the file is gone from disk, so a
-      // "save before close?" prompt would only let the user re-create it.
       const toClose = state.openFiles.filter(
         (f) => f.path === pathOrDir || f.path.startsWith(prefix),
       );
@@ -1023,6 +1006,30 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
     },
 
     saveFile: async (path, options) => (await saveFileWithOutcome(path, options)) === 'saved',
+    applyCasMerge: async (path, mergedText, expectedDiskHash, diskContent) => {
+      flushPendingEditorContent();
+      const tab = get().openFiles.find((f) => f.path === path);
+      if (!tab) return false;
+      patchTab(path, (f) =>
+        f.id === tab.id
+          ? {
+              ...f,
+              content: mergedText,
+              casContentHash: expectedDiskHash,
+              casBaseContent: diskContent,
+            }
+          : f,
+      );
+      return (await saveFileWithOutcome(path, { acceptExternalChange: true })) === 'saved';
+    },
+    setTabCasConflict: (path, conflict) =>
+      patchTab(path, (f) =>
+        conflict
+          ? { ...f, ...casConflictTabPatch(conflict) }
+          : { ...f, casConflict: undefined, casError: undefined },
+      ),
+    applyTabProvenanceUpdate: (path, writtenContent, contentHash) =>
+      patchTab(path, (f) => patchTabAfterProvenance(f, writtenContent, contentHash)),
 
     saveAllOpenFiles: async () => {
       flushPendingEditorContent();
@@ -1062,6 +1069,8 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
                   ...f,
                   content: raw,
                   savedContent: raw,
+                  casBaseContent: raw,
+                  ...clearCasFields(),
                   unloaded: undefined,
                   ...(f.diskAbsent ? { diskAbsent: false } : {}),
                   externalState: undefined,
@@ -1080,14 +1089,22 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
 
     reconcileExternalFile: (path, diskContent, expectedSavedContent) => {
       flushPendingEditorContent();
+      const syncDisk = (file: FileTab, text: string): FileTab => ({
+        ...file,
+        content: text,
+        savedContent: text,
+        casBaseContent: text,
+        ...clearCasFields(),
+        unloaded: undefined,
+        ...(file.diskAbsent ? { diskAbsent: false } : {}),
+        externalState: undefined,
+      });
       set((state) => ({
         openFiles: state.openFiles.map((file) => {
           if (file.path !== path || file.kind !== 'text') return file;
           if (diskContent === null) {
             if (file.unloaded) return file.diskAbsent ? file : { ...file, diskAbsent: true };
-            const changedSinceRead = file.savedContent !== expectedSavedContent;
-            const isDirty = file.content !== file.savedContent;
-            if (changedSinceRead || isDirty) {
+            if (file.savedContent !== expectedSavedContent || file.content !== file.savedContent) {
               return {
                 ...file,
                 externalState: 'deleted',
@@ -1099,20 +1116,9 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
               ? file
               : { ...file, diskAbsent: true, externalOverwriteId: undefined };
           }
-          if (file.unloaded) {
-            return {
-              ...file,
-              content: diskContent,
-              savedContent: diskContent,
-              unloaded: undefined,
-              ...(file.diskAbsent ? { diskAbsent: false } : {}),
-              externalState: undefined,
-            };
-          }
+          if (file.unloaded) return syncDisk(file, diskContent);
           if (diskContent === file.savedContent && !file.diskAbsent) return file;
-          const changedSinceRead = file.savedContent !== expectedSavedContent;
-          const isDirty = file.content !== file.savedContent;
-          if (changedSinceRead || isDirty) {
+          if (file.savedContent !== expectedSavedContent || file.content !== file.savedContent) {
             return {
               ...file,
               ...(file.diskAbsent ? { diskAbsent: false } : {}),
@@ -1121,47 +1127,25 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
               externalOverwriteId: undefined,
             };
           }
-          return {
-            ...file,
-            content: diskContent,
-            savedContent: diskContent,
-            ...(file.diskAbsent ? { diskAbsent: false } : {}),
-            externalState: undefined,
-          };
+          return syncDisk(file, diskContent);
         }),
       }));
       persist();
     },
 
-    markExternalChange: (path, kind) => {
-      set((s) => ({
-        openFiles: s.openFiles.map((f) =>
-          f.path === path
-            ? {
-                ...f,
-                externalState: kind,
-                externalChangeId: crypto.randomUUID(),
-                externalOverwriteId: undefined,
-              }
-            : f,
-        ),
-      }));
-    },
-
-    keepLocalVersion: (path, afterConfirmedSave = false) => {
-      // Dismiss the banner but keep the user's unsaved buffer (last-write-wins on next save).
-      set((s) => ({
-        openFiles: s.openFiles.map((f) =>
-          f.path === path
-            ? {
-                ...f,
-                externalState: undefined,
-                externalOverwriteId: afterConfirmedSave ? undefined : crypto.randomUUID(),
-              }
-            : f,
-        ),
-      }));
-    },
+    markExternalChange: (path, kind) =>
+      patchTab(path, (f) => ({
+        ...f,
+        externalState: kind,
+        externalChangeId: crypto.randomUUID(),
+        externalOverwriteId: undefined,
+      })),
+    keepLocalVersion: (path, afterConfirmedSave = false) =>
+      patchTab(path, (f) => ({
+        ...f,
+        externalState: undefined,
+        externalOverwriteId: afterConfirmedSave ? undefined : crypto.randomUUID(),
+      })),
 
     clearFileReveal: (path) => {
       const state = get();
@@ -1204,10 +1188,7 @@ export const createFileTabsSlice: StateCreator<FileTabsSlice, [], [], FileTabsSl
       if (!moved) return;
       const [removed] = files.splice(fromIndex, 1);
       files.splice(toIndex, 0, removed);
-      // Preserve the pinned-first invariant that togglePinTab maintains: a drag
-      // must not interleave pinned and unpinned tabs. Re-sort so all pinned tabs
-      // stay ahead of unpinned ones while keeping the new relative order within
-      // each group.
+      // Keep pinned tabs ahead of unpinned ones.
       if (state.pinnedPaths.size > 0) {
         const pinned = files.filter((f) => state.pinnedPaths.has(f.path));
         const unpinned = files.filter((f) => !state.pinnedPaths.has(f.path));

@@ -350,6 +350,26 @@ modelRoles:
   subtabWriting: Schreiben & Abruf
   subtabEnhanced: "SillyTavern-Kompatibilität & Zweigleisige Generierung"
   subtabPool: Multi-Modell-Diskussionspool
+  capabilityProbe:
+    action: "Fähigkeiten prüfen"
+    probing: "Wird geprüft…"
+    hint: "Sendet nur beim Klicken eine schlanke Anfrage, um strukturierte Ausgabe und deaktivierbares Nachdenken zu prüfen. Läuft nie automatisch."
+    jsonOutput: "Strukturierte Ausgabe"
+    thinkingOff: "Denken deaktivieren"
+    outcomeSupported: "Unterstützt"
+    outcomeUnsupported: "Nicht unterstützt"
+    outcomeInconclusive: "Unklar"
+    outcomeSkipped: "Übersprungen"
+    probedAt: "Zuletzt geprüft: {time}"
+    saveFirst: "Bitte speichern Sie zuerst die Anbieter-Einstellungen, bevor Sie prüfen."
+    sandboxBlocked: "Im Demobuch sind echte Fähigkeitsprüfungen deaktiviert."
+    localOnlyBlocked: "Dieses Werk nutzt nur lokale Modelle; externe Verbindungen werden nicht geprüft."
+    unsupportedProtocol: "Diese Befehlszeilen-Verbindung unterstützt die Fähigkeitsprüfung noch nicht."
+    errorExplicitOnly: "Die Fähigkeitsprüfung kann nur manuell gestartet werden."
+    errorBudgetExceeded: "Die Prüfung wurde beim Erreichen des Einzellimits abgebrochen."
+    errorNotFound: "Gespeicherte Modellkonfiguration nicht gefunden. Bitte aktualisieren."
+    errorUnavailable: "Die Fähigkeitsprüfung ist in dieser Umgebung nicht verfügbar."
+    errorFailed: "Prüfung fehlgeschlagen. Prüfen Sie Netzwerk, Adresse oder Schlüssel und versuchen Sie es erneut."
 
 # ── embeddingSettings ──
 embeddingSettings:

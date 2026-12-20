@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: Bilan de tome & audit POV
     writingMenu: Cocréation
     writingMenuTooltip: Ouvrir Apprentissage du style, Rappel local, Gantt du suspense, Bilan de tome et Comparaison multi-versions
+    contextDelivery: "Distribution du contexte"
   style:
     afterTextLabel: Version finale de l’auteur
     afterTextPlaceholder: Collez ou saisissez votre extrait final révisé…
@@ -458,3 +459,36 @@ cocreation:
       stale: Contexte obsolète élagué
       compacted: Compacté
       other: Élagué par règle
+  delivery:
+    title: "Distribution du contexte"
+    subtitle: "Aperçu en lecture seule des blocs et du budget injectés lors de ce tour de rédaction"
+    refreshBtn: "Actualiser"
+    readOnlyNotice: "Vérification en lecture seule. Aucune instruction ne peut être modifiée ici."
+    loading: "Chargement du rapport de distribution…"
+    emptyTitle: "Aucun rapport pour l’instant"
+    emptyDesc: "Terminez une rédaction de chapitre pour voir les blocs inclus ou écartés."
+    slotSelectAria: "Choisir un lot d’instantanés"
+    slotOption: "Instantané #{seq} ({tokens} Token)"
+    episodeBadge: "Unité de chapitre : {episode}"
+    episodeFallback: "Chapitre actuel"
+    budgetBadge: "Est. {tokens} / {window} Token"
+    statusCount:
+      selected: "Retenus {count}"
+      compressed: "Compressés {count}"
+      dropped: "Écartés {count}"
+      missing_required: "Requis manquants {count}"
+    mutedSlotsNotice: "Emplacements auxiliaires masqués : {slots}"
+    blockMetrics: "Est. {tokens} Token · {chars} car."
+    requiredTag: "Requis"
+    reasonToggle: "Voir les notes de traitement"
+    status:
+      selected: "Retenu"
+      compressed: "Compressé"
+      dropped: "Écarté"
+      missing_required: "Requis manquant"
+    block:
+      chapterNodes: "Nœuds et plan du chapitre"
+      spatialWorldSim: "État spatial et du monde"
+      writingRulesContract: "Règles et contraintes d’écriture"
+      climaxDirective: "Guide de rythme du climax"
+      activeDecisions: "Décisions actives"

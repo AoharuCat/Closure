@@ -1704,6 +1704,17 @@ structure:
       plant: "Semis"
       feed: "Rappel"
       payoff: "Récolte / Twist"
+    propCustody:
+      regionLabel: "Alertes de suivi des objets clés"
+      summary: "{n} objets à vérifier"
+      splitBadge: "Détention séparée"
+      staleBadge: "Absent longtemps"
+      splitItem: "{name} : appartient à {owner}, détenu par {holder}"
+      staleItem: "{name} : non mentionné depuis {gap} chapitres"
+      neverSeenItem: "{name} : absent des {gap} derniers chapitres"
+      showMore: "{n} autres"
+      showLess: "Réduire"
+      openCardHint: "Cliquez pour ouvrir la fiche de l’objet"
   createSceneDialog:
     title: "Nouvelle scène"
     sceneTitleLabel: "Titre de la scène"

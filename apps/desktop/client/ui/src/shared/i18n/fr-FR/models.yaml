@@ -342,6 +342,26 @@ modelRoles:
   subtabWriting: Écriture et recherche
   subtabEnhanced: "Compatibilité SillyTavern & Génération Double Voie"
   subtabPool: Conseil multimodèle
+  capabilityProbe:
+    action: "Tester les capacités"
+    probing: "Test en cours…"
+    hint: "Envoie une requête légère uniquement au clic pour vérifier la sortie structurée et la désactivation de la réflexion. Jamais lancé automatiquement."
+    jsonOutput: "Sortie structurée"
+    thinkingOff: "Sans réflexion"
+    outcomeSupported: "Pris en charge"
+    outcomeUnsupported: "Non pris en charge"
+    outcomeInconclusive: "Indéterminé"
+    outcomeSkipped: "Ignoré"
+    probedAt: "Dernier test : {time}"
+    saveFirst: "Enregistrez d’abord la configuration du fournisseur avant de tester les capacités."
+    sandboxBlocked: "Les tests réels sont désactivés dans le livre de démonstration."
+    localOnlyBlocked: "Cette œuvre utilise uniquement des modèles locaux ; les connexions externes ne peuvent pas être testées."
+    unsupportedProtocol: "Cette connexion en ligne de commande ne prend pas encore en charge le test des capacités."
+    errorExplicitOnly: "Le test des capacités doit être lancé manuellement."
+    errorBudgetExceeded: "Le test s’est arrêté après avoir atteint sa limite d’utilisation."
+    errorNotFound: "Configuration du modèle introuvable. Actualisez et réessayez."
+    errorUnavailable: "Le test des capacités n’est pas disponible dans cet environnement."
+    errorFailed: "Le test n’a pas abouti. Vérifiez le réseau, l’adresse ou la clé puis réessayez."
 
 # ── embeddingSettings ──
 embeddingSettings:

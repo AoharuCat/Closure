@@ -335,6 +335,26 @@ modelRoles:
   subtabWriting: 基礎寫作與檢索
   subtabEnhanced: "酒館預設相容與分軌生成"
   subtabPool: 多模型討論池
+  capabilityProbe:
+    action: "能力探測"
+    probing: "探測中…"
+    hint: "僅在手動點擊時傳送一次輕量請求，用來核驗此模型是否支援結構化輸出與關閉思考；不會在背景自動執行。"
+    jsonOutput: "結構化輸出"
+    thinkingOff: "關閉思考"
+    outcomeSupported: "支援"
+    outcomeUnsupported: "不支援"
+    outcomeInconclusive: "待定"
+    outcomeSkipped: "已略過"
+    probedAt: "最近探測：{time}"
+    saveFirst: "請先儲存目前的供應商設定後再進行能力探測。"
+    sandboxBlocked: "示範書模式下不可發起真實能力探測請求。"
+    localOnlyBlocked: "目前作品已開啟僅使用本機模型，非本機連線不可發起探測。"
+    unsupportedProtocol: "目前的命令列連線方式暫不支援能力探測。"
+    errorExplicitOnly: "能力探測僅支援作者手動觸發。"
+    errorBudgetExceeded: "本次探測已達到單次用量上限，已中止。"
+    errorNotFound: "找不到對應的已儲存模型設定，請重新整理後重試。"
+    errorUnavailable: "目前執行環境暫不支援能力探測。"
+    errorFailed: "能力探測未能完成，請檢查網路、連線位址或金鑰後重試。"
 
 # ── embeddingSettings ──
 embeddingSettings:

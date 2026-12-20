@@ -22,9 +22,11 @@ import {
   Select,
   Switch,
   Textarea,
+  Tooltip,
 } from '../../shared/components/fluent';
 import { SettingsCard, SettingsExpander } from '../../shared/components/settings/SettingsCard';
 import { FieldError } from '../../shared/components/feedback';
+import { ConditionalFeedbackRuleRow } from './ConditionalFeedbackRuleRow';
 
 type TFunc = (key: string, vars?: Record<string, string | number>) => string;
 type ConfigRule = WritingRulesConfig['conditionalFeedbackRules'][number];
@@ -46,6 +48,8 @@ interface Draft {
   tags: string;
   kinds: ConditionalFeedbackChapterKind[];
   ratingScope: ConditionalFeedbackRatingScope;
+  ruleLayer?: ConditionalFeedbackRule['ruleLayer'];
+  autoRewrite: boolean;
 }
 
 const BADGE_TINT = { appearance: 'tint', size: 'small' } as const;
@@ -69,6 +73,8 @@ function makeDraft(r?: ConditionalFeedbackRule): Draft {
         tags: (r.condition.sceneTags ?? []).join(', '),
         kinds: [...(r.condition.chapterKinds ?? [])],
         ratingScope: r.ratingScope ?? 'general',
+        ruleLayer: r.ruleLayer,
+        autoRewrite: r.ruleLayer !== 'narrative' && r.autoRewrite !== false,
       }
     : {
         id: null,
@@ -80,23 +86,8 @@ function makeDraft(r?: ConditionalFeedbackRule): Draft {
         tags: '',
         kinds: [],
         ratingScope: 'general',
+        autoRewrite: true,
       };
-}
-
-function formatMeta(r: ConditionalFeedbackRule, t: TFunc): string {
-  const parts = [r.applyTo.map((s) => t(`conditionalFeedback.scope.${s}`)).join(' · ')];
-  const { characterIds, sceneTags, chapterKinds } = r.condition;
-  if (characterIds?.length)
-    parts.push(t('conditionalFeedback.metaCharacters', { value: characterIds.join(', ') }));
-  if (sceneTags?.length)
-    parts.push(t('conditionalFeedback.metaTags', { value: sceneTags.join(', ') }));
-  if (chapterKinds?.length)
-    parts.push(
-      t('conditionalFeedback.metaKinds', {
-        value: chapterKinds.map((k) => t(`conditionalFeedback.chapterKind.${k}`)).join(', '),
-      }),
-    );
-  return parts.join(' · ');
 }
 
 function buildRule(d: Draft, allowAdult: boolean, ex?: ConditionalFeedbackRule): ConfigRule | null {
@@ -111,6 +102,7 @@ function buildRule(d: Draft, allowAdult: boolean, ex?: ConditionalFeedbackRule):
     (!d.always && !characterIds.length && !sceneTags.length && !d.kinds.length)
   )
     return null;
+  const lenses = ex?.condition.philosophyLenses;
   return {
     id: ex?.id ?? `cf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     title,
@@ -118,13 +110,17 @@ function buildRule(d: Draft, allowAdult: boolean, ex?: ConditionalFeedbackRule):
     enabled: ex?.enabled ?? true,
     applyTo: [...d.applyTo],
     condition: d.always
-      ? { always: true }
+      ? { always: true, ...(lenses?.length ? { philosophyLenses: [...lenses] } : {}) }
       : {
           ...(characterIds.length ? { characterIds } : {}),
           ...(sceneTags.length ? { sceneTags } : {}),
           ...(d.kinds.length ? { chapterKinds: [...d.kinds] } : {}),
+          ...(lenses?.length ? { philosophyLenses: [...lenses] } : {}),
         },
     ratingScope: allowAdult ? d.ratingScope : 'general',
+    ...(ex?.ruleLayer ? { ruleLayer: ex.ruleLayer } : {}),
+    ...(ex?.ttl ? { ttl: ex.ttl } : {}),
+    autoRewrite: ex?.ruleLayer === 'narrative' ? false : d.autoRewrite,
     ...(ex?.priority !== undefined ? { priority: ex.priority } : {}),
   };
 }
@@ -390,6 +386,28 @@ export function ConditionalFeedbackSection({
                   </Select>
                 </Field>
               )}
+              <Field>
+                {draft.ruleLayer === 'narrative' ? (
+                  <Tooltip label={t('writing.conditionalFeedback.narrativeNoAutoRewriteHint')}>
+                    <span>
+                      <Switch
+                        disabled
+                        checked={false}
+                        data-testid="cf-form-auto-rewrite"
+                        label={t('writing.conditionalFeedback.autoRewriteLabel')}
+                      />
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <Switch
+                    disabled={readOnly}
+                    checked={draft.autoRewrite}
+                    data-testid="cf-form-auto-rewrite"
+                    label={t('writing.conditionalFeedback.autoRewriteLabel')}
+                    onChange={(_, d) => patch({ autoRewrite: d.checked })}
+                  />
+                )}
+              </Field>
               <FieldError data-testid="cf-form-error">{error}</FieldError>
               <div className="wr-hindsight-form-actions">
                 <Button
@@ -413,65 +431,29 @@ export function ConditionalFeedbackSection({
           ) : (
             <div className="wr-hindsight-list" data-testid="cf-rules-list">
               {visible.map((r) => (
-                <div key={r.id} className="wr-hindsight-card" data-testid={`cf-rule-card-${r.id}`}>
-                  <div className="wr-stage-card-header">
-                    <div className="wr-hindsight-card__badges">
-                      <span className="wr-subpanel-title">{r.title}</span>
-                      <Badge {...BADGE_TINT}>
-                        {t(
-                          r.condition.always
-                            ? 'conditionalFeedback.conditionAlwaysTag'
-                            : 'conditionalFeedback.conditionFilteredTag',
-                        )}
-                      </Badge>
-                      {allowAdult && r.ratingScope === 'adult_only' && (
-                        <Badge {...BADGE_TINT} color="warning">
-                          {t('conditionalFeedback.ratingScope.adult_only')}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="wr-hindsight-card__actions">
-                      <Switch
-                        checked={r.enabled}
-                        disabled={readOnly}
-                        data-testid={`cf-toggle-${r.id}`}
-                        aria-label={t('conditionalFeedback.toggleRuleAria', { title: r.title })}
-                        onChange={(_, d) =>
-                          !readOnly &&
-                          setRules(
-                            allRules.map((x) => (x.id === r.id ? { ...x, enabled: d.checked } : x)),
-                          )
-                        }
-                      />
-                      <Button
-                        {...SUBTLE_SM}
-                        disabled={readOnly}
-                        icon={<FluentIcon name="edit" />}
-                        data-testid={`cf-edit-${r.id}`}
-                        aria-label={t('conditionalFeedback.editRuleAria', { title: r.title })}
-                        onClick={() => {
-                          setDraft(makeDraft(r));
-                          setError(null);
-                        }}
-                      />
-                      <Button
-                        {...SUBTLE_SM}
-                        disabled={readOnly}
-                        icon={<FluentIcon name="delete" />}
-                        data-testid={`cf-delete-${r.id}`}
-                        aria-label={t('conditionalFeedback.deleteRuleAria', { title: r.title })}
-                        onClick={() => {
-                          if (!readOnly) {
-                            if (draft?.id === r.id) close();
-                            setRules(allRules.filter((x) => x.id !== r.id));
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <p className="wr-hindsight-card__content">{r.instruction}</p>
-                  <p className="wr-muted-hint">{formatMeta(r, t)}</p>
-                </div>
+                <ConditionalFeedbackRuleRow
+                  key={r.id}
+                  rule={r}
+                  readOnly={readOnly}
+                  allowAdult={allowAdult}
+                  onToggleEnabled={(enabled) =>
+                    setRules(allRules.map((x) => (x.id === r.id ? { ...x, enabled } : x)))
+                  }
+                  onToggleAutoRewrite={(autoRewrite) =>
+                    setRules(allRules.map((x) => (x.id === r.id ? { ...x, autoRewrite } : x)))
+                  }
+                  onEdit={() => {
+                    setDraft(makeDraft(r));
+                    setError(null);
+                  }}
+                  onDelete={() => {
+                    if (!readOnly) {
+                      if (draft?.id === r.id) close();
+                      setRules(allRules.filter((x) => x.id !== r.id));
+                    }
+                  }}
+                  t={t}
+                />
               ))}
             </div>
           )}

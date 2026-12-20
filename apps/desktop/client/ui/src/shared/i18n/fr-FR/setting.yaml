@@ -568,6 +568,8 @@ settingPage:
       basics-type: "Type"
       basics-rarity: "Rareté"
       basics-system: "Système"
+      basics-ownerId: "Propriétaire"
+      basics-holderId: "Détenteur actuel"
       appearance-dimensions: "Dimensions et matière"
       appearance-visual: "Visuel"
       appearance-sound: "Son"
@@ -776,6 +778,22 @@ settingPage:
     opusFreeBadge: Format standard gratuit
     openStudioBtn: Studio visuel
     dismissBtn: Ignorer
+  naming:
+    randomTriggerLabel: "Nom aléatoire"
+    randomTriggerHint: "Génère des suggestions selon le style culturel en évitant les doublons"
+    cultureLabel: "Style culturel"
+    culture:
+      cn_classical: "Chinois classique"
+      cn_wuxia: "Wuxia"
+      west_latin: "Européen classique"
+      west_nordic: "Nordique"
+      jp_classical: "Japonais classique"
+      fantasy_neutral: "Fantasy neutre"
+    refresh: "Autres idées"
+    loading: "Génération…"
+    empty: "Aucune suggestion disponible. Changez de style ou réessayez."
+    failed: "Échec de la génération. Veuillez réessayer."
+    footerHint: "Généré localement ; les noms existants sont évités automatiquement"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:

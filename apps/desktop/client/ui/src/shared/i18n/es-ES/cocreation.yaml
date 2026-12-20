@@ -34,6 +34,7 @@ cocreation:
     volumeRetrospective: Retrospectiva de volumen y auditoría POV
     writingMenu: Cocreación
     writingMenuTooltip: Abrir Aprendizaje de estilo, Memoria local, Gantt de suspense, Retrospectiva de volumen y Comparación de variantes
+    contextDelivery: "Entrega de contexto"
   style:
     afterTextLabel: Versión final del autor
     afterTextPlaceholder: Pega o escribe tu fragmento final revisado…
@@ -458,3 +459,36 @@ cocreation:
       stale: Contexto obsoleto descartado
       compacted: Compactado
       other: Recortado por política
+  delivery:
+    title: "Entrega de contexto"
+    subtitle: "Vista de solo lectura de los bloques y el presupuesto usados en esta ronda de escritura"
+    refreshBtn: "Actualizar"
+    readOnlyNotice: "Solo inspección de lectura. No se pueden editar ni guardar instrucciones aquí."
+    loading: "Cargando recibo de entrega…"
+    emptyTitle: "Aún no hay recibo de entrega"
+    emptyDesc: "Completa un borrador de capítulo para ver qué bloques se incluyeron o recortaron."
+    slotSelectAria: "Seleccionar lote de instantánea"
+    slotOption: "Instantánea #{seq} ({tokens} Token)"
+    episodeBadge: "Unidad de capítulo: {episode}"
+    episodeFallback: "Capítulo actual"
+    budgetBadge: "Est. {tokens} / {window} Token"
+    statusCount:
+      selected: "Seleccionados {count}"
+      compressed: "Comprimidos {count}"
+      dropped: "Recortados {count}"
+      missing_required: "Faltan obligatorios {count}"
+    mutedSlotsNotice: "Espacios auxiliares silenciados: {slots}"
+    blockMetrics: "Est. {tokens} Token · {chars} caracteres"
+    requiredTag: "Obligatorio"
+    reasonToggle: "Ver notas de proceso"
+    status:
+      selected: "Seleccionado"
+      compressed: "Comprimido"
+      dropped: "Recortado"
+      missing_required: "Falta obligatorio"
+    block:
+      chapterNodes: "Nodos y esquema del capítulo"
+      spatialWorldSim: "Estado espacial y del mundo"
+      writingRulesContract: "Reglas y límites de escritura"
+      climaxDirective: "Guía de ritmo de clímax"
+      activeDecisions: "Decisiones vigentes"

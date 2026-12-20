@@ -1668,6 +1668,17 @@ structure:
       plant: "매설"
       feed: "밑밥 보충"
       payoff: "회수/반전"
+    propCustody:
+      regionLabel: "핵심 소품 추적 알림"
+      summary: "확인할 소품 {n}건"
+      splitBadge: "소유·소지 분리"
+      staleBadge: "장기 미등장"
+      splitItem: "{name}: 소유자 {owner}, 현재 소지자 {holder}"
+      staleItem: "{name}: {gap}화 동안 미언급"
+      neverSeenItem: "{name}: 최근 {gap}화 동안 미등장"
+      showMore: "나머지 {n}건"
+      showLess: "접기"
+      openCardHint: "클릭하여 해당 소품 설정 카드 열기"
   createSceneDialog:
     title: "새 장면 만들기"
     sceneTitleLabel: "장면 제목"

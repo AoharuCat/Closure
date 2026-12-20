@@ -568,6 +568,8 @@ settingPage:
       basics-type: "유형"
       basics-rarity: "희소성"
       basics-system: "소속 체계"
+      basics-ownerId: "소유자"
+      basics-holderId: "현재 소지자"
       appearance-dimensions: "치수 및 재질"
       appearance-visual: "시각"
       appearance-sound: "청각"
@@ -776,6 +778,22 @@ settingPage:
     opusFreeBadge: 표준 무료 크기
     openStudioBtn: 비주얼 스튜디오
     dismissBtn: 닫기
+  naming:
+    randomTriggerLabel: "무작위 이름"
+    randomTriggerHint: "문화권 분위기에 맞춰 후보 이름을 생성하며 기존 이름과 겹치지 않게 합니다"
+    cultureLabel: "문화권"
+    culture:
+      cn_classical: "중국 고전"
+      cn_wuxia: "강호 무협"
+      west_latin: "유럽 고전"
+      west_nordic: "북유럽풍"
+      jp_classical: "일본 고전"
+      fantasy_neutral: "판타지 공용"
+    refresh: "다시 추천"
+    loading: "생성 중…"
+    empty: "사용 가능한 후보가 없습니다. 문화권을 바꾸거나 다시 시도하세요"
+    failed: "이름 생성에 실패했습니다. 잠시 후 다시 시도하세요"
+    footerHint: "로컬에서 생성되며 기존 설정 이름과 자동으로 중복을 피합니다"
 
 # ── settingLocksTimeline ──
 settingLocksTimeline:
