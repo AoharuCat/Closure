@@ -61,10 +61,7 @@ export interface SafeJsonEnvelopeResult<T = Record<string, unknown>> {
   issues: SafeJsonIssue[];
 }
 
-/**
- * Accept only the entire JSON text or one whole JSON code block.
- * Never repairs the JSON body or strips arbitrary prose around a fence.
- */
+/** Accept only the entire JSON text or one whole JSON code block. */
 export function wholeJsonContainerText(output: string, label = '候选'): string {
   if (typeof output !== 'string') {
     throw new Error(`${label}必须是文本。`);
@@ -82,10 +79,7 @@ function rootMatches(value: unknown, root: 'object' | 'array'): boolean {
   return root === 'array' ? Array.isArray(value) : isPlainRecord(value);
 }
 
-/**
- * Returns only the first syntactically balanced JSON root.
- * Callers must separately reject another JSON root in the remainder.
- */
+/** Returns only the first syntactically balanced JSON root. */
 export function firstBalancedJson(text: string, root: 'object' | 'array'): string | null {
   const start = text.indexOf(root === 'array' ? '[' : '{');
   if (start < 0) return null;
@@ -93,11 +87,7 @@ export function firstBalancedJson(text: string, root: 'object' | 'array'): strin
   return end > start ? text.slice(start, end) : null;
 }
 
-/**
- * Prove that an insertion point is between two adjacent JSON string values inside
- * an array. Object members are excluded because inferring an object delimiter can
- * alter the intended field structure.
- */
+/** Prove insertion point is between two adjacent JSON string values inside an array. */
 export function isAdjacentArrayStringBoundary(original: string, index: number): boolean {
   if (index < 1 || original[index - 1] !== '"') return false;
   let lookahead = index;
@@ -124,11 +114,7 @@ export function isAdjacentArrayStringBoundary(original: string, index: number): 
   return !inString && stack[stack.length - 1] === 'array';
 }
 
-/**
- * Verify that `repaired` differs from `original` ONLY by inserting backslash
- * escapes before existing double quotes or commas between adjacent array string
- * elements. Rejects truncation closure, deleted characters, or rewritten tokens.
- */
+/** Verify `repaired` only inserts quote escapes or adjacent array string commas. */
 export function safeJsonRepairSteps(
   original: string,
   repaired: string,
@@ -192,10 +178,7 @@ export function repairSafeJsonSyntax(
   return null;
 }
 
-/**
- * Repair exactly one premature root-object closure when the remaining text is
- * a single new field explicitly allowed by the contract.
- */
+/** Repair one premature root-object closure when tail is a single allowed field. */
 export function mergeSingleAllowedObjectTail(
   text: string,
   allowedRootFields?: readonly string[],
@@ -225,10 +208,7 @@ export function mergeSingleAllowedObjectTail(
   }
 }
 
-/**
- * Unescape over-escaped root field names (`\"allowedField\":`) when at root
- * object level and the field is registered in `allowedRootFields`.
- */
+/** Unescape over-escaped allowed root field names (`\"allowedField\":`). */
 export function unescapeAllowedRootFields(
   text: string,
   allowedRootFields?: readonly string[],
@@ -481,5 +461,35 @@ export function normalizeCreativeJsonEnvelope<T = Record<string, unknown>>(
     value: parsed as T,
     steps,
     issues: [],
+  };
+}
+
+/** Read-only single-pass detector for unclosed JSON strings or `{`/`[` delimiters. */
+export function detectTruncatedJsonEnvelope(text: string): {
+  truncated: boolean;
+  unclosedDelimiters: string[];
+  inUnclosedString: boolean;
+} {
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (const ch of text) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') stack.push(ch);
+    else if (
+      (ch === '}' && stack[stack.length - 1] === '{') ||
+      (ch === ']' && stack[stack.length - 1] === '[')
+    ) {
+      stack.pop();
+    }
+  }
+  return {
+    truncated: inString || stack.length > 0,
+    unclosedDelimiters: stack,
+    inUnclosedString: inString,
   };
 }

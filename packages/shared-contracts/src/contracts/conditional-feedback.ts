@@ -5,6 +5,7 @@ import {
   CONDITIONAL_FEEDBACK_MAX_RULES,
   CONDITIONAL_FEEDBACK_MAX_TITLE_CHARS,
   CONDITIONAL_FEEDBACK_RATING_SCOPES,
+  CONDITIONAL_FEEDBACK_RULE_LAYERS,
   CONDITIONAL_FEEDBACK_SCOPES,
   CONDITIONAL_FEEDBACK_TTL_SOURCE_KINDS,
   EPHEMERAL_REVISION_NOTE_MAX_CHARS,
@@ -15,6 +16,7 @@ export * from './conditional-feedback-matcher';
 export const conditionalFeedbackScopeSchema = z.enum(CONDITIONAL_FEEDBACK_SCOPES);
 export const conditionalFeedbackChapterKindSchema = z.enum(CONDITIONAL_FEEDBACK_CHAPTER_KINDS);
 export const conditionalFeedbackRatingScopeSchema = z.enum(CONDITIONAL_FEEDBACK_RATING_SCOPES);
+export const conditionalFeedbackRuleLayerSchema = z.enum(CONDITIONAL_FEEDBACK_RULE_LAYERS);
 export const conditionalFeedbackTtlSourceKindSchema = z.enum(CONDITIONAL_FEEDBACK_TTL_SOURCE_KINDS);
 
 export const conditionalFeedbackTtlSchema = z
@@ -48,6 +50,8 @@ export const conditionalFeedbackRuleSchema = z
     ratingScope: conditionalFeedbackRatingScopeSchema.optional(),
     priority: z.number().int().min(-100).max(100).optional(),
     ttl: conditionalFeedbackTtlSchema.optional(),
+    autoRewrite: z.boolean().optional(),
+    ruleLayer: conditionalFeedbackRuleLayerSchema.optional(),
   })
   .strict();
 

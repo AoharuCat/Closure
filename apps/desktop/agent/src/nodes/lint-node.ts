@@ -4,6 +4,7 @@ import {
   resolveEffectiveRatingTrack,
   type AntiClicheWordbankOverrideInput,
   type LintChapterReport,
+  type LintIssue,
   type ReusableAgentNodeContract,
 } from '@closure/shared-contracts';
 import type { AgentNode, NodeResult, NodeRunInput } from '../contracts/run';
@@ -29,6 +30,9 @@ import {
 import {
   analyzeDialogueVoiceConvergence,
   evaluateFiveChapterStyleDrift,
+  extractDeconStyleExcerptsFromMarkdown,
+  runDeconPlagiarismGuard,
+  type DeconPlagiarismGuardReport,
   type DialogueVoiceConvergenceReport,
   type FiveChapterDriftReport,
 } from '../lint/proseDriftAndVoiceLedger';
@@ -56,6 +60,7 @@ export interface LintProseDiagnosticsArtifact {
   fiveChapterDrift: FiveChapterDriftReport;
   dialogueVoiceConvergence: DialogueVoiceConvergenceReport;
   chineseAntiAiElevenCriteria: ChineseAntiAiElevenCriteriaReport;
+  deconOriginGuard?: DeconPlagiarismGuardReport;
 }
 
 const LINT_NODE_CONTRACT: ReusableAgentNodeContract = {
@@ -63,24 +68,12 @@ const LINT_NODE_CONTRACT: ReusableAgentNodeContract = {
   displayName: 'Lint Static Scan Node',
   inputSchemaName: 'lintScanInput',
   outputSchemaName: 'lintChapterReport',
-  // draft.initial 必填门：lint 扫的是终版章正文，无正文即无扫描意义。链位上 draft-writer /
-  // revision-guard（idx 1-2）恒先产 draft.initial，链段实际运行不会 blocked；bypass 直测路径
-  // 缺 draft 时 run() 内 graceful 降级空 report（不依赖 chainRunner 拦截）。
   requiredArtifactKeys: ['draft.initial'],
   producedArtifactKeys: [LINT_REPORT_KEY],
-  // 纯代码扫描无副作用（引擎只读 vendored 静态数据；无 'none' 项，最小诚实面用空数组，mirror
-  // storytime-drift-node sideEffects: [] 先例）。
   sideEffects: [],
 };
 
-/**
- * 降级空 report（schema 合法形态——引擎缺位/异常/draft 缺位时产，链照跑）。
- *
- * degraded: true（CR-007）：**issues 空 ≠ 干净章**——本 report 是降级产物，消费侧（C1.3 统计、
- * ±20% 篇幅护栏基线）必须排除；visibleChars 诚实保 0（引擎没跑不算字数，不用真跑结果才有的
- * 字数伪造完整）。upstream 填静态溯源常量（描述 vendored 规则库来源，非装载成功声明）；
- * 消费侧 lintReport 投影 findings 空 → L2 跳过 lint 段。
- */
+/** 降级空 report（degraded: true，链照跑）。 */
 function emptyLintChapterReport(chapterId: string): LintChapterReport {
   return {
     chapterId,
@@ -96,15 +89,13 @@ function emptyLintChapterReport(chapterId: string): LintChapterReport {
   };
 }
 
-/** lint-node deps（可选注入，mirror Reader-Audit DI seams——生产缺省走 getLintEngine 单例）。 */
+/** lint-node deps（可选注入；缺省走 getLintEngine 单例）。 */
 export interface LintNodeDeps {
-  /** 引擎装载器（测试注入 null/坏引擎验降级路径）；缺省 getLintEngine（进程级单例）。 */
   getEngine?: () => Promise<LintEngine | null>;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 function extractCharacterNamesFromAssetCards(assetCards: unknown): string[] {
   const names = new Set<string>();
@@ -117,25 +108,16 @@ function extractCharacterNamesFromAssetCards(assetCards: unknown): string[] {
     if (!isPlainRecord(item)) continue;
     const type = typeof item.type === 'string' ? item.type.toLowerCase() : '';
     if (type && type !== 'character' && type !== 'role' && type !== 'person') continue;
-    if (typeof item.name === 'string' && item.name.trim().length >= 2) {
-      names.add(item.name.trim());
-    }
+    if (typeof item.name === 'string' && item.name.trim().length >= 2) names.add(item.name.trim());
     if (Array.isArray(item.aliases)) {
-      for (const alias of item.aliases) {
-        if (typeof alias === 'string' && alias.trim().length >= 2) {
-          names.add(alias.trim());
-        }
-      }
+      for (const a of item.aliases)
+        if (typeof a === 'string' && a.trim().length >= 2) names.add(a.trim());
     }
   }
   return [...names];
 }
 
-/**
- * Safely resolve the immediately preceding chapter's prose (read-only, dual-track isolated)
- * for cross-chapter 8-gram repetition detection. Always returns undefined in `00000` showcase sandbox
- * or when no valid previous chapter is available.
- */
+/** 只读解析上一章正文（双轨隔离；00000 沙盒返回空）。 */
 function resolvePreviousChapterTextForLint(params: {
   projectPath?: string;
   targetChapterId: string;
@@ -235,20 +217,103 @@ function resolvePreviousChapterTextForLint(params: {
   return { text: undefined, sourceChapterId: null };
 }
 
-/**
- * 构造 lint 静态扫描节点（纯代码，无 LLM，design §3.1）。
- *
- * run 流程：
- *  1. 解析 chapterId（chapter_brief_input.episodeId → LintChapterReport.chapterId 定位锚）。
- *  2. 读 `draft.initial`.text（revision-guard splice 后终版正文）；缺/空 → 空 report 降级。
- *  3. `await getLintEngine()`（**async**：loadRules 走 node:fs/promises，单例缓存一次装载）；
- *     null（rulesets 装载失败）→ 空 report 降级。
- *  4. scanText（全量桶）→ filterByReview('agent')（design §2「scan 一次、投影两次」：链段内消费
- *     agent 桶；report 面全量桶归 post-settle / lintIpc 独立重扫）→ 产 `lint_report`。
- *
- * 全程 try/catch 兜底（mirror Reader-Audit L1 E1 哲学）：任何异常 → 空 report，永不 error
- * artifact / 永不阻断链（lint 是增强非硬约束）。
- */
+function buildDeconOriginGuardReport(p: {
+  projectPath?: string;
+  chapterId: string;
+  text: string;
+  artifacts: Readonly<Record<string, unknown>>;
+  lintCtx: ReturnType<typeof resolveChapterLintScanContext>;
+  ignoreTerms: readonly string[];
+  styleCardBody?: string;
+}): { report?: DeconPlagiarismGuardReport; advisoryIssues: LintIssue[] } {
+  if (p.projectPath && isShowcaseSandboxPath(p.projectPath)) return { advisoryIssues: [] };
+  const allowAdult = resolveEffectiveRatingTrack({
+    bookDistributionProfile: p.lintCtx.bookDistributionProfile ?? 'public_serialized',
+    chapterDistributionMode: p.lintCtx.distributionMode ?? 'public_platform',
+  }).allowAdult;
+  const clean = (s: string) =>
+    stripStructuredRestrictedBlocks(s, {
+      stripAdultOnly: !allowAdult,
+      stripAuthorOnly: true,
+    }).trim();
+  const rawNouns = p.artifacts['decon_source_proper_nouns'];
+  const sourceProperNouns = (Array.isArray(rawNouns) ? rawNouns : []).flatMap((v) => {
+    const cleaned = typeof v === 'string' ? clean(v) : '';
+    return cleaned ? [cleaned] : [];
+  });
+  const normMeta = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  const rawExcerpts = p.artifacts['decon_source_excerpts'];
+  const sourceExcerpts = (Array.isArray(rawExcerpts) ? rawExcerpts : []).flatMap((it, i) => {
+    const rec = isPlainRecord(it) ? it : null;
+    if (rec) {
+      const isAuthorOnly =
+        rec.author_only === true ||
+        rec.authorOnly === true ||
+        normMeta(rec.visibility) === 'author_only';
+      if (isAuthorOnly) return [];
+      if (
+        !allowAdult &&
+        (normMeta(rec.rating_scope) === 'adult_only' ||
+          normMeta(rec.ratingScope) === 'adult_only' ||
+          rec.adult_only === true ||
+          rec.adultOnly === true ||
+          rec.r18 === true ||
+          normMeta(rec.distribution_mode) === 'internal_unlocked' ||
+          normMeta(rec.distributionMode) === 'internal_unlocked')
+      ) {
+        return [];
+      }
+    }
+    const raw = typeof it === 'string' ? it : typeof rec?.text === 'string' ? rec.text : '';
+    const text = raw ? clean(raw) : '';
+    const lbl = typeof rec?.label === 'string' ? clean(rec.label) : '';
+    return text ? [{ label: lbl || `decon:excerpt#${i + 1}`, text }] : [];
+  });
+  const cleanStyle = p.styleCardBody ? clean(p.styleCardBody) : '';
+  if (cleanStyle) sourceExcerpts.push(...extractDeconStyleExcerptsFromMarkdown(cleanStyle));
+  if (!sourceProperNouns.length && !sourceExcerpts.length) return { advisoryIssues: [] };
+  const report = runDeconPlagiarismGuard({
+    draftText: p.text,
+    sourceProperNouns,
+    sourceExcerpts,
+    projectAllowedTerms: p.ignoreTerms,
+  });
+  const base = {
+    namespace: 'closure-decon',
+    level: 'low' as const,
+    review: 'human' as const,
+    fixability: 'manual' as const,
+    chapterId: p.chapterId,
+    line: 1,
+    column: 1,
+    endLine: 1,
+    endColumn: 1,
+    context: { before: '', current: '', after: '' },
+  };
+  const leaks = report.properNounLeaks.map(
+    (l): LintIssue => ({
+      ...base,
+      ruleId: 'closure-decon.proper-noun-leak',
+      title: '拆书防串名提醒',
+      match: l.term,
+      detail: `疑似原书专名「${l.term}」（${l.count} 处）`,
+    }),
+  );
+  const overlaps = report.fiveGramOverlaps
+    .filter((h) => h.flagged)
+    .map(
+      (h): LintIssue => ({
+        ...base,
+        ruleId: 'closure-decon.five-gram-overlap',
+        title: '拆书防抄袭提醒',
+        match: h.sampleOverlaps[0] ?? h.sourceLabel,
+        detail: `与「${h.sourceLabel}」5-gram 重合偏高（Jaccard=${h.jaccard}）`,
+      }),
+    );
+  return { report, advisoryIssues: [...leaks, ...overlaps] };
+}
+
+/** 构造 lint 静态扫描节点（纯代码，无 LLM；全程 try/catch 降级永不崩链）。 */
 export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
   const getEngine = deps.getEngine ?? getLintEngine;
   return {
@@ -363,6 +428,15 @@ export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
           ignoreTerms,
           literaryFreeform: isLiteraryFreeformArtifacts(run.artifacts),
         });
+        const deconOrigin = buildDeconOriginGuardReport({
+          projectPath: run.projectPath,
+          chapterId,
+          text,
+          artifacts: run.artifacts,
+          lintCtx,
+          ignoreTerms,
+          styleCardBody: styleCardArtifact,
+        });
         const proseDiagnostics: LintProseDiagnosticsArtifact = {
           chapterId,
           previousChapterLoaded: Boolean(resolvedPrev.text),
@@ -371,10 +445,15 @@ export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
           fiveChapterDrift,
           dialogueVoiceConvergence,
           chineseAntiAiElevenCriteria,
+          ...(deconOrigin.report ? { deconOriginGuard: deconOrigin.report } : {}),
         };
         run.artifacts[LINT_PROSE_DIAGNOSTICS_KEY] = proseDiagnostics;
 
-        const mergedIssues = [...agentBucket.issues, ...sixDimSlop.lintIssues];
+        const mergedIssues = [
+          ...agentBucket.issues,
+          ...sixDimSlop.lintIssues,
+          ...deconOrigin.advisoryIssues,
+        ];
         const summary = {
           total: mergedIssues.length,
           high: mergedIssues.filter((i) => i.level === 'high').length,
@@ -391,8 +470,6 @@ export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
           },
         };
       } catch (err) {
-        // defensive：引擎调用/投影异常 → 空 report（违「不崩链」承诺须兜底，mirror emotion-verify
-        // runEmotionVerify try/catch 先例）。
         logger.warn(
           {
             nodeId: 'lint-node',

@@ -11,6 +11,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { isRuleEligibleForAutoSurgicalRewrite } from '@closure/shared-contracts';
 import {
   computeLiteraryStylometrics,
   scanSixDimAiSlop,
@@ -280,12 +281,18 @@ export async function runBoundedProseRevisionLoop(
     };
   };
 
-  if (!enabled) {
-    const v = buildLightExemptVerdict();
+  const makeExempt = (
+    en: boolean,
+    exemptionReason: NonNullable<BoundedProseRevisionResult['exemptionReason']>,
+    advisoryOnlyTargets?: string[],
+    precomputed?: ProseJudgeVerdict,
+  ): BoundedProseRevisionResult => {
+    const v = precomputed ?? buildLightExemptVerdict();
     return {
-      enabled: false,
+      enabled: en,
       exempted: true,
-      exemptionReason: 'disabled',
+      exemptionReason,
+      ...(advisoryOnlyTargets ? { advisoryOnlyTargets } : {}),
       originalText: options.text,
       finalText: options.text,
       changed: false,
@@ -296,42 +303,23 @@ export async function runBoundedProseRevisionLoop(
       finalVerdict: v,
       lessonCandidates: [],
     };
-  }
-
-  if (options.literaryFreeform === true) {
+  };
+  if (!enabled) return makeExempt(false, 'disabled');
+  if (options.literaryFreeform === true) return makeExempt(true, 'literary_freeform');
+  if (options.manualPreserve === true) return makeExempt(true, 'manual_preserve');
+  const maxParagraphsPerPass = Math.max(1, Math.min(6, options.maxParagraphsPerPass ?? 4));
+  const enabledRules = (options.conditionalRules ?? []).filter((r) => r.enabled !== false);
+  const rulesBlockAutoRewrite =
+    enabledRules.length > 0 && enabledRules.every((r) => !isRuleEligibleForAutoSurgicalRewrite(r));
+  if (options.autoRewrite === false || rulesBlockAutoRewrite) {
     const v = buildLightExemptVerdict();
-    return {
-      enabled: true,
-      exempted: true,
-      exemptionReason: 'literary_freeform',
-      originalText: options.text,
-      finalText: options.text,
-      changed: false,
-      passesExecuted: 0,
-      maxPassesCap,
-      passes: [],
-      initialVerdict: v,
-      finalVerdict: v,
-      lessonCandidates: [],
-    };
-  }
-
-  if (options.manualPreserve === true) {
-    const v = buildLightExemptVerdict();
-    return {
-      enabled: true,
-      exempted: true,
-      exemptionReason: 'manual_preserve',
-      originalText: options.text,
-      finalText: options.text,
-      changed: false,
-      passesExecuted: 0,
-      maxPassesCap,
-      passes: [],
-      initialVerdict: v,
-      finalVerdict: v,
-      lessonCandidates: [],
-    };
+    const advisory = collectSurgicalTargetsForPass(
+      options.text,
+      v,
+      maxParagraphsPerPass,
+      options.ignoreTerms,
+    ).map((e) => e.target.paragraphId);
+    return makeExempt(true, 'auto_rewrite_disabled', advisory, v);
   }
 
   let currentVoiceReport =
@@ -357,9 +345,7 @@ export async function runBoundedProseRevisionLoop(
   let currentVerdict = initialVerdict;
   const passes: ProseRevisionPassRecord[] = [];
   const lessonCandidates: SelfRevisionLessonCandidate[] = [];
-  const maxParagraphsPerPass = Math.max(1, Math.min(6, options.maxParagraphsPerPass ?? 4));
   const cleanScoreThreshold = options.cleanScoreThreshold ?? 84;
-
   for (let passIdx = 1; passIdx <= maxPassesCap; passIdx += 1) {
     const targetEntries = collectSurgicalTargetsForPass(
       currentText,
@@ -394,11 +380,25 @@ export async function runBoundedProseRevisionLoop(
     }
 
     const targets = targetEntries.map((e) => e.target);
+    const protectedEntities = [
+      ...new Set([
+        ...(options.knownCharacterNames ?? []),
+        ...(options.protectedEntityNames ?? []),
+        ...(options.polishGuard?.protectedEntities ?? []),
+      ]),
+    ];
+    const ratioCap = currentText.length >= 600 ? {} : { maxTouchedRatio: 1, maxAddedRatio: 1 };
     const { plan, messages } = buildSurgicalRewriteRequest({
       chapterId: options.chapterId ?? 'chapter',
       chapterText: currentText,
       targets,
       styleGuidance: options.styleCardContext,
+      polishConservationGuard: {
+        ...ratioCap,
+        enabled: true,
+        ...options.polishGuard,
+        protectedEntities,
+      },
     });
 
     const rawPatch = await options.llmRunner({

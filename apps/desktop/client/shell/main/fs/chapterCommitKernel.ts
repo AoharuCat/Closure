@@ -13,14 +13,18 @@ import {
   resolveChapterSwipeRatingScope,
 } from './chapterSwipeCaptureHelper';
 import { isShowcaseSandboxProjectDirLeaf } from './chapterSwipesStore';
-
-export type ChapterCommitMode =
-  | 'draft_autosave'
-  | 'agent_write'
-  | 'chain_accept'
-  | 'swipe_switch'
-  | 'audit_rescue'
-  | 'lint_fix';
+import {
+  assertChapterProvenanceAndCas,
+  computeChapterContentHash,
+  type ChapterCommitMode,
+} from './chapterProvenanceCasGuard';
+export {
+  AI_WRITE_COMMIT_MODES,
+  ChapterCasConflictError,
+  ChapterHumanLockedError,
+  computeChapterContentHash,
+  type ChapterCommitMode,
+} from './chapterProvenanceCasGuard';
 type Priority = 'draft' | 'finalized';
 
 export class ChapterTrackWriteDeniedError extends Error {
@@ -93,6 +97,9 @@ export interface CommitChapterWriteUnlockedInput
   incomingContent: string;
   skipTrackCheck?: boolean;
   preserveFrontmatter?: boolean;
+  expectedContentHash?: string | null;
+  casBaseContent?: string | null;
+  allowLockedOverride?: boolean;
   snapshotLocalHistory?: boolean;
   captureSwipes?: boolean;
   swipePostSource?: 'revised' | 'draw_adopt';
@@ -333,7 +340,9 @@ export function registerSelfWriteSyncBestEffort(
   else void registerSelfWriteBestEffort(list);
 }
 
-type SyncCommitInput = Omit<CommitChapterWriteUnlockedInput, 'mode' | 'reason'>;
+type SyncCommitInput = Omit<CommitChapterWriteUnlockedInput, 'mode' | 'reason'> & {
+  mode?: ChapterCommitMode;
+};
 
 function prepWrite(input: SyncCommitInput, keepFm: boolean) {
   const { projectPath, chapterId, relativePath, absPath: abs } = input;
@@ -419,19 +428,32 @@ export async function emitChapterDiskWrittenEffects(
   return { metaChanged, relativePath: relPosix, absPath };
 }
 
-/** Synchronous disk write + track gate + LocalHistory + Swipes for sync repository/patch writers. */
+/** Synchronous disk write + track gate + provenance/CAS + LocalHistory + Swipes for sync writers. */
 export function commitChapterDiskWriteSync(input: SyncCommitInput) {
+  const mode = input.mode ?? 'chain_accept';
   const { relPosix, absPath, prev, next, track } = prepWrite(
     input,
     input.preserveFrontmatter !== false,
   );
   if (!input.skipTrackCheck) assertChapterWritableOnTrackSync(track);
+  assertChapterProvenanceAndCas({
+    ...input,
+    mode,
+    existingContent: prev,
+    incomingContent: next,
+  });
   try {
     input.snapshotToLocalHistoryFn?.(input.projectPath, absPath, next);
   } catch {}
   registerSelfWriteSyncBestEffort(absPath, input.registerSelfWriteFn);
   writeAndSwipe(input, absPath, prev, next, input.captureSwipes !== false);
-  return { writtenContent: next, previousContent: prev, relativePath: relPosix, absPath };
+  return {
+    writtenContent: next,
+    previousContent: prev,
+    relativePath: relPosix,
+    absPath,
+    contentHash: computeChapterContentHash(next),
+  };
 }
 
 /** Single-source unlocked chapter commit kernel (caller holds `withProjectLock`). */
@@ -440,6 +462,12 @@ export async function commitChapterWriteUnlocked(input: CommitChapterWriteUnlock
   const keepFm = input.preserveFrontmatter ?? mode !== 'draft_autosave';
   const { relPosix, absPath, prev, next, track } = prepWrite(input, keepFm);
   if (!input.skipTrackCheck) await assertChapterWritableOnTrack(track);
+  assertChapterProvenanceAndCas({
+    ...input,
+    mode,
+    existingContent: prev,
+    incomingContent: next,
+  });
   if (input.beforeDiskWrite) await input.beforeDiskWrite();
   await runIf(input.snapshotLocalHistory !== false, async () =>
     (await import('./localHistory')).snapshotToLocalHistory(input.projectPath, absPath, next),
@@ -460,6 +488,7 @@ export async function commitChapterWriteUnlocked(input: CommitChapterWriteUnlock
     previousContent: prev,
     relativePath: relPosix,
     absPath,
+    contentHash: computeChapterContentHash(next),
     metaChanged: post?.metaChanged ?? false,
   };
 }

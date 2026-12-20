@@ -12,6 +12,11 @@ import type { SessionMessage, ToolDefinition } from '../types';
 import { loadAgentPrompt } from '../prompt/agentPrompt';
 import { renderTemplate } from '../prompt/template';
 import { logger } from '../logger';
+import {
+  buildSmartRetryDirective,
+  classifyLlmNodeParseFailure,
+  type LlmNodeFailureCategory,
+} from './llmNodeRetryDiagnostics';
 
 /** 与 provider generate 兼容的子集签名（去掉 cacheConfig——节点不用）。供 deps 注入 + mock 测试。 */
 export type GenerateFn = (
@@ -161,6 +166,8 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
       const abortSignal = signal ?? new AbortController().signal;
 
       let lastErr: unknown = null;
+      let lastFailureCategory: LlmNodeFailureCategory | undefined;
+      let attemptThinking: ThinkingControl | undefined = thinking;
       let attemptsUsed = 0;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
         attemptsUsed = attempt;
@@ -170,7 +177,7 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
           const attemptMessageId = randomUUID();
           result = await generate(messages, system, [], abortSignal, {
             modelRef,
-            thinking,
+            thinking: attemptThinking,
             taskType,
             invocation: { key: invocationKey, attempt },
             ...(fallbacks?.length ? { fallbacks } : {}),
@@ -186,6 +193,7 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
         } catch (err) {
           if (isAbortError(err)) throw err; // 取消语义：传播，不吞成 error artifact
           lastErr = err;
+          lastFailureCategory = undefined;
           logger.warn(
             { nodeId, role, attempt, err: err instanceof Error ? err.message : String(err) },
             'createLlmNode.run: generate attempt failed',
@@ -246,17 +254,50 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
           if (isAbortError(err)) throw err;
           lastErr = err;
           const errMsg = err instanceof Error ? err.message : String(err);
+          const evidence = classifyLlmNodeParseFailure({
+            content: result.content,
+            finishReason: result.finishReason,
+            reasoning: result.reasoning,
+            thinkingTokens: result.usage?.thinkingTokens,
+            error: err,
+          });
+          lastFailureCategory = evidence.category;
           logger.warn(
-            { nodeId, role, attempt, err: errMsg },
+            {
+              nodeId,
+              role,
+              attempt,
+              failureCategory: evidence.category,
+              finishReason: evidence.finishReason,
+              hadReasoning: evidence.hadReasoning,
+              err: errMsg,
+            },
             'createLlmNode.run: parseOutput attempt failed',
           );
           if (attempt < MAX_ATTEMPTS) {
-            messages.push({
-              id: randomUUID(),
-              role: 'user',
-              content: `你上次的输出无法解析为有效 JSON（错误：${errMsg}）。请只输出符合契约的纯 JSON 对象，不要包含任何解释文字、markdown 代码围栏或多余内容。`,
-              createdAt: Date.now(),
+            const directive = buildSmartRetryDirective({
+              evidence,
+              rawContent: result.content,
             });
+            if (directive.degradeThinkingTo) {
+              const shouldTighten =
+                directive.degradeThinkingTo === 'off' ||
+                (attemptThinking !== undefined &&
+                  attemptThinking.level !== 'off' &&
+                  attemptThinking.level !== 'low' &&
+                  attemptThinking.level !== 'auto');
+              if (shouldTighten) {
+                attemptThinking = { level: directive.degradeThinkingTo };
+              }
+            }
+            if (directive.mode === 'append_targeted_repair' && directive.retryUserMessage) {
+              messages.push({
+                id: randomUUID(),
+                role: 'user',
+                content: directive.retryUserMessage,
+                createdAt: Date.now(),
+              });
+            }
           }
         }
       }
@@ -264,7 +305,7 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
       const message =
         lastErr instanceof Error ? lastErr.message : String(lastErr ?? 'unknown error');
       logger.error(
-        { nodeId, role, attemptsUsed, message },
+        { nodeId, role, attemptsUsed, failureCategory: lastFailureCategory, message },
         'createLlmNode.run: all attempts failed → error artifact',
       );
       return {
@@ -273,6 +314,7 @@ export function createLlmNode(config: LlmNodeConfig, deps: LlmNodeDeps): AgentNo
           error: true,
           nodeId,
           role,
+          ...(lastFailureCategory ? { failureCategory: lastFailureCategory } : {}),
           message: `LLM node "${nodeId}" failed after ${attemptsUsed} ${attemptsUsed === 1 ? 'attempt' : 'attempts'}: ${message}`,
         },
       };

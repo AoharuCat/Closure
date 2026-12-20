@@ -4,3 +4,4 @@
 
 export * from './proseStyleDriftLedger';
 export * from './dialogueVoiceConvergence';
+export * from './deconPlagiarismGuard';

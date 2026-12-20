@@ -2,7 +2,11 @@
  * Wave 19A: L1–L4 Hybrid AI Prose Judge & Bounded Surgical Revision Contracts (`prose/types.ts`)
  */
 
-import type { CreativePhilosophyArchetype } from '@closure/shared-contracts';
+import type {
+  ConditionalFeedbackRule,
+  CreativePhilosophyArchetype,
+} from '@closure/shared-contracts';
+import type { SurgicalPolishGuardConfig } from './surgicalPolishGuard';
 import type {
   DialogueVoiceConvergenceReport,
   FiveChapterDriftReport,
@@ -422,6 +426,14 @@ export interface BoundedProseRevisionOptions {
   cleanScoreThreshold?: number;
   /** Whether to run L2 micro-probe on each pass (default true). */
   runMicroProbe?: boolean;
+  /** Optional opt-out for automatic surgical rewriting (default true). */
+  autoRewrite?: boolean;
+  /** Additional protected entity names (locations, items, terms) for conservation checks. */
+  protectedEntityNames?: readonly string[];
+  /** Optional overrides for deterministic surgical polish conservation guard. */
+  polishGuard?: Partial<SurgicalPolishGuardConfig>;
+  /** Optional conditional feedback rules used to gate auto-rewrite vs advisory-only. */
+  conditionalRules?: readonly ConditionalFeedbackRule[];
   /** Injectable LLM runner for L2/L3/L4 calls. */
   llmRunner: ProseJudgeLlmRunner;
 }
@@ -429,7 +441,13 @@ export interface BoundedProseRevisionOptions {
 export interface BoundedProseRevisionResult {
   enabled: boolean;
   exempted: boolean;
-  exemptionReason?: 'disabled' | 'literary_freeform' | 'manual_preserve' | 'clean_no_defects';
+  exemptionReason?:
+    | 'disabled'
+    | 'literary_freeform'
+    | 'manual_preserve'
+    | 'clean_no_defects'
+    | 'auto_rewrite_disabled';
+  advisoryOnlyTargets?: string[];
   originalText: string;
   finalText: string;
   changed: boolean;

@@ -17,6 +17,9 @@ export type ConditionalFeedbackChapterKind = (typeof CONDITIONAL_FEEDBACK_CHAPTE
 export const CONDITIONAL_FEEDBACK_RATING_SCOPES = ['general', 'adult_only'] as const;
 export type ConditionalFeedbackRatingScope = (typeof CONDITIONAL_FEEDBACK_RATING_SCOPES)[number];
 
+export const CONDITIONAL_FEEDBACK_RULE_LAYERS = ['prose', 'narrative'] as const;
+export type ConditionalFeedbackRuleLayer = (typeof CONDITIONAL_FEEDBACK_RULE_LAYERS)[number];
+
 export const CONDITIONAL_FEEDBACK_TTL_SOURCE_KINDS = ['author', 'ooc_hedge'] as const;
 export type ConditionalFeedbackTtlSourceKind =
   (typeof CONDITIONAL_FEEDBACK_TTL_SOURCE_KINDS)[number];
@@ -54,6 +57,15 @@ export interface ConditionalFeedbackRule {
   readonly ratingScope?: ConditionalFeedbackRatingScope;
   readonly priority?: number;
   readonly ttl?: ConditionalFeedbackTtl;
+  readonly autoRewrite?: boolean;
+  readonly ruleLayer?: ConditionalFeedbackRuleLayer;
+}
+
+export function isRuleEligibleForAutoSurgicalRewrite(
+  rule: Pick<ConditionalFeedbackRule, 'enabled' | 'ruleLayer' | 'autoRewrite'> | null | undefined,
+): boolean {
+  if (!rule) return false;
+  return rule.enabled !== false && rule.ruleLayer !== 'narrative' && rule.autoRewrite !== false;
 }
 
 export interface ConditionalFeedbackTtlCheckOptions {
@@ -228,6 +240,22 @@ function matchesRuleCondition(
   if (reqTags.length > 0 && !intersects(reqTags, ctxTags)) return false;
   if (reqKinds.length > 0 && (!ctxKind || !reqKinds.includes(ctxKind))) return false;
   return true;
+}
+
+export function isConditionalFeedbackConditionMatched(
+  condition: ConditionalFeedbackCondition | undefined,
+  ctx: Pick<
+    ConditionalFeedbackMatchContext,
+    'characterIds' | 'philosophyLenses' | 'sceneTags' | 'chapterKind'
+  >,
+): boolean {
+  return matchesRuleCondition(
+    condition,
+    new Set(normalizeTokens(ctx.characterIds)),
+    new Set(normalizeTokens(ctx.philosophyLenses)),
+    new Set(normalizeTokens(ctx.sceneTags)),
+    normalizeFeedbackChapterKind(ctx.chapterKind),
+  );
 }
 
 export function doesEphemeralRevisionNoteApply(

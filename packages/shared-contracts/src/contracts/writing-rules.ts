@@ -1002,6 +1002,7 @@ export const chapterRuleOverridesSchema = z.object({
   customChapterNotes: z.string().max(500).optional(),
   pinnedCardIds: z.array(z.string().min(1)).optional(),
   pinnedPromiseIds: z.array(z.string().min(1)).optional(),
+  autoRewrite: z.boolean().optional(),
 });
 export type ChapterRuleOverrides = z.infer<typeof chapterRuleOverridesSchema>;
 
@@ -1027,10 +1028,7 @@ export const auditRescueManualRangeSchema = z
   })
   .superRefine((range, ctx) => {
     if (range.endOffset <= range.startOffset) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'endOffset must be greater than startOffset',
-      });
+      ctx.addIssue({ code: 'custom', message: 'endOffset must be greater than startOffset' });
     }
   });
 export type AuditRescueManualRange = z.infer<typeof auditRescueManualRangeSchema>;
@@ -1111,6 +1109,8 @@ export const writingRulesConfigSchema = z.object({
   proseScaleCalibration: proseScaleCalibrationSchema.optional(),
   conditionalFeedbackRules: conditionalFeedbackRulesListSchema.default([]),
   ephemeralRevisionNote: ephemeralRevisionNoteSchema.optional(),
+  /** Defaults to true when omitted; false switches prose polish to advisory-only. */
+  autoRewrite: z.boolean().optional(),
   updatedAt: z.string().optional(),
 });
 export type WritingRulesConfig = z.infer<typeof writingRulesConfigSchema>;

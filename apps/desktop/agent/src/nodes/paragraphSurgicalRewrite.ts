@@ -9,6 +9,11 @@
 
 import { splitNumberedParagraphs, type AiSlopParagraphSpan } from '../lint/aiSlopSixDimDetector';
 import { detectUnprimedEmotionFlood } from '../prose/negativeMicroProbe';
+import {
+  evaluateSurgicalPolishConservation,
+  type SurgicalPolishConservationReport,
+  type SurgicalPolishGuardConfig,
+} from '../prose/surgicalPolishGuard';
 import { normalizeCreativeJsonEnvelope } from './safeJsonRepair';
 
 export interface SurgicalRewriteTarget {
@@ -27,6 +32,8 @@ export interface SurgicalRewritePlan {
   maxTotalOutputChars: number;
   /** True when EP20 4-layout & `以垫为主` surgical rewrite guidance was injected. */
   ep20GuidanceInjected?: boolean;
+  /** Optional deterministic conservation guard enforced before accepting patches. */
+  polishConservationGuard?: SurgicalPolishGuardConfig;
 }
 
 const EP20_TRIGGER_DEFECT_KINDS = new Set([
@@ -90,6 +97,7 @@ export interface SurgicalRewriteApplyResult {
   appliedParagraphIds: string[];
   diffs: SurgicalRewritePatchDiff[];
   error?: string;
+  conservationReport?: SurgicalPolishConservationReport;
 }
 
 /**
@@ -113,6 +121,7 @@ export function buildSurgicalRewriteRequest(input: {
   chapterText: string;
   targets: readonly SurgicalRewriteTarget[];
   styleGuidance?: string;
+  polishConservationGuard?: SurgicalPolishGuardConfig;
 }): { plan: SurgicalRewritePlan; messages: SurgicalRewriteMessage[] } {
   const paragraphs = splitNumberedParagraphs(input.chapterText);
   const byId = new Map(paragraphs.map((p) => [p.paragraphId, p]));
@@ -178,6 +187,9 @@ export function buildSurgicalRewriteRequest(input: {
     targets: normalizedTargets,
     maxTotalOutputChars,
     ...(ep20Guidance ? { ep20GuidanceInjected: true } : {}),
+    ...(input.polishConservationGuard
+      ? { polishConservationGuard: input.polishConservationGuard }
+      : {}),
   };
 
   const system = [
@@ -219,13 +231,17 @@ export function applySurgicalParagraphRewrites(input: {
   originalText: string;
   raw: string;
 }): SurgicalRewriteApplyResult {
-  const rollback = (error: string): SurgicalRewriteApplyResult => ({
+  const rollback = (
+    error: string,
+    conservationReport?: SurgicalPolishConservationReport,
+  ): SurgicalRewriteApplyResult => ({
     ok: false,
     outputText: input.originalText,
     rolledBack: true,
     appliedParagraphIds: [],
     diffs: [],
     error,
+    ...(conservationReport ? { conservationReport } : {}),
   });
 
   const envelope = normalizeCreativeJsonEnvelope<Record<string, unknown>>(input.raw, {
@@ -320,6 +336,22 @@ export function applySurgicalParagraphRewrites(input: {
     outputText =
       outputText.slice(0, edit.span.start) + edit.replacement + outputText.slice(edit.span.end);
   }
+  const conservationGuard = input.plan.polishConservationGuard;
+  let conservationReport: SurgicalPolishConservationReport | undefined;
+  if (conservationGuard && conservationGuard.enabled !== false) {
+    conservationReport = evaluateSurgicalPolishConservation({
+      before: normalizedOriginal,
+      after: outputText,
+      config: conservationGuard,
+    });
+    if (!conservationReport.ok) {
+      return rollback(
+        `局部改写未通过确定性守恒校验，已全量回退：${conservationReport.violations.join(' ')}`,
+        conservationReport,
+      );
+    }
+  }
+
   if (hadCrlf) {
     outputText = outputText.replace(/\n/g, '\r\n');
   }
@@ -338,5 +370,6 @@ export function applySurgicalParagraphRewrites(input: {
     rolledBack: false,
     appliedParagraphIds: diffs.map((d) => d.paragraphId),
     diffs,
+    ...(conservationReport ? { conservationReport } : {}),
   };
 }
