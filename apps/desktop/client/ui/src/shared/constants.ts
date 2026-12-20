@@ -4,9 +4,9 @@ export const PROJECT_TREE_WIDTH_MIN = 160;
 export const PROJECT_TREE_WIDTH_MAX = 400;
 
 // Bottom panel size constraints
-export const BOTTOM_PANEL_HEIGHT_DEFAULT = 240;
-export const BOTTOM_PANEL_HEIGHT_MIN = 120;
-export const BOTTOM_PANEL_HEIGHT_MAX = 500;
+export const BOTTOM_PANEL_HEIGHT_DEFAULT = 260;
+export const BOTTOM_PANEL_HEIGHT_MIN = 140;
+export const BOTTOM_PANEL_HEIGHT_MAX = 600;
 
 // Agent panel size constraints (docked mode — fixed-width side panel)
 export const AGENT_PANEL_WIDTH_DEFAULT = 360;

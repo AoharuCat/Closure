@@ -34,7 +34,6 @@ export interface ImageStudioBannersProps {
 
 export const ImageStudioBanners = memo(function ImageStudioBanners({
   projectPath,
-  isSandboxShowcase,
   atlasLaunchBrief,
   onDismissAtlasBrief,
   onReturnToAtlas,
@@ -49,25 +48,6 @@ export const ImageStudioBanners = memo(function ImageStudioBanners({
 }: ImageStudioBannersProps) {
   return (
     <>
-      {isSandboxShowcase &&
-        (MessageBar !== undefined && MessageBarBody !== undefined ? (
-          <MessageBar
-            intent="info"
-            className="vs-sandbox-banner"
-            data-testid="image-studio-sandbox-readonly-banner"
-          >
-            <MessageBarBody>{t('imageStudio.sandbox.readonlyBanner')}</MessageBarBody>
-          </MessageBar>
-        ) : (
-          <div
-            role="status"
-            className="vs-sandbox-banner"
-            data-testid="image-studio-sandbox-readonly-banner"
-          >
-            <span>{t('imageStudio.sandbox.readonlyBannerCompact')}</span>
-          </div>
-        ))}
-
       {atlasLaunchBrief &&
         (MessageBar !== undefined && MessageBarBody !== undefined ? (
           <MessageBar intent="info" data-testid="studio-atlas-handoff-banner">

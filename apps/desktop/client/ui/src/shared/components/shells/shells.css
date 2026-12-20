@@ -125,10 +125,17 @@
 
 .closure-app-drawer-root {
   position: fixed;
-  inset: 0;
+  top: var(--closure-topbar-height, 38px);
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: var(--z-confirm-dialog);
   display: flex;
   pointer-events: auto;
+}
+
+body:has(.status-bar) .closure-app-drawer-root {
+  bottom: var(--closure-statusbar-height, 24px);
 }
 
 .closure-app-drawer-root[data-closing="true"] {
@@ -173,9 +180,15 @@ html[data-motion="reduced"] .closure-app-drawer-backdrop {
   outline: none;
 }
 
+.closure-app-drawer.closure-app-drawer:focus,
+.closure-app-drawer.closure-app-drawer:focus-visible {
+  outline: none;
+}
+
 .closure-app-drawer--right {
   border-left: 1px solid var(--layer-stroke);
   border-radius: var(--radius-xl) 0 0 var(--radius-xl);
+  box-shadow: var(--elevation-16);
 }
 
 .closure-app-drawer--left {

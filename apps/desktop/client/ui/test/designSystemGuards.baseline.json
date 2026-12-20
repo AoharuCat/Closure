@@ -8,10 +8,10 @@
     "keyframes-coverage": 0,
     "tsx-raw-color": 0,
     "tsx-bare-z-index": 0,
-    "messagebar-multiline": 97,
-    "no-bare-messagebar": 212,
+    "messagebar-multiline": 96,
+    "no-bare-messagebar": 211,
     "no-raw-alert-container": 68,
-    "no-raw-status-container": 167,
+    "no-raw-status-container": 165,
     "no-duplicate-status-keyframes": 8,
     "no-raw-action-button": 205,
     "pill-radius-ratchet": 255
@@ -246,13 +246,6 @@
       "file": "features/editor/visualAssets/studio/ImageStudioBanners.tsx",
       "selector": "<MessageBar>",
       "snippet": "<MessageBar intent=\"error\" role=\"alert\">",
-      "count": 1
-    },
-    {
-      "rule": "messagebar-multiline",
-      "file": "features/editor/visualAssets/studio/ImageStudioBanners.tsx",
-      "selector": "<MessageBar>",
-      "snippet": "<MessageBar intent=\"info\" className=\"vs-sandbox-banner\" data-testid=\"image-studio-sandbox-readonly-banner\" >",
       "count": 1
     },
     {
@@ -1044,13 +1037,6 @@
       "file": "features/editor/visualAssets/studio/ImageStudioBanners.tsx",
       "selector": "<MessageBar>",
       "snippet": "<MessageBar intent=\"error\" role=\"alert\">",
-      "count": 1
-    },
-    {
-      "rule": "no-bare-messagebar",
-      "file": "features/editor/visualAssets/studio/ImageStudioBanners.tsx",
-      "selector": "<MessageBar>",
-      "snippet": "<MessageBar intent=\"info\" className=\"vs-sandbox-banner\" data-testid=\"image-studio-sandbox-readonly-banner\" >",
       "count": 1
     },
     {
@@ -4005,7 +3991,7 @@
       "file": "features/characterGraph/CharacterGraphWorkspace.tsx",
       "selector": "<p role=\"status\">",
       "snippet": "<p className=\"closure-character-graph__status\" role=\"status\">",
-      "count": 5
+      "count": 4
     },
     {
       "rule": "no-raw-status-container",
@@ -4054,13 +4040,6 @@
       "file": "features/editor/visualAssets/studio/ClosureSketchMaskCanvas.tsx",
       "selector": "<p role=\"status\">",
       "snippet": "<p className=\"vs-muted\" role=\"status\">",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
-      "file": "features/editor/visualAssets/studio/ImageStudioBanners.tsx",
-      "selector": "<div role=\"status\">",
-      "snippet": "<div role=\"status\" className=\"vs-sandbox-banner\" data-testid=\"image-studio-sandbox-readonly-banner\" >",
       "count": 1
     },
     {

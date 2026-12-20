@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 characterGraph:
+  errorFallback: "現在、人物関係図を読み込めません。しばらくしてから再試行してください。"
+  sandboxReadonlyReason: "このサンプル作品は読み取り専用です。人物関係は閲覧のみ可能です。"
   openFromCard: "人物相関図で見る"
   registeredWorkRequired: "人物相関図を表示するには登録済みの作品を選択してください。"
   bridgeUnavailable: "人物相関図はまだデスクトップサービスに接続されていません。"

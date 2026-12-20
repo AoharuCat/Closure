@@ -129,12 +129,26 @@
   --nav-reveal-width: min(176px, calc(100vw - 12px));
 }
 
-.icon-rail:not(.icon-rail--labelled) :is(.icon-rail-top, .icon-rail-bottom) {
+.icon-rail:not(.icon-rail--labelled) .icon-rail-top {
   width: calc(var(--nav-reveal-width) + 12px);
   box-sizing: border-box;
   align-items: flex-start;
   padding-inline: 6px;
   scrollbar-width: none;
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-bottom {
+  width: 100%;
+  box-sizing: border-box;
+  align-items: flex-start;
+  padding-inline: 6px;
+  overflow: visible;
+}
+
+.icon-rail:not(.icon-rail--labelled) .icon-rail-bottom::before {
+  left: 0;
+  right: auto;
+  width: 48px;
 }
 
 .icon-rail--motion {
@@ -161,12 +175,13 @@
 
 .icon-rail:not(.icon-rail--labelled) .icon-rail-btn:is(:hover, :focus-visible) {
   width: var(--nav-reveal-width);
+  border-radius: var(--radius-md);
   background:
     linear-gradient(var(--sidebar-item-hover), var(--sidebar-item-hover)),
-    var(--colorNeutralBackground2);
+    var(--acrylic-fallback, var(--colorNeutralBackground1));
   box-shadow:
     inset 0 0 0 1px var(--layer-stroke),
-    var(--elevation-4);
+    var(--elevation-16);
 }
 
 .icon-rail:not(.icon-rail--labelled) .icon-rail-btn:is(:hover, :focus-visible) .icon-rail-label {
@@ -187,9 +202,11 @@
 }
 
 .icon-rail:not(.icon-rail--labelled) .icon-rail-btn.icon-rail-btnActive:is(:hover, :focus-visible) {
-  background:
-    linear-gradient(var(--sidebar-item-active), var(--sidebar-item-active)),
-    var(--colorNeutralBackground2);
+  background: color-mix(
+    in srgb,
+    var(--accent) 12%,
+    var(--acrylic-fallback, var(--colorNeutralBackground1))
+  );
 }
 
 .icon-rail .icon-rail-btn:hover {

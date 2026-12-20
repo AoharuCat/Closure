@@ -4,13 +4,13 @@ title: "Expression-Projection Prose Philosophy, Cognitive Ruler Matrix, Five Sub
 craft_type: pattern
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Trunk 4 of Closure's Wave 19 One-Spine-Four-Trunks craft system (prose calibration, non-judgmental diagnosis, and anti-homogenization defense): establishes the 'prose as projection of expression' model, Seven Light-Source Questions, and three light-source modes (popular_clarity / dramatic_immersion / literary_resonance); operationalizes the Two-Stage Non-Judgmental Light-Source Lens, the 5+1 cognitive ruler matrix (locking 1–2 primary rulers upfront), surgical fixes for five common submission ailments, and a six-layer anti-slop & voice-differentiation defense."
+summary: "Trunk 4 of Closure's One-Spine-Four-Trunks craft system (prose calibration, non-judgmental diagnosis, and anti-homogenization defense): establishes the 'prose as projection of expression' model, Seven Light-Source Questions, and three expression modes (popular clarity / dramatic immersion / literary resonance); operationalizes the Two-Stage Non-Judgmental Light-Source Lens, the 5+1 cognitive ruler matrix (locking 1–2 primary rulers upfront), surgical fixes for five common submission ailments, and a six-layer anti-slop & voice-differentiation defense."
 tags: [pattern, expression-light-source, cognitive-rulers, two-stage-lens, five-submission-ailments, six-layer-anti-homogenization, voice-differentiation, one-spine-four-trunks]
 ---
 
 # Expression-Projection Prose Philosophy × Cognitive Ruler Matrix × Five Submission Diagnoses & 6-Layer Anti-Homogenization Guide
 
-> This guide is **Trunk 4 (Prose Calibration, Non-Judgmental Diagnosis & Anti-Homogenization Defense)** of Closure's Wave 19 **"One Spine, Four Trunks"** architecture: calibrate the projector's light source (*expression intent*) before touching surface wording, lock just 1–2 primary cognitive rulers, and cure mechanical uniformity without flattening every genre into one clipped template.
+> This guide is **Trunk 4 (Prose Calibration, Non-Judgmental Diagnosis & Anti-Homogenization Defense)** of Closure's **"One Spine, Four Trunks"** architecture: calibrate the projector's light source (*expression intent*) before touching surface wording, lock just 1–2 primary cognitive rulers, and cure mechanical uniformity without flattening every genre into one clipped template.
 
 ---
 
@@ -98,7 +98,7 @@ Chasing every metric at once breeds stiff, neurotic prose. Pick **1–2 `primary
 
 ---
 
-## 5. Six-Layer Anti-Homogenization & Voice-Differentiation Defense (Wave 19 L1–L4)
+## 5. Six-Layer Anti-Homogenization & Voice-Differentiation Defense (L1–L4)
 
 True anti-homogenization is never a crude banned-word list—it defends distinct authorship across six nested layers:
 

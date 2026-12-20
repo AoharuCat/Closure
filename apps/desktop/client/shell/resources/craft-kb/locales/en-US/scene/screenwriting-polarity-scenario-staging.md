@@ -4,13 +4,13 @@ title: "Scene Polarity Shifts (+/-), 3x3 Scenario Engineering (Three-Scenario Pi
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Trunk 2 of Closure's Wave 19 One-Spine-Four-Trunks craft system (scene-level dramatic mechanics and novelistic staging): drives live scenes via Mamet/Sorkin's three questions, three-beat tactic escalation, value polarity shifts (+/-), enter-late/leave-early pacing, and Hitchcockian info-gap hooks; replaces flat backdrops via 3x3 physical scouting, Three-Scenario Pivot (Paradigms A/B/C), and the Servant/Zhouben Three Reverse Questions; upgrades setting/plot/character into Stage×Performance×Image; and enforces 5 hard anti-script-flavor translation rules."
+summary: "Trunk 2 of Closure's One-Spine-Four-Trunks craft system (scene-level dramatic mechanics and novelistic staging): drives live scenes via Mamet/Sorkin's three questions, three-beat tactic escalation, value polarity shifts (+/-), enter-late/leave-early pacing, and Hitchcockian info-gap hooks; replaces flat backdrops via 3x3 physical scouting, Three-Scenario Pivot (Paradigms A/B/C), and the Servant/Zhouben Three Reverse Questions; upgrades setting/plot/character into Stage×Performance×Image; and enforces 5 hard anti-script-flavor translation rules."
 tags: [qiaoduan, polarity-shift, scenario-3x3, three-scenario-pivot, stage-performance-image, anti-script-flavor, zhouben-three-questions, one-spine-four-trunks]
 ---
 
 # Scene Polarity Shifts `+/-` × 3×3 Scenario Engineering (Three-Scenario Pivot) × Stage × Performance × Image & Five Anti-Script-Flavor Rules
 
-> This guide is **Trunk 2 (Micro-Scene Dramatic Mechanics & Novelistic Staging)** of Closure's Wave 19 **"One Spine, Four Trunks"** architecture: engineer polarity turns, physical spatial friction, and playable staging in the rehearsal layer first, then dismantle every bit of screenplay scaffolding through five hard translation rules so the finished prose reads as pure, embodied fiction.
+> This guide is **Trunk 2 (Micro-Scene Dramatic Mechanics & Novelistic Staging)** of Closure's **"One Spine, Four Trunks"** architecture: engineer polarity turns, physical spatial friction, and playable staging in the rehearsal layer first, then dismantle every bit of screenplay scaffolding through five hard translation rules so the finished prose reads as pure, embodied fiction.
 
 ---
 

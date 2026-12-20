@@ -11,6 +11,7 @@ import {
   type ProjectShellSnapshot,
 } from './chapterDiskDerivation';
 import {
+  isShowcaseSandboxProject,
   registerProjectWatchReleaseHandler,
   registerSilentEpochSyncWrapper,
   registerWorktreeReloadHandler,
@@ -718,8 +719,7 @@ export function installProjectSubscription(useAppStore: AppStoreApi) {
         hydrationProgress: null,
         activeHydrationEpoch: null,
       } as any);
-
-      state.addRecentProject(project);
+      if (!isShowcaseSandboxProject(project)) state.addRecentProject(project);
       state.loadBgTasks();
 
       if (project.path) {

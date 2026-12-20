@@ -763,7 +763,7 @@ overviewSetup:
   profile_dual_track_hybrid: "Double voie · Trame conforme + Hors-série débloqué"
   profile_dual_track_hybrid_desc: "Garde la trame principale prête pour la publication publique tout en isolant automatiquement des chapitres bonus débloqués."
   profile_adult_native_r18: "R18 natif · Création intégrale non censurée"
-  profile_adult_native_r18_desc: "Continuité S4 intégrale sur tout le livre, sans filtrage de plateforme, avec manuels R18 et rythme sensoriel complets."
+  profile_adult_native_r18_desc: "Continuité créative adulte activée par défaut sur tout le livre, filtres de plateforme désactivés, guides de genre et rythme sensoriel entièrement débloqués."
 
   perspectiveSectionTitle: "Perspective narrative et focalisation"
   personLabel: "Personne grammaticale"
@@ -1605,6 +1605,7 @@ structure:
     noPlan: "Aucun plan temporel auteur"
     scale: "Échelle temporelle"
     fit: "Ajuster aux plans"
+    scaleAuto: "Échelle auto"
     previous: "Fenêtre antérieure"
     next: "Fenêtre ultérieure"
     axis: "Axe temporel du récit"

@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Очистить вывод"
   tabsLabel: "Вкладки нижней панели"
   collapse: "Свернуть панель"
+  maximize: "Развернуть панель"
+  restore: "Восстановить высоту панели"
+  resizeHandle: "Изменить высоту нижней панели"
   title: "Нижняя панель"
 shortcuts:
   notifications: "Фокус на уведомлениях"

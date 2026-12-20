@@ -132,6 +132,10 @@ export type DateDraft = {
   subday: string;
   unit: string;
 };
+const pickSubdayUnit = (cal: AuthorCalendar, subday: string) =>
+  [...cal.units]
+    .sort((a, b) => (BigInt(a.ticks) > BigInt(b.ticks) ? -1 : 1))
+    .find((u) => BigInt(subday) % BigInt(u.ticks) === 0n);
 export function dateDraft(calendar: AuthorCalendar | undefined, tick?: string): DateDraft {
   if (!calendar) return { year: '', segmentId: '', day: '', subday: tick ?? '', unit: 'tick' };
   if (tick === undefined)
@@ -142,17 +146,11 @@ export function dateDraft(calendar: AuthorCalendar | undefined, tick?: string): 
       subday: '',
       unit: 'day',
     };
-  const engine = calendarEngine(calendar);
-  const result = engine.fromTick(tick);
+  const result = calendarEngine(calendar).fromTick(tick);
   const date = result.ok
     ? result.value
     : { year: '', segmentId: calendar.segments[0]?.segmentId ?? '', day: '', subday: '' };
-  const unit =
-    date.subday === ''
-      ? undefined
-      : [...calendar.units]
-          .sort((a, b) => (BigInt(a.ticks) > BigInt(b.ticks) ? -1 : 1))
-          .find((u) => BigInt(date.subday) % BigInt(u.ticks) === 0n);
+  const unit = date.subday === '' ? undefined : pickSubdayUnit(calendar, date.subday);
   return {
     ...date,
     day: date.day === '' ? '' : String(date.day),
@@ -174,17 +172,19 @@ export function dateTick(calendar: AuthorCalendar, draft: DateDraft): string {
   if (!result.ok) throw new Error(result.message);
   return result.value;
 }
-export function dateLabel(calendar: AuthorCalendar | undefined, tick: string): string {
+export function dateLabel(
+  calendar: AuthorCalendar | undefined,
+  tick: string,
+  fmtUnit?: (u: string) => string,
+): string {
   if (!calendar) return tick;
-  const engine = calendarEngine(calendar);
-  const result = engine.fromTick(tick);
+  const result = calendarEngine(calendar).fromTick(tick);
   if (!result.ok) return tick;
   const d = result.value;
   const segment = calendar.segments.find((s) => s.segmentId === d.segmentId)!;
-  const unit = [...calendar.units]
-    .sort((a, b) => (BigInt(a.ticks) > BigInt(b.ticks) ? -1 : 1))
-    .find((u) => BigInt(d.subday) % BigInt(u.ticks) === 0n);
-  return `${d.year} / ${segment.label} / ${d.day} · ${unit ? String(BigInt(d.subday) / BigInt(unit.ticks)) : d.subday} ${unit?.unitId ?? 'tick'}`;
+  const unit = pickSubdayUnit(calendar, d.subday);
+  const unitId = unit?.unitId ?? 'tick';
+  return `${d.year} / ${segment.label} / ${d.day} · ${unit ? String(BigInt(d.subday) / BigInt(unit.ticks)) : d.subday} ${fmtUnit ? fmtUnit(unitId) : unitId}`;
 }
 
 export type EndpointDraft = {

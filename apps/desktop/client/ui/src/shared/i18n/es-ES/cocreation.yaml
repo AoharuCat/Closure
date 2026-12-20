@@ -24,16 +24,16 @@ cocreation:
       dual_track_adult: Doble pista (Adultos)
       dual_track_public: Doble pista (Pública)
   entry:
-    drawMode: Modo Draw multiborrador
-    finalContextInspector: Inspector de contexto (5 ranuras)
+    drawMode: Comparación de variantes
+    finalContextInspector: Inspector de contexto previo al envío
     foreshadowGantt: Diagrama Gantt de suspenso
-    recallPreview: Vista previa de recuperación 0-LLM
+    recallPreview: Vista previa de memoria local
     safeRename: Renombrado global seguro
     safeRenameTooltip: Renombra una entidad en capítulos y fichas con protección contra conflictos y deshacer en un clic
     styleLearning: Aprendizaje de estilo
     volumeRetrospective: Retrospectiva de volumen y auditoría POV
     writingMenu: Cocreación
-    writingMenuTooltip: Abrir Aprendizaje de estilo, Recuperación 0-LLM, Gantt de suspenso, Retrospectiva y Modo Draw
+    writingMenuTooltip: Abrir Aprendizaje de estilo, Memoria local, Gantt de suspense, Retrospectiva de volumen y Comparación de variantes
   style:
     afterTextLabel: Versión final del autor
     afterTextPlaceholder: Pega o escribe tu fragmento final revisado…
@@ -95,13 +95,13 @@ cocreation:
       tighterProse: Prefiere prosa más concisa y sin relleno
     untitledSample: Muestra sin título
   recall:
-    assembledPromptTitle: Vista previa de contexto en 4 niveles
+    assembledPromptTitle: Vista previa del contexto por capas
     backfilledTitle: Elementos rellenados ({count})
     budgetLabel: Presupuesto de tokens
-    budgetOption: "{tokens} tokens"
+    budgetOption: "Límite de {tokens} de cuota"
     channel:
-      fts5: FTS5 léxico
-      storyGraph: Grafo StoryGraph
+      fts5: Coincidencia exacta por palabra clave
+      storyGraph: Grafo narrativo
       vecPrimary: Vector principal
       vecResidual: Vector residual
     channelsTitle: Recuperación ortogonal de 3 vías
@@ -112,27 +112,27 @@ cocreation:
     hitsTitle: Coincidencias recuperadas ({count})
     horizonChapterOption: Cap. {order} · {title}
     horizonLabel: Horizonte temporal del capítulo (antiespóiler)
-    idleDesc: Introduce un personaje, objeto o trama para inspeccionar la recuperación de 3 vías y el presupuesto de 4 niveles sin coste LLM.
+    idleDesc: Introduce un personaje, objeto o trama para previsualizar aciertos y distribución por capas sin gastar cuota de modelo.
     idleTitle: Listo para previsualizar la recuperación
     llmCallsCount: "{count} llamadas LLM"
     noHits: No hay coincidencias para esta consulta dentro del horizonte seleccionado.
     queryLabel: Consulta de recuperación
     queryPlaceholder: Escribe un personaje, objeto clave, presagio o escena…
     rrfScore: RRF {score}
-    runPreview: Previsualizar sin coste LLM
-    subtitle: Inspecciona en tiempo real FTS5, vectores semánticos y StoryGraph con horizonte antiespóiler
+    runPreview: Ejecutar vista previa local
+    subtitle: Consulta la recuperación por palabra clave, significado e hilo narrativo con horizonte anti-spoilers
     tier:
       L0: L0 Núcleo
       L1: L1 Fichas
       L2: L2 Recientes
       L3: L3 Recuperación
-    tiersTitle: Uso del presupuesto en 4 niveles
-    title: Vista previa de recuperación 0-LLM
-    totalTokensBadge: Est. {tokens} tokens
+    tiersTitle: Presupuesto de capacidad por capas
+    title: Vista previa de memoria local
+    totalTokensBadge: "Est. {tokens} de cuota"
     trackBadge: "Pista: {track}"
     truncated: Truncado
     zeroCostHint: Se ejecuta solo sobre índices locales, sin llamadas a modelos ni consumo de saldo.
-    zeroLlmBadge: 0-LLM Gratis
+    zeroLlmBadge: Búsqueda local sin coste
   inspector:
     clearAction: Vaciar ranuras
     clearConfirmMessage: Borra las instantáneas de contexto en memoria para esta sesión sin afectar al historial de chat.
@@ -149,13 +149,13 @@ cocreation:
     payloadTitle: Carga final de contexto saneada enviada al modelo
     prunedTitle: Elementos podados en este turno ({count})
     sanitizedBadge: Credenciales censuradas
-    savedTokens: -{tokens} tokens
+    savedTokens: "{tokens} de cuota ahorrada"
     slotLabel: "Ranura #{seq} · {percent}%"
     slotsAria: Ranuras recientes de instantáneas de contexto
     subtitle: Búfer circular en memoria con los últimos {maxSlots} contextos enviados al modelo y su desglose
-    tierBreakdownTitle: Desglose por niveles de presupuesto
-    tierStat: "{tokens} tokens ({percent}%) · {items} elem."
-    title: Inspector FinalContext (5 ranuras)
+    tierBreakdownTitle: Distribución por capas y detalle de elementos
+    tierStat: "{tokens} de cuota ({percent}%) · {items} elem."
+    title: Inspector de contexto previo al envío
     toast:
       cleared: Se vaciaron las ranuras de contexto de esta sesión
     turnMeta: Turno {turnId} · SHA {sha}
@@ -168,7 +168,7 @@ cocreation:
     currentCursor: Actual Cap. {order}
     deadlineNote: "Límite de resolución: Cap. {chapter}"
     detailLine: Cap. {start} → Cap. {end} (tramo de {span} cap.)
-    emptyDesc: Registra presagios, promesas al lector o brechas de información entre personajes en una línea temporal clara.
+    emptyDesc: Registra pistas, promesas o asimetrías de información para verlas de un vistazo en una línea temporal por capítulos.
     emptyTitle: Aún no hay hilos de presagio
     field:
       deadlineChapter: Capítulo límite de resolución (opcional)
@@ -192,7 +192,7 @@ cocreation:
       withTopAndHolder: "{summary} · Foco: {title} (Conoce: {holder})"
     formHint: Se guarda en el registro de continuidad SQLite con protección de pista y bloqueos.
     formTitle: Registrar presagio / brecha de información
-    ganttSubtitle: Carriles CSS por capítulo que destacan cobros vencidos y brechas de información
+    ganttSubtitle: Carriles por capítulo para detectar al instante pistas vencidas y brechas de información clave
     ganttTitle: Diagrama Gantt de suspenso
     holderBadge: "Conoce: {name}"
     kind:
@@ -249,8 +249,8 @@ cocreation:
     characterLabel: Personaje
     characterPlaceholder: "Ej.: Lin Mo"
     checkedSummary: "{checked} afirmación(es) cognitivas revisadas; {skipped} cita(s) sin ubicar omitidas."
-    knowledgeKeyLabel: Clave de conocimiento
-    knowledgeKeyPlaceholder: "Ej.: poison_source"
+    knowledgeKeyLabel: Pista o secreto oculto
+    knowledgeKeyPlaceholder: "Ej.: mecanismo oculto del campanario"
     leakTitle: "{count} fuga(s) omniscientes de POV detectadas"
     leakType:
       mistaken-belief-violation: Violación de creencia errónea
@@ -258,9 +258,9 @@ cocreation:
     passTitle: No se detectaron fugas omniscientes de POV
     quoteLabel: Cita literal (opcional)
     quotePlaceholder: Déjalo vacío para muestrear automáticamente del texto del capítulo
-    runButton: Ejecutar auditoría POV de 4 verbos
+    runButton: Ejecutar auditoría anti-spoilers POV
     subtitle: Comprueba límites de conocimiento (sabido/desconocido/erróneo) en el capítulo actual para evitar espóilers de POV.
-    title: Auditoría POV de 4 verbos contra fugas omniscientes
+    title: Auditoría anti-spoilers POV
   draw:
     addDirection: Añadir dirección
     adoptAction: Adoptar y escribir
@@ -283,7 +283,7 @@ cocreation:
     generatingDesc: Generando {count} direcciones de texto puro en paralelo…
     latencyMs: "{ms} ms"
     noModelBadge: Modelo de texto requerido
-    noModelDesc: Activa al menos un modelo de texto en Ajustes de modelos para usar el Modo Draw.
+    noModelDesc: Activa al menos un modelo de texto en Configuración para generar variantes.
     noModelTitle: No se detectó ningún modelo de texto activo
     preset:
       atmosphereLabel: Atmósfera inmersiva
@@ -299,7 +299,7 @@ cocreation:
     runButton: Generar {count} variantes
     subtitle: Genera 2–10 variantes en paralelo, ejecuta Arena de apertura o Escenario en 3 tomas, y adopta, fusiona o regenera
     textOnlyBadge: Solo texto · Sin generación de imagen
-    title: "Modo Draw: comparación multicandidato"
+    title: Comparación de múltiples versiones
     toast:
       adopted: Se adoptó «{label}» ({chars} caracteres escritos)
     winnerBadge: Ganadora
@@ -307,7 +307,7 @@ cocreation:
     targetChapterPlaceholder: Selecciona un capítulo de destino
     noTargetChapterHint: Aún no hay ningún archivo de capítulo en este proyecto. Crea un capítulo antes de adoptar una variante.
     arena:
-      modeAria: Selector de modo Draw
+      modeAria: Selector de modo de variantes
       modeStandard: Draw estándar
       modeOpening: Arena de apertura
       modeScenarioPivot: 3 tomas de escena

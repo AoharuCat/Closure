@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Clear output"
   tabsLabel: "Bottom Panel Tabs"
   collapse: "Collapse panel"
+  maximize: "Maximize panel"
+  restore: "Restore panel height"
+  resizeHandle: "Resize bottom panel"
   # W2：底部面板统一外壳（PanelShell）的区域名。
   title: "Bottom panel"
 shortcuts:

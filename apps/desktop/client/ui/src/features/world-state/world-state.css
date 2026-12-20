@@ -979,6 +979,20 @@
   padding: var(--space-sm);
 }
 
+.setting-tables-body .world-sys-workspace {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: var(--space-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.setting-tables-body .world-sys-computed-val,
+.setting-tables-body .world-sys-readonly-val,
+.setting-tables-body .world-sys-audit-count {
+  font-variant-numeric: tabular-nums;
+}
+
 .world-sys-topbar,
 .world-sim-actor-head,
 .world-sim-macro-head,
@@ -1101,6 +1115,8 @@
 .world-sys-badge--formula {
   background: color-mix(in srgb, var(--accent-2) 16%, transparent);
   color: var(--accent-2);
+  gap: var(--space-3xs);
+  border-radius: var(--borderRadiusMedium, 4px);
 }
 
 .world-sys-badge--warn {

@@ -1,28 +1,6 @@
 /**
- * CardForm 控件族（task 08-30-asset-cards-visualization A2 波；CR patch 波语义修订）。
- *
- * 落盘时机（WorkingStyleSection 先例，design §5；CR-001 裁决 1 修订）：**键盘类连续输入
- * 一律 blur 存**（text/textarea/select 自由输入/number——防每键 undo 栈与中间脏值落盘）；
- * 离散控件（select 词表快选 / chips 增删 / boolean / kv 删行）change 即存。
- *
- * 外部回声抑制（CR-003 裁决 3 标准式）：**聚焦期间不回写外部传入 value**——本地草稿优先
- * （agent 写卡回声到达不清掉输入中的草稿）；blur 提交后自然同步，blur 时若用户未动而外部
- * 已翻新则收养外部值（防陈旧草稿反向覆盖）。
- *
- * 空值语义（CR P17/P18）：必填字段（卡名）空值 blur 拒绝并回显存量（optional prop
- * `rejectEmpty`）；可选字段清空 = 删键——非字符串存值（unknown seam 显影空串）同样落
- * 「无值」，不静默保留隐形原值。
- *
- * 所有标签经 fieldSpec 标签出口（labelFor 等）——组件不硬编码可见文案；无视觉 aria
- * （kv 行 / chips 删除钮）同样走出口键（AC7 中文化纪律同等适用）。
- *
- * F7（2026-09-28 Fluent 2 迁移，review/slice-A.md [D-1]/[D-2]/[D-4]/[D-5]）：
- * 键盘输入面换 Fluent `Input`/`Textarea`（size=small 密集表单密度）；className 经 slot
- * （`input`/`textarea`）落**原生元素**——Fluent v9 root 是包装 span（chrome 载体），
- * aria 与 data 属性、事件、ref 由 Fluent 路由到 primary 原生元素，既有测试类查询/
- * aria 查询/blur-commit 语义零变化。chips 快选输入与 kv 加/删行钮保留原生（[D-3]）；
- * FormSelectControl 保留 input+datalist 开放输入语义（[D-4]）；boolean 迁 Fluent
- * Checkbox（保持 aria-label / className / checked / onCommit 语义不变）。
+ * CardForm 控件族：键盘连续输入 blur 提交、离散控件即存；聚焦期间不回写外部值。
+ * `readOnly` 与 `disabled` 分离：只读保留原生 `readonly` 与正文对比度并阻断变更落盘。
  */
 
 import { useEffect, useId, useRef, useState } from 'react';
@@ -90,13 +68,11 @@ export interface FormTextControlProps {
   rows?: number;
   placeholder?: string;
   disabled?: boolean;
+  readOnly?: boolean;
   className?: string;
   /** W11b：单行输入的 Fluent 尺寸（缺省 small 密集表单；卡头名称用 large）。 */
   size?: 'small' | 'medium' | 'large';
-  /**
-   * 必填字段空值策略（CR P17，卡名用）：空/纯空白 blur = 拒绝本次提交并回显存量。
-   * 缺省 'clear'（可选字段）：清空提交空串（ops 层删键）。
-   */
+  /** 必填字段空值时拒绝提交并回显存量。 */
   rejectEmpty?: boolean;
 }
 
@@ -108,10 +84,12 @@ export function FormTextControl({
   rows = 2,
   placeholder,
   disabled = false,
+  readOnly = false,
   className,
   size = 'small',
   rejectEmpty = false,
 }: FormTextControlProps) {
+  const locked = disabled || readOnly;
   const stored = typeof value === 'string' ? value : '';
   const [draft, setDraft] = useState(stored);
   const lastSyncedRef = useRef(stored);
@@ -126,6 +104,7 @@ export function FormTextControl({
   }, [stored]);
 
   const commit = () => {
+    if (locked) return;
     const trimmedEmpty = draft.trim() === '';
     if (draft === lastSyncedRef.current) {
       if (trimmedEmpty && value !== undefined) {
@@ -153,7 +132,7 @@ export function FormTextControl({
     if (focusedRef.current || draft !== lastSyncedRef.current) {
       commit();
     }
-  }, disabled);
+  }, locked);
 
   const cls = className ?? (multiline ? 'card-form-textarea' : 'card-form-input');
   if (multiline) {
@@ -161,12 +140,14 @@ export function FormTextControl({
       <Textarea
         size="small"
         rows={rows}
-        textarea={{ className: cls }}
+        textarea={{ className: cls, readOnly: readOnly && !disabled }}
         aria-label={label}
         placeholder={placeholder}
         value={draft}
         disabled={disabled}
+        readOnly={readOnly && !disabled}
         onChange={(e) => {
+          if (locked) return;
           setDraft(e.target.value);
         }}
         onFocus={() => {
@@ -188,7 +169,9 @@ export function FormTextControl({
       placeholder={placeholder}
       value={draft}
       disabled={disabled}
+      readOnly={readOnly && !disabled}
       onChange={(e) => {
+        if (locked) return;
         setDraft(e.target.value);
       }}
       onFocus={() => {
@@ -212,6 +195,7 @@ export interface FormNumberControlProps {
   unit?: string;
   onCommit: (value: number | undefined) => void;
   disabled?: boolean;
+  readOnly?: boolean;
 }
 
 export function FormNumberControl({
@@ -222,7 +206,9 @@ export function FormNumberControl({
   unit,
   onCommit,
   disabled = false,
+  readOnly = false,
 }: FormNumberControlProps) {
+  const locked = disabled || readOnly;
   const stored = typeof value === 'number' ? value : undefined;
   const [draft, setDraft] = useState(stored === undefined ? '' : String(stored));
   const lastSyncedRef = useRef(stored);
@@ -237,6 +223,7 @@ export function FormNumberControl({
   }, [stored]);
 
   const commit = () => {
+    if (locked) return;
     if (draft === '') {
       // 清空 = 删键（原值非 undefined 时；含非数存值显影空串的 P18 同族清理）。
       if (value !== undefined) {
@@ -270,7 +257,7 @@ export function FormNumberControl({
     if (focusedRef.current || draft !== syncedText) {
       commit();
     }
-  }, disabled);
+  }, locked);
 
   return (
     <Input
@@ -285,7 +272,9 @@ export function FormNumberControl({
       min={min}
       max={max}
       disabled={disabled}
+      readOnly={readOnly && !disabled}
       onChange={(e) => {
+        if (locked) return;
         setDraft(e.target.value);
       }}
       onBlur={() => {
@@ -425,6 +414,7 @@ export interface FormSelectControlProps {
   suggestions: ReadonlyArray<VocabSuggestion>;
   onCommit: (raw: string) => void;
   disabled?: boolean;
+  readOnly?: boolean;
   /** 快选区标题的译者（缺省回落——生产路径 CardForm 恒传）。 */
   t?: Translate;
 }
@@ -434,9 +424,11 @@ export function FormSelectControl({
   value,
   suggestions,
   onCommit,
-  disabled = false,
+  disabled: disabledProp = false,
+  readOnly = false,
   t,
 }: FormSelectControlProps) {
+  const disabled = disabledProp || readOnly;
   const stored = typeof value === 'string' ? value : '';
   const [draft, setDraft] = useState(stored);
   const [isFocused, setIsFocused] = useState(false);
@@ -453,6 +445,7 @@ export function FormSelectControl({
 
   const listId = useId();
   const commit = () => {
+    if (disabled) return;
     if (draft === lastSyncedRef.current) {
       if (draft.trim() === '' && value !== undefined) {
         // CR P18 同族：非字符串存值显影空串——清空提交 = 删键，非 no-op。
@@ -484,15 +477,17 @@ export function FormSelectControl({
         type="text"
         input={{ className: 'card-form-input card-form-select-input' }}
         aria-label={label}
-        list={isFocused ? listId : undefined}
+        list={isFocused && !disabled ? listId : undefined}
         value={draft}
-        disabled={disabled}
+        disabled={disabledProp}
+        readOnly={readOnly && !disabledProp}
         onChange={(e) => {
+          if (disabled) return;
           setDraft(e.target.value);
         }}
         onFocus={() => {
           focusedRef.current = true;
-          setIsFocused(true);
+          if (!disabled) setIsFocused(true);
         }}
         onBlur={() => {
           focusedRef.current = false;
@@ -500,7 +495,7 @@ export function FormSelectControl({
           commit();
         }}
       />
-      {isFocused && (
+      {isFocused && !disabled && (
         <datalist id={listId}>
           {suggestions.map((s) => (
             <option key={s.value} value={s.value}>
@@ -570,13 +565,11 @@ export function FormBooleanControl({
 
 // ── details 自由键值表：行 blur 存、删行即存、加行本地 ─────────────────────────
 interface KvRow {
-  /** 内部稳定行 id（React key 单源——改键名 onBlur 更新 origKey 时不销毁重建 DOM，不夺走「值」框焦点）。 */
+  /** 内部稳定行 id（防止改键名时销毁重建 DOM 丢焦点）。 */
   _rowId: string;
   key: string;
   valText: string;
-  /** 原键（null = 新行；清键瞬态回落锚点——CR P9③，rename 落定后随提交对齐生效键）。 */
   origKey: string | null;
-  /** 原值文本（「值未动」判定——值未动保留原值对象类型，CR P9①）。 */
   origValText: string | null;
   origValue: unknown;
 }
@@ -613,11 +606,19 @@ export interface FormKvTableProps {
   details: unknown;
   onCommit: (next: Record<string, unknown> | undefined) => void;
   disabled?: boolean;
+  readOnly?: boolean;
   /** 添加行按钮文案的译者（缺省回落——生产路径 CardForm 恒传）。 */
   t?: Translate;
 }
 
-export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTableProps) {
+export function FormKvTable({
+  details,
+  onCommit,
+  disabled: disabledProp = false,
+  readOnly = false,
+  t,
+}: FormKvTableProps) {
+  const disabled = disabledProp || readOnly;
   const detailsRec = asDetailsRecord(details);
   const [rows, setRows] = useState<KvRow[]>(() => initKvRows(detailsRec));
   const rowsRef = useRef<KvRow[]>(rows);
@@ -635,17 +636,12 @@ export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTa
   const buildRecord = (source: readonly KvRow[]): Record<string, unknown> | undefined => {
     const out: Record<string, unknown> = {};
     for (const r of source) {
-      // 行内有效值（CR P9①）：值文本未动 → 保留原值对象（数字/嵌套结构不改写字符串）；
-      // 与键是否被改无关——键改值未动的行（rename）原值原样迁移到新键。
       const effectiveValue = r.valText === r.origValText ? r.origValue : r.valText;
       const key = r.key.trim();
       if (!key) {
-        // CR P9③ 清键瞬态：改键中途（清空键后）blur 不丢原条目——沿 origKey 保留行内
-        // 有效值，待用户补完新键；删条目走 × 删行钮，不走清键。
         if (r.origKey !== null && !(r.origKey in out)) out[r.origKey] = effectiveValue;
         continue;
       }
-      // CR P9② 重复键（trim 后同键）保序去重——首行生效，后行由 is-dup 标记可见。
       if (key in out) continue;
       out[key] = effectiveValue;
     }
@@ -653,15 +649,11 @@ export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTa
   };
 
   const commitRows = (source: readonly KvRow[]) => {
+    if (disabled) return;
     const next = buildRecord(source);
-    // 无变化不提交（防止 blur 连发噪音）——基线用 lastSyncedRef 而非 props：本组件已提交
-    // 的值即「store 应有态」（props 回灌滞后/被拒时同样成立），重复 blur 不重复落盘。
     if (JSON.stringify(next ?? {}) === JSON.stringify(lastSyncedRef.current ?? {})) return;
     lastSyncedRef.current = next;
     onCommit(next);
-    // 行内 origKey 对齐已提交记录（CR P9③ 配套）：rename 落定后 origKey 跟到生效键——
-    // 后续再清键回落的是生效键，不会复活 rename 前旧键。origValText/origValue/_rowId 不动
-    //（P9① 的「值未动保类型」判定继续以最初存值为参照；_rowId 稳定保持 DOM 焦点不丢）。
     const aligned = source.map((r) => ({ ...r, origKey: r.key.trim() || r.origKey }));
     rowsRef.current = aligned;
     setRows(aligned);
@@ -672,18 +664,20 @@ export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTa
   }, disabled);
 
   const updateRow = (rowId: string, patch: Partial<KvRow>) => {
+    if (disabled) return;
     const next = rowsRef.current.map((r) => (r._rowId === rowId ? { ...r, ...patch } : r));
     rowsRef.current = next;
     setRows(next);
   };
-  // 侧 effect（onCommit）必须在 setState updater 外调用——StrictMode 下 updater 可双调。
   const deleteRow = (rowId: string) => {
+    if (disabled) return;
     const next = rowsRef.current.filter((r) => r._rowId !== rowId);
     rowsRef.current = next;
     setRows(next);
     commitRows(next);
   };
   const addRow = () => {
+    if (disabled) return;
     const next = [
       ...rowsRef.current,
       {
@@ -699,9 +693,6 @@ export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTa
     setRows(next);
   };
 
-  // 重复键首行索引（CR P9②）：trim 后同键的后行标记 is-dup（首行生效，视觉提示冲突）。
-  // is-dup 同时落到 Fluent 包装层（root className）——输入框 chrome（边框）在包装 span 上，
-  // 仅标原生 input 看不到红框（测试 classList 断言仍按原生 input 上的类）。
   const firstKeyIndex = new Map<string, number>();
   rows.forEach((r, i) => {
     const k = r.key.trim();
@@ -723,7 +714,8 @@ export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTa
               aria-label={kvKeyAriaLabel(t, i + 1)}
               title={isDup ? kvDuplicateKeyTitle(t) : undefined}
               value={r.key}
-              disabled={disabled}
+              disabled={disabledProp}
+              readOnly={readOnly && !disabledProp}
               onChange={(e) => {
                 updateRow(r._rowId, { key: e.target.value });
               }}
@@ -737,7 +729,8 @@ export function FormKvTable({ details, onCommit, disabled = false, t }: FormKvTa
               input={{ className: 'card-form-kv-value' }}
               aria-label={kvValueAriaLabel(t, i + 1)}
               value={r.valText}
-              disabled={disabled}
+              disabled={disabledProp}
+              readOnly={readOnly && !disabledProp}
               onChange={(e) => {
                 updateRow(r._rowId, { valText: e.target.value });
               }}

@@ -4,13 +4,13 @@ title: "Improvisations- und Strukturtraining für Autoren, Box-Script-Erst-Falle
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Stamm 3 des Handwerkssystems Welle 19 Ein Rückgrat, vier Stämme (Proben-Workflow, Handwerkstraining und Redaktionsraum): vereint das Box-Script-Prinzip ‚erst fallen, dann steigen‘ samt Doppelfokus-Detailbudget, zweigleisiges Improvisations- und Strukturtraining (inklusive 3-Stufen-Selbstspiel mit Aufnahme und 30-Tage-Kaltlesung), Dreispur-Schreiben für Schlüsselszenen (Tonspur → Bildspur → vereinte Romanfassung), Writers'-Room-Leseprobe / Stimmenprobe ohne Namen / Neil-Gaiman-Feedback-Entschlüsselung / Fünf-Pass-OP / Sechs-Farben-Umgruppierung ohne Wortänderung sowie 4D-Blockaden-Notfallkarten und die 5-Signal-Prüfung gegen faules Abdriften."
+summary: "Stamm 3 des Handwerkssystems Closure Ein Rückgrat, vier Stämme (Proben-Workflow, Handwerkstraining und Redaktionsraum): vereint das Box-Script-Prinzip ‚erst fallen, dann steigen‘ samt Doppelfokus-Detailbudget, zweigleisiges Improvisations- und Strukturtraining (inklusive 3-Stufen-Selbstspiel mit Aufnahme und 30-Tage-Kaltlesung), Dreispur-Schreiben für Schlüsselszenen (Tonspur → Bildspur → vereinte Romanfassung), Writers'-Room-Leseprobe / Stimmenprobe ohne Namen / Neil-Gaiman-Feedback-Entschlüsselung / Fünf-Pass-OP / Sechs-Farben-Umgruppierung ohne Wortänderung sowie 4D-Blockaden-Notfallkarten und die 5-Signal-Prüfung gegen faules Abdriften."
 tags: [playbook, erst-fallen-dann-steigen, doppelfokus-budget, dreispur-schreiben, writers-room, improvisationstraining, blockaden-notfallhilfe, ein-rueckgrat-vier-staemme]
 ---
 
 # Improvisations- & Strukturtraining × Dreispur-Schreiben × Writers'-Room-Redaktion & 4D-Blockaden-Notfallhilfe
 
-> Dieser Leitfaden bildet **Stamm 3 (Proben-Pipeline, Handwerksmuskulatur & Überarbeitungs-Werkstatt)** im System **„Ein Rückgrat, vier Stämme“** der Welle 19: Er ersetzt „Rohentwürfe aus bloßer Eingebung herauspressen, ratlos vor der leeren Seite starren und blind an Adjektiven feilen“ durch eine wiederholbare, überlastungsfreie Proben- und Redaktionsstraße.
+> Dieser Leitfaden bildet **Stamm 3 (Proben-Pipeline, Handwerksmuskulatur & Überarbeitungs-Werkstatt)** im System **„Ein Rückgrat, vier Stämme“** : Er ersetzt „Rohentwürfe aus bloßer Eingebung herauspressen, ratlos vor der leeren Seite starren und blind an Adjektiven feilen“ durch eine wiederholbare, überlastungsfreie Proben- und Redaktionsstraße.
 
 ---
 

@@ -38,6 +38,7 @@ import {
 import {
   PanelBody,
   PanelEmpty,
+  PanelError,
   PanelHeader,
   PanelLoading,
   PanelSection,
@@ -60,6 +61,7 @@ import {
 } from './CharacterGraphPanel';
 import { characterGraphHost, type CharacterGraphHost } from './characterGraphHost';
 import { characterGraphExportPort } from './characterGraphExport';
+import { sanitizeCharacterGraphError } from './characterGraphErrors';
 import { buildCharacterChoiceLabelMap } from './characterDisplayLabels';
 import type {
   GraphCommandController,
@@ -99,8 +101,8 @@ interface View {
 }
 type Phase =
   | { status: 'loading' | 'choosing' | 'ready' }
-  | { status: 'unavailable'; reason: string };
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  | { status: 'unavailable'; reason: unknown };
+const errorText = (error: unknown, t: GraphTranslator) => sanitizeCharacterGraphError(error, t);
 const newId = () => crypto.randomUUID();
 const EMPTY_COMMANDS: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptyCommands = () => EMPTY_COMMANDS;
@@ -296,14 +298,14 @@ function GraphWorkScope({
           .then((value) => ({ value, error: undefined }))
           .catch((error) => {
             abort.signal.throwIfAborted();
-            return { value: undefined, error: errorText(error) };
+            return { value: undefined, error: errorText(error, tRef.current) };
           }),
         host
           .commands(abort.signal)
           .then((value) => ({ value, error: undefined }))
           .catch((error) => {
             abort.signal.throwIfAborted();
-            return { value: undefined, error: errorText(error) };
+            return { value: undefined, error: errorText(error, tRef.current) };
           }),
       ]);
       abort.signal.throwIfAborted();
@@ -356,7 +358,7 @@ function GraphWorkScope({
         setPhase({ status: 'choosing' });
       } catch (error) {
         if (!abort.signal.aborted && generation.current === token)
-          setPhase({ status: 'unavailable', reason: errorText(error) });
+          setPhase({ status: 'unavailable', reason: error });
       }
     },
     [host, beginRead, updateSelection],
@@ -397,7 +399,7 @@ function GraphWorkScope({
         await hydrate(bootstrap, selected, abort, token);
       } catch (error) {
         if (!abort.signal.aborted && generation.current === token)
-          setPhase({ status: 'unavailable', reason: errorText(error) });
+          setPhase({ status: 'unavailable', reason: error });
       }
     },
     [host, beginRead, hydrate, readOptions, updateSelection],
@@ -443,7 +445,7 @@ function GraphWorkScope({
       await hydrate(bootstrap, selected, abort, token);
     } catch (error) {
       if (!abort.signal.aborted && generation.current === token)
-        setPhase({ status: 'unavailable', reason: errorText(error) });
+        setPhase({ status: 'unavailable', reason: error });
     }
   };
   useEffect(() => {
@@ -699,7 +701,9 @@ function GraphWorkScope({
             setDualSnapshot(res.snapshot);
             setDualError(null);
           } else {
-            setDualError(res.error ?? tRef.current('loadFailed'));
+            setDualError(
+              res.error ? errorText(res.error, tRef.current) : tRef.current('loadFailed'),
+            );
           }
         });
       },
@@ -1239,17 +1243,7 @@ function GraphWorkScope({
       ))}
     </>
   ) : null;
-  const unavailableReason =
-    phase.status === 'unavailable'
-      ? t(
-          phase.reason === 'author-plan-episode-unavailable'
-            ? 'needOutlineEpisode'
-            : phase.reason === 'historical-native-owner-unavailable'
-              ? 'historyUnavailable'
-              : 'nativeUnavailableReason',
-          { reason: phase.reason },
-        )
-      : '';
+  const unavailableReason = phase.status === 'unavailable' ? errorText(phase.reason, t) : '';
   const admissionNotice = admission ? (
     <div className="closure-character-graph__admission-status">
       <p className="closure-character-graph__status" role="status">
@@ -1395,21 +1389,12 @@ function GraphWorkScope({
                 )}
               </p>
             ) : (
-              <>
-                <p className="closure-character-graph__status" role="status">
-                  {unavailableReason}
-                </p>
-                {mode === 'authored' && (
-                  <Button
-                    size="small"
-                    onClick={() => {
-                      void load();
-                    }}
-                  >
-                    {t('retry')}
-                  </Button>
-                )}
-              </>
+              <PanelError
+                title={t('title')}
+                message={<span>{unavailableReason}</span>}
+                onRetry={mode === 'authored' ? () => void load() : undefined}
+                retryLabel={t('retry')}
+              />
             )}
           </PanelBody>
         </PanelShell>

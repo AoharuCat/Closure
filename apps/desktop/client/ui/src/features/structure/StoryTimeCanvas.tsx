@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { SceneGraph, SourceRef } from '@closure/shared-contracts';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -387,10 +386,10 @@ function TimeDomain({
     setWindow({ start: range.start, end });
   };
   const pan = (direction: bigint) => {
-    const half = (range.end - range.start) / 2n;
-    const delta = (half === 0n ? 1n : half) * direction;
+    const delta = ((range.end - range.start) / 2n || 1n) * direction;
     setWindow({ start: range.start + delta, end: range.end + delta });
   };
+  const fmtUnit = (u: string) => unitLabel(u, t);
   const humanTitle = calendar
     ? calendar.calendarId === 'gregorian'
       ? t('structure.time.calendarHumanGregorian')
@@ -438,7 +437,7 @@ function TimeDomain({
             value={scale}
             onChange={(e) => chooseScale(e.target.value)}
           >
-            <option value="fit">{t('structure.time.fit')}</option>
+            <option value="fit">{t('structure.time.scaleAuto')}</option>
             {['year', 'month', 'day', ...calendar.units.map((u) => u.unitId)].map((u) => (
               <option key={u} value={u}>
                 {unitLabel(u, t)}
@@ -474,11 +473,10 @@ function TimeDomain({
         </Button>
       </div>
       <div className="closure-story-time__ruler" aria-label={t('structure.time.axis')}>
-        {[0n, 1n, 2n, 3n, 4n].map((i) => (
-          <span key={String(i)}>
-            {dateLabel(calendar, String(range.start + ((range.end - range.start) * i) / 4n))}
-          </span>
-        ))}
+        {[0n, 1n, 2n, 3n, 4n].map((i) => {
+          const tick = String(range.start + ((range.end - range.start) * i) / 4n);
+          return <span key={String(i)}>{dateLabel(calendar, tick, fmtUnit)}</span>;
+        })}
       </div>
       {items.map((item) => {
         const visible = item.upper! >= range.start && item.lower! <= range.end;
@@ -572,9 +570,9 @@ function TimeDomain({
                 dates: item.endpoints
                   .map((e) =>
                     e.value?.kind === 'exact'
-                      ? dateLabel(e.basis.calendar, e.value.tick)
+                      ? dateLabel(e.basis.calendar, e.value.tick, fmtUnit)
                       : e.value?.kind === 'approximate'
-                        ? `${dateLabel(e.basis.calendar, e.value.lower!)} … ${dateLabel(e.basis.calendar, e.value.upper!)}`
+                        ? `${dateLabel(e.basis.calendar, e.value.lower!, fmtUnit)} … ${dateLabel(e.basis.calendar, e.value.upper!, fmtUnit)}`
                         : e.reason,
                   )
                   .join(' → '),

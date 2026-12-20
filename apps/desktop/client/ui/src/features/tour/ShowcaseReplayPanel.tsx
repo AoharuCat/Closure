@@ -71,19 +71,14 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
   outlineCheckTitle: '11 维细纲体检 · 通过',
   outlineCheckBadge: '11 / 11 维通过 · 0 阻断项',
   outlineCheckSummary:
-    '限知视角锁、马甲知情白名单、World Atlas 空间锚点（第三温室 → 旧钟楼石坡）与双轨记忆脱敏闸全部达标，零吃书风险。',
-  outlineDimensions: [
-    '限知视角锁 ✓',
-    '马甲知情白名单 ✓',
-    'World Atlas 空间锚点 ✓',
-    '双轨记忆脱敏闸 ✓',
-  ],
-  k1Title: 'k-1 随章抽屉锁定（第 2 章末基线）',
+    '限知视角锁、马甲知情白名单、世界地图空间锚点（第三温室 → 旧钟楼石坡）与双轨记忆脱敏闸全部达标，零吃书风险。',
+  outlineDimensions: ['限知视角锁 ✓', '马甲知情白名单 ✓', '世界地图空间锚点 ✓', '双轨记忆脱敏闸 ✓'],
+  k1Title: '前文防剧透记忆锁定（第 2 章末基线）',
   k1Badge: '物理隔离生效',
   k1Summary: '第 2 章《白昼室友与折耳发带》章末快照 + SP 2.5 单向脱敏摘要',
   k1IncludedFacts: [
     '米浴右手食指贴有透明创可贴（第 1 章夜战擦伤，第 2 章晨间已建立）',
-    '星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 sanitized_fact_summary）',
+    '星野葵归还的诗集内夹有蓝蔷薇压花书签（源自 SP 2.5 番外脱敏事实摘要）',
     '美浦波旁调阅十九年前封存的旧钟楼回音水道图纸（第 2 章末钩子）',
   ],
   k1ShieldedFacts: [
@@ -91,7 +86,7 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
     '已物理屏蔽：第 4 章《旧钟楼停摆夜的四线交汇》星屑魔女残响真身与倒悬钟摆核心反转',
     '已物理屏蔽：第 5 章《倒悬钟摆与短剑失声期》祈愿短剑暂时封禁设定（防提前剧透）',
   ],
-  lintTitle: 'llmlint 三层掩码 · 0 八股命中',
+  lintTitle: '文风去套话体检 · 0 处命中',
   lintBadge: '0 命中 · 6 处台词受保护',
   lintSummary:
     '正文叙述层 0 处网文套话（“眼中闪过一丝不易察觉 / 嘴角勾起弧度 / 空气仿佛凝固”全清零）；三层掩码已自动保护角色台词内的自然口语停顿，不误伤人物声线。',
@@ -111,7 +106,7 @@ const DEFAULT_ZH_REPLAY: ReplaySnapshot = {
       comment: '时间、地点、行动契约三要素齐备，自然引出第 4 章旧钟楼四线交汇核心锚点。',
     },
   ],
-  diffTitle: '词级 LCS 润色对比 · 第 3 章定稿微调',
+  diffTitle: '词级润色对比 · 第 3 章定稿微调',
   diffMeta: 'chapters/ch03.md · v2: 前两章定稿与 SP 温室番外挂载 → v3: 第三章旧钟楼修订稿',
   diffChanges: [
     {
@@ -139,7 +134,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
   closureName: 'Closure',
   closureBadge: 'Chief Engineer · Precision Circuit Check',
   closureReply:
-    'Doctor, Chapter 3 “The Halted Hands of the Old Belltower” passed every load-bearing check! Bourbon’s subtle probe about the “unregistered nightwatch” hooks cleanly into the Ch.2 drainage blueprints and primes tonight’s 23:50 four-line convergence. All engineering banter stays strictly inside chat—the checkup cards, k-1 drawer, and prose diff below pass through the Dual-Purifier with 0-byte persona bleed.',
+    'Doctor, Chapter 3 “The Halted Hands of the Old Belltower” passed every load-bearing check! Bourbon’s subtle probe about the “unregistered nightwatch” hooks cleanly into the Ch.2 drainage blueprints and primes tonight’s 23:50 four-line convergence. All engineering banter stays strictly inside chat—the checkup cards, spoiler-free drawer, and prose diff below pass through the Dual-Purifier with 0-byte persona bleed.',
   liuliName: 'Neko Liuli',
   liuliBadge: 'World-Building Companion · Sensory Framing',
   liuliReply:
@@ -147,20 +142,20 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
   outlineCheckTitle: '11-D Outline Checkup · Passed',
   outlineCheckBadge: '11 / 11 Passed · 0 Blockers',
   outlineCheckSummary:
-    'Limited POV lock, masquerade whitelist, World Atlas spatial anchor (Greenhouse → Old Belltower slope), and dual-track sanitization all passed.',
+    'Limited POV lock, masquerade whitelist, World Map spatial anchor (Greenhouse → Old Belltower slope), and dual-track sanitization all passed.',
   outlineDimensions: [
     'Limited POV Lock ✓',
     'Masquerade Whitelist ✓',
-    'World Atlas Spatial Anchor ✓',
+    'World Map Spatial Anchor ✓',
     'Dual-Track Sanitization ✓',
   ],
-  k1Title: 'k-1 Chapter Drawer Locked (End of Ch.2 Baseline)',
+  k1Title: 'Spoiler-Free Prior Memory Lock (End of Ch.2 Baseline)',
   k1Badge: 'Baseline Isolated',
   k1Summary:
     'End of Ch.2 “Daytime Roommate & Folded-Ear Ribbon” snapshot + sanitized SP 2.5 summary',
   k1IncludedFacts: [
     'Transparent bandage on Rice Shower’s right index finger (established after Ch.1 night skirmish)',
-    'Poetry book returned to Aoi holds a pressed blue-rose ribbon bookmark (from SP 2.5 sanitized summary)',
+    'Poetry book returned to Aoi holds a pressed blue-rose ribbon bookmark (from SP 2.5 sanitized fact summary)',
     'Mihono Bourbon pulled the 19-year-old sealed belltower echo-culvert blueprints at the end of Ch.2',
   ],
   k1ShieldedFacts: [
@@ -168,7 +163,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
     'Shielded: Ch.4 Stardust Witch Remnant identity and inverted pendulum twist',
     'Shielded: Ch.5 Wish Dagger temporary silencing arc (prevents premature spoilers)',
   ],
-  lintTitle: 'llmlint 3-Layer Mask · 0 Cliché Hits',
+  lintTitle: 'Prose Cliché Check · 0 Hits',
   lintBadge: '0 Hits · 6 Dialogue Spans Protected',
   lintSummary:
     'Zero AI cliché phrases in narrative prose; 3-layer quote masks automatically shield natural speech pauses across 6 dialogue spans.',
@@ -192,7 +187,7 @@ const DEFAULT_EN_REPLAY: ReplaySnapshot = {
         'Locks time, location, and commitment to launch Ch.4’s four-line convergence at the Old Belltower.',
     },
   ],
-  diffTitle: 'Word-Level LCS Polish Diff · Ch.3 Final Refinement',
+  diffTitle: 'Word-Level Polish Diff · Ch.3 Final Refinement',
   diffMeta: 'chapters/ch03.md · v2 → v3 Belltower revision',
   diffChanges: [
     {

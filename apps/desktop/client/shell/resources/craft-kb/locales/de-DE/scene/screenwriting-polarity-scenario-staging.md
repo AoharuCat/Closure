@@ -4,13 +4,13 @@ title: "Szenische Polaritätsumkehr (+/-), 3×3-Szenario-Engineering (Drei-Szena
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Stamm 2 des Handwerkssystems Welle 19 Ein Rückgrat, vier Stämme (Szenendramaturgie und romanhafte Inszenierung): baut lebendige Einzelszenen mit Mamet/Sorkins drei Fragen, drei taktischen Eskalationsrunden, Wertpolaritäts-Umschlag (+/-), Spät-Rein/Früh-Raus und Hitchcocks Informationsgefälle-Haken; ersetzt leere Kulissen durch 3×3-Ortsfindung, Drei-Szenarien-Schwenk (Paradigmen A/B/C) und die drei Gegenfragen des Dieners/Zhouben; hebt Milieu/Plot/Figur auf Bühne×Spiel×Figur; und erzwingt fünf harte Übersetzungsregeln gegen Drehbuchton."
+summary: "Stamm 2 des Handwerkssystems Closure Ein Rückgrat, vier Stämme (Szenendramaturgie und romanhafte Inszenierung): baut lebendige Einzelszenen mit Mamet/Sorkins drei Fragen, drei taktischen Eskalationsrunden, Wertpolaritäts-Umschlag (+/-), Spät-Rein/Früh-Raus und Hitchcocks Informationsgefälle-Haken; ersetzt leere Kulissen durch 3×3-Ortsfindung, Drei-Szenarien-Schwenk (Paradigmen A/B/C) und die drei Gegenfragen des Dieners/Zhouben; hebt Milieu/Plot/Figur auf Bühne×Spiel×Figur; und erzwingt fünf harte Übersetzungsregeln gegen Drehbuchton."
 tags: [qiaoduan, polaritaetsumschlag, szenario-3x3, drei-szenarien-schwenk, buehne-spiel-figur, anti-drehbuchton, zhouben-gegenfragen, ein-rueckgrat-vier-staemme]
 ---
 
 # Szenische Polaritätsumkehr `+/-` × 3×3-Szenario-Engineering (Drei-Szenarien-Schwenk) × Bühne × Spiel × Figur & Fünf harte Anti-Drehbuchton-Regeln
 
-> Dieser Leitfaden bildet **Stamm 2 (Mikro-Dramaturgie der Einzelszene & Roman-Inszenierung)** im System **„Ein Rückgrat, vier Stämme“** der Welle 19: Erst werden Polaritätswechsel, räumliche Reibung und spielbare Bühne auf der Probe-Ebene verankert, dann wird jedes Drehbuch-Gerüst über fünf strenge Übersetzungsregeln abgebaut, damit am Ende vollblütige, sinnliche Romanprosa entsteht.
+> Dieser Leitfaden bildet **Stamm 2 (Mikro-Dramaturgie der Einzelszene & Roman-Inszenierung)** im System **„Ein Rückgrat, vier Stämme“** : Erst werden Polaritätswechsel, räumliche Reibung und spielbare Bühne auf der Probe-Ebene verankert, dann wird jedes Drehbuch-Gerüst über fünf strenge Übersetzungsregeln abgebaut, damit am Ende vollblütige, sinnliche Romanprosa entsteht.
 
 ---
 

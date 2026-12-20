@@ -170,7 +170,7 @@ novel:
       landingState: 已锁定至第 5–7 章分集大纲与设定卡 evolutionStages
       createdAt: "2026-11-21T00:00:00.000Z"
     - id: dec-showcase-003
-      summary: SP 2.5 温室番外仅经 sanitized_fact_summary 单向同步书签信物至第 3 章
+      summary: SP 2.5 温室番外仅经番外脱敏事实摘要单向同步书签信物至第 3 章
       reason: 示范双轨混合连载隔离机制：确保温室私密祈愿笺独白原文零倒灌进公开主线章。
       alternatives:
         - 全文合并进主线记忆库（违反双轨脱敏契约）
@@ -200,8 +200,8 @@ creative_brief:
     - 严禁把 SP 2.5 温室私密信笺独白原文直接倒灌进公开主线章
     - 严禁机械降神式战力暴涨（第 5 章短剑失声期必须靠实地测绘与同伴配合破局）
   userConstraints:
-    - 双轨制连载示范：主线全年龄清澈轻小说风，SP 番外通过 sanitized_fact_summary 单向回流
-    - 空间距离与动线严格对齐圣翠特学园 World Atlas 平面图
+    - 双轨制连载示范：主线全年龄清澈轻小说风，SP 番外通过脱敏事实摘要单向回流
+    - 空间距离与动线严格对齐圣翠特学园世界地图平面图
   rawRequirement: 创作一部双卷十章结构的日系学园奇幻轻小说《魔法少女米浴》，完整呈现双轨连载、六大防写崩护栏、多线因果骨架、双马甲知情白名单与世界图册空间锚定。
   genre_tags:
     - 轻小说
@@ -339,7 +339,7 @@ world_setting:
           concreteBenchmark: 足以冻结整栋宿舍楼时间流速，必须配合三层备用音叉与双人协防才能锚定。
           scarcityNote: 十九年来仅旧钟楼震中出现。
       crossTierRule: 禁止越阶单刷双层时隙；强行独闯必触发短剑过载失声反噬。
-      mapTransitionRule: 宿舍、第三温室、图书馆、旧钟楼与北防波堤之间的赶路耗时严格受 World Atlas 距离（185m–310m）约束。
+      mapTransitionRule: 宿舍、第三温室、图书馆、旧钟楼与北防波堤之间的赶路耗时严格受世界地图距离（185m–310m）约束。
     romanceAndPersonaGuard:
       enabled: true
       antiLoveBrainOoc: true
@@ -985,7 +985,7 @@ episode_outlines:
   - id: ep-05
     index: 4
     title: 倒悬钟摆与短剑失声
-    purpose: 触发金手指封禁低谷弧（arc-ch05-seal），切断瞬步与界门缝合能力，逼迫主角团转向智斗与信任协作。
+    purpose: 触发金手指封禁低谷弧，切断瞬步与界门缝合能力，逼迫主角团转向智斗与信任协作。
     summary: 祈愿短剑进入失声休眠期，波旁正式确认米浴真身并替她保守秘密；两人用温室冷萃液与排水闸门手工偏转次生雾流。
     core_event: 短剑核心能力封禁，米浴与美浦波旁在第三温室工具间达成正式守夜同盟。
     character_progressions:
@@ -1058,7 +1058,7 @@ episode_outlines:
     foreshadowing:
       - 星野葵认出内衬布料的迷迭香熏香与温室一致
     payoffs:
-      - 衔接 World Atlas 北防波堤 310m 结界回廊空间设定
+      - 衔接世界地图北防波堤 310m 结界回廊空间设定
     hook: 图书馆地下档案室里，那本缺页的《百日守夜志》终于浮出水面。
     dependsOn:
       - ep-05
@@ -2836,8 +2836,8 @@ info_release_map:
         forbiddenMoves:
           - 严禁让星野葵听见波旁最后的侧身低语
           - 严禁泄露 SP 2.5 铁皮饼干盒八封未寄出信笺原文
-        target: 波旁知情白名单暗语结盟与 k-1 双轨记忆隔离
-      notes: 示范 k-1 随章抽屉与双轨脱敏：仅允许书签丝带入场，严防 SP 私密独白与第 4 章真凶倒灌。
+        target: 波旁知情白名单暗语结盟与前文防剧透双轨记忆隔离
+      notes: 示范前文防剧透记忆锁定与双轨脱敏：仅允许书签丝带入场，严防 SP 私密独白与第 4 章真凶倒灌。
     - id: irm-ch04-convergence
       sceneRef: node-ch04-belltower
       episodeId: ep-04

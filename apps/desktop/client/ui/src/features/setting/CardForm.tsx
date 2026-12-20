@@ -649,7 +649,7 @@ export const CardForm = memo(function CardForm({
             label={label}
             value={value}
             placeholder={placeholder}
-            disabled={readOnly}
+            readOnly={readOnly}
             onCommit={(raw) => {
               save(commitTextField(card, entry.path, raw));
             }}
@@ -663,7 +663,7 @@ export const CardForm = memo(function CardForm({
             label={label}
             value={value}
             placeholder={placeholder}
-            disabled={readOnly}
+            readOnly={readOnly}
             onCommit={(raw) => {
               save(commitTextField(card, entry.path, raw));
             }}
@@ -676,7 +676,7 @@ export const CardForm = memo(function CardForm({
             value={value}
             min={entry.min}
             max={entry.max}
-            disabled={readOnly}
+            readOnly={readOnly}
             onCommit={(v) => {
               save(commitNumberField(card, entry.path, v));
             }}
@@ -688,7 +688,7 @@ export const CardForm = memo(function CardForm({
             label={label}
             value={value}
             suggestions={vocabFor(entry.vocabKey)}
-            disabled={readOnly}
+            readOnly={readOnly}
             t={t}
             onCommit={(raw) => {
               save(commitTextField(card, entry.path, raw));
@@ -1008,7 +1008,7 @@ export const CardForm = memo(function CardForm({
   const canDelete = !readOnly && onDeleteRequest !== undefined;
 
   return (
-    <div className="card-form" data-card-type={card.type}>
+    <div className={readOnly ? 'card-form is-readonly' : 'card-form'} data-card-type={card.type}>
       {/* ── 卡头（W11b 两行 + 单卡防改锁胶囊 + 视图切换 + 组内目录；钉在详情滚动面顶部）── */}
       <header className="card-form-head" ref={headRef}>
         <div className="card-form-title-row">
@@ -1021,7 +1021,7 @@ export const CardForm = memo(function CardForm({
               size="large"
               label={t('settingPage.head.name')}
               value={card.name}
-              disabled={readOnly}
+              readOnly={readOnly}
               rejectEmpty
               onCommit={commitName}
             />
@@ -1372,7 +1372,7 @@ export const CardForm = memo(function CardForm({
                   rows={3}
                   label={summaryLabel}
                   value={getPathValue(card, 'summary')}
-                  disabled={readOnly}
+                  readOnly={readOnly}
                   onCommit={(raw) => {
                     save(commitTextField(card, 'summary', raw));
                   }}
@@ -2868,7 +2868,7 @@ export const CardForm = memo(function CardForm({
                   <span className="card-form-sect-header">{detailsGroupLabel(t)}</span>
                   <FormKvTable
                     details={freeFormDetails}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     t={t}
                     onCommit={handleCommitFreeFormDetails}
                   />

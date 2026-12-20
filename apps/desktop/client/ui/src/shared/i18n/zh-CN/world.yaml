@@ -441,6 +441,8 @@ worldState:
 
 # ── characterGraph ──
 "characterGraph":
+  "errorFallback": "暂时无法加载人物关系图，请稍后重试。"
+  "sandboxReadonlyReason": "当前示范书为只读体验模式，仅支持浏览人物关系。"
   "openFromCard": "在关系图中查看"
   "registeredWorkRequired": "请选择已登记的作品以查看人物关系。"
   "bridgeUnavailable": "人物关系尚未连接桌面服务。"

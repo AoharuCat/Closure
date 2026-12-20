@@ -200,18 +200,18 @@ function PlanForm({
     ? ''
     : referenceAnchor.value.kind === 'exact'
       ? t('structure.time.referenceExact', {
-          date: dateLabel(referenceCalendar, referenceAnchor.value.tick),
+          date: dateLabel(referenceCalendar, referenceAnchor.value.tick, (u) => unitLabel(u, t)),
         })
       : referenceAnchor.value.kind === 'approximate'
         ? t('structure.time.referenceApproximate', {
             lower:
               referenceAnchor.value.lower === undefined
                 ? t('structure.time.unbounded')
-                : dateLabel(referenceCalendar, referenceAnchor.value.lower),
+                : dateLabel(referenceCalendar, referenceAnchor.value.lower, (u) => unitLabel(u, t)),
             upper:
               referenceAnchor.value.upper === undefined
                 ? t('structure.time.unbounded')
-                : dateLabel(referenceCalendar, referenceAnchor.value.upper),
+                : dateLabel(referenceCalendar, referenceAnchor.value.upper, (u) => unitLabel(u, t)),
           })
         : t('structure.time.referenceUnknown', { reason: referenceAnchor.value.reason });
   const referenceContext = referenceCalendar

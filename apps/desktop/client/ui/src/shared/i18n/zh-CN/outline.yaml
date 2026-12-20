@@ -784,7 +784,7 @@ overviewSetup:
   profile_dual_track_hybrid: "双轨制 · 主线合规 + 解限番外"
   profile_dual_track_hybrid_desc: "主线保持公开平台合规发布，支持插入单章独立解限番外并自动隔离公开导出。"
   profile_adult_native_r18: "原生 R18 · 整书无删减创作"
-  profile_adult_native_r18_desc: "全书默认 S4 贯通记忆，关闭平台机审拦截，完整开放 R18 流派手册与五感张力推进。"
+  profile_adult_native_r18_desc: "全书默认完整成人创作记忆贯通，关闭平台机审拦截，完整开放流派手册与五感张力推进。"
 
   # 叙事视角与人称
   perspectiveSectionTitle: "叙事视角与主角聚焦"
@@ -1680,6 +1680,7 @@ structure:
     noPlan: "无作者时间计划"
     scale: "时间尺度"
     fit: "适配计划时间"
+    scaleAuto: "自动尺度"
     previous: "较早时间窗口"
     next: "较晚时间窗口"
     axis: "故事时间轴"

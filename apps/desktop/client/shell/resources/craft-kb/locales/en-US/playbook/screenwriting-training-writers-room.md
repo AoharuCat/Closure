@@ -4,13 +4,13 @@ title: "Improv & Non-Improv Screenwriting Drills, Dip-Before-Rise Box-Scripts, T
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Trunk 3 of Closure's Wave 19 One-Spine-Four-Trunks craft system (rehearsal workflow, skill drills, and revision room): combines Box-Script dip-before-rise and dual-focus budgeting, improv vs. non-improv screenwriting drills (including 3-stage self-acting/recording and 30-day cold-draft reads), three-pass heavy-scene drafting (audio track → visual track → unified novelistic polish), Writers' Room table reads, nameless voice tests, Neil Gaiman note decoding, five-pass surgical revision, six-color zero-rewrite re-paragraphing, 4D writer's block rescue, and the 5-signal organic elevation check."
+summary: "Trunk 3 of Closure's One-Spine-Four-Trunks craft system (rehearsal workflow, skill drills, and revision room): combines Box-Script dip-before-rise and dual-focus budgeting, improv vs. non-improv screenwriting drills (including 3-stage self-acting/recording and 30-day cold-draft reads), three-pass heavy-scene drafting (audio track → visual track → unified novelistic polish), Writers' Room table reads, nameless voice tests, Neil Gaiman note decoding, five-pass surgical revision, six-color zero-rewrite re-paragraphing, 4D writer's block rescue, and the 5-signal organic elevation check."
 tags: [playbook, dip-before-rise, dual-focus-budget, three-pass-drafting, writers-room, improv-drills, writers-block-rescue, one-spine-four-trunks]
 ---
 
 # Improv & Non-Improv Screenwriting Drills × Three-Pass Drafting × Writers' Room Revision & 4D Writer's Block Rescue
 
-> This guide is **Trunk 3 (Rehearsal Workflow, Craft Conditioning & Revision Room)** of Closure's Wave 19 **"One Spine, Four Trunks"** architecture: replace brute-force inspiration, blank-page stalls, and premature word-polishing with a repeatable, low-overload rehearsal and revision pipeline.
+> This guide is **Trunk 3 (Rehearsal Workflow, Craft Conditioning & Revision Room)** of Closure's **"One Spine, Four Trunks"** architecture: replace brute-force inspiration, blank-page stalls, and premature word-polishing with a repeatable, low-overload rehearsal and revision pipeline.
 
 ---
 

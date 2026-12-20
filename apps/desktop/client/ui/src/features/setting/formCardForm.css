@@ -1698,6 +1698,33 @@ button.card-form-sect-header:hover {
   display: none;
 }
 
+.card-form.is-readonly .fui-Input:has(input[readonly]),
+.card-form.is-readonly .fui-Textarea:has(textarea[readonly]) {
+  background: var(--surface-container-low);
+  border-color: var(--border-subtle);
+}
+
+.card-form.is-readonly input[readonly],
+.card-form.is-readonly textarea[readonly] {
+  color: var(--on-surface);
+  cursor: text;
+}
+
+.card-form.is-readonly .fui-Select:has(select:disabled, .fui-Dropdown__button:disabled) {
+  background: var(--surface-container-low);
+  border-color: var(--border-subtle);
+}
+
+.card-form.is-readonly .fui-Select .fui-Select__select:disabled,
+.card-form.is-readonly .fui-Select .fui-Dropdown__button:disabled {
+  background: var(--surface-container-low);
+  border-color: var(--border-subtle);
+  color: var(--on-surface);
+  -webkit-text-fill-color: var(--on-surface);
+  opacity: 1;
+  cursor: default;
+}
+
 .card-form-sect-char-tier,
 .card-form-sect-custom-schema {
   padding: var(--space-md);

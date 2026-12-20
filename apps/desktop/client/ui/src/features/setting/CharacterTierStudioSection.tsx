@@ -622,7 +622,7 @@ export function CharacterTierStudioSection({
                 rows={2}
                 label={labelFor('character', 'npcAutonomy.independentAgenda', t)}
                 value={getPathValue(card, 'npcAutonomy.independentAgenda')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.independentAgenda', raw));
                 }}
@@ -636,7 +636,7 @@ export function CharacterTierStudioSection({
               <FormTextControl
                 label={labelFor('character', 'npcAutonomy.localSuperiority', t)}
                 value={getPathValue(card, 'npcAutonomy.localSuperiority')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.localSuperiority', raw));
                 }}
@@ -650,7 +650,7 @@ export function CharacterTierStudioSection({
               <FormTextControl
                 label={labelFor('character', 'npcAutonomy.resourceCeiling', t)}
                 value={getPathValue(card, 'npcAutonomy.resourceCeiling')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.resourceCeiling', raw));
                 }}
@@ -666,7 +666,7 @@ export function CharacterTierStudioSection({
                 rows={2}
                 label={labelFor('character', 'npcAutonomy.flipPrerequisites', t)}
                 value={getPathValue(card, 'npcAutonomy.flipPrerequisites')}
-                disabled={readOnly}
+                readOnly={readOnly}
                 onCommit={(raw) => {
                   onSaveCard(commitTextField(card, 'npcAutonomy.flipPrerequisites', raw));
                 }}
@@ -744,7 +744,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={labelFor('character', 'dramaticMisalignment.innerTraitOrSkill', t)}
                     value={misalignmentDraft.innerTraitOrSkill}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     onCommit={(raw) => updateMisalignmentDraft({ innerTraitOrSkill: raw })}
                   />
                 </div>
@@ -756,7 +756,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={labelFor('character', 'dramaticMisalignment.outerRoleOrContext', t)}
                     value={misalignmentDraft.outerRoleOrContext}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     onCommit={(raw) => updateMisalignmentDraft({ outerRoleOrContext: raw })}
                   />
                 </div>
@@ -799,7 +799,7 @@ export function CharacterTierStudioSection({
                     rows={2}
                     label={labelFor('character', 'dramaticMisalignment.expectedIronyPayoff', t)}
                     value={misalignmentDraft.expectedIronyPayoff}
-                    disabled={readOnly}
+                    readOnly={readOnly}
                     onCommit={(raw) => updateMisalignmentDraft({ expectedIronyPayoff: raw })}
                   />
                 </div>
@@ -977,7 +977,7 @@ export function CharacterTierStudioSection({
             label={labelFor('character', 'basics.functionalRole', t)}
             value={getPathValue(card, 'basics.functionalRole')}
             suggestions={vocabFor('FUNCTIONAL_CHARACTER_ROLE')}
-            disabled={readOnly}
+            readOnly={readOnly}
             t={t}
             onCommit={(raw) => {
               onSaveCard(commitTextField(card, 'basics.functionalRole', raw));
@@ -1046,7 +1046,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveStart')}
                     value={matchedCurve.start_state}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     rejectEmpty
                     onCommit={(raw) => {
                       commitGrowthCurveField('start_state', raw);
@@ -1060,7 +1060,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveWound')}
                     value={matchedCurve.wound_or_lack ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('wound_or_lack', raw);
                     }}
@@ -1073,7 +1073,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveDesire')}
                     value={matchedCurve.desire ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('desire', raw);
                     }}
@@ -1086,7 +1086,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveNeed')}
                     value={matchedCurve.need ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('need', raw);
                     }}
@@ -1099,7 +1099,7 @@ export function CharacterTierStudioSection({
                   <FormTextControl
                     label={t('settingPage.characterTier.growthCurveEnd')}
                     value={matchedCurve.end_state ?? ''}
-                    disabled={growthCurveReadOnly || !onSaveGrowthCurve}
+                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
                     onCommit={(raw) => {
                       commitGrowthCurveField('end_state', raw);
                     }}

@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: nowrap;
-  min-height: 44px;
+  min-height: 38px;
   padding: var(--space-2xs) var(--space-md);
   gap: var(--space-xs) var(--space-sm);
   background: transparent;
@@ -96,6 +96,11 @@
   color: var(--accent);
 }
 
+.vs-topbar-sandbox-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .vs-toolbar-actions {
   display: flex;
   align-items: center;
@@ -158,6 +163,15 @@
   gap: var(--space-xs);
 }
 
+.vs-main-scroll--compose > .closure-content-transition,
+.vs-main-scroll--compose .vs-create-workspace > .closure-content-transition {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .vs-main-scroll--compose .vs-create-workspace,
 .vs-main-scroll--compose .vs-compose-root,
 .vs-main-scroll--compose .vs-compose-workspace {
@@ -169,7 +183,7 @@
 
 .vs-main-scroll--compose .vs-create-subview-bar {
   flex-shrink: 0;
-  padding: var(--space-3xs) var(--space-xs);
+  padding: 2px var(--space-xs);
 }
 .vs-compose-workspace {
   display: flex;
@@ -528,7 +542,15 @@
   gap: var(--space-2xs);
 }
 .vs-compose-stage-image {
-  min-height: min(400px, 52vh);
+  min-height: clamp(200px, 30vh, 280px);
+  max-height: clamp(240px, 42vh, 360px);
+}
+
+.vs-compose-stage-image .vs-safe-image__img {
+  max-height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 .vs-compose-stage-image--empty .vs-safe-image__empty {
   padding: var(--space-xs) var(--space-sm);
@@ -549,7 +571,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
-  padding: var(--space-3xs) var(--space-xs);
+  padding: 2px var(--space-xs);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);
@@ -891,7 +913,7 @@
 .vs-tag-chip__actions {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: var(--space-3xs);
   margin-left: var(--space-3xs);
   flex-shrink: 0;
 }
@@ -901,8 +923,10 @@
   border: none;
   background: transparent;
   color: var(--on-surface-variant);
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border-radius: var(--radius-xs);
   display: inline-flex;
@@ -916,6 +940,9 @@
 .vs-tag-chip__act:hover {
   background: var(--hover-overlay);
   color: var(--on-surface);
+}
+.vs-tag-chip__act--danger {
+  margin-left: var(--space-2xs);
 }
 .vs-tag-chip__act--danger:hover {
   background: var(--error-bg);
@@ -2003,8 +2030,8 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
   }
 
   .vs-compose-stage-image {
-    min-height: min(360px, 46vh);
-    max-height: none;
+    min-height: clamp(200px, 30vh, 280px);
+    max-height: clamp(240px, 42vh, 360px);
   }
   .vs-compose-stage-image--empty {
     min-height: 180px;
@@ -2036,7 +2063,7 @@ html[data-wallpaper="on"]:not([data-transparency="off"]) .vs-sketch-stage-wrap {
 .vs-create-subview-bar {
   flex-wrap: wrap;
   gap: var(--space-sm);
-  padding: var(--space-2xs) var(--space-sm);
+  padding: 2px var(--space-xs);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container-low);

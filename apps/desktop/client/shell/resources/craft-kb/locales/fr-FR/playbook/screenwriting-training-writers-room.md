@@ -4,13 +4,13 @@ title: "Entraînement Scénaristique Improvisé/Non Improvisé, Séquencier Creu
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronc 3 du système artisanal Vague 19 Une Épine Dorsale, Quatre Troncs (flux de répétition, musculation créative et atelier de révision) : réunit le séquencier en boîtes (Box-Script) avec creux-avant-l'élan et budget à double foyer, l'entraînement duel improvisé vs. non improvisé (dont auto-jeu filmé en 3 temps et relecture à froid à 30 jours), la rédaction en trois passes par pistes (piste audio → piste visuelle → unisson romanesque), lecture à la table d'atelier / test de voix anonyme / table de décodage de Neil Gaiman / chirurgie en cinq passes / réorganisation en six couleurs sans réécrire un mot, plus secours 4D anti-blocage et contrôle en 5 signaux contre la dérive paresseuse."
+summary: "Tronc 3 du système artisanal Closure Une Épine Dorsale, Quatre Troncs (flux de répétition, musculation créative et atelier de révision) : réunit le séquencier en boîtes (Box-Script) avec creux-avant-l'élan et budget à double foyer, l'entraînement duel improvisé vs. non improvisé (dont auto-jeu filmé en 3 temps et relecture à froid à 30 jours), la rédaction en trois passes par pistes (piste audio → piste visuelle → unisson romanesque), lecture à la table d'atelier / test de voix anonyme / table de décodage de Neil Gaiman / chirurgie en cinq passes / réorganisation en six couleurs sans réécrire un mot, plus secours 4D anti-blocage et contrôle en 5 signaux contre la dérive paresseuse."
 tags: [playbook, creux-avant-elan, budget-double-foyer, trois-passes, atelier-ecriture, entrainement-improvise, secours-blocage, une-epine-quatre-troncs]
 ---
 
 # Entraînement Scénaristique Improvisé/Non Improvisé × Rédaction en Trois Passes × Atelier de Révision et Secours 4D contre la Panne
 
-> Ce guide est le **Tronc 3 (Chaîne de Répétition, Entraînement du Métier et Atelier de Révision)** du système **« Une Épine Dorsale, Quatre Troncs »** de la Vague 19 : remplacez « l'acharnement à l'inspiration brute, la paralysie devant la page blanche et le polissage aveugle des tournures » par une chaîne industrielle répétable à faible charge mentale.
+> Ce guide est le **Tronc 3 (Chaîne de Répétition, Entraînement du Métier et Atelier de Révision)** du système **« Une Épine Dorsale, Quatre Troncs »** : remplacez « l'acharnement à l'inspiration brute, la paralysie devant la page blanche et le polissage aveugle des tournures » par une chaîne industrielle répétable à faible charge mentale.
 
 ---
 

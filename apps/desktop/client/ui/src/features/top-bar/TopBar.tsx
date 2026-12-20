@@ -46,6 +46,7 @@ import {
   Tooltip,
   useRestoreFocusTarget,
 } from '../../shared/components/fluent';
+import { useModalStackStore } from '../../shared/store/modalStackStore';
 import { ErrorBoundary } from '../../shared/components/ErrorBoundary';
 import {
   rememberSettingsDialogOpener,
@@ -116,6 +117,12 @@ function isContentEditableElement(el: HTMLElement | null): boolean {
   return Boolean(el && (el.isContentEditable || el.closest('[contenteditable="true"]')));
 }
 
+function togglePaletteMode(mode: 'commands' | 'files') {
+  const s = useAppStore.getState();
+  if (s.paletteOpen && s.paletteMode === mode) s.closePalette();
+  else s.openPalette(mode);
+}
+
 export function TopBar() {
   const isMac = isMacPlatform();
   const settingsFocusTarget = useRestoreFocusTarget();
@@ -129,7 +136,6 @@ export function TopBar() {
     cycleActiveFile,
     checkForUpdate,
     appVersion,
-    openPalette,
     toggleProjectTree,
     toggleBottomPanel,
     toggleAgentPanel,
@@ -165,7 +171,6 @@ export function TopBar() {
       cycleActiveFile: s.cycleActiveFile,
       checkForUpdate: s.checkForUpdate,
       appVersion: s.appVersion,
-      openPalette: s.openPalette,
       toggleProjectTree: s.toggleProjectTree,
       toggleBottomPanel: s.toggleBottomPanel,
       toggleAgentPanel: s.toggleAgentPanel,
@@ -196,14 +201,17 @@ export function TopBar() {
   const { t } = useI18n(resolvedLocale);
   const handleOpen = useOpenProject();
 
-  // showNewDialog / showSettings / showAbout / showExport are lifted to the store
-  // (above) so the command palette can open them too; shortcuts stays local to TopBar.
-  // Each child dialog component owns its own modalStackStore registration and dismiss guard.
+  const openModal = useModalStackStore((s) => s.entries.length > 0);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [settingsMounted, setSettingsMounted] = useState(showSettings);
   useEffect(() => {
     if (showSettings) setSettingsMounted(true);
   }, [showSettings]);
+  useEffect(() => {
+    if (openModal || showExport || showSettings || showNewDialog || showShortcuts) {
+      setOpenMenu(null);
+    }
+  }, [openModal, showExport, showSettings, showNewDialog, showShortcuts]);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const openMenuRef = useRef<string | null>(null);
   openMenuRef.current = openMenu;
@@ -300,10 +308,7 @@ export function TopBar() {
         throw new Error(result.error ?? 'save failed');
       }
       if (useAppStore.getState().currentProject?.path !== projectPath) return;
-      // Sync word counts from saved files into novelChapters for overview.
-      // setNovelChapters 在有字数差时会标记章节待存并 queueSave（立即起一次 flushDirty，
-      // 由单飞共享/紧随其后的 refreshWordCount 内部 flush 收敛）——这条链在调用点不可见，
-      // 不要「简化」掉下方的收尾 flush。
+      // setNovelChapters queues a save; keep the trailing flush to settle it.
       const state = useAppStore.getState();
       const currentProjectPath = state.currentProject?.path;
       if (currentProjectPath && state.novelChapters.length > 0) {
@@ -320,15 +325,12 @@ export function TopBar() {
         }));
         state.setNovelChapters(updated);
       }
-      // refreshWordCount 内部先 flushDirty 再读盘字数；其 flush 失败时它静默早退——
-      // 由下面的收尾 flush 统一重试并如实报告。
+      // Retry and report if refreshWordCount's internal flush returned early.
       await refreshWordCount();
       if (useAppStore.getState().currentProject?.path !== projectPath) return;
       const settled = await flushDirty();
       if (settled.failed.length > 0 || settled.error)
         throw new Error(settled.error ?? 'save failed');
-      // Surface an explicit, persistent "saved" state (matches autosave), so a
-      // manual Ctrl+S clearly reflects in the status bar — not just a toast.
       setLastSavedAt(Date.now());
       setSaveStatus('saved');
       showToast(t('topbar.saved'));
@@ -336,8 +338,7 @@ export function TopBar() {
       if (useAppStore.getState().currentProject?.path !== projectPath) return;
       setSaveStatus('error');
       console.warn('[topbar] save failed:', err);
-      // 「保存期间持续有新编辑」不是保存失败：补写轮已落此前的快照，剩余编辑由防抖
-      // 自动保存收敛——不弹失败 toast 吓用户，状态栏重试入口仍可见可点。
+      // Concurrent edits settle via autosave debounce; don't toast as failure.
       if (err instanceof Error && err.message === 'new edits pending') return;
       showToast(t('topbar.saveFailed'), 'error');
     }
@@ -362,8 +363,7 @@ export function TopBar() {
     showToast(t('topbar.saveFailed'), 'error');
   }, [closeProject, setSaveStatus, showToast, t]);
 
-  // Route undo/redo directly to registered editor history handlers (Tiptap / CodeEditor)
-  // or native textarea/input via execCommand (never a synthetic ctrl+meta KeyboardEvent).
+  // Route undo/redo to active editor history or native input execCommand.
   const dispatchEditCommand = useCallback((shift: boolean, fromMenu = false) => {
     const action = shift ? 'redo' : 'undo';
     const liveActive = document.activeElement as HTMLElement | null;
@@ -452,9 +452,9 @@ export function TopBar() {
       },
       tab: () => cycleActiveFile(1),
       'Shift+tab': () => cycleActiveFile(-1),
-      p: () => openPalette('files'),
-      'Shift+p': () => openPalette('commands'),
-      k: () => openPalette('commands'),
+      p: () => togglePaletteMode('files'),
+      'Shift+p': () => togglePaletteMode('commands'),
+      k: () => togglePaletteMode('commands'),
       b: toggleProjectTree,
       j: toggleBottomPanel,
       'Shift+a': toggleAgentExpanded,
@@ -469,7 +469,6 @@ export function TopBar() {
       requestCloseFile,
       reopenLastClosedFile,
       cycleActiveFile,
-      openPalette,
       toggleProjectTree,
       toggleBottomPanel,
       toggleAgentExpanded,
@@ -855,7 +854,7 @@ export function TopBar() {
                     }
                   }}
                   onMouseEnter={() => {
-                    if (openMenu) setOpenMenu(menu.key);
+                    if (openMenu && !openModal) setOpenMenu(menu.key);
                   }}
                 >
                   {menu.label}

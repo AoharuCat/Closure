@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "출력 지우기"
   tabsLabel: "하단 패널 탭"
   collapse: "패널 접기"
+  maximize: "패널 최대화"
+  restore: "패널 높이 복원"
+  resizeHandle: "하단 패널 높이 조절"
   title: "하단 패널"
 shortcuts:
   notifications: "알림으로 이동"

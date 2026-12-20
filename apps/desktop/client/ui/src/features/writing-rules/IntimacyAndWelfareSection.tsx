@@ -9,7 +9,6 @@ import {
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import {
-  Badge,
   Button,
   FluentIcon,
   MessageBar,
@@ -22,6 +21,7 @@ import {
   Switch,
   Textarea,
 } from '../../shared/components/fluent';
+import { InlineNotice } from '../../shared/components/feedback';
 import { useAppStore } from '../../shared/store/appStore';
 import {
   evaluateEnhancedReadiness,
@@ -217,11 +217,11 @@ export function IntimacyAndWelfareSection({
               <h2 className="wr-section-title">{t('writingRulesStudio.intimacy.r18Title')}</h2>
               <p className="wr-section-desc">{t('writingRulesStudio.intimacy.r18Desc')}</p>
             </div>
-            <Badge appearance="tint" color="important" data-testid="resolved-arousal-gate-badge">
+            <InlineNotice intent="neutral" compact data-testid="resolved-arousal-gate-badge">
               {t('writingRulesStudio.intimacy.arousalGateResolved', {
                 resolved: t(`writingRulesStudio.intimacy.arousalGateOptions.${resolvedGate}`),
               })}
-            </Badge>
+            </InlineNotice>
           </div>
 
           {isAdultNativeMode && !enhancedReadiness.r18ReadyForAdultMode ? (

@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "清空輸出"
   tabsLabel: "底部面板分頁"
   collapse: "收合面板"
+  maximize: "最大化面板"
+  restore: "還原面板高度"
+  resizeHandle: "調整底部面板高度"
   title: "底部面板"
 shortcuts:
   notifications: "聚焦通知"

@@ -327,8 +327,8 @@ describe('CardForm', () => {
     expect((onSave.mock.calls[0][0] as AssetCard).details).toBeUndefined();
   });
 
-  it('readOnly：全控件禁用、删除按钮不渲染、交互不落盘', () => {
-    render(
+  it('readOnly：文本与数字控件保留可读 readonly、Select 与 chips 禁用、删除按钮不渲染、交互不落盘', () => {
+    const { container } = render(
       <CardForm
         card={characterCard()}
         onSave={onSave}
@@ -336,13 +336,23 @@ describe('CardForm', () => {
         onDeleteRequest={onDeleteRequest}
       />,
     );
-    expect(screen.getByLabelText('名称')).toBeDisabled();
+    expect(container.querySelector('.card-form')).toHaveClass('is-readonly');
+    const nameInput = screen.getByLabelText('名称');
+    const coreInput = within(sectionOf('性格')).getByLabelText('核心性格');
+    const resilienceInput = within(sectionOf('性格')).getByLabelText('情绪弹性');
+    expect(nameInput).toHaveAttribute('readonly');
+    expect(nameInput).not.toBeDisabled();
     expect(screen.getByRole('combobox')).toBeDisabled();
-    expect(within(sectionOf('性格')).getByLabelText('核心性格')).toBeDisabled();
-    expect(within(sectionOf('性格')).getByLabelText('情绪弹性')).toBeDisabled();
+    expect(coreInput).toBeDisabled();
+    expect(resilienceInput).toHaveAttribute('readonly');
+    expect(resilienceInput).not.toBeDisabled();
     expect(screen.queryByRole('button', { name: '删除这张卡' })).toBeNull();
 
-    // 禁用控件上的事件不触发落盘
+    // 只读控件上的变更与失焦均不触发落盘
+    fireEvent.change(nameInput, { target: { value: '篡改名' } });
+    fireEvent.blur(nameInput);
+    fireEvent.change(resilienceInput, { target: { value: '0.9' } });
+    fireEvent.blur(resilienceInput);
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'active' } });
     expect(onSave).not.toHaveBeenCalled();
   });

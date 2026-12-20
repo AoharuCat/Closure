@@ -4,13 +4,13 @@ title: "Inversão de Polaridade Cênica (+/-), Engenharia de Cenários 3×3 (Piv
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 2 do sistema artesanal Onda 19 Uma Coluna, Quatro Troncos (mecânica dramática de cena e encenação romanesca): constrói cenas vivas com as três perguntas de Mamet/Sorkin, três rodadas de escalada tática, virada de polaridade de valor (+/-), entrar tarde/sair cedo e ganchos hitchcockianos de assimetria informacional; combate cenários mortos via seleção física 3×3, Pivô dos Três Cenários (Paradigmas A/B/C) e as Três Perguntas Inversas do Servo/Zhouben; eleva ambiente/trama/personagem a Palco×Atuação×Imagem; e impõe cinco regras duras de tradução para eliminar o tom de roteiro na prosa final."
+summary: "Tronco 2 do sistema artesanal Closure Uma Coluna, Quatro Troncos (mecânica dramática de cena e encenação romanesca): constrói cenas vivas com as três perguntas de Mamet/Sorkin, três rodadas de escalada tática, virada de polaridade de valor (+/-), entrar tarde/sair cedo e ganchos hitchcockianos de assimetria informacional; combate cenários mortos via seleção física 3×3, Pivô dos Três Cenários (Paradigmas A/B/C) e as Três Perguntas Inversas do Servo/Zhouben; eleva ambiente/trama/personagem a Palco×Atuação×Imagem; e impõe cinco regras duras de tradução para eliminar o tom de roteiro na prosa final."
 tags: [qiaoduan, inversao-polaridade, cenarios-3x3, pivo-tres-cenarios, palco-atuacao-imagem, sem-tom-roteiro, perguntas-zhouben, uma-coluna-quatro-troncos]
 ---
 
 # Inversão de Polaridade Cênica `+/-` × Engenharia de Cenários 3×3 (Pivô dos Três Cenários) × Palco × Atuação × Imagem e Cinco Regras contra Tom de Roteiro
 
-> Este guia é o **Tronco 2 (Mecânica Dramática Microcênica e Encenação Romanesca)** do sistema **«Uma Coluna, Quatro Troncos»** da Onda 19: firme primeiro a virada de polaridade, o atrito espacial e a atuação encarnável na camada de ensaio dramático, e depois desmonte todo andaime de roteiro com cinco regras rígidas de tradução para entregar prosa romanesca viva.
+> Este guia é o **Tronco 2 (Mecânica Dramática Microcênica e Encenação Romanesca)** do sistema **«Uma Coluna, Quatro Troncos»** : firme primeiro a virada de polaridade, o atrito espacial e a atuação encarnável na camada de ensaio dramático, e depois desmonte todo andaime de roteiro com cinco regras rígidas de tradução para entregar prosa romanesca viva.
 
 ---
 

@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Limpar saída"
   tabsLabel: "Abas do Painel Inferior"
   collapse: "Recolher painel"
+  maximize: "Maximizar painel"
+  restore: "Restaurar altura do painel"
+  resizeHandle: "Redimensionar painel inferior"
   title: "Painel inferior"
 shortcuts:
   notifications: "Focar notificações"

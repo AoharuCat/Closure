@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Effacer la sortie"
   tabsLabel: "Onglets du panneau inférieur"
   collapse: "Replier le panneau"
+  maximize: "Agrandir le panneau"
+  restore: "Restaurer la hauteur du panneau"
+  resizeHandle: "Redimensionner le panneau inférieur"
   title: "Panneau inférieur"
 shortcuts:
   notifications: "Aller aux notifications"

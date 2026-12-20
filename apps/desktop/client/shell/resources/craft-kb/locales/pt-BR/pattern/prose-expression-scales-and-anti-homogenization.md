@@ -4,13 +4,13 @@ title: "Filosofia do Estilo como Projeção da Expressão, Matriz de Réguas Cog
 craft_type: pattern
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 4 do sistema artesanal Onda 19 Uma Coluna, Quatro Troncos (calibração de estilo, diagnóstico não julgador e defesa contra homogeneização): estabelece a visão de 'estilo como projeção da expressão', as Sete Perguntas da Fonte de Luz e três modos luminosos (popular_clarity / dramatic_immersion / literary_resonance); operacionaliza a lente reversa não julgadora em duas etapas, a matriz 5+1 de réguas cognitivas (travando apenas 1–2 réguas primárias), cirurgias para cinco males recorrentes de autor/IA e um escudo anti-homogeneização em 6 camadas que vai de léxico/8-gram e cadência até vozes distintas, variedade cênica e soberania autoral."
+summary: "Tronco 4 do sistema artesanal Closure Uma Coluna, Quatro Troncos (calibração de estilo, diagnóstico não julgador e defesa contra homogeneização): estabelece a visão de 'estilo como projeção da expressão', as Sete Perguntas da Fonte de Luz e três modos luminosos (clareza popular / imersão dramática / ressonância literária); operacionaliza a lente reversa não julgadora em duas etapas, a matriz 5+1 de réguas cognitivas (travando apenas 1–2 réguas primárias), cirurgias para cinco males recorrentes de autor/IA e um escudo anti-homogeneização em 6 camadas que vai de léxico/8-gram e cadência até vozes distintas, variedade cênica e soberania autoral."
 tags: [pattern, projecao-expressiva, reguas-cognitivas, lente-reversa-duas-etapas, cinco-males, seis-camadas-anti-homogeneizacao, diferenciacao-vocal, uma-coluna-quatro-troncos]
 ---
 
 # Filosofia do Estilo como Projeção da Expressão × Matriz de Réguas Cognitivas × Cinco Males de Manuscrito e Guia Anti-Homogeneização em 6 Camadas
 
-> Este guia é o **Tronco 4 (Calibração Estilística, Diagnóstico Não Julgador e Defesa contra Homogeneização por IA)** do sistema **«Uma Coluna, Quatro Troncos»** da Onda 19: calibre primeiro a fonte de luz do projetor (*a intenção expressiva*), escolha só 1–2 réguas cognitivas primárias e opere em duas etapas sem juízo de valor precipitado, recusando-se a podar todos os gêneros com a mesma régua única.
+> Este guia é o **Tronco 4 (Calibração Estilística, Diagnóstico Não Julgador e Defesa contra Homogeneização por IA)** do sistema **«Uma Coluna, Quatro Troncos»** : calibre primeiro a fonte de luz do projetor (*a intenção expressiva*), escolha só 1–2 réguas cognitivas primárias e opere em duas etapas sem juízo de valor precipitado, recusando-se a podar todos os gêneros com a mesma régua única.
 
 ---
 
@@ -98,7 +98,7 @@ Perseguir todas as métricas ao mesmo tempo produz prosa dura e neurótica. Trav
 
 ---
 
-## 5. Defesa Anti-Homogeneização e Diferenciação Vocal em 6 Camadas (Alinhada à Onda 19 L1–L4)
+## 5. Defesa Anti-Homogeneização e Diferenciação Vocal em 6 Camadas (Alinhada a L1–L4)
 
 Combater o texto padronizado não se resolve com uma «lista boba de palavras proibidas» — exige blindagem contínua por seis camadas interligadas até a evolução entre capítulos:
 

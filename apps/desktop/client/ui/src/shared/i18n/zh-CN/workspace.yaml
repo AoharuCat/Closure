@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "清空输出"
   tabsLabel: "底部面板选项卡"
   collapse: "收起面板"
+  maximize: "最大化面板"
+  restore: "还原面板高度"
+  resizeHandle: "调整底部面板高度"
   # W2：底部面板统一外壳（PanelShell）的区域名。
   title: "底部面板"
 shortcuts:

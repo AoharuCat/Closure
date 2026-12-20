@@ -784,7 +784,7 @@ overviewSetup:
   profile_dual_track_hybrid: "Dual-Track · Mainline + Unlocked Bonus"
   profile_dual_track_hybrid_desc: "Keeps mainline chapters platform-ready while supporting standalone unlocked bonus chapters with automatic public-export isolation."
   profile_adult_native_r18: "Native R18 · Uncut Creation"
-  profile_adult_native_r18_desc: "Full-book S4 canon continuity, platform keyword blocks disabled, R18 playbooks and sensory pacing unlocked."
+  profile_adult_native_r18_desc: "Full-book adult creative continuity enabled by default, platform keyword blocks disabled, and genre playbooks with sensory pacing unlocked."
 
   # Narrative Perspective & Protagonist Focus
   perspectiveSectionTitle: "Narrative Perspective & Lead Focus"
@@ -1689,6 +1689,7 @@ structure:
     noPlan: "No author time plan"
     scale: "Time scale"
     fit: "Fit planned times"
+    scaleAuto: "Auto scale"
     previous: "Earlier time window"
     next: "Later time window"
     axis: "Story-time axis"

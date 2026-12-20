@@ -4,13 +4,13 @@ title: "Entrenamiento de Guion Improvisado/No Improvisado, Escaleta en Cajas con
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 3 del sistema artesanal Ola 19 Una Columna, Cuatro Troncos (flujo de ensayo, entrenamiento muscular y revisión en sala): integra la escaleta en cajas (Box-Script) con caída-antes-del-impulso y presupuesto de doble foco, entrenamiento dual improvisado vs. no improvisado (con autoactuación/grabación en 3 fases y lectura en frío a 30 días), redacción de escenas clave en tres pasadas por pistas (pista sonora → pista visual → unificación novelística), lectura en mesa de Writers' Room / prueba de voz sin nombre / tabla de decodificación de Neil Gaiman / cirugía en cinco pasadas / reagrupación en seis colores sin reescribir palabras, más rescate 4D del bloqueo y auditoría de 5 señales contra la deriva perezosa."
+summary: "Tronco 3 del sistema artesanal Closure Una Columna, Cuatro Troncos (flujo de ensayo, entrenamiento muscular y revisión en sala): integra la escaleta en cajas (Box-Script) con caída-antes-del-impulso y presupuesto de doble foco, entrenamiento dual improvisado vs. no improvisado (con autoactuación/grabación en 3 fases y lectura en frío a 30 días), redacción de escenas clave en tres pasadas por pistas (pista sonora → pista visual → unificación novelística), lectura en mesa de Writers' Room / prueba de voz sin nombre / tabla de decodificación de Neil Gaiman / cirugía en cinco pasadas / reagrupación en seis colores sin reescribir palabras, más rescate 4D del bloqueo y auditoría de 5 señales contra la deriva perezosa."
 tags: [playbook, caida-antes-del-impulso, presupuesto-doble-foco, tres-pasadas, sala-de-guionistas, entrenamiento-improvisado, rescate-bloqueo, una-columna-cuatro-troncos]
 ---
 
 # Entrenamiento de Guion Improvisado/No Improvisado × Redacción en Tres Pasadas × Revisión en Sala de Guionistas y Rescate 4D del Bloqueo
 
-> Esta guía es el **Tronco 3 (Flujo de Ensayo, Acondicionamiento del Oficio y Sala de Revisión)** del sistema **«Una Columna, Cuatro Troncos»** de la Ola 19: sustituye el «exprimir borradores a base de pura inspiración, quedarse mirando la página en blanco y pulir adjetivos sin rumbo» por una cadena industrial repetible y de baja sobrecarga cognitiva.
+> Esta guía es el **Tronco 3 (Flujo de Ensayo, Acondicionamiento del Oficio y Sala de Revisión)** del sistema **«Una Columna, Cuatro Troncos»** : sustituye el «exprimir borradores a base de pura inspiración, quedarse mirando la página en blanco y pulir adjetivos sin rumbo» por una cadena industrial repetible y de baja sobrecarga cognitiva.
 
 ---
 

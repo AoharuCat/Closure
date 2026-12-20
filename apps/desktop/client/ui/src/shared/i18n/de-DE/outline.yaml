@@ -765,7 +765,7 @@ overviewSetup:
   profile_dual_track_hybrid: "Dual-Track · Hauptstrang + Bonuskapitel"
   profile_dual_track_hybrid_desc: "Hält Hauptkapitel plattformtauglich und unterstützt eigenständige freigeschaltete Bonuskapitel mit automatischer Isolation beim öffentlichen Export."
   profile_adult_native_r18: "Natives R18 · Ungeschnittene Kreation"
-  profile_adult_native_r18_desc: "Durchgängige S4-Kanonkontinuität, Plattform-Schlagwortblockaden deaktiviert, R18-Leitfäden und sensorisches Pacing freigeschaltet."
+  profile_adult_native_r18_desc: "Vollständige Erwachsenen-Kreativkontinuität für das gesamte Buch standardmäßig aktiv, Plattformfilter deaktiviert, Genre-Leitfäden und sinnliches Pacing freigeschaltet."
 
   perspectiveSectionTitle: "Erzählperspektive & Fokus der Hauptfigur"
   personLabel: "Erzählform"
@@ -1607,6 +1607,7 @@ structure:
     noPlan: "Kein Autoren-Zeitplan"
     scale: "Zeitskala"
     fit: "Geplante Zeiten einpassen"
+    scaleAuto: "Auto-Skala"
     previous: "Früheres Zeitfenster"
     next: "Späteres Zeitfenster"
     axis: "Handlungszeit-Achse"

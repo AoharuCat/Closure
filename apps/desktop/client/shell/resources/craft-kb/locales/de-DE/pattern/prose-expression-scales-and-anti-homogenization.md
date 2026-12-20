@@ -4,13 +4,13 @@ title: "Stilphilosophie der Ausdrucksprojektion, Matrix kognitiver Maßstäbe, f
 craft_type: pattern
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Stamm 4 des Handwerkssystems Welle 19 Ein Rückgrat, vier Stämme (Stilkalibrierung, urteilsfreie Diagnose und Anti-Homogenisierungs-Schutz): verankert das Weltbild ‚Stil ist Projektion des Ausdrucks‘, die sieben Lichtquellen-Fragen und drei Lichtquellen-Modi (popular_clarity / dramatic_immersion / literary_resonance); operationalisiert die zweistufige urteilsfreie Rückwärtslinse, die 5+1-Matrix kognitiver Maßstäbe (vorab nur 1–2 Hauptmaßstäbe sperren), chirurgische Heilmittel für fünf häufige Autoren-/KI-Manuskriptleiden sowie ein 6-Schichten-Schutzsystem von Wortwahl/8-Gram und Satzatmung bis zu eigenständigen Dialogstimmen, Szenenvielfalt und Autorensouveränität."
+summary: "Stamm 4 des Handwerkssystems Closure Ein Rückgrat, vier Stämme (Stilkalibrierung, urteilsfreie Diagnose und Anti-Homogenisierungs-Schutz): verankert das Weltbild ‚Stil ist Projektion des Ausdrucks‘, die sieben Lichtquellen-Fragen und drei Lichtquellen-Modi (Volksnahe Klarheit / Dramatische Immersion / Literarische Resonanz); operationalisiert die zweistufige urteilsfreie Rückwärtslinse, die 5+1-Matrix kognitiver Maßstäbe (vorab nur 1–2 Hauptmaßstäbe sperren), chirurgische Heilmittel für fünf häufige Autoren-/KI-Manuskriptleiden sowie ein 6-Schichten-Schutzsystem von Wortwahl/8-Gram und Satzatmung bis zu eigenständigen Dialogstimmen, Szenenvielfalt und Autorensouveränität."
 tags: [pattern, ausdrucksprojektion, kognitive-massstaebe, zweistufige-diagnose, fuenf-leiden, sechs-schichten-anti-homogenisierung, stimmdifferenzierung, ein-rueckgrat-vier-staemme]
 ---
 
 # Stilphilosophie der Ausdrucksprojektion × Matrix kognitiver Maßstäbe × Fünf Manuskriptleiden & 6-Schichten-Leitfaden gegen Homogenisierung
 
-> Dieser Leitfaden bildet **Stamm 4 (Stilkalibrierung, urteilsfreie Diagnose & Schutz vor KI-Gleichmacherei)** im System **„Ein Rückgrat, vier Stämme“** der Welle 19: Zuerst wird die Lichtquelle des Projektors (*die Ausdrucksabsicht*) justiert, dann werden genau 1–2 kognitive Hauptmaßstäbe gewählt, um im zweistufigen urteilsfreien Verfahren gezielt einzugreifen — statt alle Genres über denselben kargen Leisten zu schlagen.
+> Dieser Leitfaden bildet **Stamm 4 (Stilkalibrierung, urteilsfreie Diagnose & Schutz vor KI-Gleichmacherei)** im System **„Ein Rückgrat, vier Stämme“** : Zuerst wird die Lichtquelle des Projektors (*die Ausdrucksabsicht*) justiert, dann werden genau 1–2 kognitive Hauptmaßstäbe gewählt, um im zweistufigen urteilsfreien Verfahren gezielt einzugreifen — statt alle Genres über denselben kargen Leisten zu schlagen.
 
 ---
 
@@ -98,7 +98,7 @@ Alles zugleich zu optimieren macht Prosa steif und verkrampft. Wähle je Buch od
 
 ---
 
-## 5. Sechsstufiger Schutz gegen Homogenisierung & Stimmen-Einheitsbrei (Welle 19 L1–L4)
+## 5. Sechsstufiger Schutz gegen Homogenisierung & Stimmen-Einheitsbrei (L1–L4)
 
 Echte Anti-Homogenisierung erschöpft sich nie in einer plumpen „Verbotswörter-Liste“ — sie schützt Eigenständigkeit durch sechs verschachtelte Schichten bis über Kapitelgrenzen hinweg:
 

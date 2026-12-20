@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "出力を消去"
   tabsLabel: "下部パネルタブ"
   collapse: "パネルを折りたたむ"
+  maximize: "パネルを最大化"
+  restore: "パネルの高さを復元"
+  resizeHandle: "下部パネルの高さを調整"
   title: "下部パネル"
 shortcuts:
   notifications: "通知にフォーカス"

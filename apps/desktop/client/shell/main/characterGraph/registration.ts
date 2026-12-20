@@ -9,7 +9,10 @@ import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
 import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
-import { assertSenderBoundToProject } from '../ipc/showcaseExecutionPolicy';
+import {
+  assertSenderBoundToProject,
+  isShowcaseSandboxTarget,
+} from '../ipc/showcaseExecutionPolicy';
 import { installNativeCharacterGraph } from '../runtime/piDurable/dialogueHostRegistry';
 import type {
   CharacterGraphNativeInstallation,
@@ -19,6 +22,7 @@ import { createCharacterGraphNavigationDelivery } from './navigationDelivery';
 import { readDualTrackCharacterGraphSnapshot } from './producer';
 import { registerCharacterGraphReadIpc } from './readIpc';
 import { registerCharacterGraphCommandIpc } from './ipc';
+import { createShowcaseReadonlyNativeCharacterGraph } from './showcaseReadonlyGraph';
 import { upgradeAuthorDomainBeforeEdit } from './authorDomainUpgrade';
 
 type NativeGraph = ReturnType<typeof installCharacterGraphNativeHost>;
@@ -52,7 +56,9 @@ export function registerCharacterGraphIpc(options: CharacterGraphRegistrationOpt
     event: IpcMainInvokeEvent,
   ): Promise<NativeGraph> => {
     await request.assertCurrent();
-    await upgradeAuthorDomainBeforeEdit(request.projectPath, () => request.assertCurrent());
+    if (!isShowcaseSandboxTarget({ projectDir: request.projectPath })) {
+      await upgradeAuthorDomainBeforeEdit(request.projectPath, () => request.assertCurrent());
+    }
     if (closed) throw new Error('character-graph:registration-closed');
     const { sender, senderFrame: frame } = event;
     let slot = slots.get(sender);
@@ -97,20 +103,33 @@ export function registerCharacterGraphIpc(options: CharacterGraphRegistrationOpt
           await document.assertCurrent();
           const identity = resolveProjectWorkIdentity(authorization.projectPath);
           if (!identity.ok) throw new Error(`character-graph:${identity.errorKind}`);
-          const result = await installNativeCharacterGraph({
+          const openNavigation =
+            options.openNavigation ??
+            createCharacterGraphNavigationDelivery({
+              projectId: identity.identity.registryId,
+              projectPath: authorization.projectPath,
+              assertCurrent,
+            });
+          const result = isShowcaseSandboxTarget({
             projectId: identity.identity.registryId,
-            capture: { projectPath: authorization.projectPath, signal, assertCurrent },
-            openNavigation:
-              options.openNavigation ??
-              createCharacterGraphNavigationDelivery({
+            projectDir: authorization.projectPath,
+          })
+            ? createShowcaseReadonlyNativeCharacterGraph({
                 projectId: identity.identity.registryId,
+                workId: identity.identity.workId,
                 projectPath: authorization.projectPath,
+                signal,
                 assertCurrent,
-              }),
-            ...(options.resolveHistoricalHost
-              ? { resolveHistoricalHost: options.resolveHistoricalHost }
-              : {}),
-          });
+                openNavigation,
+              })
+            : await installNativeCharacterGraph({
+                projectId: identity.identity.registryId,
+                capture: { projectPath: authorization.projectPath, signal, assertCurrent },
+                openNavigation,
+                ...(options.resolveHistoricalHost
+                  ? { resolveHistoricalHost: options.resolveHistoricalHost }
+                  : {}),
+              });
           installed = result;
           result.owner.signal?.addEventListener('abort', dispose, { once: true });
           result.owner.signal?.throwIfAborted();

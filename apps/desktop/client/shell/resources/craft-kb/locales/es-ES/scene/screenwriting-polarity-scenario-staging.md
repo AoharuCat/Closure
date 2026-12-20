@@ -4,13 +4,13 @@ title: "Cambio de Polaridad Escénica (+/-), Ingeniería de Escenarios 3×3 (Piv
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 2 del sistema artesanal Ola 19 Una Columna, Cuatro Troncos (mecánica dramática de escena y puesta en escena novelística): construye escenas vivas mediante las tres preguntas de Mamet/Sorkin, tres rondas de escalada táctica, giro de polaridad de valor (+/-), entrar tarde/salir pronto y ganchos hitchcockianos de asimetría informativa; combate fondos planos con selección física 3×3, Pivote de Tres Escenarios (Paradigmas A/B/C) y las Tres Preguntas Inversas del Sirviente/Zhouben; eleva ambiente/trama/personaje a Escenario×Actuación×Imagen; y aplica cinco reglas duras para eliminar el tono de guion en la prosa final."
+summary: "Tronco 2 del sistema artesanal Closure Una Columna, Cuatro Troncos (mecánica dramática de escena y puesta en escena novelística): construye escenas vivas mediante las tres preguntas de Mamet/Sorkin, tres rondas de escalada táctica, giro de polaridad de valor (+/-), entrar tarde/salir pronto y ganchos hitchcockianos de asimetría informativa; combate fondos planos con selección física 3×3, Pivote de Tres Escenarios (Paradigmas A/B/C) y las Tres Preguntas Inversas del Sirviente/Zhouben; eleva ambiente/trama/personaje a Escenario×Actuación×Imagen; y aplica cinco reglas duras para eliminar el tono de guion en la prosa final."
 tags: [qiaoduan, cambio-polaridad, escenarios-3x3, pivote-tres-escenarios, escenario-actuacion-imagen, sin-tono-guion, tres-preguntas-zhouben, una-columna-cuatro-troncos]
 ---
 
 # Cambio de Polaridad Escénica `+/-` × Ingeniería de Escenarios 3×3 (Pivote de Tres Escenarios) × Escenario × Actuación × Imagen y Cinco Reglas contra el Tono de Guion
 
-> Esta guía es el **Tronco 2 (Mecánica Dramática Microescénica y Puesta en Escena Novelística)** del sistema **«Una Columna, Cuatro Troncos»** de la Ola 19: consolida primero el giro de polaridad, la fricción espacial y la actuación jugable en la capa de ensayo dramático, y desmonta después todo andamiaje de guion con cinco reglas duras de traducción para que el texto definitivo respire como novela viva y encarnada.
+> Esta guía es el **Tronco 2 (Mecánica Dramática Microescénica y Puesta en Escena Novelística)** del sistema **«Una Columna, Cuatro Troncos»** : consolida primero el giro de polaridad, la fricción espacial y la actuación jugable en la capa de ensayo dramático, y desmonta después todo andamiaje de guion con cinco reglas duras de traducción para que el texto definitivo respire como novela viva y encarnada.
 
 ---
 

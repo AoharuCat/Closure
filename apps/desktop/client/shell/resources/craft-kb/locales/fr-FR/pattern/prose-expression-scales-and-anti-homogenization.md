@@ -4,13 +4,13 @@ title: "Philosophie du Style comme Projection Expressive, Matrice des Étalons C
 craft_type: pattern
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronc 4 du système artisanal Vague 19 Une Épine Dorsale, Quatre Troncs (calibrage du style, diagnostic non jugeant et défense antihomogénéisation) : fonde la vision du « style comme projection de l'expression », les Sept Questions de la Source Lumineuse et trois régimes lumineux (popular_clarity / dramatic_immersion / literary_resonance) ; met en œuvre le diagnostic inverse non jugeant en deux étapes, la matrice 5+1 des étalons cognitifs (1–2 étalons primaires seulement), les remèdes chirurgicaux aux cinq maladies courantes des manuscrits auteur/IA et un bouclier antihomogénéisation en 6 couches du lexique/8-gram et de la cadence jusqu'aux voix distinctes, au renouvellement scénique et à la souveraineté d'auteur."
+summary: "Tronc 4 du système artisanal Closure Une Épine Dorsale, Quatre Troncs (calibrage du style, diagnostic non jugeant et défense antihomogénéisation) : fonde la vision du « style comme projection de l'expression », les Sept Questions de la Source Lumineuse et trois régimes lumineux (clarté populaire / immersion dramatique / résonance littéraire) ; met en œuvre le diagnostic inverse non jugeant en deux étapes, la matrice 5+1 des étalons cognitifs (1–2 étalons primaires seulement), les remèdes chirurgicaux aux cinq maladies courantes des manuscrits auteur/IA et un bouclier antihomogénéisation en 6 couches du lexique/8-gram et de la cadence jusqu'aux voix distinctes, au renouvellement scénique et à la souveraineté d'auteur."
 tags: [pattern, projection-expressive, etalons-cognitifs, diagnostic-deux-etapes, cinq-maux-manuscrit, six-couches-antihomogeneisation, differenciation-vocale, une-epine-quatre-troncs]
 ---
 
 # Philosophie du Style comme Projection Expressive × Matrice des Étalons Cognitifs × Cinq Maux de Manuscrit et Guide Antihomogénéisation en 6 Couches
 
-> Ce guide constitue le **Tronc 4 (Calibrage Stylistique, Diagnostic Non Jugeant et Rempart contre l'Homogénéisation IA)** du système **« Une Épine Dorsale, Quatre Troncs »** de la Vague 19 : réglez d'abord la source lumineuse du projecteur (*l'intention expressive*), ne verrouillez qu'1 ou 2 étalons cognitifs primaires et opérez par chirurgie ciblée en deux étapes sans jugement de valeur, refusant net de passer tous les genres sous une toise unique.
+> Ce guide constitue le **Tronc 4 (Calibrage Stylistique, Diagnostic Non Jugeant et Rempart contre l'Homogénéisation IA)** du système **« Une Épine Dorsale, Quatre Troncs »** : réglez d'abord la source lumineuse du projecteur (*l'intention expressive*), ne verrouillez qu'1 ou 2 étalons cognitifs primaires et opérez par chirurgie ciblée en deux étapes sans jugement de valeur, refusant net de passer tous les genres sous une toise unique.
 
 ---
 
@@ -98,7 +98,7 @@ Tout mesurer simultanément engendre une prose raide et névrosée. Verrouillez 
 
 ---
 
-## 5. Bouclier Antihomogénéisation et Différenciation Vocale en 6 Couches (Aligné Vague 19 L1–L4)
+## 5. Bouclier Antihomogénéisation et Différenciation Vocale en 6 Couches (Aligné L1–L4)
 
 Lutter contre l'uniformisation ne se réduit jamais à une « liste noire de mots bannis » ; la défense irrigue six strates emboîtées jusqu'à l'évolution inter-chapitres :
 

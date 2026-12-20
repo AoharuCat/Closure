@@ -4,13 +4,13 @@ title: "Treino de Roteiro Improvisado/Não Improvisado, Escaleta em Caixas com Q
 craft_type: playbook
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 3 do sistema artesanal Onda 19 Uma Coluna, Quatro Troncos (fluxo de ensaio, condicionamento muscular e sala de revisão): reúne a escaleta em caixas (Box-Script) com queda-antes-da-subida e orçamento de foco duplo, treino dual improvisado vs. não improvisado (incluindo autoencenação gravada em 3 etapas e leitura fria aos 30 dias), redação de cenas-chave em três passadas por faixas (faixa sonora → faixa visual → unificação romanesca), leitura de mesa na Writers' Room / teste de voz sem nome / tabela de decodificação de Neil Gaiman / cirurgia em cinco passadas / reorganização em seis cores sem reescrever palavras, mais resgate 4D contra bloqueio e auditoria de 5 sinais contra deriva preguiçosa."
+summary: "Tronco 3 do sistema artesanal Closure Uma Coluna, Quatro Troncos (fluxo de ensaio, condicionamento muscular e sala de revisão): reúne a escaleta em caixas (Box-Script) com queda-antes-da-subida e orçamento de foco duplo, treino dual improvisado vs. não improvisado (incluindo autoencenação gravada em 3 etapas e leitura fria aos 30 dias), redação de cenas-chave em três passadas por faixas (faixa sonora → faixa visual → unificação romanesca), leitura de mesa na Writers' Room / teste de voz sem nome / tabela de decodificação de Neil Gaiman / cirurgia em cinco passadas / reorganização em seis cores sem reescrever palavras, mais resgate 4D contra bloqueio e auditoria de 5 sinais contra deriva preguiçosa."
 tags: [playbook, queda-antes-da-subida, orcamento-foco-duplo, tres-passadas, sala-de-roteiristas, treino-improvisado, resgate-bloqueio, uma-coluna-quatro-troncos]
 ---
 
 # Treino de Roteiro Improvisado/Não Improvisado × Redação em Três Passadas × Sala de Roteiristas e Resgate 4D de Bloqueio
 
-> Este guia é o **Tronco 3 (Fluxo de Ensaio, Musculatura do Ofício e Sala de Revisão)** do sistema **«Uma Coluna, Quatro Troncos»** da Onda 19: substitui «arrancar rascunho na marra da inspiração, travar diante da tela vazia e polir palavras a esmo» por uma linha de montagem repetível e de baixa sobrecarga mental.
+> Este guia é o **Tronco 3 (Fluxo de Ensaio, Musculatura do Ofício e Sala de Revisão)** do sistema **«Uma Coluna, Quatro Troncos»** : substitui «arrancar rascunho na marra da inspiração, travar diante da tela vazia e polir palavras a esmo» por uma linha de montagem repetível e de baixa sobrecarga mental.
 
 ---
 

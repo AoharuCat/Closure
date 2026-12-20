@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Ausgabe leeren"
   tabsLabel: "Tabs im unteren Bereich"
   collapse: "Bereich einklappen"
+  maximize: "Panel maximieren"
+  restore: "Panelhöhe wiederherstellen"
+  resizeHandle: "Unteres Panel in der Größe ändern"
   title: "Unterer Bereich"
 shortcuts:
   notifications: "Mitteilungen fokussieren"

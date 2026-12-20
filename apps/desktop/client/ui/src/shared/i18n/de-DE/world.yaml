@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 "characterGraph":
+  "errorFallback": "Das Figurennetzwerk kann derzeit nicht geladen werden. Bitte versuche es später erneut."
+  "sandboxReadonlyReason": "Dieses Demobuch ist schreibgeschützt; Figurenbeziehungen können ohne Bearbeitung erkundet werden."
   "openFromCard": "Im Beziehungsnetz ansehen"
   "registeredWorkRequired": "Wähle ein registriertes Werk, um Figurenbeziehungen anzuzeigen."
   "bridgeUnavailable": "Figurenbeziehungen sind noch nicht mit dem Desktop-Dienst verbunden."

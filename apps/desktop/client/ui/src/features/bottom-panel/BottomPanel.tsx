@@ -9,6 +9,7 @@ import { PanelBody, PanelHeaderAction, PanelShell } from '../../shared/component
 import { TaskFeedPanel } from '../tasks/TaskFeedPanel';
 import { OutputPanel } from './OutputPanel';
 import { LintPanel } from './LintPanel';
+import { useBottomPanelLayout } from './useBottomPanelLayout';
 import './BottomPanel.css';
 
 const tabs: { key: BottomPanelTab; icon: FluentIconName; i18nKey: string }[] = [
@@ -49,6 +50,7 @@ export function BottomPanel() {
   );
 
   const { t } = useI18n(resolvedLocale);
+  const { maximized, toggleMaximized } = useBottomPanelLayout();
   const hasFinishedTasks = bgTasks.some((task) => task.status !== 'running');
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -126,6 +128,13 @@ export function BottomPanel() {
               {t('tasks.clearFinished')}
             </Button>
           )}
+          <PanelHeaderAction
+            icon={<FluentIcon name={maximized ? 'splitHorizontal' : 'chevronUp'} />}
+            label={t(maximized ? 'bottomPanel.restore' : 'bottomPanel.maximize')}
+            data-testid="bottom-panel-maximize-btn"
+            pressed={maximized}
+            onClick={toggleMaximized}
+          />
           <PanelHeaderAction
             icon={<FluentIcon name="chevronDown" />}
             label={t('bottomPanel.collapse')}

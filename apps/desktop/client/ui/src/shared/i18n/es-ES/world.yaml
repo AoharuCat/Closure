@@ -411,6 +411,8 @@ worldState:
 
 # ── characterGraph ──
 characterGraph:
+  errorFallback: "No se puede cargar el gráfico de personajes en este momento. Inténtalo de nuevo."
+  sandboxReadonlyReason: "Este libro de demostración es de solo lectura; las relaciones entre personajes se pueden explorar sin editar."
   openFromCard: "Ver en grafo de relaciones"
   registeredWorkRequired: "Selecciona una obra registrada para ver relaciones entre personajes."
   bridgeUnavailable: "Las relaciones aún no están conectadas al servicio de escritorio."

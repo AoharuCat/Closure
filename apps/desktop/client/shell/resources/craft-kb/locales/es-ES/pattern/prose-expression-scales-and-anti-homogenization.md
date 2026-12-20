@@ -4,13 +4,13 @@ title: "Filosofía del Estilo como Proyección Expresiva, Matriz de Reglas Cogni
 craft_type: pattern
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronco 4 del sistema artesanal Ola 19 Una Columna, Cuatro Troncos (calibración estilística, diagnóstico no enjuiciador y defensa antihomogeneización): establece la visión de 'el estilo como proyección de la expresión', las Siete Preguntas de la Fuente de Luz y los tres modos lumínicos (popular_clarity / dramatic_immersion / literary_resonance); implanta la lente inversa no enjuiciadora en dos fases, la matriz 5+1 de reglas cognitivas (fijando solo 1–2 reglas primarias), remedios quirúrgicos para cinco dolencias habituales de autor/IA y una defensa antihomogeneización en 6 capas desde el léxico/8-gram y la cadencia hasta la diferenciación vocal, la variedad escénica y la soberanía autoral."
+summary: "Tronco 4 del sistema artesanal Closure Una Columna, Cuatro Troncos (calibración estilística, diagnóstico no enjuiciador y defensa antihomogeneización): establece la visión de 'el estilo como proyección de la expresión', las Siete Preguntas de la Fuente de Luz y los tres modos lumínicos (claridad popular / inmersión dramática / resonancia literaria); implanta la lente inversa no enjuiciadora en dos fases, la matriz 5+1 de reglas cognitivas (fijando solo 1–2 reglas primarias), remedios quirúrgicos para cinco dolencias habituales de autor/IA y una defensa antihomogeneización en 6 capas desde el léxico/8-gram y la cadencia hasta la diferenciación vocal, la variedad escénica y la soberanía autoral."
 tags: [pattern, proyeccion-expresiva, reglas-cognitivas, lente-inversa-dos-fases, cinco-dolencias, seis-capas-antihomogeneizacion, diferenciacion-vocal, una-columna-cuatro-troncos]
 ---
 
 # Filosofía del Estilo como Proyección Expresiva × Matriz de Reglas Cognitivas × Cinco Dolencias de Manuscrito y Guía Antihomogeneización en 6 Capas
 
-> Esta guía es el **Tronco 4 (Calibración Estilística, Diagnóstico No Enjuiciador y Defensa contra la Homogeneización IA)** del sistema **«Una Columna, Cuatro Troncos»** de la Ola 19: calibra primero la fuente de luz del proyector (*la intención expresiva*), selecciona solo 1–2 reglas cognitivas primarias y aplica cirugía de precisión en dos fases no enjuiciadoras, negándose rotundamente a cortar todos los géneros con una sola regla uniforme.
+> Esta guía es el **Tronco 4 (Calibración Estilística, Diagnóstico No Enjuiciador y Defensa contra la Homogeneización IA)** del sistema **«Una Columna, Cuatro Troncos»** : calibra primero la fuente de luz del proyector (*la intención expresiva*), selecciona solo 1–2 reglas cognitivas primarias y aplica cirugía de precisión en dos fases no enjuiciadoras, negándose rotundamente a cortar todos los géneros con una sola regla uniforme.
 
 ---
 
@@ -98,7 +98,7 @@ Perseguir todas las métricas a la vez produce una prosa rígida y neurótica. B
 
 ---
 
-## 5. Defensa Antihomogeneización y Diferenciación Vocal en 6 Capas (Alineada con Ola 19 L1–L4)
+## 5. Defensa Antihomogeneización y Diferenciación Vocal en 6 Capas (Alineada con L1–L4)
 
 Deshomogeneizar no consiste en pegar una burda «lista negra de palabras prohibidas»; exige blindar la voz propia desde el nivel léxico hasta la evolución entre capítulos:
 

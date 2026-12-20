@@ -52,6 +52,9 @@ bottomPanel:
   clearOutput: "Limpiar salida"
   tabsLabel: "Pestañas del panel inferior"
   collapse: "Contraer panel"
+  maximize: "Maximizar panel"
+  restore: "Restaurar altura del panel"
+  resizeHandle: "Cambiar altura del panel inferior"
   title: "Panel inferior"
 shortcuts:
   notifications: "Enfocar notificaciones"

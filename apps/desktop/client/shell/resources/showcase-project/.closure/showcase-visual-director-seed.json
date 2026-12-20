@@ -14,10 +14,10 @@
         "assetClass": "book_cover",
         "subjectKind": "project",
         "subjectId": "work-showcase-rice-shower",
-        "subjectLabel": "《魔法少女米浴》主书封（Opus 0-Anlas 构图示范）",
+        "subjectLabel": "《魔法少女米浴》主书封（标准免费画幅示范）",
         "score": 96,
         "decision": "propose",
-        "rationaleZh": "已锁定书级风格包 vpack-showcase-rice-shower-v1 与 576×842 现有封面；建议后续在里程碑 B 按 832×1216（Opus 0-Anlas）升级高清三平台安全区版本。",
+        "rationaleZh": "已锁定书级视觉风格包与 576×842 现有封面；建议后续按 832×1216 标准免费画幅升级高清三平台安全区版本。",
         "evidence": [
           {
             "signalKey": "cover_launch_readiness",
@@ -28,7 +28,7 @@
           {
             "signalKey": "style_kit_locked",
             "deltaScore": 50,
-            "summaryZh": "已绑定风格包 vpack-showcase-rice-shower-v1，色板锁定冷雾银蓝×蓝蔷薇。",
+            "summaryZh": "已绑定书级视觉风格包，色板锁定冷雾银蓝×蓝蔷薇。",
             "sourceIds": ["vpack-showcase-rice-shower-v1"]
           }
         ],
@@ -122,7 +122,7 @@
         "subjectLabel": "第 3 章 · 旧钟楼雨夜协防彩色插图",
         "score": 84,
         "decision": "propose",
-        "rationaleZh": "第 3 章是前 3 章冷雾银蓝与提灯暖黄首次正面交锋的里程碑高潮，符合 illustrated_light_novel 每 3 章 1 张事件插图的节奏。",
+        "rationaleZh": "第 3 章是前 3 章冷雾银蓝与提灯暖黄首次正面交锋的里程碑高潮，符合轻小说插画每 3 章 1 张事件插图的节奏。",
         "evidence": [
           {
             "signalKey": "climax_contrast_beat",

@@ -4,13 +4,13 @@ title: "Bascule de Polarité Scénique (+/-), Ingénierie Scénique 3×3 (Pivot 
 craft_type: qiaoduan
 rating_scope: general
 source: closure-wave19-screenwriting-craft-2026
-summary: "Tronc 2 du système artisanal Vague 19 Une Épine Dorsale, Quatre Troncs (mécanique dramatique de scène et mise en jeu romanesque) : bâtit des scènes vivantes grâce aux trois questions de Mamet/Sorkin, trois paliers d'escalade tactique, inversion de polarité de valeur (+/-), entrée tardive/sortie précoce et crochets hitchcockiens d'asymétrie d'information ; élimine les décors inertes par le repérage physique 3×3, le Pivot des Trois Scénarios (Paradigmes A/B/C) et les Trois Questions Inversées du Serviteur/Zhouben ; élève cadre/intrigue/personnage en Scène×Jeu×Image ; et applique cinq règles dures de traduction anti-ton-scénario."
+summary: "Tronc 2 du système artisanal Closure Une Épine Dorsale, Quatre Troncs (mécanique dramatique de scène et mise en jeu romanesque) : bâtit des scènes vivantes grâce aux trois questions de Mamet/Sorkin, trois paliers d'escalade tactique, inversion de polarité de valeur (+/-), entrée tardive/sortie précoce et crochets hitchcockiens d'asymétrie d'information ; élimine les décors inertes par le repérage physique 3×3, le Pivot des Trois Scénarios (Paradigmes A/B/C) et les Trois Questions Inversées du Serviteur/Zhouben ; élève cadre/intrigue/personnage en Scène×Jeu×Image ; et applique cinq règles dures de traduction anti-ton-scénario."
 tags: [qiaoduan, inversion-polarite, ingenierie-3x3, pivot-trois-scenarios, scene-jeu-image, anti-ton-scenario, questions-zhouben, une-epine-quatre-troncs]
 ---
 
 # Bascule de Polarité Scénique `+/-` × Ingénierie Scénique 3×3 (Pivot des Trois Scénarios) × Scène × Jeu × Image et Cinq Règles contre l'Écriture Scénario
 
-> Ce guide constitue le **Tronc 2 (Mécanique Dramatique Micro-Scénique et Mise en Jeu Romanesque)** du système **« Une Épine Dorsale, Quatre Troncs »** de la Vague 19 : verrouillez d'abord le renversement de polarité, la friction spatiale et le jeu scénique dans la couche de répétition, puis démontez entièrement l'échafaudage de scénario via cinq règles strictes de traduction afin que le texte final respire comme un véritable roman incarné.
+> Ce guide constitue le **Tronc 2 (Mécanique Dramatique Micro-Scénique et Mise en Jeu Romanesque)** du système **« Une Épine Dorsale, Quatre Troncs »** : verrouillez d'abord le renversement de polarité, la friction spatiale et le jeu scénique dans la couche de répétition, puis démontez entièrement l'échafaudage de scénario via cinq règles strictes de traduction afin que le texte final respire comme un véritable roman incarné.
 
 ---
 

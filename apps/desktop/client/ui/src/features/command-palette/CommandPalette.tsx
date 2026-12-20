@@ -39,8 +39,7 @@ import { requestEnhancedGenerationFocus } from '../model-settings/rolesModel';
 import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
 import { useToastStore } from '../../shared/store/toastStore';
 import { gitCreateNode } from '../../shared/api/git';
-import { useReducedMotion } from '../../shared/components/motion/reducedMotion';
-import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import { useCommandPaletteLifecycle } from './useCommandPaletteLifecycle';
 import './CommandPalette.css';
 
 /**
@@ -66,16 +65,11 @@ export function CommandPalette() {
     })),
   );
   const { t } = useI18n(locale);
-  const reduced = useReducedMotion();
-  useModalStackRegistration('command-palette', open, 'palette', close);
   const handleOpenProject = useOpenProject();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [files, setFiles] = useState<PaletteFile[]>([]);
   const [loadingFiles, setLoadingFiles] = useState(false);
-  // CR-2（09-27 F2 审查）：两类失败面分轨——listError 只描述列表加载失败（遮蔽列表），
-  // openError 描述打开单个文件失败（列表仍可用）。此前共用一个 fileError，文件模式
-  // 的失败残留会在切回命令模式时遮蔽整个命令列表（early-return 漏清理）。
   const [listError, setListError] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -83,6 +77,19 @@ export function CommandPalette() {
   const fileRequest = useRef(0);
   const guideAfterExit = useRef(false);
   const [guideReady, setGuideReady] = useState(false);
+  const finishPaletteExit = useCallback(() => {
+    if (!guideAfterExit.current) return;
+    guideAfterExit.current = false;
+    setGuideReady(true);
+  }, []);
+  const { surfaceMotion, backdropMotion } = useCommandPaletteLifecycle({
+    open,
+    mode,
+    onClose: close,
+    inputRef,
+    skipFocusRestoreRef: guideAfterExit,
+    onExitComplete: finishPaletteExit,
+  });
 
   const commands = useMemo(() => {
     if (!open || mode !== 'commands') return [];
@@ -344,11 +351,6 @@ export function CommandPalette() {
     },
     [close],
   );
-  const finishPaletteExit = useCallback(() => {
-    if (!guideAfterExit.current) return;
-    guideAfterExit.current = false;
-    setGuideReady(true);
-  }, []);
   useEffect(() => {
     if (!guideReady) return;
     setGuideReady(false);
@@ -406,6 +408,12 @@ export function CommandPalette() {
   );
 
   const handleKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setSelectedIdx((i) => Math.min(i + 1, Math.max(0, entries.length - 1)));
@@ -461,35 +469,6 @@ export function CommandPalette() {
     [mode, openPalette],
   );
 
-  const prevOpenRef = useRef(open);
-  useEffect(() => {
-    const wasOpen = prevOpenRef.current;
-    prevOpenRef.current = open;
-    if (wasOpen && !open && reduced) {
-      finishPaletteExit();
-    }
-  }, [finishPaletteExit, open, reduced]);
-
-  // M-P1-23: Ensure the search <input> always receives initial focus when
-  // CommandPalette opens or switches modes, overriding Tabster's default of
-  // focusing the first focusable header control.
-  useEffect(() => {
-    if (!open) return;
-    const focusInput = () => {
-      const el = inputRef.current;
-      if (el && document.activeElement !== el) {
-        el.focus();
-      }
-    };
-    focusInput();
-    const raf = requestAnimationFrame(focusInput);
-    const timer = window.setTimeout(focusInput, 40);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-    };
-  }, [open, mode]);
-
   const modeSwitch = (
     <div
       className="cmd-palette-mode-switch"
@@ -536,15 +515,7 @@ export function CommandPalette() {
   return (
     <Dialog
       open={open}
-      surfaceMotion={
-        reduced
-          ? null
-          : {
-              onMotionFinish: (_, data) => {
-                if (data.direction === 'exit') finishPaletteExit();
-              },
-            }
-      }
+      surfaceMotion={surfaceMotion}
       onOpenChange={(_, data) => {
         if (!data.open) close();
       }}
@@ -556,6 +527,7 @@ export function CommandPalette() {
         layer="palette"
         className="cmd-palette closure-acrylic"
         backdrop={{ className: 'cmd-palette-backdrop' }}
+        backdropMotion={backdropMotion}
       >
         <DialogBody>
           <DialogTitle action={modeSwitch}>
