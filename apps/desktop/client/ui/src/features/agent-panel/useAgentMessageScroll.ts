@@ -12,15 +12,21 @@ import type { AgentMessage } from '../../shared/store/agentSlice';
 import { isAuthorUserMessage, type TurnBlock } from './messageGrouping';
 
 export const PIN_BOTTOM_THRESHOLD_PX = 160;
-const MAX_BOTTOM_SETTLE_FRAMES = 15;
+const MAX_SETTLE_FRAMES = 30;
 const MAX_TURN_JUMP_FRAMES = 14;
 const TURN_TOP_INSET_PX = 12;
 
+type TaskKind = 'none' | 'bottom' | 'restore' | 'turn';
+interface SavedScrollState {
+  pinned: boolean;
+  scrollTop: number;
+  anchorMessageId?: string;
+  anchorOffset?: number;
+}
 export interface AgentMessagesScrollHandle {
   scrollToBottom: () => void;
   scrollToTurnMessage: (turnMessageId: string) => boolean;
 }
-
 export interface UseAgentMessageScrollOptions {
   containerRef: RefObject<HTMLDivElement | null>;
   bottomRef: RefObject<HTMLDivElement | null>;
@@ -36,312 +42,364 @@ export interface UseAgentMessageScrollOptions {
   subtleRevision: string;
 }
 
-export function findTurnMessageNode(
-  container: HTMLElement,
-  turnMessageId: string,
-): HTMLElement | null {
-  const nodes = container.querySelectorAll<HTMLElement>('[data-turn-msg-id]');
-  for (const node of nodes) {
-    if (node.dataset.turnMsgId === turnMessageId) return node;
+export function findTurnMessageNode(container: HTMLElement, id: string): HTMLElement | null {
+  for (const node of container.querySelectorAll<HTMLElement>('[data-turn-msg-id]')) {
+    if (node.dataset.turnMsgId === id) return node;
   }
   return null;
 }
 
-function isScrollCancelKey(key: string): boolean {
-  return (
-    key === 'ArrowUp' ||
-    key === 'ArrowDown' ||
-    key === 'PageUp' ||
-    key === 'PageDown' ||
-    key === 'Home' ||
-    key === 'End' ||
-    key === ' '
-  );
-}
+const sessionKeyOf = (sid: string | null) => sid ?? '__none__';
+const hasLayout = (el: HTMLElement) => el.clientHeight > 0 && el.scrollHeight > 0;
+const hasRectGeo = (r: DOMRect) => r.height > 0 || r.top !== 0 || r.bottom !== 0;
 
-function attachUserScrollInterrupt(el: HTMLElement, onInterrupt: () => void): () => void {
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (isScrollCancelKey(event.key)) onInterrupt();
-  };
-  el.addEventListener('wheel', onInterrupt, { passive: true });
-  el.addEventListener('pointerdown', onInterrupt, { passive: true });
-  el.addEventListener('touchstart', onInterrupt, { passive: true });
-  el.addEventListener('keydown', onKeyDown);
-  return () => {
-    el.removeEventListener('wheel', onInterrupt);
-    el.removeEventListener('pointerdown', onInterrupt);
-    el.removeEventListener('touchstart', onInterrupt);
-    el.removeEventListener('keydown', onKeyDown);
+function createStabilityProbe(el: HTMLElement) {
+  let hadLayout = hasLayout(el);
+  let lastH = el.scrollHeight;
+  let lastCH = el.clientHeight;
+  return (cur: HTMLElement): { ready: boolean; stable: boolean } => {
+    const ready = hasLayout(cur);
+    const stable = hadLayout && ready && lastH === cur.scrollHeight && lastCH === cur.clientHeight;
+    hadLayout = ready;
+    lastH = cur.scrollHeight;
+    lastCH = cur.clientHeight;
+    return { ready, stable };
   };
 }
 
-function scrollContainerToNode(
-  container: HTMLElement,
-  node: HTMLElement,
-  smooth: boolean,
-): { hasGeometry: boolean; deltaPx: number } {
-  const containerRect = container.getBoundingClientRect();
-  const nodeRect = node.getBoundingClientRect();
-  const hasGeometry =
-    containerRect.height > 0 &&
-    (nodeRect.height > 0 || nodeRect.top !== 0 || containerRect.top !== 0);
-  if (hasGeometry) {
-    const rawDelta = nodeRect.top - containerRect.top - TURN_TOP_INSET_PX;
-    const targetTop = Math.max(0, container.scrollTop + rawDelta);
-    if (smooth && typeof container.scrollTo === 'function') {
-      container.scrollTo({ top: targetTop, behavior: 'smooth' });
-    } else {
-      container.scrollTop = targetTop;
+function captureVisibleAnchor(container: HTMLElement, preferredId?: string) {
+  const cRect = container.getBoundingClientRect();
+  if (cRect.height <= 0) return null;
+  const preferred = preferredId ? findTurnMessageNode(container, preferredId) : null;
+  if (preferred) {
+    const rect = preferred.getBoundingClientRect();
+    if (hasRectGeo(rect))
+      return { anchorMessageId: preferredId!, anchorOffset: rect.top - cRect.top };
+  }
+  for (const node of container.querySelectorAll<HTMLElement>('[data-turn-msg-id]')) {
+    const id = node.dataset.turnMsgId;
+    const rect = id ? node.getBoundingClientRect() : null;
+    if (id && rect && hasRectGeo(rect) && rect.bottom > cRect.top && rect.top < cRect.bottom) {
+      return { anchorMessageId: id, anchorOffset: rect.top - cRect.top };
     }
+  }
+  return null;
+}
+
+function applySavedScrollPosition(el: HTMLElement, saved: SavedScrollState, forceTop: boolean) {
+  const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+  const clampedTop = Math.max(0, Math.min(maxTop, saved.scrollTop));
+  const node = saved.anchorMessageId ? findTurnMessageNode(el, saved.anchorMessageId) : null;
+  const cRect = el.getBoundingClientRect();
+  const nRect = node?.getBoundingClientRect();
+  const canAnchor = Boolean(
+    node && nRect && saved.anchorOffset !== undefined && cRect.height > 0 && hasRectGeo(nRect),
+  );
+  if (forceTop || !canAnchor || (el.scrollTop === 0 && clampedTop > 0)) {
+    el.scrollTop = clampedTop;
+  }
+  if (!canAnchor || !node || saved.anchorOffset === undefined) {
+    return { anchorFound: false, deltaPx: 0 };
+  }
+  const delta = node.getBoundingClientRect().top - cRect.top - saved.anchorOffset;
+  if (Math.abs(delta) > 0.5) {
+    el.scrollTop = Math.max(0, Math.min(maxTop, el.scrollTop + delta));
+  }
+  return { anchorFound: true, deltaPx: Math.abs(delta) };
+}
+
+const INTERRUPT_EVENTS = ['wheel', 'pointerdown', 'touchstart'] as const;
+const CANCEL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+function attachUserScrollInterrupt(el: HTMLElement, onInterrupt: () => void): () => void {
+  const onKey = (e: KeyboardEvent) => CANCEL_KEYS.has(e.key) && onInterrupt();
+  for (const ev of INTERRUPT_EVENTS) el.addEventListener(ev, onInterrupt, { passive: true });
+  el.addEventListener('keydown', onKey);
+  return () => {
+    for (const ev of INTERRUPT_EVENTS) el.removeEventListener(ev, onInterrupt);
+    el.removeEventListener('keydown', onKey);
+  };
+}
+
+function scrollContainerToNode(el: HTMLElement, node: HTMLElement, smooth: boolean) {
+  const cRect = el.getBoundingClientRect();
+  const nRect = node.getBoundingClientRect();
+  if (cRect.height > 0 && (hasRectGeo(nRect) || cRect.top !== 0)) {
+    const rawDelta = nRect.top - cRect.top - TURN_TOP_INSET_PX;
+    const targetTop = Math.max(0, el.scrollTop + rawDelta);
+    if (smooth && typeof el.scrollTo === 'function')
+      el.scrollTo({ top: targetTop, behavior: 'smooth' });
+    else el.scrollTop = targetTop;
     return { hasGeometry: true, deltaPx: Math.abs(rawDelta) };
   }
   node.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
   return { hasGeometry: false, deltaPx: 0 };
 }
 
-export function useAgentMessageScroll({
-  containerRef,
-  bottomRef,
-  virtualListRef,
-  scrollHandleRef,
-  turns,
-  messages,
-  agentSessionId,
-  active,
-  returnTrigger,
-  pendingQuestionCount,
-  followRevision,
-  subtleRevision,
-}: UseAgentMessageScrollOptions): {
-  showNewContentHint: boolean;
-  handleNewContentHintClick: () => void;
-  scrollToBottom: () => void;
-  scrollToTurnMessage: (turnMessageId: string) => boolean;
-} {
-  const pinnedToBottomRef = useRef(true);
-  const programmaticBottomTargetRef = useRef<number | null>(null);
-  const activeTaskKindRef = useRef<'none' | 'bottom' | 'turn'>('none');
-  const activeTaskCleanupRef = useRef<(() => void) | null>(null);
+const IDLE_TASK = {
+  kind: 'none' as TaskKind,
+  bottomTarget: null as number | null,
+  ignoreSynthetic: false,
+  cleanup: null as (() => void) | null,
+};
+
+export function useAgentMessageScroll(opts: UseAgentMessageScrollOptions) {
+  const { containerRef, bottomRef, virtualListRef, agentSessionId, active, returnTrigger } = opts;
+  const pinnedRef = useRef(true);
+  const taskRef = useRef({ ...IDLE_TASK });
+  const memoryRef = useRef(new Map<string, SavedScrollState>());
+  const pendingUnreadRef = useRef(false);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const sessionIdRef = useRef(agentSessionId);
+  sessionIdRef.current = agentSessionId;
   const [showNewContentHint, setShowNewContentHint] = useState(false);
 
   const turnBlockIndexById = useMemo(() => {
     const map = new Map<string, number>();
-    for (let i = 0; i < turns.length; i += 1) {
-      const block = turns[i];
-      if (block?.type === 'user') {
-        map.set(block.message.id, i);
-      }
+    for (let i = 0; i < opts.turns.length; i += 1) {
+      const b = opts.turns[i];
+      if (b?.type === 'user') map.set(b.message.id, i);
     }
     return map;
-  }, [turns]);
+  }, [opts.turns]);
+  const turnBlockIndexRef = useRef(turnBlockIndexById);
+  turnBlockIndexRef.current = turnBlockIndexById;
+  const turnsCountRef = useRef(opts.turns.length);
+  turnsCountRef.current = opts.turns.length;
 
-  const turnBlockIndexByIdRef = useRef(turnBlockIndexById);
-  turnBlockIndexByIdRef.current = turnBlockIndexById;
-  const turnsCountRef = useRef(turns.length);
-  turnsCountRef.current = turns.length;
+  const saveScrollState = useCallback((el: HTMLElement, pinned: boolean, anchorId?: string) => {
+    if (!activeRef.current || !hasLayout(el)) return;
+    const anchor = pinned ? null : captureVisibleAnchor(el, anchorId);
+    memoryRef.current.set(sessionKeyOf(sessionIdRef.current), {
+      pinned,
+      scrollTop: Math.max(0, el.scrollTop),
+      ...(anchor ?? {}),
+    });
+  }, []);
+
+  const markPinned = useCallback(
+    (sid: string | null) => {
+      memoryRef.current.set(sessionKeyOf(sid), {
+        pinned: true,
+        scrollTop: containerRef.current?.scrollHeight ?? 0,
+      });
+    },
+    [containerRef],
+  );
 
   const cancelActiveTask = useCallback(() => {
-    activeTaskCleanupRef.current?.();
-    activeTaskCleanupRef.current = null;
-    activeTaskKindRef.current = 'none';
-    programmaticBottomTargetRef.current = null;
+    taskRef.current.cleanup?.();
+    Object.assign(taskRef.current, IDLE_TASK);
   }, []);
 
   useEffect(() => () => cancelActiveTask(), [cancelActiveTask]);
 
-  const settleScrollToBottom = useCallback(() => {
-    cancelActiveTask();
-    pinnedToBottomRef.current = true;
-    setShowNewContentHint(false);
-    const el = containerRef.current;
-    if (!el) return;
-
-    const writeBottom = (target: HTMLElement) => {
-      const count = turnsCountRef.current;
-      if (count > 0 && virtualListRef.current?.getRange().virtualized) {
-        virtualListRef.current.scrollToIndex(count - 1, { align: 'end', behavior: 'auto' });
-      }
-      const heightBefore = target.scrollHeight;
-      target.scrollTop = target.scrollHeight;
-      const clampedMax = Math.max(0, target.scrollHeight - target.clientHeight);
-      programmaticBottomTargetRef.current =
-        heightBefore > 0 && clampedMax > 0 ? Math.max(target.scrollTop, clampedMax) : null;
-    };
-
-    activeTaskKindRef.current = 'bottom';
-    writeBottom(el);
-
-    let frames = 0;
-    let lastHeight = el.scrollHeight;
-    let raf = 0;
-    let finished = false;
-    let detachInterrupt: (() => void) | null = null;
-
-    const cleanup = () => {
-      if (finished) return;
-      finished = true;
-      cancelAnimationFrame(raf);
-      detachInterrupt?.();
-      detachInterrupt = null;
-      if (activeTaskCleanupRef.current === cleanup) {
-        activeTaskCleanupRef.current = null;
-        activeTaskKindRef.current = 'none';
-        programmaticBottomTargetRef.current = null;
-      }
-    };
-
-    detachInterrupt = attachUserScrollInterrupt(el, cleanup);
-    activeTaskCleanupRef.current = cleanup;
-
-    const tick = () => {
-      if (finished) return;
-      const cur = containerRef.current;
-      if (!cur) {
-        cleanup();
-        return;
-      }
-      writeBottom(cur);
-      const range = virtualListRef.current?.getRange();
-      const count = turnsCountRef.current;
-      const tailMounted = !range?.virtualized || count === 0 || range.endIndex >= count - 1;
-      const hasLayout = cur.clientHeight > 0 || cur.scrollHeight > 0;
-      const heightStable = lastHeight === cur.scrollHeight;
-      lastHeight = cur.scrollHeight;
-      if ((hasLayout && tailMounted && heightStable) || ++frames >= MAX_BOTTOM_SETTLE_FRAMES) {
-        cleanup();
-        return;
-      }
+  const startTaskLoop = useCallback(
+    (
+      kind: Exclude<TaskKind, 'none'>,
+      el: HTMLElement,
+      ignoreSynthetic: boolean,
+      onTick: (cur: HTMLElement) => boolean,
+    ) => {
+      let raf = 0;
+      let finished = false;
+      let detach: (() => void) | null = null;
+      const cleanup = () => {
+        if (finished) return;
+        finished = true;
+        cancelAnimationFrame(raf);
+        detach?.();
+        detach = null;
+        if (taskRef.current.cleanup === cleanup) Object.assign(taskRef.current, IDLE_TASK);
+      };
+      detach = attachUserScrollInterrupt(el, cleanup);
+      taskRef.current = {
+        kind,
+        bottomTarget: taskRef.current.bottomTarget,
+        ignoreSynthetic,
+        cleanup,
+      };
+      const tick = () => {
+        if (finished) return;
+        const cur = containerRef.current;
+        if (!cur || !onTick(cur)) return cleanup();
+        raf = requestAnimationFrame(tick);
+      };
       raf = requestAnimationFrame(tick);
-    };
+    },
+    [containerRef],
+  );
 
-    raf = requestAnimationFrame(tick);
-  }, [cancelActiveTask, containerRef, virtualListRef]);
+  const settleScrollToBottom = useCallback(
+    (options?: { ignoreSyntheticScroll?: boolean }) => {
+      cancelActiveTask();
+      pinnedRef.current = true;
+      pendingUnreadRef.current = false;
+      setShowNewContentHint(false);
+      const el = containerRef.current;
+      if (!el) return;
+      const sid = sessionIdRef.current;
+      if (hasLayout(el)) markPinned(sid);
+      const writeBottom = (target: HTMLElement) => {
+        const count = turnsCountRef.current;
+        if (count > 0 && virtualListRef.current?.getRange().virtualized) {
+          virtualListRef.current.scrollToIndex(count - 1, { align: 'end', behavior: 'auto' });
+        }
+        const hBefore = target.scrollHeight;
+        target.scrollTop = target.scrollHeight;
+        const clampedMax = Math.max(0, target.scrollHeight - target.clientHeight);
+        taskRef.current.bottomTarget =
+          hBefore > 0 && clampedMax > 0 ? Math.max(target.scrollTop, clampedMax) : null;
+      };
+      writeBottom(el);
+      const probe = createStabilityProbe(el);
+      let frames = 0;
+      startTaskLoop('bottom', el, options?.ignoreSyntheticScroll ?? true, (cur) => {
+        writeBottom(cur);
+        const { ready, stable } = probe(cur);
+        const range = virtualListRef.current?.getRange();
+        const count = turnsCountRef.current;
+        const tailMounted = !range?.virtualized || count === 0 || range.endIndex >= count - 1;
+        if (ready && tailMounted && stable) {
+          markPinned(sid);
+          return false;
+        }
+        return ++frames < MAX_SETTLE_FRAMES;
+      });
+    },
+    [cancelActiveTask, containerRef, markPinned, startTaskLoop, virtualListRef],
+  );
+
+  const restoreSavedPosition = useCallback(
+    (saved: SavedScrollState) => {
+      cancelActiveTask();
+      pinnedRef.current = false;
+      const el = containerRef.current;
+      if (!el) return;
+      let didWriteInitial = hasLayout(el);
+      if (didWriteInitial) applySavedScrollPosition(el, saved, true);
+      const probe = createStabilityProbe(el);
+      let frames = 0;
+      let missingAnchorStable = 0;
+      startTaskLoop('restore', el, true, (cur) => {
+        const { ready, stable } = probe(cur);
+        if (!ready) return ++frames < MAX_SETTLE_FRAMES;
+        const { anchorFound, deltaPx } = applySavedScrollPosition(cur, saved, !didWriteInitial);
+        didWriteInitial = true;
+        if (stable) {
+          if (!saved.anchorMessageId || (anchorFound && deltaPx <= 2)) return false;
+          if (!anchorFound && ++missingAnchorStable >= 3) return false;
+        } else {
+          missingAnchorStable = 0;
+        }
+        return ++frames < MAX_SETTLE_FRAMES;
+      });
+    },
+    [cancelActiveTask, containerRef, startTaskLoop],
+  );
 
   const scrollToTurnMessage = useCallback(
     (turnMessageId: string): boolean => {
       const el = containerRef.current;
       if (!el) return false;
-      const blockIndex = turnBlockIndexByIdRef.current.get(turnMessageId);
+      const blockIndex = turnBlockIndexRef.current.get(turnMessageId);
       const initialNode = findTurnMessageNode(el, turnMessageId);
       if (blockIndex === undefined && !initialNode) return false;
-
       cancelActiveTask();
-      pinnedToBottomRef.current = false;
-
+      pinnedRef.current = false;
       const virtualized = virtualListRef.current?.getRange().virtualized === true;
-      const reducedMotion =
+      const reduced =
         typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduced';
       if (initialNode && !virtualized) {
-        scrollContainerToNode(el, initialNode, !reducedMotion);
+        scrollContainerToNode(el, initialNode, !reduced);
+        saveScrollState(el, false, turnMessageId);
         return true;
       }
-
       if (blockIndex !== undefined && virtualListRef.current) {
         virtualListRef.current.scrollToIndex(blockIndex, { align: 'start', behavior: 'auto' });
       } else if (initialNode) {
         scrollContainerToNode(el, initialNode, false);
       }
-
       let frames = 0;
-      let alignedFrames = 0;
-      let raf = 0;
-      let finished = false;
-      let detachInterrupt: (() => void) | null = null;
-
-      const cleanup = () => {
-        if (finished) return;
-        finished = true;
-        cancelAnimationFrame(raf);
-        detachInterrupt?.();
-        detachInterrupt = null;
-        if (activeTaskCleanupRef.current === cleanup) {
-          activeTaskCleanupRef.current = null;
-          activeTaskKindRef.current = 'none';
-        }
-      };
-
-      detachInterrupt = attachUserScrollInterrupt(el, cleanup);
-      activeTaskKindRef.current = 'turn';
-      activeTaskCleanupRef.current = cleanup;
-
-      const tick = () => {
-        if (finished) return;
-        const cur = containerRef.current;
-        if (!cur) {
-          cleanup();
-          return;
-        }
-        pinnedToBottomRef.current = false;
+      let aligned = 0;
+      startTaskLoop('turn', el, true, (cur) => {
+        pinnedRef.current = false;
         const node = findTurnMessageNode(cur, turnMessageId);
         if (!node) {
-          if (blockIndex !== undefined && virtualListRef.current) {
-            virtualListRef.current.scrollToIndex(blockIndex, { align: 'start', behavior: 'auto' });
+          if (blockIndex !== undefined) {
+            virtualListRef.current?.scrollToIndex(blockIndex, { align: 'start', behavior: 'auto' });
           }
         } else {
           const { hasGeometry, deltaPx } = scrollContainerToNode(cur, node, false);
-          if (!hasGeometry) {
-            cleanup();
-            return;
-          }
-          alignedFrames = deltaPx <= 2 ? alignedFrames + 1 : 0;
-          if (alignedFrames >= 2) {
-            cleanup();
-            return;
+          if (!hasGeometry || (aligned = deltaPx <= 2 ? aligned + 1 : 0) >= 2) {
+            saveScrollState(cur, false, turnMessageId);
+            return false;
           }
         }
         if (++frames >= MAX_TURN_JUMP_FRAMES) {
-          cleanup();
-          return;
+          saveScrollState(cur, false, turnMessageId);
+          return false;
         }
-        raf = requestAnimationFrame(tick);
-      };
-
-      raf = requestAnimationFrame(tick);
+        return true;
+      });
       return true;
     },
-    [cancelActiveTask, containerRef, virtualListRef],
+    [cancelActiveTask, containerRef, saveScrollState, startTaskLoop, virtualListRef],
   );
 
-  useImperativeHandle(
-    scrollHandleRef,
-    () => ({
-      scrollToBottom: settleScrollToBottom,
-      scrollToTurnMessage,
-    }),
-    [settleScrollToBottom, scrollToTurnMessage],
+  const scrollToBottom = useCallback(
+    () => settleScrollToBottom({ ignoreSyntheticScroll: true }),
+    [settleScrollToBottom],
   );
+  useImperativeHandle(opts.scrollHandleRef, () => ({ scrollToBottom, scrollToTurnMessage }), [
+    scrollToBottom,
+    scrollToTurnMessage,
+  ]);
 
   useEffect(() => {
     if (!active) return;
     const el = containerRef.current;
     if (!el) return;
     const onScroll = () => {
-      if (activeTaskKindRef.current === 'turn') {
-        pinnedToBottomRef.current = false;
+      if (!activeRef.current || !hasLayout(el)) return;
+      const t = taskRef.current;
+      if (t.kind === 'turn' || t.kind === 'restore') {
+        pinnedRef.current = false;
         return;
       }
-      if (activeTaskKindRef.current === 'bottom') {
-        const expectedTop = programmaticBottomTargetRef.current;
-        if (expectedTop !== null && Math.abs(el.scrollTop - expectedTop) <= 2) {
-          return;
-        }
+      if (t.kind === 'bottom') {
+        if (t.ignoreSynthetic) return;
+        if (t.bottomTarget !== null && Math.abs(el.scrollTop - t.bottomTarget) <= 2) return;
         cancelActiveTask();
       }
       const pinned = el.scrollHeight - el.scrollTop - el.clientHeight <= PIN_BOTTOM_THRESHOLD_PX;
-      pinnedToBottomRef.current = pinned;
-      if (pinned) setShowNewContentHint(false);
+      pinnedRef.current = pinned;
+      if (pinned) {
+        pendingUnreadRef.current = false;
+        setShowNewContentHint(false);
+      }
+      saveScrollState(el, pinned);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
-  }, [active, containerRef, cancelActiveTask]);
+  }, [active, containerRef, cancelActiveTask, saveScrollState]);
 
-  // Jump to bottom on session switch and reset pin state.
+  const prevSessionKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    settleScrollToBottom();
+    const isInitialMount = prevSessionKeyRef.current === null;
+    prevSessionKeyRef.current = sessionKeyOf(agentSessionId);
+    pendingUnreadRef.current = false;
+    pinnedRef.current = true;
+    setShowNewContentHint(false);
+    markPinned(agentSessionId);
+    if (!activeRef.current) return () => cancelActiveTask();
+    const el = containerRef.current;
+    settleScrollToBottom({
+      ignoreSyntheticScroll: !isInitialMount || (el ? hasLayout(el) : false),
+    });
     return () => cancelActiveTask();
-  }, [agentSessionId, settleScrollToBottom, cancelActiveTask]);
+  }, [agentSessionId, containerRef, markPinned, settleScrollToBottom, cancelActiveTask]);
 
-  // Returning to the Dialogue surface (sub-tab switch, workbench reopen/expand) settles to bottom.
   const prevActiveRef = useRef(active);
   const prevReturnTriggerRef = useRef(returnTrigger);
   useEffect(() => {
@@ -349,73 +407,81 @@ export function useAgentMessageScroll({
     const triggerAdvanced = returnTrigger !== prevReturnTriggerRef.current;
     prevActiveRef.current = active;
     prevReturnTriggerRef.current = returnTrigger;
-    if (active && (becameActive || triggerAdvanced)) {
-      settleScrollToBottom();
-    }
-  }, [active, returnTrigger, settleScrollToBottom]);
-
-  // Follow new output while pinned; show unread pill if the author scrolled up.
-  const prevFollowRevisionRef = useRef(followRevision);
-  useEffect(() => {
-    const revisionChanged = prevFollowRevisionRef.current !== followRevision;
-    prevFollowRevisionRef.current = followRevision;
-    const el = containerRef.current;
-    if (!el || !active) return;
-    if (!pinnedToBottomRef.current) {
-      if (revisionChanged) setShowNewContentHint(true);
+    if (!active) {
+      cancelActiveTask();
       return;
     }
+    if (becameActive || triggerAdvanced) {
+      const saved = memoryRef.current.get(sessionKeyOf(agentSessionId));
+      if (saved && !saved.pinned) restoreSavedPosition(saved);
+      else settleScrollToBottom({ ignoreSyntheticScroll: true });
+    }
+  }, [
+    active,
+    returnTrigger,
+    agentSessionId,
+    cancelActiveTask,
+    restoreSavedPosition,
+    settleScrollToBottom,
+  ]);
+
+  const prevFollowRef = useRef(opts.followRevision);
+  useEffect(() => {
+    const changed = prevFollowRef.current !== opts.followRevision;
+    prevFollowRef.current = opts.followRevision;
+    if (changed && !pinnedRef.current && !active) pendingUnreadRef.current = true;
+    const el = containerRef.current;
+    if (!el || !active) return;
+    if (!pinnedRef.current) {
+      if (changed || pendingUnreadRef.current) {
+        pendingUnreadRef.current = false;
+        setShowNewContentHint(true);
+      }
+      return;
+    }
+    pendingUnreadRef.current = false;
     el.scrollTop = el.scrollHeight;
-  }, [active, containerRef, followRevision]);
+  }, [active, containerRef, opts.followRevision]);
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || !active || !pinnedToBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, [active, containerRef, subtleRevision]);
+    if (el && active && pinnedRef.current) el.scrollTop = el.scrollHeight;
+  }, [active, containerRef, opts.subtleRevision]);
 
-  // Force scroll to bottom when the author sends a new user message.
-  const sendScrollCursorRef = useRef({ sid: agentSessionId, len: messages.length });
+  const forceBottom = useCallback(() => {
+    cancelActiveTask();
+    pinnedRef.current = true;
+    pendingUnreadRef.current = false;
+    setShowNewContentHint(false);
+    markPinned(agentSessionId);
+    if (active) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [active, agentSessionId, bottomRef, cancelActiveTask, markPinned]);
+
+  const sendCursorRef = useRef({ sid: agentSessionId, len: opts.messages.length });
   useEffect(() => {
-    const prev = sendScrollCursorRef.current;
-    const sidChanged = prev.sid !== agentSessionId;
-    sendScrollCursorRef.current = { sid: agentSessionId, len: messages.length };
-    if (sidChanged || messages.length <= prev.len) return;
-    for (let i = prev.len; i < messages.length; i += 1) {
-      const m = messages[i];
-      if (m && isAuthorUserMessage(m)) {
-        cancelActiveTask();
-        pinnedToBottomRef.current = true;
-        setShowNewContentHint(false);
-        if (active) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const prev = sendCursorRef.current;
+    sendCursorRef.current = { sid: agentSessionId, len: opts.messages.length };
+    if (prev.sid !== agentSessionId || opts.messages.length <= prev.len) return;
+    for (let i = prev.len; i < opts.messages.length; i += 1) {
+      if (opts.messages[i] && isAuthorUserMessage(opts.messages[i]!)) {
+        forceBottom();
         break;
       }
     }
-  }, [messages, agentSessionId, active, bottomRef, cancelActiveTask]);
+  }, [opts.messages, agentSessionId, forceBottom]);
 
-  // Force smooth scroll when an author question card first appears for the active session.
-  const questionScrollCursorRef = useRef({ sid: agentSessionId, count: pendingQuestionCount });
+  const questionCursorRef = useRef({ sid: agentSessionId, count: opts.pendingQuestionCount });
   useEffect(() => {
-    const prev = questionScrollCursorRef.current;
-    const sidChanged = prev.sid !== agentSessionId;
-    questionScrollCursorRef.current = { sid: agentSessionId, count: pendingQuestionCount };
-    if (sidChanged) return;
-    if (pendingQuestionCount > 0 && prev.count === 0) {
-      cancelActiveTask();
-      pinnedToBottomRef.current = true;
-      setShowNewContentHint(false);
-      if (active) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [pendingQuestionCount, agentSessionId, active, bottomRef, cancelActiveTask]);
-
-  const handleNewContentHintClick = useCallback(() => {
-    settleScrollToBottom();
-  }, [settleScrollToBottom]);
+    const prev = questionCursorRef.current;
+    questionCursorRef.current = { sid: agentSessionId, count: opts.pendingQuestionCount };
+    if (prev.sid === agentSessionId && opts.pendingQuestionCount > 0 && prev.count === 0)
+      forceBottom();
+  }, [opts.pendingQuestionCount, agentSessionId, forceBottom]);
 
   return {
     showNewContentHint,
-    handleNewContentHintClick,
-    scrollToBottom: settleScrollToBottom,
+    handleNewContentHintClick: scrollToBottom,
+    scrollToBottom,
     scrollToTurnMessage,
   };
 }

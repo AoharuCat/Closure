@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
+import { isPackagedRuntime } from '../../bootstrap/runtimePackaging';
 import { resolveManagedFfmpegExecutables } from '../managedTools';
 import { findMediaExecutable, type MediaExecutables } from './mediaProcess';
 
@@ -28,7 +29,7 @@ export function resolveMediaWorkerPath(options: ResolveMediaWorkerPathOptions = 
   const exists = options.exists ?? existsSync;
   const moduleDir = options.moduleDir ?? path.dirname(fileURLToPath(import.meta.url));
   const rawWorker = path.resolve(moduleDir, '..', 'research-media', 'mediaWorker.mjs');
-  const packaged = options.isPackaged ?? (Boolean(app?.isPackaged) || ASAR_PATH_RE.test(rawWorker));
+  const packaged = options.isPackaged ?? (isPackagedRuntime(app) || ASAR_PATH_RE.test(rawWorker));
   const resourcesPath = options.resourcesPath ?? process.resourcesPath;
 
   const candidates: string[] = [];

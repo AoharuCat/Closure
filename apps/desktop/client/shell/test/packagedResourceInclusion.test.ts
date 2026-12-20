@@ -288,7 +288,7 @@ describe('normal and portable retained-resource inclusion', () => {
       "import { configureCodeModeResources } from './runtime/codeMode/resources'",
     );
     expect(source).toMatch(
-      /configureCodeModeResources\(\{\s*isPackaged: app\.isPackaged,\s*resourcesPath: process\.resourcesPath,/,
+      /configureCodeModeResources\(\{\s*isPackaged: isPackagedRuntime\(app\),\s*resourcesPath: process\.resourcesPath,/,
     );
     const whenReadyIdx = source.search(/app\s*\.\s*whenReady\(\)\s*\.\s*then\b/);
     expect(whenReadyIdx).toBeGreaterThanOrEqual(0);

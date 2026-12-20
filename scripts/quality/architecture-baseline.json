@@ -39,7 +39,7 @@
       "symbol": "startObservability->setInterval",
       "anchor": "ba8644bb7292d5ae",
       "sample": "const timer = setInterval(() => {",
-      "line": 308,
+      "line": 309,
       "count": 1
     },
     {
@@ -999,7 +999,7 @@
       "symbol": "WorkbenchDraftPanel->window.closureDesktop",
       "anchor": "f99384701cb5d188",
       "sample": "const desktop = (",
-      "line": 670,
+      "line": 706,
       "count": 1
     },
     {
@@ -6620,10 +6620,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/WorkbenchDraftPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1870 lines (limit 800)",
-      "line": 1870,
+      "sample": "1865 lines (limit 800)",
+      "line": 1865,
       "count": 1,
-      "maxLines": 1870
+      "maxLines": 1865
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/WorkbenchTaskCapsule.tsx|<file-lines>|max-lines:800",
@@ -15794,7 +15794,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:get-key-encryption-diagnostics)",
       "anchor": "ef9bfc42512b698a",
       "sample": "registerGuardedIpc('config:get-key-encryption-diagnostics', {",
-      "line": 3096,
+      "line": 3097,
       "count": 1
     },
     {
@@ -15824,7 +15824,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:is-key-encryption-available)",
       "anchor": "eda0ee2e68fb3efa",
       "sample": "registerGuardedIpc('config:is-key-encryption-available', {",
-      "line": 3091,
+      "line": 3092,
       "count": 1
     },
     {
@@ -15854,7 +15854,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:load-model)",
       "anchor": "215e4e66e388a3d5",
       "sample": "registerGuardedIpc('config:load-model', {",
-      "line": 2914,
+      "line": 2915,
       "count": 1
     },
     {
@@ -15864,7 +15864,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:load-user-preferences)",
       "anchor": "c541737078dc30a1",
       "sample": "registerGuardedIpc('config:load-user-preferences', {",
-      "line": 3124,
+      "line": 3125,
       "count": 1
     },
     {
@@ -15874,7 +15874,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:save-model)",
       "anchor": "bed3ebd694afb4ff",
       "sample": "registerGuardedIpc('config:save-model', {",
-      "line": 2919,
+      "line": 2920,
       "count": 1
     },
     {
@@ -15884,7 +15884,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:save-user-preferences)",
       "anchor": "aa9520cebf2a96d3",
       "sample": "registerGuardedIpc('config:save-user-preferences', {",
-      "line": 3129,
+      "line": 3130,
       "count": 1
     },
     {
@@ -15894,7 +15894,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(config:select-google-credential)",
       "anchor": "80ac8ab43e20aa7e",
       "sample": "registerGuardedIpc('config:select-google-credential', {",
-      "line": 2895,
+      "line": 2896,
       "count": 1
     },
     {
@@ -15904,7 +15904,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:apply)",
       "anchor": "25487c37a562a17f",
       "sample": "registerGuardedIpc('taskPresets:apply', {",
-      "line": 3113,
+      "line": 3114,
       "count": 1
     },
     {
@@ -15914,7 +15914,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:delete)",
       "anchor": "2da2179e628730dc",
       "sample": "registerGuardedIpc('taskPresets:delete', {",
-      "line": 3118,
+      "line": 3119,
       "count": 1
     },
     {
@@ -15924,7 +15924,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:list)",
       "anchor": "0f481da552197916",
       "sample": "registerGuardedIpc('taskPresets:list', {",
-      "line": 3103,
+      "line": 3104,
       "count": 1
     },
     {
@@ -15934,7 +15934,7 @@
       "symbol": "registerConfigIpc->registerGuardedIpc(taskPresets:save)",
       "anchor": "bc25fedfeb61e5f7",
       "sample": "registerGuardedIpc('taskPresets:save', {",
-      "line": 3108,
+      "line": 3109,
       "count": 1
     },
     {
@@ -16484,7 +16484,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(app:get-version)",
       "anchor": "0baef1fbabaf594a",
       "sample": "registerGuardedIpc('app:get-version', {",
-      "line": 294,
+      "line": 295,
       "count": 1
     },
     {
@@ -16494,7 +16494,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(update:check)",
       "anchor": "8e9e1706f087fb38",
       "sample": "registerGuardedIpc('update:check', {",
-      "line": 299,
+      "line": 300,
       "count": 1
     },
     {
@@ -16504,7 +16504,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(update:download)",
       "anchor": "51fe9f375e7542fd",
       "sample": "registerGuardedIpc('update:download', {",
-      "line": 305,
+      "line": 306,
       "count": 1
     },
     {
@@ -16514,7 +16514,7 @@
       "symbol": "registerUpdateIpc->registerGuardedIpc(update:install)",
       "anchor": "ebe22e3d50670c83",
       "sample": "registerGuardedIpc('update:install', {",
-      "line": 321,
+      "line": 322,
       "count": 1
     },
     {

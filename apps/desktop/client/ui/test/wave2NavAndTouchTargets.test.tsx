@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SideNav } from '../src/features/side-nav/SideNav';
 import {
@@ -101,6 +101,128 @@ describe('Wave 2 Slice W2-B: SideNav progressive disclosure & M2 CSS', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const activeBtn = screen.getByRole('button', { name: translate('zh-CN', 'nav.imageGen') });
     expect(activeBtn).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('allows collapsing and re-expanding More Tools while an extended page is active', () => {
+    useAppStore.setState({ activePage: 'materials', mainView: 'page' } as never);
+    render(
+      <ClosureFluentProvider>
+        <SideNav labelled />
+      </ClosureFluentProvider>,
+    );
+
+    const toggle = screen.getByTestId('sidenav-more-tools-toggle');
+    const materialsLabel = translate('zh-CN', 'nav.materials');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute(
+      'aria-label',
+      translate('zh-CN', 'nav.moreToolsActiveAria', { count: extendedNavItems.length }),
+    );
+    expect(toggle).not.toHaveAttribute('aria-current');
+    expect(toggle.className).not.toContain('icon-rail-more-toggle--has-active');
+    expect(screen.getByRole('button', { name: materialsLabel })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute(
+      'aria-label',
+      translate('zh-CN', 'nav.expandMoreTools', { count: extendedNavItems.length }),
+    );
+    expect(toggle).toHaveAttribute('aria-current', 'page');
+    expect(toggle.className).toContain('icon-rail-more-toggle--has-active');
+    expect(screen.queryByRole('button', { name: materialsLabel })).toBeNull();
+    const hiddenMaterials = screen.getByRole('button', { name: materialsLabel, hidden: true });
+    expect(hiddenMaterials).not.toHaveAttribute('aria-current');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute(
+      'aria-label',
+      translate('zh-CN', 'nav.moreToolsActiveAria', { count: extendedNavItems.length }),
+    );
+    expect(toggle).not.toHaveAttribute('aria-current');
+    expect(toggle.className).not.toContain('icon-rail-more-toggle--has-active');
+    expect(screen.getByRole('button', { name: materialsLabel })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('highlights icon-rail toggle when collapsed on active extended page and settles on transitionend', () => {
+    useAppStore.setState({ activePage: 'materials', mainView: 'page' } as never);
+    const { container } = render(
+      <ClosureFluentProvider>
+        <SideNav labelled={false} />
+      </ClosureFluentProvider>,
+    );
+
+    const toggle = screen.getByTestId('sidenav-more-tools-toggle');
+    const collapseEl = container.querySelector('.icon-rail-more-collapse')!;
+    expect(collapseEl).toHaveAttribute('data-open', 'true');
+    expect(collapseEl).toHaveAttribute('data-settled', 'true');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-current', 'page');
+    expect(toggle.className).toContain('icon-rail-more-toggle--has-active');
+    expect(toggle.className).toContain('icon-rail-btnActive');
+    expect(collapseEl).toHaveAttribute('data-open', 'false');
+    expect(collapseEl).not.toHaveAttribute('data-settled');
+
+    fireEvent.click(toggle);
+    expect(collapseEl).toHaveAttribute('data-open', 'true');
+    expect(collapseEl).not.toHaveAttribute('data-settled');
+    fireEvent.transitionEnd(collapseEl, { propertyName: 'grid-template-rows' });
+    expect(collapseEl).toHaveAttribute('data-settled', 'true');
+  });
+
+  it('auto-expands More Tools again when navigating away to writing and back to materials', () => {
+    useAppStore.setState({ activePage: 'materials', mainView: 'page' } as never);
+    render(
+      <ClosureFluentProvider>
+        <SideNav labelled />
+      </ClosureFluentProvider>,
+    );
+
+    const toggle = screen.getByTestId('sidenav-more-tools-toggle');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    act(() => {
+      useAppStore.setState({ activePage: 'writing', mainView: 'page' } as never);
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    act(() => {
+      useAppStore.setState({ activePage: 'materials', mainView: 'page' } as never);
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByRole('button', { name: translate('zh-CN', 'nav.materials') }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('stays consistent under rapid repeated toggle clicks', () => {
+    const { container } = render(
+      <ClosureFluentProvider>
+        <SideNav labelled />
+      </ClosureFluentProvider>,
+    );
+
+    const toggle = screen.getByTestId('sidenav-more-tools-toggle');
+    const collapseEl = container.querySelector('.icon-rail-more-collapse')!;
+    for (let i = 0; i < 5; i += 1) {
+      fireEvent.click(toggle);
+    }
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(collapseEl).toHaveAttribute('data-open', 'true');
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(collapseEl).toHaveAttribute('data-open', 'false');
   });
 
   it('preserves 2B hover reveal & Wave 1 clamp while disabling width transition under .icon-rail--motion', () => {

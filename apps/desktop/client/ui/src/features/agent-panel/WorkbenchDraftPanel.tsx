@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  canonicalSourceRefJson,
   type PiNativeChapterCheckpointRef,
   type WorkbenchDraft,
   type WorkbenchDraftRef,
@@ -14,7 +13,6 @@ import { formatShortcut } from '../../shared/platform/macosShortcuts';
 import {
   Badge,
   Button,
-  Checkbox,
   Dialog,
   DialogActions,
   DialogBody,
@@ -22,16 +20,14 @@ import {
   DialogSurface,
   DialogTitle,
   Field,
+  FluentIcon,
   Input,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
   Select,
   Textarea,
 } from '../../shared/components/fluent';
 import { PanelBody, PanelError, PanelLoading, PanelShell } from '../../shared/components/panel';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
-import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import { useModalStackRegistration, useModalStackStore } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
@@ -45,6 +41,7 @@ import {
 } from '../../shared/api/workbench';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { renderAgentMessageMarkdown } from './markdown';
+import { WorkbenchDraftSourcesPopover } from './WorkbenchDraftSourcesPopover';
 import { WorkbenchRetainedRecordsView } from './WorkbenchRetainedRecordsView';
 import {
   applyWorkbenchDraftWithConfirmation,
@@ -155,6 +152,7 @@ export function WorkbenchDraftPanel({
     buffers.get(scopeKey) ?? { selected: '', editors: new Map() },
   );
   const [selected, setSelected] = useState(buffer.current.selected);
+  const [detailOpenNarrow, setDetailOpenNarrow] = useState(Boolean(buffer.current.selected));
   const [, setEditorRevision] = useState(0);
   const [summaries, setSummaries] = useState<Summary[]>([]);
   const [query, setQuery] = useState('');
@@ -192,10 +190,44 @@ export function WorkbenchDraftPanel({
   });
   const panelRef = useRef<HTMLElement>(null);
   const titleTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const backBtnRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const sourcesOpenRef = useRef(false);
+  const lastSelectedForFocusRef = useRef('');
+  const pendingFocusRef = useRef<'back' | 'title' | 'card' | null>(null);
+  const focusRafRef = useRef<number | null>(null);
   const readSequence = useRef(0);
   const listSequence = useRef(0);
   const qualificationSequence = useRef(0);
   const alive = useRef(true);
+  const isNarrowViewport = useCallback(() => {
+    const w = panelRef.current?.clientWidth ?? 0;
+    return w > 0 && w <= 640;
+  }, []);
+  const scheduleFocus = useCallback((fn: () => void) => {
+    if (focusRafRef.current !== null && typeof cancelAnimationFrame === 'function')
+      cancelAnimationFrame(focusRafRef.current);
+    focusRafRef.current =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(() => {
+            focusRafRef.current = null;
+            if (alive.current) fn();
+          })
+        : null;
+    if (typeof requestAnimationFrame !== 'function' && alive.current) fn();
+  }, []);
+  const openLocalSelection = useCallback(
+    (key: string, focusTarget: 'back' | 'title' = 'back') => {
+      buffer.current.selected = key;
+      lastSelectedForFocusRef.current = key;
+      setSelected(key);
+      setDetailOpenNarrow(true);
+      setError(null);
+      setSource({ key: '', loading: false, error: false });
+      if (isNarrowViewport()) pendingFocusRef.current = focusTarget;
+    },
+    [isNarrowViewport],
+  );
   const resetQualificationRead = useCallback(() => {
     qualificationSequence.current += 1;
     setQualificationRead({ key: '', loading: false, error: false });
@@ -220,6 +252,10 @@ export function WorkbenchDraftPanel({
       alive.current = false;
       readSequence.current += 1;
       qualificationSequence.current += 1;
+      if (focusRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
     };
   }, [buffers, scopeKey]);
   useEffect(() => {
@@ -259,6 +295,7 @@ export function WorkbenchDraftPanel({
       buffer.current.failedRead = undefined;
       buffer.current.selected = key;
       setSelected(key);
+      setDetailOpenNarrow(true);
       setError(null);
       setSource({ key: '', loading: false, error: false });
       const cached = buffer.current.editors.get(key);
@@ -392,13 +429,18 @@ export function WorkbenchDraftPanel({
     };
     const key = draftKey(sessionId, content.id);
     buffer.current.editors.set(key, { content, owner: sessionId, version: 0, dirty: true });
-    buffer.current.selected = key;
-    setSelected(key);
-    setError(null);
     readSequence.current += 1;
     setLoading(false);
-    setSource({ key: '', loading: false, error: false });
-  }, [isSandboxShowcase, sessionId, sessionPending, onEnsureSession, resetQualificationRead, t]);
+    openLocalSelection(key, 'title');
+  }, [
+    isSandboxShowcase,
+    sessionId,
+    sessionPending,
+    onEnsureSession,
+    resetQualificationRead,
+    t,
+    openLocalSelection,
+  ]);
   useEffect(() => {
     if (
       !sessionId ||
@@ -486,10 +528,7 @@ export function WorkbenchDraftPanel({
     buffer.current.saveFailed = undefined;
     buffer.current.failedRead = undefined;
     buffer.current.editors.set(key, { content, owner: sessionId, version: 0, dirty: true });
-    buffer.current.selected = key;
-    setSelected(key);
-    setError(null);
-    setSource({ key: '', loading: false, error: false });
+    openLocalSelection(key, 'back');
   };
 
   const refreshQualifications = async () => {
@@ -626,12 +665,9 @@ export function WorkbenchDraftPanel({
     };
     const key = draftKey(sessionId, content.id);
     buffer.current.editors.set(key, { content, owner: sessionId, version: 0, dirty: true });
-    buffer.current.selected = key;
-    setSelected(key);
     readSequence.current += 1;
     setLoading(false);
-    setError(null);
-    setSource({ key: '', loading: false, error: false });
+    openLocalSelection(key, 'back');
   };
   const retainedRecords = (
     <WorkbenchRetainedRecordsView
@@ -735,6 +771,7 @@ export function WorkbenchDraftPanel({
       if (retained.selected === targetKey) {
         retained.selected = '';
         setSelected('');
+        setDetailOpenNarrow(false);
         setError(null);
         setSource({ key: '', loading: false, error: false });
         resetQualificationRead();
@@ -816,6 +853,7 @@ export function WorkbenchDraftPanel({
         retained.selected = '';
         if (alive.current) {
           setSelected('');
+          setDetailOpenNarrow(false);
           setError(null);
           setSource({ key: '', loading: false, error: false });
           resetQualificationRead();
@@ -878,6 +916,9 @@ export function WorkbenchDraftPanel({
   const allItems = [...localUnsavedItems, ...summaryItems];
   const currentSessionItems = allItems.filter((item) => item.sessionId === sessionId);
   const otherSessionItems = allItems.filter((item) => item.sessionId !== sessionId);
+  const isDetailOpen = detailOpenNarrow && Boolean(selected);
+  const isEmptyLibrary = !loading && allItems.length === 0 && !submittedQuery.trim();
+  const selectedItemIndex = selected ? allItems.findIndex((item) => item.key === selected) : -1;
   const selectedItemMeta = editor
     ? resolveSessionMeta(
         editor.owner,
@@ -885,19 +926,50 @@ export function WorkbenchDraftPanel({
       )
     : undefined;
 
+  const handleBackToList = useCallback(() => {
+    lastSelectedForFocusRef.current = selected || lastSelectedForFocusRef.current;
+    pendingFocusRef.current = 'card';
+    setDetailOpenNarrow(false);
+  }, [selected]);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    if (target === 'back' && isDetailOpen && backBtnRef.current) {
+      pendingFocusRef.current = null;
+      scheduleFocus(() => backBtnRef.current?.focus());
+    } else if (target === 'title' && isDetailOpen && titleTextareaRef.current) {
+      pendingFocusRef.current = null;
+      scheduleFocus(() => titleTextareaRef.current?.focus());
+    } else if (target === 'card' && !isDetailOpen) {
+      const returnKey = lastSelectedForFocusRef.current;
+      pendingFocusRef.current = null;
+      scheduleFocus(() => {
+        const escaped =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(returnKey)
+            : returnKey.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        const card = returnKey
+          ? panelRef.current?.querySelector<HTMLButtonElement>(`[data-draft-key="${escaped}"]`)
+          : null;
+        if (card) card.focus();
+        else searchInputRef.current?.focus();
+      });
+    }
+  }, [isDetailOpen, hasEditor, scheduleFocus]);
+
   const activateDraftItem = (item: (typeof allItems)[number]) => {
     setViewMode('edit');
+    lastSelectedForFocusRef.current = item.key;
     const cached = buffer.current.editors.get(item.key);
     if (cached && (item.localOnly || cached.dirty)) {
       readSequence.current += 1;
       resetQualificationRead();
-      buffer.current.selected = item.key;
-      setSelected(item.key);
-      setError(null);
       setLoading(false);
-      setSource({ key: '', loading: false, error: false });
+      openLocalSelection(item.key, 'back');
       return;
     }
+    if (isNarrowViewport()) pendingFocusRef.current = 'back';
     void select({ sessionId: item.sessionId, draftId: item.id, version: item.version });
   };
 
@@ -1037,7 +1109,23 @@ export function WorkbenchDraftPanel({
           }
           return;
         }
-        if (!embedded && event.key === 'Escape' && !event.defaultPrevented) {
+        if (
+          !embedded &&
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing &&
+          !applyDialogOpen &&
+          !useModalStackStore.getState().hasAnyModal() &&
+          !useConfirmStore.getState().confirmOpen &&
+          !sourcesOpenRef.current &&
+          !document.querySelector('.workbench-draft-sources')
+        ) {
+          if (isNarrowViewport() && isDetailOpen) {
+            event.preventDefault();
+            event.stopPropagation();
+            handleBackToList();
+            return;
+          }
           event.stopPropagation();
           onClose();
         }
@@ -1082,8 +1170,11 @@ export function WorkbenchDraftPanel({
             />
           )}
 
-          <div className="wb-draft-layout">
-            <div className="wb-draft-sidebar">
+          <div
+            className={`wb-draft-layout${isDetailOpen ? ' is-detail-open' : ''}`}
+            data-empty-library={isEmptyLibrary ? 'true' : 'false'}
+          >
+            <div className="wb-draft-sidebar closure-draft-pane">
               <div className="wb-draft-sidebar__top">
                 <form
                   className="wb-draft-search-bar"
@@ -1094,6 +1185,7 @@ export function WorkbenchDraftPanel({
                   }}
                 >
                   <Input
+                    ref={searchInputRef}
                     size="small"
                     className="wb-draft-search-input"
                     aria-label={t('workbench.drafts.search')}
@@ -1165,6 +1257,7 @@ export function WorkbenchDraftPanel({
                             type="button"
                             aria-label={item.title || t('workbench.drafts.untitled')}
                             className={`wb-draft-card${selected === item.key ? ' is-active' : ''}`}
+                            data-draft-key={item.key}
                             onClick={() => activateDraftItem(item)}
                           >
                             <div className="wb-draft-card__top" aria-hidden="true">
@@ -1213,7 +1306,9 @@ export function WorkbenchDraftPanel({
                         </div>
                       ))
                     ) : (
-                      <div className="wb-draft-group__empty">
+                      <div
+                        className={`wb-draft-group__empty${otherSessionItems.length > 0 ? ' is-compact' : ''}`}
+                      >
                         {t('workbench.drafts.currentSessionEmpty')}
                       </div>
                     )}
@@ -1236,6 +1331,7 @@ export function WorkbenchDraftPanel({
                             type="button"
                             aria-label={item.title || t('workbench.drafts.untitled')}
                             className={`wb-draft-card wb-draft-card--other${selected === item.key ? ' is-active' : ''}`}
+                            data-draft-key={item.key}
                             onClick={() => activateDraftItem(item)}
                           >
                             <div className="wb-draft-card__top" aria-hidden="true">
@@ -1304,7 +1400,27 @@ export function WorkbenchDraftPanel({
               )}
             </div>
 
-            <div className="wb-draft-canvas">
+            <div className="wb-draft-canvas closure-draft-pane">
+              {isDetailOpen && (
+                <div className="wb-draft-narrow-bar">
+                  <Button
+                    ref={backBtnRef}
+                    type="button"
+                    appearance="subtle"
+                    size="small"
+                    className="wb-draft-narrow-bar__back"
+                    icon={<FluentIcon name="back" />}
+                    onClick={handleBackToList}
+                  >
+                    {t('settingPage.detail.back')}
+                  </Button>
+                  {allItems.length > 1 && selectedItemIndex >= 0 && (
+                    <span className="wb-draft-narrow-bar__count" aria-hidden="true">
+                      {`${selectedItemIndex + 1} / ${allItems.length}`}
+                    </span>
+                  )}
+                </div>
+              )}
               {editor ? (
                 <div className="wb-draft-sheet">
                   <div className="wb-draft-canvas__header">
@@ -1472,148 +1588,25 @@ export function WorkbenchDraftPanel({
                           {t('workbench.drafts.quoteToChat')}
                         </Button>
 
-                        <Popover
-                          positioning="below-end"
-                          onOpenChange={(_, data) => {
-                            if (data.open) void refreshQualifications();
+                        <WorkbenchDraftSourcesPopover
+                          locale={locale}
+                          selectedKey={selected}
+                          version={editor.version}
+                          own={own}
+                          saving={saving}
+                          content={editor.content}
+                          sourceQualifications={editor.sourceQualifications}
+                          qualificationRead={qualificationRead}
+                          source={source}
+                          retainedRecords={retainedRecords}
+                          migrationNotice={migrationNotice}
+                          onOpenChange={(open) => {
+                            sourcesOpenRef.current = open;
                           }}
-                        >
-                          <PopoverTrigger disableButtonEnhancement>
-                            <Button appearance="subtle" size="small">
-                              {t('workbench.drafts.sources')}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverSurface className="workbench-draft-sources">
-                            <div className="wb-draft-popover__section">
-                              <div className="wb-draft-popover__section-title">
-                                {t('workbench.drafts.recallSettingTitle')}
-                              </div>
-                              <Checkbox
-                                label={t('workbench.drafts.exclude')}
-                                checked={editor.content.excluded}
-                                disabled={!own || saving}
-                                onChange={(_, data) => update({ excluded: data.checked === true })}
-                              />
-                              <span className="wb-draft-popover__hint">
-                                {t('workbench.drafts.recallSettingHint')}
-                              </span>
-                            </div>
-
-                            <div className="wb-draft-popover__section">
-                              <div className="wb-draft-popover__section-head">
-                                <span className="wb-draft-popover__section-title">
-                                  {t('workbench.drafts.linkedSourcesTitle')}
-                                </span>
-                                {Boolean(editor.content.sourceRefs?.length) && (
-                                  <Button
-                                    appearance="subtle"
-                                    size="small"
-                                    disabled={
-                                      editor.version === 0 ||
-                                      (qualificationRead.key === selected &&
-                                        qualificationRead.loading)
-                                    }
-                                    onClick={() => {
-                                      void refreshQualifications();
-                                    }}
-                                  >
-                                    {t('workbench.drafts.refreshSources')}
-                                  </Button>
-                                )}
-                              </div>
-
-                              {qualificationRead.key === selected && qualificationRead.error && (
-                                <PanelError message={t('workbench.drafts.qualificationFailed')} />
-                              )}
-
-                              {(editor.content.sourceRefs ?? []).map((ref, index) => {
-                                const candidate = editor.sourceQualifications?.[index];
-                                const qualification =
-                                  candidate?.expected &&
-                                  canonicalSourceRefJson(candidate.expected) ===
-                                    canonicalSourceRefJson(ref)
-                                    ? candidate
-                                    : undefined;
-                                const checking =
-                                  qualificationRead.key === selected && qualificationRead.loading;
-                                return (
-                                  <div key={index} className="workbench-draft-source-ref">
-                                    <span>
-                                      {ref.domain} / {ref.sourceId}
-                                    </span>
-                                    <Badge appearance="outline" size="small">
-                                      {t(
-                                        `workbench.drafts.qualification.${checking ? 'checking' : (qualification?.status ?? 'unverified')}`,
-                                      )}
-                                    </Badge>
-                                    {!checking && qualification?.reason && (
-                                      <span>
-                                        {t(`workbench.drafts.sourceReason.${qualification.reason}`)}
-                                      </span>
-                                    )}
-                                    {!checking && qualification && (
-                                      <span>
-                                        {t('workbench.drafts.lastChecked', {
-                                          time: new Date(qualification.checkedAtMs).toLocaleString(
-                                            locale,
-                                          ),
-                                        })}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
-
-                              {editor.content.discussionRefs.map((ref) => (
-                                <Button
-                                  key={JSON.stringify(ref)}
-                                  appearance="subtle"
-                                  size="small"
-                                  onClick={() => {
-                                    void showSource('discussion', ref);
-                                  }}
-                                >
-                                  {t(
-                                    ref.lcmSummaryEntryId
-                                      ? 'workbench.drafts.expandOriginal'
-                                      : 'workbench.drafts.readDiscussion',
-                                  )}
-                                </Button>
-                              ))}
-
-                              {(editor.content.checkpointRefs ?? []).map((ref) => (
-                                <Button
-                                  key={JSON.stringify(ref)}
-                                  appearance="subtle"
-                                  size="small"
-                                  onClick={() => {
-                                    void showSource('checkpoint', ref);
-                                  }}
-                                >
-                                  {t('workbench.drafts.readCheckpoint', { version: ref.revision })}
-                                </Button>
-                              ))}
-
-                              {!editor.content.sourceRefs?.length &&
-                                !editor.content.discussionRefs.length &&
-                                !editor.content.checkpointRefs?.length && (
-                                  <span className="wb-draft-popover__empty">
-                                    {t('workbench.drafts.noBoundSources')}
-                                  </span>
-                                )}
-
-                              {source.loading && <PanelLoading rows={1} />}
-                              {source.error && (
-                                <PanelError message={t('workbench.drafts.sourceFailed')} />
-                              )}
-                              {source.text !== undefined && (
-                                <pre className="workbench-draft-original">{source.text}</pre>
-                              )}
-                              {retainedRecords}
-                              {migrationNotice}
-                            </div>
-                          </PopoverSurface>
-                        </Popover>
+                          onRefreshQualifications={refreshQualifications}
+                          onExcludeChange={(excluded) => update({ excluded })}
+                          onShowSource={showSource}
+                        />
 
                         {own ? (
                           <>
@@ -1692,6 +1685,8 @@ export function WorkbenchDraftPanel({
                     />
                   )}
                 </div>
+              ) : loading && selected ? (
+                <PanelLoading rows={4} />
               ) : (
                 <div className="wb-draft-empty-canvas">
                   <div className="wb-draft-empty-canvas__card">

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkbenchDraft } from '@closure/shared-contracts';
@@ -781,5 +783,193 @@ describe('native-backed workbench draft pane', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('toggles narrow drilldown classes, empty-library flag, compact hint, and async read loading', async () => {
+    port.discover.mockResolvedValue({ drafts: [] });
+    const { container } = mount();
+    await waitFor(() => expect(port.discover).toHaveBeenCalled());
+    const layout = container.querySelector('.wb-draft-layout')!;
+    expect(layout).toHaveAttribute('data-empty-library', 'true');
+    expect(layout).not.toHaveClass('is-detail-open');
+
+    // Searching with no matches keeps data-empty-library="false" (list view empty message, not create card).
+    const searchInput = screen.getByRole('textbox', {
+      name: "Search this work's conversation drafts",
+    });
+    fireEvent.change(searchInput, { target: { value: 'missing-keyword' } });
+    fireEvent.submit(searchInput.closest('form')!);
+    await waitFor(() =>
+      expect(port.discover).toHaveBeenLastCalledWith(
+        expect.objectContaining({ query: 'missing-keyword' }),
+      ),
+    );
+    expect(layout).toHaveAttribute('data-empty-library', 'false');
+
+    // Clearing search and returning two drafts (0 current, 2 other) uses compact current-empty hint.
+    const secondOther: WorkbenchDraft = {
+      ...foreign,
+      id: 'draft-c',
+      title: 'Second foreign idea',
+    };
+    const { body: _b2, ...secondOtherSummary } = secondOther;
+    port.discover.mockResolvedValue({ drafts: [foreignSummary, secondOtherSummary] });
+    fireEvent.change(searchInput, { target: { value: '' } });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Earlier discussion' })).toBeInTheDocument(),
+    );
+    expect(layout).toHaveAttribute('data-empty-library', 'false');
+    expect(layout).not.toHaveClass('is-detail-open');
+    expect(container.querySelector('.wb-draft-group__empty')).toHaveClass('is-compact');
+
+    // Clicking a card while read is pending enters detail and shows PanelLoading (not empty canvas card).
+    const pendingRead = deferred<WorkbenchDraft>();
+    port.read.mockReturnValueOnce(pendingRead.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier discussion' }));
+    expect(layout).toHaveClass('is-detail-open');
+    expect(screen.getByRole('button', { name: 'Back to list' })).toBeInTheDocument();
+    expect(container.querySelector('.wb-draft-narrow-bar__count')?.textContent).toBe('1 / 2');
+    expect(container.querySelector('.wb-draft-empty-canvas')).toBeNull();
+    expect(container.querySelector('.wb-draft-canvas .closure-panel-loading')).not.toBeNull();
+
+    await act(async () => {
+      pendingRead.resolve(foreign);
+    });
+    expect(await screen.findByRole('textbox', { name: 'Draft body' })).toHaveValue(foreign.body);
+  });
+
+  it('preserves selection and unsaved edits when returning to list and resets detail on delete', async () => {
+    const ownDraft: WorkbenchDraft = {
+      ...foreign,
+      sessionId: 'session-a',
+      id: 'draft-own-narrow',
+      title: 'Narrow draft',
+      body: 'Original body',
+    };
+    const { body: _ob, ...ownSummary } = ownDraft;
+    port.discover.mockResolvedValue({ drafts: [ownSummary] });
+    port.read.mockResolvedValue(ownDraft);
+    const { container } = mount();
+    const layout = container.querySelector('.wb-draft-layout')!;
+    const card = await screen.findByRole('button', { name: 'Narrow draft' });
+    fireEvent.click(card);
+    const body = await screen.findByRole('textbox', { name: 'Draft body' });
+    fireEvent.change(body, { target: { value: 'Unsaved narrow edit' } });
+    expect(layout).toHaveClass('is-detail-open');
+
+    // Back to list keeps active highlight and unsaved buffer intact.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
+    expect(layout).not.toHaveClass('is-detail-open');
+    const retainedCard = screen.getByRole('button', { name: 'Narrow draft' });
+    expect(retainedCard).toHaveClass('is-active');
+    expect(retainedCard.textContent).toContain('Unsaved');
+
+    // Re-opening the same card restores the unsaved edit immediately.
+    fireEvent.click(retainedCard);
+    expect(layout).toHaveClass('is-detail-open');
+    expect(screen.getByRole('textbox', { name: 'Draft body' })).toHaveValue('Unsaved narrow edit');
+
+    // Deleting an unsaved newly created draft returns to list automatically.
+    fireEvent.click(screen.getAllByRole('button', { name: 'New draft' })[0]);
+    expect(layout).toHaveClass('is-detail-open');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete draft' }));
+    expect(layout).not.toHaveClass('is-detail-open');
+  });
+
+  it('layers Escape in narrow mode and guards against open confirm dialog or sources popover', async () => {
+    const onClose = vi.fn();
+    const rafBackup = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    }) as typeof requestAnimationFrame;
+    try {
+      port.discover.mockResolvedValue({ drafts: [foreignSummary] });
+      port.read.mockResolvedValue(foreign);
+      const { container } = render(
+        <WorkbenchDraftPanel
+          projectPath="/fixture"
+          sessionId="session-a"
+          locale="en-US"
+          hidden={false}
+          buffers={new Map()}
+          onClose={onClose}
+        />,
+      );
+      const aside = container.querySelector('aside.workbench-drafts') as HTMLElement;
+      Object.defineProperty(aside, 'clientWidth', { configurable: true, get: () => 400 });
+      const layout = container.querySelector('.wb-draft-layout')!;
+      const card = await screen.findByRole('button', { name: 'Earlier discussion' });
+      fireEvent.click(card);
+      await screen.findByRole('textbox', { name: 'Draft body' });
+      expect(layout).toHaveClass('is-detail-open');
+
+      // Focus moves to the back button on narrow entry.
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back to list' }));
+
+      // Confirm dialog open suppresses Escape on the draft panel.
+      act(() => {
+        void useConfirmStore.getState().requestConfirm({
+          title: 'Hold',
+          message: 'Confirm open',
+          confirmLabel: 'OK',
+        });
+      });
+      fireEvent.keyDown(aside, { key: 'Escape' });
+      expect(layout).toHaveClass('is-detail-open');
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => {
+        useConfirmStore.getState().resolveConfirm(false);
+      });
+
+      // Open sources popover suppresses Escape back-to-list / close.
+      fireEvent.click(screen.getByRole('button', { name: 'Sources and drafts' }));
+      await screen.findByText('AI Recall Setting');
+      fireEvent.keyDown(aside, { key: 'Escape' });
+      expect(layout).toHaveClass('is-detail-open');
+      expect(onClose).not.toHaveBeenCalled();
+      // Close popover via trigger toggle.
+      fireEvent.click(screen.getByRole('button', { name: 'Sources and drafts' }));
+      await waitFor(() => expect(document.querySelector('.workbench-draft-sources')).toBeNull());
+
+      // Pressing Escape in narrow detail returns to list and restores focus to the card.
+      fireEvent.keyDown(aside, { key: 'Escape' });
+      expect(layout).not.toHaveClass('is-detail-open');
+      expect(onClose).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Earlier discussion' }),
+      );
+
+      // Pressing Escape in narrow list closes the panel.
+      fireEvent.keyDown(aside, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      globalThis.requestAnimationFrame = rafBackup;
+    }
+  });
+
+  it('locks workbench.css narrow drilldown contract without hardcoded 220px split or banned motion hacks', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../src/features/agent-panel/workbench.css'),
+      'utf8',
+    );
+    expect(css).toMatch(/\.workbench-drafts-body\s*\{[^}]*container-name:\s*wb-drafts;/s);
+    expect(css).toMatch(/\.workbench-drafts-body\s*\{[^}]*container-type:\s*inline-size;/s);
+    expect(css).toContain('@container wb-drafts (max-width: 640px)');
+    expect(css).not.toMatch(/\.wb-draft-sidebar\s*\{[^}]*max-height:\s*220px/s);
+    expect(css).toMatch(/\.wb-draft-canvas\s+\.wb-draft-narrow-bar\s*\{[^}]*display:\s*none;/s);
+    expect(css).toMatch(/\.wb-draft-layout\[data-empty-library="true"\]:not\(\.is-detail-open\)/);
+    expect(css).toMatch(
+      /closure-fade-in\s+var\(--duration-normal\)\s+var\(--curve-decelerate-max\)/,
+    );
+    const narrowBlockIdx = css.indexOf('@container wb-drafts (max-width: 640px)');
+    expect(narrowBlockIdx).toBeGreaterThan(-1);
+    expect(narrowBlockIdx).toBeGreaterThan(css.indexOf('.wb-draft-owner-pill {'));
+    expect(narrowBlockIdx).toBeGreaterThan(css.indexOf('.wb-draft-toolbar {'));
+    expect(narrowBlockIdx).toBeGreaterThan(css.indexOf('.wb-draft-toolbar__right {'));
+    expect(narrowBlockIdx).toBeGreaterThan(
+      css.indexOf('.wb-draft-canvas .wb-draft-title-input textarea {'),
+    );
+    expect(css).not.toContain('0.01ms');
   });
 });

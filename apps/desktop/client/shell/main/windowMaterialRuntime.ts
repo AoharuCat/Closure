@@ -12,6 +12,7 @@ import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/na
  * 静态方法，材质是纯外观能力，任何失败只 warn、绝不打断偏好保存或窗口创建。
  */
 import { app, BrowserWindow, nativeTheme } from 'electron';
+import { isPackagedRuntime } from './bootstrap/runtimePackaging';
 import os from 'node:os';
 import type {
   CustomThemePreference,
@@ -110,13 +111,7 @@ function readOsRelease(): string | null {
 
 /** ORISON_FORCE_MATERIAL：仅开发/测试（未打包）生效，打包产物忽略。 */
 function readForcedMaterial(): MaterialEnv['forced'] {
-  let packaged = false;
-  try {
-    packaged = app.isPackaged === true;
-  } catch {
-    packaged = false;
-  }
-  if (packaged) return undefined;
+  if (isPackagedRuntime(app)) return undefined;
   return parseForcedMaterial(readNamespaceEnvironment('FORCE_MATERIAL'));
 }
 

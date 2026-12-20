@@ -40,6 +40,7 @@ import { mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix as pathPosix, resolve } from 'node:path';
 import { normalizeUnicodePath } from '@closure/shared-contracts';
 import { isMacosSystemRootSymlinkAlias } from '../platform/macosPath';
+import { isPackagedRuntime } from './runtimePackaging';
 
 /** 重定向的 Electron app 路径键（全部 setPath 合法且为本应用自有写面）。 */
 const APP_PATH_KEYS = [
@@ -452,10 +453,9 @@ export function applyPrivateProfileBootstrap(
   const raw = readNamespaceEnvironment('PRIVATE_PROFILE');
   const logDir = readNamespaceEnvironment('LOG_DIR');
   if (raw === undefined || raw.trim().length === 0) {
-    // electron-vite launches this package directly. Keep its existing development
-    // app/keyring identity and Chromium profile when only the workspace scope
-    // changes. Packaged Closure and explicit private profiles keep their paths.
-    if (app.isPackaged === false && app.getName() === '@closure/desktop-shell') {
+    // Keep the legacy dev app/keyring/Chromium profile for unpackaged launches;
+    // packaged Closure and explicit private profiles keep their own paths.
+    if (!isPackagedRuntime(app) && app.getName() === '@closure/desktop-shell') {
       app.setName('@orison/desktop-shell');
       const existingProfile = join(app.getPath('appData'), '@orison/desktop-shell');
       app.setPath('userData', existingProfile);

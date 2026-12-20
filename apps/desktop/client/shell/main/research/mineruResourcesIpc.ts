@@ -5,6 +5,7 @@ import {
   type MineruResourceProgressEvent,
   type MineruResourceStatus,
 } from '@closure/shared-contracts';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { MineruResourceDownloader } from './mineruResourceDownloader';
@@ -78,7 +79,7 @@ export function createProductionMineruResourceDownloader(
     userDataRoot: app.getPath('userData'),
     appRoot: app.getAppPath(),
     resourcesRoot: resolveRuntimeResourcesRoot(),
-    isPackaged: app.isPackaged,
+    isPackaged: isPackagedRuntime(app),
     beforeRuntimeMutate,
     onRuntimeChanged,
   });

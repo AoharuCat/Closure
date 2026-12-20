@@ -10,6 +10,7 @@ import {
   type MineruResourceProgressPhase,
   type MineruResourceTier,
 } from '@closure/shared-contracts';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
 import { MINERU_DEFAULT_LOCAL_PORT, MINERU_ONNX_WEIGHTS_FILES } from './mineruCatalog';
 
@@ -354,7 +355,7 @@ export function resolveMineruDetectionRoots(): {
     if (typeof electronMod?.app?.getPath === 'function') {
       userDataRoot = electronMod.app.getPath('userData');
     }
-    isPackaged = Boolean(electronMod?.app?.isPackaged);
+    isPackaged = isPackagedRuntime(electronMod?.app);
   } catch {
     /* non-Electron test host */
   }

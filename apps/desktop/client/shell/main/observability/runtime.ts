@@ -7,6 +7,7 @@ import {
   type ObservabilitySnapshot,
 } from '@closure/shared-contracts';
 import { getDb } from '../db';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { getAppVersion } from '../appVersion';
 import {
   getLogger,
@@ -84,7 +85,7 @@ export function startObservability(
     )
       throw new Error('observability/untrusted-sender');
   };
-  const resolvedConfig = resolveObservationConfiguration(app.isPackaged, process.env, {
+  const resolvedConfig = resolveObservationConfiguration(isPackagedRuntime(app), process.env, {
     origin:
       typeof __CLOSURE_OBSERVABILITY_BUILD_ORIGIN__ === 'string'
         ? __CLOSURE_OBSERVABILITY_BUILD_ORIGIN__

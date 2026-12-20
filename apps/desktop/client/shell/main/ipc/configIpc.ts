@@ -12,8 +12,8 @@ import {
   isGoogleProtocol,
   googleConnectionSchema,
   googleCredentialSelectionSchema,
+  LOCAL_MODEL_PROTOCOLS,
 } from '@closure/shared-contracts';
-import { LOCAL_MODEL_PROTOCOLS } from '@closure/shared-contracts';
 import { app, type IpcMainInvokeEvent } from 'electron';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import {
@@ -39,6 +39,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import type {
   ApiKeyEntry,
   ImportedFont,
@@ -3169,13 +3170,12 @@ export function registerConfigIpc() {
         const win = resolveWindowFromSender((event as { sender?: unknown } | undefined)?.sender);
         if (win) applyWindowMaterialFromPrefs(win, savedPrefs);
       }
-      // Wave E：语言偏好切换即时热刷新主进程 10 语原生菜单与 craft-kb 默认语种 + SQLite 索引（CR-waves-acd-13）。
-      // 测试环境下 Electron app / Menu 可能缺席，统一 try/catch 优雅跳过，不阻断偏好保存。
+      // 语言偏好切换即时热刷新 10 语原生菜单与 craft-kb 索引；测试态 app/Menu 缺席时非致命跳过。
       const nextLocale = savedPrefs.locale;
       if (nextLocale !== previousLocale) {
         try {
           if (app) {
-            applyApplicationMenu({ locale: nextLocale, isDev: !app.isPackaged });
+            applyApplicationMenu({ locale: nextLocale, isDev: !isPackagedRuntime(app) });
           }
         } catch (err) {
           getLogger().warn(

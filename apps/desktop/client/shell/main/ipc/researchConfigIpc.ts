@@ -31,6 +31,7 @@ import {
   resolveEffectiveDocParserV2View,
 } from '../research/docParserConfigV2';
 import { documentParserLocalCapability } from '../research/documentParserRuntime';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
 import { probePlatformNativeOcrCapability } from '../research/nativeOcr';
 import {
@@ -231,7 +232,7 @@ export function registerResearchConfigIpc(
         const calibratedTiers = detectProvisionedMineruTiersSync({
           runtimeAvailable: (tier) => documentParserLocalCapability(tier).available,
           appRoot: safeAppRoot,
-          isPackaged: Boolean(app?.isPackaged),
+          isPackaged: isPackagedRuntime(app),
           resourcesPath,
           userDataRoot: safeUserDataRoot,
         });

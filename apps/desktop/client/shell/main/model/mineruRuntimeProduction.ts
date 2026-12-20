@@ -13,6 +13,7 @@ import {
   describeMineruPosixPlatformSupport,
   type MineruPosixPlatformSupport,
 } from '../runtime/mineruOwnedPosixProcess';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
 export { describeMineruPosixPlatformSupport, type MineruPosixPlatformSupport };
 
@@ -220,7 +221,7 @@ export async function supplyProductionMineruRuntimeResources(
   } catch (error) {
     return { supplied: false, reason: rootPhase, cause: error };
   }
-  const catalogRoot = app.isPackaged ? `${appRoot}.unpacked` : appRoot;
+  const catalogRoot = isPackagedRuntime(app) ? `${appRoot}.unpacked` : appRoot;
   const userInstalledRoot = resolveUserInstalledMineruRoot(userRoot);
   const candidates: Array<{ catalogBaseRoot: string; catalogFile: string; payloadRoot: string }> = [
     {

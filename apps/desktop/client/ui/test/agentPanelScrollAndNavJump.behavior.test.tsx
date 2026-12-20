@@ -142,41 +142,40 @@ describe('Dialogue return-to-bottom & conversation navigator jump', () => {
     delete document.documentElement.dataset.motion;
   });
 
-  it('auto-scrolls to bottom when returning from workbench sub-tabs (方法论 / 草案) without fighting subsequent manual scroll-up', async () => {
+  it('preserves scrolled-up position when returning from workbench sub-tabs (方法论 / 草案) and settles to bottom when pinned', async () => {
     renderPanel(true);
     const container = document.querySelector('.agent-messages') as HTMLElement;
     const rig = installScrollRig(container, {
       scrollHeight: 4800,
       clientHeight: 500,
-      initialScrollTop: 200,
+      initialScrollTop: 4300,
     });
-    // Author scrolled far up before switching away.
+    // Initially pinned at bottom: returning from 方法论 must settle to bottom (4800).
     container.dispatchEvent(new Event('scroll'));
-
-    // Switch away to 方法论 (simulates display:none resetting scrollTop -> 0).
     fireEvent.click(screen.getByRole('tab', { name: '方法论' }));
     rig.setScrollTopValue(0);
     rig.scrollTopSetter.mockClear();
-
-    // Return to 对话 -> must settle to bottom (4800).
     fireEvent.click(screen.getByRole('tab', { name: '对话' }));
     await flushFrames();
     expect(rig.getScrollTop()).toBe(4800);
 
-    // Also verify 草案 -> 对话 return path.
+    // Author manually scrolls far up before switching away.
+    fireEvent.wheel(container, { deltaY: -300 });
+    rig.setScrollTopValue(200);
+    container.dispatchEvent(new Event('scroll'));
+
+    // Switch away to 草案 (simulates display:none resetting scrollTop -> 0).
     fireEvent.click(screen.getByRole('tab', { name: '草案' }));
     rig.setScrollTopValue(0);
     rig.scrollTopSetter.mockClear();
+
+    // Return to 对话 -> must restore saved position (200), neither jumping to 0 nor yanking to 4800.
     fireEvent.click(screen.getByRole('tab', { name: '对话' }));
     await flushFrames();
-    expect(rig.getScrollTop()).toBe(4800);
+    expect(rig.getScrollTop()).toBe(200);
 
-    // After returning, if author manually scrolls up, incoming assistant output must NOT yank back down.
-    fireEvent.wheel(container, { deltaY: -300 });
-    rig.setScrollTopValue(300);
-    container.dispatchEvent(new Event('scroll'));
+    // Incoming assistant output while unpinned must NOT yank back down.
     rig.scrollTopSetter.mockClear();
-
     act(() => {
       useAppStore.setState({
         agentMessages: [
@@ -195,17 +194,17 @@ describe('Dialogue return-to-bottom & conversation navigator jump', () => {
     expect(document.querySelector('.agent-new-content-pill')).not.toBeNull();
   });
 
-  it('auto-scrolls to bottom when returning from top-level page switches (panelVisible false->true & agentExpanded false->true)', async () => {
+  it('preserves scrolled-up position on top-level page switches (panelVisible false->true & agentExpanded false->true) and settles to bottom when pinned', async () => {
     const view = renderPanel(true);
     const container = document.querySelector('.agent-messages') as HTMLElement;
     const rig = installScrollRig(container, {
       scrollHeight: 5200,
       clientHeight: 500,
-      initialScrollTop: 150,
+      initialScrollTop: 4700,
     });
     container.dispatchEvent(new Event('scroll'));
 
-    // 1) Workbench pane hidden (single-surface / collapsed) -> Chromium resets scrollTop to 0 -> re-shown.
+    // 1) Pinned at bottom -> workbench hidden resets scrollTop to 0 -> re-shown settles to bottom.
     view.rerender(
       <FluentProvider theme={webLightTheme}>
         <MotionProvider>
@@ -226,7 +225,32 @@ describe('Dialogue return-to-bottom & conversation navigator jump', () => {
     await flushFrames();
     expect(rig.getScrollTop()).toBe(5200);
 
-    // 2) Full-screen workbench -> left-sidebar page (agentExpanded: false, width reflow unpins) -> back to full-screen workbench (agentExpanded: true).
+    // 2) Manually scrolled up before collapsing -> preserves exact position on reopen.
+    fireEvent.wheel(container, { deltaY: -300 });
+    rig.setScrollTopValue(150);
+    container.dispatchEvent(new Event('scroll'));
+
+    view.rerender(
+      <FluentProvider theme={webLightTheme}>
+        <MotionProvider>
+          <AgentPanel panelVisible={false} />
+        </MotionProvider>
+      </FluentProvider>,
+    );
+    rig.setScrollTopValue(0);
+    rig.scrollTopSetter.mockClear();
+
+    view.rerender(
+      <FluentProvider theme={webLightTheme}>
+        <MotionProvider>
+          <AgentPanel panelVisible={true} />
+        </MotionProvider>
+      </FluentProvider>,
+    );
+    await flushFrames();
+    expect(rig.getScrollTop()).toBe(150);
+
+    // 3) Full-screen workbench -> left-sidebar page (agentExpanded: false, scrolled up to 120) -> back to full-screen workbench (agentExpanded: true) preserves 120.
     act(() => {
       useAppStore.setState({ agentExpanded: false });
     });
@@ -238,7 +262,7 @@ describe('Dialogue return-to-bottom & conversation navigator jump', () => {
       useAppStore.setState({ agentExpanded: true });
     });
     await flushFrames();
-    expect(rig.getScrollTop()).toBe(5200);
+    expect(rig.getScrollTop()).toBe(120);
   });
 
   it('jumps to a mounted turn when clicking a scrubber dot, unpins sticky bottom, and never snaps back down on new content', async () => {

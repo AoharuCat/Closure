@@ -4,6 +4,7 @@ import path from 'node:path';
 import electronUpdater from 'electron-updater';
 import type { UpdateCheckResult, UpdateEvent } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { getAppVersion } from '../appVersion';
 import { registerGuardedIpc } from '../security/guardedIpc';
 
@@ -103,7 +104,7 @@ export function isMajorBump(current: string, latest: string): boolean {
  * to a manual GitHub-release download for portable builds.
  */
 export function canSelfUpdate(): boolean {
-  if (!app.isPackaged) return false;
+  if (!isPackagedRuntime(app)) return false;
   if (process.platform === 'darwin') return false;
   if (process.platform === 'linux' && !process.env.APPIMAGE) return false;
   try {
@@ -206,7 +207,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const currentVersion = getAppVersion();
 
   // electron-updater throws when unpackaged — surface a dev status instead.
-  if (!app.isPackaged) {
+  if (!isPackagedRuntime(app)) {
     return { status: 'dev', currentVersion };
   }
 
@@ -244,7 +245,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
 
 /** Silently check on startup; only the renderer surfaces a prompt if a version is found. */
 export async function checkForUpdateOnStartup(): Promise<void> {
-  if (!app.isPackaged) return;
+  if (!isPackagedRuntime(app)) return;
   // NSIS builds drive the renderer via autoUpdater's own events. Portable builds
   // have no event stream, so push an `available` event from the API result.
   if (!canSelfUpdate()) {

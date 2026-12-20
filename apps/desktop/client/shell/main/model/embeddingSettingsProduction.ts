@@ -35,6 +35,7 @@ import { GlobalMaterialDerivedIndexAdmissionError } from '../runtime/piDurable/g
 import { ARTIFACT_ID } from './localEmbedding/catalog';
 import { EmbeddingSettings } from './embeddingSettings';
 import { productionRerankerRoots } from './rerankerResourcesProduction';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
 
 /** Fixed Main-only roots. Renderer DTOs carry catalog IDs, never URLs or filesystem paths. */
@@ -53,7 +54,7 @@ export function createProductionEmbeddingSettings(
     writableRoot: path.join(app.getPath('userData'), 'local-embedding', 'models', ARTIFACT_ID),
     runtimeDirectory: path.join(base, 'runtime'),
     rerankerWritableRoot: rerankerRoots.writableRoot,
-    workerEntry: app.isPackaged
+    workerEntry: isPackagedRuntime(app)
       ? path.join(app.getAppPath(), 'dist', 'main', 'embeddingUtilityEntry.cjs')
       : path.join(__dirname, 'embeddingUtilityEntry.cjs'),
     vectorDirectory: path.join(resolveRegistryStateRoot(), 'vectors'),

@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { FullScreenMaximizeRegular, FullScreenMinimizeRegular } from '@fluentui/react-icons';
 import {
@@ -17,7 +17,6 @@ import type { SidebarPanel } from '../../shared/store/types';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { rememberSettingsDialogOpener } from '../../shared/components/settingsDialogFocus';
 import { NavIndicator } from '../../shared/components/NavIndicator';
-import { SpringCollapse } from '../../shared/components/motion';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import {
@@ -55,9 +54,11 @@ function NavControl({
   onClick,
   onDoubleClick,
   page,
+  suppressCurrent,
   focusProps,
   trailingAction,
   ariaExpanded,
+  className,
   testId,
 }: {
   label: string;
@@ -67,9 +68,11 @@ function NavControl({
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   onDoubleClick?: (event: MouseEvent<HTMLButtonElement>) => void;
   page?: boolean;
+  suppressCurrent?: boolean;
   focusProps?: ReturnType<typeof useRestoreFocusTarget>;
   trailingAction?: ReactNode;
   ariaExpanded?: boolean;
+  className?: string;
   testId?: string;
 }) {
   const hasTrailing = Boolean(trailingAction && labelled);
@@ -77,9 +80,9 @@ function NavControl({
     <Button
       appearance="subtle"
       icon={<FluentIcon name={icon} filled={selected} />}
-      className={`icon-rail-btn closure-nav-control${selected ? ' icon-rail-btnActive' : ''}${hasTrailing ? ' icon-rail-btn--with-action' : ''}`}
+      className={`icon-rail-btn closure-nav-control${selected ? ' icon-rail-btnActive' : ''}${hasTrailing ? ' icon-rail-btn--with-action' : ''}${className ? ` ${className}` : ''}`}
       aria-label={label}
-      aria-current={page && selected ? 'page' : undefined}
+      aria-current={page && selected && !suppressCurrent ? 'page' : undefined}
       aria-pressed={!page && ariaExpanded === undefined ? selected : undefined}
       aria-expanded={ariaExpanded}
       data-testid={testId}
@@ -118,7 +121,6 @@ export function SideNav({
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [suppressReveal, setSuppressReveal] = useState(false);
-  const [moreToolsManualOpen, setMoreToolsManualOpen] = useState(false);
   const drawerMotion = useDialogMotion(drawer && drawerOpen);
   useModalStackRegistration('side-nav-drawer', drawer && drawerOpen, 'dialog', () =>
     setDrawerOpen(false),
@@ -221,7 +223,7 @@ export function SideNav({
       onClick={() => goSidebar(panel)}
     />
   );
-  const pageItem = (item: PageNavItem) => (
+  const pageItem = (item: PageNavItem, suppressCurrent = false) => (
     <NavControl
       key={item.id}
       label={t(item.i18nKey)}
@@ -229,22 +231,43 @@ export function SideNav({
       labelled={labelled || drawer}
       selected={mainVisible && mainView === 'page' && activePage === item.id}
       page
+      suppressCurrent={suppressCurrent}
       onClick={() => goPage(item.id)}
     />
   );
   const isExpanded = labelled || drawer;
   const isExtendedPageActive =
     mainVisible && mainView === 'page' && EXTENDED_NAV_PAGE_IDS.has(activePage);
-  const moreToolsOpen = moreToolsManualOpen || isExtendedPageActive;
-  const moreToolsToggleLabel = isExtendedPageActive
-    ? t('nav.moreToolsActiveAria', { count: extendedNavItems.length })
-    : t(moreToolsOpen ? 'nav.collapseMoreTools' : 'nav.expandMoreTools', {
-        count: extendedNavItems.length,
-      });
+  const [moreToolsOpen, setMoreToolsOpen] = useState(isExtendedPageActive);
+  const [moreToolsSettled, setMoreToolsSettled] = useState(isExtendedPageActive);
+  const prevExtendedActiveKeyRef = useRef<string | null>(isExtendedPageActive ? activePage : null);
+  useEffect(() => {
+    const nextKey = isExtendedPageActive ? activePage : null;
+    if (nextKey !== null && nextKey !== prevExtendedActiveKeyRef.current) {
+      setMoreToolsOpen(true);
+    }
+    prevExtendedActiveKeyRef.current = nextKey;
+  }, [isExtendedPageActive, activePage]);
+  const toggleMoreTools = () => {
+    setMoreToolsSettled(false);
+    setMoreToolsOpen((prev) => !prev);
+  };
+  const isMoreToggleActive = isExtendedPageActive && !moreToolsOpen;
+  const moreToolsToggleLabel =
+    isExtendedPageActive && moreToolsOpen
+      ? t('nav.moreToolsActiveAria', { count: extendedNavItems.length })
+      : t(moreToolsOpen ? 'nav.collapseMoreTools' : 'nav.expandMoreTools', {
+          count: extendedNavItems.length,
+        });
   // W2（design §7.1 / R5.2）：页面项的选中指示条（NavigationView 式滑动）。只跟随
   // aria-current="page" 的页面项——侧栏/工作台/设置是开关（aria-pressed），可与页面
-  // 同时点亮，只用填充表达。键含 labelled 与更多工具开合态，几何变化后重新定位。
-  const indicatorKey = `${mainVisible && mainView === 'page' ? activePage : ''}|${isExpanded ? 'labelled' : 'icons'}|${moreToolsOpen ? 'more-open' : 'more-closed'}`;
+  // 同时点亮，只用填充表达。仅当当前页在扩展组内或切换了 labelled 时重测位置。
+  const indicatorMorePart = isExtendedPageActive
+    ? moreToolsOpen
+      ? 'more-open'
+      : 'more-closed'
+    : 'more-idle';
+  const indicatorKey = `${mainVisible && mainView === 'page' ? activePage : ''}|${isExpanded ? 'labelled' : 'icons'}|${indicatorMorePart}`;
   const navigation = (
     <nav
       className={`icon-rail${labelled || drawer ? ' icon-rail--labelled' : ''}${motionPhase !== 'idle' ? ' icon-rail--motion' : ''}`}
@@ -335,22 +358,25 @@ export function SideNav({
         </div>
         <div className="icon-rail-group">
           <div className="icon-rail-heading">{t('nav.groupStory')}</div>
-          {[overviewItem, outlineItem, structureItem, writingRulesItem, writingItem].map(pageItem)}
+          {[overviewItem, outlineItem, structureItem, writingRulesItem, writingItem].map((item) =>
+            pageItem(item),
+          )}
         </div>
         <div className="icon-rail-group">
           <div className="icon-rail-heading">{t('nav.groupLibrary')}</div>
-          {primaryLibraryItems.map(pageItem)}
+          {primaryLibraryItems.map((item) => pageItem(item))}
         </div>
         <div className="icon-rail-group icon-rail-group--more">
           {isExpanded ? (
             <Button
               appearance="subtle"
               size="small"
-              className="icon-rail-more-toggle"
+              className={`icon-rail-more-toggle${isMoreToggleActive ? ' icon-rail-more-toggle--has-active' : ''}`}
               aria-expanded={moreToolsOpen}
+              aria-current={isMoreToggleActive ? 'page' : undefined}
               aria-label={moreToolsToggleLabel}
               data-testid="sidenav-more-tools-toggle"
-              onClick={() => setMoreToolsManualOpen((prev) => !prev)}
+              onClick={toggleMoreTools}
             >
               <span className="icon-rail-more-toggle__label">{t('nav.groupMoreTools')}</span>
               <span className="icon-rail-more-toggle__meta">
@@ -368,19 +394,36 @@ export function SideNav({
               label={moreToolsToggleLabel}
               icon="more"
               labelled={false}
-              selected={false}
+              selected={isMoreToggleActive}
+              page
               ariaExpanded={moreToolsOpen}
+              className={isMoreToggleActive ? 'icon-rail-more-toggle--has-active' : undefined}
               testId="sidenav-more-tools-toggle"
-              onClick={() => setMoreToolsManualOpen((prev) => !prev)}
+              onClick={toggleMoreTools}
             />
           )}
-          <SpringCollapse
-            open={moreToolsOpen}
+          <div
             className="icon-rail-more-collapse"
-            contentClassName="icon-rail-more-items"
+            data-open={moreToolsOpen ? 'true' : 'false'}
+            data-settled={moreToolsOpen && moreToolsSettled ? 'true' : undefined}
+            aria-hidden={!moreToolsOpen || undefined}
+            inert={!moreToolsOpen || undefined}
+            onTransitionEnd={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.propertyName === 'grid-template-rows' &&
+                moreToolsOpen
+              ) {
+                setMoreToolsSettled(true);
+              }
+            }}
           >
-            {extendedNavItems.map(pageItem)}
-          </SpringCollapse>
+            <div className="icon-rail-more-collapse__inner">
+              <div className="icon-rail-more-items">
+                {extendedNavItems.map((item) => pageItem(item, !moreToolsOpen))}
+              </div>
+            </div>
+          </div>
         </div>
         <div className="icon-rail-group">
           <div className="icon-rail-heading">{t('nav.groupPanels')}</div>

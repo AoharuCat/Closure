@@ -388,6 +388,18 @@ html[data-motion="reduced"] .closure-onb-step-dot::after {
   transition-duration: var(--duration-reduced-color, 120ms);
 }
 
+html[data-motion="reduced"] .icon-rail-more-collapse {
+  transition:
+    opacity var(--duration-reduced-fade, 150ms) ease,
+    visibility 0ms linear var(--duration-reduced-fade, 150ms);
+}
+
+html[data-motion="reduced"] .icon-rail-more-collapse[data-open="true"] {
+  transition:
+    opacity var(--duration-reduced-fade, 150ms) ease,
+    visibility 0ms linear 0ms;
+}
+
 html[data-motion="reduced"] .icon-rail .icon-rail-btn:active .fui-Button__icon,
 html[data-motion="reduced"] .closure-card:active,
 html[data-motion="reduced"] [class*="closure-"]:active {
@@ -540,6 +552,18 @@ html[data-motion="reduced"] * {
   html:root .closure-onb-step-dot::after {
     transition-property: opacity, background-color, color, border-color;
     transition-duration: var(--duration-reduced-color, 120ms);
+  }
+
+  html:root .icon-rail-more-collapse {
+    transition:
+      opacity var(--duration-reduced-fade, 150ms) ease,
+      visibility 0ms linear var(--duration-reduced-fade, 150ms);
+  }
+
+  html:root .icon-rail-more-collapse[data-open="true"] {
+    transition:
+      opacity var(--duration-reduced-fade, 150ms) ease,
+      visibility 0ms linear 0ms;
   }
 
   html:root .icon-rail .icon-rail-btn:active .fui-Button__icon,

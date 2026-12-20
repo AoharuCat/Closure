@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
+import { isPackagedRuntime } from './bootstrap/runtimePackaging';
 
 declare const __CLOSURE_APP_VERSION__: string | undefined;
 
@@ -68,7 +69,7 @@ function safeElectronVersion(electronApp: AppVersionDeps['app']): string | null 
 
 export function getAppVersionOrFallback(fallback: string, deps?: AppVersionDeps): string {
   const electronApp = deps && 'app' in deps ? deps.app : app;
-  if (electronApp?.isPackaged === true) return safeElectronVersion(electronApp) ?? fallback;
+  if (isPackagedRuntime(electronApp)) return safeElectronVersion(electronApp) ?? fallback;
   const pkgVersion = readShellPackageVersion(deps?.baseDirs);
   if (pkgVersion) return pkgVersion;
   const compiled =

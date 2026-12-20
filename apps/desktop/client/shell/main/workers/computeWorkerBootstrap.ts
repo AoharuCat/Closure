@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Worker as NodeWorker } from 'node:worker_threads';
+import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import type {
   ComputeWorkerRequestMessage,
   ComputeWorkerResponseMessage,
@@ -46,7 +47,10 @@ export function resolveDefaultWorkerEntryPath(
       const electronMod = req?.('electron') as
         | { app?: { isPackaged?: boolean; getAppPath?: () => string } }
         | undefined;
-      if (electronMod?.app?.isPackaged && typeof electronMod.app.getAppPath === 'function') {
+      if (
+        isPackagedRuntime(electronMod?.app) &&
+        typeof electronMod?.app?.getAppPath === 'function'
+      ) {
         candidates.push(
           path.join(electronMod.app.getAppPath(), 'dist', 'main', 'closureComputeWorker.cjs'),
         );

@@ -62,6 +62,7 @@ import {
   resolveSafeDocumentsDir,
 } from './bootstrap/linuxWindowAndSignals';
 import { ensureLinuxShellEnvHydrated } from './bootstrap/linuxShellEnv.js';
+import { isPackagedRuntime } from './bootstrap/runtimePackaging';
 export {
   installPosixSignalHandlers,
   POSIX_SIGNAL_NUMBERS,
@@ -313,9 +314,8 @@ import { stopChapterChunkWatcher } from './db/chapterChunkWatcher';
 import * as projectWatcherMod from './fs/projectWatcher';
 
 /* ── CSP ── */
-
-/** Single source of truth for dev mode (`!app.isPackaged`). */
-const isDev = !app.isPackaged;
+/** Single source of truth for dev mode (`!isPackagedRuntime(app)`). */
+const isDev = !isPackagedRuntime(app);
 const smokeMode = readNamespaceEnvironment('SMOKE') === '1';
 const backgroundWindow =
   Boolean(readNamespaceEnvironment('PRIVATE_PROFILE')) &&
@@ -329,7 +329,7 @@ const PACKAGED_TEST_CDP_BUILD =
 const rawCdpPort = readNamespaceEnvironment('CDP_PORT');
 const allowPackagedTestCdp =
   PACKAGED_TEST_CDP_BUILD && backgroundWindow && Boolean(rawCdpPort) && rawCdpPort !== '0';
-if (!app.isPackaged || allowPackagedTestCdp) {
+if (!isPackagedRuntime(app) || allowPackagedTestCdp) {
   const CDP_PORT_DEFAULT = '9222';
   const rawPort = rawCdpPort;
   let cdpPort = CDP_PORT_DEFAULT;
@@ -865,7 +865,7 @@ export function withMainMineruBranchSwitch(
 function wireAgentPromptsDir(): void {
   const log = getLogger();
   const candidates = [
-    app.isPackaged ? path.join(process.resourcesPath, 'prompts') : null,
+    isPackagedRuntime(app) ? path.join(process.resourcesPath, 'prompts') : null,
     path.resolve(app.getAppPath(), '..', '..', 'agent', 'prompts'),
     // dogfood R2 #97：build 产物直启（electron dist/main/index.cjs，e2e harness 即此形态）
     // 时 getAppPath() 解析到 dist/main 而非 shell 根 → dev 布局候选落空、契约静默 degrade。
@@ -893,7 +893,7 @@ function wireAgentPromptsDir(): void {
 function wireBundledSkillsDir(): void {
   const log = getLogger();
   const candidates = [
-    app.isPackaged ? path.join(process.resourcesPath, 'skills') : null,
+    isPackagedRuntime(app) ? path.join(process.resourcesPath, 'skills') : null,
     path.resolve(app.getAppPath(), 'resources', 'skills'),
     path.resolve(__dirname, '..', '..', '..', '..', 'client', 'shell', 'resources', 'skills'),
   ].filter((p): p is string => p !== null);
@@ -922,7 +922,7 @@ function wireCodeModeResources(): void {
   const log = getLogger();
   try {
     const resources = configureCodeModeResources({
-      isPackaged: app.isPackaged,
+      isPackaged: isPackagedRuntime(app),
       resourcesPath: process.resourcesPath,
       appPath: app.getAppPath(),
       mainDir: __dirname,
