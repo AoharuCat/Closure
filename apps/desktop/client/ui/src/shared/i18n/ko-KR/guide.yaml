@@ -256,7 +256,7 @@ guide:
       skipGuide: "가이드 건너뛰기"
       prevStep: "이전 단계"
       nextStep: "다음 단계"
-      skipModelConnect: "지금은 건너뛰기"
+      skipModelConnect: "지금은 건너뛰고 다음으로"
       browseShelf: "먼저 서가 둘러보기"
       whatsNewDismiss: "확인, 다시 표시 안 함"
       whatsNewShowcase: "《마법소녀 라이스 샤워》 시범 도서 체험"
@@ -351,7 +351,7 @@ guide:
           desc: "인물 중요도에 따라 계층별로 카드를 관리하고 필드 단위 AuthorLock 잠금과 경지·경제·세력 시스템 표를 자유롭게 구성합니다."
         world_2:
           title: "인물 관계 그래프 및 5축 세계 상태 추출"
-          entry: "인물 관계 / 사이드바·세계"
+          entry: "인물 관계 / 사이드바·세계 상태"
           desc: "챕터별 인물 관계와 주관적 인지 차이를 필터링하며 집필 후 물리·관계·인지·감정·세력 5축 변화를 자동 추출합니다."
         world_3:
           title: "플롯 구조 V3 (인과 뼈대 및 복선 레이더)"

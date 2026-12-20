@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "Completo"
   workingStyleCharacterDepth_full_desc: "Rellena las fichas antes de redactar"
   workingStylePostWriteDepth: Sincronización poscapítulo
-  workingStylePostWriteDepth_full: 5 ejes completos
-  workingStylePostWriteDepth_full_desc: Ejecuta siempre la extracción completa de 5 ejes tras cada capítulo
+  workingStylePostWriteDepth_full: "Sincronización completa"
+  workingStylePostWriteDepth_full_desc: "Revisa tras cada capítulo los cambios de personajes, pistas y estado del mundo"
   workingStylePostWriteDepth_adaptive: Adaptativo
-  workingStylePostWriteDepth_adaptive_desc: 5 ejes por defecto; modo compacto en transiciones suaves con los mismos destinos de guardado
+  workingStylePostWriteDepth_adaptive_desc: "Capítulos clave completos y transiciones ligeras con los mismos registros"
   workingStyleNote: "Notas"
   workingStyleNotePlaceholder: "Otros requisitos de trabajo (notas guardadas cuando la IA pregunta)"
   genreAxisDomain: "Dominio"

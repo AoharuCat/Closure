@@ -390,6 +390,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Type a free-text foreshadowing detail and press Enter…"
     freeForeshadowEmpty: "No free-text foreshadowing notes yet"
     freeForeshadowRemoveAria: "Remove foreshadowing note \"{text}\""
+    unitTacticalToggleCount: Tactical notes ({count})
   # ── Wave 19C: Volume/Unit Box-Script Budget, Episode Dramatic Budget & Opening Capacity Ruler ──
   screenwriting:
     boxScript:
@@ -519,7 +520,7 @@ outlinePage:
     rippleEta: "Expected around Ch. {chapter}"
     moreCount: "+{count} more"
     openClockBtn: "Undercurrent Clock"
-    overrideTrigger: "🕊️ Defer / Ignore Undercurrent"
+    overrideTrigger: "Defer / Ignore Undercurrent"
     overrideMenuAria: "Manage undercurrent reminder"
     overrideDefer: "Defer this undercurrent (follow my outline)"
     overrideIgnore: "Ignore this undercurrent here"
@@ -1821,7 +1822,7 @@ structure:
     targetLines: "Supplies plot lines"
     targetUnits: "Supplies story units"
     targetScenes: "Supplies key scenes"
-    freeformOverride: "🕊️ Intentional silence (exempt from cadence alerts)"
+    freeformOverride: "Intentional silence (exempt from cadence alerts)"
     save: "Save"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1830,13 +1831,13 @@ structure:
     popoverTitle: "Spatial validation"
     travelConflictTitle: "Travel span reminder"
     secretLeakTitle: "Unrevealed secret location"
-    overrideTrigger: "🕊️ Intentional cut / override"
+    overrideTrigger: "Intentional cut / override"
     overrideMenuTitle: "Why this jump is intentional"
     overrideHint: "Narrative rhythm always comes first. Picking a reason downgrades this warning to a calm note."
     overrideReasonPlaceholder: "Optional custom note"
     overrideConfirm: "Apply override"
-    overrideApplied: "🕊️ Marked intentional override"
-    overrideAppliedWithReason: "🕊️ Intentional override · {reason}"
+    overrideApplied: "Marked intentional override"
+    overrideAppliedWithReason: "Intentional override · {reason}"
     overrideRevoke: "Remove override"
     reasons:
       omit_travel: "Omit travel"
@@ -1850,7 +1851,7 @@ structure:
     popoverHint: "Undercurrents are soft creative signals — you can defer or ignore any item at any time."
     etaChapter: "Around Ch. {chapter}"
     openClockBtn: "Open Undercurrent Clock"
-    overrideTrigger: "🕊️ Defer / Ignore Undercurrent"
+    overrideTrigger: "Defer / Ignore Undercurrent"
     overrideMenuAria: "Manage undercurrent collision reminder"
     overrideDefer: "Defer this undercurrent (hold off here)"
     overrideIgnore: "Ignore this undercurrent (do not collide)"

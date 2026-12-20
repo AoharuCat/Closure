@@ -256,7 +256,7 @@ guide:
       skipGuide: "Passer"
       prevStep: "Retour"
       nextStep: "Continuer"
-      skipModelConnect: "Plus tard"
+      skipModelConnect: "Ignorer pour l’instant, Suivant"
       browseShelf: "Voir mes projets"
       whatsNewDismiss: "Compris, ne plus afficher"
       whatsNewShowcase: "Essayer Magical Girl Rice Shower"
@@ -351,7 +351,7 @@ guide:
           desc: "Hiérarchisez vos personnages, verrouillez le canon par champ avec AuthorLock et créez vos tables de progression."
         world_2:
           title: "Graphe relationnel & extraction d'état 5 axes"
-          entry: "Personnages / Barre Monde"
+          entry: "Personnages / Barre État du monde"
           desc: "Suivez les points de vue par chapitre et extrayez automatiquement évolutions physiques, relationnelles, cognitives, émotionnelles et de factions."
         world_3:
           title: "Structure V3 (squelette causal & radar de jalons)"

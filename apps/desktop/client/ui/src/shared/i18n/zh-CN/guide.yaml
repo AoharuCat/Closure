@@ -256,7 +256,7 @@ guide:
       skipGuide: 跳过引导
       prevStep: 上一步
       nextStep: 下一步
-      skipModelConnect: 暂不配置，先去体验
+      skipModelConnect: "暂不配置，下一步"
       browseShelf: 先逛书架
       whatsNewDismiss: 知道了，不再提示
       whatsNewShowcase: '体验《魔法少女米浴》示范书'
@@ -351,7 +351,7 @@ guide:
           desc: 按角色重要度分层建卡，支持字段级 AuthorLock 防篡改与自定义境界、经济、势力系统表。
         world_2:
           title: 人物关系图谱与五轴世界状态提取
-          entry: 关系网 / 侧栏·世界
+          entry: "关系网 / 侧栏·世界状态"
           desc: 按章过滤人物关系与主观认知差，写后自动提取物理、关系、认知、情绪与势力五轴演化。
         world_3:
           title: 情节结构 V3（因果骨架与伏笔雷达）

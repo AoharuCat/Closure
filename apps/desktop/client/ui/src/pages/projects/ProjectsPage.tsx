@@ -344,8 +344,8 @@ export function ProjectsPage() {
             openLabel={t('projects.openProject')}
             onNew={() => setShowNew(true)}
             onOpen={handleOpen}
+            showShowcaseLink={hasRecent}
           />
-
           <div className="projects-recent">
             <ContentTransition transitionKey={hasRecent ? 'recent' : 'empty'} distance={0}>
               {hasRecent ? (

@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "전체 작성"
   workingStyleCharacterDepth_full_desc: "집필을 시작하기 전에 인물 설정 카드를 완전히 작성"
   workingStylePostWriteDepth: 집필 후 기억 동기화
-  workingStylePostWriteDepth_full: 전체 5축
-  workingStylePostWriteDepth_full_desc: 매 화 항상 전체 5축 추출을 고정 실행합니다
+  workingStylePostWriteDepth_full: "전체 동기화"
+  workingStylePostWriteDepth_full_desc: "매 화 집필 후 인물·복선·세계 상태 변화를 모두 확인합니다"
   workingStylePostWriteDepth_adaptive: 스마트 분기
-  workingStylePostWriteDepth_adaptive_desc: 기본 전체 5축, 변화가 적은 전환 화에만 간소 동기화 적용(저장 대상 동일)
+  workingStylePostWriteDepth_adaptive_desc: "핵심 화는 전체 동기화, 조용한 전환 화는 가볍게 동기화하며 기록은 동일합니다"
   workingStyleNote: "메모"
   workingStyleNotePlaceholder: "작업 방식에 대한 기타 요구 사항 (AI가 질문할 때 기록하는 자유 메모)"
   genreAxisDomain: "장르 영역"

@@ -256,7 +256,7 @@ guide:
       skipGuide: "Einführung überspringen"
       prevStep: "Zurück"
       nextStep: "Weiter"
-      skipModelConnect: "Vorerst überspringen"
+      skipModelConnect: "Vorerst überspringen, Weiter"
       browseShelf: "Zum Bücherregal"
       whatsNewDismiss: "Verstanden, nicht mehr zeigen"
       whatsNewShowcase: "Magical Girl Rice Shower Demo testen"
@@ -351,7 +351,7 @@ guide:
           desc: "Figuren nach Wichtigkeit stufen, Kanonfelder mit AuthorLock sperren und eigene Reichs-, Wirtschafts- oder Krafttabellen führen."
         world_2:
           title: "Figurennetz & 5-Achsen-Weltzustand"
-          entry: "Figurennetz / Seitenleiste · Welt"
+          entry: "Figurennetz / Seitenleiste · Weltstatus"
           desc: "Perspektiv-Wissen je Kapitel filtern und nach jedem Kapitel physische, soziale, kognitive, emotionale & fraktionelle Änderungen extrahieren."
         world_3:
           title: "Handlungsstruktur V3 (Kausalgerüst & Fährten-Radar)"

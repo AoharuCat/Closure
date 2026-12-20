@@ -15,6 +15,7 @@ type ProjectsWelcomeProps = {
   openLabel: string;
   onNew: () => void;
   onOpen: () => void;
+  showShowcaseLink?: boolean;
 };
 
 /**
@@ -34,6 +35,7 @@ export function ProjectsWelcome({
   openLabel,
   onNew,
   onOpen,
+  showShowcaseLink = true,
 }: ProjectsWelcomeProps) {
   const showPortraits = usePortraitsEnabled();
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
@@ -71,18 +73,20 @@ export function ProjectsWelcome({
             </Button>
           </div>
           <div className="projects-welcome-onboarding">
-            <Button
-              size="small"
-              appearance="subtle"
-              icon={<FluentIcon name="sparkle" />}
-              data-testid="welcome-open-showcase-btn"
-              onClick={() => dispatchOnboardingAction({ type: 'start-showcase-tour' })}
-            >
-              {copy.welcomeOpenShowcase.replace(
-                /^[\u{2728}\u{1F3AF}\u{1F680}\u{21BA}\u{2B50}]+\s*/gu,
-                '',
-              )}
-            </Button>
+            {showShowcaseLink && (
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<FluentIcon name="sparkle" />}
+                data-testid="welcome-open-showcase-btn"
+                onClick={() => dispatchOnboardingAction({ type: 'start-showcase-tour' })}
+              >
+                {copy.welcomeOpenShowcase.replace(
+                  /^[\u{2728}\u{1F3AF}\u{1F680}\u{21BA}\u{2B50}]+\s*/gu,
+                  '',
+                )}
+              </Button>
+            )}
             <Button
               size="small"
               appearance="subtle"

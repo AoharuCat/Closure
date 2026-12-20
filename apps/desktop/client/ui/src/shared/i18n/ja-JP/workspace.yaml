@@ -254,7 +254,7 @@ nav:
   image_gen: "画像生成"
   assets: "アセット"
   timeline: "変更履歴"
-  world: "ワールド"
+  world: "世界状態"
   structure: "構成"
   setting: "設定資料"
   character_graph: "人物相関図"
@@ -267,6 +267,9 @@ nav:
   settings: "設定"
   account: "アカウント"
   logout: "ログアウト"
+  groupMoreTools: その他のツール
+  expandMoreTools: その他のツールを表示（{count}）
+  collapseMoreTools: その他のツールを閉じる
 
 # ── auth ──
 auth:
@@ -331,10 +334,10 @@ projects:
   workingStyle_unset_desc: "今は設定せず、プロジェクト開始後に「概要」で調整するか AI と相談して決めます。"
   postWriteDepth: 執筆後の記憶同期
   postWriteDepthHint: 単独で設定でき、作成後も「概要 → 制作スタイル」からいつでも変更できます。
-  postWriteDepth_full: 完全5軸
-  postWriteDepth_full_desc: 毎章の執筆後に完全5軸の抽出と記憶検証を実行し、長編の設定・伏線・人物状態の整合性を最大限に保ちます。
+  postWriteDepth_full: "完全同期"
+  postWriteDepth_full_desc: "毎章の執筆後に人物の状態・伏線・世界観の変化をすべて確認します。設定の緻密な長編連載に適しています。"
   postWriteDepth_adaptive: 自動最適化
-  postWriteDepth_adaptive_desc: 通常は完全5軸を維持し、日常回や変化の少ない繋ぎ章のみ簡易同期に切替。15項目の保存先は同一のまま時間と消費を抑えます。
+  postWriteDepth_adaptive_desc: "重要な章は完全同期し、日常の繋ぎ章のみ軽量同期に切り替えます。記録の完全性はそのままに時間と消費を抑えます。"
   initExternalDirTitle: "Closure プロジェクトとして初期化"
   initExternalDirMessage: "選択したフォルダ「{dir}」にはまだ project.yaml がありません。Closure プロジェクトとして初期化しますか？（キャンセルするとフォルダは変更されません）"
   initExternalDirConfirm: "初期化して開く"
@@ -342,6 +345,7 @@ projects:
   locationDefaultTitle: "デフォルトのプロジェクトフォルダ"
   locationDefaultPlaceholder: "デフォルトフォルダ"
   closeBlockedUnsaved: "現在のプロジェクトには未保存の変更または実行中のタスクがあります。保存または完了してから続行してください。"
+  advancedOptionsToggle: 高度な作成オプション（任意）
 
 # ── fluent ──
 fluent:

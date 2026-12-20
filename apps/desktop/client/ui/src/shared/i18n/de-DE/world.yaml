@@ -214,7 +214,7 @@ worldState:
     hideReason: "Begründung ausblenden"
     showMoreFeed: "{count} weitere anzeigen"
     collapseMoreFeed: "Weniger anzeigen"
-    deferOrIgnore: "🕊️ Zurückstellen / Ignorieren"
+    deferOrIgnore: "Zurückstellen / Ignorieren"
     deferNextUnit: "Bis zur nächsten Einheit verschieben"
     deferCustomEpisode: "Auf bestimmtes Kapitel verschieben…"
     deferCustomPlaceholder: "z. B. Kap. 26"
@@ -685,7 +685,7 @@ worldState:
     "observerDefault": "Beobachter"
     "undercurrentOrigin": "Unterströmung"
     "amendmentOrigin": "Autorenkorrektur"
-    "deferRelated": "🕊️ Unterströmung zurückstellen/ignorieren"
+    "deferRelated": "Unterströmung zurückstellen/ignorieren"
   "chessDetail":
     "paneLabel": "Akteur-Details"
     "tierBadge": "Klasse-{tier}-Akteur"

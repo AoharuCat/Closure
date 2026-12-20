@@ -214,7 +214,7 @@ worldState:
     hideReason: "Скрыть обоснование"
     showMoreFeed: "Показать ещё обновлений: {count}"
     collapseMoreFeed: "Скрыть обновления"
-    deferOrIgnore: "🕊️ Отложить / скрыть течение"
+    deferOrIgnore: "Отложить / скрыть течение"
     deferNextUnit: "Отложить до след. блока"
     deferCustomEpisode: "Отложить к главе…"
     deferCustomPlaceholder: "напр. Гл. 26"
@@ -685,7 +685,7 @@ characterGraph:
     observerDefault: "Наблюдатель"
     undercurrentOrigin: "Скрытое течение"
     amendmentOrigin: "Правка автора"
-    deferRelated: "🕊️ Отложить / скрыть течение"
+    deferRelated: "Отложить / скрыть течение"
   chessDetail:
     paneLabel: "Детали активного игрока"
     tierBadge: "Игрок ранга {tier}"

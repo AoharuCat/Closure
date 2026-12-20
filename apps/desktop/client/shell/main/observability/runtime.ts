@@ -7,6 +7,7 @@ import {
   type ObservabilitySnapshot,
 } from '@closure/shared-contracts';
 import { getDb } from '../db';
+import { getAppVersion } from '../appVersion';
 import {
   getLogger,
   getDesktopLogStatus,
@@ -99,7 +100,7 @@ export function startObservability(
     cacheDirectory: path.join(app.getPath('userData'), 'diagnostic-attachments'),
     environment: {
       schemaVersion: 1,
-      release: app.getVersion(),
+      release: getAppVersion(),
       buildId: resolvedConfig.buildId,
       platform:
         process.platform === 'win32'

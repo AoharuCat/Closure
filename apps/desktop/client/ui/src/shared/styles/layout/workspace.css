@@ -61,31 +61,47 @@
   background: var(--layer-on-chrome, var(--agent-panel-bg));
 }
 
-.workspace-body--sidebar-motion {
-  transition: grid-template-columns var(--duration-gentle) var(--curve-decelerate-mid);
-}
-
-.workspace-body--sidebar-motion > .workspace-row {
-  transition: padding-left var(--duration-gentle) var(--curve-decelerate-mid);
-}
-
-.workspace-body--sidebar-motion .workspace-sidebar--closing,
-.workspace-sidebar--closing-noop {
-  transition: opacity var(--duration-gentle) var(--curve-easy-ease);
-  opacity: 0;
-}
-
 @keyframes closure-workspace-sidebar-open {
   from {
     opacity: 0;
+    transform: translateX(-12px);
+    clip-path: inset(0 16% 0 0);
   }
   to {
     opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes closure-workspace-sidebar-close {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-12px);
+    clip-path: inset(0 16% 0 0);
   }
 }
 
 .workspace-body--sidebar-motion .workspace-sidebar--opening {
-  animation: closure-workspace-sidebar-open var(--duration-gentle) var(--curve-easy-ease);
+  animation: closure-workspace-sidebar-open var(--duration-gentle) var(--curve-decelerate-mid) both;
+}
+
+.workspace-body--sidebar-motion .workspace-sidebar--closing {
+  position: absolute;
+  grid-column: auto;
+  top: 0;
+  bottom: 0;
+  left: var(--workspace-nav-width, 48px);
+  width: calc(var(--sidebar-content-width, 260px) + var(--space-2xs));
+  z-index: calc(var(--z-panel-overlay) + 1);
+  pointer-events: none;
+  animation: closure-workspace-sidebar-close var(--duration-gentle) var(--curve-accelerate-mid)
+    forwards;
 }
 
 .workspace-sidebar {
@@ -232,46 +248,53 @@
 
 @keyframes closure-workspace-agent-open {
   from {
-    width: 0;
     opacity: 0;
+    transform: translateX(20px);
+    clip-path: inset(0 0 0 12%);
   }
   to {
-    width: var(--agent-content-width);
     opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
   }
 }
 
 @keyframes closure-workspace-agent-close {
   from {
-    width: var(--agent-content-width);
     opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
   }
   to {
-    width: 0;
     opacity: 0;
-    border-width: 0;
+    transform: translateX(20px);
+    clip-path: inset(0 0 0 16%);
   }
 }
 
 @keyframes closure-workspace-workbench-expand {
   from {
-    margin-left: max(0px, calc(100% - var(--agent-content-width, 410px)));
     opacity: 0.92;
+    transform: translateX(16px) scale(0.99);
+    clip-path: inset(0 0 0 6%);
   }
   to {
-    margin-left: 0;
     opacity: 1;
+    transform: translateX(0) scale(1);
+    clip-path: inset(0 0 0 0);
   }
 }
 
 @keyframes closure-workspace-workbench-unexpand {
   from {
-    width: 100%;
     opacity: 0.94;
+    transform: translateX(-12px) scale(0.99);
+    clip-path: inset(0 0 0 4%);
   }
   to {
-    width: var(--agent-content-width);
     opacity: 1;
+    transform: translateX(0) scale(1);
+    clip-path: inset(0 0 0 0);
   }
 }
 
@@ -287,10 +310,7 @@
 }
 
 .workspace-agent-pane--motion {
-  transition:
-    width var(--duration-gentle) var(--curve-decelerate-mid),
-    opacity var(--duration-gentle) var(--curve-easy-ease),
-    border-width var(--duration-gentle) var(--curve-easy-ease);
+  transition: opacity var(--duration-gentle) var(--curve-easy-ease);
 }
 
 .workspace-agent-pane--opening {
@@ -299,8 +319,13 @@
 }
 
 .workspace-agent-pane--closing {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: var(--space-2xs);
+  z-index: calc(var(--z-panel-overlay) + 1);
   transition: none;
-  animation: closure-workspace-agent-close var(--duration-gentle) var(--curve-decelerate-mid)
+  animation: closure-workspace-agent-close var(--duration-gentle) var(--curve-accelerate-mid)
     forwards;
   pointer-events: none;
 }

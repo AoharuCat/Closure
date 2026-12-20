@@ -214,7 +214,7 @@ worldState:
     hideReason: "理由を閉じる"
     showMoreFeed: "残り {count} 件の更新を表示"
     collapseMoreFeed: "更新を折りたたむ"
-    deferOrIgnore: "🕊️ この暗流を延期／無視"
+    deferOrIgnore: "この暗流を延期／無視"
     deferNextUnit: "次のストーリーユニットへ延期"
     deferCustomEpisode: "指定した章へ延期…"
     deferCustomPlaceholder: "例：第 26 章"
@@ -685,7 +685,7 @@ characterGraph:
     observerDefault: "現在の視点人物"
     undercurrentOrigin: "暗流の変化"
     amendmentOrigin: "作者による改訂"
-    deferRelated: "🕊️ 関連する暗流を保留／無視"
+    deferRelated: "関連する暗流を保留／無視"
   chessDetail:
     paneLabel: "自律キャラ詳細"
     tierBadge: "{tier} 級自律キャラ"

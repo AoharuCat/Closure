@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "完全記入"
   workingStyleCharacterDepth_full_desc: "執筆前に人物カードをすべて埋める"
   workingStylePostWriteDepth: 執筆後の記憶同期
-  workingStylePostWriteDepth_full: 完全5軸
-  workingStylePostWriteDepth_full_desc: 毎章必ず完全5軸抽出を実行し、簡易モードへ切り替えません
+  workingStylePostWriteDepth_full: "完全同期"
+  workingStylePostWriteDepth_full_desc: "毎章の執筆後に人物・伏線・世界状態の変化をすべて確認します"
   workingStylePostWriteDepth_adaptive: 自動最適化
-  workingStylePostWriteDepth_adaptive_desc: 基本は完全5軸、変化の少ない繋ぎ章のみ簡易同期を使用（保存先は同一）
+  workingStylePostWriteDepth_adaptive_desc: "重要な章は完全同期、日常の繋ぎ章は軽量同期で記録内容は同じです"
   workingStyleNote: "備考"
   workingStyleNotePlaceholder: "制作スタイルに関するその他の要望（AI が質問した際に記録する自由メモ）"
   genreAxisDomain: "題材ドメイン"

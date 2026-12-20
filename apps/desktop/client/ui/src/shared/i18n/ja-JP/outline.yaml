@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "本章の自由記述伏線メモを入力して Enter で追加…"
     freeForeshadowEmpty: "自由記述の伏線メモはまだありません"
     freeForeshadowRemoveAria: "伏線メモ「{text}」を削除"
+    unitTacticalToggleCount: 構成メモ ({count})
   screenwriting:
     boxScript:
       phaseTitle: この巻の箱書き脚本と緩急予算
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "第 {chapter} 章前後で表面化見込み"
     moreCount: "+{count} 件"
     openClockBtn: "暗流クロック"
-    overrideTrigger: "🕊️ この暗流を延期／無視"
+    overrideTrigger: "この暗流を延期／無視"
     overrideMenuAria: "暗流アラートの対処"
     overrideDefer: "この暗流を延期（自分のプロットを優先）"
     overrideIgnore: "この暗流を無視（今回は交差しない）"
@@ -1703,7 +1704,7 @@ structure:
     targetLines: "ストーリーラインへ供給"
     targetUnits: "ストーリーユニットへ供給"
     targetScenes: "重要シーンへ供給"
-    freeformOverride: "🕊️ 意図的な余白（沈黙頻度アラートを免除）"
+    freeformOverride: "意図的な余白（沈黙頻度アラートを免除）"
     save: "設定を保存"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1712,13 +1713,13 @@ structure:
     popoverTitle: "空間チェック通知"
     travelConflictTitle: "移動距離アラート"
     secretLeakTitle: "未公開秘密地点アラート"
-    overrideTrigger: "🕊️ 意図的破格／瞬間カット"
+    overrideTrigger: "意図的破格／瞬間カット"
     overrideMenuTitle: "意図的破格の理由を選択"
     overrideHint: "物語のテンポは常に地図距離に優先します。理由を選択するとこの警告は穏やかな注記へ切り替わります。"
     overrideReasonPlaceholder: "理由を一言補足（任意）"
     overrideConfirm: "破格を確定"
-    overrideApplied: "🕊️ 意図的破格としてマーク済み"
-    overrideAppliedWithReason: "🕊️ 意図的破格 · {reason}"
+    overrideApplied: "意図的破格としてマーク済み"
+    overrideAppliedWithReason: "意図的破格 · {reason}"
     overrideRevoke: "破格マークを解除"
     reasons:
       omit_travel: "道中省略"
@@ -1732,7 +1733,7 @@ structure:
     popoverHint: "暗流アラートは着想の参考にすぎず、常に作者が主導権を持ちます。いつでも延期・無視できます。"
     etaChapter: "第 {chapter} 章前後で予想"
     openClockBtn: "暗流クロックで確認"
-    overrideTrigger: "🕊️ この暗流を延期／無視"
+    overrideTrigger: "この暗流を延期／無視"
     overrideMenuAria: "暗流交差アラートを管理"
     overrideDefer: "この暗流を延期（今はここで交差しない）"
     overrideIgnore: "この暗流を無視（今後は合流しない）"

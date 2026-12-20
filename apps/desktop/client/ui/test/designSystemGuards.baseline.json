@@ -13,8 +13,8 @@
     "no-raw-alert-container": 68,
     "no-raw-status-container": 165,
     "no-duplicate-status-keyframes": 8,
-    "no-raw-action-button": 205,
-    "pill-radius-ratchet": 255
+    "no-raw-action-button": 204,
+    "pill-radius-ratchet": 251
   },
   "violations": [
     {
@@ -2275,13 +2275,6 @@
       "rule": "no-raw-action-button",
       "file": "features/atlas/AtlasTemporalBar.tsx",
       "selector": "<button>",
-      "snippet": "<button key={`${vol.volumeIndex}:${vol.startOrdinal}`} type=\"button\" tabIndex={-1} className={`atlas-volume-seg atlas-volume-seg--${colorIdx",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/atlas/AtlasTemporalBar.tsx",
-      "selector": "<button>",
       "snippet": "<button type=\"button\" className=\"atlas-event-tick\" style={{ left: `${pct}%` }} aria-label={hint} onClick={() => selectOrdinal(tick.ordinal)}",
       "count": 1
     },
@@ -2716,14 +2709,14 @@
       "rule": "no-raw-action-button",
       "file": "features/outline/OutlineSandboxView.tsx",
       "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"outline-signal-pill outline-signal-pill--alert\" data-testid={`unit-signal-missing-solution-${unit.id}`} tit",
+      "snippet": "<button type=\"button\" disabled={locked} data-testid={`sandbox-ep-beat-${episode.id}`} data-unit-phase={beat ?? 'none'} className={`outline-s",
       "count": 1
     },
     {
       "rule": "no-raw-action-button",
-      "file": "features/outline/OutlineSandboxView.tsx",
+      "file": "features/outline/OutlineUnitTacticalDisclosure.tsx",
       "selector": "<button>",
-      "snippet": "<button type=\"button\" disabled={locked} data-testid={`sandbox-ep-beat-${episode.id}`} data-unit-phase={beat ?? 'none'} className={`outline-s",
+      "snippet": "<button type=\"button\" className=\"outline-signal-pill outline-signal-pill--alert\" data-testid={`unit-signal-missing-solution-${unit.id}`} tit",
       "count": 1
     },
     {
@@ -3290,7 +3283,7 @@
       "rule": "no-raw-action-button",
       "file": "features/writing/referenceDrawer/WritingVisualAnchorCard.tsx",
       "selector": "<button>",
-      "snippet": "<button key={loc.id} type=\"button\" className=\"writing-ref-visual-loc-tile\" data-writing-visual-location={loc.id} onClick={() => openStudio(l",
+      "snippet": "<button key={loc.id} type=\"button\" className=\"writing-ref-visual-loc-tile\" data-writing-visual-location={loc.id} onClick={() => openStudio('",
       "count": 1
     },
     {
@@ -4961,13 +4954,6 @@
     },
     {
       "rule": "pill-radius-ratchet",
-      "file": "features/atlas/atlas.css",
-      "selector": ".atlas-volume-ribbon",
-      "snippet": "border-radius: var(--radius-pill)",
-      "count": 1
-    },
-    {
-      "rule": "pill-radius-ratchet",
       "file": "features/characterGraph/characterGraph.css",
       "selector": ".closure-character-graph__chip-item",
       "snippet": "border-radius: var(--radius-pill)",
@@ -5285,13 +5271,6 @@
       "rule": "pill-radius-ratchet",
       "file": "features/onboarding/OnboardingStage.css",
       "selector": ".closure-onb-status-pill",
-      "snippet": "border-radius: var(--radius-pill)",
-      "count": 1
-    },
-    {
-      "rule": "pill-radius-ratchet",
-      "file": "features/onboarding/OnboardingStage.css",
-      "selector": ".closure-onb-step-dot",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },
@@ -6237,20 +6216,6 @@
       "rule": "pill-radius-ratchet",
       "file": "shared/styles/editor/outline.css",
       "selector": ".outline-phase-strip__pill.outline-phase-strip__pill",
-      "snippet": "border-radius: var(--radius-pill)",
-      "count": 1
-    },
-    {
-      "rule": "pill-radius-ratchet",
-      "file": "shared/styles/editor/outline.css",
-      "selector": ".outline-sandbox-beat-pill",
-      "snippet": "border-radius: var(--radius-pill)",
-      "count": 1
-    },
-    {
-      "rule": "pill-radius-ratchet",
-      "file": "shared/styles/editor/outline.css",
-      "selector": ".outline-signal-pill",
       "snippet": "border-radius: var(--radius-pill)",
       "count": 1
     },

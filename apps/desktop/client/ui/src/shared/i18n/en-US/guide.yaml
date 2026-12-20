@@ -256,7 +256,7 @@ guide:
       skipGuide: Skip guide
       prevStep: Back
       nextStep: Continue
-      skipModelConnect: Skip for now
+      skipModelConnect: "Skip for now, Next"
       browseShelf: Browse shelf
       whatsNewDismiss: Got it, don’t show again
       whatsNewShowcase: 'Try Magical Girl Rice Shower Demo'
@@ -351,7 +351,7 @@ guide:
           desc: Organize characters by tier, lock canon fields with AuthorLock, and customize realm, economy, or faction tables.
         world_2:
           title: Character Graph & Five-Axis World-State Extraction
-          entry: Character Graph / World Sidebar
+          entry: "Graph / Sidebar · World State"
           desc: Track chapter-scoped viewpoints and automatically extract physical, relational, cognitive, emotional, and faction shifts.
         world_3:
           title: Plot Structure V3 (Causal Skeleton & Foreshadowing Radar)

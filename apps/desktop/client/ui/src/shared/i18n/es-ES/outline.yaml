@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Escribe un detalle de presagio libre y pulsa Enter…"
     freeForeshadowEmpty: "Sin notas libres de presagio aún"
     freeForeshadowRemoveAria: "Quitar nota de presagio «{text}»"
+    unitTacticalToggleCount: Notas tácticas ({count})
   screenwriting:
     boxScript:
       phaseTitle: Guion en cajas y presupuesto del volumen
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "Previsto hacia cap. {chapter}"
     moreCount: "+{count} más"
     openClockBtn: "Reloj de trasfondo"
-    overrideTrigger: "🕊️ Posponer / Ignorar trasfondo"
+    overrideTrigger: "Posponer / Ignorar trasfondo"
     overrideMenuAria: "Gestionar aviso de trasfondo"
     overrideDefer: "Posponer trasfondo (seguir mi esquema)"
     overrideIgnore: "Ignorar este trasfondo aquí"
@@ -1701,7 +1702,7 @@ structure:
     targetLines: "Abastece líneas"
     targetUnits: "Abastece unidades"
     targetScenes: "Abastece escenas clave"
-    freeformOverride: "🕊️ Silencio intencional (exime alertas de cadencia)"
+    freeformOverride: "Silencio intencional (exime alertas de cadencia)"
     save: "Guardar"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1710,13 +1711,13 @@ structure:
     popoverTitle: "Validación espacial"
     travelConflictTitle: "Aviso de distancia de viaje"
     secretLeakTitle: "Lugar secreto sin revelar"
-    overrideTrigger: "🕊️ Corte intencional / excepción"
+    overrideTrigger: "Corte intencional / excepción"
     overrideMenuTitle: "Por qué este salto es intencional"
     overrideHint: "El ritmo narrativo manda siempre sobre la distancia del mapa. Elegir un motivo rebaja este aviso a una nota neutra."
     overrideReasonPlaceholder: "Nota opcional"
     overrideConfirm: "Aplicar"
-    overrideApplied: "🕊️ Excepción intencional marcada"
-    overrideAppliedWithReason: "🕊️ Excepción · {reason}"
+    overrideApplied: "Excepción intencional marcada"
+    overrideAppliedWithReason: "Excepción · {reason}"
     overrideRevoke: "Quitar excepción"
     reasons:
       omit_travel: "Omitir trayecto"
@@ -1730,7 +1731,7 @@ structure:
     popoverHint: "Los trasfondos son señales creativas suaves — puedes posponer o ignorar cualquiera."
     etaChapter: "Hacia el cap. {chapter}"
     openClockBtn: "Abrir Reloj de trasfondo"
-    overrideTrigger: "🕊️ Posponer / Ignorar trasfondo"
+    overrideTrigger: "Posponer / Ignorar trasfondo"
     overrideMenuAria: "Gestionar aviso de choque oculto"
     overrideDefer: "Posponer trasfondo (contener aquí)"
     overrideIgnore: "Ignorar trasfondo (no chocar)"

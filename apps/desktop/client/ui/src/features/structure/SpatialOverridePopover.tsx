@@ -4,6 +4,7 @@ import type { SceneArtOverride, SceneGraph } from '@closure/shared-contracts';
 import type { SpatialContinuityIssue } from '../../shared/api/atlasEcosystem';
 import {
   Button,
+  FluentIcon,
   Input,
   Popover,
   PopoverSurface,
@@ -234,7 +235,9 @@ export function SpatialOverridePopover({
         data-spatial-issue-id={issue.id}
         onClick={stopBubble}
       >
-        <span className="spatial-override-pill">{label}</span>
+        <span className="spatial-override-pill">
+          <FluentIcon name="sparkle" width={12} height={12} /> {label}
+        </span>
         {!readOnly && overrideState.matchedOverride && (
           <Button
             size="small"
@@ -329,6 +332,7 @@ export function SpatialOverridePopover({
         <Button
           size="small"
           appearance="subtle"
+          icon={<FluentIcon name="sparkle" width={12} height={12} />}
           disabled={readOnly}
           className="spatial-override-trigger"
           data-action="spatial-override-trigger"
@@ -354,6 +358,7 @@ export function SpatialOverridePopover({
           <Button
             size="small"
             appearance="subtle"
+            icon={<FluentIcon name="sparkle" width={12} height={12} />}
             disabled={readOnly}
             className="spatial-override-trigger"
             data-action="spatial-override-trigger"

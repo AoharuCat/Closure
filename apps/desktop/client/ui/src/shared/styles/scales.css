@@ -100,6 +100,8 @@
   --duration-gentle: 250ms;
   --duration-slower: 400ms;
   --duration-ultra-slow: 500ms;
+  --duration-reduced-fade: 150ms;
+  --duration-reduced-color: 120ms;
 
   --curve-decelerate-max: cubic-bezier(0.1, 0.9, 0.2, 1);
   --curve-decelerate-mid: cubic-bezier(0, 0, 0, 1);

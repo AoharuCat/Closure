@@ -637,14 +637,14 @@ export function EpisodeTacticalPane({
             onChange={(e) => onUpdateEpisode(episode.id, { core_event: e.target.value })}
           />
         </div>
-
         <div className="outline-pane-field">
           <label className="outline-pane-label" htmlFor={`${baseId}-hook`}>
             {t('outline.episodeHook')}
           </label>
-          <Input
+          <AutoGrowTextarea
             id={`${baseId}-hook`}
             size="small"
+            rows={2}
             readOnly={locked}
             value={episode.hook ?? ''}
             onChange={(e) => onUpdateEpisode(episode.id, { hook: e.target.value })}

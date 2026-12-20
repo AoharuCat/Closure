@@ -275,7 +275,7 @@ nav:
   assets: "资产库"
   timeline: "版本历史"
   # 世界状态面板（dogfood R2 #92）：世界事件系统读面（icon-rail「世界」钮）。
-  world: "世界"
+  world: "世界状态"
   structure: "结构"
   # 设定页（08-30 资产卡可视化）：8 类设定卡浏览/编辑 + 设定文档入口。
   setting: "设定"
@@ -292,6 +292,9 @@ nav:
   settings: "设置"
   account: "个人中心"
   logout: "退出登录"
+  groupMoreTools: "更多工具"
+  expandMoreTools: "展开更多工具（{count}）"
+  collapseMoreTools: "收起更多工具"
 
 # ── auth ──
 auth:
@@ -356,10 +359,10 @@ projects:
   workingStyle_unset_desc: "暂不预设，进入项目后可在「总览」细调或与 AI 讨论决定。"
   postWriteDepth: "写后记忆同步"
   postWriteDepthHint: "可独立调整，创建后也能在「总览 → 工作方式」中随时修改。"
-  postWriteDepth_full: "全量五轴"
-  postWriteDepth_full_desc: "每章写完均运行完整五轴提取与记忆校验，最大限度保障长篇设定、伏笔与人物状态严谨一致。"
+  postWriteDepth_full: "完整同步"
+  postWriteDepth_full_desc: "每章写完都会全面核对人物状态、伏笔与世界观变化，适合设定严密的长篇连载。"
   postWriteDepth_adaptive: "智能分档"
-  postWriteDepth_adaptive_desc: "默认保持全量五轴，仅对纯日常过渡或低状态变动短章按需走精简同步；15 项落盘目标完全一致，更省耗时与额度。"
+  postWriteDepth_adaptive_desc: "重点情节自动完整同步，日常过渡短章按需精简，成稿记录同样完整，更省耗时与额度。"
   initExternalDirTitle: "初始化为 Closure 项目"
   initExternalDirMessage: "所选目录“{dir}”尚未包含 project.yaml。是否将其初始化为 Closure 项目？（取消将不会修改该目录）"
   initExternalDirConfirm: "初始化并打开"
@@ -367,6 +370,7 @@ projects:
   locationDefaultTitle: "默认项目目录"
   locationDefaultPlaceholder: "默认目录"
   closeBlockedUnsaved: "当前项目存在未保存改动或正在运行任务，请先保存或处理后再继续操作。"
+  advancedOptionsToggle: "高级创建选项（可选）"
 
 # ── fluent ──
 fluent:

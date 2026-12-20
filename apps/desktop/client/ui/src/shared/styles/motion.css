@@ -302,32 +302,40 @@
   animation: closure-stream-glow 280ms var(--curve-decelerate-mid) both;
 }
 
-/* ── Reduced motion (user switch) ──
- * Zero every duration token (including legacy --duration-fast/base/slow) and
- * force instant end states across html[data-motion="reduced"] *. */
+/* ── Reduced motion (three-tier single source: app switch + OS preference) ──
+ * Tier A: zero spatial/scale/layout/loop/wipe animations (animation: none !important;
+ *         replaces the legacy wildcard sub-millisecond duration hammer).
+ * Tier B: preserve gentle in-place opacity/color transitions (120–150ms).
+ * Tier C: disable smooth scrolling without affecting animation/transition. */
 html[data-motion="reduced"] {
   --duration-fast: 0ms;
   --duration-base: 0ms;
   --duration-slow: 0ms;
-  --duration-ultra-fast: 0.01ms;
-  --duration-faster: 0.01ms;
-  --duration-normal: 0.01ms;
-  --duration-gentle: 0.01ms;
-  --duration-slower: 0.01ms;
-  --duration-ultra-slow: 0.01ms;
+  --duration-ultra-fast: 0ms;
+  --duration-faster: 0ms;
+  --duration-normal: 0ms;
+  --duration-gentle: 0ms;
+  --duration-slower: 0ms;
+  --duration-ultra-slow: 0ms;
+  --duration-reduced-fade: 150ms;
+  --duration-reduced-color: 120ms;
 }
 
+/* Tier A (app switch): kill keyframe animations & strip spatial/layout transitions. */
 html[data-motion="reduced"]
   :is(
     [class*="closure-"],
     .stream-chunk,
     .app-material-sim,
     .workspace-sidebar--opening,
+    .workspace-sidebar--closing,
     .workspace-agent-pane--opening,
     .workspace-agent-pane--closing,
     .workspace-agent-pane--expanding,
     .workspace-agent-pane--unexpanding,
-    .workspace-main--unexpanding
+    .workspace-main--unexpanding,
+    .icon-rail--motion,
+    .icon-rail-label
   ),
 html[data-motion="reduced"]
   :is(
@@ -335,11 +343,14 @@ html[data-motion="reduced"]
     .stream-chunk,
     .app-material-sim,
     .workspace-sidebar--opening,
+    .workspace-sidebar--closing,
     .workspace-agent-pane--opening,
     .workspace-agent-pane--closing,
     .workspace-agent-pane--expanding,
     .workspace-agent-pane--unexpanding,
-    .workspace-main--unexpanding
+    .workspace-main--unexpanding,
+    .icon-rail--motion,
+    .icon-rail-label
   )::before,
 html[data-motion="reduced"]
   :is(
@@ -347,21 +358,40 @@ html[data-motion="reduced"]
     .stream-chunk,
     .app-material-sim,
     .workspace-sidebar--opening,
+    .workspace-sidebar--closing,
     .workspace-agent-pane--opening,
     .workspace-agent-pane--closing,
     .workspace-agent-pane--expanding,
     .workspace-agent-pane--unexpanding,
-    .workspace-main--unexpanding
-  )::after,
-html[data-motion="reduced"] *,
-html[data-motion="reduced"] *::before,
-html[data-motion="reduced"] *::after {
-  animation-duration: 0.01ms !important;
-  animation-delay: 0s !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  transition-delay: 0s !important;
-  scroll-behavior: auto !important;
+    .workspace-main--unexpanding,
+    .icon-rail--motion,
+    .icon-rail-label
+  )::after {
+  animation: none !important;
+  transition-property: opacity, background-color, color, border-color;
+  transition-delay: 0s;
+}
+
+html[data-motion="reduced"] .workspace-body--sidebar-motion,
+html[data-motion="reduced"] .workspace-agent-pane--motion,
+html[data-motion="reduced"] .icon-rail .icon-rail-btn,
+html[data-motion="reduced"] .icon-rail .icon-rail-btn.closure-nav-control,
+html[data-motion="reduced"] .icon-rail .icon-rail-btn .fui-Button__icon,
+html[data-motion="reduced"] .icon-rail .icon-rail-label,
+html[data-motion="reduced"] .icon-rail:not(.icon-rail--labelled) .icon-rail-label,
+html[data-motion="reduced"] .icon-rail-more-toggle__chevron,
+html[data-motion="reduced"] .ptree-chevron,
+html[data-motion="reduced"] .outline-collapse-chevron-right,
+html[data-motion="reduced"] .closure-collapsible__chevron,
+html[data-motion="reduced"] .closure-onb-step-dot::after {
+  transition-property: opacity, background-color, color, border-color;
+  transition-duration: var(--duration-reduced-color, 120ms);
+}
+
+html[data-motion="reduced"] .icon-rail .icon-rail-btn:active .fui-Button__icon,
+html[data-motion="reduced"] .closure-card:active,
+html[data-motion="reduced"] [class*="closure-"]:active {
+  transform: none !important;
 }
 
 /* Stream effects & typing reveal fall back to instant plain text; stardust stars never appear. */
@@ -379,22 +409,199 @@ html[data-motion="reduced"] .agent-stream-tail .stream-chunk.is-fresh::after {
   display: none !important;
 }
 
+/* Fluent Tab animated indicator only honours OS prefers-reduced-motion;
+ * disable its transform slide under the app's reduced-motion switch too. */
+html[data-motion="reduced"] .fui-Tab.fui-Tab::after {
+  transform: none;
+  transition: none !important;
+}
+
+/* Tier B (app switch): keep gentle in-place opacity/color feedback (120–150ms). */
+html[data-motion="reduced"]
+  :is(
+    .closure-acrylic,
+    .closure-tooltip,
+    .closure-toast,
+    .closure-global-dialog,
+    .closure-app-drawer,
+    .closure-overlay-surface,
+    .workspace-sidebar-backdrop,
+    .fui-DialogSurface,
+    .fui-DialogBackdrop,
+    .fui-MenuPopover,
+    .fui-PopoverSurface,
+    .closure-card,
+    .closure-nav-control
+  ) {
+  transition:
+    opacity var(--duration-reduced-fade, 150ms) ease,
+    background-color var(--duration-reduced-color, 120ms) ease,
+    color var(--duration-reduced-color, 120ms) ease,
+    border-color var(--duration-reduced-color, 120ms) ease;
+}
+
+/* Explicit Tier B color/opacity transition for nav controls & Fluent buttons:
+ * drops width/transform transitions and supersedes Griffel's sub-millisecond reduced-motion rule. */
+html[data-motion="reduced"] .icon-rail .icon-rail-btn.closure-nav-control,
+html[data-motion="reduced"] .fui-Button {
+  transition:
+    background-color var(--duration-reduced-color, 120ms) linear,
+    color var(--duration-reduced-color, 120ms) linear,
+    border-color var(--duration-reduced-color, 120ms) linear,
+    opacity var(--duration-reduced-fade, 150ms) linear !important;
+}
+
+/* Tier C (app switch): instant scroll only. */
+html[data-motion="reduced"],
+html[data-motion="reduced"] body,
+html[data-motion="reduced"] * {
+  scroll-behavior: auto !important;
+}
+
+/* Mirror all three tiers for OS prefers-reduced-motion.
+ * html:root matches html[data-motion="reduced"] specificity (0,1,1) so rules imported
+ * early in global.css consistently win over later layout and feature stylesheets. */
 @media (prefers-reduced-motion: reduce) {
-  .closure-stream-reveal {
+  html:root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-ultra-fast: 0ms;
+    --duration-faster: 0ms;
+    --duration-normal: 0ms;
+    --duration-gentle: 0ms;
+    --duration-slower: 0ms;
+    --duration-ultra-slow: 0ms;
+    --duration-reduced-fade: 150ms;
+    --duration-reduced-color: 120ms;
+  }
+
+  html:root
+    :is(
+      [class*="closure-"],
+      .stream-chunk,
+      .app-material-sim,
+      .workspace-sidebar--opening,
+      .workspace-sidebar--closing,
+      .workspace-agent-pane--opening,
+      .workspace-agent-pane--closing,
+      .workspace-agent-pane--expanding,
+      .workspace-agent-pane--unexpanding,
+      .workspace-main--unexpanding,
+      .icon-rail--motion,
+      .icon-rail-label
+    ),
+  html:root
+    :is(
+      [class*="closure-"],
+      .stream-chunk,
+      .app-material-sim,
+      .workspace-sidebar--opening,
+      .workspace-sidebar--closing,
+      .workspace-agent-pane--opening,
+      .workspace-agent-pane--closing,
+      .workspace-agent-pane--expanding,
+      .workspace-agent-pane--unexpanding,
+      .workspace-main--unexpanding,
+      .icon-rail--motion,
+      .icon-rail-label
+    )::before,
+  html:root
+    :is(
+      [class*="closure-"],
+      .stream-chunk,
+      .app-material-sim,
+      .workspace-sidebar--opening,
+      .workspace-sidebar--closing,
+      .workspace-agent-pane--opening,
+      .workspace-agent-pane--closing,
+      .workspace-agent-pane--expanding,
+      .workspace-agent-pane--unexpanding,
+      .workspace-main--unexpanding,
+      .icon-rail--motion,
+      .icon-rail-label
+    )::after {
+    animation: none !important;
+    transition-property: opacity, background-color, color, border-color;
+    transition-delay: 0s;
+  }
+
+  html:root .workspace-body--sidebar-motion,
+  html:root .workspace-agent-pane--motion,
+  html:root .icon-rail .icon-rail-btn,
+  html:root .icon-rail .icon-rail-btn.closure-nav-control,
+  html:root .icon-rail .icon-rail-btn .fui-Button__icon,
+  html:root .icon-rail .icon-rail-label,
+  html:root .icon-rail:not(.icon-rail--labelled) .icon-rail-label,
+  html:root .icon-rail-more-toggle__chevron,
+  html:root .ptree-chevron,
+  html:root .outline-collapse-chevron-right,
+  html:root .closure-collapsible__chevron,
+  html:root .closure-onb-step-dot::after {
+    transition-property: opacity, background-color, color, border-color;
+    transition-duration: var(--duration-reduced-color, 120ms);
+  }
+
+  html:root .icon-rail .icon-rail-btn:active .fui-Button__icon,
+  html:root .closure-card:active,
+  html:root [class*="closure-"]:active {
+    transform: none !important;
+  }
+
+  html:root .closure-stream-reveal,
+  html:root .agent-stream-tail .stream-chunk.is-fresh {
     -webkit-mask-image: none !important;
     mask-image: none !important;
     animation: none !important;
     opacity: 1 !important;
   }
 
-  .closure-stream-spark {
+  html:root .closure-stream-spark,
+  html:root .agent-stream-tail .stream-chunk.is-fresh::after {
+    content: none;
     display: none !important;
   }
-}
 
-/* Fluent Tab animated indicator only honours OS prefers-reduced-motion;
- * disable its transform slide under the app's reduced-motion switch too. */
-html[data-motion="reduced"] .fui-Tab.fui-Tab::after {
-  transform: none;
-  transition: none;
+  html:root .fui-Tab.fui-Tab::after {
+    transform: none;
+    transition: none !important;
+  }
+
+  html:root
+    :is(
+      .closure-acrylic,
+      .closure-tooltip,
+      .closure-toast,
+      .closure-global-dialog,
+      .closure-app-drawer,
+      .closure-overlay-surface,
+      .workspace-sidebar-backdrop,
+      .fui-DialogSurface,
+      .fui-DialogBackdrop,
+      .fui-MenuPopover,
+      .fui-PopoverSurface,
+      .closure-card,
+      .closure-nav-control
+    ) {
+    transition:
+      opacity var(--duration-reduced-fade, 150ms) ease,
+      background-color var(--duration-reduced-color, 120ms) ease,
+      color var(--duration-reduced-color, 120ms) ease,
+      border-color var(--duration-reduced-color, 120ms) ease;
+  }
+
+  html:root .icon-rail .icon-rail-btn.closure-nav-control,
+  html:root .fui-Button {
+    transition:
+      background-color var(--duration-reduced-color, 120ms) linear,
+      color var(--duration-reduced-color, 120ms) linear,
+      border-color var(--duration-reduced-color, 120ms) linear,
+      opacity var(--duration-reduced-fade, 150ms) linear !important;
+  }
+
+  html,
+  body,
+  * {
+    scroll-behavior: auto !important;
+  }
 }

@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "Capítulos"
-    hint: "Clique em um capítulo para editar o manuscrito; um ponto marca capítulos com cadeia ativa ou pendente"
+    hint: "Clique para editar · ponto = sincronização pendente"
     staleBadge: "Derivações desatualizadas"
   chains:
     label: "Cadeias"
@@ -398,9 +398,10 @@ writingReferenceDrawer:
     presentCharacters: Personagens Presentes
     locationConceptArt: Arte Conceitual do Local
     maskTooltip: "{name} (Disfarce atual: {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "Grátis"
     boardBtn: Quadro
     dismissBtn: Ignorar
+    locationArtUnbound: Sem arte conceitual
 chapterRuleCapsule:
   barAriaLabel: "Cápsula de regras do capítulo e barra dupla trilha"
   trackInterludeSanitized: "🔓 {displayNumber} Bônus Liberado · Fatos Sanitizados"

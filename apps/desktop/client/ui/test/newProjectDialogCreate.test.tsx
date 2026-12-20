@@ -153,26 +153,36 @@ describe('NewProjectDialog 表单退役', () => {
     expect(saveProjectMeta.mock.calls[0][1].creativePreferences).toBeUndefined();
   });
 
-  it('写后记忆同步（post_write_depth）仅两档、随工作方式预设联动且手动点击后不再被覆盖', async () => {
+  it('写后记忆同步（post_write_depth）默认折叠在高级创建选项内、展开后两档随工作方式预设联动且手动点击后不再被覆盖', async () => {
     render(<NewProjectDialog onClose={onClose} />);
-    const fullRadio = screen.getByRole('radio', { name: '全量五轴' });
+    expect(screen.queryByRole('radio', { name: '完整同步' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: '智能分档' })).toBeNull();
+
+    const advancedToggle = screen.getByRole('button', { name: /高级创建选项（可选）/ });
+    expect(advancedToggle.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(advancedToggle);
+    expect(advancedToggle.getAttribute('aria-expanded')).toBe('true');
+
+    const fullRadio = screen.getByRole('radio', { name: '完整同步' });
     const adaptiveRadio = screen.getByRole('radio', { name: '智能分档' });
 
     // 默认骨架先行 → 推荐智能分档
     expect(adaptiveRadio.getAttribute('aria-checked')).toBe('true');
     expect(fullRadio.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText(/15 项落盘目标完全一致/)).toBeTruthy();
+    expect(screen.getByText(/成稿记录同样完整/)).toBeTruthy();
+    expect(screen.queryByText(/全量五轴/)).toBeNull();
+    expect(screen.queryByText(/15 项落盘目标/)).toBeNull();
 
-    // 切至深谋远虑 → 自动联动为全量五轴
+    // 切至深谋远虑 → 自动联动为完整同步
     await userEvent.click(screen.getByRole('radio', { name: '深谋远虑' }));
     expect(fullRadio.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText(/最大限度保障长篇设定/)).toBeTruthy();
+    expect(screen.getByText(/全面核对人物状态、伏笔与世界观变化/)).toBeTruthy();
 
     // 切至轻装上阵 → 自动联动为智能分档
     await userEvent.click(screen.getByRole('radio', { name: '轻装上阵' }));
     expect(adaptiveRadio.getAttribute('aria-checked')).toBe('true');
 
-    // 切至稍后再定 → 自动联动为全量五轴
+    // 切至稍后再定 → 自动联动为完整同步
     await userEvent.click(screen.getByRole('radio', { name: '稍后再定' }));
     expect(fullRadio.getAttribute('aria-checked')).toBe('true');
 
@@ -201,6 +211,7 @@ describe('NewProjectDialog 表单退役', () => {
     render(<NewProjectDialog onClose={onClose} />);
     await userEvent.type(screen.getByPlaceholderText('项目名称'), '稍后再定配档');
     await userEvent.click(screen.getByRole('radio', { name: '稍后再定' }));
+    await userEvent.click(screen.getByRole('button', { name: /高级创建选项（可选）/ }));
     await userEvent.click(screen.getByRole('radio', { name: '智能分档' }));
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
     await Promise.resolve();
@@ -308,7 +319,7 @@ describe('NewProjectDialog 焦点、紧凑横向封面与纵向弹性布局契�
       /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*overflow:\s*hidden;/,
     );
     expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/,
+      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
     );
 
     expect(topbarCss).toMatch(

@@ -280,9 +280,9 @@ function WorkspaceContent() {
   const manuscriptSurface = useRef<{ origin: ManuscriptInspectionOrigin; visible: boolean } | null>(
     null,
   );
-  // Reset session-scoped sidebar overlay on project switch, close, or dock.
   const [sidebarOverlayOpen, setSidebarOverlayOpen] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(agentPanelOpen);
+  const sidebarRef = useRef<HTMLDivElement>(null);
   const workbenchPaneRef = useRef<HTMLDivElement>(null);
   const workbenchRailRef = useRef<HTMLButtonElement>(null);
   const workbenchFocusTarget = useRef<'rail' | 'pane' | null>(null);
@@ -332,10 +332,8 @@ function WorkspaceContent() {
   }, [singleSurface]);
 
   useEffect(() => {
-    if (!tourActive) return;
-    const wantWorkbench = Boolean(TOUR_STEPS[tourStepIndex]?.agentPanelOpen);
-    if (singleSurface) {
-      setTemporaryWorkbench(wantWorkbench);
+    if (tourActive && singleSurface) {
+      setTemporaryWorkbench(Boolean(TOUR_STEPS[tourStepIndex]?.agentPanelOpen));
     }
   }, [tourActive, tourStepIndex, singleSurface]);
 
@@ -409,9 +407,7 @@ function WorkspaceContent() {
   useEffect(() => {
     if (mainView === 'files' && hasOpenFiles) setTemporaryWorkbench(false);
   }, [mainView, hasOpenFiles, activeFilePath]);
-  const selectSidebar = (panel: SidebarPanel) => {
-    setActiveSidebarPanel(panel);
-  };
+  const selectSidebar = (panel: SidebarPanel) => setActiveSidebarPanel(panel);
   const closeSidebarOverlay = () => {
     setSidebarOverlayOpen(false);
     setProjectTreeOpen(false);
@@ -429,14 +425,17 @@ function WorkspaceContent() {
     isExpanded || (layout.singleSurface && agentPanelOpen && temporaryWorkbench);
   const sidebarDocked = projectTreeOpen && layout.treeDocked;
   const sidebarVisible = sidebarDocked || (projectTreeOpen && sidebarOverlayOpen);
-  const sidebarMotion = useSidebarMotion(sidebarDocked, projectTreeOpen);
+  const sidebarMotion = useSidebarMotion(
+    sidebarDocked,
+    projectTreeOpen,
+    sidebarRef,
+    'closure-workspace-sidebar-',
+  );
   const sidebarClosing = sidebarMotion === 'closing';
   const sidebarAsDocked = sidebarDocked || sidebarClosing;
   const sidebarOverlayVisible = !sidebarAsDocked && sidebarVisible;
-  const dismissSidebarOverlay = () => {
-    if (sidebarOverlayVisible) closeSidebarOverlay();
-    else setSidebarOverlayOpen(false);
-  };
+  const dismissSidebarOverlay = () =>
+    sidebarOverlayVisible ? closeSidebarOverlay() : setSidebarOverlayOpen(false);
   const toggleWorkbenchSurface = () => {
     if (!layout.singleSurface) {
       toggleAgentPanel();
@@ -452,13 +451,8 @@ function WorkspaceContent() {
     if (layout.singleSurface) setTemporaryWorkbench(true);
     dismissSidebarOverlay();
   };
-  const toggleWorkbenchExpandedSurface = () => {
-    if (agentPanelOpen && agentExpanded) {
-      setAgentExpanded(false);
-      return;
-    }
-    expandWorkbenchSurface();
-  };
+  const toggleWorkbenchExpandedSurface = () =>
+    agentPanelOpen && agentExpanded ? setAgentExpanded(false) : expandWorkbenchSurface();
   useEffect(() => {
     if (!sidebarOverlayVisible) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -471,14 +465,21 @@ function WorkspaceContent() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [sidebarOverlayVisible, setProjectTreeOpen]);
-  const navMotion = useSidebarMotion(!layout.drawerNavigation, navigationExpanded ?? true);
+  const navMotion = useSidebarMotion(!layout.drawerNavigation, navigationExpanded ?? true, bodyRef);
   const workbenchVisible = agentPanelOpen && (showWorkbench || !layout.singleSurface);
   const workbenchMotion = useSidebarMotion(
     !isExpanded && !layout.singleSurface && agentPanelOpen,
     agentPanelOpen,
+    workbenchPaneRef,
+    'closure-workspace-agent-',
   );
   const workbenchClosing = workbenchMotion === 'closing';
-  const workbenchExpandMotion = useSidebarMotion(isExpanded, isExpanded);
+  const workbenchExpandMotion = useSidebarMotion(
+    isExpanded,
+    isExpanded,
+    workbenchPaneRef,
+    'closure-workspace-workbench-',
+  );
   useLayoutEffect(() => {
     const target = workbenchFocusTarget.current;
     if (target === 'rail' && !workbenchVisible) workbenchRailRef.current?.focus();
@@ -486,7 +487,6 @@ function WorkspaceContent() {
     workbenchFocusTarget.current = null;
   }, [workbenchVisible]);
 
-  // Collapse split when both panes land on the same file (independent editor instances).
   const splitCollides =
     (splitDirection === 'horizontal' || splitDirection === 'vertical') &&
     splitFilePath !== null &&
@@ -495,11 +495,9 @@ function WorkspaceContent() {
     if (splitCollides) setSplit('none');
   }, [splitCollides, setSplit]);
 
-  // Keep 3 fixed grid columns so closing/opening the sidebar can interpolate cleanly.
   const sidebarTrackWidth = sidebarDocked ? projectTreeWidth + 4 : 0;
-  const gridColumns = `${layout.navWidth}px ${sidebarTrackWidth}px minmax(0, 1fr)`;
   const bodyStyle = {
-    gridTemplateColumns: gridColumns,
+    gridTemplateColumns: `${layout.navWidth}px ${sidebarTrackWidth}px minmax(0, 1fr)`,
     '--workspace-nav-width': `${layout.navWidth}px`,
     '--closure-sidebar-width': `${sidebarTrackWidth}px`,
   } as CSSProperties;
@@ -662,10 +660,10 @@ function WorkspaceContent() {
         )}
         {(projectTreeOpen || sidebarClosing) && (
           <div
+            ref={sidebarRef}
             className={`workspace-sidebar${sidebarAsDocked ? ' workspace-sidebar--docked' : sidebarVisible ? ' workspace-sidebar--overlay closure-acrylic' : ' workspace-sidebar--hidden'}${sidebarMotion !== 'idle' ? ` workspace-sidebar--${sidebarMotion}` : ''}`}
             data-sidebar-mode={sidebarAsDocked ? 'docked' : sidebarVisible ? 'overlay' : 'hidden'}
             data-sidebar-panel={activeSidebarPanel}
-            // 停靠态宽度由网格列决定（随开合过渡）；面板内容固定为面板宽，收起时被裁切而不重排。
             style={
               sidebarAsDocked
                 ? ({ '--sidebar-content-width': `${projectTreeWidth}px` } as CSSProperties)

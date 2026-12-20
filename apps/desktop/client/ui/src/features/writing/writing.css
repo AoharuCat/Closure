@@ -175,9 +175,11 @@
   gap: var(--space-2xs);
   flex: 1 1 100%;
   min-width: 0;
+  min-height: 28px;
   border: none;
   background: none;
   padding: 0;
+  padding-block: 3px;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -3511,6 +3513,43 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.writing-ref-visual-loc-empty-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.writing-ref-visual-loc-empty-row.writing-ref-visual-loc-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-2xs);
+  font-size: var(--fontSizeBase200);
+  font-weight: 400;
+  color: var(--on-surface-variant);
+}
+
+.writing-ref-visual-loc-empty-row__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--on-surface);
+}
+
+.writing-ref-visual-loc-empty-row__hint {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--on-surface-variant);
 }
 
 .writing-ref-visual-director {

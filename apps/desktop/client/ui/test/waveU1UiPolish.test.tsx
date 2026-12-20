@@ -319,7 +319,7 @@ describe('Wave U1 UI polish regressions', () => {
     expect(screen.getByText(translate('zh-CN', 'settings.embeddingModelHint'))).toBeInTheDocument();
   });
 
-  it('P2-3: ProjectsPage empty state renders ja-JP showcase CTA without English fallback', async () => {
+  it('P2-3: ProjectsPage empty state deduplicates ja-JP showcase CTA and welcome section shows it when history exists', async () => {
     await loadLocale('ja-JP');
     useAppStore.setState({
       resolvedLocale: 'ja-JP',
@@ -332,16 +332,46 @@ describe('Wave U1 UI polish regressions', () => {
       fs: { pathExists: vi.fn(async () => false) },
     };
 
-    render(
+    const { rerender } = render(
       <ClosureFluentProvider>
         <ProjectsPage />
       </ClosureFluentProvider>,
     );
 
-    const showcaseButtons = await screen.findAllByRole('button', {
+    const emptyShowcaseButtons = await screen.findAllByRole('button', {
       name: '『魔法少女ライスシャワー』実地デモを体験',
     });
-    expect(showcaseButtons.length).toBeGreaterThanOrEqual(2);
+    expect(emptyShowcaseButtons).toHaveLength(1);
+    expect(screen.queryByTestId('welcome-open-showcase-btn')).toBeNull();
+    expect(screen.queryByText('Try Live Showcase Novel')).toBeNull();
+
+    // When recent projects exist, welcome section shows the secondary showcase entry without English fallback
+    const sampleProject = {
+      projectId: 'ja-demo-1',
+      name: '星屑の回廊',
+      path: '/tmp/ja-demo-1',
+      type: 'novel' as const,
+    };
+    (window as unknown as Record<string, unknown>).closureDesktop = {
+      project: { listRegisteredProjects: vi.fn(async () => [sampleProject]) },
+      fs: { pathExists: vi.fn(async () => true) },
+    };
+    act(() => {
+      useAppStore.setState({
+        recentProjects: [sampleProject],
+      } as never);
+    });
+    rerender(
+      <ClosureFluentProvider>
+        <ProjectsPage />
+      </ClosureFluentProvider>,
+    );
+
+    const welcomeShowcaseBtn = await screen.findByTestId('welcome-open-showcase-btn');
+    expect(welcomeShowcaseBtn).toHaveTextContent('『魔法少女ライスシャワー』実地デモを体験');
+    expect(
+      screen.getAllByRole('button', { name: '『魔法少女ライスシャワー』実地デモを体験' }),
+    ).toHaveLength(1);
     expect(screen.queryByText('Try Live Showcase Novel')).toBeNull();
   });
 

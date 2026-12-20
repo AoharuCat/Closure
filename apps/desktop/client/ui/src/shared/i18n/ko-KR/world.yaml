@@ -214,7 +214,7 @@ worldState:
     hideReason: "사유 접기"
     showMoreFeed: "나머지 동향 {count}건 펼치기"
     collapseMoreFeed: "동향 접기"
-    deferOrIgnore: "🕊️ 이 암류 보류/무시"
+    deferOrIgnore: "이 암류 보류/무시"
     deferNextUnit: "다음 스토리 유닛으로 보류"
     deferCustomEpisode: "지정 챕터로 보류…"
     deferCustomPlaceholder: "예: 제26장"
@@ -685,7 +685,7 @@ characterGraph:
     observerDefault: "현재 시야 인물"
     undercurrentOrigin: "암류 진화"
     amendmentOrigin: "작가 수정"
-    deferRelated: "🕊️ 연관 암류 보류/무시"
+    deferRelated: "연관 암류 보류/무시"
   chessDetail:
     paneLabel: "활약 인물 상세"
     tierBadge: "{tier}급 활약 인물"

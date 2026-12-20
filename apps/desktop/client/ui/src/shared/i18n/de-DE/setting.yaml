@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "Formularabschnitte"
     jumpLabel: "Springen zu:"
     jumpTo: "Zu „{section}“ springen"
+    jumpMoreBtn: Alle Bereiche ({count})
+    jumpMoreAria: Übrige {count} Formularbereiche öffnen
   other:
     readonlyHint: "Unbekannter Kartentyp (schreibgeschützt)"
   docs:

@@ -665,10 +665,10 @@ overview:
   workingStyleCharacterDepth_full: "Full"
   workingStyleCharacterDepth_full_desc: "Fill character cards before drafting"
   workingStylePostWriteDepth: Post-write memory sync
-  workingStylePostWriteDepth_full: Full 5-axis
-  workingStylePostWriteDepth_full_desc: Always runs full 5-axis extraction after every chapter without stepping down
+  workingStylePostWriteDepth_full: "Full sync"
+  workingStylePostWriteDepth_full_desc: "Checks character, foreshadowing, and world state changes after every chapter"
   workingStylePostWriteDepth_adaptive: Smart adaptive
-  workingStylePostWriteDepth_adaptive_desc: Full 5-axis by default; uses compact sync for low-change transition chapters with identical persistence targets
+  workingStylePostWriteDepth_adaptive_desc: "Full sync on key chapters, lighter sync on quiet chapters with identical story records"
   workingStyleNote: "Notes"
   workingStyleNotePlaceholder: "Other working-style requirements (free-form notes recorded when the AI asks)"
   # ── E9.4 genre taxonomy axis labels (GENRE_TAXONOMY five axes; values are content terms, not i18n'd) ──

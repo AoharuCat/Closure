@@ -279,7 +279,7 @@ function reducedMotionCoverage(motionCss: ParsedCss): {
 } | null {
   const blanket = motionCss.decls.find(
     (d) =>
-      d.prop === 'animation-duration' &&
+      ((d.prop === 'animation' && /\bnone\b/.test(d.value)) || d.prop === 'animation-duration') &&
       /!important/.test(d.value) &&
       /html\[data-motion="reduced"\][^,]*:is\(/.test(d.context[d.context.length - 1] ?? ''),
   );
@@ -1071,11 +1071,13 @@ describe('design system guards (R11.3)', () => {
   it('motion.css reduced-motion blanket rule exists and exposes a coverage set', () => {
     expect(
       coverage,
-      `${MOTION_CSS} must keep html[data-motion="reduced"] :is(...) { animation-duration: … !important } ` +
+      `${MOTION_CSS} must keep html[data-motion="reduced"] :is(...) { animation: none !important } ` +
         `— the keyframes-coverage guard derives its coverage set from it (${SPEC_POINTER}).`,
     ).not.toBeNull();
     expect(coverage!.matchers.length).toBeGreaterThan(0);
     expect(coverage!.labels).toContain('[class*="closure-"]');
+    expect(coverage!.labels).toContain('.workspace-sidebar--closing');
+    expect(coverage!.labels).toContain('.icon-rail--motion');
   });
 
   for (const rule of RULES) {
@@ -1478,8 +1480,18 @@ describe('design system guard detectors (self-test)', () => {
   const byRule = (r: GuardRule) =>
     found.filter((v) => v.rule === r).map((v) => `${v.selector} :: ${v.snippet}`);
 
-  it('parses the coverage set', () => {
+  it('parses the coverage set (supports both animation: none !important and legacy animation-duration)', () => {
     expect(cov?.labels).toEqual(['[class*="closure-"]', '.stream-chunk']);
+    const modernMotion = parseCss(`
+      html[data-motion="reduced"] :is([class*="closure-"], .workspace-sidebar--closing, .icon-rail--motion) {
+        animation: none !important;
+      }
+    `);
+    expect(reducedMotionCoverage(modernMotion)?.labels).toEqual([
+      '[class*="closure-"]',
+      '.workspace-sidebar--closing',
+      '.icon-rail--motion',
+    ]);
   });
 
   it('raw-color flags values only, not selectors / comments / strings / data URIs', () => {

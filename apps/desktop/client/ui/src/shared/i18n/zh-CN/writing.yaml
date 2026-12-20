@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "章节"
-    hint: "点章节在右侧编辑稿件；带点的章 = 有链运行/待审"
+    hint: "点选编辑 · 橙点表示待同步"
     # 09-13 子3 W6（design §6.3）：章卡衍生状态——stale 徽标 + 重提取按钮态。
     staleBadge: "衍生待更新"
   chains:
@@ -408,9 +408,10 @@ writingReferenceDrawer:
     presentCharacters: 在场角色定妆
     locationConceptArt: 当前地点概念图
     maskTooltip: "{name}（当前马甲：{codename}）"
-    opusFreeShort: 0 点
+    opusFreeShort: "免额度"
     boardBtn: 制片板
     dismissBtn: 忽略
+    locationArtUnbound: "暂未绑定概念图"
 
 chapterRuleCapsule:
   barAriaLabel: 单章规则胶囊与双轨工具栏

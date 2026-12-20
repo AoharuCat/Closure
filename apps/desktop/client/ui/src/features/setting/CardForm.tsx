@@ -95,6 +95,7 @@ import {
   vocabFor,
 } from './fieldSpec';
 import type { AuthorProfileDomain, FieldSpecEntry, TypeFieldSpec } from './fieldSpec';
+import { CardFormJumpNav, type CardFormJumpSection } from './CardFormJumpNav';
 import {
   addChipValue,
   asLegacyFields,
@@ -254,7 +255,7 @@ const CHARACTER_ONION_LAYER_META: Readonly<
 };
 
 /** 组内目录的锚：摘要 / 各显示组 / 专项区 / 关系 / 高级台账 / 自定义字段。 */
-type JumpSection = { key: string; label: string; collapsible: boolean };
+type JumpSection = CardFormJumpSection;
 
 function coerceEpisodeMetaAndSuggestions(raw: unknown): {
   episodes: TimelineEpisodeMeta[];
@@ -1202,26 +1203,7 @@ export const CardForm = memo(function CardForm({
         </TabList>
         {/* 组内目录（仅「设定档案」视图展示）：按钮可访问名「跳到「X」」，与组标题按钮「X」不重名。 */}
         {activeView === 'profile' && (
-          <nav className="card-form-jump" aria-label={t('settingPage.form.jumpNav')}>
-            <span className="card-form-jump-label" aria-hidden="true">
-              {t('settingPage.form.jumpLabel')}
-            </span>
-            {jumpSections.map((section) => (
-              <Button
-                key={section.key}
-                size="small"
-                appearance="subtle"
-                className="card-form-jump-btn"
-                aria-label={t('settingPage.form.jumpTo', { section: section.label })}
-                data-card-form-jump={section.key}
-                onClick={() => {
-                  jumpTo(section);
-                }}
-              >
-                {section.label}
-              </Button>
-            ))}
-          </nav>
+          <CardFormJumpNav cardType={card.type} sections={jumpSections} onJump={jumpTo} t={t} />
         )}
       </header>
 

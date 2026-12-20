@@ -78,38 +78,55 @@
 .closure-onb-step-dots {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 0;
   margin-left: 4px;
   flex-shrink: 0;
 }
 
 .closure-onb-step-dot {
-  width: 7px;
-  height: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
+  border-radius: var(--radius-2xs);
+  background: transparent;
+  cursor: pointer;
+}
+
+.closure-onb-step-dot::after {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
   border-radius: var(--radius-pill);
   background: var(--onb-border);
-  cursor: pointer;
   transition:
     width var(--duration-faster) var(--curve-easy-ease),
     background-color var(--duration-faster) var(--curve-easy-ease);
 }
 
-.closure-onb-step-dot:hover:not(:disabled) {
+.closure-onb-step-dot:hover:not(:disabled)::after {
   background: color-mix(in srgb, var(--onb-accent) 65%, var(--onb-border));
 }
 
-.closure-onb-step-dot.is-done {
+.closure-onb-step-dot.is-done::after {
   background: color-mix(in srgb, var(--onb-accent) 52%, transparent);
 }
 .closure-onb-step-dot.is-active {
+  width: 28px;
+}
+.closure-onb-step-dot.is-active::after {
   width: 20px;
   background: var(--onb-accent);
 }
 .closure-onb-step-dot:focus-visible {
   outline: 2px solid var(--onb-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .closure-onb-header__right {
@@ -171,6 +188,21 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.closure-onb-step__header--row {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.closure-onb-step__header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .closure-onb-step__title {

@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import { isReducedMotion } from '../../shared/components/motion';
 import { isDocumentHidden } from '../../shared/components/motion/motions';
 
 /**
- * 停靠侧栏开合动效（09-29 ui-fluent-acg-refresh，W2 补做）。
+ * 停靠侧栏与工作台开合动效状态机（纯合成层 transform/clip-path + 事件收尾）。
  *
- * workspace-body 网格固定 3 列（导航 / 侧栏 / 主区），侧栏列宽在「面板宽 + 4」与 0 之间
- * 过渡。过渡只在「停靠态下开 / 关侧栏」这一刻打开（phase ≠ idle），拖拽调宽、窗口缩放、
- * 导航宽度切换、停靠 ↔ 浮层翻转都即时生效，不被动画化。
- *
- * 关闭时侧栏保留挂载到收起动画结束（phase = closing），面板内容不先卸载再重挂。
- * phase 在渲染期从「上一次的停靠态」派生（setState-during-render），保证关闭当帧就以
- * closing 形态提交，不会出现侧栏消失一帧的闪烁。
+ * 仅在「作者开 / 关面板」时进入 opening / closing，拖拽调宽、窗口缩放、跨断点停靠 ↔ 浮层
+ * 翻转、减少动态效果一律即时（idle）。关闭时保留挂载至动画结束（phase = closing），
+ * 通过监听宿主元素自身的 animationend / transitionend 立即收尾，仅保留 SIDEBAR_MOTION_MS
+ * 作为一次性安全兜底计时器；单调序列号 seq 保证连点切换时立即撤销旧监听器与兜底计时器。
  */
 export type SidebarMotionPhase = 'idle' | 'opening' | 'closing';
 
@@ -23,7 +20,7 @@ export type SidebarMotionState = {
   phase: SidebarMotionPhase;
 };
 
-/** 与 CSS 过渡同长（--duration-gentle 250ms）+ 余量；到点后回 idle 并卸载关闭中的侧栏。 */
+/** 与 CSS 动效同长（--duration-gentle 250ms）+ 余量；事件缺失时的安全兜底收尾时长。 */
 export const SIDEBAR_MOTION_MS = 300;
 
 /**
@@ -47,21 +44,78 @@ export function nextSidebarMotion(
   };
 }
 
-export function useSidebarMotion(docked: boolean, open: boolean): SidebarMotionPhase {
-  const [state, setState] = useState<SidebarMotionState>({ docked, open, phase: 'idle' });
-  let current = state;
-  if (state.docked !== docked || state.open !== open) {
-    current = nextSidebarMotion(state, docked, open, isReducedMotion() || isDocumentHidden());
-    setState(current);
+export function useSidebarMotion(
+  docked: boolean,
+  open: boolean,
+  targetRef?: RefObject<HTMLElement | null>,
+  expectedAnimationPrefix?: string,
+): SidebarMotionPhase {
+  const [entry, setEntry] = useState<{ motion: SidebarMotionState; seq: number }>(() => ({
+    motion: { docked, open, phase: 'idle' },
+    seq: 0,
+  }));
+  let current = entry;
+  if (entry.motion.docked !== docked || entry.motion.open !== open) {
+    const next = nextSidebarMotion(
+      entry.motion,
+      docked,
+      open,
+      isReducedMotion() || isDocumentHidden(),
+    );
+    current = { motion: next, seq: entry.seq + 1 };
+    setEntry(current);
   }
 
   useEffect(() => {
-    if (current.phase === 'idle') return;
-    const timer = window.setTimeout(() => {
-      setState((s) => (s.phase === 'idle' ? s : { ...s, phase: 'idle' }));
-    }, SIDEBAR_MOTION_MS);
-    return () => window.clearTimeout(timer);
-  }, [current.phase, current.docked]);
+    if (current.motion.phase === 'idle') return;
+    let settled = false;
+    const activeSeq = current.seq;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      setEntry((prev) =>
+        prev.seq !== activeSeq || prev.motion.phase === 'idle'
+          ? prev
+          : { ...prev, motion: { ...prev.motion, phase: 'idle' } },
+      );
+    };
 
-  return current.phase;
+    const el = targetRef?.current ?? null;
+    const onAnimationDone = (event: Event) => {
+      if (event.target !== el) return;
+      if (expectedAnimationPrefix) {
+        const animName = (event as AnimationEvent).animationName;
+        if (animName && !animName.startsWith(expectedAnimationPrefix)) return;
+      }
+      settle();
+    };
+    const onTransitionDone = (event: Event) => {
+      if (event.target !== el) return;
+      settle();
+    };
+
+    if (el) {
+      el.addEventListener('animationend', onAnimationDone);
+      el.addEventListener('animationcancel', onAnimationDone);
+      if (!expectedAnimationPrefix) {
+        el.addEventListener('transitionend', onTransitionDone);
+        el.addEventListener('transitioncancel', onTransitionDone);
+      }
+    }
+    const timer = window.setTimeout(settle, SIDEBAR_MOTION_MS);
+    return () => {
+      settled = true;
+      window.clearTimeout(timer);
+      if (el) {
+        el.removeEventListener('animationend', onAnimationDone);
+        el.removeEventListener('animationcancel', onAnimationDone);
+        if (!expectedAnimationPrefix) {
+          el.removeEventListener('transitionend', onTransitionDone);
+          el.removeEventListener('transitioncancel', onTransitionDone);
+        }
+      }
+    };
+  }, [current.motion.phase, current.seq, targetRef, expectedAnimationPrefix]);
+
+  return current.motion.phase;
 }

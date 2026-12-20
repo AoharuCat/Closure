@@ -214,7 +214,7 @@ worldState:
     hideReason: "Ocultar motivo"
     showMoreFeed: "Ver {count} actualizaciones más"
     collapseMoreFeed: "Ver menos"
-    deferOrIgnore: "🕊️ Posponer / Ignorar trasfondo"
+    deferOrIgnore: "Posponer / Ignorar trasfondo"
     deferNextUnit: "Posponer a próxima unidad"
     deferCustomEpisode: "Posponer a capítulo…"
     deferCustomPlaceholder: "p. ej., Cap. 26"
@@ -685,7 +685,7 @@ characterGraph:
     observerDefault: "Observador"
     undercurrentOrigin: "Trasfondo"
     amendmentOrigin: "Revisión autor"
-    deferRelated: "🕊️ Posponer / Ignorar trasfondo"
+    deferRelated: "Posponer / Ignorar trasfondo"
   chessDetail:
     paneLabel: "Detalle de jugador activo"
     tierBadge: "Jugador Rango {tier}"

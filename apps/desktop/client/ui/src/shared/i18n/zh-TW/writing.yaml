@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "章節"
-    hint: "點擊章節於右側編輯稿件；帶圓點的章 = 有鏈執行／待審"
+    hint: "點選編輯 · 橘點表示待同步"
     staleBadge: "衍生待更新"
   chains:
     label: "鏈"
@@ -398,9 +398,10 @@ writingReferenceDrawer:
     presentCharacters: 在場角色定妝
     locationConceptArt: 目前地點概念圖
     maskTooltip: "{name}（目前馬甲：{codename}）"
-    opusFreeShort: 0 點
+    opusFreeShort: "免額度"
     boardBtn: 製片板
     dismissBtn: 忽略
+    locationArtUnbound: 尚未綁定概念圖
 
 chapterRuleCapsule:
   barAriaLabel: "單章規則膠囊與雙軌工具列"

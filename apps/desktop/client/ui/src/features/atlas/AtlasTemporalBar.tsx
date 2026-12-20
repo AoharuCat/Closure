@@ -270,18 +270,22 @@ export function AtlasTemporalBar({
                   onChange={(_, data) => selectOrdinal(data.value)}
                 />
                 {volumes.length > 0 && (
-                  <div className="atlas-volume-ribbon" aria-hidden="true">
+                  <div
+                    className="atlas-volume-ribbon"
+                    role="group"
+                    aria-label={t('atlas.temporal.volumeRibbonAria')}
+                  >
                     {volumes.map((vol) => {
                       const weight = Math.max(1, vol.endOrdinal - vol.startOrdinal + 1);
                       const colorIdx = vol.volumeIndex % 6;
                       return (
-                        <button
+                        <Button
                           key={`${vol.volumeIndex}:${vol.startOrdinal}`}
-                          type="button"
-                          tabIndex={-1}
+                          appearance="transparent"
                           className={`atlas-volume-seg atlas-volume-seg--${colorIdx}`}
                           style={{ flexGrow: weight }}
                           title={vol.title}
+                          aria-label={vol.title}
                           onClick={() => selectOrdinal(vol.startOrdinal)}
                         />
                       );

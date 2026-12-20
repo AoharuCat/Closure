@@ -214,7 +214,7 @@ worldState:
     hideReason: "Ocultar motivo"
     showMoreFeed: "Mostrar mais {count} atualizações"
     collapseMoreFeed: "Mostrar menos atualizações"
-    deferOrIgnore: "🕊️ Adiar / Ignorar Subcorrente"
+    deferOrIgnore: "Adiar / Ignorar Subcorrente"
     deferNextUnit: "Adiar para próxima unidade de história"
     deferCustomEpisode: "Adiar para capítulo específico…"
     deferCustomPlaceholder: "ex.: Cap. 26"
@@ -685,7 +685,7 @@ characterGraph:
     observerDefault: "Observador"
     undercurrentOrigin: "Subcorrente"
     amendmentOrigin: "Revisão do Autor"
-    deferRelated: "🕊️ Adiar / Ignorar Subcorrente"
+    deferRelated: "Adiar / Ignorar Subcorrente"
   chessDetail:
     paneLabel: "Detalhes do jogador ativo"
     tierBadge: "Jogador Tier {tier}"

@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "章一覧"
-    hint: "章をクリックして右側で原稿を編集できます（●印は実行中・レビュー待ちあり）"
+    hint: "選択で編集 · 橙の点は同期待ち"
     staleBadge: "派生データ要更新"
   chains:
     label: "チェーン"
@@ -398,9 +398,10 @@ writingReferenceDrawer:
     presentCharacters: 登場キャラ立ち絵
     locationConceptArt: 現在地コンセプト画
     maskTooltip: "{name}（現在の別名義：{codename}）"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "無料"
     boardBtn: 制作ボード
     dismissBtn: 閉じる
+    locationArtUnbound: コンセプトアート未設定
 
 chapterRuleCapsule:
   barAriaLabel: "単章ルールカプセルとデュアルトラックツールバー"

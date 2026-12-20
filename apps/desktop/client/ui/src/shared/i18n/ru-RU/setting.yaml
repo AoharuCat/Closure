@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "Разделы формы"
     jumpLabel: "Перейти:"
     jumpTo: "Перейти к «{section}»"
+    jumpMoreBtn: Все разделы ({count})
+    jumpMoreAria: Открыть оставшиеся {count} разделов формы
   other:
     readonlyHint: "Неизвестный тип карточки (только чтение)"
   docs:

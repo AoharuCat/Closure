@@ -684,6 +684,7 @@ atlas:
     noTimedChapters: "Aucun chapitre ordonné pour l'instant ; affichage de la base statique."
     qualifiedAudit: "Audit qualifié"
     exitQualifiedAudit: "Retour au bac à sable"
+    volumeRibbonAria: Aller au début du volume
 
   fog:
     label: "Champ de vision"

@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Konkretes Fährtendetail eingeben und Enter drücken…"
     freeForeshadowEmpty: "Noch keine freien Fährtennotizen"
     freeForeshadowRemoveAria: "Fährtennotiz „{text}“ entfernen"
+    unitTacticalToggleCount: Taktische Hinweise ({count})
   screenwriting:
     boxScript:
       phaseTitle: Band-Box-Skript & Erzählbudget
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "Erwartet um Kap. {chapter}"
     moreCount: "+{count} mehr"
     openClockBtn: "Unterströmungs-Uhr"
-    overrideTrigger: "🕊️ Zurückstellen / Ignorieren"
+    overrideTrigger: "Zurückstellen / Ignorieren"
     overrideMenuAria: "Unterströmungs-Hinweis verwalten"
     overrideDefer: "Zurückstellen (meiner Gliederung folgen)"
     overrideIgnore: "Hier ignorieren"
@@ -1739,7 +1740,7 @@ structure:
     targetLines: "Versorgt Handlungsstränge"
     targetUnits: "Versorgt Erzähleinheiten"
     targetScenes: "Versorgt Schlüsselszenen"
-    freeformOverride: "🕊️ Bewusste Pause (Stille-Warnungen aussetzen)"
+    freeformOverride: "Bewusste Pause (Stille-Warnungen aussetzen)"
     save: "Speichern"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1748,13 +1749,13 @@ structure:
     popoverTitle: "Raumprüfung"
     travelConflictTitle: "Reisedistanz-Hinweis"
     secretLeakTitle: "Unenthüllter Geheimort"
-    overrideTrigger: "🕊️ Bewusster Schnitt / Ausnahme"
+    overrideTrigger: "Bewusster Schnitt / Ausnahme"
     overrideMenuTitle: "Grund für bewussten Sprung wählen"
     overrideHint: "Erzählrhythmus schlägt Kartendistanz. Mit einem Grund wird diese Meldung zur ruhigen Notiz."
     overrideReasonPlaceholder: "Eigene Begründung (optional)"
     overrideConfirm: "Ausnahme bestätigen"
-    overrideApplied: "🕊️ Als bewusste Ausnahme markiert"
-    overrideAppliedWithReason: "🕊️ Bewusste Ausnahme · {reason}"
+    overrideApplied: "Als bewusste Ausnahme markiert"
+    overrideAppliedWithReason: "Bewusste Ausnahme · {reason}"
     overrideRevoke: "Ausnahme aufheben"
     reasons:
       omit_travel: "Anreise gerafft"
@@ -1768,7 +1769,7 @@ structure:
     popoverHint: "Strömungshinweise sind weiche Impulse – jederzeit zurückstellbar oder ignorierbar."
     etaChapter: "Erwartet um Kap. {chapter}"
     openClockBtn: "Unterströmungs-Uhr öffnen"
-    overrideTrigger: "🕊️ Zurückstellen / Ignorieren"
+    overrideTrigger: "Zurückstellen / Ignorieren"
     overrideMenuAria: "Strömungshinweis verwalten"
     overrideDefer: "Strömung zurückstellen (hier zurückhalten)"
     overrideIgnore: "Strömung ignorieren (nicht kreuzen)"

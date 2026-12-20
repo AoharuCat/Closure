@@ -254,7 +254,7 @@ nav:
   image_gen: "Bildstudio"
   assets: "Medien"
   timeline: "Verlauf"
-  world: "Welt"
+  world: "Weltstatus"
   structure: "Struktur"
   setting: "Kodex"
   character_graph: "Figurennetz"
@@ -267,6 +267,9 @@ nav:
   settings: "Einstellungen"
   account: "Konto"
   logout: "Abmelden"
+  groupMoreTools: Weitere Werkzeuge
+  expandMoreTools: Weitere Werkzeuge anzeigen ({count})
+  collapseMoreTools: Weitere Werkzeuge ausblenden
 
 # ── auth ──
 auth:
@@ -331,10 +334,10 @@ projects:
   workingStyle_unset_desc: "Vorerst offen lassen und nach Projektstart unter Übersicht oder mit der KI abstimmen."
   postWriteDepth: Speicher-Sync nach Kapitel
   postWriteDepthHint: Unabhängig wählbar und jederzeit unter Übersicht → Arbeitsweise änderbar.
-  postWriteDepth_full: Voll (5 Achsen)
-  postWriteDepth_full_desc: Führt nach jedem Kapitel die volle 5-Achsen-Extraktion und Prüfung für maximale Langzeitkonsistenz aus.
+  postWriteDepth_full: "Vollabgleich"
+  postWriteDepth_full_desc: "Prüft nach jedem Kapitel Figurenstatus, Hinweise und Weltänderungen für besonders stimmige Langform-Serien."
   postWriteDepth_adaptive: Adaptiv
-  postWriteDepth_adaptive_desc: Standardmäßig 5 Achsen; nutzt Kompakt-Sync nur bei ruhigen Übergangskapiteln – identische 15 Speicherziele bei weniger Zeit und Verbrauch.
+  postWriteDepth_adaptive_desc: "Schlüsselkapitel werden vollständig abgeglichen, ruhige Übergangskapitel kompakter – gleiche Story-Einträge bei weniger Zeit und Verbrauch."
   initExternalDirTitle: "Als Closure-Projekt initialisieren"
   initExternalDirMessage: "Der ausgewählte Ordner „{dir}“ enthält noch keine project.yaml. Als Closure-Projekt initialisieren? (Bei Abbruch bleibt der Ordner unverändert.)"
   initExternalDirConfirm: "Initialisieren & öffnen"
@@ -342,6 +345,7 @@ projects:
   locationDefaultTitle: "Standard-Projektordner"
   locationDefaultPlaceholder: "Standardordner"
   closeBlockedUnsaved: "Das aktive Projekt enthält ungespeicherte Änderungen oder laufende Aufgaben. Bitte zuerst speichern oder abschließen."
+  advancedOptionsToggle: Erweiterte Optionen (optional)
 
 # ── fluent ──
 fluent:

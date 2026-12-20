@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "輸入本章自由文字伏筆細節後按 Enter 新增…"
     freeForeshadowEmpty: "尚無自由文字伏筆備註"
     freeForeshadowRemoveAria: "刪除伏筆備註「{text}」"
+    unitTacticalToggleCount: 戰術診斷 ({count})
   screenwriting:
     boxScript:
       phaseTitle: 本卷盒劇本與詳略預算
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "預計第 {chapter} 章前後浮現"
     moreCount: "+{count} 條"
     openClockBtn: "暗流時鐘"
-    overrideTrigger: "🕊️ 延後／忽略此暗流"
+    overrideTrigger: "延後／忽略此暗流"
     overrideMenuAria: "處置暗流提醒"
     overrideDefer: "延後此暗流（先依我的大綱走）"
     overrideIgnore: "忽略此暗流（本次不交會）"
@@ -1703,7 +1704,7 @@ structure:
     targetLines: "供能給劇情線"
     targetUnits: "供能給小故事單元"
     targetScenes: "供能給關鍵場次"
-    freeformOverride: "🕊️ 刻意留白（豁免沉默步頻提醒）"
+    freeformOverride: "刻意留白（豁免沉默步頻提醒）"
     save: "儲存設定"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1712,13 +1713,13 @@ structure:
     popoverTitle: "空間驗證提示"
     travelConflictTitle: "行程跨度提醒"
     secretLeakTitle: "未揭曉秘密地點提醒"
-    overrideTrigger: "🕊️ 刻意破格／瞬間切鏡"
+    overrideTrigger: "刻意破格／瞬間切鏡"
     overrideMenuTitle: "選擇刻意破格原因"
     overrideHint: "文學節奏永遠高於地圖距離。選擇原因後，此提醒會立即轉為平和提示。"
     overrideReasonPlaceholder: "補充一句理由（選填）"
     overrideConfirm: "確認破格"
-    overrideApplied: "🕊️ 已標記刻意破格"
-    overrideAppliedWithReason: "🕊️ 已標記刻意破格 · {reason}"
+    overrideApplied: "已標記刻意破格"
+    overrideAppliedWithReason: "已標記刻意破格 · {reason}"
     overrideRevoke: "撤回破格"
     reasons:
       omit_travel: "省略趕路"
@@ -1732,7 +1733,7 @@ structure:
     popoverHint: "暗流提醒僅供靈感參考，作者始終擁有最高主導權，可隨時延後或忽略。"
     etaChapter: "預計第 {chapter} 章前後"
     openClockBtn: "在暗流時鐘查看"
-    overrideTrigger: "🕊️ 延後／忽略此暗流"
+    overrideTrigger: "延後／忽略此暗流"
     overrideMenuAria: "處置暗流撞車提醒"
     overrideDefer: "延後此暗流（暫不於此處撞車）"
     overrideIgnore: "忽略此暗流（改寫為不再交會）"

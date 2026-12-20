@@ -256,7 +256,7 @@ guide:
       skipGuide: "ガイドをスキップ"
       prevStep: "前へ"
       nextStep: "次へ"
-      skipModelConnect: "今は設定せず体験する"
+      skipModelConnect: "今は設定せず次へ"
       browseShelf: "まず書棚を見る"
       whatsNewDismiss: "了解、今後は表示しない"
       whatsNewShowcase: "『魔法少女ライスシャワー』を体験"
@@ -351,7 +351,7 @@ guide:
           desc: "重要度別にキャラを階層管理し、項目単位の AuthorLock 改変防止や独自の境界・経済・勢力表を作成できます。"
         world_2:
           title: "人物相関図と 5 軸世界状態抽出"
-          entry: "相関図 / サイドバー・世界"
+          entry: "相関図 / サイドバー・世界状態"
           desc: "章ごとに人物関係や主観的認識のズレを絞り込み、執筆後に物理・関係・認識・感情・勢力の 5 軸変化を自動抽出します。"
         world_3:
           title: "プロット構成 V3（因果骨格と伏線レーダー）"

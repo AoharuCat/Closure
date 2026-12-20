@@ -256,7 +256,7 @@ guide:
       skipGuide: "Pular guia"
       prevStep: "Voltar"
       nextStep: "Continuar"
-      skipModelConnect: "Pular por agora"
+      skipModelConnect: "Pular por enquanto, Avançar"
       browseShelf: "Explorar estante"
       whatsNewDismiss: "Entendi, não mostrar novamente"
       whatsNewShowcase: "Experimentar demo Garota Mágica Rice Shower"
@@ -351,7 +351,7 @@ guide:
           desc: "Organize personagens por nível, trave campos canônicos com AuthorLock e crie tabelas de reinos, economia ou facções."
         world_2:
           title: "Grafo de Personagens e Extração de Mundo em 5 Eixos"
-          entry: "Relações / Barra lateral · Mundo"
+          entry: "Relações / Barra lateral · Estado do mundo"
           desc: "Rastreie pontos de vista por capítulo e extraia automaticamente mudanças físicas, relacionais, cognitivas, emocionais e de facções."
         world_3:
           title: "Estrutura de Enredo V3 (Esqueleto Causal e Radar)"

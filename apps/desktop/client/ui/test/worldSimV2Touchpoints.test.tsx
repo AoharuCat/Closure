@@ -652,6 +652,10 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
         t={t}
       />,
     );
+    // 默认收起在「战术诊断」折叠区内；展开后可正常延后/忽略暗流
+    expect(screen.queryByTestId('unit-tactical-panel-u-1')).toBeNull();
+    expect(screen.queryByTestId('sandbox-unit-undercurrent-u-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('unit-tactical-toggle-u-1'));
     expect(screen.getByTestId('sandbox-unit-undercurrent-u-1')).toBeTruthy();
     // Preserve .outline-ep-form 0-button invariant
     expect(sandboxContainer.querySelectorAll('.outline-ep-form button')).toHaveLength(0);

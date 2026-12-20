@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Введите деталь ружья в свободной форме и нажмите Enter…"
     freeForeshadowEmpty: "Свободных заметок о ружьях пока нет"
     freeForeshadowRemoveAria: "Удалить заметку о ружье «{text}»"
+    unitTacticalToggleCount: Тактические заметки ({count})
   screenwriting:
     boxScript:
       phaseTitle: Бокс-сценарий и бюджет тома
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "Ожидается около гл. {chapter}"
     moreCount: "+{count} ещё"
     openClockBtn: "Часы течений"
-    overrideTrigger: "🕊️ Отложить / скрыть течение"
+    overrideTrigger: "Отложить / скрыть течение"
     overrideMenuAria: "Управление напоминанием о течении"
     overrideDefer: "Отложить это течение (по моему плану)"
     overrideIgnore: "Игнорировать это течение здесь"
@@ -1701,7 +1702,7 @@ structure:
     targetLines: "Питает сюжетные линии"
     targetUnits: "Питает сюжетные блоки"
     targetScenes: "Питает ключевые сцены"
-    freeformOverride: "🕊️ Осознанная пауза (без тревог о шаге)"
+    freeformOverride: "Осознанная пауза (без тревог о шаге)"
     save: "Сохранить"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1710,13 +1711,13 @@ structure:
     popoverTitle: "Пространственная проверка"
     travelConflictTitle: "Напоминание о дистанции пути"
     secretLeakTitle: "Нераскрытая тайная локация"
-    overrideTrigger: "🕊️ Осознанная склейка / исключение"
+    overrideTrigger: "Осознанная склейка / исключение"
     overrideMenuTitle: "Причина намеренного скачка"
     overrideHint: "Литературный ритм всегда важнее дистанции карты. Выбор причины переведёт предупреждение в спокойную заметку."
     overrideReasonPlaceholder: "Своё пояснение (необяз.)"
     overrideConfirm: "Применить исключение"
-    overrideApplied: "🕊️ Отмечено как осознанный ход"
-    overrideAppliedWithReason: "🕊️ Осознанный ход · {reason}"
+    overrideApplied: "Отмечено как осознанный ход"
+    overrideAppliedWithReason: "Осознанный ход · {reason}"
     overrideRevoke: "Снять исключение"
     reasons:
       omit_travel: "Пропуск дороги"
@@ -1730,7 +1731,7 @@ structure:
     popoverHint: "Сигналы подводных течений носят подсказочный характер — вы можете отложить или скрыть любой в любой момент."
     etaChapter: "Около гл. {chapter}"
     openClockBtn: "Открыть часы течений"
-    overrideTrigger: "🕊️ Отложить / скрыть течение"
+    overrideTrigger: "Отложить / скрыть течение"
     overrideMenuAria: "Управление напоминанием о столкновении течений"
     overrideDefer: "Отложить это течение (придержать здесь)"
     overrideIgnore: "Игнорировать это течение (не сталкивать)"

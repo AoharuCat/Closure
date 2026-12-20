@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "フォーム目次"
     jumpLabel: "移動："
     jumpTo: "「{section}」へ移動"
+    jumpMoreBtn: すべての項目 ({count})
+    jumpMoreAria: 残り {count} 件のフォーム項目を表示
   other:
     readonlyHint: "不明な種別のカード（読み取り専用）"
   docs:

@@ -144,20 +144,18 @@
 .card-form-jump {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--space-3xs);
   min-width: 0;
-  padding-right: var(--space-lg);
+  padding-right: 0;
   padding-bottom: var(--space-3xs);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--outline-variant) transparent;
-  mask-image: linear-gradient(to right, currentColor calc(100% - 20px), transparent);
+  overflow: visible;
+  mask-image: none;
 }
 
-.card-form-jump:is(:hover, :focus-within) {
-  scrollbar-color: var(--outline) transparent;
+.card-form-jump-menu-list {
+  max-height: 360px;
+  overflow-y: auto;
 }
 
 .card-form-lock-info-tip {

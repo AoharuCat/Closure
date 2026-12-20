@@ -214,7 +214,7 @@ worldState:
     hideReason: "Masquer le raisonnement"
     showMoreFeed: "Afficher {count} mises à jour de plus"
     collapseMoreFeed: "Réduire"
-    deferOrIgnore: "🕊️ Différer / ignorer"
+    deferOrIgnore: "Différer / ignorer"
     deferNextUnit: "Différer à l'unité suivante"
     deferCustomEpisode: "Différer au chapitre…"
     deferCustomPlaceholder: "ex. Ch. 26"
@@ -685,7 +685,7 @@ worldState:
     "observerDefault": "Observateur"
     "undercurrentOrigin": "Coulisses"
     "amendmentOrigin": "Révision auteur"
-    "deferRelated": "🕊️ Différer / ignorer la coulisse"
+    "deferRelated": "Différer / ignorer la coulisse"
   "chessDetail":
     "paneLabel": "Détails du joueur actif"
     "tierBadge": "Joueur rang {tier}"

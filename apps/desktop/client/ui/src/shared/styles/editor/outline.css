@@ -627,6 +627,8 @@
 }
 
 .outline-ep-id {
+  min-width: 28px;
+  flex-shrink: 0;
   padding-top: 2px;
   font-size: var(--fontSizeBase200);
   font-weight: var(--fontWeightSemibold);
@@ -1210,6 +1212,28 @@
   min-width: 0;
 }
 
+.outline-unit-missing-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--plot-reservoir-alert-text);
+}
+
+.outline-unit-tactical-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--layer-stroke);
+  background: var(--surface-container-low);
+}
+
+.outline-unit-tactical-toggle {
+  color: var(--on-surface-variant);
+}
+
 .outline-signal-pill {
   display: inline-block;
   vertical-align: middle;
@@ -1218,7 +1242,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 1px var(--space-xs);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   border: 1px solid var(--border-subtle);
   background: var(--surface-container);
   color: var(--on-surface-variant);
@@ -1335,7 +1359,7 @@
   height: 22px;
   padding: 0 6px;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-2xs);
   background: transparent;
   color: var(--on-surface-variant);
   font-family: var(--font-ui);
@@ -1396,7 +1420,8 @@
 }
 
 .outline-sandbox-ep-input--title {
-  flex: 1.05 1 160px;
+  flex: 0 0 clamp(150px, 24%, 210px);
+  width: clamp(150px, 24%, 210px);
   font-weight: var(--fontWeightMedium);
   overflow: hidden;
   text-overflow: ellipsis;

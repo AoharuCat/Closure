@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "全填"
   workingStyleCharacterDepth_full_desc: "動筆前把人物卡填全"
   workingStylePostWriteDepth: 寫後記憶同步
-  workingStylePostWriteDepth_full: 全量五軸
-  workingStylePostWriteDepth_full_desc: 每章固定執行完整五軸提取，全程鎖定不降檔
+  workingStylePostWriteDepth_full: "完整同步"
+  workingStylePostWriteDepth_full_desc: "每章寫完都會全面核對人物、伏筆與世界狀態變化"
   workingStylePostWriteDepth_adaptive: 智慧分檔
-  workingStylePostWriteDepth_adaptive_desc: 預設全量五軸，過渡短章按需走精簡同步，落盤目標完全一致
+  workingStylePostWriteDepth_adaptive_desc: "重點章節完整同步，日常過渡短章按需精簡，成稿記錄保持一致"
   workingStyleNote: "備註"
   workingStyleNotePlaceholder: "對工作方式的其他要求（AI 問起時記下的自由備註）"
   genreAxisDomain: "題材域"

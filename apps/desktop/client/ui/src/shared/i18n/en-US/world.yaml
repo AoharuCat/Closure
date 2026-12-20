@@ -232,7 +232,7 @@ worldState:
     hideReason: "Hide reasoning"
     showMoreFeed: "Show {count} more updates"
     collapseMoreFeed: "Show fewer updates"
-    deferOrIgnore: "🕊️ Defer / Ignore Undercurrent"
+    deferOrIgnore: "Defer / Ignore Undercurrent"
     deferNextUnit: "Defer to next story unit"
     deferCustomEpisode: "Defer to specific chapter…"
     deferCustomPlaceholder: "e.g. Ch. 26"
@@ -703,7 +703,7 @@ worldState:
     "observerDefault": "Observer"
     "undercurrentOrigin": "Undercurrent"
     "amendmentOrigin": "Author Revision"
-    "deferRelated": "🕊️ Defer / Ignore Undercurrent"
+    "deferRelated": "Defer / Ignore Undercurrent"
   "chessDetail":
     "paneLabel": "Active player details"
     "tierBadge": "Tier {tier} Player"

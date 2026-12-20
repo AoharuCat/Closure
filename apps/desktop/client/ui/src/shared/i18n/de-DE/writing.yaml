@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "Kapitel"
-    hint: "Kapitel zum Bearbeiten anklicken; ein Punkt markiert aktive oder pausierte Ketten"
+    hint: "Zum Bearbeiten klicken · Punkt = Abgleich offen"
     staleBadge: "Ableitungen veraltet"
   chains:
     label: "Ketten"
@@ -398,9 +398,10 @@ writingReferenceDrawer:
     presentCharacters: Anwesende Figuren
     locationConceptArt: Konzeptbild des Schauplatzes
     maskTooltip: "{name} (Aktueller Alias: {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "Gratis"
     boardBtn: Board
     dismissBtn: Ausblenden
+    locationArtUnbound: Noch kein Konzeptbild
 
 chapterRuleCapsule:
   barAriaLabel: "Kapitelregel-Kapsel & Doppelspur-Leiste"

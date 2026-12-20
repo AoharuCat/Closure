@@ -680,6 +680,7 @@ atlas:
     noTimedChapters: "暫無已排章序，目前展示全書靜態基線。"
     qualifiedAudit: "精確資格核驗"
     exitQualifiedAudit: "返回活態沙盤"
+    volumeRibbonAria: 依分卷快速跳轉
   fog:
     label: "誰的視野"
     authorOmniscient: "作者全知視野"

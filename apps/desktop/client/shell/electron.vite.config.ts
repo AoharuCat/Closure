@@ -322,10 +322,23 @@ function resolveMainObservabilityDefines(): Record<string, string> {
     }
   }
 
+  let shellVersion = '';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(shellDir, 'package.json'), 'utf8')) as {
+      version?: unknown;
+    };
+    if (typeof pkg.version === 'string' && pkg.version.trim().length > 0) {
+      shellVersion = pkg.version.trim();
+    }
+  } catch {
+    shellVersion = '';
+  }
+
   return {
     __CLOSURE_OBSERVABILITY_BUILD_ORIGIN__: JSON.stringify(buildOrigin),
     __CLOSURE_OBSERVABILITY_INGEST_KEY__: JSON.stringify(ingestKey),
     __CLOSURE_BUILD_ID__: JSON.stringify(buildId),
+    __CLOSURE_APP_VERSION__: JSON.stringify(shellVersion),
   };
 }
 

@@ -36,6 +36,7 @@ import {
   createMainShutdownCoordinator,
 } from './lifecycle/mainShutdownCoordinator';
 import { applyApplicationMenu, setApplicationMenuCallbacks } from './appMenu';
+import { getAppVersion } from './appVersion';
 import { createMacosLifecycleController } from './platform/macosLifecycle';
 import { createTrayManager } from './platform/trayManager';
 import {
@@ -1661,7 +1662,7 @@ function recordSafeStartupFailure(kind: 'database' | 'startup'): void {
     const result = writeStartupSummary({
       profileDirectory: app.getPath('userData'),
       kind,
-      release: app.getVersion(),
+      release: getAppVersion(),
       buildId: process.env.CLOSURE_BUILD_ID,
     });
     if (result === 'written') return;
@@ -1682,9 +1683,7 @@ export function initProjectRegistryOrExit(
     // 显式传 deps）不受此分支影响。
     showErrorBox:
       smokeMode || backgroundWindow
-        ? (title, content) => {
-            console.error(`${title}\n${content}`);
-          }
+        ? (title, content) => console.error(`${title}\n${content}`)
         : (title, content) => dialog.showErrorBox(title, content),
     exit: (code) => app.exit(code),
   },
@@ -1736,7 +1735,7 @@ app
     logger.info(
       {
         platform: process.platform,
-        version: app.getVersion(),
+        version: getAppVersion(),
         privateProfile: privateProfileBootstrap.active
           ? { profileDir: privateProfileBootstrap.profileDir }
           : false,

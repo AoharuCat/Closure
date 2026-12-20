@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "表單目錄"
     jumpLabel: "跳至："
     jumpTo: "跳至「{section}」"
+    jumpMoreBtn: 全部目錄 ({count})
+    jumpMoreAria: 展開其餘 {count} 個表單分區目錄
   other:
     readonlyHint: "未知類型的卡片（唯讀）"
   docs:

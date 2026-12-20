@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "Vollständig"
   workingStyleCharacterDepth_full_desc: "Figurenkarten vor Schreibstart vollständig ausfüllen"
   workingStylePostWriteDepth: Speicher-Sync nach Kapitel
-  workingStylePostWriteDepth_full: Voll (5 Achsen)
-  workingStylePostWriteDepth_full_desc: Führt nach jedem Kapitel fest die vollständige 5-Achsen-Extraktion aus
+  workingStylePostWriteDepth_full: "Vollabgleich"
+  workingStylePostWriteDepth_full_desc: "Prüft nach jedem Kapitel Figuren-, Hinweis- und Weltstatusänderungen"
   workingStylePostWriteDepth_adaptive: Adaptiv
-  workingStylePostWriteDepth_adaptive_desc: Standard 5 Achsen; Kompakt-Sync bei ruhigen Übergängen mit gleichen Speicherzielen
+  workingStylePostWriteDepth_adaptive_desc: "Schlüsselkapitel vollständig, ruhige Übergänge kompakt – gleiche Story-Einträge"
   workingStyleNote: "Notizen"
   workingStyleNotePlaceholder: "Weitere Vorgaben zur Arbeitsweise (freie Notizen bei KI-Rückfragen)"
   genreAxisDomain: "Genre-Domäne"

@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "Полностью"
   workingStyleCharacterDepth_full_desc: "Заполнить карточки персонажей целиком до черновика"
   workingStylePostWriteDepth: Синхр. памяти после главы
-  workingStylePostWriteDepth_full: Полные 5 осей
-  workingStylePostWriteDepth_full_desc: Всегда выполняет полное извлечение по 5 осям после каждой главы
+  workingStylePostWriteDepth_full: "Полная синхронизация"
+  workingStylePostWriteDepth_full_desc: "После каждой главы проверяет изменения персонажей, намёков и состояния мира"
   workingStylePostWriteDepth_adaptive: Адаптивный
-  workingStylePostWriteDepth_adaptive_desc: По умолчанию 5 осей; компактная синхронизация для переходных глав с теми же целями сохранения
+  workingStylePostWriteDepth_adaptive_desc: "Ключевые главы полностью, переходные легче — при тех же записях истории"
   workingStyleNote: "Заметки"
   workingStyleNotePlaceholder: "Прочие требования к стилю работы (свободные заметки из вопросов ИИ)"
   genreAxisDomain: "Область жанра"

@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "양식 목차"
     jumpLabel: "이동:"
     jumpTo: "\"{section}\"(으)로 이동"
+    jumpMoreBtn: 전체 목차 ({count})
+    jumpMoreAria: 나머지 {count}개 양식 섹션 열기
   other:
     readonlyHint: "알 수 없는 카드 유형 (읽기 전용)"
   docs:

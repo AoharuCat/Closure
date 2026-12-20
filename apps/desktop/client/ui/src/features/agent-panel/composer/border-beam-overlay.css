@@ -38,11 +38,11 @@
 @media (prefers-reduced-motion: reduce) {
   .closure-composer-beam,
   .closure-composer-beam.is-active {
-    transition-duration: 0.01ms;
+    transition-duration: 0ms;
   }
 }
 
 html[data-motion="reduced"] .closure-composer-beam,
 html[data-motion="reduced"] .closure-composer-beam.is-active {
-  transition-duration: 0.01ms;
+  transition-duration: 0ms;
 }

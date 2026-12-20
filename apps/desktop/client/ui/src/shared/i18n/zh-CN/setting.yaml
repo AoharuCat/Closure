@@ -279,6 +279,8 @@ settingPage:
     jumpNav: "表单目录"
     jumpLabel: "跳到："
     jumpTo: "跳到「{section}」"
+    jumpMoreBtn: "全部目录 ({count})"
+    jumpMoreAria: "展开其余 {count} 个表单分区目录"
   # ── 未知 type 卡（归「其他」组，只读 JSON 视图）──
   other:
     readonlyHint: "未知类型的卡（只读）"

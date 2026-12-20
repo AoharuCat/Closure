@@ -254,7 +254,7 @@ nav:
   image_gen: "生圖"
   assets: "資產庫"
   timeline: "版本歷程"
-  world: "世界"
+  world: "世界狀態"
   structure: "結構"
   setting: "設定集"
   character_graph: "人物關係"
@@ -267,6 +267,9 @@ nav:
   settings: "設定"
   account: "個人中心"
   logout: "登出"
+  groupMoreTools: 更多工具
+  expandMoreTools: 展開更多工具（{count}）
+  collapseMoreTools: 收合更多工具
 
 # ── auth ──
 auth:
@@ -331,10 +334,10 @@ projects:
   workingStyle_unset_desc: "暫不預設，進入專案後可在「總覽」微調或與 AI 討論決定。"
   postWriteDepth: 寫後記憶同步
   postWriteDepthHint: 可獨立調整，建立後也能在「總覽 → 工作方式」中隨時修改。
-  postWriteDepth_full: 全量五軸
-  postWriteDepth_full_desc: 每章寫完均執行完整五軸提取與記憶校驗，最大限度確保長篇設定、伏筆與人物狀態嚴謹一致。
+  postWriteDepth_full: "完整同步"
+  postWriteDepth_full_desc: "每章寫完都會全面核對人物狀態、伏筆與世界觀變化，適合設定嚴密的長篇連載。"
   postWriteDepth_adaptive: 智慧分檔
-  postWriteDepth_adaptive_desc: 預設維持全量五軸，僅對純日常過渡或低狀態變動短章按需走精簡同步；15 項落盤目標完全一致，更省耗時與額度。
+  postWriteDepth_adaptive_desc: "重點情節自動完整同步，日常過渡短章按需精簡，成稿記錄同樣完整，更省耗時與額度。"
   initExternalDirTitle: "初始化為 Closure 專案"
   initExternalDirMessage: "所選目錄「{dir}」尚未包含 project.yaml。是否將其初始化為 Closure 專案？（取消將不會修改該目錄）"
   initExternalDirConfirm: "初始化並開啟"
@@ -342,6 +345,7 @@ projects:
   locationDefaultTitle: "預設專案目錄"
   locationDefaultPlaceholder: "預設目錄"
   closeBlockedUnsaved: "目前專案存在未儲存變更或正在執行任務，請先儲存或處理後再繼續操作。"
+  advancedOptionsToggle: 進階建立選項（可選）
 
 # ── fluent ──
 fluent:

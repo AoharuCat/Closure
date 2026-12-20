@@ -279,6 +279,8 @@ settingPage:
     jumpNav: "Form sections"
     jumpLabel: "Jump to:"
     jumpTo: "Jump to \"{section}\""
+    jumpMoreBtn: All sections ({count})
+    jumpMoreAria: Open remaining {count} form sections
   # Unknown-type cards (grouped under "Other", read-only JSON view)
   other:
     readonlyHint: "Unknown card type (read-only)"

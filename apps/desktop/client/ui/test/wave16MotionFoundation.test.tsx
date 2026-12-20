@@ -538,18 +538,73 @@ describe('Wave 16 · SegmentedControl sliding indicator & AlertBanner motion', (
 });
 
 describe('Wave 16 · CSS reduced-motion gate & closure-card source locks', () => {
+  const globalCss = readFileSync(resolve(HERE, '../src/shared/styles/global.css'), 'utf8');
+  const scalesCss = readFileSync(resolve(HERE, '../src/shared/styles/scales.css'), 'utf8');
   const motionCss = readFileSync(resolve(HERE, '../src/shared/styles/motion.css'), 'utf8');
   const materialsCss = readFileSync(resolve(HERE, '../src/shared/styles/materials.css'), 'utf8');
+  const borderBeamCss = readFileSync(
+    resolve(HERE, '../src/features/agent-panel/composer/border-beam-overlay.css'),
+    'utf8',
+  );
 
-  it('motion.css zeroes legacy --duration-fast/base/slow aliases and blankets html[data-motion="reduced"] *', () => {
-    const reducedBlock = motionCss.slice(motionCss.indexOf('html[data-motion="reduced"] {'));
+  it('uses three-tier reduced-motion rules without 0.01ms wildcard hammer, scale: none, or scale: 1', () => {
+    expect(scalesCss).toMatch(/--duration-reduced-fade:\s*150ms;/);
+    expect(scalesCss).toMatch(/--duration-reduced-color:\s*120ms;/);
+
+    const reducedIdx = motionCss.indexOf('html[data-motion="reduced"] {');
+    const mediaIdx = motionCss.indexOf('@media (prefers-reduced-motion: reduce)');
+    expect(reducedIdx).toBeGreaterThan(-1);
+    expect(mediaIdx).toBeGreaterThan(reducedIdx);
+
+    const reducedBlock = motionCss.slice(reducedIdx);
+    const appSwitchBlock = motionCss.slice(reducedIdx, mediaIdx);
+    const osMediaBlock = motionCss.slice(mediaIdx);
+
     expect(reducedBlock).toMatch(/--duration-fast:\s*0ms/);
     expect(reducedBlock).toMatch(/--duration-base:\s*0ms/);
     expect(reducedBlock).toMatch(/--duration-slow:\s*0ms/);
-    expect(reducedBlock).toContain('html[data-motion="reduced"] *,');
-    expect(reducedBlock).toContain('html[data-motion="reduced"] *::before,');
-    expect(reducedBlock).toContain('html[data-motion="reduced"] *::after');
+    expect(reducedBlock).toMatch(/--duration-gentle:\s*0ms/);
+    expect(reducedBlock).toMatch(/--duration-reduced-fade:\s*150ms/);
+    expect(reducedBlock).toMatch(/--duration-reduced-color:\s*120ms/);
+    expect(reducedBlock).toContain('animation: none !important;');
+    expect(reducedBlock).toContain('.workspace-sidebar--closing');
+    expect(reducedBlock).toContain('.icon-rail--motion');
+    expect(reducedBlock).toContain('transform: none !important;');
+    // P1-1: LightningCSS downgrades `scale: none` to `transform: scale(1)`, overriding `transform: none`.
+    expect(reducedBlock).not.toMatch(/\bscale:\s*none\b/);
+    expect(reducedBlock).not.toMatch(/\bscale:\s*1\b/);
+    expect(reducedBlock).toContain('var(--duration-reduced-fade, 150ms)');
+    expect(reducedBlock).toContain('scroll-behavior: auto !important;');
+    expect(globalCss).not.toMatch(/0\.01ms/);
+    expect(motionCss).not.toMatch(/0\.01ms/);
+    expect(borderBeamCss).not.toMatch(/0\.01ms/);
+    expect(borderBeamCss).toMatch(/transition-duration:\s*0ms;/);
     expect(motionCss).toMatch(/@keyframes\s+closure-fade-in\b/);
+
+    // P1-2: @media (prefers-reduced-motion: reduce) mirrors html[data-motion="reduced"] specificity
+    // via html:root (0,1,1) so early-imported motion.css beats later layout/feature CSS and Griffel 0.01ms.
+    for (const selector of [
+      'html:root .workspace-agent-pane--motion',
+      'html:root .icon-rail .icon-rail-btn',
+      'html:root .icon-rail .icon-rail-btn.closure-nav-control',
+      'html:root .icon-rail:not(.icon-rail--labelled) .icon-rail-label',
+      'html:root .closure-onb-step-dot::after',
+      'html:root .fui-Button',
+    ]) {
+      expect(osMediaBlock).toContain(selector);
+    }
+
+    const tierBNavRuleRe =
+      /\.icon-rail \.icon-rail-btn\.closure-nav-control,\s*(?:html\[data-motion="reduced"\]|html:root) \.fui-Button\s*\{([^}]*)\}/;
+    for (const block of [appSwitchBlock, osMediaBlock]) {
+      const match = block.match(tierBNavRuleRe);
+      expect(match?.[1]).toBeTruthy();
+      expect(match![1]).toContain('background-color var(--duration-reduced-color, 120ms) linear');
+      expect(match![1]).toContain('color var(--duration-reduced-color, 120ms) linear');
+      expect(match![1]).toContain('border-color var(--duration-reduced-color, 120ms) linear');
+      expect(match![1]).toContain('opacity var(--duration-reduced-fade, 150ms) linear !important');
+      expect(match![1]).not.toMatch(/\b(?:width|transform)\b/);
+    }
   });
 
   it('materials.css .closure-card uses --curve-decelerate-max and scopes :active scale(0.99) to interactive cards', () => {

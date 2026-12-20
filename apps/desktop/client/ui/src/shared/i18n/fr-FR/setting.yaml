@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "Sections du formulaire"
     jumpLabel: "Aller à :"
     jumpTo: "Aller à « {section} »"
+    jumpMoreBtn: Toutes les sections ({count})
+    jumpMoreAria: Ouvrir les {count} autres sections du formulaire
   other:
     readonlyHint: "Type de fiche inconnu (lecture seule)"
   docs:

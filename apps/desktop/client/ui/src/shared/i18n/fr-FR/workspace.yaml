@@ -254,7 +254,7 @@ nav:
   image_gen: "Images"
   assets: "Actifs"
   timeline: "Historique"
-  world: "Monde"
+  world: "État du monde"
   structure: "Structure"
   setting: "Codex"
   character_graph: "Personnages"
@@ -267,6 +267,9 @@ nav:
   settings: "Paramètres"
   account: "Compte"
   logout: "Déconnexion"
+  groupMoreTools: Plus d’outils
+  expandMoreTools: Afficher plus d’outils ({count})
+  collapseMoreTools: Masquer les autres outils
 
 # ── auth ──
 auth:
@@ -331,10 +334,10 @@ projects:
   workingStyle_unset_desc: "Laisser libre pour l'instant ; ajustez ensuite dans Aperçu ou discutez-en avec l'IA."
   postWriteDepth: Sync mémoire post-chapitre
   postWriteDepthHint: Réglable indépendamment et modifiable à tout moment dans « Aperçu → Méthode de travail ».
-  postWriteDepth_full: 5 axes complets
-  postWriteDepth_full_desc: Exécute l'extraction complète sur 5 axes après chaque chapitre pour une cohérence maximale au long cours.
+  postWriteDepth_full: "Synchronisation complète"
+  postWriteDepth_full_desc: "Vérifie après chaque chapitre l’état des personnages, les indices et les changements du monde pour une continuité rigoureuse."
   postWriteDepth_adaptive: Adaptatif
-  postWriteDepth_adaptive_desc: Reste en 5 axes par défaut et passe en mode compact uniquement sur les chapitres calmes de transition ; mêmes 15 cibles enregistrées, plus rapide et économe.
+  postWriteDepth_adaptive_desc: "Synchronisation complète sur les chapitres clés et plus légère sur les transitions calmes : mêmes archives avec moins de temps et de coût."
   initExternalDirTitle: "Initialiser en tant que projet Closure"
   initExternalDirMessage: "Le dossier sélectionné « {dir} » ne contient pas encore de project.yaml. L’initialiser comme projet Closure ? (Annuler laisse le dossier intact.)"
   initExternalDirConfirm: "Initialiser et ouvrir"
@@ -342,6 +345,7 @@ projects:
   locationDefaultTitle: "Dossier de projets par défaut"
   locationDefaultPlaceholder: "Dossier par défaut"
   closeBlockedUnsaved: "Le projet actif comporte des modifications non enregistrées ou une tâche en cours. Enregistrez ou terminez avant de continuer."
+  advancedOptionsToggle: Options avancées (facultatif)
 
 # ── fluent ──
 fluent:

@@ -660,10 +660,10 @@ overview:
   workingStyleCharacterDepth_full: "Completo"
   workingStyleCharacterDepth_full_desc: "Preencher fichas de personagem antes de redigir"
   workingStylePostWriteDepth: Sincronia pós-capítulo
-  workingStylePostWriteDepth_full: 5 eixos completos
-  workingStylePostWriteDepth_full_desc: Executa sempre a extração completa de 5 eixos após cada capítulo
+  workingStylePostWriteDepth_full: "Sincronização completa"
+  workingStylePostWriteDepth_full_desc: "Verifica após cada capítulo mudanças de personagens, pistas e estado do mundo"
   workingStylePostWriteDepth_adaptive: Adaptativo
-  workingStylePostWriteDepth_adaptive_desc: 5 eixos por padrão; modo compacto em transições leves com os mesmos destinos salvos
+  workingStylePostWriteDepth_adaptive_desc: "Capítulos-chave completos e transições leves com os mesmos registros"
   workingStyleNote: "Observações"
   workingStyleNotePlaceholder: "Outros requisitos de estilo de trabalho (notas livres registradas quando a IA perguntar)"
   genreAxisDomain: "Domínio do gênero"

@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "이번 장의 자유 텍스트 복선 디테일을 입력 후 Enter로 추가…"
     freeForeshadowEmpty: "자유 텍스트 복선 메모 없음"
     freeForeshadowRemoveAria: "복선 메모 「{text}」 삭제"
+    unitTacticalToggleCount: 구성 진단 ({count})
   screenwriting:
     boxScript:
       phaseTitle: 이 권의 박스 스크립트 및 완급 예산
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "제{chapter}장 전후 부상 예상"
     moreCount: "+{count}건"
     openClockBtn: "암류 시계"
-    overrideTrigger: "🕊️ 이 암류 보류/무시"
+    overrideTrigger: "이 암류 보류/무시"
     overrideMenuAria: "암류 알림 처리"
     overrideDefer: "이 암류 보류 (내 아웃라인 우선 진행)"
     overrideIgnore: "이 암류 무시 (이번에는 교차 안 함)"
@@ -1701,7 +1702,7 @@ structure:
     targetLines: "스토리라인에 공급"
     targetUnits: "소단위 에피소드에 공급"
     targetScenes: "핵심 장면에 공급"
-    freeformOverride: "🕊️ 의도적 여백 (침묵 보폭 알림 면제)"
+    freeformOverride: "의도적 여백 (침묵 보폭 알림 면제)"
     save: "설정 저장"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1710,13 +1711,13 @@ structure:
     popoverTitle: "공간 검증 알림"
     travelConflictTitle: "이동 거리 알림"
     secretLeakTitle: "미공개 비밀 장소 알림"
-    overrideTrigger: "🕊️ 의도적 생략 / 순간 컷 전환"
+    overrideTrigger: "의도적 생략 / 순간 컷 전환"
     overrideMenuTitle: "의도적 예외 사유 선택"
     overrideHint: "문학적 호흡이 지도 거리보다 항상 우선합니다. 사유를 선택하면 경고가 평온한 참고 메모로 전환됩니다."
     overrideReasonPlaceholder: "사유 한 줄 추가 (선택)"
     overrideConfirm: "예외 적용"
-    overrideApplied: "🕊️ 의도적 예외 표시됨"
-    overrideAppliedWithReason: "🕊️ 의도적 예외 · {reason}"
+    overrideApplied: "의도적 예외 표시됨"
+    overrideAppliedWithReason: "의도적 예외 · {reason}"
     overrideRevoke: "예외 철회"
     reasons:
       omit_travel: "이동 과정 생략"
@@ -1730,7 +1731,7 @@ structure:
     popoverHint: "암류 알림은 아이디어 참고용 신호일 뿐입니다. 언제든 작가의 주도권으로 연기하거나 무시할 수 있습니다."
     etaChapter: "제{chapter}화 전후 예상"
     openClockBtn: "암류 시계에서 보기"
-    overrideTrigger: "🕊️ 이 암류 연기 / 무시"
+    overrideTrigger: "이 암류 연기 / 무시"
     overrideMenuAria: "암류 충돌 알림 관리"
     overrideDefer: "이 암류 연기 (여기서는 충돌 보류)"
     overrideIgnore: "이 암류 무시 (더 이상 교차하지 않도록 변경)"

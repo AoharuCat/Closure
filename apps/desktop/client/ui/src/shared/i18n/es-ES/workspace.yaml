@@ -254,7 +254,7 @@ nav:
   image_gen: "Imágenes"
   assets: "Activos"
   timeline: "Historial"
-  world: "Mundo"
+  world: "Estado del mundo"
   structure: "Estructura"
   setting: "Códice"
   character_graph: "Relaciones"
@@ -267,6 +267,9 @@ nav:
   settings: "Ajustes"
   account: "Cuenta"
   logout: "Salir"
+  groupMoreTools: Más herramientas
+  expandMoreTools: Mostrar más herramientas ({count})
+  collapseMoreTools: Ocultar más herramientas
 
 # ── auth ──
 auth:
@@ -331,10 +334,10 @@ projects:
   workingStyle_unset_desc: "Déjalo sin definir; ajústalo luego en Resumen o consúltalo con la IA."
   postWriteDepth: Sincronización poscapítulo
   postWriteDepthHint: Se ajusta de forma independiente y puede cambiarse en Resumen → Estilo de trabajo.
-  postWriteDepth_full: 5 ejes completos
-  postWriteDepth_full_desc: Ejecuta la extracción completa de 5 ejes tras cada capítulo para garantizar la máxima coherencia a largo plazo.
+  postWriteDepth_full: "Sincronización completa"
+  postWriteDepth_full_desc: "Revisa tras cada capítulo el estado de los personajes, las pistas y los cambios del mundo para una continuidad estricta."
   postWriteDepth_adaptive: Adaptativo
-  postWriteDepth_adaptive_desc: Mantiene los 5 ejes por defecto y usa modo compacto solo en capítulos de transición con pocos cambios; guarda los mismos 15 destinos ahorrando tiempo y consumo.
+  postWriteDepth_adaptive_desc: "Sincronización completa en capítulos clave y ligera en transiciones tranquilas: los mismos registros con menos tiempo y consumo."
   initExternalDirTitle: "Inicializar como proyecto de Closure"
   initExternalDirMessage: "La carpeta seleccionada \"{dir}\" aún no contiene project.yaml. ¿Inicializarla como proyecto de Closure? (Cancelar no modificará la carpeta.)"
   initExternalDirConfirm: "Inicializar y abrir"
@@ -342,6 +345,7 @@ projects:
   locationDefaultTitle: "Carpeta predeterminada de proyectos"
   locationDefaultPlaceholder: "Carpeta predeterminada"
   closeBlockedUnsaved: "El proyecto actual tiene cambios sin guardar o tareas activas. Guárdalos o resuélvelos antes de continuar."
+  advancedOptionsToggle: Opciones avanzadas (opcional)
 
 # ── fluent ──
 fluent:

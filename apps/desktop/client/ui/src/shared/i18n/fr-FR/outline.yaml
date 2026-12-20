@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Saisissez un détail libre de jalonnement puis Entrée…"
     freeForeshadowEmpty: "Aucune note libre de jalon"
     freeForeshadowRemoveAria: "Retirer la note « {text} »"
+    unitTacticalToggleCount: Notes tactiques ({count})
   screenwriting:
     boxScript:
       phaseTitle: Conducteur en boîtes & budget du tome
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "Émergence prévue vers le ch. {chapter}"
     moreCount: "+{count} autres"
     openClockBtn: "Horloge des courants"
-    overrideTrigger: "🕊️ Différer / ignorer"
+    overrideTrigger: "Différer / ignorer"
     overrideMenuAria: "Gérer cette alerte de courant"
     overrideDefer: "Différer (suivre mon plan d'abord)"
     overrideIgnore: "Ignorer ici"
@@ -1737,7 +1738,7 @@ structure:
     targetLines: "Alimente les fils"
     targetUnits: "Alimente les unités"
     targetScenes: "Alimente les scènes"
-    freeformOverride: "🕊️ Silence voulu (exempt d'alertes de cadence)"
+    freeformOverride: "Silence voulu (exempt d'alertes de cadence)"
     save: "Enregistrer"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1746,13 +1747,13 @@ structure:
     popoverTitle: "Validation spatiale"
     travelConflictTitle: "Rappel de distance de trajet"
     secretLeakTitle: "Lieu secret non révélé"
-    overrideTrigger: "🕊️ Coupe voulue / dérogation"
+    overrideTrigger: "Coupe voulue / dérogation"
     overrideMenuTitle: "Motif de ce saut voulu"
     overrideHint: "Le rythme littéraire prime toujours sur la distance. Choisir un motif transforme cet avertissement en note calme."
     overrideReasonPlaceholder: "Note libre optionnelle"
     overrideConfirm: "Appliquer"
-    overrideApplied: "🕊️ Dérogation marquée"
-    overrideAppliedWithReason: "🕊️ Dérogation · {reason}"
+    overrideApplied: "Dérogation marquée"
+    overrideAppliedWithReason: "Dérogation · {reason}"
     overrideRevoke: "Retirer la dérogation"
     reasons:
       omit_travel: "Trajet élidé"
@@ -1766,7 +1767,7 @@ structure:
     popoverHint: "Signaux souples pour inspiration — vous pouvez différer ou ignorer chaque élément à tout moment."
     etaChapter: "Vers le ch. {chapter}"
     openClockBtn: "Ouvrir l'horloge des courants"
-    overrideTrigger: "🕊️ Différer / ignorer"
+    overrideTrigger: "Différer / ignorer"
     overrideMenuAria: "Gérer cette alerte de collision"
     overrideDefer: "Différer ce courant (retenir ici)"
     overrideIgnore: "Ignorer ce courant (sans collision)"

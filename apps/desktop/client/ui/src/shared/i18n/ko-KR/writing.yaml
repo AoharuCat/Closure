@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "챕터"
-    hint: "왼쪽에서 챕터를 클릭해 오른쪽에서 원고를 편집하세요. 점 표시는 체인 실행/검토 대기 챕터입니다"
+    hint: "선택해 편집 · 주황 점은 동기화 대기"
     staleBadge: "파생 갱신 필요"
   chains:
     label: "체인"
@@ -398,9 +398,10 @@ writingReferenceDrawer:
     presentCharacters: 등장 캐릭터 스탠딩
     locationConceptArt: 현재 장소 콘셉트 아트
     maskTooltip: "{name} (현재 위장: {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "무료"
     boardBtn: 제작 보드
     dismissBtn: 닫기
+    locationArtUnbound: 콘셉트 아트 미연결
 chapterRuleCapsule:
   barAriaLabel: "단일 챕터 규칙 캡슐 및 이중 궤도 도구 모음"
   trackInterludeSanitized: "🔓 {displayNumber} 해금 번외 · 사실 비식별 격리"

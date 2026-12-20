@@ -663,10 +663,10 @@ overview:
   workingStyleCharacterDepth_full: "Fiche complète"
   workingStyleCharacterDepth_full_desc: "Remplir les fiches de personnages avant d'écrire"
   workingStylePostWriteDepth: Sync mémoire post-chapitre
-  workingStylePostWriteDepth_full: 5 axes complets
-  workingStylePostWriteDepth_full_desc: Exécute systématiquement l'extraction complète sur 5 axes après chaque chapitre
+  workingStylePostWriteDepth_full: "Synchronisation complète"
+  workingStylePostWriteDepth_full_desc: "Vérifie après chaque chapitre les changements de personnages, d’indices et d’état du monde"
   workingStylePostWriteDepth_adaptive: Adaptatif
-  workingStylePostWriteDepth_adaptive_desc: 5 axes par défaut ; mode compact sur les transitions calmes avec les mêmes cibles enregistrées
+  workingStylePostWriteDepth_adaptive_desc: "Chapitres clés complets, transitions calmes allégées avec des archives identiques"
   workingStyleNote: "Notes"
   workingStyleNotePlaceholder: "Autres exigences de méthode (notes libres relevées lors des questions de l'IA)"
   genreAxisDomain: "Domaine"

@@ -248,6 +248,8 @@ settingPage:
     jumpNav: "Seções do formulário"
     jumpLabel: "Ir para:"
     jumpTo: "Ir para \"{section}\""
+    jumpMoreBtn: Todas as seções ({count})
+    jumpMoreAria: Abrir as {count} seções restantes do formulário
   other:
     readonlyHint: "Tipo de ficha desconhecido (somente leitura)"
   docs:

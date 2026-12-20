@@ -893,18 +893,6 @@ export function OnboardingStage() {
               </div>
 
               <div className="closure-onb-footer__right">
-                {currentStep === 2 && !modelSummary.ready && (
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    data-testid="onboarding-skip-model-btn"
-                    disabled={busy}
-                    onClick={() => handleStepSelect(3)}
-                  >
-                    {t('guide.v3.footer.skipModelConnect')}
-                  </Button>
-                )}
-
                 {currentStep < TOTAL_STEPS ? (
                   <Button
                     size="small"
@@ -915,7 +903,9 @@ export function OnboardingStage() {
                     disabled={busy}
                     onClick={() => handleStepSelect(currentStep + 1)}
                   >
-                    {t('guide.v3.footer.nextStep')}
+                    {currentStep === 2 && !modelSummary.ready
+                      ? t('guide.v3.footer.skipModelConnect')
+                      : t('guide.v3.footer.nextStep')}
                   </Button>
                 ) : (
                   <Button

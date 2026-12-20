@@ -244,7 +244,7 @@ worldState:
     hideReason: "收起原因"
     showMoreFeed: "展开其余 {count} 条动态"
     collapseMoreFeed: "收起动态"
-    deferOrIgnore: "🕊️ 延后/忽略此暗流"
+    deferOrIgnore: "延后/忽略此暗流"
     deferNextUnit: "延后至下一故事单元"
     deferCustomEpisode: "延后至指定章节…"
     deferCustomPlaceholder: "如：第 26 章"
@@ -715,7 +715,7 @@ worldState:
     "observerDefault": "当前视野角色"
     "undercurrentOrigin": "暗流演化"
     "amendmentOrigin": "作者修订"
-    "deferRelated": "🕊️ 延后/忽略关联暗流"
+    "deferRelated": "延后/忽略关联暗流"
   "chessDetail":
     "paneLabel": "活棋手详情"
     "tierBadge": "{tier} 级活棋手"

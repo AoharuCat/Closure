@@ -230,13 +230,16 @@ export function ActorChessDetail(props: ActorChessDetailProps) {
                 <div className="closure-character-graph__chess-override">
                   <Menu>
                     <MenuTrigger disableButtonEnhancement>
-                      <Button size="small" appearance="subtle">
+                      <Button size="small" appearance="subtle" icon={<FluentIcon name="history" />}>
                         {t('divergence.deferRelated')}
                       </Button>
                     </MenuTrigger>
                     <MenuPopover>
                       <MenuList>
-                        <MenuItem onClick={() => onOverrideClock('defer')}>
+                        <MenuItem
+                          icon={<FluentIcon name="history" />}
+                          onClick={() => onOverrideClock('defer')}
+                        >
                           {t('divergence.deferRelated')}
                         </MenuItem>
                         <MenuDivider />

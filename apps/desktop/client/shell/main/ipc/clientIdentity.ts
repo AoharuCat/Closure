@@ -2,8 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { app } from 'electron';
 import type { ClientIdentitySetting } from '@closure/shared-contracts';
+import { getAppVersionOrFallback } from '../appVersion';
 
 /**
  * D3 客户端标识（parent research/d3-model-gateway-client-identity-2026-10-04.md）：
@@ -36,13 +36,7 @@ export function resetClientIdentityVersionsForTest(): void {
 }
 
 function resolveAppVersion(): string {
-  try {
-    const version = app?.getVersion();
-    if (typeof version === 'string' && version.length > 0) return version;
-  } catch {
-    /* 非 Electron 上下文——落 dev 标记（见模块注释） */
-  }
-  return 'dev';
+  return getAppVersionOrFallback('dev');
 }
 
 function resolvePiAiVersion(): string {

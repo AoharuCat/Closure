@@ -115,7 +115,7 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
       { label: 'Explorer', id: 'explorer' },
       { label: 'Search', id: 'search' },
       { label: 'Version history', id: 'timeline' },
-      { label: 'World', id: 'world' },
+      { label: 'World State', id: 'world' },
     ];
 
     for (const panel of panels) {
@@ -272,7 +272,7 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
     render(<WorkspaceLayout />);
 
     // 写作页打开浮层侧栏
-    fireEvent.click(await screen.findByRole('button', { name: 'World' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'World State' }));
     await waitFor(() => {
       expect(document.querySelector('.workspace-sidebar--overlay')).not.toBeNull();
       expect(useAppStore.getState().projectTreeOpen).toBe(true);

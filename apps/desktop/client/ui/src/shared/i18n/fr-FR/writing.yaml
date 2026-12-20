@@ -2,7 +2,7 @@
 writing:
   chapters:
     title: "Chapitres"
-    hint: "Cliquez sur un chapitre pour éditer le texte à droite ; un point signale une chaîne active ou à relire"
+    hint: "Cliquer pour éditer · point = synchro en attente"
     staleBadge: "Dérivés obsolètes"
   chains:
     label: "Chaînes"
@@ -398,9 +398,10 @@ writingReferenceDrawer:
     presentCharacters: Personnages présents
     locationConceptArt: Concept art du lieu
     maskTooltip: "{name} (Alias actuel : {codename})"
-    opusFreeShort: 0 Anlas
+    opusFreeShort: "Gratuit"
     boardBtn: Tableau
     dismissBtn: Ignorer
+    locationArtUnbound: Aucune illustration liée
 
 chapterRuleCapsule:
   barAriaLabel: "Capsule de règles du chapitre et barre double voie"

@@ -665,10 +665,10 @@ overview:
   workingStyleCharacterDepth_full: "全填"
   workingStyleCharacterDepth_full_desc: "动笔前把人物卡填全"
   workingStylePostWriteDepth: "写后记忆同步"
-  workingStylePostWriteDepth_full: "全量五轴"
-  workingStylePostWriteDepth_full_desc: "每章固定运行完整五轴提取，全程锁定不降档"
+  workingStylePostWriteDepth_full: "完整同步"
+  workingStylePostWriteDepth_full_desc: "每章写完都会全面核对人物、伏笔与世界状态变化"
   workingStylePostWriteDepth_adaptive: "智能分档"
-  workingStylePostWriteDepth_adaptive_desc: "默认全量五轴，过渡短章按需走精简同步，落盘目标完全一致"
+  workingStylePostWriteDepth_adaptive_desc: "重点章节完整同步，日常过渡短章按需精简，成稿记录保持一致"
   workingStyleNote: "备注"
   workingStyleNotePlaceholder: "对工作方式的其他要求（AI 问起时记下的自由备注）"
   # ── E9.4 类型库轴标签（GENRE_TAXONOMY 五轴；值本身是内容术语不 i18n）──

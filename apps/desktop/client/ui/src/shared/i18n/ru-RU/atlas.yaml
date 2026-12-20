@@ -680,6 +680,7 @@ atlas:
     noTimedChapters: "Порядок глав ещё не задан; показана статичная база книги."
     qualifiedAudit: "Точная сверка"
     exitQualifiedAudit: "Назад к песочнице"
+    volumeRibbonAria: Перейти к началу тома
   fog:
     label: "Чей обзор"
     authorOmniscient: "Всезнающий автор"

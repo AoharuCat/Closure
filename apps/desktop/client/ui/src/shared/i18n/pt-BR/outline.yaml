@@ -379,6 +379,7 @@ outlinePage:
     freeForeshadowPlaceholder: "Digite um detalhe livre de presságio e pressione Enter…"
     freeForeshadowEmpty: "Ainda não há notas livres de presságios"
     freeForeshadowRemoveAria: "Remover nota de presságio \"{text}\""
+    unitTacticalToggleCount: Notas táticas ({count})
   screenwriting:
     boxScript:
       phaseTitle: Roteiro em Caixas e Orçamento do Volume
@@ -506,7 +507,7 @@ outlinePage:
     rippleEta: "Prevista por volta do Cap. {chapter}"
     moreCount: "+{count} mais"
     openClockBtn: "Relógio de Subcorrente"
-    overrideTrigger: "🕊️ Adiar / Ignorar Subcorrente"
+    overrideTrigger: "Adiar / Ignorar Subcorrente"
     overrideMenuAria: "Gerenciar aviso de subcorrente"
     overrideDefer: "Adiar subcorrente (seguir meu esboço)"
     overrideIgnore: "Ignorar subcorrente aqui"
@@ -1701,7 +1702,7 @@ structure:
     targetLines: "Supre linhas narrativas"
     targetUnits: "Supre unidades de história"
     targetScenes: "Supre cenas-chave"
-    freeformOverride: "🕊️ Silêncio intencional (isentar de alertas de cadência)"
+    freeformOverride: "Silêncio intencional (isentar de alertas de cadência)"
     save: "Salvar"
   spatial:
     locationTooltip: "{name} · {map}"
@@ -1710,13 +1711,13 @@ structure:
     popoverTitle: "Validação espacial"
     travelConflictTitle: "Lembrete de distância de viagem"
     secretLeakTitle: "Local secreto não revelado"
-    overrideTrigger: "🕊️ Corte intencional / exceção"
+    overrideTrigger: "Corte intencional / exceção"
     overrideMenuTitle: "Por que este salto é intencional"
     overrideHint: "O ritmo narrativo vem sempre primeiro. Escolher um motivo transforma este aviso em nota informativa."
     overrideReasonPlaceholder: "Nota personalizada opcional"
     overrideConfirm: "Aplicar exceção"
-    overrideApplied: "🕊️ Marcado como exceção intencional"
-    overrideAppliedWithReason: "🕊️ Exceção intencional · {reason}"
+    overrideApplied: "Marcado como exceção intencional"
+    overrideAppliedWithReason: "Exceção intencional · {reason}"
     overrideRevoke: "Remover exceção"
     reasons:
       omit_travel: "Omitir deslocamento"
@@ -1730,7 +1731,7 @@ structure:
     popoverHint: "Subcorrentes são sinais criativos suaves — você pode adiar ou ignorar qualquer item a qualquer momento."
     etaChapter: "Por volta do Cap. {chapter}"
     openClockBtn: "Abrir Relógio de Subcorrentes"
-    overrideTrigger: "🕊️ Adiar / Ignorar Subcorrente"
+    overrideTrigger: "Adiar / Ignorar Subcorrente"
     overrideMenuAria: "Gerenciar lembrete de colisão de subcorrente"
     overrideDefer: "Adiar esta subcorrente (segurar aqui)"
     overrideIgnore: "Ignorar esta subcorrente (não colidir)"
