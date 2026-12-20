@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: Cleared session context snapshot slots
     turnMeta: Turn {turnId} · SHA {sha}
+    exemplars:
+      title: Style Exemplar Delivery Summary
+      densityBadge: "Density: {tier}"
+      abstractMutedBadge: Abstract prose muted
+      pinnedStat: "Pinned {count} ({chars} chars)"
+      dynamicStat: "Dynamic {count} ({chars} chars)"
+      slotPinned: Pinned
+      slotDynamic: Dynamic
   foreshadow:
     addButton: Add Thread
     badge:

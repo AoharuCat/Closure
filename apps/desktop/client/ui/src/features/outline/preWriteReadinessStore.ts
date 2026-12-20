@@ -6,6 +6,7 @@ import type {
 } from '@closure/shared-contracts';
 import { translate } from '../../shared/i18n/useI18n';
 import type { ActivePage, SidebarPanel } from '../../shared/store/types';
+import type { SettingsSection } from '../../shared/store/panelsSlice';
 import { registerProjectReset } from '../../shared/store/resetRegistry';
 import type { EpisodeWritingActionKind, EpisodeWritingTarget } from './episodeWritingBridge';
 import { formatPreWriteCheckSummary } from './preWriteReadinessI18n';
@@ -62,11 +63,12 @@ registerProjectReset(() => {
 export type ValveJumpDestination =
   | { kind: 'page'; page: ActivePage; labelKey: string }
   | { kind: 'sidebar'; panel: SidebarPanel; labelKey: string }
+  | { kind: 'settings'; section: SettingsSection; labelKey: string }
   | { kind: 'workbench'; labelKey: string };
 
 /**
- * Resolve the exact editor page / sidebar panel for an author-decision gate item
- * so the author can jump in 1 click to fill in missing Overview, Outline, Setting,
+ * Resolve the exact editor page / sidebar panel / settings section for an author-decision gate item
+ * so the author can jump in 1 click to fill in missing Models, Overview, Outline, Setting,
  * Structure, World Map, or World State items.
  */
 export function resolveValveCheckJumpTarget(
@@ -74,6 +76,14 @@ export function resolveValveCheckJumpTarget(
 ): ValveJumpDestination {
   const id = check.checkId.toLowerCase();
   const domain: PreWriteGateDomain = check.domain;
+
+  if (id.includes('text_model')) {
+    return {
+      kind: 'settings',
+      section: 'model',
+      labelKey: 'outlinePage.readinessValve.jumpModels',
+    };
+  }
 
   if (id.includes('writing_rules') || id.includes('writing_style')) {
     return {

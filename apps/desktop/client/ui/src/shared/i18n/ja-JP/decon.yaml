@@ -14,6 +14,23 @@ decon:
     coarseHint: "事実層 + カノン設定 + 計量 + 作品全体の読み解きマップで骨子を把握"
     fineHint: "粗分析に加えて選んだ 1〜3 個の技法軸を深く掘り下げ"
     deepHint: "作品全体・全軸分析 + 名場面の精読コメント"
+  # ── 軽量文体サンプルモード ──
+  mode:
+    ariaLabel: "作品分析モード"
+    recommendedBadge: "おすすめ"
+    styleOnlyTitle: "文体サンプルのみ抽出"
+    styleOnlyDesc: "3ステップの軽量フローで消費枠を95%以上節約。技法軸と承認ゲートを省き、代表的な原文12〜20件と固有名詞表を抽出します。"
+    fullTitle: "完全な作品分析"
+    fullDesc: "粗分析 / 精細分析 / 深層分析の3段階。全軸分析・レポート閲覧・技法カード抽出を含みます。"
+  badge:
+    styleExemplars: "文体サンプル"
+  exemplars:
+    bindToProject: "この作品の文体として紐付け"
+    bindToProjectNamed: "この作品の文体として紐付け（{project}）"
+    bindDone: "文体サンプルを現在の作品に紐付け、文体確認ステータスを更新しました。"
+    bindFailed: "文体サンプルの紐付けに失敗しました。もう一度お試しください。"
+    mutateFailed: "サンプルの変更を保存できませんでした。最新の状態に戻しました。"
+    statsOverviewToggle: "文体指標サマリー（補助レポート）"
   dim:
     huoke: "読者引き込み導線"
     qidaigan: "期待感と布石"

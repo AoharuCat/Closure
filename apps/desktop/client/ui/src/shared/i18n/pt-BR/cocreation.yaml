@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: Slots de snapshot de contexto da sessão limpos
     turnMeta: Turno {turnId} · SHA {sha}
+    exemplars:
+      title: "Resumo de entrega dos trechos de estilo"
+      densityBadge: "Densidade: {tier}"
+      abstractMutedBadge: "Prosa abstrata silenciada"
+      pinnedStat: "Fixos {count} ({chars} carac.)"
+      dynamicStat: "Dinâmicos {count} ({chars} carac.)"
+      slotPinned: "Fixo"
+      slotDynamic: "Dinâmico"
   foreshadow:
     addButton: Adicionar fio
     badge:

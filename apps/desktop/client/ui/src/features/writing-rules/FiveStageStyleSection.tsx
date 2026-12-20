@@ -20,6 +20,11 @@ import {
 import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
 import { isAdultRestrictedWritingPreset } from '../../shared/api/presetHubApi';
 import {
+  AbstractStyleMutedNotice,
+  StageSlotTakeoverBadges,
+  UnestablishedStyleBanner,
+} from './exemplars/AbstractStyleMutedNotice';
+import {
   BUILT_IN_STYLE_SUITES,
   applySuiteToConfig,
   getActiveSuiteId,
@@ -33,6 +38,7 @@ import {
 export interface FiveStageStyleSectionProps {
   config: WritingRulesConfig;
   styleEstablished?: boolean;
+  abstractStyleMuted?: boolean;
   onWakeAi?: () => void;
   onChange: (next: WritingRulesConfig) => void;
   presets: readonly WritingPreset[];
@@ -49,6 +55,7 @@ export interface FiveStageStyleSectionProps {
 export function FiveStageStyleSection({
   config,
   styleEstablished = true,
+  abstractStyleMuted = false,
   onWakeAi,
   onChange,
   presets,
@@ -183,45 +190,11 @@ export function FiveStageStyleSection({
       </div>
 
       {!styleEstablished && (
-        <div
-          className="wr-unestablished-card"
-          role="region"
-          aria-label={t('writingRulesStudio.fiveStage.unestablishedTitle')}
-          data-testid="writing-style-unestablished-banner"
-        >
-          <div className="wr-unestablished-card__icon">
-            <FluentIcon name="sparkle" />
-          </div>
-          <div className="wr-unestablished-card__body">
-            <h3 className="wr-unestablished-card__title">
-              {t('writingRulesStudio.fiveStage.unestablishedTitle')}
-            </h3>
-            <p className="wr-unestablished-card__desc">
-              {t('writingRulesStudio.fiveStage.unestablishedDesc')}
-            </p>
-          </div>
-          <div className="wr-unestablished-card__actions">
-            {onWakeAi && (
-              <Button
-                size="small"
-                appearance="primary"
-                icon={<FluentIcon name="bot" />}
-                data-testid="unestablished-wake-ai-btn"
-                onClick={onWakeAi}
-              >
-                {t('writingRulesStudio.fiveStage.unestablishedWakeAiBtn')}
-              </Button>
-            )}
-            <Button
-              size="small"
-              appearance="subtle"
-              data-testid="unestablished-start-custom-btn"
-              onClick={handleStartCustomStyle}
-            >
-              {t('writingRulesStudio.fiveStage.unestablishedCustomBtn')}
-            </Button>
-          </div>
-        </div>
+        <UnestablishedStyleBanner
+          onWakeAi={onWakeAi}
+          onStartCustom={handleStartCustomStyle}
+          t={t}
+        />
       )}
 
       <div className="wr-Subpanel">
@@ -281,6 +254,9 @@ export function FiveStageStyleSection({
         </div>
       </div>
 
+      {abstractStyleMuted && (
+        <AbstractStyleMutedNotice t={t} compact testId="five-stage-abstract-muted-notice" />
+      )}
       {!styleEstablished ? (
         <div className="wr-unestablished-hint-bar" data-testid="unestablished-stage-cards-hint">
           <FluentIcon name="info" />
@@ -290,15 +266,20 @@ export function FiveStageStyleSection({
         <div className="wr-stage-cards-list">
           {STYLE_STAGE_SLOTS.map((slot) => {
             const card = resolveStageCard(config.fiveStageStyle, slot);
+            const mutedSlot = abstractStyleMuted && slot !== 'chapterTitle';
             const selectVal =
               !card.userCustomized &&
               card.sourceSuiteId &&
               visibleSuites.some((s) => s.suiteId === card.sourceSuiteId)
                 ? card.sourceSuiteId
                 : '__custom__';
-
             return (
-              <div key={slot} className="wr-stage-card" data-stage-slot={slot}>
+              <div
+                key={slot}
+                className={`wr-stage-card${mutedSlot ? ' se-muted-stage-overlay' : ''}`}
+                data-stage-slot={slot}
+                data-abstract-muted={mutedSlot ? 'true' : undefined}
+              >
                 <div className="wr-stage-card-header">
                   <div className="wr-stage-card-title-group">
                     <span className="wr-stage-slot-pill">
@@ -319,11 +300,13 @@ export function FiveStageStyleSection({
                         }))
                       }
                     />
-                    {card.userCustomized && (
-                      <Badge size="small" appearance="tint" color="warning">
-                        {t('writingRulesStudio.fiveStage.customizedBadge')}
-                      </Badge>
-                    )}
+                    <StageSlotTakeoverBadges
+                      abstractStyleMuted={abstractStyleMuted}
+                      mutedSlot={mutedSlot}
+                      isChapterTitle={slot === 'chapterTitle'}
+                      userCustomized={card.userCustomized}
+                      t={t}
+                    />
                   </div>
 
                   <div className="wr-stage-swap-control">

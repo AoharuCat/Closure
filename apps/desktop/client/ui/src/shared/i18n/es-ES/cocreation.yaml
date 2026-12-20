@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: Se vaciaron las ranuras de contexto de esta sesión
     turnMeta: Turno {turnId} · SHA {sha}
+    exemplars:
+      title: "Resumen de entrega de muestras de estilo"
+      densityBadge: "Densidad: {tier}"
+      abstractMutedBadge: "Prosa abstracta silenciada"
+      pinnedStat: "Fijas {count} ({chars} caract.)"
+      dynamicStat: "Dinámicas {count} ({chars} caract.)"
+      slotPinned: "Fija"
+      slotDynamic: "Dinámica"
   foreshadow:
     addButton: Añadir hilo
     badge:

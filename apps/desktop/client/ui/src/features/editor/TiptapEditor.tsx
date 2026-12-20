@@ -51,7 +51,12 @@ import {
   type InlineAiRequest,
 } from './inlineAiEdit';
 import { resolveLiveChapterEnhancedTrack } from './inlineAiTrackPolicy';
-import { hindsightApi } from '../../shared/api/hindsightApi';
+import {
+  inlinePreviewTitleKey,
+  loadInlineOpinionsBlock,
+  resolveEditorInlineStylePayload,
+  warmInlineStyleExemplars,
+} from './inlineStyleContext';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { NextBeatCardsPopover, NextBeatCardsTriggerButton } from './NextBeatCardsPopover';
 import {
@@ -442,21 +447,6 @@ function buildSelectionInfoFromInlineRequest(req: InlineAiRequest): SelectionInf
     bodyRange: { from: before.length, to: before.length + req.targetText.length },
     ...(req.customInstruction ? { customInstruction: req.customInstruction } : {}),
   };
-}
-
-function inlinePreviewTitleKey(mode: InlineAiMode): string {
-  switch (mode) {
-    case 'rewrite':
-      return 'editor.aiPreviewRewriteTitle';
-    case 'expand':
-      return 'editor.aiPreviewExpandTitle';
-    case 'polish':
-      return 'editor.aiPreviewPolishTitle';
-    case 'continue':
-      return 'editor.aiPreviewContinueTitle';
-    case 'custom':
-      return 'editor.aiPreviewCustomTitle';
-  }
 }
 
 const TIPTAP_CARET_WRAP_DY_THRESHOLD = 6;
@@ -1473,6 +1463,9 @@ export function TiptapEditor({
 
   const canUseInlineAi = editable && (bubbleMenu || Boolean(onSelectionAction));
   const aiPreviewBusy = inlinePreview?.status === 'loading';
+  useEffect(() => {
+    if (editable && !isSandboxShowcase) warmInlineStyleExemplars(activeProjectPath);
+  }, [activeProjectPath, editable, isSandboxShowcase]);
 
   const triggerInlineAi = async (
     mode: InlineAiMode,
@@ -1543,23 +1536,23 @@ export function TiptapEditor({
       const isSandbox = isSandboxShowcaseMeta(appState.currentProject);
       const resolvedCraft = resolveEditorCraftSnapshot(projectPath);
       const enhancedTrack = resolveLiveChapterEnhancedTrack(resolvedCraft.chapterId);
-      // Cross-Module Hook #1: Best-effort, timeout-guarded Hindsight author opinions fetch.
-      const opinionsBlock =
-        projectPath && !isSandbox
-          ? await hindsightApi.getEffectiveBlock(
-              {
-                projectPath,
-                ...(resolvedCraft.chapterId ? { chapterId: resolvedCraft.chapterId } : {}),
-                maxChars: 1200,
-              },
-              { timeoutMs: 1200 },
-            )
-          : null;
+      const stylePayload = resolveEditorInlineStylePayload(
+        projectPath,
+        isSandbox,
+        enhancedTrack,
+        appState.projectWritingRulesByPath,
+      );
+      const opinionsMarkdown = await loadInlineOpinionsBlock(
+        projectPath,
+        isSandbox,
+        resolvedCraft.chapterId,
+      );
       if (!mountedRef.current || editor.isDestroyed || inlineAiSeqRef.current !== seq) return;
       const craftContextBlock = formatInlineCraftContextBlock({
-        authorOpinionsMarkdown: opinionsBlock?.markdown,
+        authorOpinionsMarkdown: opinionsMarkdown,
         proseScaleCalibration: resolvedCraft.proseScaleCalibration,
         sceneBlueprints: resolvedCraft.sceneBlueprints,
+        ...stylePayload,
       });
       const generated = await requestInlineAiGeneration(request, {
         locale: resolvedLocale,

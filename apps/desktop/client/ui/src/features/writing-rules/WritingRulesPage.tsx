@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   createDefaultWritingRulesConfig,
@@ -9,7 +9,6 @@ import {
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
 import { useAppStore } from '../../shared/store/appStore';
 import { contentModeFromProfile } from '../../shared/store/agentSettingsSlice';
-import { registerEditorContentFlush } from '../../shared/store/editorContentFlush';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -36,7 +35,18 @@ import { ChapterTitlePolicySection, type OutlinePhaseSummary } from './ChapterTi
 import { IntimacyAndWelfareSection } from './IntimacyAndWelfareSection';
 import { ProseScaleCalibrationSection } from './ProseScaleCalibrationSection';
 import { HindsightMemorySection } from './HindsightMemorySection';
-import { STUDIO_TABS, type StudioTab, useWritingRulesTabState } from './writingRulesTabHelpers';
+import {
+  LazyConditionalFeedbackSection,
+  LazyStyleExemplarSection,
+  LazyStyleLearningDrawer,
+  LazyWritingRulesDryRunDrawer,
+  STUDIO_TABS,
+  type StudioTab,
+  resolveSaveStatusLabel,
+  useHasActiveStyleExemplars,
+  useWritingRulesSaveShortcuts,
+  useWritingRulesTabState,
+} from './writingRulesTabHelpers';
 import {
   ContentModeSwitchConfirmationRequiredError,
   applyPersonalWritingPresetToConfig,
@@ -55,10 +65,6 @@ import {
 import './WritingRulesPage.css';
 
 export { extractGenreTags };
-
-const LazyStyleLearningDrawer = lazy(() => import('../cocreation/StyleLearningDrawer'));
-const LazyConditionalFeedbackSection = lazy(() => import('./ConditionalFeedbackSection'));
-const LazyWritingRulesDryRunDrawer = lazy(() => import('./WritingRulesDryRunDrawer'));
 
 export function WritingRulesPage() {
   const { resolvedLocale, project, creativeFields, novelChapters, openFile } = useAppStore(
@@ -98,6 +104,8 @@ export function WritingRulesPage() {
     content: '',
   });
   const [saving, setSaving] = useState(false);
+  const [exemplarAbstractMuted, setExemplarAbstractMuted] = useState(false);
+  const hasActiveExemplars = useHasActiveStyleExemplars(project?.path);
   const [savingCrossBookPack, setSavingCrossBookPack] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -344,28 +352,14 @@ export function WritingRulesPage() {
     });
   }, [closeParticipantId]);
 
-  useEffect(() => {
-    const unregisterFlush = registerEditorContentFlush(() => {
-      if (isSandboxRef.current) return;
-      const currentPath = activeProjectPathRef.current;
-      if (currentPath && (debounceTimerRef.current || dirtySeqRef.current > savedSeqRef.current)) {
-        void flushPendingSaveRef.current(currentPath).catch(() => undefined);
-      }
-    });
-    const onGlobalSaveKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
-      if (isSandboxRef.current) return;
-      const currentPath = activeProjectPathRef.current;
-      if (currentPath && (debounceTimerRef.current || dirtySeqRef.current > savedSeqRef.current)) {
-        void flushPendingSaveRef.current(currentPath).catch(() => undefined);
-      }
-    };
-    window.addEventListener('keydown', onGlobalSaveKey, true);
-    return () => {
-      unregisterFlush();
-      window.removeEventListener('keydown', onGlobalSaveKey, true);
-    };
-  }, []);
+  useWritingRulesSaveShortcuts({
+    isSandboxRef,
+    activeProjectPathRef,
+    debounceTimerRef,
+    dirtySeqRef,
+    savedSeqRef,
+    flushPendingSaveRef,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -778,15 +772,9 @@ export function WritingRulesPage() {
   };
 
   const r18Unlocked = isR18UnlockedProfile(config.bookDistributionProfile);
-  const styleEstablished = isWritingStyleEstablished(
-    config,
-    styleMdStatus.content || (styleMdStatus.exists ? 'present' : undefined),
-  );
-  const saveStatusLabel = saving
-    ? t('writingRulesStudio.page.saving')
-    : saveError
-      ? t('writingRulesStudio.page.saveRetryBtn')
-      : t('writingRulesStudio.page.saveNowBtn');
+  const styleMdFallback = styleMdStatus.content || (styleMdStatus.exists ? 'present' : undefined);
+  const styleEstablished = isWritingStyleEstablished(config, styleMdFallback, hasActiveExemplars);
+  const saveStatusLabel = resolveSaveStatusLabel(saving, saveError, t);
 
   if (!project) {
     return (
@@ -952,9 +940,18 @@ export function WritingRulesPage() {
         <ContentTransition transitionKey={activeTab} className="wr-tab-content">
           {(activeTab === 'all' || activeTab === 'fiveStage') && (
             <>
+              <Suspense fallback={null}>
+                <LazyStyleExemplarSection
+                  projectPath={project.path}
+                  readOnly={isSandboxShowcase}
+                  onAbstractMutedChange={setExemplarAbstractMuted}
+                  t={t}
+                />
+              </Suspense>
               <FiveStageStyleSection
                 config={config}
                 styleEstablished={styleEstablished}
+                abstractStyleMuted={exemplarAbstractMuted}
                 onWakeAi={handleWakeAi}
                 onChange={handleConfigChange}
                 presets={presets}
@@ -998,7 +995,6 @@ export function WritingRulesPage() {
               t={t}
             />
           )}
-
           {(activeTab === 'all' || activeTab === 'titles') && (
             <ChapterTitlePolicySection
               config={config}
@@ -1008,7 +1004,6 @@ export function WritingRulesPage() {
               t={t}
             />
           )}
-
           {(activeTab === 'all' || activeTab === 'intimacy') && (
             <IntimacyAndWelfareSection
               config={config}
@@ -1017,7 +1012,6 @@ export function WritingRulesPage() {
               t={t}
             />
           )}
-
           {activeTab === 'hindsight' && (
             <HindsightMemorySection projectPath={project.path} readOnly={isSandboxShowcase} t={t} />
           )}

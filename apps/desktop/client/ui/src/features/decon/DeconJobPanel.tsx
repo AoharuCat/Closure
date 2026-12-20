@@ -1,19 +1,8 @@
 import { DeconCostSummary } from './DeconCostSummary';
-/**
- * 拆解会话面板（E10.3b W6，design §8 ③④⑤——右列详情 PanelShell）。
- *
- * 结构（自上而下）：
- * - 固定头行（PanelHeader）：材料名 + 档位 chip + 语义状态徽章 + 实际成本 + 主次分层动作排；
- * - 独立滚动主体（PanelBody）：
- *   · 状态横幅（running / gate-paused / paused / capped / stale / failed / done / cancelled）；
- *   · 人审闸门卡（dictionary / canon / craft）；
- *   · 阶段进度卡（进行中/暂停/失败默认展开；已完成默认折叠为单行摘要条，阶段明细保持挂载可展开，
- *     消除完成态首屏倒挂）；
- *   · 产出阅读五 tab（带条目计数徽标）+ 自适应单栏全书书页 / 双栏章评目录阅读器 + 设定域筛选双列卡片；
- *   · 手艺卡审阅与风格卡导出尾部行动卡。
- */
+/** 拆解会话面板（右列详情 PanelShell）。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  isDeconStyleOnlyJob,
   parseDeconMaterialRef,
   type DeconReportKind,
   type DeconReportMeta,
@@ -43,6 +32,7 @@ import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
 import {
   deconBannerKind,
   deconChapterUnitLabel,
+  deconJobTierBadgeKey,
   deconPassEtaMs,
   deconPassLabel,
   deconPendingReview,
@@ -133,14 +123,13 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const selectedUnitByJobTabRef = useRef<Record<string, string>>({});
   /** 防回包为 null 时在同一 `(jobId, tab, kind:unit, updatedAt)` 上重复发起自动 IPC 请求。 */
   const autoFetchedRef = useRef<Set<string>>(new Set());
-
+  const autoFocusedStyleJobRef = useRef<string | null>(null);
   useEffect(() => {
     setDonePassesExpanded(false);
     setBudgetOpen(false);
     setUnitFilter('');
     setCanonDomainFilter('all');
   }, [jobId]);
-
   useEffect(() => {
     setUnitFilter('');
   }, [outputTab]);
@@ -155,6 +144,11 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   // 仅当 detail 归属当前选中的 jobId 时消费，杜绝切卡瞬间渲染旧卡状态。
   const activeDetail = detail !== null && detail.job.jobId === jobId ? detail : null;
   const job = activeDetail?.job ?? null;
+  useEffect(() => {
+    if (!job || !isDeconStyleOnlyJob(job) || autoFocusedStyleJobRef.current === job.jobId) return;
+    autoFocusedStyleJobRef.current = job.jobId;
+    setOutputTab('style');
+  }, [job, setOutputTab]);
   const reviews = activeDetail?.reviews ?? [];
   const banner = job !== null ? deconBannerKind(job, reviews) : null;
   const pendingReview = deconPendingReview(reviews);
@@ -682,7 +676,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
           job !== null ? (
             <span className="decon-jobpanel-meta">
               <span className="materials-chip materials-chip--tier">
-                {t(deconTierLabelKey(job.tier))}
+                {t(deconJobTierBadgeKey(job))}
               </span>
               <span
                 className={`materials-badge ${deconStatusBadgeClass(job.status)}`}
@@ -839,6 +833,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               canonAiView={canonAiView}
               onToggleCanonAiView={() => setCanonAiView((v) => !v)}
               currentProjectName={currentProject?.name ?? null}
+              projectPath={currentProject?.path ?? undefined}
               onExportStyle={() => {
                 void handleExportStyle();
               }}

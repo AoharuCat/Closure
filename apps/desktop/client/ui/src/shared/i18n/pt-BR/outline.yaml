@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "Abrir Mundo / Tabelas"
     jumpWriting: "Abrir Escrita"
     jumpWritingRules: "Abrir Regras de Estilo"
+    jumpModels: "Abrir Configurações → Modelos"
     jumpWorkbench: "Abrir Bancada"
+    skipWithRiskBtn: "Assumir risco e pular proteções"
+    skipWithRiskHint: "Pular as proteções pode causar estilo indefinido ou desvios de continuidade; requer confirmação."
+    skipWithRiskConfirmTitle: "Pular as proteções pré-escrita e escrever agora?"
+    skipWithRiskConfirmBody: "{count} etapa(s) de preparo ainda estão incompletas. Pular pode causar deriva de prosa, conflito de cenário ou lacunas entre capítulos. Continuar mesmo assim?"
+    skipDisabledNoModel: "Nenhum modelo de texto utilizável está configurado. Não é possível iniciar nem pular."
+    skipDisabledSandbox: "O sandbox de demonstração 00000 proíbe pular as proteções pré-escrita."
     recheckAndContinueBtn: "Rechecar e continuar"
     recheckingBtn: "Checando…"
     recheckPassedToast: "Todos os requisitos passaram — abrindo capítulo…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: ", "
     clauseSeparator: "; "
     chapterNumLabel: Capítulo {num}
+    check_foundation_text_model_configured: "Nenhum modelo de geração de texto utilizável está configurado. Abra Configurações → Modelos antes de escrever."
     checkSummary:
       project_document_readable: O arquivo de configuração do projeto (project.yaml) está ausente ou ilegível, impedindo a verificação de prontidão antes da escrita.
       input_valid: A validação dos parâmetros da verificação prévia falhou. Confirme o projeto ativo e o capítulo de destino e tente novamente.
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: "{count} rascunho(s) pendente(s) na bancada aguardam sua decisão para este episódio."
     authorHint:
       project_document_readable: Verifique se o diretório do projeto é válido e se project.yaml pode ser lido.
+      foundation_text_model_configured: "Abra Configurações → Modelos e ative pelo menos um modelo de geração de texto utilizável."
       foundation_creative_brief_core: Confirme primeiro a premissa central, o gênero e o tom/gancho do livro.
       foundation_protagonist_card: Crie ou promova primeiro uma ficha de protagonista Tier S.
       foundation_writing_style_established: Abra Regras de Estilo para escolher um conjunto do gênero — ou clique em "Definir Estilo com IA" — e depois volte e clique em Revalidar para começar a escrever.

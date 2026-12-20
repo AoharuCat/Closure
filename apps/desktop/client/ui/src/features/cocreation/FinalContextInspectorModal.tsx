@@ -29,6 +29,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { canonicalProjectKey } from '../../shared/store/canonicalProjectPath';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { clampPercent, localizeCocreationError, localizePruneReason } from './helpers';
+import { DeliveryReceiptExemplarSummary } from './DeliveryReceiptExemplarSummary';
 import './cocreation.css';
 
 export interface FinalContextInspectorModalProps {
@@ -433,6 +434,8 @@ export function FinalContextInspectorModal({
                   </div>
                 </section>
               )}
+
+              <DeliveryReceiptExemplarSummary slot={activeSlot} t={t} />
 
               <section className="cc-surface-card cc-surface-card--opaque">
                 <div className="cc-section-header">

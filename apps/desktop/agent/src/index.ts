@@ -273,6 +273,8 @@ export {
   loadChainProjectInput,
   projectCharacterGraphEdges,
   isAuthorizedDirectWriteMode,
+  setTextModelReadinessProbe,
+  type TextModelReadinessProbe,
   type LoadedChainProjectInput,
   type ProjectedCharacterGraphEdge,
   type PreparedChapterChainBase,
@@ -600,8 +602,6 @@ export type {
   ThreePointTraceCallRecord,
   RuntimeThreePointTraceOptions,
 } from './runtime/workflow/eventsAndGuards';
-
-// Wave 18B+18C glue: export Hermes tiered security scanner for `.closure/experts/*.md` & skill guards
 export {
   SKILL_PROMPT_DESC_LIMIT,
   truncateSkillPromptDescription,
@@ -615,7 +615,6 @@ export type {
   SkillSecurityScanMeta,
   SkillSecurityScanResult,
 } from './skill/skillSecurityGuard';
-
 export * from './lint/proseDriftAndVoiceLedger';
 export * from './prose/index';
 export {

@@ -42,6 +42,7 @@ import { snapshotToLocalHistory } from '../../fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import { notifyUI } from '../toolNotify';
+import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import type { DocSummaryNativeContext } from '../../db/docSummaryNativeRoute';
 
 /** Slug length cap (Windows MAX_PATH headroom for <project>/settings/<slug>.md). */
@@ -308,10 +309,8 @@ export async function applyAndPersistSettingMd(
     snapshotToLocalHistory(projectDir, filePath, result.content);
     registerSelfWrite(filePath);
     atomicWriteFileSync(filePath, result.content, 'utf-8');
+    if (settingId === 'style') await confirmProjectWritingStyleSync(projectDir);
     await hooks?.afterWrite?.();
-
-    // CR-08-16-108：reindexSettingMd 返 boolean（false = 项目未注册跳过索引等非 throw 路径）——
-    // 必须消费返回值，否则 indexed:true 谎称「query_story 现在可检回」。
     let indexed: boolean;
     try {
       indexed = await reindexSettingMd(projectDir, filePath, {

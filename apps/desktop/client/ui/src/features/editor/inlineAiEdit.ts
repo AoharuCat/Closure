@@ -7,6 +7,7 @@ import {
   matchConditionalFeedbackRules,
   resolveEnhancedGenerationForTrack,
   toEnhancedPolicyTrack,
+  type CameraDisciplineConfig,
   type ConditionalFeedbackRule,
   type EffectiveRatingTrack,
   type EnhancedModelAssignment,
@@ -15,6 +16,7 @@ import {
   type GenerationMessage,
   type ModelConfig,
   type ModelRef,
+  type ProjectStyleExemplarLibrary,
   type ProseScaleCalibration,
   type SceneCraftBlueprint,
   type SceneGraph,
@@ -27,8 +29,13 @@ import {
   isTerminalSafetyRefusal,
   resolveChapterAwareEnhancedPolicyTrack,
 } from './inlineAiTrackPolicy';
+import {
+  composeInlineStyleAndCameraContext,
+  matchesSectionFile,
+  stripOuterMarkdownFence,
+} from './inlineStyleContext';
 
-export { resolveChapterAwareEnhancedPolicyTrack };
+export { resolveChapterAwareEnhancedPolicyTrack, stripOuterMarkdownFence };
 
 export type InlineAiMode = 'rewrite' | 'expand' | 'polish' | 'continue' | 'custom';
 
@@ -74,12 +81,6 @@ export function resolveInlineAiModelRef(modelConfig: ModelConfig | undefined): M
     if (key.id && textModel?.id) return { keyId: key.id, modelId: textModel.id };
   }
   return { keyId: 'default', modelId: 'default' };
-}
-
-export function stripOuterMarkdownFence(raw: string): string {
-  const trimmed = raw.trim();
-  const match = /^```(?:markdown|md|text)?\s*\r?\n([\s\S]*?)\r?\n```\s*$/i.exec(trimmed);
-  return match ? match[1]!.trim() : trimmed;
 }
 
 interface InlineAiLocalePromptPack {
@@ -286,6 +287,9 @@ export interface InlineCraftContextInput {
   proseScaleCalibration?: ProseScaleCalibration;
   sceneBlueprints?: ReadonlyArray<InlineCraftContextSceneBlueprint>;
   conditionalFeedbackBlock?: string;
+  cameraDiscipline?: CameraDisciplineConfig;
+  styleExemplarLibrary?: ProjectStyleExemplarLibrary | null;
+  allowAdult?: boolean;
   maxChars?: number;
 }
 
@@ -338,18 +342,6 @@ function hasCraftBlueprintContent(bp: SceneCraftBlueprint | undefined): bp is Sc
   return nested.some(
     (obj) => obj && Object.values(obj).some((v) => typeof v === 'string' && v.trim().length > 0),
   );
-}
-
-function normalizeSlashPath(value: string): string {
-  return value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-}
-
-function matchesSectionFile(contentFile: string | undefined, activeFilePath: string): boolean {
-  if (!contentFile?.trim()) return false;
-  const normSection = normalizeSlashPath(contentFile.trim()).replace(/^\.\//, '');
-  const normActive = normalizeSlashPath(activeFilePath.trim());
-  if (!normSection || !normActive) return false;
-  return normActive === normSection || normActive.endsWith(`/${normSection}`);
 }
 
 export function resolveInlineChapterCraftContext(
@@ -468,34 +460,42 @@ export function resolveInlineChapterCraftContext(
 }
 
 export function formatInlineCraftContextBlock(input: InlineCraftContextInput): string {
-  const maxChars = input.maxChars ?? 2600;
+  const maxChars = input.maxChars ?? 4800;
   const parts: string[] = [];
   const constitution = compileBookScreenwritingConstitution({
     writingRules: input.proseScaleCalibration
       ? { proseScaleCalibration: input.proseScaleCalibration }
       : undefined,
     effectiveAuthorOpinionsBlock: input.authorOpinionsMarkdown,
-    maxChars: Math.min(maxChars, 1600),
+    maxChars: Math.min(maxChars, 1400),
   });
   if (constitution.markdown.trim()) parts.push(constitution.markdown.trim());
-  const validScenes = (input.sceneBlueprints ?? []).filter((entry) =>
-    hasCraftBlueprintContent(entry.craftBlueprint),
+  const { cameraBlock, exemplarBlock } = composeInlineStyleAndCameraContext({
+    rules: input.cameraDiscipline,
+    styleExemplarLibrary: input.styleExemplarLibrary,
+    allowAdult: input.allowAdult,
+  });
+  if (cameraBlock) parts.push(cameraBlock);
+  if (exemplarBlock) parts.push(exemplarBlock);
+  const validScenes = (input.sceneBlueprints ?? []).filter((e) =>
+    hasCraftBlueprintContent(e.craftBlueprint),
   );
   if (validScenes.length > 0) {
+    const used = parts.reduce((acc, p) => acc + p.length + 2, 0);
     const sceneMarkdown = formatSceneExecutionContractMarkdown(
       {
-        scenes: validScenes.slice(0, 4).map((entry, idx) => ({
-          sceneId: entry.sceneId || `scene-${idx + 1}`,
-          title: entry.title,
+        scenes: validScenes.slice(0, 4).map((e, i) => ({
+          sceneId: e.sceneId || `scene-${i + 1}`,
+          title: e.title,
           role: 'normal',
           assetRefs: [],
           location_refs: [],
-          craftBlueprint: entry.craftBlueprint,
+          craftBlueprint: e.craftBlueprint,
           infoReleaseEntries: [],
         })),
         onStageCharacters: [],
       },
-      { maxChars: Math.max(600, maxChars - (parts[0]?.length ?? 0)) },
+      { maxChars: Math.max(400, Math.min(1200, maxChars - used)) },
     );
     if (sceneMarkdown.trim()) parts.push(sceneMarkdown.trim());
   }

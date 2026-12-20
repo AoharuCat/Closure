@@ -1,3 +1,5 @@
+import type { StyleExemplarDeliverySummary } from '@closure/shared-contracts';
+
 export type ContextBlockDeliveryStatus = 'selected' | 'compressed' | 'dropped' | 'missing_required';
 
 export interface ContextDeliveryBlockReceipt {
@@ -7,6 +9,7 @@ export interface ContextDeliveryBlockReceipt {
   readonly estimatedTokens: number;
   readonly charLength: number;
   readonly reason?: string;
+  readonly preview?: string;
 }
 
 export interface ContextDeliveryReceipt {
@@ -31,6 +34,7 @@ export interface BuildContextDeliveryReceiptInput {
   readonly climaxDirectiveContext: string;
   readonly activeDecisions: readonly unknown[];
   readonly mutedClosureSlots?: readonly string[];
+  readonly styleExemplarDelivery?: StyleExemplarDeliverySummary;
   readonly initialArtifacts?: Record<string, unknown>;
   readonly requiredBlocks?: readonly string[];
 }
@@ -117,6 +121,26 @@ function resolveRequiredSet(input: BuildContextDeliveryReceiptInput): ReadonlySe
   ]);
 }
 
+function readStyleExemplarDeliveryFromArtifacts(
+  artifacts: Record<string, unknown> | undefined,
+): StyleExemplarDeliverySummary | undefined {
+  const raw = artifacts?.['style_exemplar_delivery_summary'];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const rec = raw as Partial<StyleExemplarDeliverySummary>;
+  if (
+    typeof rec.densityTier !== 'string' ||
+    typeof rec.pinnedCount !== 'number' ||
+    typeof rec.pinnedChars !== 'number' ||
+    typeof rec.dynamicCount !== 'number' ||
+    typeof rec.dynamicChars !== 'number' ||
+    typeof rec.abstractStyleMuted !== 'boolean' ||
+    !Array.isArray(rec.deliveredTitles)
+  ) {
+    return undefined;
+  }
+  return rec as StyleExemplarDeliverySummary;
+}
+
 /** Build a deeply frozen, read-only delivery receipt for the compiled story context. */
 export function buildContextDeliveryReceipt(
   input: BuildContextDeliveryReceiptInput,
@@ -193,6 +217,63 @@ export function buildContextDeliveryReceipt(
         reason: 'muted_by_sovereignty',
       }),
     );
+  }
+
+  const exemplarDelivery =
+    input.styleExemplarDelivery ?? readStyleExemplarDeliveryFromArtifacts(input.initialArtifacts);
+  if (exemplarDelivery) {
+    const pinnedTitles = exemplarDelivery.deliveredTitles
+      .filter((t) => t.slot === 'pinned')
+      .map((t) => t.title);
+    const dynamicTitles = exemplarDelivery.deliveredTitles
+      .filter((t) => t.slot === 'dynamic')
+      .map((t) => t.title);
+    blocks.push(
+      Object.freeze({
+        blockId: 'style_exemplars_pinned',
+        status: exemplarDelivery.pinnedCount > 0 ? ('selected' as const) : ('dropped' as const),
+        required: false,
+        estimatedTokens:
+          exemplarDelivery.pinnedChars > 0
+            ? Math.max(1, Math.ceil(exemplarDelivery.pinnedChars * 0.75))
+            : 0,
+        charLength: exemplarDelivery.pinnedChars,
+        reason: `density=${exemplarDelivery.densityTier};count=${exemplarDelivery.pinnedCount}`,
+        ...(pinnedTitles.length > 0
+          ? {
+              preview: `常驻 ${exemplarDelivery.pinnedCount} 段（${exemplarDelivery.pinnedChars} 字 · ${exemplarDelivery.densityTier}）：${pinnedTitles.join('、')}`,
+            }
+          : {}),
+      }),
+      Object.freeze({
+        blockId: 'style_exemplars_dynamic',
+        status: exemplarDelivery.dynamicCount > 0 ? ('selected' as const) : ('dropped' as const),
+        required: false,
+        estimatedTokens:
+          exemplarDelivery.dynamicChars > 0
+            ? Math.max(1, Math.ceil(exemplarDelivery.dynamicChars * 0.75))
+            : 0,
+        charLength: exemplarDelivery.dynamicChars,
+        reason: `density=${exemplarDelivery.densityTier};count=${exemplarDelivery.dynamicCount}`,
+        ...(dynamicTitles.length > 0
+          ? {
+              preview: `动态 ${exemplarDelivery.dynamicCount} 段（${exemplarDelivery.dynamicChars} 字 · ${exemplarDelivery.densityTier}）：${dynamicTitles.join('、')}`,
+            }
+          : {}),
+      }),
+    );
+    if (exemplarDelivery.abstractStyleMuted && !mutedSlots.includes('abstract_style_prose')) {
+      blocks.push(
+        Object.freeze({
+          blockId: 'muted_slot:abstract_style_prose',
+          status: 'dropped' as const,
+          required: false,
+          estimatedTokens: 0,
+          charLength: 0,
+          reason: 'muted_by_style_exemplars',
+        }),
+      );
+    }
   }
 
   for (const extraReq of required) {

@@ -14,6 +14,23 @@ decon:
     coarseHint: "Capa de hechos + canon + métricas + mapa de lectura global"
     fineHint: "Esbozo más 1–3 dimensiones de oficio elegidas"
     deepHint: "Todas las dimensiones + lectura minuciosa de escenas"
+  # ── Modo ligero de muestras de estilo ──
+  mode:
+    ariaLabel: "Modo de análisis de obra"
+    recommendedBadge: "Recomendado"
+    styleOnlyTitle: "Solo muestras de estilo"
+    styleOnlyDesc: "Flujo ágil de 3 pasos que ahorra más del 95 % de cuota. Omite dimensiones de oficio y puertas de revisión para extraer 12–20 pasajes representativos y nombres propios."
+    fullTitle: "Análisis completo"
+    fullDesc: "Niveles Esbozo / Enfocado / Profundo con análisis dimensional completo, informes y tarjetas de oficio."
+  badge:
+    styleExemplars: "Muestras de estilo"
+  exemplars:
+    bindToProject: "Vincular como estilo del libro"
+    bindToProjectNamed: "Vincular como estilo ({project})"
+    bindDone: "Muestras de estilo vinculadas al proyecto activo y confirmación de estilo actualizada."
+    bindFailed: "No se pudieron vincular las muestras de estilo. Inténtalo de nuevo."
+    mutateFailed: "No se pudieron guardar los cambios en las muestras. Se restauró el último estado."
+    statsOverviewToggle: "Resumen de métricas de estilo (informe secundario)"
   dim:
     huoke: "Embudo de lectores"
     qidaigan: "Anticipación y preparación"

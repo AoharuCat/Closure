@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: 현재 세션의 컨텍스트 스냅샷 슬롯을 비웠습니다
     turnMeta: 턴 {turnId} · SHA {sha}
+    exemplars:
+      title: "문체 예시 전달 요약"
+      densityBadge: "밀도: {tier}"
+      abstractMutedBadge: "추상 문체 지침 음소거됨"
+      pinnedStat: "고정 {count}개 ({chars}자)"
+      dynamicStat: "동적 {count}개 ({chars}자)"
+      slotPinned: "고정"
+      slotDynamic: "동적"
   foreshadow:
     addButton: 복선/정보 격차 추가
     badge:

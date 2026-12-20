@@ -11,11 +11,21 @@ import {
   type BuildCompileReportResult,
   type CompileTier,
   type SceneGraph,
+  type StyleExemplarDensityTier,
 } from '@closure/shared-contracts';
 import type { RunSnapshot } from '../contracts/run';
 import { renderTemplate } from '../prompt/template';
 import { resolveTaskModel } from '../runtime/taskModelRouting';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
+import { readProjectStyleMarkdownSync } from '../writing-rules/projectRulesLoader';
+import {
+  STYLE_EXEMPLAR_ACP_TIER_ARTIFACT_KEY,
+  compileStyleExemplarPromptBundle,
+  composeWriterBaseStyleWithExemplars,
+  loadProjectStyleExemplarLibrarySync,
+  resolveAcpDowngradeExemplarTiers,
+} from '../writing-rules/styleExemplarCompiler';
+import { resolveRunAllowAdult } from './epistemicWorldPatchFallback';
 
 const ACP_WRITER_PREFIX_TARGET_BYTES = DEFAULT_ACP_COMPILE_BYTE_THRESHOLDS.moveToRetrievalBytes;
 const ACP_WRITER_PREFIX_HARD_BYTES = DEFAULT_ACP_COMPILE_BYTE_THRESHOLDS.hardBytes;
@@ -328,6 +338,46 @@ export function renderWriterStablePrefixWithAcpBudget(
     ]);
     const nextRendered = renderTemplate(input.userTemplate, vars);
     if (utf8ByteLength(nextRendered) <= targetBytes) return nextRendered;
+  }
+
+  // Step 1.5: Gracefully downgrade style exemplars (`deep -> standard -> compact`) preserving pinned anchors.
+  const rawExemplarLib = loadProjectStyleExemplarLibrarySync(
+    input.run.projectPath,
+    input.run.artifacts,
+  );
+  if (rawExemplarLib && activeStyle.baseStyle) {
+    const allowAdult = resolveRunAllowAdult(input.run);
+    const curTier = (input.run.artifacts[STYLE_EXEMPLAR_ACP_TIER_ARTIFACT_KEY] ??
+      rawExemplarLib.densityTier) as StyleExemplarDensityTier;
+    const rawStyleMd = input.run.projectPath
+      ? readProjectStyleMarkdownSync(input.run.projectPath, 60_000)
+      : '';
+    for (const nextTier of resolveAcpDowngradeExemplarTiers(curTier)) {
+      const downgraded = compileStyleExemplarPromptBundle({
+        projectPath: input.run.projectPath,
+        library: rawExemplarLib,
+        artifacts: input.run.artifacts,
+        allowAdult,
+        densityTierOverride: nextTier,
+      });
+      if (!downgraded.active || !downgraded.pinnedBlock) break;
+      activeStyle.baseStyle = composeWriterBaseStyleWithExemplars({
+        bundle: downgraded,
+        rawStyleMdBody: rawStyleMd,
+      });
+      input.run.artifacts[STYLE_EXEMPLAR_ACP_TIER_ARTIFACT_KEY] = nextTier;
+      vars.styleContext = joinNonEmpty([
+        activeStyle.baseStyle,
+        activeStyle.stablePrefixRulesBlock,
+        activeStyle.conditionalFeedbackBlock,
+        activeStyle.antiAiBlock,
+        activeStyle.learnedStyleBlock,
+        activeStyle.volumeRetroHandoff,
+        `[ACP 字节预算降级：文风范段已降至 ${nextTier} 档，保常驻锚点与前文衔接]`,
+      ]);
+      const nextRendered = renderTemplate(input.userTemplate, vars);
+      if (utf8ByteLength(nextRendered) <= targetBytes) return nextRendered;
+    }
   }
 
   // Step 2: Trim long settings/projectContext into retrieval pointer while preserving head directory.

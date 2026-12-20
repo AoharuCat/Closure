@@ -9,11 +9,7 @@ import {
   type WritingRulesConfig,
 } from './writing-rules';
 
-// ── Wave 10.1A：五段式白盒文风套件（12 套 × 5 槽 = 60 张卡）与 8 套章名预设单一事实源 ──
-//
-// 合并历史上分裂的 Agent (`styleSuites.ts` / `titlePolicyCompiler.ts`) 与 UI (`builtInSuites.ts` /
-// `PhaseTitleRuleQuickCard.tsx`)，通过 `LEGACY_STYLE_SUITE_ID_ALIASES` + `resolveCanonicalStyleSuiteId`
-// 为所有旧项目 02–09 号历史 `suiteId` 提供无损向后兼容解析。
+// ── 五段式白盒文风套件（12 套 × 5 槽）与 8 套章名预设 SSoT；兼容旧项目 suiteId 别名解析。 ──
 
 export interface BuiltInStyleSuite {
   readonly suiteId: string;
@@ -997,8 +993,9 @@ export function getActiveStyleSuiteId(
 export function isWritingStyleEstablished(
   config: WritingRulesConfig | null | undefined,
   styleMdText?: string,
+  hasActiveExemplars?: boolean,
 ): boolean {
-  if (config?.styleConfirmed === true) return true;
+  if (hasActiveExemplars === true || config?.styleConfirmed === true) return true;
   if (config?.styleConfirmed === false) return false;
   return (
     Object.values(config?.fiveStageStyle ?? {}).some(Boolean) ||

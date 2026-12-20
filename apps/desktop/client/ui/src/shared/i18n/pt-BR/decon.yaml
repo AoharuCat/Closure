@@ -14,6 +14,23 @@ decon:
     coarseHint: "Camada de fatos + cânone + métricas + mapa de leitura do livro"
     fineHint: "Rápido mais 1–3 dimensões de ofício escolhidas"
     deepHint: "Todas as dimensões + análise fechada de cenas"
+  # ── Modo leve de trechos de estilo ──
+  mode:
+    ariaLabel: "Modo de estudo de livro"
+    recommendedBadge: "Recomendado"
+    styleOnlyTitle: "Apenas trechos de estilo"
+    styleOnlyDesc: "Fluxo enxuto de 3 etapas que economiza mais de 95% da cota. Pula dimensões de ofício e revisões para extrair 12–20 passagens representativas e nomes próprios."
+    fullTitle: "Estudo completo"
+    fullDesc: "Níveis Rápido / Focado / Profundo com análise completa por dimensões, relatórios e cartões de ofício."
+  badge:
+    styleExemplars: "Trechos de estilo"
+  exemplars:
+    bindToProject: "Vincular como estilo do livro"
+    bindToProjectNamed: "Vincular como estilo ({project})"
+    bindDone: "Trechos de estilo vinculados ao projeto ativo e confirmação de estilo atualizada."
+    bindFailed: "Falha ao vincular os trechos de estilo. Tente novamente."
+    mutateFailed: "Falha ao salvar alterações nos trechos. Último estado restaurado."
+    statsOverviewToggle: "Visão geral das métricas de estilo (relatório secundário)"
   dim:
     huoke: "Funil de leitura"
     qidaigan: "Expectativa e preparo"

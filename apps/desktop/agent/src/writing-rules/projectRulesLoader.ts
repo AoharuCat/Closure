@@ -6,6 +6,7 @@ import {
   antiClicheWordbankOverrideSchema,
   chapterRuleOverridesSchema,
   createDefaultChapterDistributionPolicy,
+  isStyleExemplarLibraryActive,
   isWritingStyleEstablished,
   mergeAntiClicheWordbanks,
   resolveChapterIdForEpisode,
@@ -29,6 +30,10 @@ import {
   compilePlatformCompliantWelfare,
   type CompiledAdultIntimacyResult,
 } from './welfareAndIntimacyCompiler';
+import {
+  filterStyleExemplarLibraryForRatingTrack,
+  loadProjectStyleExemplarLibrarySync,
+} from './styleExemplarCompiler';
 import { normalizeMutedClosureSlotsInput } from '../runtime/tavernSovereignty';
 export * from './conditionalFeedbackCompiler';
 
@@ -591,6 +596,8 @@ export interface CompileWriterChapterRulesOptions {
   manipulationModes?: readonly string[];
   chapterTaskSummaryText?: string;
   cameraDisciplineEnabled?: boolean;
+  /** 当原文范段库启用抽象文风自动静音时，静音 opening/proseNarrative 抽象长篇说教，保留硬约束。 */
+  muteAbstractStyleProse?: boolean;
   sovereignty?: { mutedSlots?: ReadonlySet<string> | readonly string[]; pureProse?: boolean };
 }
 
@@ -664,10 +671,10 @@ export function compileWriterChapterRules(
   const mutedSlots = normalizeMutedClosureSlotsInput(options?.sovereignty?.mutedSlots);
   const pureProse = options?.sovereignty?.pureProse === true;
   const muteProseOrder = mutedSlots.has('prose_order');
+  const muteAbstractProse = muteProseOrder || options?.muteAbstractStyleProse === true;
   const muteIntimacy = mutedSlots.has('intimacy_subpack');
-
   const staticBlocks: string[] = [];
-  if (!muteProseOrder && options?.chapterOrdinal !== undefined) {
+  if (!muteAbstractProse && options?.chapterOrdinal !== undefined) {
     const slot1 = compileFiveStageStyleSlot(config.fiveStageStyle, 'opening', {
       allowAdult,
       chapterOrdinal: options.chapterOrdinal,
@@ -676,10 +683,8 @@ export function compileWriterChapterRules(
     else if (options.chapterOrdinal >= 0 && options.chapterOrdinal <= 2)
       staticBlocks.push(DEFAULT_GOLDEN_THREE_CHAPTERS_WRITER_BASELINE);
   }
-
   const slot3 = compileFiveStageStyleSlot(config.fiveStageStyle, 'chapterTitle', { allowAdult });
   if (slot3) staticBlocks.push(slot3);
-
   const titleDirective = compileChapterTitleDirective(config.chapterTitlePolicy, {
     phaseId: options?.phaseId,
     phaseTitle: options?.phaseTitle,
@@ -689,8 +694,7 @@ export function compileWriterChapterRules(
     includeCandidatesInstruction: !pureProse && config.chapterTitlePolicy.candidateCount >= 2,
   });
   if (titleDirective) staticBlocks.push(titleDirective);
-
-  if (!muteProseOrder) {
+  if (!muteAbstractProse) {
     const slot4 = compileFiveStageStyleSlot(config.fiveStageStyle, 'proseNarrative', {
       allowAdult,
     });
@@ -799,7 +803,7 @@ export function compileWriterChapterRules(
  */
 export function compileRevisionPolishRules(
   config: WritingRulesConfig | null | undefined,
-  options?: { chapterOverrides?: ChapterRuleOverrides },
+  options?: { chapterOverrides?: ChapterRuleOverrides; muteAbstractStyleProse?: boolean },
 ): string {
   if (!config) return '';
   const { overrides, distributionPolicy, allowAdult } = resolveEffectiveDistribution(
@@ -807,9 +811,11 @@ export function compileRevisionPolishRules(
     options?.chapterOverrides,
   );
   const distributionMode = distributionPolicy.distributionMode;
-
   const blocks: string[] = [];
-  const slot5 = compileFiveStageStyleSlot(config.fiveStageStyle, 'polishRevision', { allowAdult });
+  const slot5 =
+    options?.muteAbstractStyleProse === true
+      ? ''
+      : compileFiveStageStyleSlot(config.fiveStageStyle, 'polishRevision', { allowAdult });
   if (slot5) blocks.push(slot5);
 
   const camera = compileCameraDiscipline(config.cameraDiscipline, {
@@ -914,9 +920,16 @@ export function compileDialogueAndInquiryRulesSummary(
       );
     }
 
-    const styleEstablished = isWritingStyleEstablished(config, styleBody);
-    const styleConfirmedLabel =
-      config.styleConfirmed === true
+    const activeExemplars = isStyleExemplarLibraryActive(
+      filterStyleExemplarLibraryForRatingTrack(
+        loadProjectStyleExemplarLibrarySync(projectPath, options?.artifacts),
+        allowAdult,
+      ).library,
+    );
+    const styleEstablished = isWritingStyleEstablished(config, styleBody, activeExemplars);
+    const styleConfirmedLabel = activeExemplars
+      ? '已确立（已绑定原文范段库 style-exemplars.json）'
+      : config.styleConfirmed === true
         ? '已确立（styleConfirmed=true）'
         : config.styleConfirmed === false
           ? '未确立（styleConfirmed=false；首章开写前必须先与作者对齐并落盘文风）'
@@ -1019,9 +1032,7 @@ export function compileDialogueAndInquiryRulesSummary(
               kin.clothingStateContinuity ? '衣饰穿脱连续' : '',
             ].filter(Boolean)
           : [];
-        const kinSummary = kin?.enabled
-          ? `开启（${kinItems.length > 0 ? kinItems.join('/') : '基础校验'}）`
-          : '关闭';
+        const kinSummary = kin?.enabled ? `开启（${kinItems.join('/') || '基础校验'}）` : '关闭';
         const whiteBoxPref = effectiveAdult.whiteBoxPreferencePrompt?.trim();
         sections.push(
           `- 深度亲密与张力引擎：日常升温门禁=${adultRes.effectiveArousalGate}，美学基调=${effectiveAdult.intimacyTone}，措辞层级=${effectiveAdult.dictionTier}，耳畔ASMR=${effectiveAdult.earsideAsmr ? '开启' : '关闭'}，多节拍不快进=${effectiveAdult.multiBeatNoFastForward ? '开启' : '关闭'}，物理运动学核查=${kinSummary}${whiteBoxPref ? `；白盒偏好指令=${whiteBoxPref.slice(0, 260)}` : ''}。`,
@@ -1050,38 +1061,30 @@ export function compileDialogueAndInquiryRulesSummary(
       );
     }
   }
-
   if (targetOverride) {
     const overrideParts: string[] = [];
     if (targetOverride.povMode) overrideParts.push(`视角=${targetOverride.povMode}`);
     if (targetOverride.endingDiscipline)
       overrideParts.push(`收尾=${targetOverride.endingDiscipline}`);
-    if (targetOverride.distributionPolicy?.distributionMode) {
+    if (targetOverride.distributionPolicy?.distributionMode)
       overrideParts.push(`分发轨=${targetOverride.distributionPolicy.distributionMode}`);
-    }
-    if (targetOverride.ratingCeilingOverride) {
+    if (targetOverride.ratingCeilingOverride)
       overrideParts.push(
         `尺度=${targetOverride.ratingCeilingOverride.sex}/${targetOverride.ratingCeilingOverride.violence}`,
       );
-    }
-    if (targetOverride.customChapterNotes?.trim()) {
+    if (targetOverride.customChapterNotes?.trim())
       overrideParts.push(`叮嘱=${targetOverride.customChapterNotes.trim()}`);
-    }
-    if (overrideParts.length > 0) {
+    if (overrideParts.length > 0)
       sections.push(`- 当前目标章胶囊覆写：${overrideParts.join('；')}。`);
-    }
   } else {
     const overrideEntries = Object.entries(overridesMap);
     if (overrideEntries.length > 0) {
       const digest = overrideEntries.slice(0, 8).map(([key, ov]) => {
         const tags: string[] = [];
         if (ov.povMode) tags.push(ov.povMode);
-        if (ov.distributionPolicy?.distributionMode) {
+        if (ov.distributionPolicy?.distributionMode)
           tags.push(ov.distributionPolicy.distributionMode);
-        }
-        if (ov.customChapterNotes?.trim()) {
-          tags.push(ov.customChapterNotes.trim().slice(0, 40));
-        }
+        if (ov.customChapterNotes?.trim()) tags.push(ov.customChapterNotes.trim().slice(0, 40));
         return `${key}(${tags.join('/') || '局部覆写'})`;
       });
       sections.push(
@@ -1089,10 +1092,6 @@ export function compileDialogueAndInquiryRulesSummary(
       );
     }
   }
-
-  if (styleBody) {
-    sections.push(`【项目文风卡（settings/style.md）】\n${styleBody}`);
-  }
-
+  if (styleBody) sections.push(`【项目文风卡（settings/style.md）】\n${styleBody}`);
   return sections.join('\n').replace(/\n{2,}---\n/g, '\n\n—\n');
 }

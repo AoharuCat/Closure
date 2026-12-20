@@ -13,6 +13,7 @@ import {
   deconChapterLabelsSchema,
   deconStylePayloadSchema,
   deconStatsPayloadSchema,
+  isDeconStyleOnlyJob,
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
@@ -48,47 +49,23 @@ import {
 import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { hashDeconProductOutput } from './p3Label';
+import {
+  EXEMPLAR_WINDOW_MIN_CHARS,
+  buildStyleOnlyFallbackPayloadParts,
+  pickStyleExemplarsWithLlm,
+} from './p4StyleExemplars';
 import type { DeconStyleSectionKey } from '@closure/shared-contracts';
 
-// ── E10.3b（task 09-05）W3b：P4 风格维特化（child B design §3.3——4.7 完整风格学习落点）──
-//
-// 输入 = p3b style_stats（② 机械统计——纯代码直落，LLM 不编数字）+ canon tone 域条目 +
-// 抽样段（每弧首/中/尾 + 高潮段〔highlightSpans 峰值章〕对照——覆盖不同叙事模式）。
-// 输出双落：**14 节结构化 payload**（product 表 pass='p4:style'、unit='all'——语义键对齐
-// agent style-card.ts 的 StyleSectionKey）+ **md 渲染报告**（report 表 kind='style_report'）。
-// slot = writer-draft（温 0.3——风格分析性叙事面，parent design §4 / F-17）。
-//
-// 节分工（范式判据）：
-// - LLM 产 11 节（voice/syntax/…/prohibitions——模仿指令语义面）；
-// - 纯代码产 3 节：② 机械统计（style_stats 渲染）/ ⑬ 节选（纯代码选 800-2000 字代表原文，
-//   fenced ```text 包裹——4.7 分析者契约形态）/ ⑭ 附录（材料来源注记非全文复制——版权姿势，
-//   本地私用节选级引用）。
-// - 标准 14 节标题串钉死在本文件常量（出处 = agent prompts/style-analyzer-agent.yaml:78-101
-//   ——yaml 是数据文件不可导入，值对齐由 DECON_STYLE_SECTION_KEYS 测试对拍防漂移）。
-//
-// expected_downstream_consumers:
-// - deconIpc phases（dims 含 style 时挂 p4:style，排手艺维后）。
-// - W5 decon:export-style（payload → parseStyleSections 合并写目标项目风格卡）。
-// - W6 拆书页风格 tab（report md 阅读面）。
+// E10.3b W3b: P4 style pass (`p4:style`, `unit='all'`), supporting both full 14-section
+// output and lightweight `style_only` mode with shared `exemplarPack` extraction.
 
-// ── 常量（推测值起步——dogfood 首本标定）──
-
-/** 风格 LLM 输出 token 预算（11 节 × 每节 2-6 句模仿指令）。 */
+// ── 常量 ──
 export const DECON_P4_STYLE_MAX_TOKENS = 10_240;
-
-/** 单抽样段字符上限（输入体量闸）。 */
 export const DECON_P4_STYLE_SAMPLE_CHAR_CAP = 1_200;
-
-/** 抽样段总字符上限（超限按序丢弃后续弧的抽样段——确定性，弃段计数留痕）。 */
 export const DECON_P4_STYLE_SAMPLES_TOTAL_CAP = 15_000;
-
-/** 节选目标字数带（4.7 分析者契约：800-2000 字连续原文；材料不足 800 时全选）。 */
 export const DECON_P4_STYLE_EXCERPT_MIN_CHARS = 800;
 export const DECON_P4_STYLE_EXCERPT_MAX_CHARS = 2_000;
 
-// ── 标准 14 节标题（值对齐 agent style-analyzer 契约；渲染序 = 卡内序 ①→⑭）──
-
-/** 语义键 → 标准 14 节标题（「无卡新建」的标准节标题串单源——export 复用）。 */
 export const DECON_STYLE_SECTION_HEADINGS: Readonly<Record<DeconStyleSectionKey, string>> = {
   voice: '## ① 声音画像',
   stats: '## ② 机械统计',
@@ -148,11 +125,7 @@ function longestBlockInChapter(
   return best;
 }
 
-/**
- * 风格抽样段（纯函数）：每弧首/中/尾章各取章内最长块 + 高潮对照段（highlightSpans 峰值章的
- * 最长爽点段）。超总上限按序丢后续弧段（弃段计数留痕——spec 溢出计数纪律）。
- * `chapterLabel` = chapterIndex → 真实章标短标签（C5——样本标签章号不再 index 算术，F19）。
- */
+/** 风格抽样段（每弧首/中/尾 + 高潮段对照）。 */
 export function collectDeconStyleSamples(
   derived: string,
   blocks: readonly MaterialParagraphBlock[],
@@ -193,9 +166,7 @@ export function collectDeconStyleSamples(
       );
     }
   }
-  // 高潮对照段：爽点段数峰值章的最长爽点 span 文本。**峰值须非零**（W7 集成验收发现：
-  // 全书零爽点段打标是合法 P3a 输入，仅按 climaxChapter >= 0 判定会在空数组上 reduce
-  // 崩 pass——mirror selectDeconStyleExcerpt 的 length>0 守卫，无峰值诚实跳过）。
+  // 高潮对照段：爽点段数峰值章（峰值须非零）。
   let climaxChapter = -1;
   let climaxCount = -1;
   for (const [chapterIndex, labels] of labelsByChapter) {
@@ -224,10 +195,7 @@ export interface DeconStyleExcerpt {
   anchor: DeconSpan;
 }
 
-/**
- * 代表性节选（纯函数，确定性）：种子 = 爽点字数覆盖峰值章的最长爽点段（无打标回退中位章
- * 最长块）；从覆盖种子的块向两侧整块扩展至 ≥800 字，超 2000 硬截（连续原文，逐字）。
- */
+/** 代表性节选（种子向两侧扩展至 ≥800 字，封顶 2000 硬截）。 */
 export function selectDeconStyleExcerpt(
   derived: string,
   blocks: readonly MaterialParagraphBlock[],
@@ -325,10 +293,7 @@ const DECON_STYLE_LLM_KEY_SET: ReadonlySet<string> = new Set<string>([
   'prohibitions',
 ]);
 
-/**
- * 解析风格节响应：顶层坏（无 JSON / sections 非对象）→ null 整体拒收；坏节（键集外 / 空
- * 串 / 非串）丢弃 + 计数；零可用节 → null（宁缺毋滥的失败半边——不产空壳卡）。
- */
+/** 解析风格节响应（坏节丢弃计数，零可用节返 null）。 */
 export function parseDeconStyleSectionsResponse(
   raw: string,
 ): { sections: Partial<Record<DeconStyleSectionKey, string>>; dropped: number } | null {
@@ -431,12 +396,7 @@ function boundaryToP4StyleResult(
   return { status: stop.status, message: stop.message, stats };
 }
 
-/**
- * 跑 P4 风格维（pass='p4:style'、unit='all'）：抽样段 + style_stats + tone 注入 → LLM 产
- * 11 节（writer-draft）→ 纯代码补 stats/excerpt/appendix 三节 → 14 节 payload 落 product +
- * md 渲染落 report（kind='style_report'）同事务。断点重入 / 预算门 / finishReason='length'
- * failed（语义面）/ cost 记账 / unit 级进度事件，全链 mirror p3Label。
- */
+/** 跑 P4 风格维（`p4:style`, `unit='all'`），兼容完整与轻模式。 */
 export async function runDeconP4Style(
   jobId: string,
   deps: DeconP4StyleDeps = {},
@@ -539,79 +499,118 @@ export async function runDeconP4Style(
   }
 
   writeDeconPassState(jobId, pass, unit, 'running', null, nowIso());
-
-  const user = [
-    '【机械统计（代码预计算——客观数字直接采信）】',
-    styleStatsText,
-    '',
-    '【基调参考（来自设定整理）】',
-    ...toneLines,
-    '',
-    '【原文抽样段（覆盖弧首/弧中/弧尾与高潮段——风格证据的来源）】',
-    ...collected.samples.map((s) => `〔${s.label}〕${s.text}`),
-    ...(collected.droppedForCap > 0
-      ? [`（抽样段超体量上限，其余 ${collected.droppedForCap} 段略）`]
-      : []),
-  ].join('\n');
-
+  const styleOnly = isDeconStyleOnlyJob(job);
+  const materialRef = job.materialRef;
+  const materialId = extractMaterialId(materialRef);
   const stats: DeconP4StyleStats = {
     ...emptyStats(),
     samples: collected.samples.length,
     droppedSamples: collected.droppedForCap,
   };
-
-  // C3 脚手架单源（预算门→调用→记账→length 升帽重试一次）；截断仍挂 = failed
-  // （风格节语义面——半程产物不可续，旧语义）。
-  const call = await runDeconLlmCall({
-    jobId,
-    pass,
-    unit,
-    slot: 'writer-draft',
-    system: DECON_P4_STYLE_SYSTEM_PROMPT,
-    user,
-    maxTokens: DECON_P4_STYLE_MAX_TOKENS,
-    budget: job.budget,
-    cost: job.cost,
-    job,
-    generate,
-    notify: deps.notify,
-    nowIso,
-    label: '风格分析',
-  });
-  if (!call.ok) {
-    if (call.kind === 'budget-capped') {
-      capDeconUnit(jobId, pass, unit, call.note, nowIso());
-      return { status: 'capped', message: call.note, stats };
+  const pickPack = (mode: 'style_only' | 'full_decon', useLlm: boolean) =>
+    pickStyleExemplarsWithLlm({
+      mode,
+      jobId,
+      material,
+      materialRef,
+      derivedHash: job.derivedHash,
+      derived,
+      blocks,
+      labelsByChapter,
+      nowIso: nowIso(),
+      pass,
+      unit,
+      job,
+      generate,
+      notify: deps.notify,
+      nowIsoFn: nowIso,
+      useLlm,
+    });
+  let sections: DeconStylePayload['sections'];
+  let excerptAnchor: DeconSpan;
+  let exemplarPack: DeconStylePayload['exemplarPack'];
+  if (styleOnly) {
+    const picked = await pickPack('style_only', true);
+    if (picked.cappedMessage) return { status: 'capped', message: picked.cappedMessage, stats };
+    exemplarPack = picked.pack;
+    if (!exemplarPack || exemplarPack.exemplars.length === 0)
+      return failUnit('轻量文风范段提取失败（未选出有效范段）');
+    const built = buildStyleOnlyFallbackPayloadParts(
+      material.name,
+      materialId,
+      styleStatsText,
+      statsParsed.data.styleStats.sentenceChars.avg,
+      statsParsed.data.styleStats.dialogueLineRatio,
+      exemplarPack,
+    );
+    sections = built.sections as DeconStylePayload['sections'];
+    excerptAnchor = built.excerptAnchor;
+    stats.excerptChars = built.primaryLength;
+    stats.llmSections = 1;
+  } else {
+    const user = [
+      '【机械统计（代码预计算——客观数字直接采信）】',
+      styleStatsText,
+      '',
+      '【基调参考（来自设定整理）】',
+      ...toneLines,
+      '',
+      '【原文抽样段（覆盖弧首/弧中/弧尾与高潮段——风格证据的来源）】',
+      ...collected.samples.map((s) => `〔${s.label}〕${s.text}`),
+      ...(collected.droppedForCap > 0
+        ? [`（抽样段超体量上限，其余 ${collected.droppedForCap} 段略）`]
+        : []),
+    ].join('\n');
+    const call = await runDeconLlmCall({
+      jobId,
+      pass,
+      unit,
+      slot: 'writer-draft',
+      system: DECON_P4_STYLE_SYSTEM_PROMPT,
+      user,
+      maxTokens: DECON_P4_STYLE_MAX_TOKENS,
+      budget: job.budget,
+      cost: job.cost,
+      job,
+      generate,
+      notify: deps.notify,
+      nowIso,
+      label: '风格分析',
+    });
+    if (!call.ok) {
+      if (call.kind === 'budget-capped') {
+        capDeconUnit(jobId, pass, unit, call.note, nowIso());
+        return { status: 'capped', message: call.note, stats };
+      }
+      return failUnit(call.kind === 'length' ? `${call.note}——已挂起（不落半程产物）` : call.note);
     }
-    if (call.kind === 'length') {
-      return failUnit(`${call.note}——已挂起（不落半程产物）`);
-    }
-    return failUnit(call.note); // error / empty
+    const parsedSections = parseDeconStyleSectionsResponse(call.text);
+    if (parsedSections === null)
+      return failUnit('风格分析输出不可解析为可用节 JSON——整体拒收（不硬给风格卡）');
+    stats.llmSections = Object.keys(parsedSections.sections).length;
+    stats.droppedSections = parsedSections.dropped;
+    const excerpt = selectDeconStyleExcerpt(derived, blocks, material.chapters, labelsByChapter);
+    if (excerpt === null)
+      return failUnit('节选选段失败（材料无可用原文段）——风格卡无 few-shot 范本，不产空壳卡');
+    stats.excerptChars = excerpt.text.length;
+    excerptAnchor = excerpt.anchor;
+    sections = {
+      ...parsedSections.sections,
+      stats: styleStatsText,
+      excerpt: ['```text', excerpt.text, '```'].join('\n'),
+      appendix: `来源：《${material.name}》（材料 ${materialId}）。本报告为本地拆书私用的节选级引用，不复制全文。`,
+    };
+    const picked = await pickPack('full_decon', derived.length >= EXEMPLAR_WINDOW_MIN_CHARS);
+    if (picked.cappedMessage) return { status: 'capped', message: picked.cappedMessage, stats };
+    exemplarPack = picked.pack;
   }
-  const text = call.text;
-  const parsedSections = parseDeconStyleSectionsResponse(text);
-  if (parsedSections === null) {
-    return failUnit('风格分析输出不可解析为可用节 JSON——整体拒收（不硬给风格卡）');
-  }
-  stats.llmSections = Object.keys(parsedSections.sections).length;
-  stats.droppedSections = parsedSections.dropped;
-
-  // 纯代码三节：② 机械统计 / ⑬ 节选（fenced——4.7 分析者契约形态）/ ⑭ 附录来源注记。
-  const excerpt = selectDeconStyleExcerpt(derived, blocks, material.chapters, labelsByChapter);
-  if (excerpt === null) {
-    return failUnit('节选选段失败（材料无可用原文段）——风格卡无 few-shot 范本，不产空壳卡');
-  }
-  stats.excerptChars = excerpt.text.length;
-  const sections: DeconStylePayload['sections'] = { ...parsedSections.sections };
-  sections.stats = styleStatsText;
-  sections.excerpt = ['```text', excerpt.text, '```'].join('\n');
-  sections.appendix = `来源：《${material.name}》（材料 ${extractMaterialId(job.materialRef)}）。本报告为本地拆书私用的节选级引用，不复制全文。`;
 
   const payload: DeconStylePayload = {
     sections,
-    excerptAnchors: [excerpt.anchor],
+    excerptAnchors: [excerptAnchor],
     bookTitle: material.name,
-    materialId: extractMaterialId(job.materialRef),
+    materialId,
+    ...(exemplarPack ? { exemplarPack } : {}),
   };
   if (!deconStylePayloadSchema.safeParse(payload).success) {
     return failUnit('风格 payload 未过契约校验（内部错误——装配与契约漂移，请报告）');
@@ -627,7 +626,7 @@ export async function runDeconP4Style(
       kind: 'style_report',
       unit: 'all',
       contentMd: reportMd,
-      anchors: [excerpt.anchor],
+      anchors: [excerptAnchor],
       dimension: 'style',
       updatedAt: nowIso(),
     });

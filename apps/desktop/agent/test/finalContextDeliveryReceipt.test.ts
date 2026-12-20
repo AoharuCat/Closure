@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ContextDeliveryReceipt } from '../src/runtime/contextDeliveryReceipt';
+import {
+  buildContextDeliveryReceipt,
+  type ContextDeliveryReceipt,
+} from '../src/runtime/contextDeliveryReceipt';
 import {
   FinalContextInspector,
   assertNoSecretLeakInInspectorText,
@@ -178,5 +181,89 @@ describe('Phase 0D: FinalContextInspector deliveryReceipt sanitization & forward
     } finally {
       inspector.clearSession(sessionId, projectPath);
     }
+  });
+
+  it('appends style_exemplars_pinned, style_exemplars_dynamic, and muted_slot:abstract_style_prose and sanitizes/freezes them', () => {
+    const rawReceipt = buildContextDeliveryReceipt({
+      episodeId: 'ep-04',
+      effectiveEpisodeIds: ['ep-04'],
+      chapterNodes: [{ id: 'sc-1' }],
+      spatialAndWorldSimContext: '',
+      writingRulesAndContractContext: 'POV规则',
+      climaxDirectiveContext: '',
+      activeDecisions: [],
+      styleExemplarDelivery: {
+        densityTier: 'deep',
+        pinnedCount: 3,
+        pinnedChars: 4800,
+        dynamicCount: 2,
+        dynamicChars: 2900,
+        abstractStyleMuted: true,
+        deliveredTitles: [
+          {
+            id: 'ex-1',
+            title: '雨夜开篇 sk-proj-9876543210abcdefghij',
+            sceneType: 'opening_hook',
+            slot: 'pinned',
+            charCount: 1600,
+          },
+          {
+            id: 'ex-2',
+            title: '茶馆对话',
+            sceneType: 'daily_dialogue',
+            slot: 'pinned',
+            charCount: 1600,
+          },
+          {
+            id: 'ex-3',
+            title: '旧城氛围',
+            sceneType: 'atmosphere_desc',
+            slot: 'pinned',
+            charCount: 1600,
+          },
+          {
+            id: 'ex-4',
+            title: '巷口高潮',
+            sceneType: 'conflict_climax',
+            slot: 'dynamic',
+            charCount: 1500,
+          },
+          {
+            id: 'ex-5',
+            title: '悬念收尾',
+            sceneType: 'ending_hook',
+            slot: 'dynamic',
+            charCount: 1400,
+          },
+        ],
+      },
+    });
+
+    expect(rawReceipt.schemaVersion).toBe(1);
+    const pinnedBlock = rawReceipt.blocks.find((b) => b.blockId === 'style_exemplars_pinned');
+    const dynamicBlock = rawReceipt.blocks.find((b) => b.blockId === 'style_exemplars_dynamic');
+    const mutedBlock = rawReceipt.blocks.find(
+      (b) => b.blockId === 'muted_slot:abstract_style_prose',
+    );
+    expect(pinnedBlock?.status).toBe('selected');
+    expect(pinnedBlock?.charLength).toBe(4800);
+    expect(dynamicBlock?.status).toBe('selected');
+    expect(dynamicBlock?.charLength).toBe(2900);
+    expect(mutedBlock?.status).toBe('dropped');
+    expect(mutedBlock?.reason).toBe('muted_by_style_exemplars');
+
+    const sanitized = sanitizeAndFreezeDeliveryReceipt(
+      rawReceipt,
+      redactSensitiveText,
+      assertNoSecretLeakInInspectorText,
+    );
+    const sanitizedPinned = sanitized.receipt.blocks.find(
+      (b) => b.blockId === 'style_exemplars_pinned',
+    );
+    expect(sanitized.redactionCount).toBeGreaterThanOrEqual(1);
+    expect(sanitizedPinned?.preview).toContain('[REDACTED_SECRET]');
+    expect(sanitizedPinned?.preview).not.toContain('sk-proj-');
+    expect(Object.isFrozen(sanitized.receipt)).toBe(true);
+    expect(Object.isFrozen(sanitizedPinned)).toBe(true);
   });
 });

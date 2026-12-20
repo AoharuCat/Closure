@@ -1214,7 +1214,8 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
     await waitFor(() => {
       expect(query('[data-decon-material-excluded="1"]')).toBeTruthy();
     });
-    // 选材料 + 深度档（预填全 12）。
+    // 切完整拆书模式后再选材料 + 深度档（预填全 12）。
+    fireEvent.click(query('[data-decon-mode="full_decon"]'));
     fireEvent.change(query('[data-decon-field="material"]'), {
       target: { value: 'mat-aaaaaaaaaaaa' },
     });
@@ -1269,6 +1270,7 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
         document.querySelector('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]'),
       ).toBeTruthy();
     });
+    fireEvent.click(query('[data-decon-mode="full_decon"]'));
     fireEvent.change(query('[data-decon-field="material"]'), {
       target: { value: 'mat-aaaaaaaaaaaa' },
     });
@@ -1301,7 +1303,8 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
     await waitFor(() => {
       expect(query('[data-decon-wizard]')).toBeTruthy();
     });
-    // 默认 coarse：维度区只有 style。
+    // 切完整拆书模式，默认 coarse：维度区只有 style。
+    fireEvent.click(query('[data-decon-mode="full_decon"]'));
     await waitFor(() => {
       expect(document.querySelectorAll('[data-decon-dim]').length).toBe(1);
     });
@@ -1311,6 +1314,41 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
     expect(document.querySelectorAll('[data-decon-dim]').length).toBe(13);
     expect(query('[data-decon-dim-invalid="true"]')).toBeTruthy();
     expect((query('[data-decon-action="create"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('默认轻量模式「仅提取文风范段」锁定 coarse + style_exemplars + 关闭人工闸门，且列表渲染文风范段徽标', async () => {
+    listMaterialsSpy.mockResolvedValue([materialFixture()]);
+    seedState({
+      deconJobs: [jobFixture({ tier: 'coarse', dimensions: ['style_exemplars'], status: 'done' })],
+      deconJobsLoaded: true,
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    expect(document.body.textContent).toContain('decon.badge.styleExemplars');
+    fireEvent.click(query('[data-decon-action="new-job"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-mode="style_only"]')).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]'),
+      ).toBeTruthy();
+    });
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-aaaaaaaaaaaa' },
+    });
+    expect(document.querySelector('[data-decon-tier="deep"]')).toBeNull();
+    expect(document.querySelector('[data-decon-field="review-gates"]')).toBeNull();
+    fireEvent.click(query('[data-decon-action="create"]'));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith({
+        materialId: 'mat-aaaaaaaaaaaa',
+        tier: 'coarse',
+        dimensions: ['style_exemplars'],
+        reviewCheckpoints: false,
+      });
+    });
   });
 });
 

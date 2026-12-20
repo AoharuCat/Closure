@@ -493,4 +493,42 @@ describe('M7 evaluatePreWriteReadinessValve（五域总阀门 + 双轨分级）'
     expect(initCheck?.suggestedTools).toEqual(['configure_writing_style_and_rules']);
     expect(initCheck?.suggestedTools).not.toContain('writing_rules_update');
   });
+
+  it('Wave 1A 范段库与模型门禁：foundation.text_model_configured 不可跳过阻断，undefined 兼容放行，hasActiveStyleExemplars 认账', () => {
+    const noModel = evaluatePreWriteReadinessValve(
+      makeReadyInput({
+        hasConfiguredTextModel: false,
+        configuredTextModelReason: 'api_key_missing',
+      }),
+    );
+    expect(noModel.passed).toBe(false);
+    const modelCheck = noModel.checks[0];
+    expect(modelCheck?.checkId).toBe('foundation.text_model_configured');
+    expect(modelCheck?.passed).toBe(false);
+    expect(modelCheck?.remediationTrack).toBe('requires_author_input');
+    expect(modelCheck?.details).toMatchObject({
+      hardBlock: true,
+      unskippable: true,
+      reason: 'api_key_missing',
+    });
+
+    const undefinedModel = evaluatePreWriteReadinessValve(makeReadyInput());
+    expect(undefinedModel.checks[0]?.checkId).toBe('foundation.text_model_configured');
+    expect(undefinedModel.checks[0]?.passed).toBe(true);
+
+    const activeExemplars = evaluatePreWriteReadinessValve(
+      makeReadyInput({
+        targetChapterNumber: 1,
+        writingRulesInitialized: true,
+        writingRules: createDefaultWritingRulesConfig(),
+        hasActiveStyleExemplars: true,
+        hasExistingChapters: false,
+      }),
+    );
+    expect(activeExemplars.passed).toBe(true);
+    expect(
+      activeExemplars.checks.find((c) => c.checkId === 'foundation.writing_style_established')
+        ?.passed,
+    ).toBe(true);
+  });
 });

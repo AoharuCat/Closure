@@ -307,11 +307,11 @@ export function buildInteractionCapabilitySegment(
   );
   if (permissionMode !== 'readonly' && getSessionCapabilityMode(session.id) !== 'readonly') {
     lines.push(
-      `风格卡：顺带问「有没有想模仿的文风」（完全可跳过，跳过不影响任何功能）。建卡三步：① request_style_input 收集≥300字片段；② 零参数调 dispatch_style_analyzer（你不要转述原文）；③ 对照卡人审后落盘 settings/style.md。换文风再走同链（整卡替换）。`,
+      `首章文风引导（两条主路，开写前主动对齐）：① 深度模仿路线：引导作者上传喜欢的参考小说，在拆书页走「仅提取文风范段」轻模式提取标志性原文范段库（settings/style-exemplars.json）绑定本书，或走三步建风格卡（request_style_input 收集≥300字片段 → 零参数 dispatch_style_analyzer，你不要转述原文 → 人审落盘 settings/style.md）；② 快速定调路线：结合题材推荐 2–3 套内置标杆流派，待作者拍板后调 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 落盘微调。换文风随时可重绑或整卡替换。`,
     );
   }
   lines.push(
-    `还缺什么怎么补（write_chapter 拦下时）：缺开场事件→聊最小骨架；缺设定锚→走「设定深化能力」；缺文风→推 2–3 套标杆流派拍板后 configure_writing_style_and_rules(applyBuiltInSuiteId=...)；缺章目标→问「这一章的情节事件与欲望目标是什么」（欲望目标＝主角要去干什么）；集无场→scene_graph_update 把场挂到这一集或排集纲；齐备→提议开写。`,
+    `写前五域硬拦截与跳过纪律（write_chapter 拦下时，还缺什么怎么补）：未配可用文本模型（foundation.text_model_configured）硬拒且不可跳过，请先引导前往「设置→模型」配置；缺文风→按上方两条主路引导落盘；缺开场事件/总纲/主角卡→补齐骨架、设定深化或角色卡；缺章目标→问「这一章的情节事件与欲望目标是什么」（欲望目标＝主角要去干什么）；集无场→scene_graph_update 把场挂到这一集。若作者明确要求跳过非模型缺口，严禁 AI 同轮自填令牌重试，须停等作者在拦截卡点击确认或下一轮明确回复后方可跳过。`,
   );
   lines.push(
     `大纲与集纲（共创骨架→派规划员→作者审）：先定结构与卷数再写进要求交 dispatch_story_planner / dispatch_episode_planner（大纲骨架档只产第一卷）；集纲落定后把场挂到各集（规划员不管这步，你来）；微操档时不派规划员。派规划员同轮禁自调 outline_update/scene_graph_update/episode_outlines_update。`,

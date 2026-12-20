@@ -231,39 +231,45 @@ describe('Story 8.6 — 创作管线能力段 + 流程雷达三态 + 弧段 arc_
     });
   });
 
-  // ── 风格卡问（风格卡片 MVP B 路 R2：挂在第一问偏好问后的同轮自然时机）──
+  // ── 首章文风双主路引导（拆书轻模式范段库 + 内置标杆流派；废止「完全可跳过」）──
 
-  it('风格卡问常驻能力段（system 恒定区）：三步协议 + 可跳过措辞 + 零参数直派 + 换文风同链', async () => {
+  it('首章文风引导常驻能力段（system 恒定区）：双主路（范段库/内置流派）+ 三步风格卡 + 零参数直派 + 换文风同链', async () => {
     writeProjectYaml({ name: 'Test' });
     await runTurn((system) => {
       const seg = capabilityOnly(system);
-      // 问意愿（挂第一问偏好问后）+ 可跳过硬措辞（prd R2：可跳过，跳过链照跑）。
-      expect(seg).toContain('有没有想模仿的文风');
-      expect(seg).toContain('完全可跳过，跳过不影响任何功能');
-      // 三步协议：① request_style_input 收集（≥300 字 + 备注）② 零参数直派（工具自取最近提交，
-      // leader 不转述原文——D4 直传铁律 prompt 侧表达）③ 人审卡落盘。
+      // 双主路引导 + 废止旧「完全可跳过」措辞。
+      expect(seg).toContain('首章文风引导（两条主路，开写前主动对齐）');
+      expect(seg).toContain('仅提取文风范段');
+      expect(seg).toContain('settings/style-exemplars.json');
+      expect(seg).toContain('configure_writing_style_and_rules');
+      expect(seg).not.toContain('完全可跳过，跳过不影响任何功能');
+      // 保留三步协议：① request_style_input 收集（≥300 字）② 零参数直派（你不要转述原文）③ 人审落盘。
       expect(seg).toContain('request_style_input');
       expect(seg).toContain('dispatch_style_analyzer');
       expect(seg).toContain('零参数');
       expect(seg).toContain('你不要转述原文');
       expect(seg).toContain('settings/style.md');
-      // 存量项目换文风 = 对话说一声再走同链（整卡替换）。
+      // 存量项目换文风 = 重绑或整卡替换。
       expect(seg).toContain('换文风');
       expect(seg).toContain('整卡替换');
+      // 写前五域硬拦截 + 不可跳过模型底线 + 跨轮防自跳纪律。
+      expect(seg).toContain('foundation.text_model_configured');
+      expect(seg).toContain('严禁 AI 同轮自填令牌重试');
     });
   });
 
-  it('风格卡问 readonly 档不注入（system 恒定区条件行，CR-023：三步协议第②步 dispatch_style_analyzer 被 toolPolicy 滤掉——宣传被滤工具的协议引导 leader 撞墙）', async () => {
+  it('首章文风引导 readonly 档不注入（system 恒定区条件行，CR-023：dispatch_style_analyzer 被 toolPolicy 滤掉）', async () => {
     writeProjectYaml({ name: 'Test' });
     await runTurn(
       (system) => {
         const seg = capabilityOnly(system);
-        // 风格卡三步协议整段不出（协议文案锚点逐个否定——capability 隔离段防工具描述误报）。
-        expect(seg).not.toContain('有没有想模仿的文风');
+        // 首章文风引导整段不出（协议文案锚点逐个否定——capability 隔离段防工具描述误报）。
+        expect(seg).not.toContain('首章文风引导（两条主路，开写前主动对齐）');
         expect(seg).not.toContain('完全可跳过，跳过不影响任何功能');
         expect(seg).not.toContain('dispatch_style_analyzer');
         expect(seg).not.toContain('settings/style.md');
-        // 能力段其余要点照常（条件化只摘风格卡行，不伤管线段）。
+        expect(seg).not.toContain('settings/style-exemplars.json');
+        // 能力段其余要点照常（条件化只摘文风引导行，不伤管线段）。
         expect(seg).toContain('带着作者把书写完的编辑');
         expect(seg).toContain('第一问（项目还什么都没有时）');
         // readonly/discuss 态在场（对照——确认本测试确实跑在 readonly 会话上）。

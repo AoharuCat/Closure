@@ -14,7 +14,11 @@ import type {
   DeconPassState,
   DeconTier,
 } from '@closure/shared-contracts';
-import { DECON_PASS_UNIT_ALL, deconMaterialRef } from '@closure/shared-contracts';
+import {
+  DECON_PASS_UNIT_ALL,
+  deconMaterialRef,
+  isDeconStyleOnlyDimensions,
+} from '@closure/shared-contracts';
 import { getProjectById } from '../db/projectRepository';
 import {
   derivedRelPathForMaterial,
@@ -39,25 +43,7 @@ import { getLogger } from '../logger';
 import { isDeconPipelineInflight } from './deconInflight';
 import { validateDeconDimensions } from './deconBudget';
 
-// ── E10.3a（task 09-05）W2：拆解 job 状态机 + 断点重入底座（parent design §2.1/§4）──
-//
-// 职责（纯状态机 + 薄编排，范式判据「全局」行——断点/预算/指纹全纯代码）：
-// - **转移矩阵**：start/pause/retry/cap/fail/finish/stale/cancel/confirm-rerun（纯函数
-//   applyDeconJobTransition——db 编排面薄包）。
-// - **done→start 幂等 no-op**（F-11）：返回既有结果不重跑；running→start 同 no-op。
-// - **同材料在途守卫**（F-11，10.2 inflightDistills 先例）：并发 create 拒绝并指向在途 job。
-// - **双指纹 stale 门控**（F-02）：create 时快照 material_content_hash + derived_hash；
-//   start 重入时对 closure_material 现值 + 派生 .md 现值校验——失配 → job=stale（不静默
-//   沿用漂移锚点，用户 confirm-rerun 后重跑）。
-// - **断点重入**（台账式幂等）：pass_state done 且 output_hash 与产物现值一致 → 跳过
-//   （decideDeconPassReentry——W3+ 管线每 unit 调用，不重付 LLM）。
-// - **P1 材料级继承**（F-07）：create 时同指纹三表产物存在 → 预标 P1 pass done（零重算）。
-//
-// expected_downstream_consumers:
-// - W3-W5 管线编排（decideDeconPassReentry + applyDeconJobTransition + pass_state 同事务写）。
-// - W6 deconIpc（create/start/pause/cancel/get/list 通道的执行面）。
-// - materials:delete 级联用 db/closure-decon.ts 的 deleteDeconProductsByMaterial（**不经本文件**
-//   ——本文件在 materialIndexer 链上，db 级联不得反向进此层）。
+// ── E10.3a W2：拆解 job 状态机 + 断点重入底座 ──
 
 // ── 转移矩阵（纯函数面）──
 
@@ -260,13 +246,10 @@ export function decideDeconPassReentry(
   return 'rerun';
 }
 
-// ── 编排面（db 读写——sync 纪律）──
-
-/** 测试缝：指纹读取/时钟注入（生产读 closure_material + 派生 .md；测试零 fs/db-material 依赖）。 */
+// ── 编排面（db 读写）──
 export interface DeconJobDeps {
   readCurrentFingerprints?: (materialId: string) => DeconFingerprintPair | null;
   now?: () => Date;
-  /** 纯只读模式（如 `00000` 示范书沙盒）：校验失配仅返回 stale 判别，严禁回写全局 SQLite。 */
   readonly?: boolean;
 }
 
@@ -320,8 +303,8 @@ export function createDeconJob(
 ): DeconJobCreateResult {
   const now = (deps.now ?? (() => new Date()))().toISOString();
   const dimensions = input.dimensions ?? [];
-
-  const dimError = validateDeconDimensions(input.tier, dimensions);
+  const effectiveTier: DeconTier = isDeconStyleOnlyDimensions(dimensions) ? 'coarse' : input.tier;
+  const dimError = validateDeconDimensions(effectiveTier, dimensions);
   if (dimError !== null) return { ok: false, error: 'invalid-dimensions', message: dimError };
 
   const material = getMaterialRow(input.materialId);
@@ -364,7 +347,7 @@ export function createDeconJob(
   const job: DeconJob = {
     jobId: newJobId(),
     materialRef,
-    tier: input.tier,
+    tier: effectiveTier,
     dimensions,
     status: 'pending',
     budget: input.budget ?? { totalTokens: null, perPass: {} },
@@ -579,7 +562,7 @@ export type DeconJobTransitionDbResult =
   | { ok: true; job: DeconJob }
   | { ok: false; error: 'not-found' | 'invalid-transition'; job?: DeconJob; message: string };
 
-/** 通用转移编排（pause/cap/fail/finish/cancel——薄包纯转移 + 落库；start/retry/confirm 走专用函数）。 */
+/** 通用转移编排（pause/cap/fail/finish/cancel）。 */
 export function transitionDeconJob(
   jobId: string,
   action: DeconJobAction,

@@ -1,0 +1,209 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PreWriteFailedCheck } from '@closure/shared-contracts';
+import { PreWriteReadinessToolCard } from '../src/features/agent-panel/PreWriteReadinessToolCard';
+import { AgentToolCard } from '../src/features/agent-panel/AgentToolCard';
+import { PreWriteSkipConfirmSection } from '../src/features/outline/PreWriteSkipConfirmSection';
+import { formatPreWriteCheckSummary } from '../src/features/outline/preWriteReadinessI18n';
+import { resolveValveCheckJumpTarget } from '../src/features/outline/preWriteReadinessStore';
+import {
+  DeliveryReceiptExemplarSummary,
+  extractExemplarReceiptSummary,
+} from '../src/features/cocreation/DeliveryReceiptExemplarSummary';
+import { useAppStore } from '../src/shared/store/appStore';
+import { useConfirmStore } from '../src/shared/store/confirmStore';
+import type { FinalContextSnapshotDto } from '../src/shared/api/cocreationKernel';
+
+const t = (key: string, vars?: Record<string, string | number>) =>
+  vars ? `${key}:${Object.values(vars).join(',')}` : key;
+
+afterEach(() => {
+  cleanup();
+  useConfirmStore.getState().resolveConfirm(false);
+});
+
+describe('preWriteReadiness UI', () => {
+  it('maps foundation.text_model_configured to settings/model jump and localized summary', () => {
+    const check: PreWriteFailedCheck = {
+      checkId: 'foundation.text_model_configured',
+      domain: 'book_foundation',
+      remediationTrack: 'requires_author_input',
+      summaryZh: '未配置模型',
+      suggestedTools: [],
+    };
+    expect(resolveValveCheckJumpTarget(check)).toEqual({
+      kind: 'settings',
+      section: 'model',
+      labelKey: 'outlinePage.readinessValve.jumpModels',
+    });
+    const translated = (key: string, vars?: Record<string, string | number>) =>
+      `tr:${key}${vars ? `:${Object.values(vars).join(',')}` : ''}`;
+    expect(
+      formatPreWriteCheckSummary(
+        check,
+        { chapterNumber: 1, humanizeFallback: (s) => s },
+        translated,
+      ),
+    ).toBe('tr:outlinePage.readinessValve.check_foundation_text_model_configured');
+  });
+
+  it('disables skip button when foundation.text_model_configured is missing', () => {
+    render(
+      <PreWriteSkipConfirmSection
+        checks={[
+          {
+            checkId: 'foundation.text_model_configured',
+            domain: 'book_foundation',
+            remediationTrack: 'requires_author_input',
+            summaryZh: '未配置模型',
+            suggestedTools: [],
+          },
+        ]}
+        onConfirmSkip={vi.fn()}
+        t={t}
+      />,
+    );
+    expect(screen.getByTestId('prewrite-skip-disabled-reason')).toBeTruthy();
+    expect((screen.getByTestId('prewrite-skip-with-risk-btn') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('auto-opens AgentToolCard for prewrite-readiness-blocked and sends explicit author confirmation on skip', async () => {
+    const sendSpy = vi.fn(async () => true);
+    useAppStore.setState({ sendAgentMessage: sendSpy });
+
+    render(
+      <AgentToolCard
+        result={{
+          toolName: 'write_chapter',
+          output: 'blocked',
+          metadata: {
+            type: 'prewrite-skip-confirmation-required',
+            episodeId: 'ep-1',
+            chapterNumber: 1,
+            confirmToken: 'tok-abc123',
+            missingChecks: [
+              {
+                checkId: 'foundation.writing_style_established',
+                domain: 'book_foundation',
+                remediationTrack: 'requires_author_input',
+                summaryZh: 'raw zh must not appear',
+                suggestedTools: [],
+              },
+            ],
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('prewrite-readiness-tool-card')).toBeTruthy();
+    expect(screen.queryByText('raw zh must not appear')).toBeNull();
+    expect(screen.getByTestId('prewrite-gate-open-decon-btn')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('prewrite-gate-skip-btn'));
+    await waitFor(() => {
+      expect(useConfirmStore.getState().confirmOptions).not.toBeNull();
+    });
+    useConfirmStore.getState().resolveConfirm(true);
+    await waitFor(() => {
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('hides skip button in PreWriteReadinessToolCard on unskippable or sandbox block', () => {
+    render(
+      <PreWriteReadinessToolCard
+        metadata={{
+          type: 'prewrite-readiness-blocked',
+          failureCode: 'unskippable-check-present',
+          unskippableCheckIds: ['foundation.text_model_configured'],
+          episodeId: 'ep-1',
+          chapterNumber: 1,
+          missingChecks: [
+            {
+              checkId: 'foundation.text_model_configured',
+              domain: 'book_foundation',
+              remediationTrack: 'requires_author_input',
+              summaryZh: 'missing model',
+              suggestedTools: [],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(screen.queryByTestId('prewrite-gate-skip-btn')).toBeNull();
+  });
+});
+
+describe('DeliveryReceiptExemplarSummary', () => {
+  it('stays silent when deliveryReceipt has no style exemplar blocks', () => {
+    const slot = {
+      slotSeq: 1,
+      sessionId: 's',
+      turnId: 't',
+      recordedAt: 1,
+      compactionEpoch: 0,
+      contextWindowTokens: 1000,
+      totalEstimatedTokens: 100,
+      utilizationPercent: 10,
+      tiers: [],
+      prunedItems: [],
+      payloadDigest: '',
+      payloadSha256: 'abc',
+      redactionCount: 0,
+    } as FinalContextSnapshotDto;
+    const { container } = render(<DeliveryReceiptExemplarSummary slot={slot} t={t} />);
+    expect(container.firstChild).toBeNull();
+    expect(extractExemplarReceiptSummary(slot)).toBeNull();
+  });
+
+  it('renders pinned/dynamic counts, chars, muted badge, and titles when present', () => {
+    const slot = {
+      slotSeq: 1,
+      sessionId: 's',
+      turnId: 't',
+      recordedAt: 1,
+      compactionEpoch: 0,
+      contextWindowTokens: 1000,
+      totalEstimatedTokens: 500,
+      utilizationPercent: 50,
+      tiers: [],
+      prunedItems: [],
+      payloadDigest: '',
+      payloadSha256: 'abc',
+      redactionCount: 0,
+      deliveryReceipt: {
+        schemaVersion: 1,
+        blocks: [
+          {
+            blockId: 'style_exemplars_pinned',
+            status: 'selected',
+            charLength: 4200,
+            reason: 'density=deep;count=3',
+            preview: '常驻 3 段（4200 字 · deep）：雨夜开篇、茶摊试探、巷尾对峙',
+          },
+          {
+            blockId: 'style_exemplars_dynamic',
+            status: 'selected',
+            charLength: 1800,
+            reason: 'density=deep;count=1',
+            preview: '动态 1 段（1800 字 · deep）：悬念收尾',
+          },
+          {
+            blockId: 'muted_slot:abstract_style_prose',
+            status: 'dropped',
+            charLength: 0,
+            reason: 'muted_by_style_exemplars',
+          },
+        ],
+      },
+    } as unknown as FinalContextSnapshotDto;
+
+    render(<DeliveryReceiptExemplarSummary slot={slot} t={t} />);
+    expect(screen.getByTestId('delivery-receipt-exemplar-summary')).toBeTruthy();
+    expect(screen.getByText('雨夜开篇')).toBeTruthy();
+    expect(screen.getByText('悬念收尾')).toBeTruthy();
+    expect(screen.getByText('cocreation.inspector.exemplars.abstractMutedBadge')).toBeTruthy();
+  });
+});

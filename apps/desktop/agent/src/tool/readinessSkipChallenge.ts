@@ -1,10 +1,15 @@
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { PreWriteValveResult } from '@closure/shared-contracts';
+import { isShowcaseSandboxPath } from '../runtime/drawVariants';
 import type { ToolResult } from '../types';
 
 export const READINESS_SKIP_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_ACTIVE_CHALLENGES = 256;
+
+export const UNSKIPPABLE_PREWRITE_CHECK_IDS: ReadonlySet<string> = new Set([
+  'foundation.text_model_configured',
+]);
 
 export interface ReadinessSkipMissingCheck {
   readonly checkId: string;
@@ -20,6 +25,7 @@ export interface ReadinessSkipChallengeRecord {
   readonly episodeId: string;
   readonly chapterNumber: number;
   readonly missingChecksDigest: string;
+  readonly issuedAtUserTurnBoundary: number;
   readonly issuedAt: number;
   readonly expiresAt: number;
 }
@@ -31,7 +37,10 @@ export type ReadinessSkipVerifyFailureCode =
   | 'expired-token'
   | 'scope-mismatch'
   | 'chapter-mismatch'
-  | 'checks-changed';
+  | 'checks-changed'
+  | 'requires-author-turn-confirmation'
+  | 'unskippable-check-present'
+  | 'sandbox-skip-forbidden';
 
 export type ReadinessSkipVerifyResult =
   | { readonly ok: true; readonly confirmToken: string; readonly reason: string }
@@ -89,6 +98,7 @@ export function issueReadinessSkipChallenge(input: {
   readonly episodeId: string;
   readonly chapterNumber: number;
   readonly missingChecksDigest: string;
+  readonly userTurnBoundary?: number;
   readonly nowMs?: number;
   readonly ttlMs?: number;
 }): ReadinessSkipChallengeRecord {
@@ -96,6 +106,10 @@ export function issueReadinessSkipChallenge(input: {
   const ttlMs = input.ttlMs ?? READINESS_SKIP_CHALLENGE_TTL_MS;
   pruneChallenges(nowMs);
   const confirmToken = `rskip_${randomBytes(16).toString('hex')}`;
+  const issuedAtUserTurnBoundary =
+    typeof input.userTurnBoundary === 'number' && Number.isFinite(input.userTurnBoundary)
+      ? Math.max(0, Math.floor(input.userTurnBoundary))
+      : 0;
   const record: ReadinessSkipChallengeRecord = {
     confirmToken,
     scopeKey: normalizeScopeKey(input.sessionId, input.projectPath),
@@ -103,6 +117,7 @@ export function issueReadinessSkipChallenge(input: {
     episodeId: input.episodeId.trim(),
     chapterNumber: input.chapterNumber,
     missingChecksDigest: input.missingChecksDigest,
+    issuedAtUserTurnBoundary,
     issuedAt: nowMs,
     expiresAt: nowMs + ttlMs,
   };
@@ -119,6 +134,7 @@ export function consumeReadinessSkipChallenge(input: {
   readonly episodeId: string;
   readonly chapterNumber: number;
   readonly missingChecksDigest: string;
+  readonly currentUserTurnCount?: number;
   readonly nowMs?: number;
 }): ReadinessSkipVerifyResult {
   const nowMs = input.nowMs ?? Date.now();
@@ -141,6 +157,14 @@ export function consumeReadinessSkipChallenge(input: {
   }
   if (record.missingChecksDigest !== input.missingChecksDigest) {
     return { ok: false, failureCode: 'checks-changed' };
+  }
+  // Cross-turn author boundary guard: prevent AI from self-confirming within the same author turn.
+  if (
+    typeof input.currentUserTurnCount === 'number' &&
+    Number.isFinite(input.currentUserTurnCount) &&
+    input.currentUserTurnCount <= record.issuedAtUserTurnBoundary
+  ) {
+    return { ok: false, failureCode: 'requires-author-turn-confirmation' };
   }
   if (!reason) {
     return { ok: false, failureCode: 'missing-reason' };
@@ -192,6 +216,25 @@ export function collectReadinessSkipMissingChecks(input: {
   return items;
 }
 
+export function collectUnskippablePreWriteCheckIds(
+  valveResult: PreWriteValveResult | undefined,
+  missingChecks: readonly ReadinessSkipMissingCheck[],
+): string[] {
+  const ids = new Set<string>();
+  for (const failed of valveResult?.failedChecks ?? []) {
+    if (
+      UNSKIPPABLE_PREWRITE_CHECK_IDS.has(failed.checkId) ||
+      failed.details?.unskippable === true
+    ) {
+      ids.add(failed.checkId);
+    }
+  }
+  for (const item of missingChecks) {
+    if (UNSKIPPABLE_PREWRITE_CHECK_IDS.has(item.checkId)) ids.add(item.checkId);
+  }
+  return [...ids];
+}
+
 export function resolveAiReadinessSkipGate(input: {
   readonly toolTitle: string;
   readonly sessionId: string;
@@ -199,6 +242,8 @@ export function resolveAiReadinessSkipGate(input: {
   readonly episodeId: string;
   readonly chapterNumber: number;
   readonly isManualAuthorOrigin: boolean;
+  readonly currentUserTurnCount?: number;
+  readonly isSandboxProject?: boolean;
   readonly skipReadinessValve?: boolean;
   readonly skipReadinessConfirmToken?: string;
   readonly skipReadinessConfirmReason?: string;
@@ -218,12 +263,35 @@ export function resolveAiReadinessSkipGate(input: {
         readonly missingChecksDigest?: string;
       };
     }
+  | {
+      readonly action: 'hard-block';
+      readonly failureCode: 'unskippable-check-present' | 'sandbox-skip-forbidden';
+      readonly toolResult: ToolResult;
+    }
   | { readonly action: 'challenge'; readonly toolResult: ToolResult } {
   if (input.skipReadinessValve !== true) {
     return { action: 'not-applicable' };
   }
-  if (input.isManualAuthorOrigin) {
-    return { action: 'allow', audit: { origin: 'manual-author' } };
+
+  // Hard line 1: 00000 showcase sandbox never allows skipping pre-write gates.
+  if (input.isSandboxProject === true || isShowcaseSandboxPath(input.projectPath)) {
+    return {
+      action: 'hard-block',
+      failureCode: 'sandbox-skip-forbidden',
+      toolResult: {
+        title: input.toolTitle,
+        output:
+          '【写前硬拦截·沙盒保护】00000 展示沙盒项目禁止通过 skipReadinessValve 跳过写前护栏直接开写。',
+        metadata: {
+          status: 'prewrite-readiness-blocked',
+          type: 'prewrite-readiness-blocked',
+          failureCode: 'sandbox-skip-forbidden',
+          episodeId: input.episodeId,
+          chapterNumber: input.chapterNumber,
+          ...(input.valveResult ? { readinessValve: input.valveResult } : {}),
+        },
+      },
+    };
   }
 
   const missingChecks = collectReadinessSkipMissingChecks({
@@ -232,6 +300,36 @@ export function resolveAiReadinessSkipGate(input: {
     legacyReadiness: input.legacyReadiness,
     legacyMissing: input.legacyMissing,
   });
+
+  // Hard line 2: Unskippable foundation checks (e.g. `foundation.text_model_configured`) cannot be skipped even with token or manual origin.
+  const unskippableCheckIds = collectUnskippablePreWriteCheckIds(input.valveResult, missingChecks);
+  if (unskippableCheckIds.length > 0) {
+    return {
+      action: 'hard-block',
+      failureCode: 'unskippable-check-present',
+      toolResult: {
+        title: input.toolTitle,
+        output: [
+          `【写前硬拦截·不可跳过】第 ${input.chapterNumber} 章（${input.episodeId}）存在不可跳过的底座阻断项：${unskippableCheckIds.join('、')}。`,
+          '未配置可用的文本生成模型时无法启动写章链路，即使携带跳过令牌也必须先前往「设置 → 模型」完成配置。',
+        ].join('\n'),
+        metadata: {
+          status: 'prewrite-readiness-blocked',
+          type: 'prewrite-readiness-blocked',
+          failureCode: 'unskippable-check-present',
+          unskippableCheckIds,
+          missingChecks,
+          episodeId: input.episodeId,
+          chapterNumber: input.chapterNumber,
+          ...(input.valveResult ? { readinessValve: input.valveResult } : {}),
+        },
+      },
+    };
+  }
+
+  if (input.isManualAuthorOrigin) {
+    return { action: 'allow', audit: { origin: 'manual-author' } };
+  }
   if (missingChecks.length === 0) {
     return { action: 'allow', audit: { origin: 'no-missing-checks' } };
   }
@@ -250,6 +348,7 @@ export function resolveAiReadinessSkipGate(input: {
     episodeId: input.episodeId,
     chapterNumber: input.chapterNumber,
     missingChecksDigest,
+    currentUserTurnCount: input.currentUserTurnCount,
     nowMs: input.nowMs,
   });
   if (verified.ok) {
@@ -263,35 +362,45 @@ export function resolveAiReadinessSkipGate(input: {
     };
   }
 
-  const challenge = issueReadinessSkipChallenge({
-    sessionId: input.sessionId,
-    projectPath: input.projectPath,
-    episodeId: input.episodeId,
-    chapterNumber: input.chapterNumber,
-    missingChecksDigest,
-    nowMs: input.nowMs,
-    ttlMs: input.ttlMs,
-  });
+  const existingActive =
+    verified.failureCode === 'requires-author-turn-confirmation' && input.skipReadinessConfirmToken
+      ? activeChallenges.get(input.skipReadinessConfirmToken.trim())
+      : undefined;
+  const challenge =
+    existingActive ??
+    issueReadinessSkipChallenge({
+      sessionId: input.sessionId,
+      projectPath: input.projectPath,
+      episodeId: input.episodeId,
+      chapterNumber: input.chapterNumber,
+      missingChecksDigest,
+      userTurnBoundary: input.currentUserTurnCount,
+      nowMs: input.nowMs,
+      ttlMs: input.ttlMs,
+    });
   const ttlSeconds = Math.max(1, Math.round((challenge.expiresAt - challenge.issuedAt) / 1000));
   const riskNotice =
-    '跳过写前就绪阀门/1A缺场门禁可能导致设定脱节、伏笔/信息释放锚点缺失或前序世界状态断层。';
-  const priorNote =
-    input.skipReadinessConfirmToken || input.skipReadinessConfirmReason
+    '跳过写前就绪阀门/1A缺场门禁可能导致文风未定型、设定脱节、伏笔/信息释放锚点缺失或前序世界状态断层。';
+  const sameTurnRejected = verified.failureCode === 'requires-author-turn-confirmation';
+  const priorNote = sameTurnRejected
+    ? '（同轮自跳已硬拒：必须等待真实作者点击确认或下一轮明确回复后方可放行）'
+    : input.skipReadinessConfirmToken || input.skipReadinessConfirmReason
       ? `（上次二次确认未通过：${verified.failureCode}，已重新签发一次性令牌）`
       : '';
 
   const lines = [
-    `【需自主二次确认】检测到 AI 试图以 skipReadinessValve=true 跳过第 ${input.chapterNumber} 章（${input.episodeId}）的写前就绪门禁${priorNote}。`,
+    `【需真实作者显式确认】第 ${input.chapterNumber} 章（${input.episodeId}）试图以 skipReadinessValve=true 跳过写前就绪护栏${priorNote}。`,
     `缺失维度（共 ${missingChecks.length} 项）：`,
     ...missingChecks.map(
       (item) =>
         `  - [${item.domain}] ${item.checkId}（${item.remediationTrack}）：${item.summaryZh}`,
     ),
     `风险提示：${riskNotice}`,
-    `请先自主复核对话上下文：确认作者是否确实明确下达了“跳过就绪检查/无分场直接开写”的指令；若作者未要求跳过，应优先补齐上述缺口。`,
-    `若已确认作者明确要求跳过，请填写具体理由并携带一次性令牌二次调用：`,
+    sameTurnRejected
+      ? '禁止在同一回合内由 AI 自行回填令牌重试！请立即向作者展示上述缺失项与风险，等待作者在拦截卡片点击「已知风险，跳过护栏直接开写」或在下一轮明确回复确认跳过。'
+      : '请先向作者清晰说明上述缺失项与风险，由作者决定先补齐，或在拦截卡片点击确认 / 下一轮明确回复确认跳过后再携带一次性令牌调用：',
     `  skipReadinessValve: true, skipReadinessConfirmToken: "${challenge.confirmToken}", skipReadinessConfirmReason: "<说明作者明确要求跳过的依据与风险确认>"`,
-    `（该令牌绑定当前会话/项目、第 ${input.chapterNumber} 章与当前缺口摘要，${ttlSeconds} 秒内单次有效。）`,
+    `（该令牌绑定当前会话/项目、第 ${input.chapterNumber} 章与作者回合边界，${ttlSeconds} 秒内单次有效。）`,
   ];
 
   return {
@@ -302,9 +411,11 @@ export function resolveAiReadinessSkipGate(input: {
       metadata: {
         status: 'prewrite-skip-confirmation-required',
         type: 'prewrite-skip-confirmation-required',
+        ...(sameTurnRejected ? { failureCode: 'requires-author-turn-confirmation' } : {}),
         confirmToken: challenge.confirmToken,
         expiresAt: challenge.expiresAt,
         ttlSeconds,
+        issuedAtUserTurnBoundary: challenge.issuedAtUserTurnBoundary,
         episodeId: input.episodeId,
         chapterNumber: input.chapterNumber,
         missingChecksDigest,

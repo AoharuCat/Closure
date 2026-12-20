@@ -95,6 +95,7 @@ import {
   resolveSenderWatchedProjectDirSafe,
 } from '../showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import {
   isRestrictedJsonRecord,
@@ -104,6 +105,7 @@ import {
 import type { ToolHandler } from './types';
 
 export type ProjectContentMode = 'all_ages' | 'r18';
+export { confirmProjectWritingStyleSync };
 export type WritingPresetScopeOptions =
   | string
   | { projectDir?: string; projectPath?: string; allowAdult?: boolean; chapterId?: string }
@@ -480,9 +482,8 @@ export async function saveProjectWritingRules(
       isPlainObject(input.fiveStageStyle) &&
       Object.values(input.fiveStageStyle).some(Boolean) &&
       isPlainObject(rawMerged)
-    ) {
+    )
       rawMerged.styleConfirmed = true;
-    }
     const validated = writingRulesConfigSchema.parse({
       ...(isPlainObject(rawMerged) ? rawMerged : {}),
       updatedAt: new Date().toISOString(),
@@ -491,9 +492,7 @@ export async function saveProjectWritingRules(
     const fromMode = contentModeOfProfile(currentRules.bookDistributionProfile);
     const toMode = contentModeOfProfile(validated.bookDistributionProfile);
     const crossesContentModeBoundary = fromMode !== toMode;
-
-    const projectYamlPath = path.join(projectDir, 'project.yaml');
-    const hasProjectYaml = existsSync(projectYamlPath);
+    const hasProjectYaml = existsSync(path.join(projectDir, 'project.yaml'));
     let loadedDoc: Record<string, unknown> | null = null;
     try {
       const { loadProject } = await import('../../sync');
@@ -501,7 +500,6 @@ export async function saveProjectWritingRules(
     } catch {
       loadedDoc = null;
     }
-
     const allowConfirmedModeSwitch =
       options?.source !== 'agent_tool' && options?.confirmedByUser === true;
     if (crossesContentModeBoundary && !allowConfirmedModeSwitch) {
@@ -546,7 +544,7 @@ export async function saveProjectWritingRules(
           nextDoc.meta.version =
             (typeof nextDoc.meta.version === 'number' ? nextDoc.meta.version : 0) + 1;
         }
-        await registerSelfWriteBestEffort(projectYamlPath);
+        await registerSelfWriteBestEffort(path.join(projectDir, 'project.yaml'));
         saveProject(projectDir, nextDoc as never);
         try {
           (await import('../../fs/sourceObserver')).reportProjectDocumentSaved(projectDir);

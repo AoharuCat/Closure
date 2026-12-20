@@ -1,6 +1,7 @@
 import {
   DECON_CRAFT_DIMENSION_IDS,
   DECON_DIMENSIONS,
+  isDeconStyleOnlyDimensions,
   type DeconBudget,
   type DeconCost,
   type DeconCraftDimensionId,
@@ -182,6 +183,25 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
   const arcs = estimateDeconArcCount(input.stats);
   const byPass: Record<string, number> = {};
 
+  if (isDeconStyleOnlyDimensions(input.dimensions)) {
+    if (!input.p1Reusable.p1a) byPass.p1a = DECON_P1A_FIXED_TOKENS;
+    byPass['p4:style'] = DECON_P4_STYLE_FIXED_TOKENS;
+    const thinkingBySlot = input.thinkingBySlot;
+    if (thinkingBySlot !== undefined) {
+      for (const passKey of Object.keys(byPass)) {
+        const slot = estimateSlotForPass(passKey);
+        const factor = slot !== undefined ? thinkingBySlot[slot] : undefined;
+        if (factor !== undefined && factor > 0 && factor !== 1) {
+          byPass[passKey] = Math.round(byPass[passKey]! * factor);
+        }
+      }
+    }
+    return {
+      totalTokens: Object.values(byPass).reduce((sum, v) => sum + v, 0),
+      byPass,
+    };
+  }
+
   if (!input.p1Reusable.p1a) byPass.p1a = DECON_P1A_FIXED_TOKENS;
   if (!input.p1Reusable.p1b) {
     byPass.p1b = Math.round(
@@ -260,6 +280,9 @@ export function validateDeconDimensions(
   tier: DeconTier,
   dimensions: readonly string[],
 ): string | null {
+  if (isDeconStyleOnlyDimensions(dimensions)) {
+    return tier === 'coarse' ? null : '仅提取文风范段（style_exemplars）仅支持 coarse 档位';
+  }
   const known = new Set<string>(DECON_DIMENSIONS.map((d) => d.id));
   const seen = new Set<string>();
   for (const dim of dimensions) {

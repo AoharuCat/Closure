@@ -96,6 +96,11 @@ import {
 import { readAtlasDocument } from '@closure/shared-contracts/atlas';
 import { readWritingRulesSync } from './toolHandlers/cardSchemaAndGraphHandlers';
 import {
+  checkConfiguredTextModelForProject,
+  loadActiveProjectStyleExemplarState,
+  readStyleMdBodySync,
+} from './preWriteStyleContextBridge';
+import {
   captureAbortedPartialSwipeBestEffort,
   consumeEphemeralRevisionNoteForChapter,
 } from '../fs/chapterSwipeCaptureHelper';
@@ -993,10 +998,7 @@ async function persistChapterAcceptIfNeeded(
     } catch (persistErr) {
       const pmsg = persistErr instanceof Error ? persistErr.message : String(persistErr);
       if (autoCreated) {
-        // #107 R1.1 容忍：direct 车道刚建的文件注册滞后（renderer 派生 300ms debounce 未至）→
-        // acceptChapterCandidate 找不到章必 throw——**文件即落点**（含全文 + frontmatter order），
-        // 注册等 app 打开项目后由派生补上（与 #107 救场实录一致）；storyDecisions 随下次注册补登。
-        // chapterPersisted=true 告知 UI 正文已落（免二次 stage）。
+        // #107 R1.1: direct-lane auto-created file is already persisted on disk.
         summary.chapterPersisted = true;
         summary.errors = [...summary.errors, `chapter acceptance incomplete: ${pmsg}`];
         getLogger().info(
@@ -1197,11 +1199,7 @@ export interface PreWriteReadinessIpcResult extends PreWriteValveResult {
 }
 
 const runChapterChainExtendedInputSchema = runChapterChainInputSchema.extend({
-  /**
-   * Distinguishes AI draft automation (`ai_draft`, strictly gated by `PreWriteReadinessValve`
-   * before any chapter `.md` auto-creation or model work) from manual author intake (`manual_author`
-   * or omitted native manual intake where the author directly drives chapter authoring).
-   */
+  /** Distinguishes AI draft automation (`ai_draft`) from manual author intake. */
   launchMode: z.enum(['manual_author', 'ai_draft']).optional(),
   outlineDepth: outlineDepthAxisSchema.optional(),
   skipReadinessValve: z.boolean().optional(),
@@ -1268,22 +1266,21 @@ export async function evaluateProjectPreWriteReadiness(
     };
   }
 
-  const writingRulesPath = path.join(projectPath, 'settings', 'writing-rules.json');
-  const writingRulesInitialized = existsSync(writingRulesPath);
+  const writingRulesInitialized = existsSync(
+    path.join(projectPath, 'settings', 'writing-rules.json'),
+  );
   const writingRules = readWritingRulesSync(projectPath) ?? undefined;
-  const styleMdPath = path.join(projectPath, 'settings', 'style.md');
-  const styleMdText = (() => {
-    try {
-      return existsSync(styleMdPath)
-        ? readFileSync(styleMdPath, 'utf-8')
-            .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
-            .trim()
-        : '';
-    } catch {
-      return '';
-    }
-  })();
-  const writingStyleEstablished = isWritingStyleEstablished(writingRules, styleMdText);
+  const styleMdText = readStyleMdBodySync(projectPath);
+  const exemplarState = loadActiveProjectStyleExemplarState(
+    projectPath,
+    resolveProjectEffectiveRatingTrack(projectPath).allowAdult,
+  );
+  const textModelStatus = checkConfiguredTextModelForProject(projectPath);
+  const writingStyleEstablished = isWritingStyleEstablished(
+    writingRules,
+    styleMdText,
+    exemplarState.hasActiveStyleExemplars,
+  );
 
   const novelObj = (rawDoc.novel && typeof rawDoc.novel === 'object' ? rawDoc.novel : undefined) as
     | { chapters?: unknown[]; story_decisions?: unknown[] }
@@ -1421,6 +1418,9 @@ export async function evaluateProjectPreWriteReadiness(
     writingRulesInitialized,
     ...(writingRules ? { writingRules } : {}),
     writingStyleEstablished,
+    hasActiveStyleExemplars: exemplarState.hasActiveStyleExemplars,
+    hasConfiguredTextModel: textModelStatus.configured,
+    ...(textModelStatus.reason ? { configuredTextModelReason: textModelStatus.reason } : {}),
     hasExistingChapters: priorDraftedChapters.some((c) => c.hasProse),
     outlineMirrorStale,
     ...(atlasEnabled ? { atlasEnabled: true } : {}),
@@ -1546,28 +1546,25 @@ export function registerClosureChainIpc(
           errors: [error instanceof Error ? error.message : String(error)],
         };
       }
-      // Enforce pre-write readiness valve for AI draft launches before creating files or running models.
-      const shouldEnforceReadinessValve =
+      const fullValve =
         !parsed.data.skipReadinessValve &&
         (parsed.data.launchMode === 'ai_draft' || parsed.data.enforceReadinessValve === true);
-      if (shouldEnforceReadinessValve) {
+      if (fullValve || parsed.data.skipReadinessValve) {
         const readiness = await evaluateProjectPreWriteReadiness(association.projectPath, {
           episodeId: parsed.data.episodeId,
           ...(parsed.data.chapterId ? { chapterId: parsed.data.chapterId } : {}),
           ...(parsed.data.chapterBrief ? { chapterBrief: parsed.data.chapterBrief } : {}),
           ...(parsed.data.outlineDepth ? { outlineDepth: parsed.data.outlineDepth } : {}),
         });
-        if (!readiness.passed) {
+        const failed = fullValve
+          ? readiness.failedChecks
+          : readiness.failedChecks.filter((c) => c.checkId === 'foundation.text_model_configured');
+        if (failed.length > 0) {
           return {
             status: 'blocked',
             errors: [
               readiness.summaryZh,
-              ...readiness.authorInputChecks.map(
-                (c) => `[requires_author_input] ${c.checkId}: ${c.summaryZh}`,
-              ),
-              ...readiness.autoRemediableChecks.map(
-                (c) => `[auto_remediable_by_leader] ${c.checkId}: ${c.summaryZh}`,
-              ),
+              ...failed.map((c) => `[${c.remediationTrack}] ${c.checkId}: ${c.summaryZh}`),
             ],
             readinessValve: readiness,
           } as RunChapterChainSummary & { readinessValve: PreWriteReadinessIpcResult };

@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: Слоты снимков контекста текущей сессии очищены
     turnMeta: Ход {turnId} · SHA {sha}
+    exemplars:
+      title: "Сводка передачи стилевых эталонов"
+      densityBadge: "Плотность: {tier}"
+      abstractMutedBadge: "Абстрактные указания приглушены"
+      pinnedStat: "Закреплено: {count} ({chars} симв.)"
+      dynamicStat: "Динамически: {count} ({chars} симв.)"
+      slotPinned: "Закреплён"
+      slotDynamic: "Динамический"
   foreshadow:
     addButton: Добавить линию
     badge:

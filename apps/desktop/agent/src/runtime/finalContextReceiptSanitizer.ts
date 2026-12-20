@@ -1,4 +1,4 @@
-import type { ContextDeliveryBlockReceipt, ContextDeliveryReceipt } from './contextDeliveryReceipt';
+import type { ContextDeliveryReceipt } from './contextDeliveryReceipt';
 
 export type InspectorTextRedactor = (input: string) => {
   readonly text: string;
@@ -9,7 +9,6 @@ export interface SanitizedDeliveryReceiptResult {
   readonly receipt: ContextDeliveryReceipt;
   readonly redactionCount: number;
 }
-type BlockWithOptionalPreview = ContextDeliveryBlockReceipt & { readonly preview?: string };
 
 const REDACTED_MARKER = '[REDACTED_SECRET]';
 const MAX_BLOCK_PREVIEW_CHARS = 320;
@@ -44,8 +43,7 @@ export function sanitizeAndFreezeDeliveryReceipt(
     return res.text;
   };
   const blocks = Object.freeze(
-    receipt.blocks.map((rawBlock) => {
-      const block = rawBlock as BlockWithOptionalPreview;
+    receipt.blocks.map((block) => {
       const blockId = cleanStr(block.blockId);
       const reason = typeof block.reason === 'string' ? cleanStr(block.reason) : undefined;
       let preview: string | undefined;

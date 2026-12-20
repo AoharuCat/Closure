@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "Abrir Mundo / Tablas"
     jumpWriting: "Abrir Escribir"
     jumpWritingRules: "Abrir Reglas de estilo"
+    jumpModels: "Abrir Ajustes → Modelos"
     jumpWorkbench: "Abrir Taller"
+    skipWithRiskBtn: "Asumir riesgo y omitir barreras"
+    skipWithRiskHint: "Omitir las barreras puede causar voz indefinida o desajustes de continuidad; requiere confirmación."
+    skipWithRiskConfirmTitle: "¿Omitir las barreras previas y escribir ya?"
+    skipWithRiskConfirmBody: "Quedan {count} comprobación(es) previa(s) incompleta(s). Omitirlas puede causar deriva de estilo, discordancia de ambientación o vacíos entre capítulos. ¿Continuar igualmente?"
+    skipDisabledNoModel: "No hay ningún modelo de texto utilizable configurado. No se puede iniciar ni omitir."
+    skipDisabledSandbox: "El entorno de demostración 00000 prohíbe omitir las barreras previas a la escritura."
     recheckAndContinueBtn: "Recomprobar y seguir"
     recheckingBtn: "Comprobando…"
     recheckPassedToast: "Todos los requisitos cumplidos — abriendo capítulo…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: ", "
     clauseSeparator: "; "
     chapterNumLabel: Capítulo {num}
+    check_foundation_text_model_configured: "No hay ningún modelo de generación de texto utilizable configurado. Ve a Ajustes → Modelos antes de escribir."
     checkSummary:
       project_document_readable: Falta el archivo de configuración del proyecto (project.yaml) o no se puede leer, por lo que no es posible ejecutar la verificación previa a la escritura.
       input_valid: La validación de los parámetros de la verificación previa a la escritura falló. Comprueba el proyecto activo y el capítulo de destino e inténtalo de nuevo.
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: Hay {count} borrador(es) pendiente(s) en la mesa de trabajo para este episodio.
     authorHint:
       project_document_readable: Comprueba que el directorio del proyecto sea válido y que project.yaml se pueda leer.
+      foundation_text_model_configured: "Abre Ajustes → Modelos y activa al menos un modelo de generación de texto utilizable."
       foundation_creative_brief_core: Confirma primero la premisa central, el género y el tono/gancho de la obra.
       foundation_protagonist_card: Crea o asciende primero una ficha de protagonista de nivel S.
       foundation_writing_style_established: Abre Reglas de estilo para elegir un conjunto de género—o pulsa «Definir estilo con IA»—y luego vuelve y pulsa Recomprobar para empezar a escribir.

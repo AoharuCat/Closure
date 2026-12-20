@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "開啟世界／系統表面板"
     jumpWriting: "前往寫作頁查看前章"
     jumpWritingRules: "前往文風與規則頁"
+    jumpModels: "前往設定 → 模型"
     jumpWorkbench: "開啟工作台拍板"
+    skipWithRiskBtn: "已知風險，跳過護欄直接開寫"
+    skipWithRiskHint: "跳過護欄可能導致文風未定型或設定脫節，需你二次確認。"
+    skipWithRiskConfirmTitle: "確認跳過寫前護欄直接開寫？"
+    skipWithRiskConfirmBody: "目前仍有 {count} 項寫前準備未完成。跳過護欄可能導致文風漂移、設定脫節或前章斷層，確定仍要繼續嗎？"
+    skipDisabledNoModel: "未設定可用文字模型，無法啟動寫章流程，不可跳過。"
+    skipDisabledSandbox: "00000 展示沙盒專案禁止跳過寫前護欄。"
     recheckAndContinueBtn: "重新偵測並繼續"
     recheckingBtn: "偵測中…"
     recheckPassedToast: "就緒閥門已全部通過，正在進入寫作…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: 、
     clauseSeparator: ；
     chapterNumLabel: 第 {num} 章
+    check_foundation_text_model_configured: "尚未設定可用的文字生成模型，請先前往「設定 → 模型」完成設定後才能開寫。"
     checkSummary:
       project_document_readable: 專案設定檔缺失或無法解析（project.yaml），無法執行開寫前就緒檢查。
       input_valid: 開寫前就緒閥門參數驗證失敗，請確認目前專案與目標章節資訊後重試。
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: 存在 {count} 條針對本集的待確認工作台方案草稿。
     authorHint:
       project_document_readable: 請確認專案目錄有效且 project.yaml 可讀。
+      foundation_text_model_configured: "請先前往「設定 → 模型」新增並啟用至少一個可用的文字生成模型。"
       foundation_creative_brief_core: 請先確認本書的核心前提、題材方向與基調賣點。
       foundation_protagonist_card: 請先建立或升格核心 S 級主角設定卡。
       foundation_writing_style_established: 前往「文風規則」頁挑選一套契合題材的流派基準，或點擊「請 AI 幫我定風」確認風格後，再回來點擊重新檢測即可開寫。

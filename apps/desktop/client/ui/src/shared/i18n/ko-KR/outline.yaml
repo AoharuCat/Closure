@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "세계/시스템 표 패널 열기"
     jumpWriting: "집필 페이지에서 이전 장 보기"
     jumpWritingRules: "문체 및 규칙 페이지로"
+    jumpModels: "설정 → 모델 열기"
     jumpWorkbench: "작업대 열어 결정하기"
+    skipWithRiskBtn: "위험을 감수하고 가드레일 건너뛰기"
+    skipWithRiskHint: "가드레일을 건너뛰면 문체 미확립이나 설정 어긋남이 생길 수 있어 재확인이 필요합니다."
+    skipWithRiskConfirmTitle: "집필 전 가드레일을 건너뛰고 바로 쓸까요?"
+    skipWithRiskConfirmBody: "집필 전 준비 {count}개가 아직 완료되지 않았습니다. 건너뛰면 문체 이탈, 설정 불일치 또는 앞장과의 단절이 생길 수 있습니다. 계속할까요?"
+    skipDisabledNoModel: "사용 가능한 텍스트 모델이 설정되지 않아 집필을 시작할 수 없으며 건너뛸 수 없습니다."
+    skipDisabledSandbox: "00000 쇼케이스 샌드박스에서는 집필 전 가드레일 건너뛰기가 금지됩니다."
     recheckAndContinueBtn: "다시 검사하고 계속"
     recheckingBtn: "검사 중…"
     recheckPassedToast: "모든 준비 게이트를 통과했습니다. 집필 화면으로 이동합니다…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: ", "
     clauseSeparator: "; "
     chapterNumLabel: 제{num}장
+    check_foundation_text_model_configured: "사용 가능한 텍스트 생성 모델이 설정되지 않았습니다. 「설정 → 모델」에서 먼저 설정해 주세요."
     checkSummary:
       project_document_readable: 프로젝트 설정 파일(project.yaml)이 없거나 읽을 수 없어 집필 전 준비 검사를 실행할 수 없습니다.
       input_valid: 집필 전 준비 검사 매개변수 검증에 실패했습니다. 현재 프로젝트와 대상 챕터 정보를 확인한 뒤 다시 시도해 주세요.
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: 이 회차에 대한 확인 대기 워크벤치 초안이 {count}건 있습니다.
     authorHint:
       project_document_readable: 프로젝트 디렉터리가 유효하고 project.yaml을 읽을 수 있는지 확인해 주세요.
+      foundation_text_model_configured: "먼저 「설정 → 모델」에서 사용 가능한 텍스트 생성 모델을 하나 이상 추가·활성화해 주세요."
       foundation_creative_brief_core: 작품의 핵심 전제, 장르 방향 및 톤/매력 포인트를 먼저 확정해 주세요.
       foundation_protagonist_card: Tier S 주인공 설정 카드를 먼저 생성하거나 승격해 주세요.
       foundation_writing_style_established: 「문체 규칙」 페이지에서 장르에 맞는 문체 세트를 선택하거나 「AI와 문체 정하기」로 스타일을 확정한 뒤 돌아와 재검사를 누르세요.

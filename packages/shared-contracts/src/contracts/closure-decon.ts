@@ -1,24 +1,14 @@
 import { z } from 'zod';
 import { craftCardCategorySchema, craftTeachingAnchorSchema } from './closure-craft-card';
 import { plotRulerProfileSchema } from './creative-fields';
-
-// ── E10.3a（task 09-05）W1：小说拆解管线契约（parent design §2 数据模型——Zod 单源，ADR-4）──
+import { deconStyleExemplarPackSchema } from './style-exemplars';
+export {
+  DECON_STYLE_EXEMPLARS_DIM,
+  isDeconStyleOnlyDimensions,
+  isDeconStyleOnlyJob,
+} from './style-exemplars-constants';
 //
-// 「拆解」= 多 pass 倒推一本经 10.1 摄取的小说材料：P1 事实层（词典→逐章提取→聚合消歧）
-// → P2 canon 六域 → P3 计量 → P4 手艺层按维多轮 → P5 输出装配 → P6 craft 落卡。本文件是
-// child A（P0-P2 + 断点底座）与 child B（P3-P6）共用的契约层（零 fs/db）。
-//
-// 红线注记：
-// - **无锚即丢（R8 / ADR-15 红线②）**：一切提取条目（facts/canon/打标）指不出原文 span 直接
-//   丢弃。span 基面 = 材料派生 .md 归一化文本（与 10.2 craftTeachingAnchor 同基同形——本文件
-//   直接复用该 schema 单源防漂移）。
-// - **双指纹 stale 门控（F-02）**：job 行持有 material_content_hash（原件）+ derived_hash
-//   （派生 .md 锚定基面）双指纹——材料被校对/重摄取后现值失配 → job=stale，锚点整体漂移
-//   不可静默沿用（用户确认重跑，非自动）。
-// - **事实层材料级键控（F-07）**：facts/entity/dictionary 三表按 (material_ref, derived_hash)
-//   键控——非 job 私有。新 job（粗拆→细拆迭代）同指纹直接继承 P1 产物，不重付事实层成本。
-// - 范式判据（parent design §9）：提取/归纳/裁决归 LLM；断点状态机/预算/成本预估/锚定校验
-//   归纯代码。本文件只定义形状，不判定语义。
+// 红线：无锚即丢（复用 craftTeachingAnchorSchema）、双指纹 stale 门控、事实层材料级键控、纯代码只管状态/预算/锚定。
 //
 // expected_downstream_consumers:
 // - W2 shell 断点底座（decon/deconJob.ts 状态机 + decon/deconBudget.ts 预算/预估）。
@@ -1018,6 +1008,7 @@ export const deconStylePayloadSchema = z
     /** ⑭ 附录来源注记数据面（书名 = 材料登记行 name；本地私用节选级引用）。 */
     bookTitle: z.string().min(1).nullable(),
     materialId: z.string().regex(MATERIAL_ID_PATTERN),
+    exemplarPack: deconStyleExemplarPackSchema.optional(),
   })
   .refine(
     (p) =>

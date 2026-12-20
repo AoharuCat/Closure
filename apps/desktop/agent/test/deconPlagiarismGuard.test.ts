@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCharShingles,
+  collectProjectEntityTerms,
+  detectVerbatimPassageCopies,
   evaluateFiveGramSimilarity,
   extractDeconStyleExcerptsFromMarkdown,
   normalizeForFiveGramScan,
   runDeconPlagiarismGuard,
   scanDeconProperNounLeaks,
 } from '../src/lint/proseDriftAndVoiceLedger';
+import {
+  hasNarrativeFeatureBlock,
+  isLintSourceMechanicallyConfirmed,
+} from '../src/nodes/chapter-nodes';
 import {
   createLintNode,
   LINT_PROSE_DIAGNOSTICS_KEY,
@@ -147,10 +153,119 @@ describe('lint-node deconOriginGuard integration', () => {
     expect(diag.deconOriginGuard?.properNounLeaks.map((l) => l.term)).toEqual(['萧炎']);
     expect(diag.deconOriginGuard?.fiveGramOverlaps).toEqual([]);
 
-    const report = result.artifact as { issues: Array<{ ruleId: string; level: string }> };
+    const report = result.artifact as {
+      issues: Array<{ ruleId: string; level: string; review: string }>;
+    };
     const deconIssues = report.issues.filter((i) => i.ruleId.startsWith('closure-decon.'));
     expect(deconIssues).toHaveLength(1);
-    expect(deconIssues[0]?.level).toBe('low');
+    expect(deconIssues[0]?.ruleId).toBe('closure-decon.proper-noun-leak');
+    expect(deconIssues[0]?.level).toBe('high');
+    expect(deconIssues[0]?.review).toBe('agent');
+  });
+
+  it('extracts project entity terms & excludes generic stopwords, detects >=18-char verbatim copies, and confirms auto_revise routing', async () => {
+    const terms = collectProjectEntityTerms(
+      [
+        {
+          id: 'c1',
+          type: 'character',
+          name: '沈砚',
+          aliases: ['阿砚', '修表匠'],
+          addressForms: { 师妹: '砚师兄' },
+          basics: { faction: '天工坊' },
+          abilities: { techniques: ['盲拆机括'] },
+        },
+      ],
+      { title: '机括残夜', locations: ['黑水巷'] },
+    );
+    expect(terms).toEqual(
+      expect.arrayContaining(['沈砚', '阿砚', '修表匠', '砚师兄', '天工坊', '盲拆机括', '黑水巷']),
+    );
+
+    const genericHits = scanDeconProperNounLeaks('先生与师父站在长老身后。', [
+      '先生',
+      '师父',
+      '长老',
+      '萧炎',
+    ]);
+    expect(genericHits).toEqual([]);
+
+    const sourceExcerpt =
+      '暴雨顺着青瓦檐角倾泻下来，他攥紧袖口里那枚冰凉的黄铜钥匙，连呼吸都压得极轻。';
+    const draft = `第一段：沈砚在天工坊见到了萧炎。\n\n第二段：暴雨顺着青瓦檐角倾泻下来，他攥紧袖口里那枚冰凉的黄铜钥匙，转身推开铁门。`;
+    const copies = detectVerbatimPassageCopies(draft, [
+      { label: 'exemplar:ex-1', text: sourceExcerpt },
+    ]);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]?.paragraphId).toBe('P2');
+    expect(copies[0]?.charCount).toBeGreaterThanOrEqual(18);
+
+    // <18 consecutive chars must NOT trigger verbatim-copy
+    const shortCopies = detectVerbatimPassageCopies('暴雨顺着青瓦檐角倾泻下来，他转身离开。', [
+      { label: 'exemplar:ex-1', text: sourceExcerpt },
+    ]);
+    expect(shortCopies).toEqual([]);
+
+    const lintNode = createLintNode({ getEngine: async () => makeMockEngine() as never });
+    const run = makeRun('', {
+      chapter_brief_input: { episodeId: 'ep-1', chapterId: 'ch-auto-revise' },
+      'draft.initial': { chapterId: 'ch-auto-revise', text: draft },
+      asset_cards: [{ id: 'c1', type: 'character', name: '沈砚', basics: { faction: '天工坊' } }],
+      decon_source_proper_nouns: ['萧炎', '天工坊', '先生'],
+      decon_source_excerpts: [{ label: 'exemplar:ex-1', text: sourceExcerpt }],
+    });
+    const lintRes = await lintNode.run({ run, requirement: '' });
+    const lintArtifact = lintRes.artifact as {
+      issues: Array<{ ruleId: string; level: string; review: string; match: string }>;
+    };
+    const leakIssue = lintArtifact.issues.find(
+      (i) => i.ruleId === 'closure-decon.proper-noun-leak',
+    );
+    const copyIssue = lintArtifact.issues.find((i) => i.ruleId === 'closure-decon.verbatim-copy');
+    expect(leakIssue?.level).toBe('high');
+    expect(leakIssue?.review).toBe('agent');
+    expect(copyIssue?.level).toBe('high');
+    expect(copyIssue?.review).toBe('agent');
+
+    // Mechanically confirmed source='lint' findings must bypass escalate_user (allowing auto_revise)
+    expect(
+      isLintSourceMechanicallyConfirmed(
+        { subClass: 'closure-decon.proper-noun-leak', quote: '萧炎' },
+        lintArtifact,
+      ),
+    ).toBe(true);
+    expect(
+      isLintSourceMechanicallyConfirmed(
+        { subClass: 'closure-decon.verbatim-copy', quote: copyIssue!.match },
+        lintArtifact,
+      ),
+    ).toBe(true);
+    expect(
+      hasNarrativeFeatureBlock(
+        {
+          dimensions: [
+            {
+              name: '文风与叙事特征',
+              findings: [
+                {
+                  severity: 'block',
+                  source: 'lint',
+                  subClass: 'closure-decon.proper-noun-leak',
+                  quote: '萧炎',
+                },
+                {
+                  severity: 'block',
+                  source: 'lint',
+                  subClass: 'closure-decon.verbatim-copy',
+                  quote: copyIssue!.match,
+                },
+              ],
+            },
+          ],
+        },
+        lintArtifact,
+      ),
+    ).toBe(false);
   });
 
   it('skips object-shaped adult_only/author_only excerpts on public track and sanitizes labels', async () => {

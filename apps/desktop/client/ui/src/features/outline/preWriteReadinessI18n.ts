@@ -35,6 +35,8 @@ const SIMPLE_CHECK_SUMMARY_KEY: Record<string, string> = {
   'project.document_readable': 'outlinePage.readinessValve.checkSummary.project_document_readable',
   'input.valid': 'outlinePage.readinessValve.checkSummary.input_valid',
   'project.safe_path': 'outlinePage.readinessValve.checkSummary.project_safe_path',
+  'foundation.text_model_configured':
+    'outlinePage.readinessValve.check_foundation_text_model_configured',
   'foundation.creative_brief_core':
     'outlinePage.readinessValve.checkSummary.foundation_creative_brief_core',
   'foundation.protagonist_card':
@@ -54,6 +56,8 @@ const SIMPLE_CHECK_SUMMARY_KEY: Record<string, string> = {
 
 const SIMPLE_AUTHOR_HINT_KEY: Record<string, string> = {
   'project.document_readable': 'outlinePage.readinessValve.authorHint.project_document_readable',
+  'foundation.text_model_configured':
+    'outlinePage.readinessValve.authorHint.foundation_text_model_configured',
   'foundation.creative_brief_core':
     'outlinePage.readinessValve.authorHint.foundation_creative_brief_core',
   'foundation.protagonist_card':

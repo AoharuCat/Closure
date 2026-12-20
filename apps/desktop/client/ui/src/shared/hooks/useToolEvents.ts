@@ -21,9 +21,11 @@ import { refreshProjectDocument } from '../store/projectSubscription';
 import { removeTypedStorage, STORAGE_KEYS } from '../store/storage';
 import { gitCurrentBranch } from '../api/git';
 import { clearCachedWritingRules } from '../../features/writing-rules/writingRulesApi';
+import { clearCachedStyleExemplars } from '../api/styleExemplarsApi';
 
 const MARKDOWN_EXT = /\.md$/i;
 const WRITING_RULES_REL_PATH = 'settings/writing-rules.json';
+const STYLE_EXEMPLARS_REL_PATH = 'settings/style-exemplars.json';
 const LEADER_PERSONA_REL_PATH = 'settings/leader-persona.json';
 const CHAPTER_RULE_OVERRIDES_REL_PATH = 'settings/chapter-rule-overrides.json';
 const CHAPTER_CONSULTATION_MODES_REL_PATH = 'settings/chapter-consultation-modes.json';
@@ -228,6 +230,7 @@ export function useToolEvents() {
 
     const reloadWorktreeAfterGit = async (targetProjectPath: string) => {
       clearCachedWritingRules(targetProjectPath);
+      clearCachedStyleExemplars(targetProjectPath);
       invalidateChapterSettingsStorage(targetProjectPath, 'all');
       await useAppStore.getState().reloadProjectAfterGitCheckout?.(targetProjectPath);
       if (
@@ -361,6 +364,7 @@ export function useToolEvents() {
         }
         if (projectPath && rels.some((rel) => isWritingRulesPath(rel, projectPath))) {
           clearCachedWritingRules(projectPath);
+          clearCachedStyleExemplars(projectPath);
           void useAppStore.getState().loadProjectWritingRulesConfig?.(projectPath);
         }
         if (projectPath && rels.some((rel) => isLeaderPersonaPath(rel, projectPath))) {
@@ -453,7 +457,10 @@ function isProjectRelativePath(
 }
 
 export function isWritingRulesPath(path: string, projectPath: string): boolean {
-  return isProjectRelativePath(path, projectPath, WRITING_RULES_REL_PATH);
+  return (
+    isProjectRelativePath(path, projectPath, WRITING_RULES_REL_PATH) ||
+    isProjectRelativePath(path, projectPath, STYLE_EXEMPLARS_REL_PATH)
+  );
 }
 
 export function isLeaderPersonaPath(path: string, projectPath: string): boolean {

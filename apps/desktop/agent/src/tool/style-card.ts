@@ -215,6 +215,14 @@ export function buildStyleContext(cardBody: string): string {
   return [STYLE_CONTEXT_INTRO, ...mainParts, excerptBlock].join('\n\n');
 }
 
+/** 仅提取 `style.md` 中作者手写的 `⑫ 禁则`（供范段库自动静音抽象文风说教时强制保留硬约束）。 */
+export function buildStyleProhibitionsOnly(cardBody: string): string {
+  const body = cardBody.trim();
+  if (body.length === 0) return '';
+  const prohibitions = findSection(parseStyleSections(body), 'prohibitions');
+  return prohibitions ? sectionText(prohibitions) : '';
+}
+
 /** 精简版收录的语义键（D7 拍板顺序：声音画像 + 禁则 + 情绪手法 + 期待管理——规划期对齐四件）。 */
 const BRIEF_SECTION_KEYS: readonly StyleSectionKey[] = [
   'voice',

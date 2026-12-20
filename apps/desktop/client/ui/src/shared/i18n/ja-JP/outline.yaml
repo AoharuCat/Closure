@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "世界／システム表を開く"
     jumpWriting: "執筆ページで前章を確認"
     jumpWritingRules: "文体とルールページへ"
+    jumpModels: "設定 → モデルを開く"
     jumpWorkbench: "作業台で最終決定"
+    skipWithRiskBtn: "リスクを理解し、ガードレールをスキップ"
+    skipWithRiskHint: "ガードレールをスキップすると文体未確定や設定ズレが生じるため、再確認が必要です。"
+    skipWithRiskConfirmTitle: "執筆前ガードレールをスキップして執筆しますか？"
+    skipWithRiskConfirmBody: "執筆前の準備が {count} 件未完了です。スキップすると文体のブレ、設定の不整合、前章との断絶が起きる恐れがあります。本当に続行しますか？"
+    skipDisabledNoModel: "利用可能なテキスト生成モデルが未設定のため、執筆を開始できずスキップもできません。"
+    skipDisabledSandbox: "00000 展示サンドボックスでは執筆前ガードレールのスキップが禁止されています。"
     recheckAndContinueBtn: "再チェックして続行"
     recheckingBtn: "チェック中…"
     recheckPassedToast: "すべての準備チェックを通過しました。執筆画面へ移動します…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: 、
     clauseSeparator: ；
     chapterNumLabel: 第 {num} 章
+    check_foundation_text_model_configured: "利用可能なテキスト生成モデルが設定されていません。「設定 → モデル」で設定してから執筆してください。"
     checkSummary:
       project_document_readable: プロジェクト設定ファイル（project.yaml）が見つからないか読み込めないため、執筆前チェックを実行できません。
       input_valid: 執筆前チェックのパラメータ検証に失敗しました。現在のプロジェクトと対象章を確認して再試行してください。
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: この話に対する確認待ちのワークベンチ案が {count} 件あります。
     authorHint:
       project_document_readable: プロジェクトディレクトリが有効であり、project.yaml が読み取り可能であることを確認してください。
+      foundation_text_model_configured: "まず「設定 → モデル」で利用可能なテキスト生成モデルを1つ以上追加・有効化してください。"
       foundation_creative_brief_core: 作品の前提・ジャンル方向・トーンや売りを先に確定してください。
       foundation_protagonist_card: Tier S 主人公の設定カードを作成または昇格してください。
       foundation_writing_style_established: 「文体ルール」ページでジャンルに合うスタイルセットを選ぶか、「AI と文体を決める」で方向性を確定してから、戻って再チェックを押してください。

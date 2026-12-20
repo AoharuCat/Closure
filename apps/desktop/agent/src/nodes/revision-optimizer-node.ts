@@ -45,6 +45,7 @@ import {
 } from '../writing-rules';
 import { compileSovereignAntiAiWorkshopBlock } from '../runtime/storyContextCompiler';
 import { readTavernSovereigntyFromArtifacts } from '../runtime/tavernSovereignty';
+import { isAbstractStyleMutedForRun } from '../writing-rules/styleExemplarCompiler';
 import {
   applyQualityRevisionPatches,
   extractUniqueDialogueQuotes,
@@ -551,7 +552,11 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
       episodeId,
     });
     const allowAdult = resolveRunAllowAdult(run, episodeId);
-    const polishBlock = compileRevisionPolishRules(rulesConfig, { chapterOverrides });
+    const tavernSovereignty = readTavernSovereigntyFromArtifacts(run.artifacts);
+    const polishBlock = compileRevisionPolishRules(rulesConfig, {
+      chapterOverrides,
+      muteAbstractStyleProse: isAbstractStyleMutedForRun(run, allowAdult, tavernSovereignty),
+    });
     const conditionalFeedback = compileConditionalFeedbackFromRun({
       artifacts: run.artifacts,
       applyTo: 'revise',
@@ -564,27 +569,21 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
     });
     const reshapeDirective = resolveWholeChapterReshapeDirective(revisionScope);
     const fullChapterRules = resolveWriterChapterRulesFromRun(run);
-    const briefWorldSim =
-      typeof run.artifacts['chapter_brief'] === 'object' && run.artifacts['chapter_brief'] !== null
-        ? (
-            run.artifacts['chapter_brief'] as {
-              worldSimulationSheet?: Partial<WorldSimulationSheet>;
-            }
-          ).worldSimulationSheet
-        : undefined;
-    const worldSim =
-      (run.artifacts['world_simulation_sheet'] as Partial<WorldSimulationSheet> | undefined) ??
-      briefWorldSim;
+    const briefObj = artifactAsRecord(run, 'chapter_brief');
+    const worldSim = (run.artifacts['world_simulation_sheet'] ?? briefObj?.worldSimulationSheet) as
+      | Partial<WorldSimulationSheet>
+      | undefined;
     const formattedWorldSim = formatWorldSimulationSheetForRevision(worldSim, { allowAdult });
-    const worldSimBlock =
-      formattedWorldSim.length > 0 ? `【写前世界与局势推演简报】\n${formattedWorldSim}` : '';
+    const worldSimBlock = formattedWorldSim
+      ? `【写前世界与局势推演简报】\n${formattedWorldSim}`
+      : '';
     const draftText = draftTextOf(run);
     const protectedQuotes = draftText ? extractUniqueDialogueQuotes(draftText) : [];
     const annotated = draftText ? annotateParagraphsForSurgicalRewrite(draftText) : null;
     const antiAiBlock = compileSovereignAntiAiWorkshopBlock({
       enabled: true,
       dimensions: ['faithful', 'rhythm', 'detail', 'voice'],
-      tavernSovereignty: readTavernSovereigntyFromArtifacts(run.artifacts),
+      tavernSovereignty,
     });
     const anchorReport = run.artifacts['anchor_quality_review_artifact'] as
       | QualityReviewArtifact
@@ -593,7 +592,7 @@ export function createRevisionOptimizerNode(deps: LlmNodeDeps): AgentNode {
     if (draftText && anchorReport && anchorReport.issues.length > 0) {
       try {
         const previewPlan = freezeQualityRevisionPlan({
-          chapterId: resolveEpisodeId(run.artifacts['chapter_brief_input']) ?? 'chapter',
+          chapterId: episodeId ?? 'chapter',
           report: anchorReport,
           originalText: draftText,
           selectedIssueIds: anchorReport.issues.slice(0, 5).map((i) => i.id),

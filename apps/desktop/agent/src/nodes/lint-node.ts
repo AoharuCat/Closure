@@ -29,6 +29,8 @@ import {
 } from '../lint/chineseAntiAiElevenCriteria';
 import {
   analyzeDialogueVoiceConvergence,
+  buildDeconLintIssues,
+  collectProjectEntityTerms,
   evaluateFiveChapterStyleDrift,
   extractDeconStyleExcerptsFromMarkdown,
   runDeconPlagiarismGuard,
@@ -272,45 +274,17 @@ function buildDeconOriginGuardReport(p: {
   const cleanStyle = p.styleCardBody ? clean(p.styleCardBody) : '';
   if (cleanStyle) sourceExcerpts.push(...extractDeconStyleExcerptsFromMarkdown(cleanStyle));
   if (!sourceProperNouns.length && !sourceExcerpts.length) return { advisoryIssues: [] };
+  const entityTerms = collectProjectEntityTerms(
+    p.lintCtx.assetCards,
+    p.artifacts['creative_brief'],
+  );
   const report = runDeconPlagiarismGuard({
     draftText: p.text,
     sourceProperNouns,
     sourceExcerpts,
-    projectAllowedTerms: p.ignoreTerms,
+    projectAllowedTerms: [...p.ignoreTerms, ...entityTerms],
   });
-  const base = {
-    namespace: 'closure-decon',
-    level: 'low' as const,
-    review: 'human' as const,
-    fixability: 'manual' as const,
-    chapterId: p.chapterId,
-    line: 1,
-    column: 1,
-    endLine: 1,
-    endColumn: 1,
-    context: { before: '', current: '', after: '' },
-  };
-  const leaks = report.properNounLeaks.map(
-    (l): LintIssue => ({
-      ...base,
-      ruleId: 'closure-decon.proper-noun-leak',
-      title: '拆书防串名提醒',
-      match: l.term,
-      detail: `疑似原书专名「${l.term}」（${l.count} 处）`,
-    }),
-  );
-  const overlaps = report.fiveGramOverlaps
-    .filter((h) => h.flagged)
-    .map(
-      (h): LintIssue => ({
-        ...base,
-        ruleId: 'closure-decon.five-gram-overlap',
-        title: '拆书防抄袭提醒',
-        match: h.sampleOverlaps[0] ?? h.sourceLabel,
-        detail: `与「${h.sourceLabel}」5-gram 重合偏高（Jaccard=${h.jaccard}）`,
-      }),
-    );
-  return { report, advisoryIssues: [...leaks, ...overlaps] };
+  return { report, advisoryIssues: buildDeconLintIssues(report, p.chapterId) };
 }
 
 /** 构造 lint 静态扫描节点（纯代码，无 LLM；全程 try/catch 降级永不崩链）。 */

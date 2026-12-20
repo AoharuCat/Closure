@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "Welt-/Tabellen öffnen"
     jumpWriting: "Zum Schreiben"
     jumpWritingRules: "Zu Stilregeln"
+    jumpModels: "Einstellungen → Modelle öffnen"
     jumpWorkbench: "Werkbank öffnen"
+    skipWithRiskBtn: "Risiko akzeptieren & Leitplanken überspringen"
+    skipWithRiskHint: "Das Überspringen kann zu unklarem Stil oder Kontinuitätsbrüchen führen und erfordert deine Bestätigung."
+    skipWithRiskConfirmTitle: "Vorab-Leitplanken überspringen und direkt schreiben?"
+    skipWithRiskConfirmBody: "{count} Vorab-Vorbereitung(en) sind noch offen. Beim Überspringen drohen Stildrift, Widersprüche oder Lücken zum Vorkapitel. Trotzdem fortfahren?"
+    skipDisabledNoModel: "Kein nutzbares Textmodell konfiguriert. Der Schreibvorgang kann weder starten noch übersprungen werden."
+    skipDisabledSandbox: "Die Demo-Sandbox 00000 verbietet das Überspringen der Vorab-Leitplanken."
     recheckAndContinueBtn: "Neu prüfen & weiter"
     recheckingBtn: "Prüft…"
     recheckPassedToast: "Alle Bereitschaftsprüfungen bestanden – öffne Kapitel…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: ", "
     clauseSeparator: "; "
     chapterNumLabel: Kapitel {num}
+    check_foundation_text_model_configured: "Kein nutzbares Textgenerierungsmodell konfiguriert. Öffne vor dem Schreiben Einstellungen → Modelle."
     checkSummary:
       project_document_readable: Die Projektkonfigurationsdatei (project.yaml) fehlt oder ist nicht lesbar, sodass die Schreibbereitschaftsprüfung nicht ausgeführt werden kann.
       input_valid: Die Parameterprüfung für die Schreibbereitschaft ist fehlgeschlagen. Bitte überprüfe das aktive Projekt und das Zielkapitel und versuche es erneut.
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: "{count} offene(r) Workbench-Entwurf/Entwürfe für diese Episode warten auf Bestätigung."
     authorHint:
       project_document_readable: Bitte überprüfe, dass das Projektverzeichnis gültig und project.yaml lesbar ist.
+      foundation_text_model_configured: "Öffne Einstellungen → Modelle und aktiviere mindestens ein nutzbares Textgenerierungsmodell."
       foundation_creative_brief_core: Bestätige zuerst Kernprämisse, Genre-Richtung und Tonfall/Hook des Buches.
       foundation_protagonist_card: Erstelle oder befördere zuerst eine Protagonisten-Karte auf Rang S.
       foundation_writing_style_established: Öffne die Stilregeln, um ein passendes Genre-Stilset zu wählen – oder klicke auf „Stil mit KI einrichten“ – und kehre dann für eine erneute Prüfung zurück.

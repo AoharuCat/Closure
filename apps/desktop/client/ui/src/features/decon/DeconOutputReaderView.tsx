@@ -1,8 +1,13 @@
 import { memo } from 'react';
-import type { DeconReportMeta, DeconReportRow } from '@closure/shared-contracts';
+import {
+  isDeconStyleOnlyJob,
+  type DeconReportMeta,
+  type DeconReportRow,
+} from '@closure/shared-contracts';
 import { Button, FluentIcon, Input, Tab, TabList, Tooltip } from '../../shared/components/fluent';
 import { PanelEmpty } from '../../shared/components/panel';
 import { ContentTransition } from '../../shared/components/motion';
+import { StyleExemplarDeconHost } from '../writing-rules/exemplars/StyleExemplarDeconHost';
 import {
   DeconCanonBrowserView,
   type DeconCanonEntryList,
@@ -51,6 +56,7 @@ export interface DeconOutputReaderViewProps {
   canonAiView: boolean;
   onToggleCanonAiView: () => void;
   currentProjectName: string | null;
+  projectPath?: string;
   onExportStyle: () => void;
   craftCount: number | null;
   materialId: string | null;
@@ -85,6 +91,7 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
   canonAiView,
   onToggleCanonAiView,
   currentProjectName,
+  projectPath,
   onExportStyle,
   craftCount,
   materialId,
@@ -93,6 +100,7 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
   onSavePresetPack,
   t,
 }: DeconOutputReaderViewProps) {
+  const isStyleOnly = isDeconStyleOnlyJob(job);
   const renderReportBody = (fallbackHintKey: string) => {
     if (reportContentLoading && activeTabReport === null) {
       return (
@@ -226,73 +234,81 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
             t={t}
           />
         );
-      case 'style':
-        return (
-          <>
-            {styleMetas.length === 0 ? (
-              styleStats !== null ? (
-                <div className="decon-stylestats" data-decon-style-stats="true">
-                  <div className="craft-grouphead">
-                    <span className="craft-grouphead-name">
-                      {t('decon.output.styleStatsTitle')}
+      case 'style': {
+        const legacyStyleBlock =
+          styleMetas.length === 0 ? (
+            styleStats !== null ? (
+              <div className="decon-stylestats" data-decon-style-stats="true">
+                <div className="craft-grouphead">
+                  <span className="craft-grouphead-name">{t('decon.output.styleStatsTitle')}</span>
+                </div>
+                <div className="decon-stylestats-grid">
+                  <div className="decon-stylestat-card" data-decon-style-stat="sentence">
+                    <span className="decon-canonfield-label">
+                      {t('decon.output.styleSentenceLabel')}
+                    </span>
+                    <span className="decon-canonfield-value decon-tabular">
+                      {t('decon.output.styleDistribution', {
+                        count: styleStats.sentenceChars.count,
+                        avg: Math.round(styleStats.sentenceChars.avg),
+                        max: styleStats.sentenceChars.max,
+                      })}
                     </span>
                   </div>
-                  <div className="decon-stylestats-grid">
-                    <div className="decon-stylestat-card" data-decon-style-stat="sentence">
-                      <span className="decon-canonfield-label">
-                        {t('decon.output.styleSentenceLabel')}
-                      </span>
-                      <span className="decon-canonfield-value decon-tabular">
-                        {t('decon.output.styleDistribution', {
-                          count: styleStats.sentenceChars.count,
-                          avg: Math.round(styleStats.sentenceChars.avg),
-                          max: styleStats.sentenceChars.max,
-                        })}
-                      </span>
-                    </div>
-                    <div className="decon-stylestat-card" data-decon-style-stat="paragraph">
-                      <span className="decon-canonfield-label">
-                        {t('decon.output.styleParagraphLabel')}
-                      </span>
-                      <span className="decon-canonfield-value decon-tabular">
-                        {t('decon.output.styleDistribution', {
-                          count: styleStats.paragraphChars.count,
-                          avg: Math.round(styleStats.paragraphChars.avg),
-                          max: styleStats.paragraphChars.max,
-                        })}
-                      </span>
-                    </div>
-                    <div className="decon-stylestat-card" data-decon-style-stat="dialogue">
-                      <span className="decon-canonfield-label">
-                        {t('decon.output.styleDialogueLabel')}
-                      </span>
-                      <span className="decon-canonfield-value decon-tabular">
-                        {t('decon.output.styleDialogueRatio', {
-                          ratio: Math.round(styleStats.dialogueLineRatio * 100),
-                        })}
-                      </span>
-                    </div>
+                  <div className="decon-stylestat-card" data-decon-style-stat="paragraph">
+                    <span className="decon-canonfield-label">
+                      {t('decon.output.styleParagraphLabel')}
+                    </span>
+                    <span className="decon-canonfield-value decon-tabular">
+                      {t('decon.output.styleDistribution', {
+                        count: styleStats.paragraphChars.count,
+                        avg: Math.round(styleStats.paragraphChars.avg),
+                        max: styleStats.paragraphChars.max,
+                      })}
+                    </span>
                   </div>
-                  <div className="materials-form-loading" data-decon-style-needs-fine="true">
-                    {t('decon.output.styleNeedsFine')}
+                  <div className="decon-stylestat-card" data-decon-style-stat="dialogue">
+                    <span className="decon-canonfield-label">
+                      {t('decon.output.styleDialogueLabel')}
+                    </span>
+                    <span className="decon-canonfield-value decon-tabular">
+                      {t('decon.output.styleDialogueRatio', {
+                        ratio: Math.round(styleStats.dialogueLineRatio * 100),
+                      })}
+                    </span>
                   </div>
                 </div>
-              ) : (
-                <PanelEmpty
-                  className="materials-state"
-                  data-decon-tab-empty="style"
-                  iconName="edit"
-                  decorated={false}
-                  title={t('decon.output.styleEmpty')}
-                />
-              )
+                <div className="materials-form-loading" data-decon-style-needs-fine="true">
+                  {t('decon.output.styleNeedsFine')}
+                </div>
+              </div>
             ) : (
-              renderAdaptiveReportReader(
-                styleMetas,
-                (meta) => kindText(meta.kind),
-                'decon.output.selectStyle',
-              )
-            )}
+              <PanelEmpty
+                className="materials-state"
+                data-decon-tab-empty="style"
+                iconName="edit"
+                decorated={false}
+                title={t('decon.output.styleEmpty')}
+              />
+            )
+          ) : (
+            renderAdaptiveReportReader(
+              styleMetas,
+              (meta) => kindText(meta.kind),
+              'decon.output.selectStyle',
+            )
+          );
+        return (
+          <>
+            <StyleExemplarDeconHost
+              jobId={job?.jobId}
+              materialRef={job?.materialRef}
+              projectPath={projectPath}
+              currentProjectName={currentProjectName}
+              isStyleOnly={isStyleOnly}
+              legacyStyleBlock={legacyStyleBlock}
+              t={t}
+            />
             <div className="decon-callout decon-styleexport" data-decon-style-export="true">
               <div className="decon-callout-info">
                 <FluentIcon name="sparkle" />
@@ -319,6 +335,7 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
             </div>
           </>
         );
+      }
       case 'reading':
       case 'chapters':
       case 'scenes': {
@@ -387,31 +404,33 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
       </TabList>
       <ContentTransition transitionKey={outputTab}>{renderTabContent()}</ContentTransition>
 
-      {/* 手艺卡审阅跳转卡。 */}
-      <div className="decon-callout decon-craftzone" data-decon-craft-zone="true">
-        <div className="decon-callout-info">
-          <span className="craft-grouphead-name">{t('decon.output.craftZoneTitle')}</span>
-          {craftCount !== null ? (
-            <span className="materials-chip">
-              {t('decon.output.craftZoneCount', { count: craftCount })}
-            </span>
-          ) : (
-            <span className="materials-form-loading">{t('decon.output.craftZoneEmpty')}</span>
+      {/* 手艺卡审阅跳转卡（仅完整拆书展示）。 */}
+      {!isStyleOnly && (
+        <div className="decon-callout decon-craftzone" data-decon-craft-zone="true">
+          <div className="decon-callout-info">
+            <span className="craft-grouphead-name">{t('decon.output.craftZoneTitle')}</span>
+            {craftCount !== null ? (
+              <span className="materials-chip">
+                {t('decon.output.craftZoneCount', { count: craftCount })}
+              </span>
+            ) : (
+              <span className="materials-form-loading">{t('decon.output.craftZoneEmpty')}</span>
+            )}
+          </div>
+          {craftCount !== null && (
+            <Button
+              size="small"
+              appearance="secondary"
+              icon={<FluentIcon name="openInNew" />}
+              disabled={materialId === null}
+              onClick={onJumpCraft}
+              data-decon-action="jump-craft"
+            >
+              {t('decon.output.craftZoneJump')}
+            </Button>
           )}
         </div>
-        {craftCount !== null && (
-          <Button
-            size="small"
-            appearance="secondary"
-            icon={<FluentIcon name="openInNew" />}
-            disabled={materialId === null}
-            onClick={onJumpCraft}
-            data-decon-action="jump-craft"
-          >
-            {t('decon.output.craftZoneJump')}
-          </Button>
-        )}
-      </div>
+      )}
 
       {job?.status === 'done' && (
         <div className="decon-callout decon-preset-pack" data-decon-preset-pack="true">

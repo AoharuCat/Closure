@@ -4,6 +4,7 @@ import * as rulesLoader from '../writing-rules/projectRulesLoader';
 import type { QualityReviewArtifact } from './anchorQualityReview';
 import type { ReviewArtifact } from './chapter-nodes';
 import type { GenerateFn } from './llm-node';
+import { formatProseDiagnosticsForReview } from './proseDiagnosticsReviewBridge';
 import type { ScreenwritingProseAuditResult } from './screenwritingProseAuditor';
 
 export type StandaloneChapterReviewMode = 'full_dual_review' | 'fast_zero_tool';
@@ -46,6 +47,7 @@ export interface StandaloneChapterReviewResult {
   reviewArtifact?: ReviewArtifact;
   dualAuditResult?: ScreenwritingProseAuditResult | null;
   anchorQualityReview?: QualityReviewArtifact;
+  proseDiagnosticsSummary?: string;
   hasApplicableEphemeralNote: boolean;
   hindsightApplied: boolean;
 }
@@ -169,6 +171,11 @@ export function buildStandaloneReviewContext(input: StandaloneChapterReviewInput
     feedback: null,
     revisionCount: 0,
   };
+  const proseDiagnosticsSummary =
+    formatProseDiagnosticsForReview(a['lint_prose_diagnostics']) || undefined;
+  const combinedLintReport = [input.lintReportText ?? '', proseDiagnosticsSummary ?? '']
+    .filter(Boolean)
+    .join('\n\n');
   const explicitVars: Record<string, string> = {
     draftText,
     chapterId,
@@ -177,12 +184,20 @@ export function buildStandaloneReviewContext(input: StandaloneChapterReviewInput
     episodeSummary: input.episodeSummary ?? '',
     bookConstitution: explicitConstitutionMd,
     sceneExecutionContract: contractMd,
-    lintReport: input.lintReportText ?? '',
+    lintReport: combinedLintReport,
     revisionScope: scope,
+    ...(proseDiagnosticsSummary ? { proseDiagnosticsSummary } : {}),
     ...(cf.promptBlock ? { conditionalFeedback: cf.promptBlock } : {}),
     ...(opinions ? { authorOpinions: opinions } : {}),
   };
-  return { run, scope, explicitVars, hasEphemeral: cf.ephemeralApplied, hasOpinions: !!opinions };
+  return {
+    run,
+    scope,
+    explicitVars,
+    proseDiagnosticsSummary,
+    hasEphemeral: cf.ephemeralApplied,
+    hasOpinions: !!opinions,
+  };
 }
 
 export function formatDualReviewMarkdown(
@@ -190,6 +205,7 @@ export function formatDualReviewMarkdown(
   auditor: ScreenwritingProseAuditResult | null,
   anchors: QualityReviewArtifact | undefined,
   scope: sc.RevisionScope,
+  proseDiagnosticsSummary?: string,
 ): string {
   const out = [
     `- **综合裁决**：\`${review.verdict}\`（审读档位：\`${scope}\`）`,
@@ -213,6 +229,9 @@ export function formatDualReviewMarkdown(
     out.push(
       `#### 6-gram 证据锚定：有效 ${anchors.issues.length} 条 / 剔除 ${anchors.filteredUnsupportedCount} 条`,
     );
+  }
+  if (proseDiagnosticsSummary) {
+    out.push(`#### 0-LLM 文体与防串戏诊断\n${proseDiagnosticsSummary}`);
   }
   return out.join('\n');
 }

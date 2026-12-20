@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: Kontext-Snapshot-Slots dieser Sitzung geleert
     turnMeta: Runde {turnId} · SHA {sha}
+    exemplars:
+      title: "Übersicht überlieferter Stilproben"
+      densityBadge: "Dichte: {tier}"
+      abstractMutedBadge: "Abstrakte Stilvorgaben stummgeschaltet"
+      pinnedStat: "Angeheftet {count} ({chars} Z.)"
+      dynamicStat: "Dynamisch {count} ({chars} Z.)"
+      slotPinned: "Angeheftet"
+      slotDynamic: "Dynamisch"
   foreshadow:
     addButton: Faden hinzufügen
     badge:

@@ -28,6 +28,10 @@ import {
 } from './toolNarrativePresentation';
 import { extractDiscoverToolsData } from './discoverToolsParser';
 import { DiscoverToolsDetail } from './DiscoverToolsView';
+import {
+  PreWriteReadinessToolCard,
+  isPreWriteReadinessToolResult,
+} from './PreWriteReadinessToolCard';
 
 type Props = {
   result: { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
@@ -114,12 +118,14 @@ export function hasAgentToolCardDetail(result: {
   const hasAuxMultimodal = mmAux.kind !== 'none';
   const retrievalDiag = extractRetrievalDiagnostics(result.metadata);
   const hasDiscoverToolsDetail = extractDiscoverToolsData(result) !== null;
+  const hasPreWriteGateDetail = isPreWriteReadinessToolResult(result.metadata);
   return (
     imagePaths.length > 0 ||
     hasNarrativeDetail ||
     hasMultimodalDetail ||
     hasAuxMultimodal ||
     hasDiscoverToolsDetail ||
+    hasPreWriteGateDetail ||
     retrievalDiag !== null ||
     Boolean(result.output) ||
     chapterResultState(result) === 'history'
@@ -171,6 +177,7 @@ export function AgentToolCardBody({
     () => extractDiscoverToolsData(result),
     [result.toolName, result.toolId, result.output, result.metadata],
   );
+  const hasPreWriteGate = isPreWriteReadinessToolResult(result.metadata);
   const historicalPayload = chapterResultState(result) === 'history';
   let historicalText: string | undefined;
   if (historicalPayload) {
@@ -217,8 +224,10 @@ export function AgentToolCardBody({
       {hasStructuredMultimodal && <MultimodalToolEvidenceDetail extracted={mmExtract} />}
       {hasAuxMultimodal && <MultimodalAuxToolDetail aux={mmAux} />}
       {discoverToolsData && <DiscoverToolsDetail data={discoverToolsData} />}
+      {hasPreWriteGate && <PreWriteReadinessToolCard metadata={result.metadata} />}
       {result.output &&
         !discoverToolsData &&
+        !hasPreWriteGate &&
         ((hasStructuredMultimodal || hasAuxMultimodal) && !isError && !isMetaFailed ? (
           <Collapsible
             className="wb-collapsible agent-mm-raw-output"
@@ -290,6 +299,7 @@ export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
       : undefined;
   const isBrowserWaitingUser =
     !isError && !isMetaFailed && effectiveBrowserState === 'waiting_user';
+  const isPreWriteGate = isPreWriteReadinessToolResult(result.metadata);
   const { icon: baseIcon } = toolPresentation(toolId);
   const icon = mmHeader?.icon ?? baseIcon;
   const label = mmHeader?.label ?? toolLabel(toolId, t);
@@ -305,7 +315,7 @@ export function AgentToolCard({ result, bridge, manuscriptContext }: Props) {
       className={`agent-card agent-tool-card${presentation.cardToneClass}`}
       headerClassName="agent-tool-card-header"
       bodyClassName="agent-tool-card-body"
-      defaultOpen={isBrowserWaitingUser}
+      defaultOpen={isBrowserWaitingUser || isPreWriteGate}
       chevron="end"
       chevronIcons={{ open: 'expand_less', closed: 'expand_more' }}
       chevronClassName="agent-tool-card-chevron"

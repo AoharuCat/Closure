@@ -101,6 +101,7 @@ export type * from './contracts/closure-craft-distill';
 export type * from './contracts/closure-index';
 export * from './contracts/closure-mention';
 export * from './contracts/closure-decon';
+export * from './contracts/style-exemplars';
 export type * from './contracts/retrieval-eval';
 export type * from './contracts/cast-declaration';
 export * from './contracts/catalog';

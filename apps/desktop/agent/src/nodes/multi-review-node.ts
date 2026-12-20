@@ -1289,11 +1289,13 @@ export async function runStandaloneChapterReview(
 ): Promise<standaloneRev.StandaloneChapterReviewResult> {
   const ctx = standaloneRev.buildStandaloneReviewContext(input);
   const mode: standaloneRev.StandaloneChapterReviewMode = input.mode ?? 'full_dual_review';
+  const pds = ctx.proseDiagnosticsSummary;
   const make = (patch: Partial<standaloneRev.StandaloneChapterReviewResult>) => ({
     ok: true,
     degraded: false,
     modeUsed: mode,
     revisionScope: ctx.scope,
+    ...(pds ? { proseDiagnosticsSummary: pds } : {}),
     hasApplicableEphemeralNote: ctx.hasEphemeral,
     hindsightApplied: ctx.hasOpinions,
     ...patch,
@@ -1370,11 +1372,8 @@ export async function runStandaloneChapterReview(
       dimensions: [],
       reasons: [],
     };
-    return make({
-      readerAuditText: standaloneRev.formatDualReviewMarkdown(eff, auditor, anchors, ctx.scope),
-      reviewArtifact: eff,
-      ...extra,
-    });
+    const md = standaloneRev.formatDualReviewMarkdown(eff, auditor, anchors, ctx.scope, pds);
+    return make({ readerAuditText: md, reviewArtifact: eff, ...extra });
   } catch (err) {
     if (providerUninit) return runExplicit(providerUninit);
     const msg = err instanceof Error ? err.message : String(err);
@@ -1382,6 +1381,5 @@ export async function runStandaloneChapterReview(
     return make({ degraded: true, error: msg });
   }
 }
-
 export { createMultiReviewNode as createReaderAuditNode, type ReviewArtifact };
 export type * from './standaloneChapterReview';

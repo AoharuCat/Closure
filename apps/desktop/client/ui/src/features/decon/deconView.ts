@@ -1,20 +1,9 @@
-/**
- * 「拆书」页纯视图 helpers（E10.3b W6，design §8）——零 React 零 IPC，可直测。
- *
- * - **状态横幅判定**（design §8 ③）：running/paused/闸门暂停（review 行 pending = 等审——
- *   与用户暂停在 job 行同态，区分靠 review 行）/capped（提示调预算）/stale（提示确认重跑）/
- *   failed（error 文案）/done/cancelled。
- * - **材料过滤（F-12）**：low-confidence 分章/零章材料不可拆（单伪章拆书无意义）——过滤 +
- *   提示先重摄取或校对。
- * - **档位 × 维度校验（客户端 mirror）**：coarse ⊆ {style} / fine 手艺维 1-3 + style 不计 /
- *   deep 全 12 手艺维必含 + style 可选（权威在 shell deconBudget——UI 侧预检省一次 IPC 往返）。
- * - **pass 摘要**：pass_state 千行（大书逐章）不整面灌——按 pass 聚合 done/total。
- * - **产物 payload 形态守卫**（spec/ui/state-management：unknown seam 须形态守卫）：
- *   product.payload 是 z.unknown()，p4 findings / p4:style 消费前过守卫。
- * - 耗时格式化复用 craftView.formatElapsedMs（跨 feature 导入先例：MaterialsPage 消费
- *   materialDistillBadge）。
- */
-import { DECON_DIMENSIONS, isIllegalDeconAllUnitPass } from '@closure/shared-contracts';
+/** 「拆书」页纯视图 helpers（零 React 零 IPC，可直测）。 */
+import {
+  DECON_DIMENSIONS,
+  isDeconStyleOnlyJob,
+  isIllegalDeconAllUnitPass,
+} from '@closure/shared-contracts';
 import type {
   DeconDistribution,
   DeconJob,
@@ -89,7 +78,12 @@ export function deconPendingReview(
 export function deconTierLabelKey(tier: DeconTier): string {
   return `decon.tier.${tier}`;
 }
-
+export function deconJobTierBadgeKey(
+  job: Pick<DeconJob, 'tier' | 'dimensions'> | null | undefined,
+): string {
+  if (isDeconStyleOnlyJob(job)) return 'decon.badge.styleExemplars';
+  return job ? deconTierLabelKey(job.tier) : 'decon.tier.coarse';
+}
 export function deconStatusKey(status: DeconJobStatus): string {
   return `decon.status.${status}`;
 }
@@ -510,11 +504,7 @@ export function isDeconStyleStatsLike(value: unknown): value is {
 
 // ── 报告 unit / kind 展示 ──
 
-/**
- * report unit 友好形（'ch:12' → 真实章标字面量〔chapterLabels 命中——CR-1 拍板 B〕或
- * 「材料第 12 章」回落；'scene:3' → 名场面 4；'all'/'arcs'/'stats' → 专项键；其余字面回落
- * literal 键）。完全委托 deconUnitLabel——progress 与 report 两路径同一单源（CR-17）。
- */
+/** 报告 unit 标签路由，委托 deconUnitLabel 单源。 */
 export function deconReportUnitLabel(
   unit: string,
   chapterLabels?: Readonly<Record<number, string>>,

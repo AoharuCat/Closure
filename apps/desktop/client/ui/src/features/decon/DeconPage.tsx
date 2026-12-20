@@ -36,7 +36,7 @@ import { renderAgentErrorMessage } from '../../shared/utils/agentErrorDisplay';
 import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { listMaterials } from '../../shared/api/materials';
-import { deconStatusBadgeClass, deconStatusKey, deconTierLabelKey } from './deconView';
+import { deconJobTierBadgeKey, deconStatusBadgeClass, deconStatusKey } from './deconView';
 import { DeconJobPanel } from './DeconJobPanel';
 import { DeconNewJobWizard } from './DeconNewJobWizard';
 
@@ -344,7 +344,7 @@ export function DeconPage() {
                       </span>
                       <span className="decon-jobrow-meta">
                         <span className="materials-chip materials-chip--tier">
-                          {t(deconTierLabelKey(job.tier))}
+                          {t(deconJobTierBadgeKey(job))}
                         </span>
                         <span className="decon-jobrow-time" data-decon-job-created={job.createdAt}>
                           {formatJobTime(job.createdAt)}

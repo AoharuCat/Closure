@@ -23,6 +23,8 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { closurePaletteThemes, resolveTheme } from '../../shared/themes/fluentTheme';
 import { openOrCreateChapterForEpisode } from './episodeWritingBridge';
+import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
+import { PreWriteSkipConfirmSection } from './PreWriteSkipConfirmSection';
 import {
   buildLeaderAutoRemediatePrompt,
   registerPreWriteReadinessPortalEnsurer,
@@ -140,6 +142,8 @@ function PreWriteReadinessModalInner() {
   const setActiveSidebarPanel = useAppStore((s) => s.setActiveSidebarPanel);
   const setProjectTreeOpen = useAppStore((s) => s.setProjectTreeOpen);
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
+  const openSettingsSection = useAppStore((s) => s.openSettingsSection);
+  const currentProject = useAppStore((s) => s.currentProject);
   const sendAgentMessage = useAppStore((s) => s.sendAgentMessage);
   const { t } = useI18n(resolvedLocale);
 
@@ -173,12 +177,7 @@ function PreWriteReadinessModalInner() {
   const totalFailed = (result.failedChecks?.length ?? 0) || autoChecks.length + authorChecks.length;
   const localizedResultSummary = formatPreWriteResultSummary(
     result,
-    {
-      chapterNumber,
-      totalFailed,
-      autoCount: autoChecks.length,
-      authorCount: authorChecks.length,
-    },
+    { chapterNumber, totalFailed, autoCount: autoChecks.length, authorCount: authorChecks.length },
     t,
   );
 
@@ -202,6 +201,8 @@ function PreWriteReadinessModalInner() {
     } else if (dest.kind === 'sidebar') {
       setProjectTreeOpen?.(true);
       setActiveSidebarPanel(dest.panel);
+    } else if (dest.kind === 'settings') {
+      openSettingsSection?.(dest.section);
     } else {
       setAgentPanelOpen(true);
     }
@@ -440,6 +441,21 @@ function PreWriteReadinessModalInner() {
                 </ul>
               </section>
             )}
+            <PreWriteSkipConfirmSection
+              checks={result.failedChecks ?? [...autoChecks, ...authorChecks]}
+              isSandbox={isSandboxShowcaseMeta(currentProject)}
+              disabled={rechecking}
+              onConfirmSkip={() => {
+                closeValveModal();
+                void openOrCreateChapterForEpisode({
+                  episode,
+                  action,
+                  t,
+                  skipReadinessValve: true,
+                });
+              }}
+              t={t}
+            />
           </DialogContent>
 
           <DialogActions className="outline-valve-actions">

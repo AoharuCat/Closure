@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: 現在のセッションのコンテキストスロットを消去しました
     turnMeta: ターン {turnId} · SHA {sha}
+    exemplars:
+      title: "文体サンプル適用サマリー"
+      densityBadge: "密度：{tier}"
+      abstractMutedBadge: "抽象的な文体指示はミュート中"
+      pinnedStat: "固定 {count} 件（{chars} 文字）"
+      dynamicStat: "動的 {count} 件（{chars} 文字）"
+      slotPinned: "固定"
+      slotDynamic: "動的"
   foreshadow:
     addButton: 伏線・情報差を追加
     badge:

@@ -296,6 +296,8 @@ import { reconcileStaleDeconJobsOnStartup } from './decon/deconJob';
 import { closeStaleRunningDistills } from './db/closureCraftDistillRepository';
 import { registerCraftIpc } from './ipc/craftIpc';
 import { registerDeconIpc } from './ipc/deconIpc';
+import { registerStyleExemplarIpc } from './ipc/styleExemplarIpc';
+import { registerTextModelReadinessProbeBridge } from './ipc/preWriteStyleContextBridge';
 import { backfillGlobalMaterials } from './db/materialIndexer';
 import {
   startGlobalMaterialWatcher,
@@ -1514,13 +1516,10 @@ function registerAllIpc() {
       );
     },
   });
-  // E10.2b（task 09-05）W3：手艺蒸馏管线两通道（craft:distill-run 批量入队 +
-  // craft:distill-status 台账查询；review 侧九通道归 W4/W5 UI waves）。
   registerCraftIpc();
-  // E10.3a（task 09-05）W6：拆解管线七通道（child A P0-P2 + 断点底座的控制面；
-  // canon 浏览/reports 等消费面通道归 child B 增补）。
   registerDeconIpc();
-  // Stage 2: Deep Inquiry v20 + /read 8-action co-reading + R40 Consultation + CardBoard (16 invoke + 1 event push).
+  registerStyleExemplarIpc();
+  registerTextModelReadinessProbeBridge();
   registerDeepInquiryIpc();
 }
 

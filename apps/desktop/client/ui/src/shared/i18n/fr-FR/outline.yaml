@@ -85,7 +85,14 @@ outlinePage:
     jumpWorldState: "Ouvrir Monde / Tables"
     jumpWriting: "Ouvrir Rédaction"
     jumpWritingRules: "Ouvrir Règles de style"
+    jumpModels: "Ouvrir Réglages → Modèles"
     jumpWorkbench: "Ouvrir Établi IA"
+    skipWithRiskBtn: "Accepter le risque et ignorer les garde-fous"
+    skipWithRiskHint: "Ignorer les garde-fous peut entraîner un style imprécis ou des incohérences ; confirmation requise."
+    skipWithRiskConfirmTitle: "Ignorer les garde-fous et rédiger maintenant ?"
+    skipWithRiskConfirmBody: "{count} préparation(s) préalable(s) restent incomplètes. Continuer ainsi peut provoquer dérive de prose, incohérence d’univers ou rupture entre chapitres. Continuer malgré tout ?"
+    skipDisabledNoModel: "Aucun modèle de texte utilisable n’est configuré. La rédaction ne peut ni démarrer ni être contournée."
+    skipDisabledSandbox: "Le bac à sable de démonstration 00000 interdit d’ignorer les garde-fous préalables."
     recheckAndContinueBtn: "Revérifier et continuer"
     recheckingBtn: "Vérification…"
     recheckPassedToast: "Tous les contrôles sont validés — ouverture du chapitre…"
@@ -100,6 +107,7 @@ outlinePage:
     listSeparator: ", "
     clauseSeparator: " ; "
     chapterNumLabel: Chapitre {num}
+    check_foundation_text_model_configured: "Aucun modèle de génération de texte utilisable n’est configuré. Ouvrez Réglages → Modèles avant de rédiger."
     checkSummary:
       project_document_readable: Le fichier de configuration du projet (project.yaml) est introuvable ou illisible ; la vérification préalable à la rédaction ne peut pas s'exécuter.
       input_valid: La validation des paramètres de vérification préalable à la rédaction a échoué. Vérifiez le projet actif et le chapitre cible, puis réessayez.
@@ -135,6 +143,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: "{count} brouillon(s) en attente dans l'atelier pour cet épisode."
     authorHint:
       project_document_readable: Vérifiez que le répertoire du projet est valide et que project.yaml est lisible.
+      foundation_text_model_configured: "Ouvrez Réglages → Modèles et activez au moins un modèle de génération de texte utilisable."
       foundation_creative_brief_core: Confirmez d'abord la prémisse centrale, le genre et le ton/accroche du livre.
       foundation_protagonist_card: Créez ou promouvez d'abord une fiche de protagoniste de rang S.
       foundation_writing_style_established: Ouvrez Règles de style pour choisir un ensemble adapté au genre — ou cliquez sur « Définir le style avec l'IA » — puis revenez cliquer sur Revérifier pour rédiger.

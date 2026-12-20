@@ -17,6 +17,23 @@ decon:
     coarseHint: "Fact layer + canon + metrics + book-level reading map"
     fineHint: "Skim plus 1-3 chosen craft dimensions"
     deepHint: "All dimensions + scene close-reads"
+  # ── Lightweight style exemplar mode ──
+  mode:
+    ariaLabel: "Book study mode"
+    recommendedBadge: "Recommended"
+    styleOnlyTitle: "Style Exemplars Only"
+    styleOnlyDesc: "Streamlined 3-step run saving 95%+ quota. Skips craft dimensions and review gates to extract 12–20 representative passages and proper nouns."
+    fullTitle: "Full Book Study"
+    fullDesc: "Skim / Focused / Deep tiers with full dimension analysis, reports, and craft card extraction."
+  badge:
+    styleExemplars: "Style Exemplars"
+  exemplars:
+    bindToProject: "Bind as Book Style"
+    bindToProjectNamed: "Bind as Book Style ({project})"
+    bindDone: "Style exemplars bound to the active project and style confirmation updated."
+    bindFailed: "Failed to bind style exemplars. Please try again."
+    mutateFailed: "Failed to save exemplar changes. Latest state restored."
+    statsOverviewToggle: "Style Metrics Overview (Secondary Report)"
   # ── 13 dimensions (DECON_DIMENSIONS) ──
   dim:
     huoke: "Reader Funnel"

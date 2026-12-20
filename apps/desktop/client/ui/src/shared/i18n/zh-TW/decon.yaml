@@ -14,6 +14,23 @@ decon:
     coarseHint: "事實層 + canon + 計量 + 書級讀法，摸清全書骨架"
     fineHint: "粗拆之上加選 1-3 個技法維度細問"
     deepHint: "全書全維度 + 名場面細批"
+  # ── 輕量文風範段模式 ──
+  mode:
+    ariaLabel: "拆書模式"
+    recommendedBadge: "推薦"
+    styleOnlyTitle: "僅提取文風範段"
+    styleOnlyDesc: "精簡 3 步流程、省 95%+ 額度，跳過技法維度與人工閘門，直出 12–20 段代表性原文與專名表。"
+    fullTitle: "完整拆書"
+    fullDesc: "粗拆 / 細拆 / 深度三檔，含全維度分析、報告閱讀與手藝卡提煉。"
+  badge:
+    styleExemplars: "文風範段"
+  exemplars:
+    bindToProject: "綁定為本書文風"
+    bindToProjectNamed: "綁定為本書文風（{project}）"
+    bindDone: "已將文風範段綁定為目前專案文風，並同步更新文風確認狀態。"
+    bindFailed: "綁定文風範段失敗，請重試。"
+    mutateFailed: "儲存範段改動失敗，已恢復最新狀態。"
+    statsOverviewToggle: "風格統計速覽（次級報告）"
   dim:
     huoke: "獲客漏斗"
     qidaigan: "期待感與鋪陳"

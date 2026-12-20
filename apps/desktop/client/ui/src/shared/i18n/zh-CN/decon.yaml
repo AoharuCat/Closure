@@ -22,6 +22,23 @@ decon:
     coarseHint: "事实层 + canon + 计量 + 书级读法，摸清全书骨架"
     fineHint: "粗拆之上加选 1-3 个手艺维细问"
     deepHint: "全书全维度 + 名场面细批"
+  # ── 轻量文风范段模式 ──
+  mode:
+    ariaLabel: "拆书模式"
+    recommendedBadge: "推荐"
+    styleOnlyTitle: "仅提取文风范段"
+    styleOnlyDesc: "精简 3 步流程、省 95%+ 额度，跳过手艺维与人工闸门，直出 12–20 段代表性原文与专名表。"
+    fullTitle: "完整拆书"
+    fullDesc: "粗拆 / 细拆 / 深度三档，含全维度分析、报告阅读与手艺卡提炼。"
+  badge:
+    styleExemplars: "文风范段"
+  exemplars:
+    bindToProject: "绑定为本书文风"
+    bindToProjectNamed: "绑定为本书文风（{project}）"
+    bindDone: "已将文风范段绑定为当前项目文风，并同步更新文风确认状态。"
+    bindFailed: "绑定文风范段失败，请重试。"
+    mutateFailed: "保存范段改动失败，已恢复最新状态。"
+    statsOverviewToggle: "风格统计速览（次级报告）"
   # ── 维度 13（DECON_DIMENSIONS 受控词表——zh 与契约 label 同词形）──
   dim:
     huoke: "获客漏斗"

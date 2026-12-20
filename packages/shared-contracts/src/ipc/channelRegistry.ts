@@ -4,10 +4,8 @@ export type IpcRiskLevel = 'read' | 'write' | 'billing' | 'privileged';
 export type IpcSandboxPolicy = 'allow' | 'deny-showcase-write' | 'deny-showcase-billing' | 'allow-global-in-sandbox';
 export type IpcAuditOrigin = 'baseline-247' | 'audited-wave-a1-93' | 'audited-wave-c1-credits' | 'audited-wave-e-file-grant' | 'audited-wave-5' | 'audited-wave-w2b' | 'audited-wave-w3b' | 'audited-wave-05x';
 export type IpcFunctionalDomain =
-  | 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph' | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry'
-  | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml' | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging'
-  | 'project-files' | 'project-lifecycle' | 'project-meta' | 'promise' | 'research' | 'safe-delete' | 'showcase-sandbox' | 'source-lifecycle'
-  | 'tasks-assets' | 'updater' | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world' | 'world-sim' | 'writing-rules';
+  | 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph' | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry' | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml' | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging'
+  | 'project-files' | 'project-lifecycle' | 'project-meta' | 'promise' | 'research' | 'safe-delete' | 'showcase-sandbox' | 'source-lifecycle' | 'tasks-assets' | 'updater' | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world' | 'world-sim' | 'writing-rules';
 
 export interface IpcRegistryEntry {
   readonly preloadPath: string; readonly topLevelKey: string; readonly channels: readonly string[]; readonly transport: IpcTransportKind; readonly domain: IpcFunctionalDomain;
@@ -656,6 +654,8 @@ export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'models.listCapabilityProbes', topLevelKey: 'models', channels: Object.freeze(['models:list-capability-probes']), transport: 'invoke', domain: 'model-providers', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
   Object.freeze({ preloadPath: 'models.probeCapabilities', topLevelKey: 'models', channels: Object.freeze(['models:probe-capabilities']), transport: 'invoke', domain: 'model-providers', risk: 'billing', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-billing', origin: 'audited-wave-05x' }),
   Object.freeze({ preloadPath: 'setting.dryRunWritingRules', topLevelKey: 'setting', channels: Object.freeze(['writing-rules:dry-run']), transport: 'invoke', domain: 'writing-rules', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'setting.loadStyleExemplars', topLevelKey: 'setting', channels: Object.freeze(['style-exemplars:load']), transport: 'invoke', domain: 'writing-rules', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'setting.mutateStyleExemplars', topLevelKey: 'setting', channels: Object.freeze(['style-exemplars:mutate']), transport: 'invoke', domain: 'writing-rules', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-05x' }),
 ]);
 
 export const PRELOAD_MAX_TOP_LEVEL_KEYS = 25 as const;

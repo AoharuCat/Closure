@@ -14,6 +14,23 @@ decon:
     coarseHint: "Faktenebene + Kanon + Kennzahlen + Buch-Leseplan"
     fineHint: "Grob-Scan plus 1–3 gewählte Handwerksdimensionen"
     deepHint: "Alle Dimensionen + Feinanalyse von Schlüsselszenen"
+  # ── Schlanker Stilproben-Modus ──
+  mode:
+    ariaLabel: "Buchanalyse-Modus"
+    recommendedBadge: "Empfohlen"
+    styleOnlyTitle: "Nur Stilproben"
+    styleOnlyDesc: "Schlanker 3-Schritte-Lauf mit über 95 % Kontingentersparnis. Überspringt Handwerksdimensionen und Prüfgates und liefert 12–20 repräsentative Passagen samt Eigennamenliste."
+    fullTitle: "Vollständige Buchanalyse"
+    fullDesc: "Stufen Grob / Gezielt / Tief mit voller Dimensionsanalyse, Berichten und Handwerkskarten."
+  badge:
+    styleExemplars: "Stilproben"
+  exemplars:
+    bindToProject: "Als Buchstil verknüpfen"
+    bindToProjectNamed: "Als Buchstil verknüpfen ({project})"
+    bindDone: "Stilproben mit dem aktiven Projekt verknüpft und Stilbestätigung aktualisiert."
+    bindFailed: "Stilproben konnten nicht verknüpft werden. Bitte versuche es erneut."
+    mutateFailed: "Änderungen an den Stilproben konnten nicht gespeichert werden. Letzter Stand wiederhergestellt."
+    statsOverviewToggle: "Stilkennzahlen-Überblick (Nebenbericht)"
   dim:
     huoke: "Lesertrichter"
     qidaigan: "Erwartung & Aufbau"

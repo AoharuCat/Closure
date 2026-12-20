@@ -1,5 +1,4 @@
 import type { IpcMainInvokeEvent } from 'electron';
-import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { emitClassifiedTaskFailureIncident } from '../observability/incidentSink';
@@ -54,14 +53,13 @@ import {
   deconStatsPayloadSchema,
   deconStylePayloadSchema,
   detectConservativeRatingScope,
-  normalizeSettingMdContent,
+  isDeconStyleOnlyDimensions,
 } from '@closure/shared-contracts';
 import type {
   DeconCreateInput,
   DeconCreateResult,
   DeconStartResult,
 } from '@closure/shared-contracts';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { assignmentThinkingControl } from '@closure/desktop-agent';
 import {
   deleteDeconJobCascade,
@@ -135,20 +133,22 @@ import {
 } from '../decon/p3Metrics';
 import { runDeconP4Craft } from '../decon/p4Craft';
 import { runDeconP4Style } from '../decon/p4Style';
+import { runDeconStyleOnlyP3b } from '../decon/styleOnlyRunner';
+import {
+  projectStyleExemplarsToStyleMd,
+  syncDeconExemplarPackToProject,
+} from './preWriteStyleContextBridge';
+import { confirmProjectWritingStyleSync } from './toolHandlers/styleConfirmationSync';
 import {
   runDeconP5BookReading,
   runDeconP5ChapterReview,
   runDeconP5SceneAnnotation,
 } from '../decon/p5Output';
 import { runDeconP6 } from '../decon/p6Craft';
-import { mergeDeconStyleCard } from '../decon/styleExport';
-import { registerSelfWrite } from '../fs/projectWatcher';
-import { withProjectLock } from '../fs/projectWriteLock';
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { sendDeconProgress } from './deconNotify';
 import { readTaskModelSlots } from './configIpc';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from './pathGuard';
-import { notifyUI } from './toolNotify';
+import { assertSafePath, assertWithinProject } from './pathGuard';
 
 // E10.3a/b 拆解管线 IPC（create/start/pause/cancel/delete/get/list/approve-review/confirm-rerun/
 // products/reports/export-style/list-plot-ruler-sources/export-plot-ruler）与主进程双轨/跨项目隔离。
@@ -336,6 +336,12 @@ export function buildDeconPhaseSteps(
   dimensions: readonly string[],
   tier?: DeconJob['tier'],
 ): DeconPhaseStep[] {
+  if (isDeconStyleOnlyDimensions(dimensions))
+    return [
+      { kind: 'pass', pass: 'p1a', runner: runDeconP1a as DeconPhaseRunner },
+      { kind: 'pass', pass: 'p3b', runner: runDeconStyleOnlyP3b as DeconPhaseRunner },
+      { kind: 'pass', pass: 'p4:style', runner: runDeconP4Style as DeconPhaseRunner },
+    ];
   const steps: DeconPhaseStep[] = [
     { kind: 'pass', pass: 'p1a', runner: runDeconP1a as DeconPhaseRunner },
     { kind: 'pass', pass: 'p1b', runner: runDeconP1b as DeconPhaseRunner },
@@ -675,7 +681,9 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         };
       }
       const reviewStatus: DeconReviewRow['status'] =
-        input.reviewCheckpoints === false ? 'off' : 'pending';
+        input.reviewCheckpoints === false || isDeconStyleOnlyDimensions(created.job.dimensions)
+          ? 'off'
+          : 'pending';
       // 闸门行初始化失败须回滚 job 行，避免留下无闸门会话。
       try {
         for (const checkpoint of DECON_REVIEW_CHECKPOINTS) {
@@ -1305,36 +1313,34 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         };
       }
       const payload = payloadParsed.data;
+      if (!targetAllowAdult && payload.exemplarPack?.ratingScope === 'adult_only') {
+        return {
+          ok: false,
+          error: 'operation-failed',
+          message: '当前目标项目为全龄/受限轨道，禁止将成人轨（adult_only）范段库落盘',
+        };
+      }
       const target = path.join(path.resolve(projectPath), 'settings', 'style.md');
       try {
-        assertWritableSafePath(target);
-        const merged = await withProjectLock(projectPath, () => {
-          let existingBody: string | null = null;
-          try {
-            existingBody = normalizeSettingMdContent(readFileSync(target, 'utf-8')) ?? null;
-          } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-          }
-          const result = mergeDeconStyleCard(
-            existingBody,
-            payload,
-            payload.bookTitle ?? '未命名材料',
+        const merged = await projectStyleExemplarsToStyleMd(
+          projectPath,
+          payload,
+          payload.bookTitle ?? '未命名材料',
+        );
+        if (payload.exemplarPack)
+          await syncDeconExemplarPackToProject(
+            projectPath,
+            jobId,
+            job.materialRef,
+            payload.exemplarPack,
+            now().toISOString(),
           );
-          mkdirSync(path.dirname(target), { recursive: true });
-          registerSelfWrite(target);
-          atomicWriteFileSync(target, result.content, 'utf-8');
-          return result;
-        });
-        try {
-          notifyUI({ type: 'file:changed', projectPath, path: '/settings/style.md' });
-        } catch {
-          // Best-effort UI notification; headless unit tests may omit BrowserWindow mock.
-        }
+        await confirmProjectWritingStyleSync(projectPath);
         try {
           const { publishDerivedSourceFileBestEffort } = await import('./projectFileIpc');
           await publishDerivedSourceFileBestEffort(projectPath, target, merged.content);
         } catch {
-          // Best-effort derived index sync; never fail style export after disk write.
+          /* best-effort */
         }
         return { ok: true, writtenSections: merged.writtenSections };
       } catch (err) {
@@ -1581,12 +1587,7 @@ function resolveDeconProjectForPath(
   return matched ? { projectId: matched.projectId, path: matched.path ?? resolved } : null;
 }
 
-/**
- * 校验拆书标尺只读 IPC 的项目上下文隔离：
- * - 未传 projectPath/projectId：只允许访问全局车道（`allowedProjectId = null`）；
- * - 传 projectPath：先走 `assertSafePath` + `assertWithinProject` 防逃逸，再映射到注册项目；
- * - 并传 projectPath 与 projectId：强制核对指向同一项目目录。
- */
+/** 校验拆书标尺只读 IPC 的项目上下文隔离。 */
 function resolveValidatedDeconProjectScope(input: { projectPath?: string; projectId?: string }):
   | { ok: true; allowedProjectId: string | null }
   | {
@@ -2014,12 +2015,7 @@ export async function recoverInterruptedDeconJobs(
   return { resumedIds, dismissedIds, failed };
 }
 
-/**
- * 注册拆解管线通道（registerAllIpc 恰调一次；同 channel 二次 ipcMain.handle 会抛错——
- * spec/shell/ipc-handlers.md 注册纪律）。E10.3b W3b：+ decon:approve-review（闸门确认）；
- * W5：+ decon:products / decon:reports（读面）/ decon:export-style（风格导出）；W7 小补③：
- * + decon:confirm-rerun（stale 确认重跑）。
- */
+/** 注册拆解管线通道（registerAllIpc 恰调一次）。 */
 function extractDeconShowcaseTarget(event: IpcMainInvokeEvent | undefined, input: unknown) {
   const rec = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const materialRef = typeof rec.materialRef === 'string' ? rec.materialRef.trim() : '';

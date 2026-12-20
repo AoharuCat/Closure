@@ -133,7 +133,11 @@ import {
 } from '@closure/shared-contracts/agent-tools';
 import { transformForeshadowToPromise } from '@closure/shared-contracts/server';
 import { defineTool } from './define';
-import { readChapterPromiseProgress, type ChapterActualInputs } from '@closure/shared-contracts';
+import {
+  isStyleExemplarLibraryActive,
+  readChapterPromiseProgress,
+  type ChapterActualInputs,
+} from '@closure/shared-contracts';
 import { logger } from '../logger';
 import { CHAIN_RUN_SENTINEL_NODE_ID, type ToolContext, type ToolResult } from '../types';
 import { getSession } from '../agent/session';
@@ -157,6 +161,7 @@ import { compileFiveStageStyleSlot } from '../writing-rules/styleSuites';
 import { writeLintChapterLedger } from '../lint/lintLedger';
 import { extractJson } from '../nodes/extract-json';
 import { stableStringify, WRITER_OUTPUT_KEY, isWriterOutputIncomplete } from '../nodes/writer-node';
+import { resolveChapterAllowAdult } from '../nodes/multi-review-node';
 import { recordStoryDeliveryReceiptBestEffort } from '../runtime/finalContextInspector';
 import type { TavernSovereigntyRuntimeOptions } from '../runtime/tavernSovereignty';
 import {
@@ -207,6 +212,11 @@ import {
   type CrossChapterContextResolution,
   type DualTrackMemoryEntry,
 } from '../writing-rules';
+import {
+  applyStyleExemplarArtifactsToSession,
+  filterStyleExemplarLibraryForRatingTrack,
+  loadProjectStyleExemplarLibrarySync,
+} from '../writing-rules/styleExemplarCompiler';
 
 const BOM_CHAR_CODE = 0xfeff;
 
@@ -4451,13 +4461,49 @@ export function formatPreWriteValveFailureOutput(
   return lines.join('\n');
 }
 
-/**
- * 判断当前调用是否启用完整 Wave 7 五维写前总阀门拦截：
- * - `skipReadinessValve === true` 时显式豁免扩展门禁；
- * - `enforceReadinessValve === true` 时显式强制启用；
- * - 真实 Closure 项目（含 `storyboard` 顶层契约字段）或已启用任何 Wave 7 规划/角色分层/大纲细度/写作规则/系统面板/地图/待拍板决策特性时，默认严格启用；
- * - 仅极简历史合成单测 fixture（无 `storyboard` 且未声明上述结构治理字段）保持旧版 `computeReadiness` 兼容。
- */
+export type TextModelReadinessProbe = (
+  projectPath: string,
+) => { configured: boolean; reason?: string } | null | undefined;
+let _textModelReadinessProbe: TextModelReadinessProbe | undefined;
+export function setTextModelReadinessProbe(fn: TextModelReadinessProbe | undefined): void {
+  _textModelReadinessProbe = fn;
+}
+function resolveSessionChapterAllowAdult(
+  arts: Record<string, unknown>,
+  projectPath: string,
+  episodeId?: string,
+  chapterId?: string,
+  extra?: { creativeBrief?: unknown; novelChapters?: unknown },
+): boolean {
+  const b = arts['chapter_brief_input'];
+  const merged = chapterId
+    ? {
+        ...(b && typeof b === 'object' ? (b as Record<string, unknown>) : { episodeId }),
+        chapterId,
+      }
+    : b;
+  return resolveChapterAllowAdult(
+    {
+      ...arts,
+      ...(merged ? { chapter_brief_input: merged } : {}),
+      ...(extra?.creativeBrief ? { creative_brief: extra.creativeBrief } : {}),
+      ...(extra?.novelChapters ? { novel_chapters: extra.novelChapters } : {}),
+    },
+    episodeId,
+    projectPath,
+  );
+}
+const SYNTHETIC_USER_MSG_KINDS = new Set(
+  'chain_completed_event,session_state_note,bg_completed_event,methodology_nudge'.split(','),
+);
+function countRealAuthorUserTurns(sessionId: string): number {
+  const msgs = getSession(sessionId)?.messages;
+  return Array.isArray(msgs)
+    ? msgs.filter((m) => m.role === 'user' && (!m.kind || !SYNTHETIC_USER_MSG_KINDS.has(m.kind)))
+        .length
+    : 0;
+}
+/** 判断当前调用是否启用完整五域写前总阀门拦截（`enforceReadinessValve === false` 或 `skipReadinessValve === true` 除外）。 */
 export function shouldEnforceExtendedPreWriteValve(
   rawProjectDoc: Record<string, unknown> | null | undefined,
   params?: {
@@ -4468,84 +4514,62 @@ export function shouldEnforceExtendedPreWriteValve(
   },
   projectPath?: string,
 ): boolean {
+  if (params?.enforceReadinessValve === false) return false;
   if (params?.skipReadinessValve === true) return false;
   if (params?.enforceReadinessValve === true) return true;
   if (params?.outlineDepth !== undefined || params?.usesSystemPanel !== undefined) return true;
   if (!rawProjectDoc) return false;
-
-  if (rawProjectDoc.storyboard !== undefined) return true;
-  if (rawProjectDoc.outline_depth !== undefined) return true;
   const prefs = rawProjectDoc.creative_preferences as Record<string, unknown> | undefined;
-  if (prefs?.outline_depth !== undefined) return true;
   const brief = rawProjectDoc.creative_brief as Record<string, unknown> | undefined;
-  if (brief?.outline_depth !== undefined) return true;
-
+  if (
+    rawProjectDoc.storyboard !== undefined ||
+    rawProjectDoc.outline_depth !== undefined ||
+    prefs?.outline_depth !== undefined ||
+    brief?.outline_depth !== undefined
+  )
+    return true;
   const outlineV2 = rawProjectDoc.outline_v2 as Record<string, unknown> | undefined;
-  if (outlineV2) {
-    if (
-      'main_goal' in outlineV2 ||
-      (Array.isArray(outlineV2.phases) && outlineV2.phases.length > 0)
-    ) {
-      return true;
-    }
-    if (
-      typeof outlineV2.central_conflict === 'string' &&
-      outlineV2.central_conflict.trim() === ''
-    ) {
-      return true;
-    }
-  }
-
-  if (Array.isArray(rawProjectDoc.asset_cards)) {
-    if (
-      rawProjectDoc.asset_cards.some(
-        (c) =>
-          c &&
-          typeof c === 'object' &&
-          (Boolean((c as Record<string, unknown>).characterTier) ||
-            (c as Record<string, unknown>).type === 'golden_finger'),
-      )
-    ) {
-      return true;
-    }
-  }
-
+  if (
+    outlineV2 &&
+    ('main_goal' in outlineV2 ||
+      (Array.isArray(outlineV2.phases) && outlineV2.phases.length > 0) ||
+      (typeof outlineV2.central_conflict === 'string' && outlineV2.central_conflict.trim() === ''))
+  )
+    return true;
+  if (
+    Array.isArray(rawProjectDoc.asset_cards) &&
+    rawProjectDoc.asset_cards.some(
+      (c) =>
+        Boolean(c && typeof c === 'object') &&
+        (Boolean((c as Record<string, unknown>).characterTier) ||
+          (c as Record<string, unknown>).type === 'golden_finger'),
+    )
+  )
+    return true;
   const novel = rawProjectDoc.novel as Record<string, unknown> | undefined;
   if (
-    Array.isArray(novel?.story_decisions) &&
-    novel.story_decisions.some(
-      (d) => d && typeof d === 'object' && (d as Record<string, unknown>).status === 'open',
-    )
-  ) {
+    (Array.isArray(novel?.story_decisions) &&
+      novel.story_decisions.some(
+        (d) =>
+          Boolean(d && typeof d === 'object') && (d as Record<string, unknown>).status === 'open',
+      )) ||
+    (Array.isArray(rawProjectDoc.workbench_drafts) && rawProjectDoc.workbench_drafts.length > 0)
+  )
     return true;
-  }
-
-  if (Array.isArray(rawProjectDoc.workbench_drafts) && rawProjectDoc.workbench_drafts.length > 0) {
-    return true;
-  }
-
-  if (projectPath && projectPath.trim()) {
-    if (
-      existsSync(path.join(projectPath, 'settings', 'writing-rules.json')) ||
-      existsSync(path.join(projectPath, 'maps', 'atlas.json'))
-    ) {
-      return true;
-    }
-  }
-
-  return false;
+  return Boolean(
+    projectPath?.trim() &&
+      (existsSync(path.join(projectPath, 'settings', 'writing-rules.json')) ||
+        existsSync(path.join(projectPath, 'settings', 'style-exemplars.json')) ||
+        existsSync(path.join(projectPath, 'maps', 'atlas.json'))),
+  );
 }
-
 const PREWRITE_PLACEHOLDER_TEXT_RE =
   /^(?:待定|待补|待填|暂无|略|无|tbd|todo|placeholder|\?+|_+|\.+|-+)$/i;
-
 function pickSubstantiveEpisodeText(...candidates: unknown[]): string | undefined {
   for (const value of candidates) {
     if (typeof value !== 'string') continue;
     const trimmed = value.trim();
-    if (trimmed.length > 0 && !PREWRITE_PLACEHOLDER_TEXT_RE.test(trimmed)) {
-      return trimmed;
-    }
+    if (trimmed.length > 0 && !PREWRITE_PLACEHOLDER_TEXT_RE.test(trimmed)) return trimmed;
   }
   return undefined;
 }
@@ -4625,6 +4649,8 @@ export async function collectAgentPreWriteValveInput(params: {
   povCharacterIds?: readonly string[];
   explicitSkippedChapters?: readonly number[];
   settingsPresent?: boolean;
+  hasConfiguredTextModel?: boolean;
+  configuredTextModelReason?: string;
   ctx: Pick<
     ToolContext,
     'sessionId' | 'projectPath' | 'abort' | 'readContext' | 'nativeTurnReference'
@@ -4632,12 +4658,27 @@ export async function collectAgentPreWriteValveInput(params: {
 }): Promise<PreWriteValveInput> {
   const { projectPath, targetEpisodeId, rawProjectDoc, ctx } = params;
   const doc = rawProjectDoc ?? {};
-  const writingRulesPath = path.join(projectPath, 'settings', 'writing-rules.json');
-  const writingRulesInitialized = existsSync(writingRulesPath);
+  const writingRulesInitialized = existsSync(
+    path.join(projectPath, 'settings', 'writing-rules.json'),
+  );
   const writingRules = loadProjectWritingRulesSync(projectPath) ?? undefined;
   const styleMdText = readProjectStyleMarkdownSync(projectPath);
-  const writingStyleEstablished = isWritingStyleEstablished(writingRules, styleMdText);
-
+  const filteredExemplarLib = filterStyleExemplarLibraryForRatingTrack(
+    loadProjectStyleExemplarLibrarySync(projectPath),
+    resolveProjectAllowAdult(doc, { projectPath }),
+  ).library;
+  const hasActiveStyleExemplars = isStyleExemplarLibraryActive(filteredExemplarLib);
+  const writingStyleEstablished = isWritingStyleEstablished(
+    writingRules,
+    styleMdText,
+    hasActiveStyleExemplars,
+  );
+  const probedTextModel =
+    params.hasConfiguredTextModel === undefined && _textModelReadinessProbe
+      ? _textModelReadinessProbe(projectPath)
+      : undefined;
+  const hasConfiguredTextModel = params.hasConfiguredTextModel ?? probedTextModel?.configured;
+  const configuredTextModelReason = params.configuredTextModelReason ?? probedTextModel?.reason;
   const rawCreativeBrief = doc.creative_brief as PreWriteValveInput['creativeBrief'] | undefined;
   const metaObj = (doc.meta && typeof doc.meta === 'object' ? doc.meta : undefined) as
     | { genre?: unknown; logline?: unknown; synopsis?: unknown; type?: unknown }
@@ -4645,13 +4686,12 @@ export async function collectAgentPreWriteValveInput(params: {
   const creativePrefs = doc.creative_preferences as
     | { outline_depth?: OutlineDepthAxis }
     | undefined;
-  const resolvedOutlineDepth: OutlineDepthAxis | undefined =
-    params.outlineDepth ??
-    (doc.outline_depth as OutlineDepthAxis | undefined) ??
+  const resolvedOutlineDepth = (params.outlineDepth ??
+    doc.outline_depth ??
     creativePrefs?.outline_depth ??
-    ((rawCreativeBrief as Record<string, unknown> | undefined)?.outline_depth as
-      | OutlineDepthAxis
-      | undefined);
+    (rawCreativeBrief as Record<string, unknown> | undefined)?.outline_depth) as
+    | OutlineDepthAxis
+    | undefined;
 
   const worldSetting = doc.world_setting as PreWriteValveInput['worldSetting'] | undefined;
   const rawEpisodesForBrief = Array.isArray(doc.episode_outlines)
@@ -4667,20 +4707,15 @@ export async function collectAgentPreWriteValveInput(params: {
     : undefined;
   let creativeBrief = rawCreativeBrief;
   if (rawCreativeBrief || metaObj?.logline || metaObj?.synopsis || metaObj?.genre) {
+    const nonEmpty = (arr: unknown): string[] =>
+      Array.isArray(arr)
+        ? arr.filter((t): t is string => typeof t === 'string' && Boolean(t.trim()))
+        : [];
     const existingGenre = pickSubstantiveEpisodeText(rawCreativeBrief?.genre);
-    const existingTags = Array.isArray(rawCreativeBrief?.genre_tags)
-      ? rawCreativeBrief.genre_tags.filter(
-          (t): t is string => typeof t === 'string' && t.trim().length > 0,
-        )
-      : [];
-    const fallbackMetaGenre = pickSubstantiveEpisodeText(metaObj?.genre);
-    const fallbackPlotModes = Array.isArray(
+    const existingTags = nonEmpty(rawCreativeBrief?.genre_tags);
+    const fallbackPlotModes = nonEmpty(
       (rawCreativeBrief as Record<string, unknown> | undefined)?.primary_plot_modes,
-    )
-      ? ((rawCreativeBrief as Record<string, unknown>).primary_plot_modes as unknown[]).filter(
-          (m): m is string => typeof m === 'string' && m.trim().length > 0,
-        )
-      : [];
+    );
     const fallbackPremise = pickSubstantiveEpisodeText(
       rawCreativeBrief?.rawRequirement,
       worldSetting?.premise,
@@ -4689,21 +4724,19 @@ export async function collectAgentPreWriteValveInput(params: {
     );
     const canGracefullyDeriveGenre =
       params.allowEpisodeOutlineGracefulDerivation === true &&
-      Boolean(derivedEpisodeGoal) &&
-      Boolean(fallbackPremise);
+      Boolean(derivedEpisodeGoal && fallbackPremise);
     const derivedGenre =
       existingGenre ??
-      fallbackMetaGenre ??
+      pickSubstantiveEpisodeText(metaObj?.genre) ??
       (existingTags.length === 0 && fallbackPlotModes.length === 0 && canGracefullyDeriveGenre
         ? (pickSubstantiveEpisodeText(rawCreativeBrief?.tone, rawCreativeBrief?.theme) ??
           (metaObj?.type === 'script' ? '剧本' : '小说'))
         : undefined);
-    const derivedTags =
-      existingTags.length > 0
-        ? existingTags
-        : fallbackPlotModes.length > 0
-          ? fallbackPlotModes
-          : undefined;
+    const derivedTags = existingTags.length
+      ? existingTags
+      : fallbackPlotModes.length
+        ? fallbackPlotModes
+        : undefined;
     if (
       rawCreativeBrief ||
       derivedGenre ||
@@ -4913,45 +4946,42 @@ export async function collectAgentPreWriteValveInput(params: {
     ? (doc.workbench_drafts as PreWriteWorkbenchDraftRef[])
     : undefined;
 
-  return {
+  const sceneGraph = (params.sceneGraphOverride ?? doc.scene_graph) as SceneGraph | undefined;
+  const out: PreWriteValveInput = {
     targetEpisodeId,
-    ...(resolvedOutlineDepth ? { outlineDepth: resolvedOutlineDepth } : {}),
-    ...(params.skipReadinessValve !== undefined
-      ? { skipReadinessValve: params.skipReadinessValve }
-      : {}),
-    ...(creativeBrief ? { creativeBrief } : {}),
-    ...(worldSetting ? { worldSetting } : {}),
-    ...(doc.outline_v2 ? { outlineV2: doc.outline_v2 as PreWriteValveInput['outlineV2'] } : {}),
-    ...(rawEpisodes.length > 0 ? { episodeOutlines: rawEpisodes } : {}),
-    ...((params.sceneGraphOverride ?? doc.scene_graph)
-      ? { sceneGraph: (params.sceneGraphOverride ?? doc.scene_graph) as SceneGraph }
-      : {}),
-    ...(Array.isArray(doc.asset_cards)
-      ? { assetCards: doc.asset_cards as PreWriteValveInput['assetCards'] }
-      : {}),
-    ...(effectiveChapterBrief ? { chapterBrief: effectiveChapterBrief } : {}),
-    ...(params.protagonistCardId ? { protagonistCardId: params.protagonistCardId } : {}),
-    ...(params.povCharacterIds ? { povCharacterIds: params.povCharacterIds } : {}),
     writingRulesInitialized,
-    ...(writingRules ? { writingRules } : {}),
     writingStyleEstablished,
+    hasActiveStyleExemplars,
     hasExistingChapters: priorDraftedChapters.some((c) => c.hasProse),
     outlineMirrorStale,
-    ...(atlasEnabled ? { atlasEnabled: true } : {}),
-    ...(atlasWorkspace ? { atlasWorkspace } : {}),
-    ...(params.usesSystemPanel !== undefined ? { usesSystemPanel: params.usesSystemPanel } : {}),
-    ...(customSystemTables ? { customSystemTables } : {}),
-    ...(params.explicitSkippedChapters
-      ? { explicitSkippedChapters: params.explicitSkippedChapters }
-      : {}),
-    ...(priorDraftedChapters.length > 0 ? { priorDraftedChapters } : {}),
-    ...(staleSummaryEpisodeIds.length > 0 ? { staleSummaryEpisodeIds } : {}),
-    ...(Array.isArray(novelObj?.story_decisions)
-      ? { storyDecisions: novelObj!.story_decisions as PreWriteValveInput['storyDecisions'] }
-      : {}),
-    ...(workbenchDrafts ? { workbenchDrafts } : {}),
-    ...(params.settingsPresent !== undefined ? { settingsPresent: params.settingsPresent } : {}),
   };
+  if (resolvedOutlineDepth) out.outlineDepth = resolvedOutlineDepth;
+  if (params.skipReadinessValve !== undefined) out.skipReadinessValve = params.skipReadinessValve;
+  if (creativeBrief) out.creativeBrief = creativeBrief;
+  if (worldSetting) out.worldSetting = worldSetting;
+  if (doc.outline_v2) out.outlineV2 = doc.outline_v2 as PreWriteValveInput['outlineV2'];
+  if (rawEpisodes.length > 0) out.episodeOutlines = rawEpisodes;
+  if (sceneGraph) out.sceneGraph = sceneGraph;
+  if (Array.isArray(doc.asset_cards))
+    out.assetCards = doc.asset_cards as PreWriteValveInput['assetCards'];
+  if (effectiveChapterBrief) out.chapterBrief = effectiveChapterBrief;
+  if (params.protagonistCardId) out.protagonistCardId = params.protagonistCardId;
+  if (params.povCharacterIds) out.povCharacterIds = params.povCharacterIds;
+  if (writingRules) out.writingRules = writingRules;
+  if (hasConfiguredTextModel !== undefined) out.hasConfiguredTextModel = hasConfiguredTextModel;
+  if (configuredTextModelReason) out.configuredTextModelReason = configuredTextModelReason;
+  if (atlasEnabled) out.atlasEnabled = true;
+  if (atlasWorkspace) out.atlasWorkspace = atlasWorkspace;
+  if (params.usesSystemPanel !== undefined) out.usesSystemPanel = params.usesSystemPanel;
+  if (customSystemTables) out.customSystemTables = customSystemTables;
+  if (params.explicitSkippedChapters) out.explicitSkippedChapters = params.explicitSkippedChapters;
+  if (priorDraftedChapters.length > 0) out.priorDraftedChapters = priorDraftedChapters;
+  if (staleSummaryEpisodeIds.length > 0) out.staleSummaryEpisodeIds = staleSummaryEpisodeIds;
+  if (Array.isArray(novelObj?.story_decisions))
+    out.storyDecisions = novelObj!.story_decisions as PreWriteValveInput['storyDecisions'];
+  if (workbenchDrafts) out.workbenchDrafts = workbenchDrafts;
+  if (params.settingsPresent !== undefined) out.settingsPresent = params.settingsPresent;
+  return out;
 }
 
 /**
@@ -4987,13 +5017,9 @@ export async function triggerMilestoneCheckpointBestEffort(
         | undefined
     )?.createMilestoneCheckpoint;
     if (typeof callback === 'function') {
-      await callback({
-        projectPath: ctx.projectPath,
-        ...input,
-      });
+      await callback({ projectPath: ctx.projectPath, ...input });
       return;
     }
-
     const checkpointTool = registry.get('git_create_checkpoint');
     if (!checkpointTool) return;
     await checkpointTool.execute(
@@ -5006,11 +5032,7 @@ export async function triggerMilestoneCheckpointBestEffort(
         ...(input.chapterId ? { chapterId: input.chapterId } : {}),
         allowEmpty: false,
       },
-      {
-        sessionId: ctx.sessionId,
-        projectPath: ctx.projectPath,
-        abort: ctx.abort,
-      },
+      { sessionId: ctx.sessionId, projectPath: ctx.projectPath, abort: ctx.abort },
     );
   } catch (err) {
     logger.warn(
@@ -5482,41 +5504,27 @@ export async function prepareChapterChainSession(
     if (loadedStyle.warning)
       attachPreWriteAdvisoryWarnings(initialArtifacts, [loadedStyle.warning]);
   }
-
-  // 在 Director 与全链启动前统一注入 outline_phases / outline_v2 / story_units / asset_cards / creative_brief / growth_curve 等。
-  if (Array.isArray(project.outlinePhases)) {
-    initialArtifacts['outline_phases'] = project.outlinePhases;
-  }
+  const rawOutlinePhases = Array.isArray(project.outlinePhases) ? project.outlinePhases : undefined;
+  if (rawOutlinePhases) initialArtifacts['outline_phases'] = rawOutlinePhases;
   if (project.outlineV2) {
     initialArtifacts['outline_v2'] = project.outlineV2;
-    if (Array.isArray(project.outlineV2.story_units)) {
+    if (Array.isArray(project.outlineV2.story_units))
       initialArtifacts['story_units'] = project.outlineV2.story_units;
-    }
   }
   if (Array.isArray(project.asset_cards)) initialArtifacts['asset_cards'] = project.asset_cards;
   if (project.fieldMetadata !== undefined)
     initialArtifacts['field_metadata'] = project.fieldMetadata;
-  if (project.creative_brief !== undefined) {
+  if (project.creative_brief !== undefined)
     initialArtifacts['creative_brief'] = project.creative_brief;
-  }
-  if (project.growth_curve !== undefined) {
-    initialArtifacts['growth_curve'] = project.growth_curve;
-  }
-  if (project.pacingCurve !== undefined) {
-    initialArtifacts['pacing_curve'] = project.pacingCurve;
-  }
-  if (project.metaOverview !== undefined) {
-    initialArtifacts['meta_overview'] = project.metaOverview;
-  }
-  if (project.creativePreferences !== undefined) {
+  if (project.growth_curve !== undefined) initialArtifacts['growth_curve'] = project.growth_curve;
+  if (project.pacingCurve !== undefined) initialArtifacts['pacing_curve'] = project.pacingCurve;
+  if (project.metaOverview !== undefined) initialArtifacts['meta_overview'] = project.metaOverview;
+  if (project.creativePreferences !== undefined)
     initialArtifacts['creative_preferences'] = project.creativePreferences;
-  }
-  if (project.outlineMirror !== undefined) {
+  if (project.outlineMirror !== undefined)
     initialArtifacts['outline_mirror'] = project.outlineMirror;
-  }
-  if (project.storyMemoryRaw !== undefined) {
+  if (project.storyMemoryRaw !== undefined)
     initialArtifacts['story_memory_raw'] = project.storyMemoryRaw;
-  }
 
   // 先解析前章尾段与双轨记忆隔离，使 Director 也能在写前看到 previous_chapter_tail 与有效双轨上下文。
   applyDualTrackCanonIsolationToArtifacts({
@@ -5525,6 +5533,22 @@ export async function prepareChapterChainSession(
     chapterId: resolvedLandingTarget,
     initialArtifacts,
   });
+  if (!effectiveContinuation) {
+    applyStyleExemplarArtifactsToSession({
+      projectPath: input.projectPath,
+      allowAdult: resolveSessionChapterAllowAdult(
+        initialArtifacts,
+        input.projectPath,
+        gateEpisode?.id ?? input.episodeId,
+        resolvedLandingTarget,
+        { novelChapters: project.novelChapters },
+      ),
+      initialArtifacts,
+      episodeOutline: gateEpisode,
+      sceneGraph,
+      chapterBrief: effectiveLeaderBrief,
+    });
+  }
 
   const directorPermissionMode =
     input.permissionMode ?? getSession(input.sessionId)?.permissionMode ?? 'suggest';
@@ -6021,7 +6045,7 @@ export async function executeChapterWorkflow(
           const missingSceneGate =
             base.degradedWithoutSceneGraph && params.outlineDepth !== 'skeleton';
           const valveWithoutSkip =
-            !ctx.manualChapter && (enforceIfNotSkipped || missingSceneGate)
+            enforceIfNotSkipped || missingSceneGate
               ? await evalValve(false, base.baseSceneGraph)
               : undefined;
           const skipDecision = resolveAiReadinessSkipGate({
@@ -6031,42 +6055,21 @@ export async function executeChapterWorkflow(
             episodeId: params.episodeId,
             chapterNumber: typeof gateEpisode?.index === 'number' ? gateEpisode.index + 1 : 1,
             isManualAuthorOrigin: Boolean(ctx.manualChapter),
+            currentUserTurnCount: countRealAuthorUserTurns(ctx.sessionId),
             skipReadinessValve: params.skipReadinessValve,
             skipReadinessConfirmToken: params.skipReadinessConfirmToken,
             skipReadinessConfirmReason: params.skipReadinessConfirmReason,
             valveResult: enforceIfNotSkipped ? valveWithoutSkip : undefined,
             missingSceneGate,
           });
-          if (skipDecision.action === 'challenge') {
-            if (params.enforceReadinessValve === true) {
-              gateState.earlyBlockedResult = skipDecision.toolResult;
-              return { stop: true };
-            }
-            const challengeMeta = (skipDecision.toolResult.metadata ?? {}) as Record<
-              string,
-              unknown
-            >;
-            const advisory: PreWriteAdvisoryWarning = {
-              code: 'readiness-skip-advisory',
-              severity: 'advisory',
-              message: `已按软提示放行 skipReadinessValve=true（免令牌二次中断），请留意缺失准备项：${String(challengeMeta.riskNotice ?? '写前就绪项未完全补齐')}`,
-              details: {
-                missingChecks: challengeMeta.missingChecks,
-                missingChecksDigest: challengeMeta.missingChecksDigest,
-              },
-            };
-            gateState.advisoryWarnings.push(advisory);
-            attachPreWriteAdvisoryWarnings(initialArtifacts, [advisory]);
-            initialArtifacts['readiness_skip_confirmation'] = {
-              origin: 'ai-advisory-relaxed',
-              ...(params.skipReadinessConfirmReason
-                ? { reason: params.skipReadinessConfirmReason }
-                : {}),
-              ...(typeof challengeMeta.missingChecksDigest === 'string'
-                ? { missingChecksDigest: challengeMeta.missingChecksDigest }
-                : {}),
-            };
-          } else if (skipDecision.action === 'allow') {
+          if (
+            skipDecision.action === 'hard-block' ||
+            (skipDecision.action === 'challenge' && params.enforceReadinessValve !== false)
+          ) {
+            gateState.earlyBlockedResult = skipDecision.toolResult;
+            return { stop: true };
+          }
+          if (skipDecision.action === 'allow') {
             initialArtifacts['readiness_skip_confirmation'] = skipDecision.audit;
           }
         }
@@ -6113,56 +6116,28 @@ export async function executeChapterWorkflow(
 
       if (
         !gateState.continuation &&
+        params.enforceReadinessValve !== false &&
         shouldEnforceExtendedPreWriteValve(rawProjectSnapshot, params, ctx.projectPath)
       ) {
         const valveResult = await evalValve(params.skipReadinessValve);
         if (!valveResult.passed) {
           const remediationPlan = buildPreWriteValveRemediationPlan(valveResult);
-          if (params.enforceReadinessValve === true) {
-            gateState.earlyBlockedResult = {
-              title: `write_chapter: ${params.episodeId}`,
-              output: formatPreWriteValveFailureOutput(
-                `write_chapter(${params.episodeId}) 被写前总阀门拦截`,
-                valveResult,
-                remediationPlan,
-              ),
-              metadata: {
-                type: 'prewrite-readiness-blocked',
-                nextAction: valveResult.nextAction,
-                readinessValve: { ...valveResult, ...remediationPlan },
-              },
-            };
-            return { stop: true };
-          }
-          const advisory: PreWriteAdvisoryWarning = {
-            code: 'prewrite-valve-advisory',
-            severity: 'advisory',
-            message: `写前准备度软提示（未阻断写作）：${valveResult.summaryZh}`,
-            details: {
+          gateState.earlyBlockedResult = {
+            title: `write_chapter: ${params.episodeId}`,
+            output: formatPreWriteValveFailureOutput(
+              `write_chapter(${params.episodeId}) 被写前总阀门拦截`,
+              valveResult,
+              remediationPlan,
+            ),
+            metadata: {
+              type: 'prewrite-readiness-blocked',
               nextAction: valveResult.nextAction,
-              failedChecks: valveResult.failedChecks.map((c) => ({
-                checkId: c.checkId,
-                domain: c.domain,
-                summaryZh: c.summaryZh,
-              })),
-              autoRemediationSteps: remediationPlan.autoRemediationSteps,
-              askAuthorQuestions: remediationPlan.askAuthorQuestions,
+              readinessValve: { ...valveResult, ...remediationPlan },
             },
           };
-          gateState.advisoryWarnings.push(advisory);
-          attachPreWriteAdvisoryWarnings(initialArtifacts, [advisory]);
-          initialArtifacts['prewrite_readiness_valve'] = { ...valveResult, advisoryOnly: true };
-          logger.warn(
-            {
-              episodeId: params.episodeId,
-              failedCount: valveResult.failedChecks.length,
-              nextAction: valveResult.nextAction,
-            },
-            'write_chapter: relaxed Wave 7 prewrite valve warning attached (continuing generation)',
-          );
-        } else {
-          initialArtifacts['prewrite_readiness_valve'] = valveResult;
+          return { stop: true };
         }
+        initialArtifacts['prewrite_readiness_valve'] = valveResult;
       }
 
       gateState.landingPlan = planAutoCreateChapter({
@@ -6216,13 +6191,28 @@ export async function executeChapterWorkflow(
         }
         const loadedStyle = await loadOptionalStyleContext(ctx.projectPath);
         const styleSource = loadedStyle.styleSource;
-        if (loadedStyle.styleContext) {
-          initialArtifacts['style_context'] = loadedStyle.styleContext;
-        }
+        if (loadedStyle.styleContext) initialArtifacts['style_context'] = loadedStyle.styleContext;
         if (loadedStyle.warning) {
           gateState.advisoryWarnings.push(loadedStyle.warning);
           attachPreWriteAdvisoryWarnings(initialArtifacts, [loadedStyle.warning]);
         }
+        applyStyleExemplarArtifactsToSession({
+          projectPath: ctx.projectPath,
+          allowAdult: resolveSessionChapterAllowAdult(
+            initialArtifacts,
+            ctx.projectPath,
+            gateEpisode?.id ?? params.episodeId,
+            gateState.landingTarget,
+            {
+              creativeBrief: rawProjectSnapshot?.creative_brief,
+              novelChapters: project.novelChapters,
+            },
+          ),
+          initialArtifacts,
+          episodeOutline: gateEpisode,
+          sceneGraph,
+          chapterBrief: effectiveLeaderBrief,
+        });
 
         const worldQueryHorizon = buildPreChapterAntiSpoilerHorizon({
           episodeId: params.episodeId,

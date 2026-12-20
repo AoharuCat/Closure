@@ -31,6 +31,7 @@ import {
   deconEligibleMaterials,
   deconEstimateNoteKey,
   deconEstimateRows,
+  deconJobTierBadgeKey,
   deconPassEtaMs,
   deconPassLabel,
   deconPendingReview,
@@ -508,6 +509,21 @@ describe('payload 形态守卫（unknown seam）', () => {
     expect(isDeconCanonPayloadLike(null)).toBe(false);
     expect(isDeconCanonPayloadLike('text')).toBe(false);
     expect(isDeconCanonPayloadLike([1, 2])).toBe(false);
+  });
+
+  it('deconJobTierBadgeKey 区分轻量文风范段与粗/细/深档位', () => {
+    expect(
+      deconJobTierBadgeKey(jobFixture({ tier: 'coarse', dimensions: ['style_exemplars'] })),
+    ).toBe('decon.badge.styleExemplars');
+    expect(deconJobTierBadgeKey(jobFixture({ tier: 'coarse', dimensions: ['style'] }))).toBe(
+      'decon.tier.coarse',
+    );
+    expect(deconJobTierBadgeKey(jobFixture({ tier: 'fine', dimensions: ['qingxu'] }))).toBe(
+      'decon.tier.fine',
+    );
+    expect(deconJobTierBadgeKey(jobFixture({ tier: 'deep', dimensions: ['qingxu'] }))).toBe(
+      'decon.tier.deep',
+    );
   });
 
   it('styleStats 守卫（F18——p3b stats 行回落数据源）：分布五字段全有限数 + ratio 0-1', () => {

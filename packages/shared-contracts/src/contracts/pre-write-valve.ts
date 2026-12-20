@@ -18,16 +18,10 @@ import { collectRelevantDecisions, type StoryDecision } from './story-decision';
 import type { CustomWorldTableDef } from './world-custom-tables';
 import type { WritingRulesConfig } from './writing-rules';
 import { isWritingStyleEstablished } from './writing-rules-presets';
+import { evaluateTextModelConfiguredCheck } from './pre-write-valve-checks';
 
 // ── M7：正式动笔前强制总阀门（PreWriteReadinessValve，Wave 7）──
-//
-// 范式判据（ADR-3）：
-// - 本文件仅做确定性存在性、结构锚点、新鲜度与未决状态核查，以及 A/B 双轨补齐路由，
-//   不主观评判文笔好坏。
-// - 骨架模式与 1A 降级口径统一：默认非骨架模式严格阻断缺失真实 `scene_graph` 场节点；
-//   仅当调用方显式传 `outlineDepth === 'skeleton'` 或 `skipReadinessValve === true` 时，
-//   `plot.episode_scenes` 不再强阻断，而是放行并附带「当前处于骨架/无分场降级模式」告警（与 `write-chapter.ts` 对齐）。
-//   总纲核心冲突与目标、当前集实质节拍、主角卡仍强制必齐。
+// 仅做确定性存在性、结构锚点、新鲜度与未决状态核查及 A/B 双轨路由；skeleton/skipReadinessValve 放宽 scene_graph。
 
 export const preWriteGateDomainSchema = z.enum([
   'book_foundation',
@@ -145,6 +139,9 @@ export interface PreWriteValveInput {
   writingRules?: unknown;
   writingStyleEstablished?: boolean;
   writingStyleMdText?: string;
+  hasActiveStyleExemplars?: boolean;
+  hasConfiguredTextModel?: boolean;
+  configuredTextModelReason?: string;
   hasExistingChapters?: boolean;
   outlineMirrorStale?: boolean;
   /** 由上游 character-completeness 纯函数预检传入；未传时使用内置 S/A 结构兜底核查。 */
@@ -300,9 +297,8 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   const pushCheck = (entry: PreWriteCheckResult) => {
     checks.push(entry);
   };
-
   // ── 门禁 1：立书地基（book_foundation）──
-
+  pushCheck(evaluateTextModelConfiguredCheck(input));
   const brief = input.creativeBrief;
   const hasCorePremise = hasText(brief?.rawRequirement) || hasText(input.worldSetting?.premise);
   const hasGenre = hasText(brief?.genre) || (brief?.genre_tags?.length ?? 0) > 0;
@@ -386,14 +382,17 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
   const resolvedWritingStyleEstablished =
     input.writingStyleEstablished !== undefined
       ? input.writingStyleEstablished
-      : input.writingRules !== undefined && input.writingRules !== null
-        ? isWritingStyleEstablished(
-            input.writingRules as WritingRulesConfig,
-            input.writingStyleMdText,
-          )
-        : input.writingRulesInitialized === true
-          ? true
-          : Boolean(input.writingStyleMdText?.trim());
+      : input.hasActiveStyleExemplars === true
+        ? true
+        : input.writingRules !== undefined && input.writingRules !== null
+          ? isWritingStyleEstablished(
+              input.writingRules as WritingRulesConfig,
+              input.writingStyleMdText,
+              input.hasActiveStyleExemplars,
+            )
+          : input.writingRulesInitialized === true
+            ? true
+            : Boolean(input.writingStyleMdText?.trim());
   const writingStyleGatePassed = !requiresFirstChapterStyleGate || resolvedWritingStyleEstablished;
   pushCheck({
     domain: 'book_foundation',

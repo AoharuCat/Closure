@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -12,6 +12,10 @@ import {
   mapNodeToCanonicalChapterStage,
 } from '../src/runtime/storyContextCompiler';
 import { CHAPTER_CHAIN_NODE_IDS, COMPACT_CHAPTER_CHAIN_STEP_IDS } from '../src/nodes/chapter-chain';
+import { createSession, addMessage, deleteSession } from '../src/agent/session';
+import { __clearReadinessSkipChallengesForTest } from '../src/tool/readinessSkipChallenge';
+import { closeDb } from '../src/agent/persistence';
+import { rmBestEffort } from './rmBestEffort';
 import { executeChapterWorkflow } from '../src/tool/write-chapter';
 import { registry } from '../src/tool/registry';
 import { defineTool } from '../src/tool/define';
@@ -109,89 +113,33 @@ function writeMinimalProject(dir: string, overrides: Record<string, unknown> = {
   return doc;
 }
 
-describe('Wave 24A Lane 6 — Relaxed Wave 7 Prewrite Advisory & Unified 7-Stage Pipeline', () => {
+describe('Wave 24A Lane 6 — Unified Prewrite Hard Gate, Cross-Turn Skip & Unified 7-Stage Pipeline', () => {
   const tempDirs: string[] = [];
+  const createdSessions: string[] = [];
 
   afterEach(() => {
+    __clearReadinessSkipChallengesForTest();
     registry.__clearForTest();
+    while (createdSessions.length > 0) {
+      deleteSession(createdSessions.pop()!);
+    }
     while (tempDirs.length > 0) {
-      rmSync(tempDirs.pop()!, { recursive: true, force: true });
+      const dir = tempDirs.pop()!;
+      closeDb(dir);
+      rmBestEffort(dir);
     }
   });
 
-  it('converts Wave 7 5-dim prewrite valve failures into soft advisory warnings instead of hard-aborting by default', async () => {
+  it('hard-blocks first-chapter write by default on 5-domain prewrite valve failures, and proceeds only when enforceReadinessValve: false is explicit', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'closure-w24a-valve-'));
     tempDirs.push(dir);
     writeMinimalProject(dir);
 
-    let capturedArtifacts: Record<string, unknown> | undefined;
-    const runChapterChain = vi.fn(async (_sid: string, artifacts: Record<string, unknown>) => {
-      capturedArtifacts = artifacts;
-      return {
-        runId: 'run-w24a-valve',
-        status: 'completed' as const,
-        draftTitle: '第一章',
-        draftWordCount: 1500,
-        draftText: '正文内容',
-        routeDecision: { decision: 'accept_as_truth' as const, reason: 'ok' },
-        errors: [],
-      };
-    });
-
-    const ctx: ToolContext = {
-      sessionId: 'sess-w24a',
-      projectPath: dir,
-      abort: new AbortController().signal,
-      nativeTurnReference: { sessionId: 'sess-w24a', originalRequestId: 'req-w24a' } as never,
-      skillExecutor: {
-        runChapterChain: runChapterChain as never,
-        resolveNativeReadContext: async () => ({ status: 'qualified', context: makeReadCtx(dir) }),
-        observeNativeChapterWorldSource: async () => ({ state: 'absent' }),
-        qualifyChapterLanding: async () => true,
-        prepareChapterOperation: async () => undefined,
-      },
-    };
-
-    const res = await executeChapterWorkflow(
-      { episodeId: 'ep-01', chapterBrief: { goal: '暗巷破局' } },
-      ctx,
-    );
-    expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const meta = (res.metadata ?? {}) as {
-      type?: string;
-      prewriteAdvisoryWarnings?: Array<{ code: string }>;
-    };
-    expect(meta.type).not.toBe('prewrite-readiness-blocked');
-    expect(meta.prewriteAdvisoryWarnings?.some((w) => w.code === 'prewrite-valve-advisory')).toBe(
-      true,
-    );
-    expect(Array.isArray(capturedArtifacts?.['prewrite_advisory_warnings'])).toBe(true);
-    expect(
-      (capturedArtifacts?.['prewrite_readiness_valve'] as { advisoryOnly?: boolean } | undefined)
-        ?.advisoryOnly,
-    ).toBe(true);
-    expect(res.output).toContain('prewrite-valve-advisory');
-  });
-
-  it('converts AI skipReadinessValve token-challenge into soft advisory warning instead of blocking when not in strict enforceReadinessValve mode', async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'closure-w24a-skip-'));
-    tempDirs.push(dir);
-    writeMinimalProject(dir, {
-      scene_graph: {
-        nodes: [],
-        edges: [],
-        lines: [],
-        art_overrides: [],
-        version: 1,
-        updatedBy: 'user',
-      },
-    });
-
     const runChapterChain = vi.fn(async () => ({
-      runId: 'run-w24a-skip',
+      runId: 'run-w24a-valve',
       status: 'completed' as const,
       draftTitle: '第一章',
-      draftWordCount: 1200,
+      draftWordCount: 1500,
       draftText: '正文内容',
       routeDecision: { decision: 'accept_as_truth' as const, reason: 'ok' },
       errors: [],
@@ -211,18 +159,132 @@ describe('Wave 24A Lane 6 — Relaxed Wave 7 Prewrite Advisory & Unified 7-Stage
       },
     };
 
-    const res = await executeChapterWorkflow(
-      { episodeId: 'ep-01', chapterBrief: { goal: '暗巷破局' }, skipReadinessValve: true },
+    // Default behavior: unified 5-domain hard gate blocks first-chapter write
+    const blocked = await executeChapterWorkflow(
+      { episodeId: 'ep-01', chapterBrief: { goal: '暗巷破局' } },
+      ctx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(0);
+    const blockedMeta = (blocked.metadata ?? {}) as { type?: string };
+    expect(blockedMeta.type).toBe('prewrite-readiness-blocked');
+
+    // Explicit opt-out: enforceReadinessValve: false bypasses the gate
+    const bypassed = await executeChapterWorkflow(
+      {
+        episodeId: 'ep-01',
+        chapterBrief: { goal: '暗巷破局' },
+        enforceReadinessValve: false,
+      },
       ctx,
     );
     expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const meta = (res.metadata ?? {}) as {
-      status?: string;
-      prewriteAdvisoryWarnings?: Array<{ code: string }>;
+    expect((bypassed.metadata as { type?: string } | undefined)?.type).not.toBe(
+      'prewrite-readiness-blocked',
+    );
+  });
+
+  it('enforces cross-turn author confirmation for skipReadinessValve: blocks same-turn AI self-retry and allows proceed after real author turn', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'closure-w24a-skip-'));
+    tempDirs.push(dir);
+    writeMinimalProject(dir, {
+      scene_graph: {
+        nodes: [],
+        edges: [],
+        lines: [],
+        art_overrides: [],
+        version: 1,
+        updatedBy: 'user',
+      },
+    });
+    const sess = createSession({ id: 'sess-w24a-skip', projectPath: dir, agentName: 'writer' });
+    createdSessions.push(sess.id);
+    addMessage(sess.id, {
+      id: 'msg-w24a-u1',
+      role: 'user',
+      content: '跳过前置检查直接开写第一章',
+      createdAt: Date.now(),
+    });
+
+    const runChapterChain = vi.fn(async () => ({
+      runId: 'run-w24a-skip',
+      status: 'completed' as const,
+      draftTitle: '第一章',
+      draftWordCount: 1200,
+      draftText: '正文内容',
+      routeDecision: { decision: 'accept_as_truth' as const, reason: 'ok' },
+      errors: [],
+    }));
+
+    const ctx: ToolContext = {
+      sessionId: sess.id,
+      projectPath: dir,
+      abort: new AbortController().signal,
+      nativeTurnReference: { sessionId: sess.id, originalRequestId: 'req-w24a' } as never,
+      skillExecutor: {
+        runChapterChain: runChapterChain as never,
+        resolveNativeReadContext: async () => ({ status: 'qualified', context: makeReadCtx(dir) }),
+        observeNativeChapterWorldSource: async () => ({ state: 'absent' }),
+        qualifyChapterLanding: async () => true,
+        prepareChapterOperation: async () => undefined,
+      },
     };
-    expect(meta.status).not.toBe('prewrite-skip-confirmation-required');
-    expect(meta.prewriteAdvisoryWarnings?.some((w) => w.code === 'readiness-skip-advisory')).toBe(
-      true,
+
+    // Step 1: AI requests skip -> issues challenge token & blocks
+    const challenge = await executeChapterWorkflow(
+      {
+        episodeId: 'ep-01',
+        chapterBrief: { goal: '暗巷破局' },
+        hasConfiguredTextModel: true,
+        skipReadinessValve: true,
+      },
+      ctx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(0);
+    const challengeMeta = (challenge.metadata ?? {}) as {
+      type?: string;
+      confirmToken?: string;
+    };
+    expect(challengeMeta.type).toBe('prewrite-skip-confirmation-required');
+    expect(challengeMeta.confirmToken).toBeTruthy();
+
+    // Step 2: Same-turn AI self-retry with token -> hard rejected
+    const sameTurnRetry = await executeChapterWorkflow(
+      {
+        episodeId: 'ep-01',
+        chapterBrief: { goal: '暗巷破局' },
+        hasConfiguredTextModel: true,
+        skipReadinessValve: true,
+        skipReadinessConfirmToken: challengeMeta.confirmToken,
+        skipReadinessConfirmReason: 'AI 同轮尝试自跳',
+      },
+      ctx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(0);
+    const retryMeta = (sameTurnRetry.metadata ?? {}) as { type?: string; failureCode?: string };
+    expect(retryMeta.type).toBe('prewrite-skip-confirmation-required');
+    expect(retryMeta.failureCode).toBe('requires-author-turn-confirmation');
+
+    // Step 3: Next real author turn confirms skip -> consumes token and runs chain
+    addMessage(sess.id, {
+      id: 'msg-w24a-u2',
+      role: 'user',
+      content: '确认跳过，继续开写',
+      createdAt: Date.now() + 10,
+    });
+    const confirmed = await executeChapterWorkflow(
+      {
+        episodeId: 'ep-01',
+        chapterBrief: { goal: '暗巷破局' },
+        hasConfiguredTextModel: true,
+        skipReadinessValve: true,
+        skipReadinessConfirmToken: challengeMeta.confirmToken,
+        skipReadinessConfirmReason: '作者明确确认跳过前置检查',
+      },
+      ctx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect((confirmed.metadata as { type?: string } | undefined)?.type).not.toBe(
+      'prewrite-readiness-blocked',
     );
   });
 
@@ -312,6 +374,7 @@ describe('Wave 24A Lane 6 — Relaxed Wave 7 Prewrite Advisory & Unified 7-Stage
         ],
       },
     });
+    writeFileSync(path.join(dir, 'chapters', 'ch-01.md'), '第一章已完稿正文。'.repeat(20), 'utf8');
 
     let worldObserveCalls = 0;
     registry.register(
@@ -368,7 +431,7 @@ describe('Wave 24A Lane 6 — Relaxed Wave 7 Prewrite Advisory & Unified 7-Stage
     };
 
     const res = await executeChapterWorkflow(
-      { episodeId: 'ep-02', chapterBrief: { goal: '暗巷破局' } },
+      { episodeId: 'ep-02', chapterBrief: { goal: '暗巷破局' }, enforceReadinessValve: false },
       ctx,
     );
     expect(runChapterChain).toHaveBeenCalledTimes(1);

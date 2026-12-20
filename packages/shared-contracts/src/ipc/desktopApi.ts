@@ -349,6 +349,7 @@ import type {
   HindsightScope,
 } from '../contracts/hindsightMemory';
 import type { BranchDryRunMergeReport, BranchMergeSelection } from '../contracts/deepInquiryBranch';
+import type { StyleExemplarsDesktopApi } from '../contracts/style-exemplars';
 export type * from './cocreationKernelTypes';
 import type {
   CloudSyncProjectDesktopApi,
@@ -383,6 +384,8 @@ type ChapterRuntimeApi = EnhancedGenerationRuntimeApi &
   FocusedStateRepairDesktopApi &
   ChapterSwipesDesktopApi &
   Chapter05xDesktopApi;
+type SettingRuntimeApi = Setting05xDesktopApi & StyleExemplarsDesktopApi;
+type PresetScope = string | { projectDir?: string; projectPath?: string; allowAdult?: boolean };
 export interface KeyEncryptionDiagnostics {
   available: boolean;
   platform: string;
@@ -550,7 +553,7 @@ export interface ClosureDesktopApi {
     }): Promise<ReExtractChapterResult>;
     compileRevisionIntent(input: CompileRevisionIntentInput): Promise<CompileRevisionIntentResult>;
   };
-  setting: Setting05xDesktopApi & {
+  setting: SettingRuntimeApi & {
     getCardSchema(input: GetCardSchemaIpcInput): Promise<GetCardSchemaIpcResult>;
     saveCardSchema(input: SaveCardSchemaIpcInput): Promise<SaveCardSchemaIpcResult>;
     applyCardPreset(input: ApplyCardPresetIpcInput): Promise<ApplyCardPresetIpcResult>;
@@ -587,21 +590,13 @@ export interface ClosureDesktopApi {
       projectPath: string,
       mode: 'all_ages' | 'r18',
     ): Promise<{ ok: true; rules: WritingRulesConfig }>;
-    listWritingPresets(
-      scope?: string | { projectDir?: string; projectPath?: string; allowAdult?: boolean },
-    ): Promise<WritingPreset[]>;
-    loadWritingPreset(
-      presetId: string,
-      scope?: string | { projectDir?: string; projectPath?: string; allowAdult?: boolean },
-    ): Promise<WritingPreset | null>;
+    listWritingPresets(scope?: PresetScope): Promise<WritingPreset[]>;
+    loadWritingPreset(presetId: string, scope?: PresetScope): Promise<WritingPreset | null>;
     saveWritingPreset(
       preset: Partial<WritingPreset> & { presetId: string; name: string },
-      scope?: string | { projectDir?: string; projectPath?: string; allowAdult?: boolean },
+      scope?: PresetScope,
     ): Promise<WritingPreset>;
-    deleteWritingPreset(
-      presetId: string,
-      scope?: string | { projectDir?: string; projectPath?: string; allowAdult?: boolean },
-    ): Promise<{ deleted: boolean }>;
+    deleteWritingPreset(presetId: string, scope?: PresetScope): Promise<{ deleted: boolean }>;
     loadGlobalLeaderPersona(): Promise<LeaderPersonaConfig>;
     saveGlobalLeaderPersona(
       config: Partial<LeaderPersonaConfig> | Record<string, unknown>,

@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: Emplacements d’instantanés de la session vidés
     turnMeta: Tour {turnId} · SHA {sha}
+    exemplars:
+      title: "Résumé des extraits de style transmis"
+      densityBadge: "Densité : {tier}"
+      abstractMutedBadge: "Consignes abstraites coupées"
+      pinnedStat: "Épinglés {count} ({chars} car.)"
+      dynamicStat: "Dynamiques {count} ({chars} car.)"
+      slotPinned: "Épinglé"
+      slotDynamic: "Dynamique"
   foreshadow:
     addButton: Ajouter un fil
     badge:

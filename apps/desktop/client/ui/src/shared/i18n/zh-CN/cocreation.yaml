@@ -160,6 +160,14 @@ cocreation:
     toast:
       cleared: 已清空当前会话上下文快照槽位
     turnMeta: 轮次 {turnId} · SHA {sha}
+    exemplars:
+      title: 文风范段投递摘要
+      densityBadge: "密度：{tier}"
+      abstractMutedBadge: 抽象说教已静音
+      pinnedStat: "常驻范段 {count} 段（{chars} 字）"
+      dynamicStat: "本章动态 {count} 段（{chars} 字）"
+      slotPinned: 常驻
+      slotDynamic: 动态
   foreshadow:
     addButton: 新增伏笔/信息差
     badge:

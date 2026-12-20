@@ -51,6 +51,7 @@ import {
   type CompiledWriterChapterRules,
   type CompileWriterChapterRulesOptions,
 } from '../writing-rules';
+import { compileStyleExemplarPromptBundle } from '../writing-rules/styleExemplarCompiler';
 import {
   isPureProsePhase2Active,
   readTavernSovereigntyFromArtifacts,
@@ -607,10 +608,10 @@ export function projectActiveDecisionsForDirector(
 export function buildDirectorClimaxDirectiveContext(args: {
   episodeId: string;
   mountedEpisodeIds?: readonly string[];
-  episodeOutlines: readonly EpisodeOutline[] | undefined;
+  episodeOutlines?: readonly EpisodeOutline[];
   initialArtifacts: Record<string, unknown>;
-  sceneGraph: SceneGraph | undefined;
-  leaderBrief: ChapterBrief | undefined;
+  sceneGraph?: SceneGraph;
+  leaderBrief?: ChapterBrief;
   allowAdult?: boolean;
 }): string {
   const {
@@ -777,9 +778,8 @@ export function buildProjectTheme(project: ChapterChainProjectInput): ProjectThe
     !readerDesireSubstitute &&
     !primaryPlotModes &&
     !sellingPointKeywords
-  ) {
+  )
     return null;
-  }
   return {
     declaredThemes,
     themeMappings,
@@ -804,9 +804,9 @@ export function compileSovereignAntiAiWorkshopBlock(args: {
   dimensions?: NonNullable<Parameters<typeof compileAntiAiCraftWorkshopRules>[0]>['dimensions'];
   tavernSovereignty?: TavernSovereigntyRuntimeOptions | null;
 }): string {
-  if (!args.enabled || resolveMutedClosureSlots(args.tavernSovereignty).has('anti_ai_slop'))
-    return '';
-  return compileAntiAiCraftWorkshopRules({ dimensions: args.dimensions });
+  return !args.enabled || resolveMutedClosureSlots(args.tavernSovereignty).has('anti_ai_slop')
+    ? ''
+    : compileAntiAiCraftWorkshopRules({ dimensions: args.dimensions });
 }
 export function compileSovereignWriterChapterRules(
   config: WritingRulesConfig,
@@ -817,9 +817,8 @@ export function compileSovereignWriterChapterRules(
   const sovereignty = options?.tavernSovereignty;
   const mutedSlots = resolveMutedClosureSlots(sovereignty);
   const pureProse = isPureProsePhase2Active(sovereignty);
-  if (!sovereignty || (mutedSlots.size === 0 && !pureProse)) {
+  if (!sovereignty || (mutedSlots.size === 0 && !pureProse))
     return compileWriterChapterRules(config, options);
-  }
   const mergedMuted = options?.sovereignty?.mutedSlots
     ? new Set([...options.sovereignty.mutedSlots, ...mutedSlots])
     : mutedSlots;
@@ -862,16 +861,24 @@ export function compileChapterStoryContext(args: {
     chapterNodes,
   });
   const writingRulesAndContractContext = buildDirectorWritingRulesAndContractContext(args);
-  const climaxDirectiveContext = buildDirectorClimaxDirectiveContext({
-    ...args,
-    episodeOutlines: args.episodeOutlines,
-    sceneGraph: args.sceneGraph,
-    leaderBrief: args.leaderBrief,
-  });
+  const climaxDirectiveContext = buildDirectorClimaxDirectiveContext({ ...args });
   const activeDecisions = projectActiveDecisionsForDirector(
     args.initialArtifacts['story_decisions'],
   );
   const mutedClosureSlots = mutedSlots.size > 0 ? Array.from(mutedSlots) : undefined;
+  const matchedEp = args.episodeOutlines?.find((e) => e?.id === args.episodeId);
+  const styleExemplarDelivery = args.initialArtifacts['style_exemplar_delivery_summary']
+    ? undefined
+    : compileStyleExemplarPromptBundle({
+        projectPath: args.projectPath,
+        artifacts: args.initialArtifacts,
+        allowAdult: args.initialArtifacts['allow_adult'] === true,
+        tavernSovereignty: args.tavernSovereignty,
+        chapterOrdinal: typeof matchedEp?.index === 'number' ? matchedEp.index : undefined,
+        chapterBrief: args.leaderBrief,
+        storyPlan: chapterNodes,
+        episodeOutline: matchedEp,
+      }).deliverySummary;
   const deliveryReceipt = buildContextDeliveryReceipt({
     episodeId: args.episodeId,
     effectiveEpisodeIds,
@@ -881,6 +888,7 @@ export function compileChapterStoryContext(args: {
     climaxDirectiveContext,
     activeDecisions,
     mutedClosureSlots,
+    ...(styleExemplarDelivery ? { styleExemplarDelivery } : {}),
     initialArtifacts: args.initialArtifacts,
   });
   return {
@@ -894,9 +902,6 @@ export function compileChapterStoryContext(args: {
     deliveryReceipt,
   };
 }
-
-// ── Canonical 7-Stage Chapter Pipeline Contract ─────────────────────────────
-
 export const CANONICAL_CHAPTER_STAGE_IDS = [
   'context-compile',
   'brief-plan',
@@ -906,16 +911,13 @@ export const CANONICAL_CHAPTER_STAGE_IDS = [
   'persist',
   'async-refresh',
 ] as const;
-
 export type CanonicalChapterStageId = (typeof CANONICAL_CHAPTER_STAGE_IDS)[number];
-
 export interface CanonicalChapterStageDescriptor {
   readonly stageIndex: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   readonly stageId: CanonicalChapterStageId;
   readonly label: string;
   readonly nodeIds: readonly string[];
 }
-
 export const CANONICAL_SEVEN_STAGE_PIPELINE: readonly CanonicalChapterStageDescriptor[] = [
   {
     stageIndex: 1,
@@ -983,8 +985,5 @@ export const CANONICAL_SEVEN_STAGE_PIPELINE: readonly CanonicalChapterStageDescr
 ] as const;
 
 export function mapNodeToCanonicalChapterStage(nodeId: string): CanonicalChapterStageId | null {
-  for (const stage of CANONICAL_SEVEN_STAGE_PIPELINE) {
-    if (stage.nodeIds.includes(nodeId)) return stage.stageId;
-  }
-  return null;
+  return CANONICAL_SEVEN_STAGE_PIPELINE.find((s) => s.nodeIds.includes(nodeId))?.stageId ?? null;
 }

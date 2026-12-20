@@ -8,7 +8,12 @@
  * 标记——F-07）→ 启动。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DECON_DIMENSIONS, type DeconTier, type MaterialSummary } from '@closure/shared-contracts';
+import {
+  DECON_DIMENSIONS,
+  DECON_STYLE_EXEMPLARS_DIM,
+  type DeconTier,
+  type MaterialSummary,
+} from '@closure/shared-contracts';
 import {
   Button,
   Dialog,
@@ -40,6 +45,11 @@ import {
   deconPassLabel,
   parseDeconBudgetInput,
 } from './deconView';
+import {
+  DeconCoarseDimPreview,
+  DeconModeSelector,
+  type DeconWizardMode,
+} from './DeconModeSelector';
 
 const DECON_TIERS: ReadonlyArray<DeconTier> = ['coarse', 'fine', 'deep'];
 
@@ -58,6 +68,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
 
   // ── 表单态 ──
   const [materialId, setMaterialId] = useState('');
+  const [wizardMode, setWizardMode] = useState<DeconWizardMode>('style_only');
   const [tier, setTier] = useState<DeconTier>('coarse');
   const [dims, setDims] = useState<string[]>([]);
   const [reviewGates, setReviewGates] = useState(true);
@@ -127,8 +138,9 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     setDims(next === 'deep' ? deconDeepPrefilledDimensions() : []);
   };
 
+  const isStyleOnly = wizardMode === 'style_only';
   const visibleDims = deconDimensionsForTier(tier);
-  const dimsValid = deconDimensionSelectionIsValid(tier, dims);
+  const dimsValid = isStyleOnly ? true : deconDimensionSelectionIsValid(tier, dims);
   const craftCount = dims.filter((d) => d !== 'style').length;
   const craftDimCatalog = useMemo(() => DECON_DIMENSIONS.filter((d) => d.id !== 'style'), []);
 
@@ -155,9 +167,9 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     try {
       const result = await createDeconJob({
         materialId,
-        tier,
-        dimensions: dims,
-        reviewCheckpoints: reviewGates,
+        tier: isStyleOnly ? 'coarse' : tier,
+        dimensions: isStyleOnly ? [DECON_STYLE_EXEMPLARS_DIM] : dims,
+        reviewCheckpoints: isStyleOnly ? false : reviewGates,
         ...(budget !== null ? { budget: { totalTokens: Math.round(budget) } } : {}),
       });
       if (!result.ok) {
@@ -286,98 +298,68 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
                     <span className="decon-step-badge">2</span>
                     <span>{t('decon.wizard.stepGoal')}</span>
                   </div>
-                  <span className="materials-form-label">{t('decon.wizard.tier')}</span>
-                  <div className="decon-tiercards">
-                    {DECON_TIERS.map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={tier === id}
-                        className={`decon-tiercard${tier === id ? ' is-active' : ''}`}
-                        onClick={() => switchTier(id)}
-                        data-decon-tier={id}
-                      >
-                        <span className="decon-tiercard-name">{t(`decon.tier.${id}`)}</span>
-                        <span className="decon-tiercard-hint">{t(`decon.tier.${id}Hint`)}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <span className="materials-form-label decon-wizard-sublabel">
-                    {t('decon.wizard.dimensions')}
-                  </span>
-                  <div className="decon-dimgrid" data-decon-dim-tier={tier}>
-                    {visibleDims.map((dim) => (
-                      <button
-                        key={dim.id}
-                        type="button"
-                        aria-pressed={dims.includes(dim.id)}
-                        className={`materials-crafttag decon-dimchip${dims.includes(dim.id) ? ' is-active' : ''}`}
-                        onClick={() => toggleDim(dim.id)}
-                        title={t(deconDimensionGranularityKey(dim.id))}
-                        data-decon-dim={dim.id}
-                      >
-                        {t(deconDimensionLabelKey(dim.id))}
-                      </button>
-                    ))}
-                  </div>
-                  <div
-                    className="materials-form-loading decon-wizard-note"
-                    data-decon-dim-hint={tier}
-                  >
-                    {tier === 'coarse'
-                      ? t('decon.wizard.dimCoarseHint')
-                      : tier === 'deep'
-                        ? t('decon.wizard.dimDeepHint')
-                        : t('decon.wizard.dimFineCount', { count: craftCount })}
-                  </div>
-                  {tier === 'coarse' && (
-                    <div
-                      className="decon-dimpreview"
-                      data-decon-dim-preview={dimPreviewOpen ? 'open' : 'closed'}
-                    >
-                      <div className="decon-dimpreview-bar">
-                        <span className="decon-dimpreview-hint">
-                          {t('decon.wizard.dimCoarseMore', { count: craftDimCatalog.length })}
-                        </span>
-                        <Button
-                          size="small"
-                          appearance="subtle"
-                          icon={<FluentIcon name={dimPreviewOpen ? 'chevronUp' : 'chevronDown'} />}
-                          onClick={() => setDimPreviewOpen((v) => !v)}
-                          data-decon-action="dim-preview"
-                        >
-                          {t(
-                            dimPreviewOpen
-                              ? 'decon.wizard.dimPreviewHide'
-                              : 'decon.wizard.dimPreviewShow',
-                          )}
-                        </Button>
+                  <DeconModeSelector mode={wizardMode} onChange={setWizardMode} t={t} />
+                  {!isStyleOnly && (
+                    <>
+                      <span className="materials-form-label">{t('decon.wizard.tier')}</span>
+                      <div className="decon-tiercards">
+                        {DECON_TIERS.map((id) => (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={tier === id}
+                            className={`decon-tiercard${tier === id ? ' is-active' : ''}`}
+                            onClick={() => switchTier(id)}
+                            data-decon-tier={id}
+                          >
+                            <span className="decon-tiercard-name">{t(`decon.tier.${id}`)}</span>
+                            <span className="decon-tiercard-hint">{t(`decon.tier.${id}Hint`)}</span>
+                          </button>
+                        ))}
                       </div>
-                      {dimPreviewOpen && (
-                        <div className="decon-dimpreview-list">
-                          {craftDimCatalog.map((dim) => (
-                            <div
-                              key={dim.id}
-                              className="decon-dimpreview-row"
-                              data-decon-dim-preview-item={dim.id}
-                            >
-                              <span className="decon-dimpreview-name">
-                                {t(deconDimensionLabelKey(dim.id))}
-                              </span>
-                              <span className="decon-dimpreview-gran">
-                                {t(deconDimensionGranularityKey(dim.id))}
-                              </span>
-                            </div>
-                          ))}
+
+                      <span className="materials-form-label decon-wizard-sublabel">
+                        {t('decon.wizard.dimensions')}
+                      </span>
+                      <div className="decon-dimgrid" data-decon-dim-tier={tier}>
+                        {visibleDims.map((dim) => (
+                          <button
+                            key={dim.id}
+                            type="button"
+                            aria-pressed={dims.includes(dim.id)}
+                            className={`materials-crafttag decon-dimchip${dims.includes(dim.id) ? ' is-active' : ''}`}
+                            onClick={() => toggleDim(dim.id)}
+                            title={t(deconDimensionGranularityKey(dim.id))}
+                            data-decon-dim={dim.id}
+                          >
+                            {t(deconDimensionLabelKey(dim.id))}
+                          </button>
+                        ))}
+                      </div>
+                      <div
+                        className="materials-form-loading decon-wizard-note"
+                        data-decon-dim-hint={tier}
+                      >
+                        {tier === 'coarse'
+                          ? t('decon.wizard.dimCoarseHint')
+                          : tier === 'deep'
+                            ? t('decon.wizard.dimDeepHint')
+                            : t('decon.wizard.dimFineCount', { count: craftCount })}
+                      </div>
+                      {tier === 'coarse' && (
+                        <DeconCoarseDimPreview
+                          open={dimPreviewOpen}
+                          catalog={craftDimCatalog}
+                          onToggle={() => setDimPreviewOpen((v) => !v)}
+                          t={t}
+                        />
+                      )}
+                      {!dimsValid && (
+                        <div className="materials-form-error" data-decon-dim-invalid="true">
+                          {t('decon.wizard.invalidDims')}
                         </div>
                       )}
-                    </div>
-                  )}
-                  {!dimsValid && (
-                    <div className="materials-form-error" data-decon-dim-invalid="true">
-                      {t('decon.wizard.invalidDims')}
-                    </div>
+                    </>
                   )}
                 </section>
 
@@ -393,21 +375,23 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
                   >
                     {t('decon.wizard.modelNote')}
                   </div>
-                  <div className="materials-form-field">
-                    <span className="materials-form-label">{t('decon.wizard.reviewGates')}</span>
-                    <div>
-                      <button
-                        type="button"
-                        aria-pressed={reviewGates}
-                        className={`materials-crafttag decon-dimchip${reviewGates ? ' is-active' : ''}`}
-                        onClick={() => setReviewGates((v) => !v)}
-                        data-decon-field="review-gates"
-                        data-decon-review-gates={reviewGates ? 'on' : 'off'}
-                      >
-                        {reviewGates ? t('decon.wizard.gatesOn') : t('decon.wizard.gatesOff')}
-                      </button>
+                  {!isStyleOnly && (
+                    <div className="materials-form-field">
+                      <span className="materials-form-label">{t('decon.wizard.reviewGates')}</span>
+                      <div>
+                        <button
+                          type="button"
+                          aria-pressed={reviewGates}
+                          className={`materials-crafttag decon-dimchip${reviewGates ? ' is-active' : ''}`}
+                          onClick={() => setReviewGates((v) => !v)}
+                          data-decon-field="review-gates"
+                          data-decon-review-gates={reviewGates ? 'on' : 'off'}
+                        >
+                          {reviewGates ? t('decon.wizard.gatesOn') : t('decon.wizard.gatesOff')}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <label className="materials-form-field">
                     <span className="materials-form-label">{t('decon.wizard.budget')}</span>

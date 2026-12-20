@@ -1,29 +1,33 @@
 import { randomUUID } from 'node:crypto';
-import { chapterReviewContext } from '@closure/shared-contracts';
 import { writingMemoryText, WRITING_MEMORY_INSTRUCTIONS } from './writing-memory';
 import { z } from 'zod';
 import {
   BREATH_THRESHOLD,
+  chapterReviewContext,
   computeL1SignalReport,
   computePacingBreathHotspot,
   computeRevisionGuardL1,
   emptyRevisionGuardL1Report,
   formatSceneExecutionContractMarkdown,
   parseRevisionGuard,
+  resolveEffectiveRatingTrack,
   selectScenesForEpisode,
   selectWriterScenePlanForChapter,
   splicePassage,
   type ChapterBrief,
   type ChapterSceneExecutionContract,
   type ChapterSceneSpanBinding,
+  type GenerateFallbackEntry,
   type GuardFinding,
   type GuardVerdict,
   type L1SignalReport,
   type ReusableAgentNodeContract,
   type RevisionGuardL1Report,
   type RevisionIntent,
+  type RevisionScope,
   type SceneGraph,
   type SelectionAnchor,
+  type StoryDecision,
   type TagChineseFn,
   type ThinkingControl,
   collectRelevantDecisions,
@@ -31,11 +35,6 @@ import {
   AUTHENTICITY_FLAG_VALUES,
   FINDING_BASIS_VALUES,
   isAuthenticityFindingLocator,
-} from '@closure/shared-contracts';
-import type {
-  GenerateFallbackEntry,
-  RevisionScope,
-  StoryDecision,
 } from '@closure/shared-contracts';
 import {
   createLlmNode,
@@ -83,6 +82,12 @@ import {
   readProjectStyleMarkdownSync,
   type CompiledWriterChapterRules,
 } from '../writing-rules';
+import {
+  compileStyleExemplarPromptBundle,
+  composeWriterBaseStyleWithExemplars,
+  resolveWriterDynamicExemplarBlockForRun,
+} from '../writing-rules/styleExemplarCompiler';
+import { formatProseDiagnosticsForReview } from './proseDiagnosticsReviewBridge';
 import { compileSovereignWriterChapterRules } from '../runtime/storyContextCompiler';
 import {
   buildStyleYieldAuditNotice,
@@ -308,6 +313,16 @@ export function resolveWriterChapterRulesFromRun(
     : undefined;
 
   const tavernSovereignty = readTavernSovereigntyFromArtifacts(run.artifacts);
+  const allowAdult = resolveEffectiveRatingTrack({
+    bookDistributionProfile: config.bookDistributionProfile,
+    chapterDistributionMode: overrides?.distributionPolicy?.distributionMode,
+  }).allowAdult;
+  const exemplarBundle = compileStyleExemplarPromptBundle({
+    projectPath: run.projectPath,
+    artifacts: run.artifacts,
+    allowAdult,
+    tavernSovereignty,
+  });
   return compileSovereignWriterChapterRules(config, {
     chapterOrdinal,
     phaseId,
@@ -316,6 +331,7 @@ export function resolveWriterChapterRulesFromRun(
     genreTags,
     chapterOverrides: overrides,
     chapterTaskSummaryText,
+    ...(exemplarBundle.abstractStyleMuted ? { muteAbstractStyleProse: true } : {}),
     ...(manipulationModes && manipulationModes.length > 0 ? { manipulationModes } : {}),
     ...(tavernSovereignty ? { tavernSovereignty } : {}),
   });
@@ -530,27 +546,15 @@ export function buildDraftWriterVars(
   },
 ): Record<string, string> {
   const inputs = chapterReviewContext(run.artifacts);
-  const previousChapterTail =
-    typeof run.artifacts['previous_chapter_tail'] === 'string' &&
-    run.artifacts['previous_chapter_tail'].trim().length > 0
-      ? run.artifacts['previous_chapter_tail']
-      : undefined;
+  const rawTail = run.artifacts['previous_chapter_tail'];
+  const previousChapterTail = typeof rawTail === 'string' && rawTail.trim() ? rawTail : undefined;
+  const rawBridge = run.artifacts['sanitized_bridge_facts'];
   const sanitizedBridgeFacts =
-    Array.isArray(run.artifacts['sanitized_bridge_facts']) &&
-    run.artifacts['sanitized_bridge_facts'].length > 0
-      ? run.artifacts['sanitized_bridge_facts']
-      : undefined;
+    Array.isArray(rawBridge) && rawBridge.length > 0 ? rawBridge : undefined;
   const rawStyleArtifact = scalarOf(run.artifacts['style_context']);
-  const mutedSlots = resolveMutedClosureSlots(readTavernSovereigntyFromArtifacts(run.artifacts));
+  const tavernSovereignty = readTavernSovereigntyFromArtifacts(run.artifacts);
+  const mutedSlots = resolveMutedClosureSlots(tavernSovereignty);
   const muteProseOrder = mutedSlots.has('prose_order');
-  const diskStyleBody =
-    !muteProseOrder && !rawStyleArtifact && run.projectPath
-      ? readProjectStyleMarkdownSync(run.projectPath, 2000)
-      : '';
-  const baseStyleContext = muteProseOrder
-    ? ''
-    : rawStyleArtifact ||
-      (diskStyleBody ? `【项目文风卡（settings/style.md）】\n${diskStyleBody}` : '');
   const compiledRules =
     options?.skipCompiledRules === true ? null : resolveWriterChapterRulesFromRun(run);
   const effectiveCompiledRules =
@@ -558,16 +562,49 @@ export function buildDraftWriterVars(
       ? (options.authoritativeCompiledRules ?? null)
       : compiledRules;
   const hasAuthoritativeStyleRules = effectiveCompiledRules !== null;
+  const allowAdult =
+    effectiveCompiledRules?.allowAdult ??
+    resolveChapterAllowAdult(
+      run.artifacts,
+      resolveEpisodeId(run.artifacts['chapter_brief_input']),
+      run.projectPath,
+    );
+  const exemplarBundle = compileStyleExemplarPromptBundle({
+    projectPath: run.projectPath,
+    artifacts: run.artifacts,
+    allowAdult,
+    tavernSovereignty,
+  });
+  const useExemplars =
+    !muteProseOrder && exemplarBundle.active && Boolean(exemplarBundle.pinnedBlock);
+  const diskStyleBody =
+    !muteProseOrder && run.projectPath
+      ? readProjectStyleMarkdownSync(run.projectPath, useExemplars ? 60_000 : 2000)
+      : '';
+  const baseStyleContext = muteProseOrder
+    ? ''
+    : useExemplars
+      ? composeWriterBaseStyleWithExemplars({
+          bundle: exemplarBundle,
+          rawStyleMdBody: diskStyleBody || rawStyleArtifact,
+        })
+      : rawStyleArtifact ||
+        (diskStyleBody ? `【项目文风卡（settings/style.md）】\n${diskStyleBody}` : '');
   const dynamicSupplement =
-    options?.includeDynamicSupplement === true && compiledRules
-      ? compiledRules.buildPhase2DynamicSupplement()
+    options?.includeDynamicSupplement === true
+      ? [
+          compiledRules?.buildPhase2DynamicSupplement() ?? '',
+          resolveWriterDynamicExemplarBlockForRun(run, allowAdult),
+        ]
+          .filter(Boolean)
+          .join('\n\n')
       : '';
   const mergedStyleContext = [
     baseStyleContext,
     compiledRules?.stablePrefixRulesBlock ?? '',
     dynamicSupplement,
   ]
-    .filter((part) => part.length > 0)
+    .filter(Boolean)
     .join('\n\n');
 
   const rawEpisodesArtifact = run.artifacts['episode_outlines'];
@@ -1636,6 +1673,9 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
       const styleYieldNotice = buildStyleYieldAuditNotice(
         resolveRelaxedAuditDimensionsFromArtifacts(run.artifacts),
       );
+      const proseDiagSummary = formatProseDiagnosticsForReview(
+        run.artifacts['lint_prose_diagnostics'],
+      );
       const userPrompt =
         renderTemplate(userTemplate, {
           draftText,
@@ -1660,6 +1700,7 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
         `\n\n【本次计划、实际输入及来源缺口】\n${formatCompactPromptKv(chapterReviewContext(run.artifacts))}` +
         writingMemoryText(run.artifacts['writing_memory']) +
         buildAntiCollapseAuditContext(run.artifacts, episodeId, run.projectPath) +
+        (proseDiagSummary ? `\n\n${proseDiagSummary}` : '') +
         (styleYieldNotice ? `\n\n${styleYieldNotice}` : '') +
         (visualAudit.textBlock ? `\n\n${visualAudit.textBlock}` : '');
       const messages: SessionMessage[] = [
@@ -2471,26 +2512,8 @@ export function normalizeRouteDecision(
 }
 
 /**
- * CR-5（W-CR 批）：lint 来源标记**机械交叉核对**（design H2「机械标注非 LLM 自报」的落地面）。
- *
- * Reader-Audit L2 按 yaml 契约给清单来源真阳携带 `source:'lint'`——但 source 是 LLM 自报字段，
- * 直接信任它豁免（hasNarrativeFeatureBlock 的 lint 豁免 + summarize.lintUnresolved）= LLM 自贴
- * 「机器确认」标签绕过人导演域硬规则。本函数对 claim 做**机械确认**：finding 必须与 lint_report
- * 的机械命中清单匹配（任一命中即确认——判源不判义，范式判据 ADR-3）：
- * - **quote 互含**：finding.quote 与 issue 的 `match`（命中原句）/ `context.current`（命中行）/
- *   densityIssue 的 `samples`（密度样本）**任一**剥空白后互含（L2 引文包住机械命中片段，或
- *   恰引用命中片段本身；CJK 散文空白无语义——容忍 LLM 引文换行/空格排版漂移）；
- * - **rule id 相等**：finding.subClass（yaml 契约：lint 来源条目 subClass 填规则 id）与 issue/
- *   densityIssue 的 `ruleId` 相等。
- *
- * 不匹配（LLM 给非清单来源条目误标/自造 lint 标签）→ false（caller 按非 lint 来源处理——叙事特征
- * block 维持强制 escalate）。lint_report artifact 缺/坏形态 → false（无机械清单可核对 = 无机械确认，
- * 保守不豁免）。纯代码字符串匹配，零语义。
- *
- * expected_downstream_consumers:
- * - hasNarrativeFeatureBlock（本文件，route 侧 R6② guard 的 lint 豁免）。
- * - chainRunner hasConfirmedLintFinding（summarize.lintUnresolved 判据）——同款机械核对接线归
- *   chainRunner 改造波（本函数单源供消费，防两处判据漂移）。
+ * lint 来源标记机械交叉核对：确认 finding 的 quote 或 subClass 与 `lint_report` 命中清单匹配，
+ * 防止 LLM 自报 `source:'lint'` 绕过叙事特征维人工确认规则。
  */
 export function isLintSourceMechanicallyConfirmed(
   finding: { quote?: unknown; subClass?: unknown },
@@ -2557,37 +2580,9 @@ export const CONTRACT_SUBCLASS_EXEMPT_WHITELIST = new Set([
 ]);
 
 /**
- * R6② defense-in-depth guard：review.latest 是否含「叙事特征维」block 级 finding（design §7②）。
- *
- * 产品硬约束：叙事特征维（discourse 域）问题永不 auto_revise 给 writer——discourse 是人导演域，
- * 问题需用户结构重写（escalate_user）。Reader-Audit L2 prompt 已编码此约束（narrative-feature block
- * → 该维不触发 revise），本 helper 是 route 侧 defense-in-depth：route 读 review.latest 时若 LLM 误判
- * auto_revise 但 narrative-feature 维有 block finding → 强制 normalize 为 escalate_user。
- *
- * **ADR-17 边界**（design §7② / `.trellis/spec/agent/orchestration-pattern.md` 反模式）：这是「特定 finding
- * 类别（narrative-feature block）→ escalate」的**产品硬规则**（discourse 人导演域），**非** verdict→action
- * 启发式映射（OOC bug-vs-feature / consistency finding 仍归 route LLM 语义判）。不机械扩到其他维——
- * 仅 narrative-feature 维的 block finding 触发强制 escalate（warn/info 不触发，仍走 route LLM 判）。
- *
- * 链流程重排 W3（R2 去味门禁 H2 机械门豁免）+ CR-5（W-CR 批机械交叉核对）：source==='lint' 条目
- * 须经 `isLintSourceMechanicallyConfirmed` 机械核对（quote/ruleId 对 lint_report 命中清单匹配）才豁免
- * ——lint 来源的叙事特征 block 是「llmlint 静态命中经 L2 判真」的确认 AI 味，属机器可识别的明确缺陷
- * （有确定修复方向，writer 可自动修），走环内 auto_revise 去味非 escalate。**判源不判义**：豁免依据是
- * 「来源=机械引擎命中」经代码侧核对成立，非 LLM 自报 source 字段（design H2「机械标注非 LLM 自报」）；
- * 自报不匹配机械清单的条目按 agent 来源处理。非 lint 来源的叙事特征 block 维持强制 escalate（人导演域
- * 硬规则不动）；同维混有多种来源时，任一非 lint block 即触发（豁免只放行 lint 条目，不放行整个维度）。
- *
- * dim name 开放匹配（reviewOutputSchema dimensions[].name 为 z.string() 开放值，LLM 可能写中文/变体）：
- * E7（CR patch）：含 narrative / 叙事 / discourse / 话语 / anti-slop / 风格 / 文风 / imagery / agency / 骨架
- * 即视为叙事特征维（防 LLM 用同义词作 dim 名时 guard 漏触发）。severity='block' 为封闭 enum（机械控制信号）。
- *
- * CR-008（9.4 收紧）：正则测的是 **dimension name** 非 subClass——「风格/文风」等宽词会把被误命名的
- * 契约维（如 LLM 把承诺违背维命名为「风格承诺」）也拉进 narrative-feature 面，其 Contract.* findings
- * （承诺违背 block）被误强制 escalate。收紧 = subClass 命中白名单（CR-6：精确两 subClass，trim 后
- * 整串匹配——见 CONTRACT_SUBCLASS_EXEMPT_WHITELIST；前缀判据会让 LLM 自造 Contract.style 逃逸
- * escalate）的 finding 按子类例外归承诺违背维（block 走 route LLM 判常 auto_revise，mirror contract
- * 维既有边界）；例外只豁免白名单条目不放行整个维度——同维混有真 narrative-feature block 仍触发
- * （同 lint 豁免「只放行条目」哲学）。
+ * 叙事特征维 block 级 finding 防线：非机械 lint 且非 Contract 白名单的 narrative-feature block
+ * 强制走 `escalate_user`；经 `isLintSourceMechanicallyConfirmed` 核实的 `source==='lint'` 条目
+ * （含 `closure-decon.proper-noun-leak` / `closure-decon.verbatim-copy`）放行至 `auto_revise`。
  */
 export function hasNarrativeFeatureBlock(
   reviewArtifact: unknown,

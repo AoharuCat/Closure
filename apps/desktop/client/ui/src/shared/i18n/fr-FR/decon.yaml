@@ -14,6 +14,23 @@ decon:
     coarseHint: "Faits + canon + métriques + carte de lecture du livre"
     fineHint: "Survol plus 1 à 3 axes de savoir-faire choisis"
     deepHint: "Tous les axes + lectures serrées de scènes"
+  # ── Mode léger d’extraits de style ──
+  mode:
+    ariaLabel: "Mode d’analyse d’ouvrage"
+    recommendedBadge: "Recommandé"
+    styleOnlyTitle: "Extraits de style uniquement"
+    styleOnlyDesc: "Parcours allégé en 3 étapes économisant plus de 95 % du quota. Ignore les axes de savoir-faire et les validations pour extraire 12–20 passages représentatifs et noms propres."
+    fullTitle: "Analyse complète"
+    fullDesc: "Niveaux Survol / Ciblée / Approfondie avec analyse complète, rapports et fiches de savoir-faire."
+  badge:
+    styleExemplars: "Extraits de style"
+  exemplars:
+    bindToProject: "Associer comme style du livre"
+    bindToProjectNamed: "Associer comme style ({project})"
+    bindDone: "Extraits de style associés au projet actif et confirmation de style mise à jour."
+    bindFailed: "Échec de l’association des extraits de style. Veuillez réessayer."
+    mutateFailed: "Échec de l’enregistrement des modifications. Dernier état restauré."
+    statsOverviewToggle: "Aperçu des métriques de style (rapport secondaire)"
   dim:
     huoke: "Entonnoir lecteur"
     qidaigan: "Attente & amorce"

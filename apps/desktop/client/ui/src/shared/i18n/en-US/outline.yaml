@@ -92,7 +92,14 @@ outlinePage:
     jumpWorldState: "Open World / Tables"
     jumpWriting: "Open Writing"
     jumpWritingRules: "Open Writing Rules"
+    jumpModels: "Open Settings → Models"
     jumpWorkbench: "Open Workbench"
+    skipWithRiskBtn: "Accept risk & skip guardrails"
+    skipWithRiskHint: "Skipping guardrails may cause unestablished voice or continuity drift; requires confirmation."
+    skipWithRiskConfirmTitle: "Skip pre-write guardrails and draft now?"
+    skipWithRiskConfirmBody: "{count} pre-write check(s) are still incomplete. Skipping may cause prose drift, setting mismatch, or chapter gaps. Continue anyway?"
+    skipDisabledNoModel: "No usable text model is configured. Chapter drafting cannot run and cannot be skipped."
+    skipDisabledSandbox: "The 00000 showcase sandbox forbids skipping pre-write guardrails."
     recheckAndContinueBtn: "Re-check & Continue"
     recheckingBtn: "Checking…"
     recheckPassedToast: "All readiness gates passed—opening chapter…"
@@ -107,6 +114,7 @@ outlinePage:
     listSeparator: ", "
     clauseSeparator: "; "
     chapterNumLabel: Chapter {num}
+    check_foundation_text_model_configured: "No usable text generation model is configured. Open Settings → Models to configure one before drafting."
     checkSummary:
       project_document_readable: Project configuration file (project.yaml) is missing or unreadable, so pre-write readiness checks cannot run.
       input_valid: Pre-write readiness request parameters failed validation. Please verify the active project and target chapter and try again.
@@ -142,6 +150,7 @@ outlinePage:
       decisions_pending_workbench_drafts_count: "{count} pending workbench draft(s) for this episode await your decision."
     authorHint:
       project_document_readable: Please verify that the project directory is valid and that project.yaml is readable.
+      foundation_text_model_configured: Open Settings → Models and enable at least one usable text generation model first.
       foundation_creative_brief_core: Confirm the book's core premise, genre direction, and tone/hook first.
       foundation_protagonist_card: Create or promote a Tier S protagonist setting card first.
       foundation_writing_style_established: Open Writing Rules to pick a genre style suite—or click "Set Up Style with AI"—then return and click Re-check to start drafting.
