@@ -758,7 +758,7 @@ describe('Wave 2D — 4. chapter-nodes.ts adult_only 手册物理门禁与 Contr
   });
 });
 
-describe('Wave 2D — 5. 审校提示词挂载与作者最高禁令（零年龄相关约束 + 零道德说教词）审计', () => {
+describe('Wave 2D — 5. 审校提示词挂载与最高创作护栏（零年龄相关约束 + 零道德说教词）审计', () => {
   it('mounts anti-collapse rules in brief-reviewer-agent.yaml and multi-review-agent.yaml', async () => {
     const briefPrompt = await loadAgentPrompt('brief-reviewer-agent');
     expect(briefPrompt.system).toContain('防机械降神三入口');

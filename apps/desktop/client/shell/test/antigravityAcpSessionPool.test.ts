@@ -89,7 +89,7 @@ const baseConfigInput = {
   system: 'System prompt.',
   tools: [sampleTool],
   mode: 'closure-tools' as const,
-  cwd: 'C:/workspace/closure/warm-home',
+  cwd: 'C:/Workspace/Demo/warm-home',
 };
 
 const baseRef = {
@@ -213,7 +213,7 @@ describe('AntigravityAcpSessionPool', () => {
       }),
       computeAcpSessionConfigSignature({
         ...baseConfigInput,
-        cwd: 'C:/workspace/closure/other-warm-home',
+        cwd: 'C:/Workspace/Demo/other-warm-home',
       }),
       computeAcpSessionConfigSignature({
         ...baseConfigInput,

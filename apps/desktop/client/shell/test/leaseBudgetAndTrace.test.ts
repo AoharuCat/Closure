@@ -181,7 +181,7 @@ describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => 
     });
 
     const result = await getDeepInquiryModelDriver().complete({
-      projectPath: 'c:/workspace/closure',
+      projectPath: 'c:/Workspace/Demo',
       role: 'coordinator',
       systemPrompt: 'sys',
       userPrompt: 'usr',
@@ -217,7 +217,7 @@ describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => 
     tracker.updateBudget({ softCeilingTokens: 1_000 });
     await expect(
       getDeepInquiryModelDriver().complete({
-        projectPath: 'c:/workspace/closure',
+        projectPath: 'c:/Workspace/Demo',
         role: 'review',
         systemPrompt: 'sys',
         userPrompt: 'usr',
@@ -237,7 +237,7 @@ describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => 
     vi.mocked(handleGenerateText).mockRejectedValueOnce(new Error('HTTP 503 Service Unavailable'));
     await expect(
       getDeepInquiryModelDriver().complete({
-        projectPath: 'c:/workspace/closure',
+        projectPath: 'c:/Workspace/Demo',
         role: 'research',
         systemPrompt: 'sys',
         userPrompt: 'usr',
@@ -298,7 +298,7 @@ describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => 
 
     const driver = getDeepInquiryModelDriver();
     const p1 = driver.complete({
-      projectPath: 'c:/workspace/closure',
+      projectPath: 'c:/Workspace/Demo',
       role: 'coordinator',
       systemPrompt: 'sys',
       userPrompt: 'probe 1',
@@ -311,7 +311,7 @@ describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => 
     // Concurrent second request MUST immediately fail with CircuitOpenError (never fires 2nd upstream call)
     await expect(
       driver.complete({
-        projectPath: 'c:/workspace/closure',
+        projectPath: 'c:/Workspace/Demo',
         role: 'research',
         systemPrompt: 'sys',
         userPrompt: 'concurrent 2',

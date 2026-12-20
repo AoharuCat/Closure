@@ -17,7 +17,7 @@ export type ReconcileLegacyCaseDuplicatesResult = {
 /**
  * Canonicalizes a project path for `projects.db` registry lookup/storage.
  * On Windows drive-prefixed paths, normalizes separators and uppercases the leading drive letter
- * so `c:\workspace\...` and `C:\workspace\...` map to a single registry identity without double-registering.
+ * so `c:\Workspace\...` and `C:\Workspace\...` map to a single registry identity without double-registering.
  */
 export function normalizeProjectRegistryPath(targetPath: string): string {
   const trimmed = normalizeUnicodePath(targetPath.trim());

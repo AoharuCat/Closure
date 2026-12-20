@@ -5,8 +5,7 @@ import { parseDeconFactsSegmentResponse } from '../main/decon/p1Extract';
 import { setup, type FixtureResponse } from './claudeCodeCliQualificationFixture';
 
 const suite = process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1' ? describe : describe.skip;
-const exactPath =
-  'C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-acceptance/evidence/claude-decon-json-allocation-text-20261014.json';
+const exactPath = 'tmp-profiles/claude-loopback/claude-decon-json-allocation-text-20261014.json';
 const valid = JSON.stringify({
   synopsis: 'Owned brass key: the witness said "continue". Unicode stays exact: 中文😀.',
   entities: [],
@@ -74,7 +73,7 @@ suite('actual SDK JSON byte boundaries', () => {
         expect(f.fixture.requests.length).toBeGreaterThanOrEqual(1);
         expect(f.fixture.requests.length).toBeLessThanOrEqual(2);
         await writeFile(
-          `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/json-boundary-${boundary}-refused-20261014.json`,
+          `tmp-profiles/claude-loopback/json-boundary-${boundary}-refused-20261014.json`,
           JSON.stringify(
             {
               boundary,
@@ -106,7 +105,7 @@ suite('actual SDK JSON byte boundaries', () => {
       // omitted initial block text remain upstream limitations, not repaired facts.
       expect(sdkHistoryText).toBe(prefix);
       await writeFile(
-        `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/json-boundary-${boundary}-20261014.json`,
+        `tmp-profiles/claude-loopback/json-boundary-${boundary}-20261014.json`,
         JSON.stringify(
           {
             boundary,
@@ -196,7 +195,7 @@ suite('actual SDK JSON byte boundaries', () => {
       expect(rounds).toHaveLength(split ? 2 : 1);
       expect(result.usageComplete).toBe(true); // Complete reported generation, invalid business content.
       await writeFile(
-        `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/json-malformed-replay-${split}-20261014.json`,
+        `tmp-profiles/claude-loopback/json-malformed-replay-${split}-20261014.json`,
         JSON.stringify(
           {
             scope: 'Owned response text only; no source prompt or thinking',

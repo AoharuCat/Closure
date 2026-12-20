@@ -11,7 +11,9 @@ export default {
   root: path.resolve(__dirname, 'renderer'),
   plugins: [react()],
   build: {
-    outDir: 'C:/workspace/closure/.trellis/tasks/09-27-fluent2-foundation/evidence/local-sample-renderer',
+    outDir:
+      process.env.CLOSURE_SAMPLE_RENDERER_OUT_DIR ||
+      path.resolve(__dirname, '../../../../tmp-profiles/local-sample-renderer'),
     emptyOutDir: true,
     rollupOptions: {
       input: path.resolve(__dirname, 'renderer/index.html'),

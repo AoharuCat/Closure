@@ -30,7 +30,7 @@ Closure 0.5.0 采用 **Plan A1** 打包架构（由 `scripts/prepare-local-runti
 
 1. **预检机械门**：`node scripts/release-preflight.mjs`——版本两处一致 / owner-repo 散抄点全量一致（含 4 份 `electron-builder*.yml`）/ CHANGELOG 顶条含当前版本 / 公仓白名单防泄漏脱敏扫描通过 / 工作树净。任一失败停。
 2. **版本前向**：`node scripts/set-version.mjs <版号>` + commit（根 + shell 两处；dev 树不 bump 则装出来的包标题栏恒显旧版号）。
-3. **发布面内容**：CHANGELOG 补本版条目；README/README.en 双语镜像同步新能力——文宣引用标准：公栖树内可 grep 到才写（界面名/参数/按钮逐字核对，不存在的功能零提及）。
+3. **发布面内容**：CHANGELOG 补本版条目；README/README.en 双语镜像同步新能力——文宣引用标准：公开仓内可 grep 到才写（界面名/参数/按钮逐字核对，不存在的功能零提及）。
 4. **发布说明**：草稿用户过目后发布。标题/版本行只写版本号（零功能描述）；正文结构见下方「版本描述标准」。
 
 ## 版本描述标准
@@ -71,7 +71,7 @@ Closure 0.5.0 采用 **Plan A1** 打包架构（由 `scripts/prepare-local-runti
 5. **脱敏校验与发版**：确认工作树干净后执行 `node scripts/check-sanitized.mjs`（以及 `scripts/release-preflight.mjs`），通过后打标签 `git tag vX.Y.Z`（经维护者确认后推送）。
 6. **verify 门**：公仓 CI verify 三平台绿，然后才推 tag。
 7. **tag + Release CI**：推 `v<版号>` tag → Release CI 三 job → 核对 Release 页资产清单齐（win：双架构安装包 + portable + latest.yml；mac：双架构 dmg + zip + latest-mac.yml；linux：双架构 `AppImage` + `.deb` + `latest-linux.yml`〔x64 产物精确为 **`Closure-${version}-linux-x86_64.AppImage`** 与 **`Closure-${version}-linux-amd64.deb`**，`arm64` 保持 `arm64`；打包 `files:` 含 `build/icons/{256x256,512x512}.png`〕，经 `dpkg-deb` 校验 `libsecret-1-0` 依赖与零异平台二进制；含 blockmap 数量以 Release 页实际为准，缺产物即重建）。
-8. **收尾**：`gh release edit` 手补中文正文；记录基线三元组 `vX tag = 公仓 sync <hash> = dev@<hash>`；装机冒烟（应用内检查更新 + craft-kb/prompts 资源在场）。
+8. **收尾**：`gh release edit` 核对双语正文；记录发版基线（`vX.Y.Z` tag 与 `main` / `dev` 对应 commit hash）；装机冒烟（应用内检查更新 + craft-kb/prompts 资源在场）。
 9. **网站更新日志**：每次应用发版都同步独立网站仓的中英版本日志，沿用本版 CHANGELOG / GitHub Release 定稿正文，保留真实发布日期、已知限制和升级提示。按网站仓 `docs/releasing.md` 执行指定 tag 导入、内容校验、预览与部署；核验网站版本详情、首页最新摘要、GitHub 来源链接及设备下载对应的最新附件。网站首次上线前先维护可发布内容；上线后必须确认 GitHub 与网站两端均可见才能完成发版收尾。同步或部署失败须报告为待完成项，不能仅完成 GitHub 日志就宣称全部发布完成。
 
 ## 网站日志同步契约
@@ -122,6 +122,6 @@ Wrong：GitHub Release 已公开就结束，网站仍显示旧日志。Correct�
 ## 硬规则（踩过的坑，逐条即门）
 
 - electron-builder `releaseType: release`（非默认 draft——draft 与既有 published release 相撞整批 skip）；release 超 2 小时阀后 CI 拒追加产物 → 删 release 重发，tag 不动。
-- 增量对账基线 = sync commit 标题里的 dev hash（`sync: dev@<hash>`），不是 `git log vX..HEAD`（tag 在公仓快照史上，那样算出全史假象）。
+- 增量对账基线直接使用单仓标签区间 `git log v<prev>..HEAD`（`main` 与 `dev` 共享同一公开仓库提交史，无需跨仓快照换算）。
 - 散抄事实（owner/repo、版本号）只允许存在于 preflight 脚本清单覆盖的位置；新增发布面 owner/version 引用时**同一步骤里把文件加进脚本清单**，否则预检盲区。
 - 未真机验收的功能可发（Alpha 口径，用户拍板），但发布说明不得陈述未验证的行为。

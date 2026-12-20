@@ -87,7 +87,7 @@ describe('local log sanitization', () => {
       options,
     );
     const json = JSON.stringify(safe);
-    for (const forbidden of ['Bai', 'Yu', 'My Secret Novel', 'chapter.md', 'C:', '/Users'])
+    for (const forbidden of ['Author', 'Name', 'My Secret Novel', 'chapter.md', 'C:', '/Users'])
       expect(json).not.toContain(forbidden);
     expect(json).toContain('[path]');
     expect(sanitizeLogMessage('tool:execute', options)).toBe('tool:execute');

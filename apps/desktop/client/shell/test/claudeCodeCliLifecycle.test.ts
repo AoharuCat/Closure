@@ -159,7 +159,7 @@ suite('installed Claude held MCP lifecycle', () => {
     }
     const result = await outcome;
     await writeFile(
-      'C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/held-tool-sdk-20261014.json',
+      'tmp-profiles/claude-loopback/held-tool-sdk-20261014.json',
       JSON.stringify(
         { frames, rounds, requests: f.fixture.requests.length, outcome: result, observationError },
         null,

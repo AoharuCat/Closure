@@ -994,7 +994,7 @@ describe('ModelSettingsPage', () => {
       );
       expect(screen.getByText('settings.modelConfig')).toBeTruthy();
       expect(document.querySelector('.agy-bridge-section')).toBeTruthy();
-      // 作者拍板：直接平铺在「本机 CLI 接入」一级界面，不套折叠器也不套内层 SettingsGroup。
+      // 直接平铺在「本机 CLI 接入」一级界面，不套折叠器也不套内层 SettingsGroup。
       expect(document.querySelector('details')).toBeNull();
       expect(screen.queryByRole('region', { name: 'settings.agyToolsGroup' })).toBeNull();
       // 没有 CLI 供应商时只显示工具桥卡。

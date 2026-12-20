@@ -1071,7 +1071,7 @@ describe('Wave 5 Shell Runtime Fixes (P0-03/04/06/07/08/10/12 & P1-07/14/17)', (
         backgroundAssetId: upserted.asset.assetId,
         titleText: '苍穹问道',
         subtitleText: '卷一·星海初鸣',
-        authorText: '作者',
+        authorText: '青岚',
       })) as any;
       expect(okCover.ok).toBe(true);
       expect(okCover.outputPath).toBeTruthy();

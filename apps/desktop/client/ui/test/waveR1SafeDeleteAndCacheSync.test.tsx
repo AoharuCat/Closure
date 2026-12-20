@@ -211,7 +211,7 @@ describe('Wave R1: SafeDelete guard, DocumentBufferRegistry Windows keys, Writin
         currentProject: {
           projectId: 'win-book',
           name: 'Win Book',
-          path: 'C:\\workspace\\Book',
+          path: 'C:\\Workspace\\Book',
           type: 'novel',
         },
       } as any);
@@ -284,10 +284,10 @@ describe('Wave R1: SafeDelete guard, DocumentBufferRegistry Windows keys, Writin
   });
 
   describe('S-03: DocumentBufferRegistry canonicalizes Windows drive and path casing', () => {
-    it('maps C:/workspace/Book/chapters/ch-0001.md and c:\\workspace\\Book\\chapters\\ch-0001.md to one shared buffer', () => {
+    it('maps C:/Workspace/Book/chapters/ch-0001.md and c:\\Workspace\\Book\\chapters\\ch-0001.md to one shared buffer', () => {
       const reg = new DocumentBufferRegistry();
-      const upperSlash = 'C:/workspace/Book/chapters/ch-0001.md';
-      const lowerBackslash = 'c:\\workspace\\Book\\chapters\\ch-0001.md';
+      const upperSlash = 'C:/Workspace/Book/chapters/ch-0001.md';
+      const lowerBackslash = 'c:\\Workspace\\Book\\chapters\\ch-0001.md';
       const mixedCase = 'C:\\workspace\\BOOK\\Chapters\\CH-0001.MD';
 
       const listener = vi.fn();
@@ -352,7 +352,7 @@ describe('Wave R1: SafeDelete guard, DocumentBufferRegistry Windows keys, Writin
     };
 
     it('reacts immediately when writingRulesCache or projectWritingRulesByPath updates', () => {
-      const projectPath = 'C:/workspace/LiveRulesBook';
+      const projectPath = 'C:/Workspace/LiveRulesBook';
       const normKey = canonicalProjectPath(projectPath);
       const initialRules = createDefaultWritingRulesConfig({
         bookDistributionProfile: 'public_serialized',

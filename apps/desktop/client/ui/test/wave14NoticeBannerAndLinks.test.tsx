@@ -377,7 +377,7 @@ describe('Wave 14 Issue 3: 假链接去伪装、closure-ref:// 安全跳转与 t
     const blockedHrefs = [
       '',
       '   ',
-      'file:///C:/workspace/closure/research/REPORT.md',
+      'file:///C:/Workspace/Demo/research/REPORT.md',
       'javascript:alert(1)',
       'data:text/html,<script>alert(1)</script>',
       'http://example.com/insecure',
@@ -426,7 +426,7 @@ describe('Wave 14 Issue 3: 假链接去伪装、closure-ref:// 安全跳转与 t
 
   it('renderAgentMessageMarkdown 剥离 file:// 与恶意链接 href，保留合法 closure-ref:// 标记与 CSS 去伪装规则', () => {
     const md = [
-      '- 历史死链接：[card-ef8aea-1.md](file:///C:/workspace/closure/cards/card-ef8aea-1.md)',
+      '- 历史死链接：[card-ef8aea-1.md](file:///C:/Workspace/Demo/cards/card-ef8aea-1.md)',
       '- 恶意穿越：[越权文档](closure-ref://doc/../../secret.md)',
       '- 合法推演：[深度推演报告](closure-ref://inquiry/inq-1dd00584-968?tab=report)',
       '- 合法文档：[时代背景设定](closure-ref://doc/research/world-bible.md)',

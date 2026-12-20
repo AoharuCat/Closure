@@ -205,7 +205,7 @@ describe('paintAtlas cartographic label collision avoidance & second-pass halo r
     const recorder = createPaintRecorder();
     const camera: Camera2 = { x: 420, y: 300, zoom: 0.38, rotation: 0 };
 
-    // 8 dense features clustered within a few world units at 38% zoom (reproducing 作者's screenshot)
+    // 8 dense features clustered within a few world units at 38% zoom (reproducing dense-cluster screenshot)
     const denseItems: RenderItem[] = [
       makeItem({
         id: 'minor-bench',

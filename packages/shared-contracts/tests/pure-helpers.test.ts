@@ -31,15 +31,19 @@ describe('shared-contracts pureHelpers (M-P1-46)', () => {
   });
 
   it('normalizes POSIX and comparison paths with explicit semantics', () => {
-    expect(toPosixPath('C:\\workspace\\closure\\books\\ch1.md')).toBe('C:/workspace/closure/books/ch1.md');
-    expect(normalizeComparePath('  C:\\workspace\\closure\\Book\\  ')).toBe('c:/workspace/closure/book');
-    expect(normalizeComparePath('C:\\workspace\\closure\\Book', { caseInsensitive: false })).toBe(
-      'C:/workspace/closure/Book',
+    expect(toPosixPath('C:\\Workspace\\Demo\\books\\ch1.md')).toBe(
+      'C:/Workspace/Demo/books/ch1.md',
+    );
+    expect(normalizeComparePath('  C:\\Workspace\\Demo\\Book\\  ')).toBe('c:/workspace/demo/book');
+    expect(normalizeComparePath('C:\\Workspace\\Demo\\Book', { caseInsensitive: false })).toBe(
+      'C:/Workspace/Demo/Book',
     );
     expect(normalizeComparePath('C:\\', { posix: true })).toBe('c:/');
     expect(normalizeComparePath('/', { posix: true })).toBe('/');
     expect(normalizeComparePath('\\\\server\\share\\dir\\')).toBe('//server/share/dir');
-    expect(normalizeComparePath('C:\\workspace\\closure\\', { posix: false })).toBe('c:\\workspace\\closure');
+    expect(normalizeComparePath('C:\\Workspace\\Demo\\', { posix: false })).toBe(
+      'c:\\workspace\\demo',
+    );
     expect(normalizeComparePath('   ')).toBe('');
 
     // CR-wave-b-8 edge cases: bare slashes, POSIX triple-slash, UNC vs non-UNC, drive roots with repeated trailing slashes

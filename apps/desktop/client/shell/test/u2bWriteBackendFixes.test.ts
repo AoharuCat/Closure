@@ -971,8 +971,12 @@ describe('Wave U2-B shell backend fixes (P1-1, P1-3, P2-1, P2-4)', () => {
   }, 30_000);
 
   it('P2-4: normalizes Windows drive-letter casing in projects.db and deduplicates legacy lowercase/uppercase rows', () => {
-    expect(normalizeProjectRegistryPath('c:\\workspace\\closure\\demo\\')).toBe('C:\\workspace\\closure\\demo');
-    expect(normalizeProjectRegistryPath('c:/workspace/closure/demo')).toBe('C:\\workspace\\closure\\demo');
+    expect(normalizeProjectRegistryPath('c:\\Workspace\\Demo\\demo\\')).toBe(
+      'C:\\Workspace\\Demo\\demo',
+    );
+    expect(normalizeProjectRegistryPath('c:/Workspace/Demo/demo')).toBe(
+      'C:\\Workspace\\Demo\\demo',
+    );
     expect(normalizeProjectRegistryPath('C:\\')).toBe('C:\\');
     expect(normalizeProjectRegistryPath('/p/alpha')).toBe('/p/alpha');
 
@@ -980,21 +984,25 @@ describe('Wave U2-B shell backend fixes (P1-1, P1-3, P2-1, P2-4)', () => {
     const first = ensureProject({
       name: '魔法少女东海帝皇',
       type: 'novel',
-      localFingerprint: 'c:\\workspace\\closure\\tmp-profiles\\demo-book',
-      path: 'c:\\workspace\\closure\\tmp-profiles\\demo-book',
+      localFingerprint: 'c:\\Workspace\\Demo\\tmp-profiles\\demo-book',
+      path: 'c:\\Workspace\\Demo\\tmp-profiles\\demo-book',
     });
-    expect(first.localFingerprint).toBe('C:\\workspace\\closure\\tmp-profiles\\demo-book');
-    expect(first.path).toBe('C:\\workspace\\closure\\tmp-profiles\\demo-book');
+    expect(first.localFingerprint).toBe('C:\\Workspace\\Demo\\tmp-profiles\\demo-book');
+    expect(first.path).toBe('C:\\Workspace\\Demo\\tmp-profiles\\demo-book');
 
     // 2. Re-querying or re-registering with opposite drive-letter case resolves to the SAME projectId (no double row).
-    expect(getProject('c:\\workspace\\closure\\tmp-profiles\\demo-book')?.projectId).toBe(first.projectId);
-    expect(getProject('C:\\workspace\\closure\\tmp-profiles\\demo-book')?.projectId).toBe(first.projectId);
+    expect(getProject('c:\\Workspace\\Demo\\tmp-profiles\\demo-book')?.projectId).toBe(
+      first.projectId,
+    );
+    expect(getProject('C:\\Workspace\\Demo\\tmp-profiles\\demo-book')?.projectId).toBe(
+      first.projectId,
+    );
     const second = ensureProject({
       projectId: first.projectId,
       name: '魔法少女东海帝皇',
       type: 'novel',
-      localFingerprint: 'C:\\workspace\\closure\\tmp-profiles\\demo-book',
-      path: 'C:\\workspace\\closure\\tmp-profiles\\demo-book',
+      localFingerprint: 'C:\\Workspace\\Demo\\tmp-profiles\\demo-book',
+      path: 'C:\\Workspace\\Demo\\tmp-profiles\\demo-book',
     });
     expect(second.projectId).toBe(first.projectId);
 
@@ -1003,37 +1011,37 @@ describe('Wave U2-B shell backend fixes (P1-1, P1-3, P2-1, P2-4)', () => {
       .prepare(
         'SELECT project_id, local_fingerprint FROM projects WHERE deleted_at IS NULL AND lower(local_fingerprint) = lower(?)',
       )
-      .all('C:\\workspace\\closure\\tmp-profiles\\demo-book') as Array<{
+      .all('C:\\Workspace\\Demo\\tmp-profiles\\demo-book') as Array<{
       project_id: string;
       local_fingerprint: string;
     }>;
     expect(activeRows).toHaveLength(1);
-    expect(activeRows[0]?.local_fingerprint).toBe('C:\\workspace\\closure\\tmp-profiles\\demo-book');
+    expect(activeRows[0]?.local_fingerprint).toBe('C:\\Workspace\\Demo\\tmp-profiles\\demo-book');
 
     // 3. Pre-existing legacy duplicate rows (`c:\...` 00098 + `C:\...` 00099) are deduplicated in listProjects()
     //    and reconciled cleanly on ensureProject().
     db.prepare(
       `INSERT INTO projects (project_id, project_name, project_type, local_fingerprint, project_path, created_at, updated_at)
-       VALUES ('00098', 'DupBook', 'novel', 'c:\\workspace\\Dup\\Book', 'c:\\workspace\\Dup\\Book', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
-              ('00099', 'DupBook', 'novel', 'C:\\workspace\\Dup\\Book', 'C:\\workspace\\Dup\\Book', '2026-11-22T02:00:00Z', '2026-11-22T02:00:00Z')`,
+       VALUES ('00098', 'DupBook', 'novel', 'c:\\Workspace\\Dup\\Book', 'c:\\Workspace\\Dup\\Book', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
+              ('00099', 'DupBook', 'novel', 'C:\\Workspace\\Dup\\Book', 'C:\\Workspace\\Dup\\Book', '2026-11-22T02:00:00Z', '2026-11-22T02:00:00Z')`,
     ).run();
 
     const listedDup = listProjects().filter((r) => r.name === 'DupBook');
     expect(listedDup).toHaveLength(1);
     expect(listedDup[0]?.projectId).toBe('00099');
-    expect(listedDup[0]?.localFingerprint).toBe('C:\\workspace\\Dup\\Book');
+    expect(listedDup[0]?.localFingerprint).toBe('C:\\Workspace\\Dup\\Book');
 
     const reconciled = ensureProject({
       projectId: '00099',
       name: 'DupBook',
       type: 'novel',
-      localFingerprint: 'c:\\workspace\\Dup\\Book',
-      path: 'c:\\workspace\\Dup\\Book',
+      localFingerprint: 'c:\\Workspace\\Dup\\Book',
+      path: 'c:\\Workspace\\Dup\\Book',
     });
     expect(reconciled.projectId).toBe('00099');
     const remainingDup = db
       .prepare(
-        "SELECT project_id FROM projects WHERE deleted_at IS NULL AND lower(local_fingerprint) = lower('C:\\workspace\\Dup\\Book')",
+        "SELECT project_id FROM projects WHERE deleted_at IS NULL AND lower(local_fingerprint) = lower('C:\\Workspace\\Dup\\Book')",
       )
       .all();
     expect(remainingDup).toHaveLength(1);
@@ -1042,25 +1050,27 @@ describe('Wave U2-B shell backend fixes (P1-1, P1-3, P2-1, P2-4)', () => {
     //    opening original `00098` MUST preserve `00098` and tombstone duplicate `00099` atomically.
     db.prepare(
       `INSERT INTO projects (project_id, project_name, project_type, local_fingerprint, project_path, created_at, updated_at)
-       VALUES ('00096', 'OriginalLower', 'novel', 'c:\\workspace\\Dup2\\Book', 'c:\\workspace\\Dup2\\Book', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
-              ('00097', 'OriginalLower', 'novel', 'C:\\workspace\\Dup2\\Book', 'C:\\workspace\\Dup2\\Book', '2026-11-22T02:00:00Z', '2026-11-22T02:00:00Z')`,
+       VALUES ('00096', 'OriginalLower', 'novel', 'c:\\Workspace\\Dup2\\Book', 'c:\\Workspace\\Dup2\\Book', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
+              ('00097', 'OriginalLower', 'novel', 'C:\\Workspace\\Dup2\\Book', 'C:\\Workspace\\Dup2\\Book', '2026-11-22T02:00:00Z', '2026-11-22T02:00:00Z')`,
     ).run();
 
     const preservedOriginal = ensureProject({
       projectId: '00096',
       name: 'OriginalLower',
       type: 'novel',
-      localFingerprint: 'c:\\workspace\\Dup2\\Book',
-      path: 'c:\\workspace\\Dup2\\Book',
+      localFingerprint: 'c:\\Workspace\\Dup2\\Book',
+      path: 'c:\\Workspace\\Dup2\\Book',
     });
     expect(preservedOriginal.projectId).toBe('00096');
-    expect(preservedOriginal.localFingerprint).toBe('C:\\workspace\\Dup2\\Book');
+    expect(preservedOriginal.localFingerprint).toBe('C:\\Workspace\\Dup2\\Book');
     const activeDup2 = db
       .prepare(
-        "SELECT project_id, local_fingerprint FROM projects WHERE deleted_at IS NULL AND lower(local_fingerprint) = lower('C:\\workspace\\Dup2\\Book')",
+        "SELECT project_id, local_fingerprint FROM projects WHERE deleted_at IS NULL AND lower(local_fingerprint) = lower('C:\\Workspace\\Dup2\\Book')",
       )
       .all() as Array<{ project_id: string; local_fingerprint: string }>;
-    expect(activeDup2).toEqual([{ project_id: '00096', local_fingerprint: 'C:\\workspace\\Dup2\\Book' }]);
+    expect(activeDup2).toEqual([
+      { project_id: '00096', local_fingerprint: 'C:\\Workspace\\Dup2\\Book' },
+    ]);
     const tombstonedDup2 = db
       .prepare("SELECT deleted_at, local_fingerprint FROM projects WHERE project_id = '00097'")
       .get() as { deleted_at: string | null; local_fingerprint: string };

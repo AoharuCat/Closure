@@ -264,7 +264,7 @@ suite('installed Claude/SDK loopback qualification', () => {
             }),
           );
         await writeFile(
-          `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/writer-sdk-${mode}.json`,
+          `tmp-profiles/claude-loopback/writer-sdk-${mode}.json`,
           JSON.stringify(
             {
               outcome,

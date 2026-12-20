@@ -8,6 +8,9 @@ if [ -z "$STAGED_ALL" ]; then
   exit 0
 fi
 
+# Unconditional first-line privacy & private-repo boundary guard across all staged files.
+node scripts/check-sanitized.mjs --staged
+
 HAS_CODE=0
 HAS_MD=0
 

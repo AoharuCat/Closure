@@ -16,8 +16,7 @@ declare global {
   }
 }
 
-const fixture =
-  'C:/workspace/closure/.trellis/tasks/10-17-local-embedding-runtime/research/current-image-app-execution-preparation-20261031/followup02/inputs/TEST-image-01.png';
+const fixture = process.env.CLOSURE_E2E_IMAGE_FIXTURE ?? '';
 const imageSha = '9e90e776f95b6054bfa37360d434e865986a397517ef4709ec4e11145530e18f';
 const rgbSha = '5eb44a34a206286928546e7d1e5c33b0bf481e2011cd79e70b6b82ba203f9b47';
 const query = 'A blue square and an orange circle on a white background';

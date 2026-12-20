@@ -38,7 +38,7 @@ suite('installed Claude thinking wire', () => {
         output_config: request.output_config,
       }));
       await writeFile(
-        `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/thinking-wire-${name}-20261014.json`,
+        `tmp-profiles/claude-loopback/thinking-wire-${name}-20261014.json`,
         JSON.stringify({ supplied: thinking ?? null, wire }, null, 2),
       );
       expect(completion.text).toBe('local fixture complete');
@@ -77,7 +77,7 @@ suite('installed Claude thinking wire', () => {
       { type: 'disabled' },
     ]);
     await writeFile(
-      'C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/thinking-wire-off-continuation-20261014.json',
+      'tmp-profiles/claude-loopback/thinking-wire-off-continuation-20261014.json',
       JSON.stringify(
         {
           wire: f.fixture.requests.map((request) => ({
@@ -144,7 +144,7 @@ suite('installed Claude thinking wire', () => {
       expect(request.output_config?.effort).toBeUndefined();
     }
     await writeFile(
-      'C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/thinking-selected-settings-off-20261014.json',
+      'tmp-profiles/claude-loopback/thinking-selected-settings-off-20261014.json',
       JSON.stringify(
         {
           evidenceKind: 'synthetic selected settings + actual installed production adapter',
@@ -335,7 +335,7 @@ suite('installed Claude thinking wire', () => {
       if (thinking && ['low', 'medium', 'high', 'max'].includes(thinking.level))
         expect(f.fixture.requests[0].output_config?.effort).toBe(thinking.level);
       await writeFile(
-        `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/thinking-wire-${name}-20261014.json`,
+        `tmp-profiles/claude-loopback/thinking-wire-${name}-20261014.json`,
         JSON.stringify(
           {
             supplied: thinking ?? null,

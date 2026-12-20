@@ -518,7 +518,7 @@ export function ModelSettingsPage({
                       />
                     ) : null}
 
-                    {/* 作者拍板：CLI 权限与后台文本 Agent 开关直接一级平铺，不包进折叠器也不套内层 SettingsGroup。 */}
+                    {/* CLI 权限与后台文本 Agent 开关直接一级平铺，不包进折叠器也不套内层 SettingsGroup。 */}
                     {showBridgeSection ? <AgyBridgeSection t={t} /> : null}
                     {cliKeys.length > 0 ? <AgyTextAgentSection t={t} /> : null}
                     <CliConsentSection

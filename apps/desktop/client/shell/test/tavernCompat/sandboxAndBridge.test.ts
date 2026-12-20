@@ -38,8 +38,8 @@ import {
 import { ShowcaseSandboxReadonlyError } from '../../main/ipc/showcaseExecutionPolicy';
 import { assertNoSecretLeakInDto } from '../../main/security/strictSecretVault';
 
-const REAL_TWINTAIL_PATH = 'C:/Users/example/Downloads/sample-preset.json';
-const REAL_HULUHULU_PATH = 'C:/Users/example/Downloads/sample-card.json';
+const REAL_TWINTAIL_PATH = process.env.CLOSURE_TAVERN_PRESET_PATH ?? '';
+const REAL_HULUHULU_PATH = process.env.CLOSURE_TAVERN_HULUHULU_PATH ?? '';
 
 function makeSseStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();

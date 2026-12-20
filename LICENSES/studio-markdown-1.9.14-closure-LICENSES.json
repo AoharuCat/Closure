@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-11-01",
-  "sourceLock": "C:/workspace/closure/.trellis/tasks/10-18-image-generation-assets/research/upstream-v1.9.14-20261031/candidate/apps/desktop/client/ui/src/features/editor/visualAssets/studio/vendor/NovelAIPromptStudio/package-lock.json",
+  "sourceLock": "apps/desktop/client/ui/src/features/editor/visualAssets/studio/vendor/NovelAIPromptStudio/package-lock.json",
   "sourceChain": [
     "src/app/view.tsx",
     "src/settings/About.tsx lazy ReleaseNotes",

@@ -35,8 +35,11 @@ const PRIVATE_ROOT_DOCS = ['AGENTS.md', 'CLAUDE.md', 'docs/closure-workflow.md']
 const PRIVATE_RECURSIVE_DIRS = ['.trellis/spec', '_bmad-output/planning-artifacts'];
 const PRIVATE_FLAT_DIRS = ['docs/acceptance'];
 
-const IGNORED_TARGET_RE =
+const PUBLIC_IGNORED_TARGET_RE =
+  /^(?:https?:|mailto:|closure-ref:|sidecar:|conversation:|data:|tel:)/i;
+const PRIVATE_IGNORED_TARGET_RE =
   /^(?:https?:|mailto:|file:|closure-ref:|sidecar:|conversation:|data:|tel:|\/?[A-Za-z]:\/)/i;
+const LOCAL_ABSOLUTE_LINK_RE = /^(?:file:|\/?[A-Za-z]:[\\/])/i;
 const MD_LINK_RE = /!?\[[^\]]*\]\(([^)\r\n]+)\)/g;
 
 const toPosix = (p) => p.replace(/\\/g, '/');
@@ -243,7 +246,12 @@ function checkMarkdownLinks(root, realRoot, relFile, resolveCache, enforceBounda
         target.startsWith('<') && target.endsWith('>')
           ? target.slice(1, -1).trim()
           : target.split(/\s+/)[0];
-      if (!target || target.startsWith('#') || IGNORED_TARGET_RE.test(target)) continue;
+      const ignoredRe = enforceBoundary ? PUBLIC_IGNORED_TARGET_RE : PRIVATE_IGNORED_TARGET_RE;
+      if (!target || target.startsWith('#') || ignoredRe.test(target)) continue;
+      if (enforceBoundary && LOCAL_ABSOLUTE_LINK_RE.test(target)) {
+        boundary.push({ file: relFile, line: i + 1, target });
+        continue;
+      }
       const cleanPath = target.split('#')[0].split('?')[0];
       if (!cleanPath) continue;
       let decoded = cleanPath;
@@ -306,7 +314,16 @@ export function runDocsHygiene(options = {}) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+const isMainEntry = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename);
+  } catch {
+    return path.resolve(process.argv[1]) === __filename;
+  }
+})();
+
+if (isMainEntry) {
   const publicOnly = process.argv.includes('--public-only');
   const res = runDocsHygiene({ publicOnly });
   if (process.argv.includes('--json')) {

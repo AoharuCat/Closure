@@ -517,7 +517,7 @@ suite('prepared p1b official format purpose', () => {
           // response or settles that unknown consumption here.
           expect(f.remote.requests.length).toBeGreaterThanOrEqual(1);
           await writeFile(
-            'C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/purpose-initial-history-refusal-20261015.json',
+            'tmp-profiles/claude-loopback/purpose-initial-history-refusal-20261015.json',
             JSON.stringify(
               {
                 actualHttpRequests: f.remote.requests.length,

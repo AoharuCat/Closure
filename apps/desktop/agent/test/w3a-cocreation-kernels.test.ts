@@ -99,7 +99,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     for (let i = 1; i <= 7; i += 1) {
       inspector.record({
         sessionId: 'sess-insp',
-        projectPath: 'C:/workspace/projects/insp-demo',
+        projectPath: 'C:/Workspace/projects/insp-demo',
         turnId: `turn-${i}`,
         compactionEpoch: i,
         contextWindowTokens: 100_000,
@@ -215,7 +215,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     // 00000 Showcase Sandbox blocked Fail-Closed
     await expect(
       scheduler.draw({
-        projectPath: 'C:/workspace/projects/00000',
+        projectPath: 'C:/Workspace/projects/00000',
         basePrompt: '写开篇',
         directions: [
           { label: '冷峻', stylePrompt: '冷峻克制' },
@@ -228,7 +228,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     // Non-adult track blocks requireAdultTrack=true and strips ADULT_ONLY blocks
     await expect(
       scheduler.draw({
-        projectPath: 'C:/workspace/projects/10001',
+        projectPath: 'C:/Workspace/projects/10001',
         basePrompt: '写亲密戏',
         directions: [
           { label: 'A', stylePrompt: 'A' },
@@ -244,7 +244,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     let activeConcurrency = 0;
     let maxConcurrency = 0;
     const session = await scheduler.draw({
-      projectPath: 'C:/workspace/projects/10001',
+      projectPath: 'C:/Workspace/projects/10001',
       targetChapterId: 'ch-0002',
       basePrompt: '主角推开古宅铁门',
       baselineText: '他推开了铁门。',
@@ -580,7 +580,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     const longPad = 'A'.repeat(2500);
     const snap = insp.record({
       sessionId: 'sess-sk-ant-1234567890abcdefghij',
-      projectPath: 'C:/workspace/projects/insp-r1',
+      projectPath: 'C:/Workspace/projects/insp-r1',
       turnId: 'turn-ghp_123456789012345678901234',
       compactionEpoch: 1,
       contextWindowTokens: 10000,
@@ -658,7 +658,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     // Showcase sandbox alias path blocked
     await expect(
       executeEntityRename({
-        projectPath: 'C:/workspace/projects/showcase-sandbox/magical-girl-rice-shower',
+        projectPath: 'C:/Workspace/projects/showcase-sandbox/magical-girl-rice-shower',
         target: { entityId: 'char-a' },
         newName: 'X',
         expectedBaselineHash: 'abc',
@@ -670,7 +670,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     const drawSched = new DrawVariantsScheduler();
     await expect(
       drawSched.draw({
-        projectPath: 'C:/workspace/projects/p1',
+        projectPath: 'C:/Workspace/projects/p1',
         basePrompt: 'test',
         directions: [
           { id: 'dup', label: 'A', stylePrompt: 'A' },
@@ -684,7 +684,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     abortCtrl.abort('string-abort-reason');
     await expect(
       drawSched.draw({
-        projectPath: 'C:/workspace/projects/p1',
+        projectPath: 'C:/Workspace/projects/p1',
         basePrompt: 'test',
         abort: abortCtrl.signal,
         directions: [
@@ -696,7 +696,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     ).rejects.toBe('string-abort-reason');
 
     const drawSess = await drawSched.draw({
-      projectPath: 'C:/workspace/projects/p1',
+      projectPath: 'C:/Workspace/projects/p1',
       basePrompt: 'test',
       baselineText: 'original',
       directions: [
@@ -709,7 +709,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
       drawSched.commitWinner({
         drawSessionId: drawSess.drawSessionId,
         winnerVariantId: 'v1',
-        projectPath: 'C:/workspace/projects/p2',
+        projectPath: 'C:/Workspace/projects/p2',
         permissionMode: 'execution',
         writer: { writeWinner: async () => {} },
       }),
@@ -718,7 +718,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
       drawSched.commitWinner({
         drawSessionId: drawSess.drawSessionId,
         winnerVariantId: 'v1',
-        projectPath: 'C:/workspace/projects/p1',
+        projectPath: 'C:/Workspace/projects/p1',
         permissionMode: 'execution',
         writer: {
           readCurrentContent: async () => undefined,
@@ -732,7 +732,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     j2.recordWrite({
       sessionId: 's-r1',
       turnId: 't-missing-snap',
-      projectPath: 'C:/workspace/p1',
+      projectPath: 'C:/Workspace/p1',
       toolId: 'write',
       targetPath: 'chapters/keep.md',
       existedBefore: true,
@@ -750,7 +750,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
           removed = true;
         },
       },
-      { projectPath: 'C:/workspace/p1' },
+      { projectPath: 'C:/Workspace/p1' },
     );
     expect(removed).toBe(false);
     expect(missingSnapReport.status).toBe('failed');
@@ -761,7 +761,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
         's-r1',
         't-missing-snap',
         { read: async () => 'AFTER', write: async () => {}, remove: async () => {} },
-        { projectPath: 'C:/workspace/other-proj' },
+        { projectPath: 'C:/Workspace/other-proj' },
       ),
     ).rejects.toThrow('project-mismatch');
 
@@ -769,7 +769,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     j3.recordWrite({
       sessionId: 's-r1',
       turnId: 't-abc',
-      projectPath: 'C:/workspace/p1',
+      projectPath: 'C:/Workspace/p1',
       toolId: 'w',
       targetPath: 'chapters/x.md',
       existedBefore: true,
@@ -779,7 +779,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     j3.recordWrite({
       sessionId: 's-r1',
       turnId: 't-abc',
-      projectPath: 'C:/workspace/p1',
+      projectPath: 'C:/Workspace/p1',
       toolId: 'w',
       targetPath: 'chapters/x.md',
       existedBefore: true,
@@ -797,7 +797,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
         },
         remove: async () => {},
       },
-      { projectPath: 'C:/workspace/p1' },
+      { projectPath: 'C:/Workspace/p1' },
     );
     expect(abcReport.status).toBe('all_skipped');
     expect(abcReport.skipped).toHaveLength(2);
@@ -806,7 +806,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
     // 5. ProposalOverlay: disjoint lineRanges on same target STILL conflict; deselecting recovers from conflict_blocked; deleted file triggers CAS drift
     const ov = createProposalOverlayManager();
     const o1 = ov.stageProposal('turn-r1', {
-      projectPath: 'C:/workspace/p1',
+      projectPath: 'C:/Workspace/p1',
       toolId: 'edit',
       targetPath: 'chapters/1.md',
       targetKind: 'chapter',
@@ -816,7 +816,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
       lineRange: { startLine: 1, endLine: 2 },
     });
     const o2 = ov.stageProposal('turn-r1', {
-      projectPath: 'C:/workspace/p1',
+      projectPath: 'C:/Workspace/p1',
       toolId: 'edit',
       targetPath: 'chapters/1.md',
       targetKind: 'chapter',
@@ -834,12 +834,12 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
           disk1 = c;
         },
       },
-      { projectPath: 'C:/workspace/p1' },
+      { projectPath: 'C:/Workspace/p1' },
     );
     expect(blockedCommit.ok).toBe(false);
     expect(blockedCommit.conflicts[0]?.kind).toBe('same-target-overlap');
     // Uncheck o2 -> conflict_blocked recovers cleanly and o1 commits!
-    ov.setProposalSelection('turn-r1', o2.proposalId, false, 'C:/workspace/p1');
+    ov.setProposalSelection('turn-r1', o2.proposalId, false, 'C:/Workspace/p1');
     const recoveredCommit = await ov.commitSelected(
       'turn-r1',
       {
@@ -848,7 +848,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
           disk1 = c;
         },
       },
-      { projectPath: 'C:/workspace/p1' },
+      { projectPath: 'C:/Workspace/p1' },
     );
     expect(recoveredCommit.ok).toBe(true);
     expect(recoveredCommit.appliedIds).toEqual([o1.proposalId]);
@@ -856,7 +856,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
 
     // Deleted pre-existing file triggers CAS drift
     ov.stageProposal('turn-r1-del', {
-      projectPath: 'C:/workspace/p1',
+      projectPath: 'C:/Workspace/p1',
       toolId: 'edit',
       targetPath: 'chapters/gone.md',
       targetKind: 'chapter',
@@ -870,7 +870,7 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
         readCurrentContent: async () => undefined,
         writeContent: async () => {},
       },
-      { projectPath: 'C:/workspace/p1' },
+      { projectPath: 'C:/Workspace/p1' },
     );
     expect(delCommit.ok).toBe(false);
     expect(delCommit.conflicts[0]?.kind).toBe('cas-hash-drift');
@@ -878,9 +878,9 @@ describe('W3A Phase 2 & 3: Co-Creation Backend Kernels (#2 Inspector, #3 Steerin
 
   it('R2 P0 regressions: FinalContextInspector Fail-Closed project isolation, zero first-read-claims-ownership, evictProject & remoteToolProxy registration', () => {
     const insp = new FinalContextInspector(5);
-    const projA = 'C:/workspace/projects/proj-alpha';
-    const projB = 'C:/workspace/projects/proj-beta';
-    const projC = 'C:/workspace/projects/proj-gamma';
+    const projA = 'C:/Workspace/projects/proj-alpha';
+    const projB = 'C:/Workspace/projects/proj-beta';
+    const projC = 'C:/Workspace/projects/proj-gamma';
 
     // 1. Zero first-read-claims-ownership: reading/clearing an unseen session with projB MUST NOT bind it to projB
     expect(insp.listSlots('fresh-sess', projB)).toEqual([]);

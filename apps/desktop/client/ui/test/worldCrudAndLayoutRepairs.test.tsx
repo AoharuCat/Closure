@@ -962,14 +962,14 @@ describe('CRUD #8, #10, #11 & #12: FormKvTable focus, Ctrl+S / close flush, 400m
 
     const chipInput = screen.getByLabelText('Aliases');
     fireEvent.compositionStart(chipInput);
-    fireEvent.change(chipInput, { target: { value: 'qingyu' } });
+    fireEvent.change(chipInput, { target: { value: 'qinglan' } });
     fireEvent.keyDown(chipInput, { key: 'Enter', keyCode: 229, isComposing: true });
     expect(onAddChip).not.toHaveBeenCalled();
 
     fireEvent.compositionEnd(chipInput);
-    fireEvent.change(chipInput, { target: { value: '作者' } });
+    fireEvent.change(chipInput, { target: { value: '青岚' } });
     fireEvent.blur(chipInput);
-    expect(onAddChip).toHaveBeenCalledExactlyOnceWith('作者');
+    expect(onAddChip).toHaveBeenCalledExactlyOnceWith('青岚');
     cleanup();
 
     // OnlineImportDialog (Fluent Dialog portal on document.body) & DeepReadWorkspace IME Enter guards

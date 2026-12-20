@@ -22,7 +22,7 @@ import {
   TAVERN_REGEX_SUBSTITUTE,
 } from '../../main/runtime/tavernCompat/l1';
 
-const HULUHULU_PATH = 'c:/Users/example/Downloads/sample-card.json';
+const HULUHULU_PATH = process.env.CLOSURE_TAVERN_HULUHULU_PATH ?? '';
 
 function makeSyntheticPreset(): Record<string, unknown> {
   return {

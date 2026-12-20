@@ -4,22 +4,22 @@ import { canonicalDocumentUrl, normalizeWinFileUrl } from '../../main/ipc/render
 describe('rendererDocumentUrl', () => {
   it('canonicalizes Windows drive-letter casing and strips hash fragments', () => {
     const lower = canonicalDocumentUrl(
-      'file:///c:/workspace/closure/apps/desktop/client/shell/dist/renderer/index.html',
+      'file:///c:/Workspace/Demo/apps/desktop/client/shell/dist/renderer/index.html',
     );
     const upperWithHash = canonicalDocumentUrl(
-      'file:///C:/workspace/closure/apps/desktop/client/shell/dist/renderer/index.html#/structure',
+      'file:///C:/Workspace/Demo/apps/desktop/client/shell/dist/renderer/index.html#/structure',
     );
     if (process.platform === 'win32') {
       expect(lower).toBe(
-        'file:///C:/workspace/closure/apps/desktop/client/shell/dist/renderer/index.html',
+        'file:///C:/Workspace/Demo/apps/desktop/client/shell/dist/renderer/index.html',
       );
       expect(upperWithHash).toBe(
-        'file:///C:/workspace/closure/apps/desktop/client/shell/dist/renderer/index.html',
+        'file:///C:/Workspace/Demo/apps/desktop/client/shell/dist/renderer/index.html',
       );
       expect(lower).toBe(upperWithHash);
     } else {
       expect(upperWithHash).toBe(
-        'file:///C:/workspace/closure/apps/desktop/client/shell/dist/renderer/index.html',
+        'file:///C:/Workspace/Demo/apps/desktop/client/shell/dist/renderer/index.html',
       );
     }
   });

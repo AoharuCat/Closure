@@ -232,7 +232,7 @@ describe.skipIf(!enabled)('installed Claude SDK in qualified native producer SQL
           n: 0,
         });
         await writeFile(
-          `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/format-native-${caseName}-20261014.json`,
+          `tmp-profiles/claude-loopback/format-native-${caseName}-20261014.json`,
           JSON.stringify(
             {
               caseName,
@@ -446,7 +446,7 @@ describe.skipIf(!enabled)('installed Claude SDK in qualified native producer SQL
             .get(),
         ).toEqual({ n: 2 });
         await writeFile(
-          `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/held-native-${action}-20261014.json`,
+          `tmp-profiles/claude-loopback/held-native-${action}-20261014.json`,
           JSON.stringify(
             {
               frames,
@@ -722,7 +722,7 @@ describe.skipIf(!enabled)('installed Claude SDK in qualified native producer SQL
           n: 0,
         });
         await writeFile(
-          `C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/thinking-native-${test.name.replaceAll(' ', '-')}-20261014.json`,
+          `tmp-profiles/claude-loopback/thinking-native-${test.name.replaceAll(' ', '-')}-20261014.json`,
           JSON.stringify(
             {
               evidenceKind: 'installed SDK + native SQLite localhost fixture',

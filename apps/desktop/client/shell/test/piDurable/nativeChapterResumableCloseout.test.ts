@@ -55,7 +55,7 @@ function setupStore() {
     );
   `);
   const tx = makeTx(raw);
-  const projectPath = 'C:/workspace/closure/synthetic-project';
+  const projectPath = 'C:/Workspace/Demo/synthetic-project';
   const parentSessionId = 'sess-parent-1';
   const operation: PiNativeOperationRef = {
     projectPath,

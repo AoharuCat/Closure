@@ -178,14 +178,14 @@ describe('Wave 9B Shell Regression Fixes', () => {
   }, 30_000);
 
   it('BUG-W9B-P2-03: canonicalizes Windows drive-letter casing to prevent duplicate project keys', () => {
-    expect(normalizeProjectRegistryPath('c:\\workspace\\closure\\tmp\\QA-W9B-Synth')).toBe(
-      'C:\\workspace\\closure\\tmp\\QA-W9B-Synth',
+    expect(normalizeProjectRegistryPath('c:\\Workspace\\Demo\\tmp\\QA-W9B-Synth')).toBe(
+      'C:\\Workspace\\Demo\\tmp\\QA-W9B-Synth',
     );
-    expect(normalizeProjectRegistryPath('C:/workspace/closure/tmp/QA-W9B-Synth/')).toBe(
-      'C:\\workspace\\closure\\tmp\\QA-W9B-Synth',
+    expect(normalizeProjectRegistryPath('C:/Workspace/Demo/tmp/QA-W9B-Synth/')).toBe(
+      'C:\\Workspace\\Demo\\tmp\\QA-W9B-Synth',
     );
-    expect(normalizeProjectRegistryPath('c:/workspace/closure/tmp/QA-W9B-Synth')).toBe(
-      normalizeProjectRegistryPath('C:\\workspace\\closure\\tmp\\QA-W9B-Synth'),
+    expect(normalizeProjectRegistryPath('c:/Workspace/Demo/tmp/QA-W9B-Synth')).toBe(
+      normalizeProjectRegistryPath('C:\\Workspace\\Demo\\tmp\\QA-W9B-Synth'),
     );
   });
 

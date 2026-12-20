@@ -177,7 +177,7 @@ describe('Wave 1B Backend: Cover 9:16 + titlePosition, V5 Precise Ref, Pause Que
       height: 1344,
       titleText: '长夜剑鸣',
       subtitleText: '雨夜断案',
-      authorText: '作者',
+      authorText: '青岚',
       titlePosition: 'top',
     });
     const htmlBottom = buildCoverCompositeHtml({
@@ -185,7 +185,7 @@ describe('Wave 1B Backend: Cover 9:16 + titlePosition, V5 Precise Ref, Pause Que
       height: 1344,
       titleText: '长夜剑鸣',
       subtitleText: '雨夜断案',
-      authorText: '作者',
+      authorText: '青岚',
       titlePosition: 'bottom',
     });
     const extractTopPx = (html: string, cls: string) => {

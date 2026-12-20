@@ -37,8 +37,7 @@ const callbacks = (): CliTurnCallbacks => ({
 });
 afterAll(async () => {
   if (!enabled) return;
-  const directory =
-    'C:/workspace/closure/.trellis/tasks/10-11-cli-bridge-claude/research/p5-markdown-allocation-20261017';
+  const directory = 'tmp-profiles/claude-loopback/p5-markdown-allocation-20261017';
   const target = process.env.CLOSURE_P5_RECEIPT ?? directory + '/prepared-sdk-receipts.json';
   if (path.dirname(path.resolve(target)) !== path.resolve(directory))
     throw new Error('owned-receipt-path-mismatch');

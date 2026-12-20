@@ -525,7 +525,7 @@ describe('Wave A4 · 4. Cover Studio Export Writeback to project.yaml:cover_imag
       width: 600,
       height: 800,
       titleText: '星穹古卷',
-      authorText: '作者',
+      authorText: '青岚',
       subtitleText: '卷一',
       titleRenderMode: 'nai_v5_native_text',
     });
@@ -534,7 +534,7 @@ describe('Wave A4 · 4. Cover Studio Export Writeback to project.yaml:cover_imag
       width: 600,
       height: 800,
       titleText: '星穹古卷',
-      authorText: '作者',
+      authorText: '青岚',
       subtitleText: '卷一',
       titleRenderMode: 'nai_v5_native_text',
       forceHtmlTextOverlay: true,
@@ -564,7 +564,7 @@ describe('Wave A4 · 4. Cover Studio Export Writeback to project.yaml:cover_imag
         projectId: proj.projectId,
         projectPath: dir,
         titleText: '星穹古卷',
-        authorText: '作者',
+        authorText: '青岚',
         subtitleText: '卷一',
       })) as any;
       expect(res1.ok).toBe(true);
@@ -596,7 +596,7 @@ describe('Wave A4 · 4. Cover Studio Export Writeback to project.yaml:cover_imag
         projectPath: dir,
         titleRenderMode: 'nai_v5_native_text',
         titleText: '原生排字双件',
-        authorText: '作者',
+        authorText: '青岚',
         subtitleText: '卷二',
       })) as any;
       expect(resDual.ok).toBe(true);

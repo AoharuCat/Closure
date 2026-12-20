@@ -425,10 +425,10 @@ describe('Wave U3 Shell Fixes', () => {
       .prepare(
         `INSERT INTO projects (project_id, project_name, project_type, local_fingerprint, project_path, logline, created_at, updated_at, last_opened_at)
        VALUES
-         ('00001', '魔法少女东海帝皇', 'novel', 'c:\\workspace\\closure\\Teio', 'c:\\workspace\\closure\\Teio', '老记录简介', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
-         ('00002', '魔法少女东海帝皇', 'novel', 'C:\\workspace\\closure\\Teio', 'C:\\workspace\\closure\\Teio', NULL, '2026-11-22T02:00:00Z', '2026-11-22T02:00:00Z', '2026-11-23T01:00:00Z'),
-         ('00003', '老索引作品', 'novel', 'c:\\workspace\\closure\\RichLower', 'c:\\workspace\\closure\\RichLower', '老索引简介', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z'),
-         ('00004', '老索引作品', 'novel', 'C:\\workspace\\closure\\RichLower', 'C:\\workspace\\closure\\RichLower', NULL, '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
+         ('00001', '魔法少女东海帝皇', 'novel', 'c:\\Workspace\\Demo\\Teio', 'c:\\Workspace\\Demo\\Teio', '老记录简介', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
+         ('00002', '魔法少女东海帝皇', 'novel', 'C:\\Workspace\\Demo\\Teio', 'C:\\Workspace\\Demo\\Teio', NULL, '2026-11-22T02:00:00Z', '2026-11-22T02:00:00Z', '2026-11-23T01:00:00Z'),
+         ('00003', '老索引作品', 'novel', 'c:\\Workspace\\Demo\\RichLower', 'c:\\Workspace\\Demo\\RichLower', '老索引简介', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z'),
+         ('00004', '老索引作品', 'novel', 'C:\\Workspace\\Demo\\RichLower', 'C:\\Workspace\\Demo\\RichLower', NULL, '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z'),
          ('00005', '单行小写盘符', 'novel', 'd:\\Works\\SoloBook', 'd:\\Works\\SoloBook', NULL, '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z', '2026-11-22T01:00:00Z')`,
       )
       .run();
@@ -462,7 +462,7 @@ describe('Wave U3 Shell Fixes', () => {
     expect(teioActive[0]?.deleted_at).not.toBeNull();
     expect(teioActive[0]?.local_fingerprint).toMatch(/^__archived__:00001:case_merged:/);
     expect(teioActive[1]?.deleted_at).toBeNull();
-    expect(teioActive[1]?.local_fingerprint).toBe('C:\\workspace\\closure\\Teio');
+    expect(teioActive[1]?.local_fingerprint).toBe('C:\\Workspace\\Demo\\Teio');
     expect(teioActive[1]?.logline).toBe('老记录简介');
 
     // Verify 00003 (richer derived rows!) survived and normalized to uppercase C:\, while 00004 was soft-deleted
@@ -477,8 +477,8 @@ describe('Wave U3 Shell Fixes', () => {
       deleted_at: string | null;
     }>;
     expect(richRows[0]?.deleted_at).toBeNull();
-    expect(richRows[0]?.local_fingerprint).toBe('C:\\workspace\\closure\\RichLower');
-    expect(richRows[0]?.project_path).toBe('C:\\workspace\\closure\\RichLower');
+    expect(richRows[0]?.local_fingerprint).toBe('C:\\Workspace\\Demo\\RichLower');
+    expect(richRows[0]?.project_path).toBe('C:\\Workspace\\Demo\\RichLower');
     expect(richRows[1]?.deleted_at).not.toBeNull();
     expect(richRows[1]?.local_fingerprint).toMatch(/^__archived__:00004:case_merged:/);
 
@@ -590,16 +590,16 @@ describe('Wave U3 Shell Fixes', () => {
 
   it('P1-3 + P2-2: reconcileLegacyCaseDuplicateProjects protects 00000 sandbox, preserves winner real mixed casing without divergence, and counts single-source derived tables', () => {
     const db = getDb();
-    // 1. 00000 sandbox occupies C:\workspace\closure\SandboxBook while 00016 has lowercase duplicate -> 00000 MUST never be soft-deleted!
-    // 2. 00011 has all-lowercase c:\workspace\closure\mixedcase (newer activity), while 00012 has real mixed case C:\workspace\closure\MixedCase
+    // 1. 00000 sandbox occupies C:\Workspace\Demo\SandboxBook while 00016 has lowercase duplicate -> 00000 MUST never be soft-deleted!
+    // 2. 00011 has all-lowercase c:\workspace\demo\mixedcase (newer activity), while 00012 has real mixed case C:\Workspace\Demo\MixedCase
     //    and richer derived rows in relation_type (previously missing from hardcoded RICHNESS_CHECK_TABLES).
     db.prepare(
       `INSERT INTO projects (project_id, project_name, project_type, local_fingerprint, project_path, created_at, updated_at, last_opened_at)
        VALUES
-         ('00000', '示范书沙盒', 'novel', 'C:\\workspace\\closure\\SandboxBook', 'C:\\workspace\\closure\\SandboxBook', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z'),
-         ('00016', '冲突行', 'novel', 'c:\\workspace\\closure\\sandboxbook', 'c:\\workspace\\closure\\sandboxbook', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z'),
-         ('00011', '混写书', 'novel', 'c:\\workspace\\closure\\mixedcase', 'c:\\workspace\\closure\\mixedcase', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z', '2026-11-22T00:00:00Z'),
-         ('00012', '混写书', 'novel', 'C:\\workspace\\closure\\MixedCase', 'C:\\workspace\\closure\\MixedCase', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z')`,
+         ('00000', '示范书沙盒', 'novel', 'C:\\Workspace\\Demo\\SandboxBook', 'C:\\Workspace\\Demo\\SandboxBook', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z', '2026-11-20T00:00:00Z'),
+         ('00016', '冲突行', 'novel', 'c:\\workspace\\demo\\sandboxbook', 'c:\\workspace\\demo\\sandboxbook', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z'),
+         ('00011', '混写书', 'novel', 'c:\\workspace\\demo\\mixedcase', 'c:\\workspace\\demo\\mixedcase', '2026-11-21T00:00:00Z', '2026-11-21T00:00:00Z', '2026-11-22T00:00:00Z'),
+         ('00012', '混写书', 'novel', 'C:\\Workspace\\Demo\\MixedCase', 'C:\\Workspace\\Demo\\MixedCase', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z', '2026-11-21T01:00:00Z')`,
     ).run();
 
     // Insert derived row into relation_type (not in old hardcoded RICHNESS_CHECK_TABLES, derived from PROJECT_SCOPED_SQLITE_TABLES)
@@ -622,8 +622,8 @@ describe('Wave U3 Shell Fixes', () => {
       deleted_at: string | null;
     };
     expect(sandbox.deleted_at).toBeNull();
-    expect(sandbox.local_fingerprint).toBe('C:\\workspace\\closure\\SandboxBook');
-    expect(sandbox.project_path).toBe('C:\\workspace\\closure\\SandboxBook');
+    expect(sandbox.local_fingerprint).toBe('C:\\Workspace\\Demo\\SandboxBook');
+    expect(sandbox.project_path).toBe('C:\\Workspace\\Demo\\SandboxBook');
 
     // 00012 won (via single-source relation_type richness!) and kept its exact real mixed casing in BOTH local_fingerprint and project_path (zero divergence!)
     const winner = db
@@ -637,8 +637,8 @@ describe('Wave U3 Shell Fixes', () => {
       deleted_at: string | null;
     };
     expect(winner.deleted_at).toBeNull();
-    expect(winner.local_fingerprint).toBe('C:\\workspace\\closure\\MixedCase');
-    expect(winner.project_path).toBe('C:\\workspace\\closure\\MixedCase');
+    expect(winner.local_fingerprint).toBe('C:\\Workspace\\Demo\\MixedCase');
+    expect(winner.project_path).toBe('C:\\Workspace\\Demo\\MixedCase');
 
     const loser = db
       .prepare("SELECT deleted_at, local_fingerprint FROM projects WHERE project_id = '00011'")
