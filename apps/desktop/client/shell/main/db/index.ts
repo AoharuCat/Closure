@@ -1,4 +1,5 @@
 import { initVectorProjection } from './vectorProjectionSchema';
+import { ensureLlmUsageLedgerExtendedColumns } from './llmUsageLedgerMigration';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -1657,9 +1658,7 @@ function initSchema(db: Database.Database): void {
   if (!llmLogColNames.has('image_count'))
     db.exec('ALTER TABLE closure_llm_log ADD COLUMN image_count INTEGER');
 
-  // Observational billing only; old rows remain NULL/unknown. Never rebuild this
-  // table or migrate the native budget ledger. Disjoint counters retain their
-  // own measurement, independently of the historical inclusive token columns.
+  // Observational billing only; old rows remain NULL/unknown (disjoint counters, no table rebuild).
   const billingColumns = [
     ['budget_attempt_id', 'TEXT'],
     ['billable_measurement', "TEXT CHECK(billable_measurement IN ('actual','estimated'))"],
@@ -1676,6 +1675,7 @@ function initSchema(db: Database.Database): void {
   }
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_closure_llm_log_budget_attempt
     ON closure_llm_log(budget_attempt_id) WHERE budget_attempt_id IS NOT NULL`);
+  ensureLlmUsageLedgerExtendedColumns(db);
 
   const craftDistillCols = db.pragma('table_info(closure_craft_distill)') as { name: string }[];
   const craftDistillColNames = new Set(craftDistillCols.map((c) => c.name));

@@ -5,6 +5,7 @@ import type {
   GenerationUsage,
   ModelProtocol,
   ResolvedModel,
+  UsageCacheStatus,
 } from '@closure/shared-contracts';
 import type { ProtocolCallContext } from './types';
 
@@ -80,6 +81,13 @@ export type GenerationCallRecord = {
   latencyMs: number;
   /** 流式首 delta 耗时；非流式/无 delta ABSENT。 */
   firstDeltaMs?: number;
+  projectId?: string;
+  chapterId?: string;
+  chainId?: string;
+  attemptNumber?: number;
+  cacheWriteTokens?: number;
+  cacheStatus?: UsageCacheStatus;
+  finishReason?: string;
 };
 
 export type GenerationUsageSink = (record: GenerationCallRecord) => void;
@@ -162,6 +170,7 @@ export function usageToLedgerTokenFields(usage: GenerationUsage | undefined): {
   outputTokens?: number;
   thinkingTokens?: number;
   cacheReadTokens?: number;
+  cacheWriteTokens?: number;
   totalTokens?: number;
 } {
   return {
@@ -169,6 +178,7 @@ export function usageToLedgerTokenFields(usage: GenerationUsage | undefined): {
     ...(usage?.completionTokens !== undefined ? { outputTokens: usage.completionTokens } : {}),
     ...(usage?.thinkingTokens !== undefined ? { thinkingTokens: usage.thinkingTokens } : {}),
     ...(usage?.cacheReadTokens !== undefined ? { cacheReadTokens: usage.cacheReadTokens } : {}),
+    ...(usage?.cacheWriteTokens !== undefined ? { cacheWriteTokens: usage.cacheWriteTokens } : {}),
     ...(usage?.totalTokens !== undefined ? { totalTokens: usage.totalTokens } : {}),
   };
 }

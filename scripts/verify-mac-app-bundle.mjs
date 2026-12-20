@@ -8,10 +8,15 @@
  * Usage:
  *   node scripts/verify-mac-app-bundle.mjs --app-dir <path-to-.app-or-output-dir> --arch <arm64|x64|universal>
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAllowedQuickJsWasiExtensionSo } from '../apps/desktop/client/shell/build/afterPackMacHelpers.mjs';
+import {
+  assertNativeBinariesMatchTargetArch,
+  inspectBinaryFormatAndArch,
+} from '../apps/desktop/client/shell/build/binaryArchInspect.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const VALID_ARCHES = new Set(['arm64', 'x64', 'universal']);
@@ -28,11 +33,8 @@ function withNoAsar(fn) {
   try {
     return fn();
   } finally {
-    if (prev === undefined) {
-      delete process.noAsar;
-    } else {
-      process.noAsar = prev;
-    }
+    if (prev === undefined) delete process.noAsar;
+    else process.noAsar = prev;
   }
 }
 
@@ -115,11 +117,91 @@ function resolveSqliteVecDistDir(nodeModulesRoot) {
   return null;
 }
 
-export function verifyMacAppBundle({ appDir, arch }) {
-  return withNoAsar(() => verifyMacAppBundleInternal({ appDir, arch }));
+const FORBIDDEN_ENTITLEMENTS = [
+  'com.apple.security.app-sandbox',
+  'com.apple.security.cs.allow-dyld-environment-variables',
+];
+
+function checkMachoBinaryArch(filePath, requiredArches, label, strictBinaryHeaders, errors) {
+  const info = inspectBinaryFormatAndArch(filePath);
+  if (info.error) {
+    errors.push(`Invalid Mach-O header for ${label}: ${info.error}`);
+    return false;
+  }
+  if (info.format === 'unknown') {
+    if (strictBinaryHeaders) errors.push(`Unrecognized Mach-O binary header for ${label}`);
+    return !strictBinaryHeaders;
+  }
+  if (info.format !== 'macho' && info.format !== 'macho-fat') {
+    errors.push(`Expected Mach-O for ${label}, found ${info.format} [${info.arches.join(', ')}]`);
+    return false;
+  }
+  const missing = requiredArches.filter((reqArch) => !info.arches.includes(reqArch));
+  if (missing.length > 0) {
+    errors.push(
+      `Mach-O architecture mismatch for ${label}: expected ${missing.join('/')}, found [${info.arches.join(', ')}]`,
+    );
+    return false;
+  }
+  return true;
 }
 
-function verifyMacAppBundleInternal({ appDir, arch }) {
+function hasEnabledEntitlement(xml, key) {
+  return new RegExp(`<key>\\s*${key.replace(/\./g, '\\.')}\\s*</key>\\s*<true\\s*/>`, 'i').test(
+    xml,
+  );
+}
+
+function runMacCodesignCheck(appBundlePath, options, passed, errors) {
+  if ((options.hostPlatform ?? process.platform) !== 'darwin') {
+    passed.push('codesign verification skipped (non-darwin host)');
+    return { status: 'skipped', reason: 'non-darwin host' };
+  }
+  const execFn = options.execFileSyncFn ?? execFileSync;
+  const execOpts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
+  try {
+    execFn('codesign', ['--verify', '--deep', '--strict', appBundlePath], execOpts);
+    passed.push('codesign --verify --deep --strict passed');
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    errors.push(`codesign --verify --deep --strict failed: ${detail}`);
+    return { status: 'failed', reason: detail };
+  }
+  let xml = '';
+  try {
+    xml = String(execFn('codesign', ['-d', '--entitlements', ':-', appBundlePath], execOpts) ?? '');
+  } catch (err) {
+    const out = `${err?.stdout ?? ''}\n${err?.stderr ?? ''}`;
+    if (!out.includes('<plist')) {
+      const detail = err instanceof Error ? err.message : String(err);
+      errors.push(`codesign entitlements inspection failed: ${detail}`);
+      return { status: 'failed', reason: detail };
+    }
+    xml = out;
+  }
+  const forbidden = FORBIDDEN_ENTITLEMENTS.filter((key) => hasEnabledEntitlement(xml, key));
+  if (forbidden.length > 0) {
+    errors.push(`Forbidden macOS entitlement(s) enabled: ${forbidden.join(', ')}`);
+    return { status: 'failed', reason: `forbidden entitlements: ${forbidden.join(', ')}` };
+  }
+  passed.push(
+    'codesign entitlements verified (no app-sandbox or allow-dyld-environment-variables)',
+  );
+  return { status: 'passed' };
+}
+
+export function verifyMacAppBundle(options) {
+  return withNoAsar(() => verifyMacAppBundleInternal(options));
+}
+
+function verifyMacAppBundleInternal({
+  appDir,
+  arch,
+  verifyCodesign = false,
+  strictBinaryHeaders = false,
+  execFileSyncFn,
+  hostPlatform,
+}) {
   const passed = [];
   const errors = [];
 
@@ -214,6 +296,16 @@ function verifyMacAppBundleInternal({ appDir, arch }) {
         if (!isNonEmptyFile(vecDylib)) {
           errors.push(`Missing matching sqlite-vec binary: darwin-${reqArch}/vec0.dylib`);
           vecOk = false;
+        } else if (
+          !checkMachoBinaryArch(
+            vecDylib,
+            [reqArch],
+            `sqlite-vec darwin-${reqArch}/vec0.dylib`,
+            strictBinaryHeaders,
+            errors,
+          )
+        ) {
+          vecOk = false;
         }
       }
       const allowedVecDirs = new Set(requiredArches.map((a) => `darwin-${a}`));
@@ -237,6 +329,16 @@ function verifyMacAppBundleInternal({ appDir, arch }) {
       const prebuildFile = path.join(prebuildsDir, `darwin-${reqArch}.node`);
       if (!isNonEmptyFile(prebuildFile)) {
         errors.push(`Missing better-sqlite3 prebuild: prebuilds/darwin-${reqArch}.node`);
+        bsPrebuildsOk = false;
+      } else if (
+        !checkMachoBinaryArch(
+          prebuildFile,
+          [reqArch],
+          `better-sqlite3 prebuilds/darwin-${reqArch}.node`,
+          strictBinaryHeaders,
+          errors,
+        )
+      ) {
         bsPrebuildsOk = false;
       }
     }
@@ -285,6 +387,25 @@ function verifyMacAppBundleInternal({ appDir, arch }) {
     } else {
       passed.push('Zero foreign .dll/.exe/.so binaries in unpacked resources');
     }
+
+    // 9. Mach-O header verification across app.asar.unpacked binaries
+    try {
+      const scan = assertNativeBinariesMatchTargetArch({
+        unpackedRoot: unpackedDir,
+        resourcesDir,
+        platform: 'darwin',
+        arch,
+        strictUnknown: strictBinaryHeaders,
+      });
+      passed.push(`Native Mach-O headers verified (${scan.checked} scanned)`);
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  let codesign;
+  if (verifyCodesign) {
+    codesign = runMacCodesignCheck(appBundlePath, { execFileSyncFn, hostPlatform }, passed, errors);
   }
 
   return {
@@ -293,28 +414,35 @@ function verifyMacAppBundleInternal({ appDir, arch }) {
     arch,
     passed,
     errors,
+    ...(codesign ? { codesign } : {}),
   };
 }
 
 function parseArgs(argv) {
   let appDir = '';
   let arch = '';
+  let verifyCodesign = false;
+  let strictBinaryHeaders = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--app-dir') {
       appDir = argv[++i] ?? '';
     } else if (arg === '--arch') {
       arch = (argv[++i] ?? '').toLowerCase();
+    } else if (arg === '--verify-codesign') {
+      verifyCodesign = true;
+    } else if (arg === '--strict-binary-headers') {
+      strictBinaryHeaders = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
-        'Usage: node scripts/verify-mac-app-bundle.mjs --app-dir <dir-or-.app> --arch <arm64|x64|universal>',
+        'Usage: node scripts/verify-mac-app-bundle.mjs --app-dir <dir-or-.app> --arch <arm64|x64|universal> [--verify-codesign] [--strict-binary-headers]',
       );
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  return { appDir, arch };
+  return { appDir, arch, verifyCodesign, strictBinaryHeaders };
 }
 
 function normSelfPath(p) {
@@ -324,8 +452,8 @@ function normSelfPath(p) {
 
 if (process.argv[1] && normSelfPath(process.argv[1]) === normSelfPath(__filename)) {
   try {
-    const { appDir, arch } = parseArgs(process.argv.slice(2));
-    const result = verifyMacAppBundle({ appDir, arch });
+    const { appDir, arch, verifyCodesign, strictBinaryHeaders } = parseArgs(process.argv.slice(2));
+    const result = verifyMacAppBundle({ appDir, arch, verifyCodesign, strictBinaryHeaders });
     console.log(
       `\nmacOS .app bundle verification (${result.arch ?? 'unknown'}): ${result.appBundlePath ?? appDir}`,
     );

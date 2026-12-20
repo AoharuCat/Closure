@@ -57,7 +57,7 @@ import {
   resolveMutedClosureSlots,
   type TavernSovereigntyRuntimeOptions,
 } from './tavernSovereignty';
-
+import { buildContextDeliveryReceipt, type ContextDeliveryReceipt } from './contextDeliveryReceipt';
 export interface PreWriteAdvisoryWarning {
   code:
     | 'prewrite-valve-advisory'
@@ -69,12 +69,10 @@ export interface PreWriteAdvisoryWarning {
   message: string;
   details?: Record<string, unknown>;
 }
-
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const nonEmptyRecord = (v: unknown): Record<string, unknown> | undefined =>
   isRecord(v) && Object.keys(v).length > 0 ? v : undefined;
-
 export function attachPreWriteAdvisoryWarnings(
   initialArtifacts: Record<string, unknown>,
   warnings: readonly PreWriteAdvisoryWarning[],
@@ -88,7 +86,6 @@ export function attachPreWriteAdvisoryWarnings(
   const briefInput = initialArtifacts['chapter_brief_input'];
   if (isRecord(briefInput)) briefInput.prewriteAdvisoryWarnings = merged;
 }
-
 /** Load optional `settings/style.md` and compile `style_context` gracefully. */
 export async function loadOptionalStyleContext(projectPath: string): Promise<{
   styleContext?: string;
@@ -124,19 +121,16 @@ export async function loadOptionalStyleContext(projectPath: string): Promise<{
   const styleContext = body ? buildStyleContext(body) || undefined : undefined;
   return { ...(styleContext ? { styleContext } : {}), styleSource: observed };
 }
-
 export function trimNonEmptyScalar(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
 }
-
 export function trimNonEmptyStringList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const items = value.map(trimNonEmptyScalar).filter((item): item is string => Boolean(item));
   return items.length > 0 ? items : undefined;
 }
-
 export function compactPlotRulerBandForDirector(raw: unknown): PlotRulerBand | undefined {
   if (!isRecord(raw)) return undefined;
   const { min, p25, p75, max, variance_note } = raw;
@@ -151,7 +145,6 @@ export function compactPlotRulerBandForDirector(raw: unknown): PlotRulerBand | u
     ...(varianceNote ? { variance_note: varianceNote } : {}),
   };
 }
-
 export function extractStructureStrictnessFromBrief(
   rawBrief: unknown,
 ): StructureStrictness | undefined {
@@ -161,7 +154,6 @@ export function extractStructureStrictnessFromBrief(
     ? s
     : undefined;
 }
-
 export function compactPlotRulerForDirector(
   rawBrief: unknown,
 ): Record<string, unknown> | undefined {
@@ -193,7 +185,6 @@ export function compactPlotRulerForDirector(
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
-
 export function resolveDirectorEpisodeOutlineContext(args: {
   episodeId: string;
   episodeOutlines: readonly EpisodeOutline[] | undefined;
@@ -251,7 +242,6 @@ export function resolveDirectorEpisodeOutlineContext(args: {
       trimNonEmptyScalar(matchedPhase?.intentional_variance_reason),
   };
 }
-
 export function collectInSceneDisguisersForDirector(args: {
   assetCards: unknown;
   chapterNodes: readonly SceneNode[];
@@ -326,7 +316,6 @@ export function collectInSceneDisguisersForDirector(args: {
   }
   return out.slice(0, 6);
 }
-
 export function resolveDirectorEffectiveEpisodeIds(
   episodeId: string,
   mountedEpisodeIds?: readonly string[],
@@ -345,7 +334,6 @@ export function resolveDirectorEffectiveEpisodeIds(
     ),
   );
 }
-
 export function selectDirectorChapterNodes(
   sceneGraph: SceneGraph | undefined,
   episodeIds: readonly string[],
@@ -357,7 +345,6 @@ export function selectDirectorChapterNodes(
     episodeIds.some((epId) => isSceneInEpisode(n, epId, epContext)),
   );
 }
-
 export function buildDirectorSpatialAndWorldSimContext(args: {
   projectPath: string;
   episodeId: string;
@@ -500,7 +487,6 @@ export function buildDirectorSpatialAndWorldSimContext(args: {
         2200,
       );
 }
-
 export function buildDirectorWritingRulesAndContractContext(args: {
   projectPath: string;
   episodeId: string;
@@ -575,7 +561,6 @@ export function buildDirectorWritingRulesAndContractContext(args: {
     ? ''
     : truncateCompactText(formatCompactPromptKv(payload), 1200);
 }
-
 export function projectActiveDecisionsForDirector(
   rawDecisions: unknown,
 ): Array<Record<string, unknown>> {
@@ -619,7 +604,6 @@ export function projectActiveDecisionsForDirector(
   );
   return [...activeParsed, ...fallbackLoose];
 }
-
 export function buildDirectorClimaxDirectiveContext(args: {
   episodeId: string;
   mountedEpisodeIds?: readonly string[];
@@ -747,7 +731,6 @@ export function buildDirectorClimaxDirectiveContext(args: {
     ...(hasLeaderClimaxIntent ? { leaderClimaxAndTwistPlan: leaderBrief!.climaxAndTwistPlan } : {}),
   });
 }
-
 export function buildProjectTheme(project: ChapterChainProjectInput): ProjectThemeInput | null {
   const declaredThemes = Array.from(
     new Set(
@@ -806,7 +789,6 @@ export function buildProjectTheme(project: ChapterChainProjectInput): ProjectThe
     ...(sellingPointKeywords ? { sellingPointKeywords } : {}),
   };
 }
-
 export interface CompiledChapterStoryContext {
   effectiveEpisodeIds: string[];
   chapterNodes: SceneNode[];
@@ -815,8 +797,8 @@ export interface CompiledChapterStoryContext {
   climaxDirectiveContext: string;
   activeDecisions: Array<Record<string, unknown>>;
   mutedClosureSlots?: readonly string[];
+  readonly deliveryReceipt?: ContextDeliveryReceipt;
 }
-
 export function compileSovereignAntiAiWorkshopBlock(args: {
   enabled: boolean;
   dimensions?: NonNullable<Parameters<typeof compileAntiAiCraftWorkshopRules>[0]>['dimensions'];
@@ -826,7 +808,6 @@ export function compileSovereignAntiAiWorkshopBlock(args: {
     return '';
   return compileAntiAiCraftWorkshopRules({ dimensions: args.dimensions });
 }
-
 export function compileSovereignWriterChapterRules(
   config: WritingRulesConfig,
   options?: CompileWriterChapterRulesOptions & {
@@ -875,23 +856,42 @@ export function compileChapterStoryContext(args: {
   const mutedSlots = resolveMutedClosureSlots(
     args.tavernSovereignty ?? readTavernSovereigntyFromArtifacts(args.initialArtifacts),
   );
+  const spatialAndWorldSimContext = buildDirectorSpatialAndWorldSimContext({
+    ...args,
+    effectiveEpisodeIds,
+    chapterNodes,
+  });
+  const writingRulesAndContractContext = buildDirectorWritingRulesAndContractContext(args);
+  const climaxDirectiveContext = buildDirectorClimaxDirectiveContext({
+    ...args,
+    episodeOutlines: args.episodeOutlines,
+    sceneGraph: args.sceneGraph,
+    leaderBrief: args.leaderBrief,
+  });
+  const activeDecisions = projectActiveDecisionsForDirector(
+    args.initialArtifacts['story_decisions'],
+  );
+  const mutedClosureSlots = mutedSlots.size > 0 ? Array.from(mutedSlots) : undefined;
+  const deliveryReceipt = buildContextDeliveryReceipt({
+    episodeId: args.episodeId,
+    effectiveEpisodeIds,
+    chapterNodes,
+    spatialAndWorldSimContext,
+    writingRulesAndContractContext,
+    climaxDirectiveContext,
+    activeDecisions,
+    mutedClosureSlots,
+    initialArtifacts: args.initialArtifacts,
+  });
   return {
     effectiveEpisodeIds,
     chapterNodes,
-    spatialAndWorldSimContext: buildDirectorSpatialAndWorldSimContext({
-      ...args,
-      effectiveEpisodeIds,
-      chapterNodes,
-    }),
-    writingRulesAndContractContext: buildDirectorWritingRulesAndContractContext(args),
-    climaxDirectiveContext: buildDirectorClimaxDirectiveContext({
-      ...args,
-      episodeOutlines: args.episodeOutlines,
-      sceneGraph: args.sceneGraph,
-      leaderBrief: args.leaderBrief,
-    }),
-    activeDecisions: projectActiveDecisionsForDirector(args.initialArtifacts['story_decisions']),
-    ...(mutedSlots.size > 0 ? { mutedClosureSlots: Array.from(mutedSlots) } : {}),
+    spatialAndWorldSimContext,
+    writingRulesAndContractContext,
+    climaxDirectiveContext,
+    activeDecisions,
+    ...(mutedClosureSlots ? { mutedClosureSlots } : {}),
+    deliveryReceipt,
   };
 }
 

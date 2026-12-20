@@ -8,6 +8,7 @@ import {
   pruneNodeRsForeignPlatforms,
   pruneSqliteVecBinaries,
 } from './afterPackMacHelpers.mjs';
+import { assertNativeBinariesMatchTargetArch } from './binaryArchInspect.mjs';
 
 const ARCH_BY_ID = {
   0: 'ia32',
@@ -367,5 +368,6 @@ export default async function afterPackSlim(context) {
     pruneDuplicateElectronChromiumLicense(context.appOutDir, resourcesDir, platform);
   }
   assertNoForeignBinariesInMacApp(unpackedRoot, platform);
+  assertNativeBinariesMatchTargetArch({ unpackedRoot, resourcesDir, platform, arch });
   assertPackagedVisualDictionary(resourcesDir);
 }

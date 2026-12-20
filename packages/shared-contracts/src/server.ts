@@ -83,3 +83,4 @@ export type {
   PiNativeGlobalMaterialScope,
 } from './contracts/nativeGlobalMaterialOwner';
 export * from './contracts/native-cue-artifact';
+export * from './contracts/model-capability-probe';

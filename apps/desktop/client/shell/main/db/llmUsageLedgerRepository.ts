@@ -1,7 +1,10 @@
 import type {
   BillableUsage,
+  UsageCacheStatus,
+  UsageChapterBreakdown,
   UsageModelKeyRow,
   UsagePriceComponent,
+  UsageProjectBreakdown,
   UsageRecentCall,
   UsageTaskBreakdown,
 } from '@closure/shared-contracts';
@@ -69,6 +72,13 @@ function toInsertBindings(record: GenerationCallRecord): Array<string | number |
     billable?.cacheReadTokens ?? null,
     billable?.requests ?? null,
     billable?.decisions ?? null,
+    record.projectId ?? null,
+    record.chapterId ?? null,
+    record.chainId ?? null,
+    record.attemptNumber ?? null,
+    record.cacheWriteTokens ?? null,
+    record.cacheStatus ?? null,
+    record.finishReason ?? null,
   ];
 }
 
@@ -93,6 +103,13 @@ function rowToRecentCall(row: AnyRow): UsageRecentCall {
     latencyMs: row.latencyMs as number,
     firstDeltaMs: (row.firstDeltaMs as number | null) ?? null,
     imageCount: (row.imageCount as number | null) ?? null,
+    ...(row.projectId != null ? { projectId: row.projectId as string } : {}),
+    ...(row.chapterId != null ? { chapterId: row.chapterId as string } : {}),
+    ...(row.chainId != null ? { chainId: row.chainId as string } : {}),
+    ...(row.attemptNumber != null ? { attemptNumber: row.attemptNumber as number } : {}),
+    ...(row.cacheWriteTokens != null ? { cacheWriteTokens: row.cacheWriteTokens as number } : {}),
+    ...(row.cacheStatus != null ? { cacheStatus: row.cacheStatus as UsageCacheStatus } : {}),
+    ...(row.finishReason != null ? { finishReason: row.finishReason as string } : {}),
     ...(row.budgetAttemptId != null ? { budgetAttemptId: row.budgetAttemptId as string } : {}),
     ...(row.billableMeasurement != null
       ? {
@@ -128,8 +145,10 @@ export function insertUsageLog(record: GenerationCallRecord): void {
          latency_ms, first_delta_ms,
          call_id, session_id, image_count, budget_attempt_id, billable_measurement,
          billable_input_tokens, billable_output_tokens, billable_thinking_tokens,
-         billable_cache_read_tokens, billable_requests, billable_decisions
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         billable_cache_read_tokens, billable_requests, billable_decisions,
+         project_id, chapter_id, chain_id, attempt_number,
+         cache_write_tokens, cache_status, finish_reason
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(budget_attempt_id) WHERE budget_attempt_id IS NOT NULL DO NOTHING`,
     ).run(...toInsertBindings(record));
   } catch (err) {
@@ -262,27 +281,95 @@ export function usageByTaskSince(sinceMs: number): UsageTaskBreakdown[] {
   }));
 }
 
+const EXTENDED_TOKEN_SUM_COLUMNS = `
+  ${TOKEN_SUM_COLUMNS},
+  SUM(cache_write_tokens) AS cacheWriteTokens`;
+
+const RECENT_CALL_SELECT_COLUMNS = `
+  id, ts, protocol, key_id AS keyId, model_id AS modelId, task_type AS taskType,
+  session_key AS sessionKey, stream, success,
+  error_kind AS errorKind, error_message AS errorMessage,
+  input_tokens AS inputTokens, output_tokens AS outputTokens,
+  thinking_tokens AS thinkingTokens, cache_read_tokens AS cacheReadTokens,
+  total_tokens AS totalTokens, latency_ms AS latencyMs, first_delta_ms AS firstDeltaMs,
+  image_count AS imageCount, budget_attempt_id AS budgetAttemptId,
+  billable_measurement AS billableMeasurement,
+  billable_input_tokens AS inputTokensBillable,
+  billable_output_tokens AS outputTokensBillable,
+  billable_thinking_tokens AS thinkingTokensBillable,
+  billable_cache_read_tokens AS cacheReadTokensBillable,
+  billable_requests AS requestsBillable, billable_decisions AS decisionsBillable,
+  project_id AS projectId, chapter_id AS chapterId, chain_id AS chainId,
+  attempt_number AS attemptNumber, cache_write_tokens AS cacheWriteTokens,
+  cache_status AS cacheStatus, finish_reason AS finishReason`;
+
 /** 最近调用（倒序，缺省由调用方取 20）。NULL cell 语义原样透出（呈现层渲染「—」）。 */
 export function recentUsageLogs(limit: number): UsageRecentCall[] {
   const db = getDb();
   const rows = db
-    .prepare(
-      `SELECT id, ts, protocol, key_id AS keyId, model_id AS modelId, task_type AS taskType,
-              session_key AS sessionKey, stream, success,
-              error_kind AS errorKind, error_message AS errorMessage,
-              input_tokens AS inputTokens, output_tokens AS outputTokens,
-              thinking_tokens AS thinkingTokens, cache_read_tokens AS cacheReadTokens,
-              total_tokens AS totalTokens, latency_ms AS latencyMs, first_delta_ms AS firstDeltaMs,
-              image_count AS imageCount, budget_attempt_id AS budgetAttemptId,
-              billable_measurement AS billableMeasurement,
-              billable_input_tokens AS inputTokensBillable,
-              billable_output_tokens AS outputTokensBillable,
-              billable_thinking_tokens AS thinkingTokensBillable,
-              billable_cache_read_tokens AS cacheReadTokensBillable,
-              billable_requests AS requestsBillable, billable_decisions AS decisionsBillable
-         FROM closure_llm_log ORDER BY id DESC LIMIT ?`,
-    )
+    .prepare(`SELECT ${RECENT_CALL_SELECT_COLUMNS} FROM closure_llm_log ORDER BY id DESC LIMIT ?`)
     .all(limit) as AnyRow[];
+  return rows.map(rowToRecentCall);
+}
+
+/** SQL GROUP BY breakdown by projectId (NULL = unattributed/global calls). */
+export function usageByProjectSince(sinceMs: number): UsageProjectBreakdown[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT project_id AS projectId, ${EXTENDED_TOKEN_SUM_COLUMNS}
+         FROM closure_llm_log WHERE ts >= ?
+        GROUP BY project_id
+        ORDER BY totalTokens DESC`,
+    )
+    .all(sinceMs) as AnyRow[];
+  return rows.map((row) => ({
+    projectId: (row.projectId as string | null) ?? null,
+    calls: row.calls as number,
+    failedCalls: row.failedCalls as number,
+    inputTokens: nullableSum(row, 'inputTokens'),
+    outputTokens: nullableSum(row, 'outputTokens'),
+    thinkingTokens: nullableSum(row, 'thinkingTokens'),
+    cacheReadTokens: nullableSum(row, 'cacheReadTokens'),
+    cacheWriteTokens: nullableSum(row, 'cacheWriteTokens'),
+    totalTokens: nullableSum(row, 'totalTokens'),
+  }));
+}
+
+/** SQL GROUP BY breakdown by chapterId inside a single project. */
+export function usageByChapterSince(projectId: string, sinceMs: number): UsageChapterBreakdown[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT project_id AS projectId, chapter_id AS chapterId, ${EXTENDED_TOKEN_SUM_COLUMNS}
+         FROM closure_llm_log
+        WHERE project_id = ? AND ts >= ?
+        GROUP BY project_id, chapter_id
+        ORDER BY totalTokens DESC`,
+    )
+    .all(projectId, sinceMs) as AnyRow[];
+  return rows.map((row) => ({
+    projectId: row.projectId as string,
+    chapterId: (row.chapterId as string | null) ?? null,
+    calls: row.calls as number,
+    failedCalls: row.failedCalls as number,
+    inputTokens: nullableSum(row, 'inputTokens'),
+    outputTokens: nullableSum(row, 'outputTokens'),
+    thinkingTokens: nullableSum(row, 'thinkingTokens'),
+    cacheReadTokens: nullableSum(row, 'cacheReadTokens'),
+    cacheWriteTokens: nullableSum(row, 'cacheWriteTokens'),
+    totalTokens: nullableSum(row, 'totalTokens'),
+  }));
+}
+
+/** Ordered list of physical calls belonging to a single execution chain. */
+export function usageByChainSince(chainId: string): UsageRecentCall[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT ${RECENT_CALL_SELECT_COLUMNS}
+         FROM closure_llm_log
+        WHERE chain_id = ?
+        ORDER BY COALESCE(attempt_number, 0) ASC, id ASC`,
+    )
+    .all(chainId) as AnyRow[];
   return rows.map(rowToRecentCall);
 }
 

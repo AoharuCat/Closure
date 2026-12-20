@@ -1,6 +1,9 @@
 import { isCliProtocol } from './cliBridge';
 import type { ModelProtocol } from './model';
+import type { UsageCacheStatus } from './usage-cache-normalizer';
 import { z } from 'zod';
+
+export * from './usage-cache-normalizer';
 
 const reportedCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /** Counts are reported facts or estimates explicitly; missing counters stay unknown.
@@ -132,6 +135,7 @@ export type UsageWindowTotals = {
   outputTokens: number | null;
   thinkingTokens: number | null;
   cacheReadTokens: number | null;
+  cacheWriteTokens?: number | null;
   totalTokens: number | null;
   /** 有价才有值（行组任一单价存在即非 undefined）；币种不强制（用户自知）。 */
   estimatedCost?: number;
@@ -171,6 +175,7 @@ export type UsageTaskBreakdown = {
   outputTokens: number | null;
   thinkingTokens: number | null;
   cacheReadTokens: number | null;
+  cacheWriteTokens?: number | null;
   totalTokens: number | null;
 };
 
@@ -202,6 +207,13 @@ export type UsageRecentCall = {
    * （图像 API 无 token 信号，张数是该行唯一可如实记的量纲——CR-18 缺席 ≠ 0 同族）。
    */
   imageCount: number | null;
+  projectId?: string;
+  chapterId?: string;
+  chainId?: string;
+  attemptNumber?: number;
+  cacheWriteTokens?: number | null;
+  cacheStatus?: UsageCacheStatus;
+  finishReason?: string;
   billableUsage?: BillableUsage;
   /** Existing native physical attempt identity, not a new budget ledger. */
   budgetAttemptId?: string;
@@ -226,6 +238,33 @@ export type UsageOverview = {
   byTask: UsageTaskBreakdown[];
   recent: UsageRecentCall[];
   retentionDays: number;
+};
+
+/** Aggregated usage breakdown grouped by projectId (NULL = unattributed legacy/global calls). */
+export type UsageProjectBreakdown = {
+  projectId: string | null;
+  calls: number;
+  failedCalls: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  thinkingTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  totalTokens: number | null;
+};
+
+/** Aggregated usage breakdown grouped by chapterId within a project. */
+export type UsageChapterBreakdown = {
+  projectId: string;
+  chapterId: string | null;
+  calls: number;
+  failedCalls: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  thinkingTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  totalTokens: number | null;
 };
 
 /** 月度预算三态（C3.2 W3）：软线只警不拦；硬线拦新调用。 */
