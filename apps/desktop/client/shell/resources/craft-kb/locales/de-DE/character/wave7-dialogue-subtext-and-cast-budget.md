@@ -39,3 +39,30 @@ Wenn der Protagonist vor Publikum außergewöhnliche Stärke oder eine seltene K
 - **Betroffene der unteren Ebene (Berufskollegen / freie Kultivierende / einfache Bedienstete)**: pressen unwillkürlich die eigene Tasche fester an sich oder treten einen halben Schritt zurück, während sie im Kopf überschlagen, ob ihnen gerade ein unbedachtes Wort herausgerutscht ist;
 - **Direkte Konkurrenten der mittleren Ebene**: krallen die Fingerknöchel weiß, bekommen trockene Lippen und suchen krampfhaft nach einem Haar in der Suppe, um die Echtheit anzuzweifeln;
 - **Machthaber an der Spitze / alte Strippenzieher**: die Teeschale verharrt für einen halben Herzschlag in der Luft, und ihr Blick schaltet augenblicklich von musternder Prüfung auf Kalkül um – anwerben oder vorsorglich aus dem Weg räumen.
+
+---
+
+## 4. Die „Glas Wasser“-Regel gegen Werkzeug-NPCs
+
+Selbst ein kurzer Pförtner oder Informant verliert seinen Quest-Automaten-Klang durch **ein Glas Wasser**: ein kleines, unmittelbares Eigeninteresse jenseits der Hauptplot-Aufgabe.
+
+- **Vergleich**:
+  - *Werkzeug*: „Linke Gasse führt zum Schwarzmarkt, aber die Wache ist heute streng.“
+  - *Glas Wasser*: Der Wirt zieht seine lauwarme Tasse näher heran und reibt an der abgeschlagenen Kante. „Linke Gasse. Richtet beim Vorbeigehen die schiefe Laterne an meinem Abfluss — wenn die Nachtläufer sie zerdeppern, zahlt am Morgen wieder mein Geldbeutel.“
+- **Budget**: **eine Geste oder 1–2 Sätze**, keine lange Lebensgeschichte. Die Welt läuft auch abseits der Hauptfigur weiter.
+
+---
+
+## 5. Ensemble-Netz, Spiegel der Hauptfigur & Anti-Sonnenblumen-Regel
+
+Der leiseste Kollaps großer Ensembles ist der **Sonnenblumen-Cast**: alle Figuren drehen sich allein zur Hauptfigur und haben null eigene Reibung, Schulden oder Abmachungen untereinander. Verlässt der Held den Raum, steht alles still.
+
+### 1. Spiegelmatrix der Hauptfigur
+Vermeide doppelte Kopien. Jede tragende Nebenfigur bricht einen eigenen Winkel der Hauptfigur:
+- **Kontrastspiegel**: gleicher Verlust, entgegengesetzte Antwort.
+- **Ergänzungsspiegel**: gleicht die Schwäche des Helden über Alltagsreibung und Beistand aus.
+- **Warnspiegel**: zeigt, wohin der Fehler der Hauptfigur ungebremst führen würde.
+
+### 2. Seitenkanten ohne Hauptfigur
+- **Mindestens eine horizontale Kante**: im `relationship_graph` sollte jede S/A-Figur idealerweise **mindestens eine Beziehung unabhängig von der Hauptfigur** tragen (Bündnis, Schuld, Rivalität, Schule oder Handel).
+- **Bei `sunflowerRisk`**: baue eine kurze Reibung, Absprache oder gemeinsame Last zwischen zwei Nebenfiguren ein.

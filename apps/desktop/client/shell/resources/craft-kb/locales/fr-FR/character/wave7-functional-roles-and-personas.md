@@ -44,3 +44,42 @@ Un adversaire qui réfléchit et possède de réelles chances de gagner rend la 
 2. **Où réside sa supériorité locale (`localSuperiority`) ?** De combien d'échelons domine-t-il le protagoniste et quel avantage de terrain, d'autorité officielle ou d'avance informative détient-il ?
 3. **Quel est son vrai point sensible et son plafond de ressources (`resourceCeiling`) ?** Quelle mise ose-t-il engager ? Quelle ligne rouge le ferait liquider par ses propres supérieurs ? (Évite les méchants sacrifiant leurs forces jusqu'au suicide absurde).
 4. **À quelles conditions retourne-t-il sa veste ou coupe-t-il ses pertes (`flipPrerequisites`) ?** Lorsqu'un adversaire intelligent comprend que la défaite est assurée, sacrifie-t-il ses alliés pour sauver sa peau ou joue-t-il le tout pour le tout ?
+
+---
+
+## 4. Routage adaptatif entre six écoles de conception (métier d'abord, genre libre)
+
+Une même fiche doit servir comédie quotidienne, tragédie mythique et drame psychologique sombre sans les jauger avec la même règle. Un livre combine jusqu'à **2 écoles** (`[principale, secondaire]`), surchargeables par fiche via `designSchoolOverride`. Priorité : **Surcharge de fiche > Écoles du livre > Mode général**. Les suggestions de genre ne verrouillent jamais l'auteur.
+
+| ID d'école | Nom universel de métier (référence secondaire) | Foyer avant écriture | Zone protégée en revue |
+| :--- | :--- | :--- | :--- |
+| `daily_bond_charm` | **Lueur quotidienne & réserve comique** (réf. : Blue Archive) | Boucles comiques, signes brefs, soutien quotidien | Protège les scènes légères ; ne pas punir comme remplissage |
+| `mythic_curse_bond` | **Souhait mythique & malédiction épique** (réf. : Type-Moon / FGO) | Vœu inachevé lié à malédiction durable, faille humaine | Protège la solennité et les liens non romantiques |
+| `structural_wound_dossier` | **Blessure sociale & profil sobre** (réf. : Arknights) | Coût du pouvoir lié aux plaies systémiques, ellipses | Protège la retenue et les non-dits contre l'accusation de manque d'exposé |
+| `catharsis_contrast_stage` | **Chute de contraste & moment de grâce** (réf. : HoYoverse / Shaoji) | Écart façade/vérité dosé, apogée soutenu par actes | Protège l'intensité scénique ; refuse titres creux et absolution facile |
+| `toxic_defense_surgery` | **Défense toxique & chirurgie sombre** (réf. : Limbus Company) | Qualité devenue cage, auto-illusion brisée sous crise | **Protection forte** des angles durs et rechutes contre les faux OOC |
+| `classic_dramatic_web` | **Dramaturgie classique & toile chorale** (réf. : Sanderson / Truby / Weiland / shonen) | Sympathie/initiative/compétence, Flaw vs Handicap | Protège les héros plats et antihéros compensés par action ou maîtrise |
+
+---
+
+## 5. Quatre questions d'autopsie, Flaw vs Handicap et six pièges majeurs
+
+### 1. Quatre questions d'autopsie (avec version allégée)
+1. **Accroche (`readerHook`)** : quel contraste, signe ou équilibre rend le personnage mémorable en 30 secondes ?
+2. **Mensonge et cage (`beliefLieAndCage`)** : quelle croyance fausse le protège et comment sa force devient-elle sa prison ?
+3. **Bruit humain (`humanNoise`)** : hors de sa fonction, quelles manies, petites faiblesses ou biais le rendent vivant ?
+4. **Limite permanente & final (`permanentHandicap` / `signatureMomentAndFinale`)** : quel prix ne s'efface jamais et comment sa sortie répond-elle à son vœu initial ?
+
+> **Version allégée** : en récit doux ou comique, remplacez 2 et 4 par « quelle fierté inoffensive défend-il ? » et « quel incident quotidien révèle sa vulnérabilité ? ».
+
+### 2. Distinguer `Flaw` et `permanentHandicap`
+- **Défaut dramatique (`dramaticBone.dramaticFlaw`)** : faiblesse morale ou cognitive que l'arc peut faire évoluer.
+- **Handicap permanent (`soulCraft.permanentHandicap`)** : coût physique, serment, malédiction ou stigmate d'époque qui perdure même après la mue. Les confondre fausse l'arc.
+
+### 3. Six pièges fréquents
+1. **Drame avant l'échauffement L2** : demander des larmes avant d'avoir montré un rire ordinaire.
+2. **Étiquettes creuses** : vanter un stratège génial qui n'avance que par maladresse adverse.
+3. **Absolution déplacée** : effacer un crime grave grâce à un passé triste sans payer le prix.
+4. **Perfection stérile** : zéro `humanNoise`.
+5. **Guérison par sermon** : dissoudre un traumatisme profond en trois phrases gentilles.
+6. **Serment gratuit** : annoncer un contrecoup terrible puis l'effacer sans coût au climax.

@@ -44,3 +44,42 @@ Quando o adversário pensa e tem chances reais de vitória, a vitória do protag
 2. **Onde está a superioridade local dele (`localSuperiority`)?** Quantos degraus acima ele está, e qual vantagem de terreno, autoridade oficial ou acesso antecipado à informação segura na mão?
 3. **Qual é o ponto fraco e o teto de recursos dele (`resourceCeiling`)?** Até quanto ele ousa apostar, e qual linha vermelha o faria ser descartado pelos chefões acima dele? (Evita vilões que se sacrificam sem limite nenhum.)
 4. **Sob quais condições ele muda de lado ou corta perdas (`flipPrerequisites`)?** Quando um estrategista percebe que a derrota é certa e cara demais, ele entrega aliados para salvar a própria pele ou vai para o tudo ou nada?
+
+---
+
+## 4. Roteamento adaptativo entre seis escolas de criação (ofício primeiro, gênero livre)
+
+Uma única ficha precisa atender comédia cotidiana, tragédia épica e drama psicológico sombrio sem forçar uma régua só. Cada obra combina até **2 escolas** (`[principal, secundária]`) e cada ficha pode sobrescrevê-las com `designSchoolOverride`. Prioridade: **Sobrescrita da ficha > Escolas do livro > Modo geral**. Sugestões de gênero orientam, nunca travam.
+
+| ID da escola | Nome universal de ofício (referência secundária) | Foco pré-escrita | Limite de proteção na revisão |
+| :--- | :--- | :--- | :--- |
+| `daily_bond_charm` | **Brilho cotidiano e reserva cômica** (ref.: Blue Archive) | Ciclos cômicos, sinais curtos, apoio no dia a dia | Protege cenas leves; não punir como enrolação nem exigir trauma |
+| `mythic_curse_bond` | **Desejo mítico e maldição épica** (ref.: Type-Moon / FGO) | Desejo inacabado preso à maldição, fenda humana | Protege solenidade e laços não românticos contra banalização |
+| `structural_wound_dossier` | **Ferida social e perfil contido** (ref.: Arknights) | Custo do poder espelhando feridas sistêmicas, contenção | Protege sobriedade e silêncios sem acusar falta de explicação |
+| `catharsis_contrast_stage` | **Queda por contraste e ápice pessoal** (ref.: HoYoverse / Shaoji) | Distância fachada/essência dosada, clímax com preço | Protege carga dramática; rejeita rótulos vazios e perdão fácil |
+| `toxic_defense_surgery` | **Defesa psicológica e cirurgia sombria** (ref.: Limbus Company) | Virtude que vira jaula, autoilusão partida na crise | **Proteção forte** contra falsos alertas de OOC por aspereza ou recaída |
+| `classic_dramatic_web` | **Dramaturgia clássica e teia coral** (ref.: Sanderson / Truby / Weiland / shonen) | Carisma/iniciativa/competência, Flaw vs. Handicap | Protege protagonistas planos e anti-heróis compensados por ação |
+
+---
+
+## 5. Quatro perguntas de autópsia, Flaw vs. Handicap e seis armadilhas
+
+### 1. Quatro perguntas de autópsia (com versão leve)
+1. **Gancho inicial (`readerHook`)**: qual contraste, sinal ou equilíbrio fixa o personagem em 30 segundos?
+2. **Mentira e jaula (`beliefLieAndCage`)**: qual crença falsa o protege e como sua virtude vira prisão?
+3. **Ruído humano (`humanNoise`)**: fora da função de enredo, quais manias, pequenos egoísmos ou vieses o tornam real?
+4. **Limite permanente e fecho (`permanentHandicap` / `signatureMomentAndFinale`)**: que preço não some nem ao evoluir e como a despedida ecoa o desejo inicial?
+
+> **Versão leve**: em comédia ou romance leve, troque 2 e 4 por «que orgulho bobo ele defende?» e «que perrengue diário revela seu lado frágil?».
+
+### 2. Separar `Flaw` de `permanentHandicap`
+- **Falha dramática (`dramaticBone.dramaticFlaw`)**: fraqueza ou ponto cego mutável pelo arco.
+- **Limite permanente (`soulCraft.permanentHandicap`)**: custo físico, voto, maldição ou marca de época que fica mesmo após a mudança. Misturar os dois barateia o arco ou congela o personagem.
+
+### 3. Seis armadilhas comuns
+1. **Tragédia antes do aquecimento L2**: pedir lágrimas antes de mostrar um sorriso comum.
+2. **Rótulos ocos**: elogiar um gênio que só vence por erro infantil do rival.
+3. **Absolvição torta**: apagar crimes graves com passado triste sem cobrar reparação.
+4. **Perfeição asséptica**: zero `humanNoise`.
+5. **Cura por sermão**: desmontar trauma profundo em três frases gentis.
+6. **Voto sem conta**: prometer preço terrível e perdoar de graça no clímax.

@@ -1,7 +1,4 @@
-/**
- * CardForm 控件族：键盘连续输入 blur 提交、离散控件即存；聚焦期间不回写外部值。
- * `readOnly` 与 `disabled` 分离：只读保留原生 `readonly` 与正文对比度并阻断变更落盘。
- */
+/** CardForm controls: text/number commit on blur, discrete controls commit immediately. */
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Collapsible } from '../../shared/components/Collapsible';
@@ -17,6 +14,7 @@ import {
   kvValueAriaLabel,
   type Translate,
 } from './fieldSpec';
+import { FormEnumDropdownControl } from './FormEnumDropdownControl';
 import { asChipValues, asDetailsRecord, clampNumber } from './formCardOps';
 
 export interface VocabSuggestion {
@@ -61,7 +59,6 @@ function useFormFlushParticipant(flush: () => void, disabled: boolean): void {
 // ── 文本 / 长文本：草稿 + blur 落盘 ─────────────────────────────────────────────
 export interface FormTextControlProps {
   label: string;
-  /** unknown seam——卡值可能是 undefined/null/非串（守卫到 ''）。 */
   value: unknown;
   onCommit: (raw: string) => void;
   multiline?: boolean;
@@ -70,9 +67,7 @@ export interface FormTextControlProps {
   disabled?: boolean;
   readOnly?: boolean;
   className?: string;
-  /** W11b：单行输入的 Fluent 尺寸（缺省 small 密集表单；卡头名称用 large）。 */
   size?: 'small' | 'medium' | 'large';
-  /** 必填字段空值时拒绝提交并回显存量。 */
   rejectEmpty?: boolean;
 }
 
@@ -95,32 +90,27 @@ export function FormTextControl({
   const lastSyncedRef = useRef(stored);
   const focusedRef = useRef(false);
   useEffect(() => {
-    // 聚焦期间不回写（CR-003 裁决 3）：本地草稿优先；blur 后未动则由 blur 收养外部值。
     if (focusedRef.current) return;
     if (stored !== lastSyncedRef.current) {
       lastSyncedRef.current = stored;
       setDraft(stored);
     }
   }, [stored]);
-
   const commit = () => {
     if (locked) return;
     const trimmedEmpty = draft.trim() === '';
     if (draft === lastSyncedRef.current) {
       if (trimmedEmpty && value !== undefined) {
-        // CR P18：非字符串存值显影空串——清空提交 = 删键（ops 层落「无值」），非 no-op。
         onCommit('');
         return;
       }
       if (stored !== lastSyncedRef.current) {
-        // 用户未动而聚焦期外部翻新——收养外部值（防陈旧草稿反向覆盖）。
         lastSyncedRef.current = stored;
         setDraft(stored);
       }
       return;
     }
     if (trimmedEmpty && rejectEmpty) {
-      // CR P17：必填字段（卡名）空值拒绝——回显存量，不落盘不改头显。
       setDraft(stored);
       return;
     }
@@ -185,8 +175,7 @@ export function FormTextControl({
   );
 }
 
-// ── number：blur 存（CR-001 裁决 1——键盘类连续输入，change 即存会逐键三 commit +
-//    中途停手盘上停中间值）；清空 blur 删键；越界 blur 钳制 ───────────────────────
+// ── number：blur 存、清空删键、越界钳制 ───────────────────────────────────────
 export interface FormNumberControlProps {
   label: string;
   value: unknown;
@@ -214,18 +203,15 @@ export function FormNumberControl({
   const lastSyncedRef = useRef(stored);
   const focusedRef = useRef(false);
   useEffect(() => {
-    // 聚焦期间不回写（CR-003 裁决 3，number 同理）。
     if (focusedRef.current) return;
     if (stored !== lastSyncedRef.current) {
       lastSyncedRef.current = stored;
       setDraft(stored === undefined ? '' : String(stored));
     }
   }, [stored]);
-
   const commit = () => {
     if (locked) return;
     if (draft === '') {
-      // 清空 = 删键（原值非 undefined 时；含非数存值显影空串的 P18 同族清理）。
       if (value !== undefined) {
         lastSyncedRef.current = undefined;
         onCommit(undefined);
@@ -234,13 +220,11 @@ export function FormNumberControl({
     }
     const parsed = Number(draft);
     if (!Number.isFinite(parsed)) {
-      // 脏输入不落盘——回到存量显示
       setDraft(stored === undefined ? '' : String(stored));
       return;
     }
     const clamped = clampNumber(parsed, min, max);
     if (clamped === lastSyncedRef.current && stored !== lastSyncedRef.current) {
-      // 用户未动而聚焦期外部翻新——收养外部值（防陈旧草稿 blur 反向覆盖回写）。
       lastSyncedRef.current = stored;
       setDraft(stored === undefined ? '' : String(stored));
       return;
@@ -288,7 +272,6 @@ export function FormNumberControl({
   );
 }
 
-// ── string[] chips：增删即存（mirror 总览 genre_tags 交互）+ 词表快选 ───────────
 export interface FormChipsControlProps {
   label: string;
   value: unknown;
@@ -296,7 +279,6 @@ export interface FormChipsControlProps {
   onRemove: (item: string) => void;
   suggestions?: ReadonlyArray<VocabSuggestion>;
   disabled?: boolean;
-  /** 添加占位文案的译者（缺省回落开发期占位——生产路径 CardForm 恒传）。 */
   t?: Translate;
 }
 
@@ -407,19 +389,38 @@ export function FormChipsControl({
   );
 }
 
-// ── select：词表快选即存 + datalist 自由输入 blur 存（词表只是建议，非门禁）──────
 export interface FormSelectControlProps {
   label: string;
   value: unknown;
   suggestions: ReadonlyArray<VocabSuggestion>;
+  enumOptions?: ReadonlyArray<VocabSuggestion>;
+  emptyOptionLabel?: string;
+  testId?: string;
   onCommit: (raw: string) => void;
   disabled?: boolean;
   readOnly?: boolean;
-  /** 快选区标题的译者（缺省回落——生产路径 CardForm 恒传）。 */
   t?: Translate;
 }
 
-export function FormSelectControl({
+export function FormSelectControl(props: FormSelectControlProps) {
+  if (props.enumOptions) {
+    return (
+      <FormEnumDropdownControl
+        label={props.label}
+        value={props.value}
+        options={props.enumOptions}
+        emptyOptionLabel={props.emptyOptionLabel}
+        testId={props.testId}
+        disabled={props.disabled}
+        readOnly={props.readOnly}
+        onCommit={props.onCommit}
+      />
+    );
+  }
+  return <FormFreeSelectControl {...props} />;
+}
+
+function FormFreeSelectControl({
   label,
   value,
   suggestions,
@@ -435,20 +436,17 @@ export function FormSelectControl({
   const lastSyncedRef = useRef(stored);
   const focusedRef = useRef(false);
   useEffect(() => {
-    // 聚焦期间不回写（CR-003 裁决 3 同标准式）。
     if (focusedRef.current) return;
     if (stored !== lastSyncedRef.current) {
       lastSyncedRef.current = stored;
       setDraft(stored);
     }
   }, [stored]);
-
   const listId = useId();
   const commit = () => {
     if (disabled) return;
     if (draft === lastSyncedRef.current) {
       if (draft.trim() === '' && value !== undefined) {
-        // CR P18 同族：非字符串存值显影空串——清空提交 = 删键，非 no-op。
         onCommit('');
         return;
       }
@@ -563,9 +561,7 @@ export function FormBooleanControl({
   );
 }
 
-// ── details 自由键值表：行 blur 存、删行即存、加行本地 ─────────────────────────
 interface KvRow {
-  /** 内部稳定行 id（防止改键名时销毁重建 DOM 丢焦点）。 */
   _rowId: string;
   key: string;
   valText: string;
@@ -573,13 +569,11 @@ interface KvRow {
   origValText: string | null;
   origValue: unknown;
 }
-
 let nextKvRowSeq = 0;
 function allocKvRowId(): string {
   nextKvRowSeq += 1;
   return `kv-row-${nextKvRowSeq}`;
 }
-
 function valueToText(v: unknown): string {
   if (v === undefined) return '';
   if (typeof v === 'string') return v;

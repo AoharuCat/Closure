@@ -7302,10 +7302,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardForm.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2793 lines (limit 800)",
-      "line": 2793,
+      "sample": "2779 lines (limit 800)",
+      "line": 2779,
       "count": 1,
-      "maxLines": 2793
+      "maxLines": 2779
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardSchemaDrawer.tsx|<file-lines>|max-lines:800",
@@ -7346,10 +7346,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CharacterTierStudioSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1123 lines (limit 800)",
-      "line": 1123,
+      "sample": "980 lines (limit 800)",
+      "line": 980,
       "count": 1,
-      "maxLines": 1123
+      "maxLines": 980
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/EvolutionStagesSection.tsx|<file-lines>|max-lines:800",
@@ -14231,10 +14231,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/CreativePhilosophySection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "666 lines (limit 500)",
-      "line": 666,
+      "sample": "650 lines (limit 500)",
+      "line": 650,
       "count": 1,
-      "maxLines": 666
+      "maxLines": 650
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/overview/DeconPlotRulerImportDialog.tsx|<file-lines>|max-lines:500",
@@ -14330,10 +14330,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/formControls.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "762 lines (limit 500)",
-      "line": 762,
+      "sample": "756 lines (limit 500)",
+      "line": 756,
       "count": 1,
-      "maxLines": 762
+      "maxLines": 756
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/setting/MasqueradeIdentitySection.tsx|<file-lines>|max-lines:500",

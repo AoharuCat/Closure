@@ -2,11 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FUNCTIONAL_CHARACTER_ROLE_VOCAB,
   PERSONA_APPROACH_VOCAB,
-  applyGrowthCurveActions,
   checkCharacterTierCompleteness,
   dramaticMisalignmentSchema,
-  growthCurveFieldSchema,
-  growthCurveSchema,
   isAssetCardLocked,
   resolveEffectiveCharacterTier,
   type AssetCard,
@@ -21,6 +18,7 @@ import { isReducedMotion } from '../../shared/components/motion';
 import { promoteCharacterToActiveActor } from '../../shared/api/worldSim';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
+import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import {
   CHARACTER_TIER_VALUES,
   DRAMATIC_MISALIGNMENT_KIND_VALUES,
@@ -34,10 +32,14 @@ import { commitTextField, getPathValue, setPathValue } from './formCardOps';
 import { FormChipsControl, FormSelectControl, FormTextControl } from './formControls';
 import { formatCharacterTierAnchorLabel } from './characterTierI18n';
 import {
-  GrowthCurveFourBeatEditor,
-  buildNextFourBeatJourney,
-  type FourBeatKey,
-} from './GrowthCurveFourBeatEditor';
+  CharacterGrowthCurveSection,
+  coerceEpisodeSuggestions,
+  findCharacterGrowthCurve,
+  normalizeGrowthCurveList,
+} from './CharacterGrowthCurveSection';
+import { CharacterPipelineRadarView } from './CharacterPipelineRadarView';
+
+export { findCharacterGrowthCurve, normalizeGrowthCurveList };
 
 export const CHARACTER_PROMOTION_ORDER: Record<CharacterTier, CharacterTier | null> = {
   C: 'B',
@@ -60,26 +62,6 @@ export function promoteCharacterCardTier(
     updated = { ...updated, tier: 'core' };
   }
   return updated;
-}
-
-export function normalizeGrowthCurveList(raw: unknown): GrowthCurve[] {
-  if (!raw || typeof raw !== 'object') return [];
-  const fullParsed = growthCurveFieldSchema.safeParse(raw);
-  if (fullParsed.success) return fullParsed.data;
-  if (Array.isArray(raw)) {
-    const out: GrowthCurve[] = [];
-    for (const item of raw) {
-      const single = growthCurveSchema.safeParse(item);
-      if (single.success) out.push(single.data);
-    }
-    return out;
-  }
-  return [];
-}
-
-export function findCharacterGrowthCurve(raw: unknown, cardId: string): GrowthCurve | null {
-  const curves = normalizeGrowthCurveList(raw);
-  return curves.find((c) => c.character_id === cardId) ?? null;
 }
 
 function resolveGroupKeyForSuggestedPath(path: string): string {
@@ -117,6 +99,9 @@ export interface CharacterTierStudioSectionProps {
   onSaveCard: (next: AssetCard | null) => void;
   onSaveGrowthCurve?: (nextCurves: GrowthCurve[]) => void;
   onJumpToGroup?: (groupKey: string) => void;
+  episodeSuggestions?: ReadonlyArray<{ value: string; gloss: string }>;
+  relationshipGraph?: unknown;
+  onOpenCard?: (id: string) => void;
   projectPath?: string;
   chessAgendaSectionRef?: (el: HTMLElement | null) => void;
   t: Translate;
@@ -132,6 +117,9 @@ export function CharacterTierStudioSection({
   onSaveCard,
   onSaveGrowthCurve,
   onJumpToGroup,
+  episodeSuggestions,
+  relationshipGraph,
+  onOpenCard,
   projectPath,
   chessAgendaSectionRef,
   t,
@@ -153,8 +141,13 @@ export function CharacterTierStudioSection({
   const worldSimDashboard = useAppStore((s) => s.worldSimDashboard);
   const storeProjectPath = useAppStore((s) => s.currentProject?.path);
   const storeGrowthCurveLocked = useAppStore((s) => s.fieldMetadata.growth_curve?.locked === true);
-  const storeIsSandboxShowcase = useAppStore((s) =>
-    Boolean((s.currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase),
+  const storeIsSandboxShowcase = useAppStore(
+    (s) => isSandboxShowcaseMeta(s.currentProject) || s.currentProject?.projectId === '00000',
+  );
+  const storeEpisodeOutlines = useAppStore((s) => s.creativeFields.episode_outlines);
+  const effectiveEpisodeSuggestions = useMemo(
+    () => episodeSuggestions ?? coerceEpisodeSuggestions(storeEpisodeOutlines),
+    [episodeSuggestions, storeEpisodeOutlines],
   );
   const effectiveGrowthCurveLocked = growthCurveLocked ?? storeGrowthCurveLocked;
   const growthCurveReadOnly = readOnly || effectiveGrowthCurveLocked || storeIsSandboxShowcase;
@@ -403,64 +396,6 @@ export function CharacterTierStudioSection({
     if (readOnly) return;
     const nextVal = currentPersonaApproach === approachValue ? '' : approachValue;
     onSaveCard(commitTextField(card, 'personality.personaApproach', nextVal));
-  };
-
-  const handleInitGrowthCurve = () => {
-    if (growthCurveReadOnly || !onSaveGrowthCurve) return;
-    const baseCurves = normalizeGrowthCurveList(growthCurveRaw);
-    const seedStart =
-      (typeof card.summary === 'string' && card.summary.trim().length > 0
-        ? card.summary.trim()
-        : card.name.trim()) || card.id;
-    const next = applyGrowthCurveActions(baseCurves, [
-      {
-        op: 'add_curve',
-        curve: {
-          character_id: card.id,
-          start_state: seedStart,
-          ...(card.desireAndBottomline?.coreDesire?.trim()
-            ? { desire: card.desireAndBottomline.coreDesire.trim() }
-            : {}),
-        },
-      },
-    ]);
-    onSaveGrowthCurve(next);
-  };
-
-  const commitGrowthCurveField = (
-    field: 'start_state' | 'wound_or_lack' | 'desire' | 'need' | 'end_state',
-    rawValue: string,
-  ) => {
-    if (growthCurveReadOnly || !onSaveGrowthCurve || !matchedCurve) return;
-    const trimmed = rawValue.trim();
-    if (field === 'start_state' && !trimmed) return;
-    const baseCurves = normalizeGrowthCurveList(growthCurveRaw);
-    const next = applyGrowthCurveActions(baseCurves, [
-      {
-        op: 'update_curve',
-        character_id: card.id,
-        patch: {
-          [field]: field === 'start_state' ? trimmed : trimmed || undefined,
-        },
-      },
-    ]);
-    onSaveGrowthCurve(next);
-  };
-
-  const commitFourBeatField = (beat: FourBeatKey, rawValue: string) => {
-    if (growthCurveReadOnly || !onSaveGrowthCurve || !matchedCurve) return;
-    const nextFourBeat = buildNextFourBeatJourney(matchedCurve.fourBeatJourney, beat, rawValue);
-    const baseCurves = normalizeGrowthCurveList(growthCurveRaw);
-    const next = applyGrowthCurveActions(baseCurves, [
-      {
-        op: 'update_curve',
-        character_id: card.id,
-        patch: {
-          fourBeatJourney: nextFourBeat,
-        },
-      },
-    ]);
-    onSaveGrowthCurve(next);
   };
 
   return (
@@ -1013,109 +948,31 @@ export function CharacterTierStudioSection({
         </div>
       )}
 
-      {/* S 级专属：独立人物成长曲线（growth_curve）创建与内联编辑 */}
-      {effectiveTier === 'S' && (
-        <div ref={growthSectionRef} className="card-form-char-growth" data-character-growth-curve>
-          <div className="card-form-custom-head">
-            <span className="card-form-sect-title">
-              {t('settingPage.characterTier.growthCurveTitle')}
-            </span>
-            {!matchedCurve && onSaveGrowthCurve && !growthCurveReadOnly && (
-              <Button
-                size="small"
-                appearance="secondary"
-                icon={<FluentIcon name="add" />}
-                data-character-init-growth-curve
-                onClick={handleInitGrowthCurve}
-              >
-                {t('settingPage.characterTier.growthCurveInitBtn')}
-              </Button>
-            )}
-          </div>
-          {!matchedCurve ? (
-            <p className="card-form-custom-hint" data-character-growth-curve-empty>
-              {t('settingPage.characterTier.growthCurveEmpty')}
-            </p>
-          ) : (
-            <>
-              <div className="card-form-fields" data-character-growth-curve-fields>
-                <div className="card-form-field">
-                  <span className="card-form-field-label">
-                    {t('settingPage.characterTier.growthCurveStart')}
-                  </span>
-                  <FormTextControl
-                    label={t('settingPage.characterTier.growthCurveStart')}
-                    value={matchedCurve.start_state}
-                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
-                    rejectEmpty
-                    onCommit={(raw) => {
-                      commitGrowthCurveField('start_state', raw);
-                    }}
-                  />
-                </div>
-                <div className="card-form-field">
-                  <span className="card-form-field-label">
-                    {t('settingPage.characterTier.growthCurveWound')}
-                  </span>
-                  <FormTextControl
-                    label={t('settingPage.characterTier.growthCurveWound')}
-                    value={matchedCurve.wound_or_lack ?? ''}
-                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
-                    onCommit={(raw) => {
-                      commitGrowthCurveField('wound_or_lack', raw);
-                    }}
-                  />
-                </div>
-                <div className="card-form-field">
-                  <span className="card-form-field-label">
-                    {t('settingPage.characterTier.growthCurveDesire')}
-                  </span>
-                  <FormTextControl
-                    label={t('settingPage.characterTier.growthCurveDesire')}
-                    value={matchedCurve.desire ?? ''}
-                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
-                    onCommit={(raw) => {
-                      commitGrowthCurveField('desire', raw);
-                    }}
-                  />
-                </div>
-                <div className="card-form-field">
-                  <span className="card-form-field-label">
-                    {t('settingPage.characterTier.growthCurveNeed')}
-                  </span>
-                  <FormTextControl
-                    label={t('settingPage.characterTier.growthCurveNeed')}
-                    value={matchedCurve.need ?? ''}
-                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
-                    onCommit={(raw) => {
-                      commitGrowthCurveField('need', raw);
-                    }}
-                  />
-                </div>
-                <div className="card-form-field card-form-field--full">
-                  <span className="card-form-field-label">
-                    {t('settingPage.characterTier.growthCurveEnd')}
-                  </span>
-                  <FormTextControl
-                    label={t('settingPage.characterTier.growthCurveEnd')}
-                    value={matchedCurve.end_state ?? ''}
-                    readOnly={growthCurveReadOnly || !onSaveGrowthCurve}
-                    onCommit={(raw) => {
-                      commitGrowthCurveField('end_state', raw);
-                    }}
-                  />
-                </div>
-              </div>
-              <GrowthCurveFourBeatEditor
-                fourBeatJourney={matchedCurve.fourBeatJourney}
-                disabled={growthCurveReadOnly || !onSaveGrowthCurve}
-                locked={effectiveGrowthCurveLocked}
-                onCommitBeat={commitFourBeatField}
-                t={t}
-              />
-            </>
-          )}
-        </div>
+      {isActivePlayerTier && (
+        <>
+          <CharacterPipelineRadarView
+            cardId={card.id}
+            card={card}
+            effectiveTier={effectiveTier}
+            growthCurveRaw={growthCurveRaw}
+            relationshipGraph={relationshipGraph}
+            onOpenGraph={effectiveProjectPath ? handleOpenCharacterGraph : undefined}
+            onOpenCard={onOpenCard}
+            t={t}
+          />
+          <CharacterGrowthCurveSection
+            card={card}
+            effectiveTier={effectiveTier}
+            growthCurveRaw={growthCurveRaw}
+            matchedCurve={matchedCurve}
+            growthCurveReadOnly={growthCurveReadOnly}
+            effectiveGrowthCurveLocked={effectiveGrowthCurveLocked}
+            episodeSuggestions={effectiveEpisodeSuggestions}
+            onSaveGrowthCurve={onSaveGrowthCurve}
+            sectionRef={growthSectionRef}
+            t={t}
+          />
+        </>
       )}
     </section>
   );

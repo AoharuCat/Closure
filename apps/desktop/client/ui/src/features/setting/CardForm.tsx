@@ -110,6 +110,9 @@ import {
 } from './formCardOps';
 import { projectCardRelationshipView, type CardRelationshipView } from './relationshipProjection';
 import {
+  CHARACTER_FIELD_PLACEHOLDER_KEYS,
+  CHARACTER_ONION_LAYER_META,
+  coerceEpisodeMetaAndSuggestions,
   coercePhaseSuggestions,
   conflictReasonLabel,
   endpointGapLabel,
@@ -133,6 +136,8 @@ import {
 import { CardTemporalEvidenceSection } from './CardTemporalEvidenceSection';
 import { CharacterIdleActionsSubblock } from './CharacterIdleActionsSubblock';
 import { CharacterNamingProfileSection } from './CharacterNamingProfileSection';
+import { CharacterSoulCorePanel } from './CharacterSoulCorePanel';
+import { buildArcTypeEnumOptions, buildDesignSchoolEnumOptions } from './characterSchoolUiModel';
 import { CharacterTierStudioSection } from './CharacterTierStudioSection';
 import { CustomSchemaFieldsSection, type CandidateCardItem } from './CustomSchemaFieldsSection';
 import { EvolutionStagesSection, type AnchorSuggestionItem } from './EvolutionStagesSection';
@@ -143,7 +148,6 @@ import { CardEvolutionTimeline } from './timeline/CardEvolutionTimeline';
 import {
   buildCardEvolutionTimelineModel,
   type TimelineChapterMeta,
-  type TimelineEpisodeMeta,
 } from './timeline/buildCardEvolutionTimelineModel';
 import {
   FormBooleanControl,
@@ -234,64 +238,8 @@ const LOCK_CAPSULE_OPTIONS: ReadonlyArray<'unlocked' | AssetCardLockScope> = [
 /** 元信息行的装饰分隔点（aria-hidden，非文案——不走 i18n）。 */
 const META_SEP = '·';
 
-/** Wave 9（方案 B）：角色卡轻量结构字段占位提示键映射。 */
-const CHARACTER_FIELD_PLACEHOLDER_KEYS: Readonly<Record<string, string>> = {
-  'personality.socialMask': 'settingLocksTimeline.characterCraft.socialMaskPlaceholder',
-  'appearance.ironicProp': 'settingLocksTimeline.characterCraft.ironicPropPlaceholder',
-};
-
-/** Wave 9（方案 B）：性格三层剥洋葱阅读序（表层钩子 → 中层社交假面 → 底层内核）轻量视觉提示。 */
-const CHARACTER_ONION_LAYER_META: Readonly<
-  Record<string, { tierClass: string; hintKey: string; layerKey: 'outer' | 'mask' | 'core' }>
-> = {
-  'personality.surface': {
-    tierClass: 'card-form-onion-layer card-form-onion-layer--outer',
-    hintKey: 'settingLocksTimeline.characterCraft.onionOuterHint',
-    layerKey: 'outer',
-  },
-  'personality.socialMask': {
-    tierClass: 'card-form-onion-layer card-form-onion-layer--mask',
-    hintKey: 'settingLocksTimeline.characterCraft.onionMaskHint',
-    layerKey: 'mask',
-  },
-  'personality.innerTruth': {
-    tierClass: 'card-form-onion-layer card-form-onion-layer--core',
-    hintKey: 'settingLocksTimeline.characterCraft.onionCoreHint',
-    layerKey: 'core',
-  },
-};
-
 /** 组内目录的锚：摘要 / 各显示组 / 专项区 / 关系 / 高级台账 / 自定义字段。 */
 type JumpSection = CardFormJumpSection;
-
-function coerceEpisodeMetaAndSuggestions(raw: unknown): {
-  episodes: TimelineEpisodeMeta[];
-  suggestions: Array<{ value: string; gloss: string }>;
-} {
-  const list = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === 'object' && Array.isArray((raw as { episodes?: unknown }).episodes)
-      ? (raw as { episodes: unknown[] }).episodes
-      : [];
-  const episodes: TimelineEpisodeMeta[] = [];
-  const suggestions: Array<{ value: string; gloss: string }> = [];
-  for (let i = 0; i < list.length; i++) {
-    const item = list[i];
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-    const rec = item as Record<string, unknown>;
-    const id = typeof rec.id === 'string' && rec.id.trim().length > 0 ? rec.id.trim() : '';
-    if (!id) continue;
-    const index = typeof rec.index === 'number' && Number.isFinite(rec.index) ? rec.index : i + 1;
-    const title =
-      typeof rec.title === 'string' && rec.title.trim().length > 0 ? rec.title.trim() : undefined;
-    episodes.push({ id, index, ...(title ? { title } : {}) });
-    suggestions.push({
-      value: id,
-      gloss: title ? `${id} · ${title}` : id,
-    });
-  }
-  return { episodes, suggestions };
-}
 
 export const CardForm = memo(function CardForm({
   card,
@@ -598,12 +546,26 @@ export const CardForm = memo(function CardForm({
             }}
           />
         );
-      case 'select':
+      case 'select': {
+        const enumOptions =
+          entry.vocabKey === 'CHARACTER_DESIGN_SCHOOL'
+            ? buildDesignSchoolEnumOptions(t)
+            : entry.vocabKey === 'CHARACTER_ARC_TYPE'
+              ? buildArcTypeEnumOptions(t)
+              : undefined;
+        const emptyOptionLabel =
+          entry.vocabKey === 'CHARACTER_DESIGN_SCHOOL'
+            ? t('settingPage.soulCore.followBookSchoolOption')
+            : entry.vocabKey === 'CHARACTER_ARC_TYPE'
+              ? t('settingPage.soulCore.arcTypeUnsetOption')
+              : undefined;
         return (
           <FormSelectControl
             label={label}
             value={value}
             suggestions={vocabFor(entry.vocabKey)}
+            enumOptions={enumOptions}
+            emptyOptionLabel={emptyOptionLabel}
             readOnly={readOnly}
             t={t}
             onCommit={(raw) => {
@@ -611,6 +573,7 @@ export const CardForm = memo(function CardForm({
             }}
           />
         );
+      }
       case 'string[]':
         return (
           <FormChipsControl
@@ -791,7 +754,10 @@ export const CardForm = memo(function CardForm({
   const groups = displayGroups(card.type)
     .filter((group) => !hiddenBuiltInGroupSet.has(group.key))
     .filter((group) => {
-      if (card.type === 'character' && group.key === 'namingProfile') {
+      if (
+        card.type === 'character' &&
+        (group.key === 'namingProfile' || group.key === 'soulCraft')
+      ) {
         return false;
       }
       if (
@@ -818,6 +784,7 @@ export const CardForm = memo(function CardForm({
           f.path !== 'identity.aliases' &&
           f.path !== 'customCategory' &&
           f.path !== 'characterTier' &&
+          !(card.type === 'character' && f.path === 'designSchoolOverride') &&
           !(card.type === 'character' && f.path.startsWith('appearance.idleActions.')),
       ),
     }))
@@ -828,6 +795,9 @@ export const CardForm = memo(function CardForm({
   // 组内目录条目（显示序 = 表单自上而下的分区序）。
   const jumpSections: JumpSection[] = [
     { key: 'summary', label: summaryLabel, collapsible: false },
+    ...(card.type === 'character' && !isCTierMinimal
+      ? [{ key: 'soulCraft', label: t('settingPage.soulCore.title'), collapsible: false }]
+      : []),
     ...(isActivePlayerCharacter && !isCTierMinimal && !hiddenBuiltInGroupSet.has('npcAutonomy')
       ? [{ key: 'npcAutonomy', label: groupLabelFor('npcAutonomy', t), collapsible: false }]
       : []),
@@ -1535,6 +1505,19 @@ export const CardForm = memo(function CardForm({
                 </CollapseMotion>
               </section>
 
+              {card.type === 'character' && !isCTierMinimal && (
+                <div ref={registerSection('soulCraft')}>
+                  <CharacterSoulCorePanel
+                    card={card as CharacterAssetCard}
+                    readOnly={readOnly}
+                    isPathAiUpdated={isPathAiUpdated}
+                    onSave={save}
+                    onJumpToGroup={jumpToGroupKey}
+                    t={t}
+                  />
+                </div>
+              )}
+
               {/* ── Wave 7 M5：S/A/B/C 四级人物刻画工坊与一键晋升（角色卡专属）── */}
               {card.type === 'character' && (
                 <div ref={registerSection('characterTierStudio')}>
@@ -1554,6 +1537,9 @@ export const CardForm = memo(function CardForm({
                         : undefined)
                     }
                     onJumpToGroup={jumpToGroupKey}
+                    episodeSuggestions={episodeSuggestions}
+                    relationshipGraph={relationshipGraph}
+                    onOpenCard={onOpenCard}
                     projectPath={projectPath}
                     chessAgendaSectionRef={registerSection('npcAutonomy')}
                     t={t}

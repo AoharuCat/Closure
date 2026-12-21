@@ -39,3 +39,30 @@ Whenever the protagonist publicly reveals extraordinary strength or a rare treas
 - **Lower-Tier Stakeholders (peers, rogue practitioners, menial servants)**: Instinctively clutch their own pockets or step back half a pace, tallying whether they made any disrespectful remarks moments earlier;
 - **Mid-Tier Direct Competitors**: Knuckles whitening, lips parched, yet forcing themselves to hunt for flaws and question whether the display is genuine;
 - **Upper-Tier Powerholders / Old Foxes**: Teacup pausing midair for half a beat, eyes shifting instantly from idle scrutiny to calculating how to recruit—or eliminate first before the threat matures.
+
+---
+
+## 4. The "Cup of Water" Rule for Killing Utility NPCs
+
+Even a minor gatekeeper, barkeep, or informant stops sounding like a cardboard quest dispenser the moment you hand them **one cup of water**: a tiny, immediate personal preoccupation unrelated to the protagonist's plot.
+
+- **Side-by-side**:
+  - *Utility NPC*: "Take the left alley for the black market, though patrols are tight tonight."
+  - *Cup of water*: The innkeeper slides his lukewarm teacup half an inch closer, rubbing a chipped rim without looking up. "Left alley, yes—just straighten the crooked lantern by my gutter if you go through. Tired of night runners cracking my bricks and leaving the watch to fine me."
+- **Budget guard**: spend **one action or 1–2 lines**, never a 300-word tragic biography. You preserve the scene's cast budget while hinting that the world keeps turning when the protagonist leaves the room.
+
+---
+
+## 5. Ensemble Web, Protagonist Mirrors & Anti-Sunflower Ecology
+
+The quietest failure mode of long-running ensembles is the **sunflower cast**: every supporting character pivots solely toward the protagonist, holding zero independent grudges, deals, or loyalty toward one another. Take the hero out of the room and the room freezes.
+
+### 1. Protagonist Mirror Matrix
+Avoid stacking clones ("second loyal bodyguard" or "second aloof strategist"). Let key peers refract a different angle of the protagonist:
+- **Contrast mirror (same wound, different answer)**: both lost something vital—one chooses to guard others, the other tries to weld the world shut.
+- **Complement mirror (missing piece)**: a calm lead paired with a hot-headed defender; they clash over small habits and back each other up in real danger.
+- **Warning mirror (dark future)**: a veteran or rival showing what the protagonist becomes if their flaw goes unchecked.
+
+### 2. Peer Tension Edges Outside the Hero
+- **Maintain horizontal edges**: in `relationship_graph`, every S/A character should ideally carry **at least one active edge unrelated to the protagonist**—alliance, old debt, rivalry, mentorship, or uneasy trade.
+- **Act on `sunflowerRisk`**: when local diagnostics flag a major character with zero non-protagonist edges, stage a brief friction, side-deal, or shared burden with another supporting character. The lead does not need to sit in the middle of every conversation.

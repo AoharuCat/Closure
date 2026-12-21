@@ -4,6 +4,7 @@ import {
   OPENING_MODES,
   normalizeCreativePhilosophyArchetypes,
   type CanonicalCreativePhilosophyArchetype,
+  type CharacterDesignSchoolId,
   type CreativePhilosophy,
   type CreativePhilosophyTriageNotes,
   type OpeningMode,
@@ -24,80 +25,31 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
+import {
+  CHARACTER_SCHOOL_I18N_KEYS,
+  CharacterDesignSchoolPicker,
+} from './CharacterDesignSchoolPicker';
+import {
+  MAX_CORE_PROSE_RUBRICS,
+  MAX_PHILOSOPHY_ARCHETYPES,
+  TEXT_FIELD_LIMITS,
+  TRIAGE_FIELD_LIMIT,
+  TRIAGE_KEYS,
+  normalizeCharacterDesignSchools,
+  sanitizeCreativePhilosophy,
+  type DraftFieldKey,
+  type EditablePhilosophyTextKey,
+  type TriageKey,
+} from './creativePhilosophyModel';
 import { PhilosophyProseScaleSummary } from './PhilosophyProseScaleSummary';
 
-export const MAX_PHILOSOPHY_ARCHETYPES = 3;
-export const MAX_CORE_PROSE_RUBRICS = 2;
-
-const TEXT_FIELD_LIMITS = {
-  themePhrase: 200,
-  controllingIdea: 800,
-  rawColloquialSeed: 1200,
-  targetClimaxAnchor: 800,
-  emotionalRedline: 800,
-  expressionLightSource: 600,
-  volumeMixNotes: 1200,
-} as const;
-
-const TRIAGE_FIELD_LIMIT = 400;
-const TRIAGE_KEYS = ['origin', 'enjoys', 'excels'] as const;
-
-type PhilosophyTextKey = keyof typeof TEXT_FIELD_LIMITS;
-type EditablePhilosophyTextKey = Exclude<PhilosophyTextKey, 'expressionLightSource'>;
-type TriageKey = (typeof TRIAGE_KEYS)[number];
-type DraftFieldKey = EditablePhilosophyTextKey | `triage_${TriageKey}`;
-
-export function sanitizeCreativePhilosophy(
-  raw: CreativePhilosophy | undefined,
-): CreativePhilosophy | undefined {
-  if (!raw) return undefined;
-  const next: CreativePhilosophy = {};
-  const normalizedArchetypes = normalizeCreativePhilosophyArchetypes(raw.archetypes).slice(
-    0,
-    MAX_PHILOSOPHY_ARCHETYPES,
-  );
-  if (normalizedArchetypes.length > 0) {
-    next.archetypes = normalizedArchetypes;
-  }
-  if (raw.openingMode) {
-    next.openingMode = raw.openingMode;
-  }
-  for (const key of Object.keys(TEXT_FIELD_LIMITS) as PhilosophyTextKey[]) {
-    const val = raw[key]?.trim();
-    if (val) {
-      next[key] = val.slice(0, TEXT_FIELD_LIMITS[key]);
-    }
-  }
-  if (raw.triageNotes && typeof raw.triageNotes === 'object') {
-    const nextTriage: CreativePhilosophyTriageNotes = {};
-    for (const key of TRIAGE_KEYS) {
-      const val = raw.triageNotes[key]?.trim();
-      if (val) {
-        nextTriage[key] = val.slice(0, TRIAGE_FIELD_LIMIT);
-      }
-    }
-    if (Object.keys(nextTriage).length > 0) {
-      next.triageNotes = nextTriage;
-    }
-  }
-  if (typeof raw.authorConfirmed === 'boolean') {
-    next.authorConfirmed = raw.authorConfirmed;
-  }
-  if (raw.coreProseRubrics && raw.coreProseRubrics.length > 0) {
-    const cleaned = raw.coreProseRubrics
-      .map((item) => item.trim().slice(0, 200))
-      .filter(Boolean)
-      .slice(0, MAX_CORE_PROSE_RUBRICS);
-    if (cleaned.length > 0) {
-      next.coreProseRubrics = cleaned;
-    }
-  }
-  return Object.keys(next).length > 0 ? next : undefined;
-}
+export { MAX_CORE_PROSE_RUBRICS, MAX_PHILOSOPHY_ARCHETYPES, sanitizeCreativePhilosophy };
 
 export interface CreativePhilosophySectionProps {
   philosophy?: CreativePhilosophy;
   proseScaleCalibration?: ProseScaleCalibration;
+  genre?: string;
+  genreTags?: readonly string[];
   projectPath?: string;
   isSandboxShowcase: boolean;
   resolvedLocale: string;
@@ -108,6 +60,8 @@ export interface CreativePhilosophySectionProps {
 export function CreativePhilosophySection({
   philosophy,
   proseScaleCalibration,
+  genre,
+  genreTags,
   projectPath,
   isSandboxShowcase,
   resolvedLocale,
@@ -198,6 +152,10 @@ export function CreativePhilosophySection({
     () => normalizeCreativePhilosophyArchetypes(philosophy?.archetypes),
     [philosophy?.archetypes],
   );
+  const selectedSchools = useMemo(
+    () => normalizeCharacterDesignSchools(philosophy?.characterDesignSchools),
+    [philosophy?.characterDesignSchools],
+  );
   const selectedOpeningMode = philosophy?.openingMode;
   const seedTriageFilledCount = [
     philosophy?.rawColloquialSeed,
@@ -280,6 +238,12 @@ export function CreativePhilosophySection({
   const archetypeSummaryText = selectedArchetypes
     .map((key) => t(`overview.philosophy.archetype_${key}`))
     .join(' · ');
+  const schoolSummaryText = selectedSchools
+    .map((id) => t(CHARACTER_SCHOOL_I18N_KEYS[id].name))
+    .join(' · ');
+  const handleCharacterSchoolsChange = (next: CharacterDesignSchoolId[] | undefined) => {
+    commitPatch({ characterDesignSchools: next });
+  };
 
   return (
     <section
@@ -293,6 +257,16 @@ export function CreativePhilosophySection({
             {!expanded && archetypeSummaryText && (
               <Badge appearance="tint" color="brand" data-testid="philosophy-summary-archetypes">
                 {archetypeSummaryText}
+              </Badge>
+            )}
+            {!expanded && schoolSummaryText && (
+              <Badge
+                appearance="outline"
+                color="subtle"
+                shape="rounded"
+                data-testid="philosophy-summary-schools"
+              >
+                {schoolSummaryText}
               </Badge>
             )}
             {!expanded && selectedOpeningMode && (
@@ -395,6 +369,16 @@ export function CreativePhilosophySection({
               </div>
             )}
           </div>
+
+          <CharacterDesignSchoolPicker
+            selectedSchools={selectedSchools}
+            genre={genre}
+            genreTags={genreTags}
+            isSandboxShowcase={isSandboxShowcase}
+            resolvedLocale={resolvedLocale}
+            onChange={handleCharacterSchoolsChange}
+            t={t}
+          />
 
           {/* 2. Opening Mode */}
           <div className="overview-philosophy__block">

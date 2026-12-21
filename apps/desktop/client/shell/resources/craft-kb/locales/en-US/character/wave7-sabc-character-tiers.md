@@ -19,7 +19,7 @@ tags: [character, SABC tiers, detail budget, cast promotion, anti-OOC, context o
 | Tier | `characterTier` | Story Position | Mandatory Structural Anchors (All Required) | Strictly Forbidden Waste |
 | :--- | :--- | :--- | :--- | :--- |
 | **Tier S** | `S` (`macro`) | Protagonist, final book antagonist, #1 partner / core heroine (**Core Autonomous Actor**) | **6 core anchors + 1 `growth_curve`, plus `npcAutonomy` / `dramaticMisalignment` as needed**:<br>1. Desires & red lines (`coreDesire` / `coreFear` / `oocAnchors`)<br>2. Surface-depth persona & approach (`surface` / `innerTruth` / `personaApproach`)<br>3. Key past trauma events (`keyPastEvents`)<br>4. Voice & behavioral habits (`speechStyle` / `behaviorStyle` / `catchphrases`)<br>5. Appearance & signature hooks (`visualSignature` / `attireAndDemeanor` / `habitualGesture`)<br>6. Functional role + strong entity-graph edges | Missing `oocAnchors`, causing sudden double-standard idiot-plot collapses under pressure; ignoring `CognitionGraph` blind spots |
-| **Tier A** | `A` (`meso`) | Arc boss, faction pillar, formidable ally / rival (**Primary Autonomous Actor**) | **4 core anchors + `npcAutonomy` (optional `dramaticMisalignment`)**:<br>1. Functional role + persona approach<br>2. Current core self-interest + red lines<br>3. Signature voice / appearance markers<br>4. `npcAutonomy` (`independentAgenda`, `localSuperiority`, `resourceCeiling`, `flipPrerequisites`) | Static cardboard villains waiting idle for the protagonist to raid them; allowing background simulation to overwrite character sheets directly |
+| **Tier A** | `A` (`meso`) | Arc boss, faction pillar, formidable ally / rival (**Primary Autonomous Actor**) | **4 core anchors + `npcAutonomy` (optional `dramaticMisalignment` and independent `growth_curve`)**:<br>1. Functional role + persona approach<br>2. Current core self-interest + red lines<br>3. Signature voice / appearance markers<br>4. `npcAutonomy` (`independentAgenda`, `localSuperiority`, `resourceCeiling`, `flipPrerequisites`) | Static cardboard villains waiting idle for the protagonist to raid them; allowing background simulation to overwrite character sheets directly |
 | **Tier B** | `B` (`micro`) | Arc-recurring assistant, black-market broker, recurring rival lieutenant | **3 lightweight anchors**:<br>1. Immediate self-interest (greed / survival / promotion)<br>2. One signature tic or visual marker<br>3. One core trait + functional role | Fabricating irrelevant tragic backstories, standalone growth arcs, or offline clock computation |
 | **Tier C** | `C` (`micro`) | Bystanders, gate guards, inn waiters, single-chapter cannon fodder | **3 ultra-lean fields (inline inside `details`)**:<br>- `roleTag` (short identity tag)<br>- `speechTic` (one-line verbal quirk)<br>- `oneLineAnchor` (one gesture or visual hook) | **Strictly barred from L0 core memory prefixes**; no long biographies or useless graph edges |
 
@@ -59,3 +59,37 @@ In serialized web fiction, a disposable walk-on often proves unexpectedly charis
 ### 2. `CognitionGraph` Blind-Spot Constraints (Zero Omniscient Villains)
 - **Physical Pruning Hard Gate**: Before every `WorldClockEngine` autonomous-actor step or `DeepInquiry` world-sandbox simulation (Sister), the system calls `CognitionGraph` to physically strip out protagonist secrets, third-party plots, and `in_transit` causal ripples marked `unaware` for that character, forcing their `false_belief` / `deceived` misjudgments to drive decisions first.
 - **Anti-Mind-Reading & Anti-Instant-Telepathy**: Antagonists optimize solely over intel they actually hold. The writing-view chapter drawer and pre-write subtext card surface `[Blind Spot N]` (`cognitiveBlindSpots`) alongside map propagation delays—permanently killing the "stabbed an enemy in a border town, and the sect patriarch ten thousand miles away flies into a rage in the very next chapter" omniscience bug.
+
+---
+
+## 5. Five-Layer Onion Reveal (`L1_hook` -> `L5_resonance`)
+
+The fastest way to waste a great character in serial fiction is not shallow lore—it is **flipping the whole deck too early**. Dumping trauma, secrets, and climactic vows before readers care about the surface turns drama into noise. Pace character exposure across five layers:
+
+| Layer | Enum | Core Job | Pre-Write Red Line |
+| :--- | :--- | :--- | :--- |
+| **Layer 1** | `L1_hook` | Plant a crisp visual or behavioral cue so readers recognize them instantly | Do not unload tragic monologues or secret origins on debut |
+| **Layer 2** | `L2_daily` | Build emotional warmth through daily friction, small motives, and shared chores | **Essential warmup**: jumping straight to tragedy without L2 feels hollow |
+| **Layer 3** | `L3_vulnerability` | Reveal a crack under the armor through one unexpected detail or slip | The crack must stay consistent with L1/L2 habits—never swap personalities |
+| **Layer 4** | `L4_pressure_choice` | Force the character to confront their lie under extreme cost | Turns must exact real prices; reject cheap pep-talk absolution |
+| **Layer 5** | `L5_resonance` | Echo the initial wish and bond to deliver a lingering farewell beat | Honor the earned change or tragedy without milking a closed wound |
+
+- **Pre-write diagnostic anti-patterns**:
+  1. **Dark turn without L2 warmup** (`needsL2WarmupBeforeDarkTurn`): add at least one concrete everyday scene before firing L3/L4 shocks.
+  2. **Stuck at L1** (`stagnantAtL1`): if a core or main cast member repeats only taglines and functions across multiple chapters, move into L2 quickly.
+  3. **Long absent** (`longAbsent`): reconnect missing S/A cast members through echoes, rumors, relics, or a purposeful return.
+- **Optional depth arc for Tier A**: Tier S requires an independent `growth_curve`; Tier A may **optionally** maintain the same structured `growth_curve`, layer-tagged `turning_points`, and high-pressure `regressions`, scaling craft depth to actual screen time.
+
+---
+
+## 6. Five Character Arc Types (`arcType`) & High-Pressure Relapses (`regressions`)
+
+Character arcs go far beyond linear redemption. Declare `soulCraft.arcType` early so review passes never punish an intentional trajectory:
+
+1. **Positive Change Arc (`positive`)**: breaks an old false belief (Lie) and pays a real price to embrace what they truly need (Need).
+2. **Flat Impact Arc (`flat_impact`)**: the protagonist's conviction is already settled; drama comes from how their steady truth collides with and reshapes the supporting cast (never write a flat arc as an emotionless plank).
+3. **Disillusionment Arc (`disillusionment`)**: strips away a comforting illusion to uncover a colder truth, forcing the character to carry on awake and hurting.
+4. **Tragic Fall Arc (`fall`)**: clings to the lie at the pivotal choice, walking eyes-open into self-ruin.
+5. **Corruption Arc (`corruption`)**: sees the moral boundary clearly and deliberately embraces the darker lie.
+
+- **High-pressure relapse rule (`regressions`)**: real people rarely heal in a single breakthrough. Under betrayal, grief, or extreme pressure, let characters slip back into old armor or sharp habits (tracked in `growth_curve.regressions`). **Regression is not out-of-character drift**—it proves new growth has to be re-earned under fire, making later breakthroughs hit far harder.

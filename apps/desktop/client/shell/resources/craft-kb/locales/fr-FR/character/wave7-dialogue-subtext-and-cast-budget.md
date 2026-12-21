@@ -39,3 +39,30 @@ Lorsque le protagoniste dévoile en public une force hors norme ou un trésor ra
 - **Intéressés de bas rang (confrères, pratiquants solitaires, domestiques)** : resserrent d'instinct leur bourse ou reculent d'un demi-pas en recalculant s'ils ont tenu tout à l'heure un propos imprudent ;
 - **Concurrents directs de rang intermédiaire** : serrent les phalanges jusqu'à les blanchir, lèvres desséchées, tout en cherchant désespérément une faille pour contester l'authenticité du fait ;
 - **Puissants et vieux notables au sommet** : leur tasse de thé s'immobilise une demi-seconde en suspens, puis leur regard passe instantanément de l'examen au calcul — comment se l'attacher ou l'éliminer avant qu'il ne prenne trop d'ampleur.
+
+---
+
+## 4. La règle du « verre d'eau » contre les figurants utilitaires
+
+Même un gardien ou un informateur passager cesse d'être un distributeur de quêtes dès qu'on lui donne **un verre d'eau** : un menu souci personnel immédiat étranger à l'intrigue du héros.
+
+- **Comparaison** :
+  - *Utilitaire* : « Prenez la ruelle de gauche pour le marché noir, mais la patrouille veille. »
+  - *Verre d'eau* : L'aubergiste tire sa tasse tiède d'un pouce et frotte la lèvre ébréchée. « Ruelle de gauche. En passant, redressez la lanterne tordue près de mon caniveau ; si les rôdeurs la brisent, la garde m'aligne demain. »
+- **Budget** : **un geste ou 1 à 2 phrases**, jamais une biographie de trois cents mots. Le monde continue d'exister hors champ.
+
+---
+
+## 5. Toile chorale, miroirs du protagoniste et écologie anti-tournesol
+
+Le naufrage le plus discret d'une troupe longue durée est la **distribution tournesol** : chaque personnage ne tourne que vers le héros, sans rancunes, pactes ni loyautés entre pairs. Quand le héros sort, la pièce se fige.
+
+### 1. Matrice des miroirs du protagoniste
+Évitez d'empiler les clones. Faites réfracter une trajectoire possible par chaque pilier :
+- **Miroir de contraste** : même perte, choix inverse.
+- **Miroir complémentaire** : compense le manque du héros par frottement quotidien et soutien réel.
+- **Miroir d'alerte** : montre où mènerait le défaut du héros s'il restait incontrôlé.
+
+### 2. Liens horizontaux hors protagoniste
+- **Au moins un lien indépendant** : dans `relationship_graph`, chaque personnage S/A gagnerait à posséder **au moins une arête sans le héros** (alliance, dette, rivalité, transmission ou troc).
+- **Si `sunflowerRisk` se déclenche** : écrivez une friction brève, une connivence ou un objectif commun entre deux personnages secondaires.

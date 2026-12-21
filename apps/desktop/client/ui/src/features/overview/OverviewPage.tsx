@@ -2003,6 +2003,8 @@ export function OverviewPage() {
         <CreativePhilosophySection
           philosophy={creativeBrief?.creative_philosophy}
           proseScaleCalibration={currentProjectWritingRules?.proseScaleCalibration}
+          genre={creativeBrief?.genre}
+          genreTags={genreTags}
           projectPath={projectPath}
           isSandboxShowcase={isSandboxShowcase}
           resolvedLocale={resolvedLocale}
@@ -2011,7 +2013,6 @@ export function OverviewPage() {
           }
           onOpenWritingRules={() => setActivePage('writing_rules')}
         />
-
         {pendingModeSwitch ? (
           <ContentModeSwitchConfirmDialog
             open={true}
@@ -2023,7 +2024,6 @@ export function OverviewPage() {
             onConfirm={() => void handleConfirmModeSwitch()}
           />
         ) : null}
-
         {/* ── Story 2.5 GenreContract 承诺区（默认折叠统一卡片壳）── */}
         <GenreContractSection
           worldConstitution={worldConstitution}

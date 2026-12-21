@@ -19,7 +19,7 @@ tags: [Personagens, Classificação SABC, Orçamento de detalhes, Promoção de 
 | Nível | `characterTier` | Papel na história | Âncoras estruturais obrigatórias (faltou uma, está reprovado) | Área estritamente proibida |
 | :--- | :--- | :--- | :--- | :--- |
 | **Nível S** | `S` (`macro`) | Protagonista, antagonista final da obra, parceiro nº 1 / co-protagonista central (**agentes ativos centrais**) | **6 âncoras centrais + 1 curva de evolução (`growth_curve`), com `npcAutonomy` / `dramaticMisalignment` conforme o caso**:<br>1. Desejo e limites (`coreDesire` / `coreFear` / `oocAnchors`)<br>2. Fachada, essência e método (`surface` / `innerTruth` / `personaApproach`)<br>3. Traumas marcantes do passado (`keyPastEvents`)<br>4. Voz e padrões de conduta (`speechStyle` / `behaviorStyle` / `catchphrases`)<br>5. Aparência e traços memoráveis (`visualSignature` / `attireAndDemeanor` / `habitualGesture`)<br>6. Papel funcional + arestas fortes no grafo de relações | Falta de `oocAnchors`, levando o personagem a perder coerência e inteligência em crises; ignorar pontos cegos no `CognitionGraph` |
-| **Nível A** | `A` (`meso`) | Grande vilão de arco, pilar de facção, aliado ou rival de peso (**espinha dorsal dos agentes ativos**) | **4 âncoras centrais + agenda autônoma `npcAutonomy` (`dramaticMisalignment` opcional)**:<br>1. Papel funcional + método de construção de persona<br>2. Interesse próprio imediato + linha vermelha<br>3. Marca vocal ou visual distinta<br>4. `npcAutonomy` (objetivo offline `independentAgenda`, vantagem local `localSuperiority`, teto de recursos `resourceCeiling`, limiar de deserção/virada `flipPrerequisites`) | Bonecos estáticos esperando o protagonista invadir sua base e congelados offline; deixar a simulação de fundo sobrescrever a ficha |
+| **Nível A** | `A` (`meso`) | Grande vilão de arco, pilar de facção, aliado ou rival de peso (**espinha dorsal dos agentes ativos**) | **4 âncoras centrais + agenda autônoma `npcAutonomy` (`dramaticMisalignment` e `growth_curve` independente opcionais)**:<br>1. Papel funcional + método de construção de persona<br>2. Interesse próprio imediato + linha vermelha<br>3. Marca vocal ou visual distinta<br>4. `npcAutonomy` (objetivo offline `independentAgenda`, vantagem local `localSuperiority`, teto de recursos `resourceCeiling`, limiar de deserção/virada `flipPrerequisites`) | Bonecos estáticos esperando o protagonista invadir sua base e congelados offline; deixar a simulação de fundo sobrescrever a ficha |
 | **Nível B** | `B` (`micro`) | Ajudante recorrente de arco, informante do mercado negro, subordinado frequente do rival | **3 âncoras enxutas**:<br>1. Interesse prático imediato (dinheiro / sobrevivência / promoção)<br>2. Um tique físico ou traço visual marcante<br>3. Uma característica essencial + papel funcional | Inventar traumas sem relação com a trama principal, curva evolutiva própria ou cálculo no relógio offline |
 | **Nível C** | `C` (`micro`) | Figurantes, guardas de portão, garçons, bucha de canhão de um capítulo | **3 campos minimalistas (inline em `details`)**:<br>- `roleTag` (etiqueta curta de papel)<br>- `speechTic` (um cacoete de fala)<br>- `oneLineAnchor` (um gancho visual ou de ação) | **Estritamente proibido no prefixo de memória L0**; proibido escrever biografias longas ou arestas inúteis |
 
@@ -59,3 +59,37 @@ Na escrita seriada, é comum um figurante criado de improviso conquistar o leito
 ### 2. Pontos cegos no `CognitionGraph` (fim da telepatia onisciente dos vilões)
 - **Corte físico obrigatório**: antes de rodar qualquer dedução de agentes ativos no `WorldClockEngine` ou no sistema de atores da sandbox mundial `DeepInquiry` (`Sister`), o `CognitionGraph` remove fisicamente da mente do personagem todo segredo do protagonista marcado como `unaware`, conspirações alheias ocultas e ondas causais `in_transit` que ainda não chegaram ao destino, usando suas crenças equivocadas (`false_belief` / `deceived`) como base nº 1 de decisão.
 - **Barreira contra "leitura mental" e "mensagens instantâneas"**: antagonistas calculam sua melhor jogada estritamente com base naquilo que sabem de fato. A gaveta lateral por capítulo e o cartão de subtexto pré-escrita destacam explicitamente `[Ponto Cego N]` (`cognitiveBlindSpots`) que, combinados ao atraso de propagação no mapa, eliminam de vez o furo grotesco de "o herói armou uma emboscada secreta na cidade fronteiriça num capítulo, e no capítulo seguinte o patriarca a dez mil léguas já sabe tudo e explode de raiva".
+
+---
+
+## 5. Revelação em cinco camadas (`L1_hook` -> `L5_resonance`)
+
+O jeito mais rápido de desperdiçar um bom personagem em ficção seriada não é falta de profundidade, e sim **virar todas as cartas cedo demais**. Despejar traumas, segredos e decisões finais antes que o leitor se apegue à superfície esvazia a emoção. Dosifique a exposição em cinco camadas:
+
+| Camada | Enum | Papel central | Linha vermelha antes de escrever |
+| :--- | :--- | :--- | :--- |
+| **Camada 1** | `L1_hook` | Plantar um gancho visual ou de conduta marcante | Não despejar monólogos trágicos nem origens ocultas na estreia |
+| **Camada 2** | `L2_daily` | Acumular calor com manias diárias, atritos e tarefas juntas | **Aquecimento essencial**: drama sem L2 soa artificial |
+| **Camada 3** | `L3_vulnerability` | Mostrar uma fenda sob a couraça num detalhe inesperado | Manter coerência com os hábitos de L1/L2 sem trocar de persona |
+| **Camada 4** | `L4_pressure_choice` | Forçar o confronto com a mentira sob preço real | Toda virada cobra custo; sem perdão barato por discurso |
+| **Camada 5** | `L5_resonance` | Retomar o desejo inicial e o vínculo num fecho com eco | Honrar a mudança ou tragédia sem explorar ferida já fechada |
+
+- **Antipadrões de diagnóstico prévio**:
+  1. **Virada sombria sem aquecimento L2** (`needsL2WarmupBeforeDarkTurn`): inclua ao menos um capítulo de cenas cotidianas concretas antes de L3/L4.
+  2. **Estagnação em L1** (`stagnantAtL1`): se um personagem central só repete bordões e funções, avance logo para L2.
+  3. **Ausência longa** (`longAbsent`): reconecte personagens S/A sumidos via ecos, objetos, boatos ou retorno com propósito.
+- **Curva opcional para nível A**: nível S exige `growth_curve` independente; nível A pode manter **opcionalmente** a mesma estrutura, com `turning_points` por camada e `regressions` sob pressão.
+
+---
+
+## 6. Cinco tipos de arco (`arcType`) e recaídas (`regressions`)
+
+Evolução vai além da redenção linear. Declarar `soulCraft.arcType` impede que a revisão puna uma trajetória planejada:
+
+1. **Arco positivo (`positive`)**: rompe a mentira (Lie) e paga o preço pela necessidade real (Need).
+2. **Arco plano de impacto (`flat_impact`)**: a convicção do protagonista já é firme e transforma os coadjuvantes ao redor (não o transforme em pedra sem reação).
+3. **Arco de desilusão (`disillusionment`)**: desmonta a ilusão, mas encara uma verdade mais fria e segue carregando a lucidez.
+4. **Arco de queda trágica (`fall`)**: agarra-se à mentira no momento decisivo e caminha para a própria ruína.
+5. **Arco de corrupção (`corruption`)**: enxerga a fronteira moral com nitidez e escolhe a mentira mais sombria.
+
+- **Regra de recaídas (`regressions`)**: quase ninguém cicatriza num só golpe. Sob traição ou pressão extrema, permita recuos a velhas defesas (`growth_curve.regressions`). **Recaída não é incoerência**: mostra que o avanço precisa ser reconquistado sob fogo.

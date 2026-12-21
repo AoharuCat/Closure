@@ -19,7 +19,7 @@ tags: [character, "hiérarchie SABC", "budget de détail", "promotion des second
 | Rang | `characterTier` | Statut narratif | Ancres structurelles requises (tout manquement invalide le rang) | Zone de gaspillage proscrite |
 | :--- | :--- | :--- | :--- | :--- |
 | **Rang S** | `S` (`macro`) | Protagoniste, adversaire ultime de l'œuvre, partenaire n° 1 / héroïne centrale (**acteur autonome central**) | **6 ancres majeures + 1 courbe d'évolution (`growth_curve`), avec `npcAutonomy` / `dramaticMisalignment` au besoin** :<br>1. Désir et lignes rouges (`coreDesire` / `coreFear` / `oocAnchors`)<br>2. Façade-fond et méthode (`surface` / `innerTruth` / `personaApproach`)<br>3. Événements traumatiques clés (`keyPastEvents`)<br>4. Voix et manies comportementales (`speechStyle` / `behaviorStyle` / `catchphrases`)<br>5. Physique et repères visuels (`visualSignature` / `attireAndDemeanor` / `habitualGesture`)<br>6. Emploi fonctionnel + arêtes fortes dans le graphe relationnel | Omettre `oocAnchors`, causant revirements arbitraires ou perte soudaine de lucidité en crise ; ignorer les angles morts de `CognitionGraph` |
-| **Rang A** | `A` (`meso`) | Grand antagoniste d'arc, pilier de faction, allié ou rival puissant (**gros des acteurs autonomes**) | **4 ancres majeures + agenda autonome `npcAutonomy` (`dramaticMisalignment` optionnel)** :<br>1. Emploi fonctionnel + approche de caractérisation<br>2. Désir intéressé actuel + ligne rouge<br>3. Repère vocal/visuel marquant<br>4. `npcAutonomy` (objectif hors scène `independentAgenda`, supériorité locale `localSuperiority`, plafond de ressources `resourceCeiling`, seuil de retournement `flipPrerequisites`) | Personnage figurant qui attend figé sur place que le protagoniste vienne le défier ; laisser la simulation de fond écraser directement la fiche |
+| **Rang A** | `A` (`meso`) | Grand antagoniste d'arc, pilier de faction, allié ou rival puissant (**gros des acteurs autonomes**) | **4 ancres majeures + agenda autonome `npcAutonomy` (`dramaticMisalignment` et `growth_curve` indépendante en option)** :<br>1. Emploi fonctionnel + approche de caractérisation<br>2. Désir intéressé actuel + ligne rouge<br>3. Repère vocal/visuel marquant<br>4. `npcAutonomy` (objectif hors scène `independentAgenda`, supériorité locale `localSuperiority`, plafond de ressources `resourceCeiling`, seuil de retournement `flipPrerequisites`) | Personnage figurant qui attend figé sur place que le protagoniste vienne le défier ; laisser la simulation de fond écraser directement la fiche |
 | **Rang B** | `B` (`micro`) | Assistant récurrent d'arc, informateur du marché noir, subalterne régulier d'un rival | **3 ancres légères** :<br>1. Intérêt personnel immédiat (cupidité/survie/promotion)<br>2. Un tic physique ou trait visuel distinctif<br>3. Un trait cardinal en une phrase + fonction | Inventer des traumas hors intrigue principale, une courbe d'évolution indépendante ou un calcul d'horloge hors champ |
 | **Rang C** | `C` (`micro`) | Passant, garde, garçon d'auberge, chair à canon d'un seul chapitre | **3 champs minimalistes (intégrés dans `details`)** :<br>- `roleTag` (étiquette de rôle)<br>- `speechTic` (tic verbal en une ligne)<br>- `oneLineAnchor` (un point d'accroche gestuel ou physique) | **Interdiction absolue d'entrer dans le préfixe L0**, interdiction de rédiger de longues biographies ou des arêtes inutiles |
 
@@ -59,3 +59,37 @@ En publication feuilleton, il arrive souvent qu'un figurant improvisé séduise 
 ### 2. Contrainte d'angles morts de `CognitionGraph` (interdiction de l'omniscience des antagonistes)
 - **Verrou physique strict** : avant chaque simulation d'acteurs autonomes dans `WorldClockEngine` ou simulation du plateau mondial dans `DeepInquiry`, le système appelle `CognitionGraph` pour élaguer physiquement les secrets du protagoniste face auxquels le personnage est `unaware`, les complots tiers et les ondes causales `in_transit` non encore parvenues à destination, plaçant ses erreurs de jugement `false_belief` / `deceived` en premier critère décisionnel.
 - **Contre la « télépathie » et la « poste instantanée »** : l'antagoniste ne peut calculer le meilleur coup qu'avec les informations qu'il détient réellement ; le tiroir par chapitre et les cartes de sous-texte signalent `[Angle mort N]` (`cognitiveBlindSpots`), couplés aux délais de propagation géographique, afin d'éradiquer à jamais le défaut du « coup monté dans une ville frontalière dont le patriarche à dix mille lieues est informé et furieux dès le chapitre suivant ».
+
+---
+
+## 5. Révélation en cinq couches (`L1_hook` -> `L5_resonance`)
+
+La manière la plus sûre de gâcher un bon personnage dans un feuilleton n'est pas le manque de profondeur, mais d'**abattre toutes ses cartes trop tôt**. Déverser traumas, secrets et choix finaux avant que le lecteur ne s'attache à la surface vide l'émotion. Dosez l'exposition en cinq strates :
+
+| Couche | Enum | Rôle central | Ligne rouge avant écriture |
+| :--- | :--- | :--- | :--- |
+| **Couche 1** | `L1_hook` | Poser un repère visuel ou comportemental immédiat | Éviter les monologues tragiques ou origines secrètes dès la première scène |
+| **Couche 2** | `L2_daily` | Nourrir le lien par des manies, frottements et gestes quotidiens | **Réserve indispensable** : basculer vers le drame sans L2 sonne faux |
+| **Couche 3** | `L3_vulnerability` | Révéler une fissure sous l'armure via un détail inattendu | Rester cohérent avec les réflexes L1/L2 sans changer de personne |
+| **Couche 4** | `L4_pressure_choice` | Pousser le personnage face à son mensonge au prix fort | Tout tournant se paie ; refuser l'absolution par simple discours |
+| **Couche 5** | `L5_resonance` | Faire écho au souhait initial et au lien dans une sortie mémorable | Respecter la mue ou la tragédie sans essorer une plaie refermée |
+
+- **Antipatrons à surveiller avant écriture** :
+  1. **Virage sombre sans préparation L2** (`needsL2WarmupBeforeDarkTurn`) : insérer au moins un chapitre de scènes quotidiennes concrètes avant d'activer L3/L4.
+  2. **Enlisement en L1** (`stagnantAtL1`) : si un personnage majeur ne répète que tics et fonctions, passez rapidement à L2.
+  3. **Longue absence** (`longAbsent`) : reconnecter les personnages S/A absents par rumeurs, objets, échos ou retour motivé.
+- **Courbe optionnelle en rang A** : le rang S exige une `growth_curve` indépendante ; le rang A peut tenir **en option** la même structure (`turning_points` avec couche et `regressions` sous pression).
+
+---
+
+## 6. Cinq types d'arc (`arcType`) et rechutes (`regressions`)
+
+L'évolution ne se résume pas à une rédemption linéaire. Indiquer `soulCraft.arcType` protège l'intention face aux relectures :
+
+1. **Arc positif (`positive`)** : brise la croyance erronée (Lie) et paie le prix du vrai besoin (Need).
+2. **Arc plat d'impact (`flat_impact`)** : la conviction du héros est déjà stable et reconfigure les arcs des autres (ne pas le rendre inerte).
+3. **Arc de désillusion (`disillusionment`)** : perce l'illusion mais découvre une vérité plus froide avec laquelle il faut continuer de vivre.
+4. **Arc de chute tragique (`fall`)** : s'accroche au mensonge au moment clé et file vers sa perte.
+5. **Arc de corruption (`corruption`)** : voit clairement la limite morale et embrasse volontairement le mensonge sombre.
+
+- **Règle des rechutes (`regressions`)** : on guérit rarement en une seule scène. Sous trahison ou forte tension, autorisez le retour temporaire aux vieilles armures (`growth_curve.regressions`). **La rechute n'est pas une incohérence** : elle prouve qu'un progrès se regagne sous le feu.

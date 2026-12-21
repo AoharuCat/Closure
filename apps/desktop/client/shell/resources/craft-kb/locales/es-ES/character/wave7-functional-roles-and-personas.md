@@ -44,3 +44,42 @@ Solo cuando el antagonista piensa con cabeza propia y cuenta con opciones razona
 2. **¿Dónde reside su superioridad local (`localSuperiority`)?** ¿Cuántos peldaños supera al protagonista y qué ventaja de terreno, autoridad oficial o primicia informativa controla?
 3. **¿Cuál es su punto de dolor real y su techo de recursos (`resourceCeiling`)?** ¿Cuánto capital se atreve a quemar? ¿Qué línea roja, si la cruza, hará que los poderes fácticos por encima de él lo liquiden? (Evita antagonistas que queman tropas infinitas hasta suicidarse).
 4. **¿Bajo qué condiciones desertaría o cortaría pérdidas (`flipPrerequisites`)?** Cuando un rival inteligente descubre que el descalabro garantiza pérdidas netas, ¿traiciona a sus aliados para salvar el pellejo o lucha a muerte hasta arrastrar al rival consigo?
+
+---
+
+## 4. Enrutamiento adaptativo entre seis escuelas de diseño (oficio primero, género no bloqueado)
+
+Una misma ficha debe servir a la comedia cotidiana, la tragedia épica y el drama psicológico oscuro sin medirlos con una sola vara. Cada obra puede combinar hasta **2 escuelas** (`[principal, secundaria]`) y cada ficha puede sobrescribirlas con `designSchoolOverride`. Prioridad estricta: **Anulación de ficha > Escuelas del libro > Modo general**. El género solo sugiere; jamás bloquea al autor.
+
+| ID de escuela | Nombre universal de oficio (referencia secundaria) | Foco previo | Límite de protección en revisión |
+| :--- | :--- | :--- | :--- |
+| `daily_bond_charm` | **Calidez cotidiana y reserva cómica** (ref.: Blue Archive) | Bucles cómicos, rasgos breves, respaldo diario | Protege escenas ligeras; no penalizar como relleno ni exigir trauma |
+| `mythic_curse_bond` | **Deseo mítico y maldición épica** (ref.: Type-Moon / FGO) | Deseo inconcluso unido a maldición eterna, grieta humana | Protege tono solemne y lazos no románticos frente a trivialización |
+| `structural_wound_dossier` | **Herida social y perfil contenido** (ref.: Arknights) | Coste de poder ligado a cicatriz sistémica, elipsis | Protege contención y silencios frente a falsos reproches de falta de texto |
+| `catharsis_contrast_stage` | **Caída por contraste y clímax personal** (ref.: HoYoverse / Shaoji) | Brecha máscara/verdad dosificada, clímax con coste | Protege intensidad escénica; rechaza rótulos vacíos y perdón barato |
+| `toxic_defense_surgery` | **Defensa tóxica y cirugía sombría** (ref.: Limbus Company) | Virtud convertida en jaula, presión extrema sin sermones | **Protección fuerte** ante aspereza inicial o recaídas sin marcar OOC |
+| `classic_dramatic_web` | **Dramaturgia clásica y red coral** (ref.: Sanderson / Truby / Weiland / shonen) | Simpatía/iniciativa/competencia, Flaw vs. Handicap | Protege arcos planos y antihéroes compensados por agencia o destreza |
+
+---
+
+## 5. Cuatro preguntas de autopsia, Flaw vs. Handicap y seis trampas comunes
+
+### 1. Cuatro preguntas de autopsia (con versión ligera)
+1. **Gancho inicial (`readerHook`)**: ¿qué contraste, símbolo o equilibrio fija al personaje en 30 segundos?
+2. **Mentira y jaula (`beliefLieAndCage`)**: ¿qué creencia falsa lo protege y cómo se vuelve prisión su mayor virtud?
+3. **Ruido humano (`humanNoise`)**: fuera de su función narrativa, ¿qué manías, egoísmos pequeños o sesgos lo vuelven real?
+4. **Límite permanente y cierre (`permanentHandicap` / `signatureMomentAndFinale`)**: ¿qué precio no desaparece ni al subir de nivel y cómo resuena su despedida con su deseo inicial?
+
+> **Versión ligera**: en comedia o romance amable, sustituye las preguntas 2 y 4 por «qué orgullo inofensivo defiende» y «qué apuro cotidiano expone su lado blando».
+
+### 2. Separar `Flaw` de `permanentHandicap`
+- **Defecto dramático (`dramaticBone.dramaticFlaw`)**: rasgo o punto ciego que el arco puede transformar.
+- **Limitación permanente (`soulCraft.permanentHandicap`)**: coste físico, jurado, maldito o histórico que persiste tras el crecimiento. Confundirlos abarata el arco o deja al personaje inmóvil.
+
+### 3. Seis trampas de fracaso
+1. **Tragedia sin calentamiento L2**: pedir lágrimas antes de mostrar cómo ríe en un día normal.
+2. **Etiquetas vacías**: anunciar a un genio táctico que solo avanza por torpeza ajena.
+3. **Absolución mal colocada**: borrar daños graves con un recuerdo triste sin asumir consecuencias.
+4. **Perfección estéril**: ausencia total de `humanNoise`.
+5. **Curación por discurso**: disolver traumas profundos con tres frases amables.
+6. **Voto sin factura**: prometer un precio terrible y condonarlo gratis en el clímax.

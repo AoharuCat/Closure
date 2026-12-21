@@ -39,3 +39,30 @@ Cuando el protagonista despliega en público un poder extraordinario o un tesoro
 - **Actores de base con interés directo (colegas del gremio, cultivadores libres, sirvientes)**: se llevan instintivamente la mano al bolsillo o retroceden medio paso calculando si minutos antes se excedieron de lengua;
 - **Competidores directos de rango medio**: aprietan los nudillos hasta blanquearlos y se les resecan los labios mientras buscan a la desesperada una grieta para cuestionar la autenticidad;
 - **Mandatarios superiores y veteranos astutos**: la taza de té se detiene medio segundo en el aire y la mirada pasa de inmediato del escrutinio al cálculo de cómo reclutarlo o silenciarlo antes de que crezca.
+
+---
+
+## 4. La regla del «vaso de agua» contra los NPC herramienta
+
+Incluso un guardián o informante breve deja de sonar a menú de misiones cuando recibe **un vaso de agua**: una pequeña preocupación inmediata ajena a la trama principal.
+
+- **Contraste**:
+  - *Herramienta*: «El callejón izquierdo lleva al mercado negro, aunque hoy hay patrulla.»
+  - *Vaso de agua*: El posadero acerca su taza tibia medio palmo y repasa el borde mellado con un trapo. «Callejón izquierdo. Si pasan, enderecen el farol torcido junto a mi desagüe; si lo rompen los noctámbulos, mañana la guardia me multa a mí.»
+- **Límite de presupuesto**: **una acción o 1–2 frases**, nunca una biografía de trescientas palabras. Conserva el tope en escena y hace sentir que el mundo sigue girando fuera de foco.
+
+---
+
+## 5. Red coral, espejos del protagonista y ecología antigirasol
+
+El fallo más discreto de un elenco largo es el **reparto girasol**: todos miran solo al protagonista y carecen de cuentas pendientes, tratos o afectos entre sí. Si el héroe sale de la sala, todo se congela.
+
+### 1. Matriz de espejos del protagonista
+Evita duplicar clones fieles o estrategas fríos; haz que cada secundario refracte una posibilidad distinta:
+- **Espejo de contraste**: misma pérdida, respuesta opuesta.
+- **Espejo complementario**: equilibra la carencia del protagonista mediante fricción cotidiana y respaldo mutuo.
+- **Espejo de advertencia**: muestra en qué se convertiría el héroe si su defecto siguiera creciendo.
+
+### 2. Vínculos laterales fuera del héroe
+- **Al menos un lazo horizontal**: en `relationship_graph`, conviene que cada personaje S/A tenga **1 o más aristas independientes del protagonista** (alianza, deuda, rivalidad, mentoría o pacto).
+- **Si salta `sunflowerRisk`**: introduce una breve fricción, acuerdo o tarea compartida entre dos secundarios. El protagonista no tiene por qué ocupar el centro de cada diálogo.

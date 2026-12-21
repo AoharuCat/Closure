@@ -39,3 +39,30 @@ Quando o protagonista exibe em público uma força fora do comum ou um tesouro r
 - **Interessados da base (colegas de ofício / cultivadores independentes / serviçais)**: apertam instintivamente o próprio bolso ou dão meio passo para trás, conferindo em silêncio se disseram alguma besteira instantes antes;
 - **Concorrentes diretos de nível médio**: cravam as unhas na palma da mão até esbranquiçar os nós dos dedos, sentem a boca secar e procuram desesperadamente uma falha para contestar a autenticidade;
 - **Detentores do poder no topo / velhos articuladores**: a xícara de chá congela no ar por meio segundo, e o olhar muda instantaneamente da avaliação displicente para o cálculo frio — recrutar agora ou eliminar antes que cresça.
+
+---
+
+## 4. A regra do «copo d'água» contra NPCs descartáveis
+
+Mesmo um porteiro ou informante rápido deixa de soar como menu de missão quando ganha **um copo d'água**: uma pequena preocupação imediata fora da trama do protagonista.
+
+- **Comparação**:
+  - *Descartável*: «Beco à esquerda leva ao mercado negro, mas a ronda está apertada.»
+  - *Copo d'água*: O estalajadeiro puxa a caneca morna para perto e esfrega a borda lascada. «Beco à esquerda. Se passarem, endireitem a lanterna torta perto da minha calha; se quebrarem de noite, a guarda me multa cedo.»
+- **Orçamento**: **um gesto ou 1–2 falas**, nunca uma biografia longa. O mundo continua vivo fora de cena.
+
+---
+
+## 5. Teia coral, espelhos do protagonista e ecologia antigirassol
+
+O colapso mais silencioso de elencos longos é o **elenco girassol**: todo mundo orbita apenas o protagonista, sem contas, acordos ou afetos próprios entre si. Quando o herói sai da sala, tudo trava.
+
+### 1. Matriz de espelhos do protagonista
+Evite clones repetidos. Faça cada apoio refratar um rumo diferente:
+- **Espelho de contraste**: mesma perda, resposta oposta.
+- **Espelho complementar**: equilibra a falta do herói com atrito diário e retaguarda mútua.
+- **Espelho de alerta**: mostra no que o herói se tornaria se a falha crescesse livre.
+
+### 2. Laços horizontais fora do herói
+- **Pelo menos uma aresta lateral**: no `relationship_graph`, vale manter **1 ou mais vínculos independentes do protagonista** por personagem S/A (aliança, dívida, rivalidade, mentoria ou troca).
+- **Se acender `sunflowerRisk`**: crie um atrito curto, trato ou tarefa compartilhada entre dois coadjuvantes.

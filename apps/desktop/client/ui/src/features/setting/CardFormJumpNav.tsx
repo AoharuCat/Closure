@@ -27,7 +27,7 @@ const MAX_FLAT_SECTIONS = 6;
 const PRIMARY_VISIBLE_COUNT = 5;
 const CHARACTER_PRIORITY_KEYS = [
   'summary',
-  'basics',
+  'soulCraft',
   'namingProfile',
   'personality',
   'relationships',

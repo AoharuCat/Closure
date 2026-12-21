@@ -44,3 +44,43 @@ Victory only tastes sweet when the villain uses their brain and holds a genuine 
 2. **Where does their local absolute edge lie (`localSuperiority`)?** How many tiers above the protagonist are they, and what terrain, official authority, or first-mover intelligence do they hold?
 3. **Where are their true pain points and `resourceCeiling`?** How much capital dare they burn? Which red line, if crossed, gets them liquidated by their own superiors? (Prevents antagonists from feeding themselves to the protagonist with infinite suicidal reinforcements.)
 4. **Under what conditions will they flip or cut losses (`flipPrerequisites`)?** When a high-IQ opponent realizes the venture is heading for certain ruin, do they sell out allies to buy survival—or burn the board in mutual destruction?
+
+---
+
+## 4. Adaptive Routing Across Six Character Design Schools (Craft First, Soft Priors)
+
+One card schema should serve wildly different storytelling traditions rather than forcing slice-of-life comedy, mythic tragedy, and psychological horror through a single ruler. Books may blend up to **2 schools** (`[primary, secondary]`), and individual cards can override via `designSchoolOverride`. Precedence is strictly: **Card Override > Book Schools > General Mode**. Genre priors suggest—they never lock the author out.
+
+| School ID | Universal Craft Name (Secondary Reference) | Pre-Write Focus | Review Protection Boundary |
+| :--- | :--- | :--- | :--- |
+| `daily_bond_charm` | **Everyday Warmth & Comedy Pool** (ref: Blue Archive) | Recurring comedy loops, crisp cues, quiet everyday backup | Protects breezy low-stakes scenes; never penalize as "filler" or demand tragic backstories |
+| `mythic_curse_bond` | **Mythic Wish & Epic Curse** (ref: Type-Moon / FGO) | Unfinished heroic wish fused to an eternal curse, human crack | Protects elevated solemnity and non-romantic bonds; never flatten into cheap fanservice |
+| `structural_wound_dossier` | **Systemic Wound & Restrained Profile** (ref: Arknights) | Ability costs mirroring institutional scars, side-glance subtext | Protects cool restraint and deliberate gaps; never penalize as "under-explained" |
+| `catharsis_contrast_stage` | **Contrast Drop & Spotlight Payoff** (ref: HoYoverse / Shaoji) | Layered reveal of surface vs. core, action-backed climaxes | Protects heightened staging and catharsis; rejects hollow hype and unearned absolution |
+| `toxic_defense_surgery` | **Defense Mechanism & Dark Surgery** (ref: Limbus Company) | "Virtue as cage" defense armor, cracking self-deception under crisis | **Strongly protects** unlikeable, prickly, or regressive early behavior against false OOC flags |
+| `classic_dramatic_web` | **Classic Dramaturgy & Ensemble Web** (ref: Sanderson / Truby / Weiland / Shonen) | Likeability/proactivity/competence balance, Flaw vs. Handicap split | Protects flat-arc leads and low-likeability antiheroes compensated by agency or skill |
+
+---
+
+## 5. Four Autopsy Questions, Flaw vs. Handicap & Six Failure Traps
+
+### 1. The Four Autopsy Questions (plus Cozy-Genre Fallback)
+When building a core character or diagnosing a flat draft, ask:
+1. **Reader hook (`readerHook`)**: what contrast, cue, or slider trade-off makes them unforgettable in 30 seconds?
+2. **Belief, lie & cage (`beliefLieAndCage`)**: what protective lie do they live by—and how does their greatest virtue double as a prison?
+3. **Human noise (`humanNoise`)**: beyond plot duties, what petty quirks, private motives, biases, or small evasions make them breathe?
+4. **Permanent handicap & finale (`permanentHandicap` / `signatureMomentAndFinale`)**: what irreversible price refuses to vanish with power-ups, and how does their closing beat echo the opening wish?
+
+> **Cozy-genre fallback**: for light comedy or warm romance, swap questions 2 and 4 to "what harmless pride do they stubbornly defend?" and "which small mishap cracks their front so someone else can catch them?"
+
+### 2. Separate `Flaw` from `permanentHandicap`
+- **Dramatic flaw (`dramaticBone.dramaticFlaw`)**: a changeable habit or blind spot the arc can reshape (e.g., paranoid control, refusal to trust).
+- **Permanent handicap (`soulCraft.permanentHandicap`)**: a physical, oath-bound, cursed, or historical limit that persists even after emotional growth. Mixing them together makes arcs feel either magically cheap or endlessly stuck.
+
+### 3. Six Common Character Failure Traps
+1. **Tragedy before L2 warmup**: asking readers to cry before showing how the character laughs on an ordinary day.
+2. **Hollow hype labels**: praising a "genius tactician" or "cold titan" whose on-page moves rely on dumb convenience.
+3. **Misplaced absolution**: erasing grave harm with a sad flashback while skipping victims and real restitution.
+4. **Sanitized perfection**: zero `humanNoise`, turning people into polite customer-service scripts.
+5. **Instant pep-talk cure**: resolving deep trauma or toxic armor in three lines of comforting dialogue.
+6. **Zero-cost vow**: hyping an "unbreakable curse" and then quietly waiving the bill at the climax.
