@@ -706,8 +706,6 @@ rerankerResource:
   lifecycleLine: "Listo automáticamente al iniciar · Arranque bajo demanda tras liberar VRAM"
   assignmentSummary: "Asignación actual: {target}"
   openAssignmentsShort: "Roles de modelos →"
-rerankDetails:
-  characterRange: "Caracteres [{start}, {end})"
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

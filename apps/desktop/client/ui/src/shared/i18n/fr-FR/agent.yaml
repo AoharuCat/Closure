@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "Retours récit ({note}) : {fields} enregistrés automatiquement"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Échec de reprise du chapitre : {error}"
-  reviewPendingJump: "Ouvrir Écriture"
   selectionHint: "Retoucher ce passage"
   instructionInputPlaceholder: "Décrivez comment retoucher ce passage (ex. : resserrer la tension sans changer la voix du personnage)"
   compileIntent: "Compiler l'intention"

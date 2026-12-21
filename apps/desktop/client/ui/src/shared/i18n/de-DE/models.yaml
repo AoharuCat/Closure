@@ -723,8 +723,6 @@ rerankerResource:
   assignmentSummary: "Aktuelle Zuweisung: {target}"
   openAssignmentsShort: "Modellrollen →"
 
-rerankDetails:
-  characterRange: "Zeichen [{start}, {end})"
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

@@ -1,6 +1,5 @@
 // Pure contract tests share the already-audited module-only Vitest wrapper.
 import '../../../../../../packages/shared-contracts/tests/workbench.test';
-import '../../../../../../packages/shared-contracts/tests/sourceLifecycleBarrel.test';
 import { expect, it, vi } from 'vitest';
 import { applyDecisionActions, storyDecisionDraftSchema } from '@closure/shared-contracts';
 import { sourceRefSchema } from '../../../../../../packages/shared-contracts/src/contracts/source-lifecycle';

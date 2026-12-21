@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "Обновления истории ({note}): сохранено автоматически ({fields})"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Сбой возобновления главы: {error}"
-  reviewPendingJump: "Перейти в «Письмо»"
   selectionHint: "Править выделенное"
   instructionInputPlaceholder: "Опишите правку фрагмента (напр.: «усиль напряжение, не меняй характер»)"
   compileIntent: "Собрать намерение"

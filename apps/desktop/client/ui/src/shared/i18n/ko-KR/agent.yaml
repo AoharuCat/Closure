@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "본문 역반영 ({note}): {fields} 자동 저장 완료"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "체인 구간 재개 실패: {error}"
-  reviewPendingJump: "집필 페이지에서 처리"
   selectionHint: "이 구절 정밀 수정 지시"
   instructionInputPlaceholder: "이 구절을 어떻게 고칠지 설명하세요 (예: \"전투 템포를 더 긴박하게 바꾸되 캐릭터 말투는 유지\")"
   compileIntent: "의도 컴파일"

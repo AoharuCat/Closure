@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "Actualización de historia ({note}): {fields} guardados automáticamente"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Error al reanudar capítulo: {error}"
-  reviewPendingJump: "Abrir Escritura"
   selectionHint: "Revisar este pasaje"
   instructionInputPlaceholder: "Describe cómo revisar la selección (ej.: «tensa el ritmo sin cambiar la voz del personaje»)"
   compileIntent: "Compilar intención"

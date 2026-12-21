@@ -43,22 +43,11 @@ const FLUENT_MOTION_INLINE_DEPS = [
 // bundles (zero jsdom / React / Keyborg startup overhead).
 const UNIT_I18N_TS_TESTS = [
   'test/agentSessionProjectIsolation.test.ts',
-  'test/agyTextAgentI18n.test.ts',
-  'test/atlasI18n.test.ts',
   'test/chapterDerivationSlice.test.ts',
   'test/chapterReviewSlice.test.ts',
-  'test/craftI18n.test.ts',
-  'test/deconI18n.test.ts',
-  'test/embeddingSettingsI18n.test.ts',
   'test/fieldSpec.fieldKeys.test.ts',
-  'test/fluentI18n.test.ts',
   'test/kbIndexSlice.test.ts',
   'test/managedCodexError.test.ts',
-  'test/materialsI18n.test.ts',
-  'test/rerankI18n.behavior.test.ts',
-  'test/settingPageI18n.test.ts',
-  'test/usagePanelI18n.test.ts',
-  'test/writingPageI18n.test.ts',
 ];
 
 // .test.ts suites that require jsdom globals (window/document/canvas/dompurify)
@@ -66,7 +55,6 @@ const UNIT_I18N_TS_TESTS = [
 // and run cleanly inside vmForks per-file VM isolation.
 const DOM_TS_TESTS = [
   'test/agentEventsBadge.test.ts',
-  'test/agentIconMapping.test.ts',
   'test/agentInboxAttachmentBackfillGuard.test.ts',
   'test/agentPassageDiff.test.ts',
   'test/agentQuestionChannel.test.ts',
@@ -80,7 +68,6 @@ const DOM_TS_TESTS = [
   'test/batchUiProjectReset.test.ts',
   'test/canonicalProjectMetadata.behavior.test.ts',
   'test/chainModelHistory.behavior.test.ts',
-  'test/chainNodeIconMapping.test.ts',
   'test/chainStreamBuffer.test.ts',
   'test/chainTimeline.test.ts',
   'test/chapterDiskDerivation.test.ts',
@@ -153,13 +140,7 @@ const DOM_COMPAT_TSX_TESTS = [
   'test/agentDerivedSessionCleanup.test.tsx',
   'test/agentHistoryRail.test.tsx',
   'test/agyBridgeEnvelopeRouting.test.tsx',
-  'test/arcLedgerEnvelopeRouting.test.tsx',
-  'test/arcPipelineEnvelopeRouting.test.tsx',
-  'test/chapterReviewRouting.test.tsx',
-  'test/coldStartEnvelopeRouting.test.tsx',
-  'test/emotionCurvePatchRouting.test.tsx',
   'test/genreContractPatchRouting.test.tsx',
-  'test/infoReleasePatchRouting.test.tsx',
   'test/kbIndexSettingsPage.test.tsx',
   'test/newProjectDialogCreate.test.tsx',
   'test/outlineEditor.test.tsx',
@@ -167,7 +148,6 @@ const DOM_COMPAT_TSX_TESTS = [
   'test/outlinePanelUpgrade.test.tsx',
   'test/outlinePlotV3.test.tsx',
   'test/patchReviewOutlineJump.test.tsx',
-  'test/storyDecisionEnvelopeRouting.test.tsx',
   'test/wave3bOutlineMirrorAndPrecheck.test.tsx',
   'test/wave7DeleteValveOutline.test.tsx',
 ];

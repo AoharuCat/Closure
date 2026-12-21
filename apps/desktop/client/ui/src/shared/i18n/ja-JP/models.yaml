@@ -708,8 +708,6 @@ rerankerResource:
   assignmentSummary: "現在の割り当て：{target}"
   openAssignmentsShort: "モデル役割 →"
 
-rerankDetails:
-  characterRange: "文字範囲 [{start}, {end})"
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

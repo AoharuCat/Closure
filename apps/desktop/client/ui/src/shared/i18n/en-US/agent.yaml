@@ -216,7 +216,6 @@ agent:
   reviewStorySyncLanded: "Story updates ({note}): {fields} saved automatically"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Chapter resume failed: {error}"
-  reviewPendingJump: "Open Writing page"
   # Story 7.1 B1：selection-driven revision intent UI (ChapterReviewPanel draft stage).
   selectionHint: "Revise this passage"
   instructionInputPlaceholder: "Describe how to revise the selected passage (e.g. 'tighten the tension, keep character voice')"

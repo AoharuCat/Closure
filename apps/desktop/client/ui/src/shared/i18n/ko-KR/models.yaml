@@ -706,8 +706,6 @@ rerankerResource:
   lifecycleLine: "시작 시 자동 준비 · VRAM 해제 후 검색 시 자동 콜드 스타트"
   assignmentSummary: "현재 지정: {target}"
   openAssignmentsShort: "모델 역할 →"
-rerankDetails:
-  characterRange: "문자 범위 [{start}, {end})"
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

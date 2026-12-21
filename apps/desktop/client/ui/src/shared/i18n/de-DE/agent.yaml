@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "Text-Rückfluss ({note}): {fields} automatisch gespeichert"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Ketten-Fortsetzung fehlgeschlagen: {error}"
-  reviewPendingJump: "Zur Schreibseite"
   selectionHint: "Diese Passage gezielt feinschleifen"
   instructionInputPlaceholder: "Beschreibe, wie dieser Abschnitt geändert werden soll (z. B. „Kampftempo anziehen, Figur aber nicht verändern“)"
   compileIntent: "Änderungsabsicht erstellen"

@@ -8,8 +8,7 @@
     "test/wave4UiReviewFixes.test.tsx",
     "test/wave3eWritingDrawerAndRescue.test.tsx",
     "test/LintPanel.test.tsx",
-    "test/designSystemGuards.test.ts",
-    "test/writingChapterLayoutLock.test.ts"
+    "test/designSystemGuards.test.ts"
   ],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

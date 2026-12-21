@@ -725,8 +725,6 @@ rerankerResource:
   assignmentSummary: "当前指派：{target}"
   openAssignmentsShort: "模型分工 →"
 
-rerankDetails:
-  characterRange: '字符区间 [{start}, {end})'
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

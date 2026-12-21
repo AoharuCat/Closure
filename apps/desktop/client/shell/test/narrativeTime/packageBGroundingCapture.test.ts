@@ -46,10 +46,8 @@ vi.mock('../../main/ipc/gitIpc', () => ({
 vi.mock('../../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: () => {} }));
 vi.mock('../../main/ipc/modelGatewayIpc', async (original) => {
   const actual = await original<typeof import('../../main/ipc/modelGatewayIpc')>();
-  const { createSyntheticTextModelConfig } = await import('../piDurable/preWriteReadyFixture');
   return {
     ...actual,
-    readModelConfigFromDisk: () => createSyntheticTextModelConfig(),
     resolveModel: () => ({
       keyId: 'owned',
       modelId: 'bounded',

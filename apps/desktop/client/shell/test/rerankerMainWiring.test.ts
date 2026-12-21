@@ -1,5 +1,6 @@
 /** CR30/31: execute the real Main entry; replace external I/O, never its drain or resolver. */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElectronStub, registerDefaultMainIndexStubs } from './mainIndexStubHarness';
 import path from 'node:path';
 import os from 'node:os';
 import type { RunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
@@ -403,424 +404,168 @@ describe('Main global indexing author capture03', () => {
   );
 });
 
-// Same inert-entry pattern as mainIndexTextAgentWiring/nativeHostQuitJoin.
-vi.mock('electron', () => ({
-  app: {
-    isPackaged: true,
-    getVersion: () => 'fixture',
-    getAppPath: () => process.cwd(),
-    getPath: (name: string) =>
-      name === 'userData' ? (fixture.state.userData ?? process.cwd()) : process.cwd(),
-    whenReady: () => ({
-      then: (ready: () => unknown) => {
-        fixture.state.startup = Promise.resolve().then(ready);
-        void fixture.state.startup.catch(() => {});
-        return fixture.state.startup;
+// Shared default main/index stubs with targeted overrides for this suite.
+function registerRerankerMainStubs(): void {
+  registerDefaultMainIndexStubs({
+    exclude: ['../main/bootstrap/mineruInstallation', '../main/ipc/rerankAssignmentResolver'],
+    overrides: {
+      electron: () =>
+        createElectronStub({
+          userDataDir: () => fixture.state.userData,
+          appVersion: 'fixture',
+          whenReady: () => ({
+            then: (ready: () => unknown) => {
+              fixture.state.startup = Promise.resolve().then(ready);
+              void fixture.state.startup.catch(() => {});
+              return fixture.state.startup;
+            },
+          }),
+          on: (name, cb) => fixture.state.listeners.set(name, cb),
+          windowLoad: fixture.windowLoad,
+          quit: fixture.quit,
+          exit: fixture.exit,
+        }),
+      'node:fs': () => {
+        const fsStub = {
+          existsSync: () => false,
+          statSync: () => ({ isDirectory: () => false }),
+          // Main assembly has no current policy in this external filesystem boundary.
+          readFileSync: () => {
+            throw Object.assign(new Error('Fixture policy absent'), { code: 'ENOENT' });
+          },
+        };
+        return { ...fsStub, default: fsStub };
       },
-    }),
-    on: (name: string, listener: (...args: unknown[]) => void) =>
-      fixture.state.listeners.set(name, listener),
-    quit: fixture.quit,
-    exit: fixture.exit,
-    commandLine: { appendSwitch: vi.fn() },
-  },
-  BrowserWindow: class {
-    webContents = {
-      on: vi.fn(),
-      once: vi.fn(),
-      setWindowOpenHandler: vi.fn(),
-      setZoomFactor: vi.fn(),
-    };
-    on = vi.fn();
-    once = vi.fn();
-    maximize = vi.fn();
-    loadFile = fixture.windowLoad;
-    loadURL = fixture.windowLoad;
-  },
-  dialog: { showErrorBox: vi.fn() },
-  Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() },
-  Tray: vi.fn(),
-  nativeImage: { createFromPath: vi.fn(), createEmpty: vi.fn() },
-  powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
-  ipcMain: { handle: vi.fn(), on: vi.fn(), removeListener: vi.fn(), removeHandler: vi.fn() },
-  protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
-  session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
-}));
-vi.mock('node:fs', () => {
-  const fsStub = {
-    existsSync: () => false,
-    statSync: () => ({ isDirectory: () => false }),
-    // Main assembly has no current policy in this external filesystem boundary.
-    readFileSync: () => {
-      throw Object.assign(new Error('Fixture policy absent'), { code: 'ENOENT' });
+      '../main/bootstrap/globalMaterialFirstRelease': () => ({
+        openAndBindGlobalMaterialOwner: fixture.openGlobal,
+        openAndBindGlobalMaterialOwnerForAuthor: vi.fn(),
+        initializeAndBindGlobalMaterialLibrary: vi.fn(),
+      }),
+      '../main/logger': () => ({
+        getLogger: () => ({
+          info: vi.fn(),
+          debug: vi.fn(),
+          warn: fixture.warn,
+          fatal: fixture.fatal,
+          error: fixture.error,
+        }),
+        getLogsDirPath: () => process.cwd(),
+        installGlobalErrorHandlers: vi.fn(),
+        closeDesktopLogs: vi.fn(async () => ({ healthy: true })),
+      }),
+      '../main/db': () => ({
+        getDb: () => ({}),
+        closeDb: fixture.closeDb,
+        closeAllDbs: () => fixture.closeDb(),
+        isDbOpen: () => false,
+        registerManagedDbCloser: vi.fn(),
+      }),
+      '../main/db/vectorIntegration': () => ({
+        stopVectorIntegrationAdmission: vi.fn(),
+        closeVectorIntegration: async (drain: () => Promise<void>) => {
+          await fixture.closeVector(drain);
+          fixture.sharedClosed();
+        },
+      }),
+      '../main/runtime/piDurable/dialogueHostRegistry': () => ({
+        closeAllDialogueHosts: fixture.closeHosts,
+        sealNativeDialogueForRestore: vi.fn(),
+        readProjectDocumentParseIndex: fixture.readProject,
+        setNativeLocalDecisionRuntimeResolver: vi.fn(),
+        routeNativeDocSummaryForProject: vi.fn(),
+        captureResearchToolParentForProject: vi.fn(),
+        captureNativeOperationForAuthor: vi.fn(),
+      }),
+      '../main/runtime/piDurable/globalMaterialOwner': () => ({
+        closeAllGlobalMaterialOwners: fixture.closeGlobal,
+      }),
+      '../main/model/embeddingSettingsProduction': () => ({
+        createProductionEmbeddingSettings: fixture.createCore,
+      }),
+      '../main/model/mineruRuntimeProduction': () => ({
+        supplyProductionMineruRuntimeResources: fixture.supplyMineru,
+      }),
+      '../main/ipc/embeddingSettingsIpc': () => ({
+        registerEmbeddingSettingsIpc: fixture.registerCore,
+      }),
+      '../main/model/rerankerResourcesProduction': () => ({
+        createProductionRerankerResources: fixture.createResources,
+      }),
+      '../main/ipc/rerankerResourcesIpc': () => ({
+        registerRerankerResourcesIpc: fixture.registerResources,
+      }),
+      '../main/db/closureRerank': () => ({ setLocalRerankResolver: fixture.setResolver }),
+      '../main/ipc/configIpc': () => ({
+        registerConfigIpc: vi.fn(),
+        readUserPreferencesFromDisk: () => ({}),
+        setUserPreferencesChangedListener: vi.fn(),
+        applyResearchProxyFromDisk: vi.fn(),
+        readModelConfigFromDisk: () => ({ keys: [] }),
+        updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
+        getModelDir: () => process.cwd(),
+        captureRerankAssignmentFromDisk: () => ({
+          backend: fixture.state.backend,
+          modelRef: { keyId: 'retained-remote', modelId: 'remote-reranker' },
+        }),
+      }),
+      '../main/auth/chatgpt/production': () => ({
+        createProductionChatGPTAuth: () => undefined,
+      }),
+      '@closure/desktop-agent': async (importOriginal) => ({
+        ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
+        disposeAllSessionTranscriptSinks: fixture.closeTranscripts,
+        setBundledSkillsRoots: vi.fn(),
+        setPromptsBaseDir: vi.fn(),
+        setPostWorldMergeUndercurrentReconciler: vi.fn(),
+        getPostWorldMergeUndercurrentReconciler: vi.fn(),
+        setWorldSimTickScheduler: vi.fn(),
+        getWorldSimTickScheduler: vi.fn(),
+      }),
+      '../main/ipc/durableGatewayInstall': () => ({
+        installDurableGatewayShellCore: vi.fn(),
+        runDurableStartupRecovery: async () => {},
+        stopDurableRuntimeAdmission: vi.fn(),
+        closeDurableGatewayOnQuit: fixture.closeGateway,
+      }),
+      '../main/db/materialIndexer': () => ({
+        bindGlobalMaterialOwner: vi.fn(),
+        captureGlobalMaterialOwnerReadWitness: fixture.globalWitness,
+        readGlobalDocumentParseIndex: fixture.readGlobal,
+        sealGlobalMaterialResourcesForMaintenance: vi.fn(),
+        sealMaterialResourcesForRestore: vi.fn(),
+        backfillGlobalMaterials: async () => {},
+      }),
+      '../main/ipc/pathGuard': () => ({
+        initProjectsRoot: vi.fn(),
+        allowReadableStaticRoot: vi.fn(),
+      }),
+      '../main/ipc/gitIpc': () => ({
+        isGitRepo: vi.fn(async () => false),
+        registerGitIpc: fixture.registerGit,
+        setRestoreProjectRunChecker: vi.fn(),
+        setRestoreSourceReconciler: vi.fn(),
+      }),
+      '../main/ipc/gitRestoreCoordinator': () => ({
+        createGitRestoreCoordinator: () => fixture.restoreCore,
+        createGitBranchSwitchCoordinator: () => vi.fn(),
+      }),
+      '../main/ipc/researchConfigIpc': () => ({
+        registerResearchConfigIpc: fixture.registerResearch,
+      }),
+      '../main/research/mineruLeaseProvider': async () => {
+        await fixture.state.quiesceGate?.promise;
+        fixture.mineruModuleLoaded();
+        return { installMineruDocumentParserRuntime: fixture.installMineru };
+      },
+      '../main/research/documentParseService': () => ({
+        withDocumentParseLocalQuiescence: fixture.quiesceForIndex,
+        getDocumentParseIndexResources: fixture.indexResources,
+        sealDocumentParseIntake: fixture.sealNative,
+        withDocumentParseNativeOwnerOpening: fixture.nativeOpening,
+      }),
     },
-  };
-  return { ...fsStub, default: fsStub };
-});
-vi.mock('../main/bootstrap/privateProfile', () => ({
-  privateProfileBootstrapResult: { active: false },
-}));
-vi.mock('../main/bootstrap/ordinaryGlobalMaterialStartup', () => ({
-  ordinaryAppInstanceAcquired: true,
-  ordinaryGlobalMaterialStartup: {},
-}));
-vi.mock('../main/bootstrap/globalMaterialFirstRelease', () => ({
-  openAndBindGlobalMaterialOwner: fixture.openGlobal,
-  openAndBindGlobalMaterialOwnerForAuthor: vi.fn(),
-  initializeAndBindGlobalMaterialLibrary: vi.fn(),
-}));
-vi.mock('../main/bootstrap/globalMaterialLegacyState', () => ({}));
-vi.mock('../main/logger', () => ({
-  getLogger: () => ({
-    info: vi.fn(),
-    debug: vi.fn(),
-    warn: fixture.warn,
-    fatal: fixture.fatal,
-    error: fixture.error,
-  }),
-  getLogsDirPath: () => process.cwd(),
-  installGlobalErrorHandlers: vi.fn(),
-  closeDesktopLogs: vi.fn(async () => ({ healthy: true })),
-}));
-vi.mock('../main/observability/runtime', () => ({
-  startObservability: vi.fn(),
-  stopObservability: vi.fn(),
-}));
-vi.mock('../main/observability/startup', () => ({ writeStartupSummary: vi.fn(() => 'written') }));
-vi.mock('../main/db', () => ({
-  getDb: () => ({}),
-  closeDb: fixture.closeDb,
-  closeAllDbs: () => fixture.closeDb(),
-  isDbOpen: () => false,
-  registerManagedDbCloser: vi.fn(),
-}));
-vi.mock('../main/db/vectorIntegration', () => ({
-  stopVectorIntegrationAdmission: vi.fn(),
-  closeVectorIntegration: async (drain: () => Promise<void>) => {
-    await fixture.closeVector(drain);
-    fixture.sharedClosed();
-  },
-}));
-vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
-  closeAllDialogueHosts: fixture.closeHosts,
-  sealNativeDialogueForRestore: vi.fn(),
-  readProjectDocumentParseIndex: fixture.readProject,
-  setNativeLocalDecisionRuntimeResolver: vi.fn(),
-  routeNativeDocSummaryForProject: vi.fn(),
-  captureResearchToolParentForProject: vi.fn(),
-  captureNativeOperationForAuthor: vi.fn(),
-}));
-vi.mock('../main/runtime/piDurable/globalMaterialOwner', () => ({
-  closeAllGlobalMaterialOwners: fixture.closeGlobal,
-}));
-vi.mock('../main/model/embeddingSettingsProduction', () => ({
-  createProductionEmbeddingSettings: fixture.createCore,
-}));
-vi.mock('../main/model/localLlama/production', () => ({
-  createProductionLocalLlama: vi.fn(async () => ({ supplied: false, reason: 'manifest-missing' })),
-}));
-vi.mock('../main/model/localLlama/h2oResourceService', () => ({
-  createH2oResourceService: vi.fn(() => ({
-    getDecisionRuntime: () => undefined,
-    getActiveRegistration: () => undefined,
-    close: vi.fn(async () => {}),
-  })),
-}));
-vi.mock('../main/ipc/localLlamaResourcesIpc', () => ({
-  registerLocalLlamaResourcesIpc: vi.fn(() => vi.fn()),
-}));
-vi.mock('../main/model/optionalDecisionRunner', () => ({
-  setOptionalDecisionLocalRuntimeResolver: vi.fn(),
-}));
-vi.mock('../main/auth/openrouter/service', () => ({
-  createProductionOpenRouterService: vi.fn(() => ({
-    cancelSignIn: vi.fn(async () => ({ ok: true })),
-  })),
-}));
-vi.mock('../main/ipc/openrouterIpc', () => ({ registerOpenRouterIpc: vi.fn(() => vi.fn()) }));
-vi.mock('../main/ipc/cocreationKernelIpc', () => ({
-  registerCocreationKernelIpc: vi.fn(() => vi.fn()),
-}));
-vi.mock('../main/ipc/craftKbAndPresetHubIpc', () => ({
-  registerCraftKbAndPresetHubIpc: vi.fn(() => vi.fn()),
-}));
-vi.mock('../main/graphRag/applicationProduction', () => ({
-  createProductionSdkNwmApplication: () => ({
-    close: vi.fn(async () => {}),
-    embeddingChanged: vi.fn(async () => {}),
-  }),
-  scheduleBestEffortSdkNwmPostWriteRefresh: vi.fn(),
-}));
-vi.mock('../main/ipc/sdkNwmIpc', () => ({ registerSdkNwmIpc: vi.fn(() => vi.fn()) }));
-vi.mock('../main/characterGraph/registration', () => ({
-  registerCharacterGraphIpc: vi.fn(() => vi.fn()),
-}));
-vi.mock('../main/atlas/registration', () => ({
-  registerAtlasSyncConflictInboxIpc: vi.fn(() => vi.fn()),
-  registerAtlasWorkspaceIpc: vi.fn(() => vi.fn()),
-  registerAtlasEcosystemIpc: vi.fn(() => vi.fn()),
-}));
-vi.mock('../main/ipc/promiseWorkspaceIpc', () => ({ registerPromiseWorkspaceIpc: vi.fn() }));
-vi.mock('../main/ipc/characterGraphExportIpc', () => ({
-  registerCharacterGraphExportIpc: vi.fn(),
-}));
-vi.mock('../main/ipc/enhancedGenerationRuntimeIpc', () => ({
-  registerEnhancedGenerationRuntimeIpc: vi.fn(),
-}));
-vi.mock('../main/ipc/browserResearchIpc', () => ({ registerBrowserResearchIpc: vi.fn() }));
-vi.mock('../main/research/browserHost', () => ({
-  browserResearchHost: { closeAll: vi.fn(async () => {}) },
-}));
-vi.mock('../main/model/mineruRuntimeProduction', () => ({
-  supplyProductionMineruRuntimeResources: fixture.supplyMineru,
-}));
-vi.mock('../main/ipc/embeddingSettingsIpc', () => ({
-  registerEmbeddingSettingsIpc: fixture.registerCore,
-}));
-vi.mock('../main/model/rerankerResourcesProduction', () => ({
-  createProductionRerankerResources: fixture.createResources,
-}));
-vi.mock('../main/ipc/rerankerResourcesIpc', () => ({
-  registerRerankerResourcesIpc: fixture.registerResources,
-}));
-vi.mock('../main/db/closureRerank', () => ({ setLocalRerankResolver: fixture.setResolver }));
-vi.mock('../main/ipc/configIpc', () => ({
-  registerConfigIpc: vi.fn(),
-  readUserPreferencesFromDisk: () => ({}),
-  setUserPreferencesChangedListener: vi.fn(),
-  applyResearchProxyFromDisk: vi.fn(),
-  readModelConfigFromDisk: () => ({ keys: [] }),
-  updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
-  getModelDir: () => process.cwd(),
-  captureRerankAssignmentFromDisk: () => ({
-    backend: fixture.state.backend,
-    modelRef: { keyId: 'retained-remote', modelId: 'remote-reranker' },
-  }),
-}));
-vi.mock('../main/auth/chatgpt/production', () => ({
-  createProductionChatGPTAuth: () => undefined,
-}));
-vi.mock('../main/windowState', () => ({ loadWindowState: () => null, trackWindowState: vi.fn() }));
-vi.mock('../main/windowMaterialRuntime', () => ({
-  applyNativeThemeSource: vi.fn(),
-  rememberAppliedMaterial: vi.fn(),
-  resolveInitialWindowMaterial: () => ({ options: {}, resolution: {}, state: {} }),
-}));
-vi.mock('@closure/desktop-agent', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
-  disposeAllSessionTranscriptSinks: fixture.closeTranscripts,
-  setBundledSkillsRoots: vi.fn(),
-  setPromptsBaseDir: vi.fn(),
-  setPostWorldMergeUndercurrentReconciler: vi.fn(),
-  getPostWorldMergeUndercurrentReconciler: vi.fn(),
-  setWorldSimTickScheduler: vi.fn(),
-  getWorldSimTickScheduler: vi.fn(),
-}));
-vi.mock('../main/ipc/durableGatewayInstall', () => ({
-  installDurableGatewayShellCore: vi.fn(),
-  runDurableStartupRecovery: async () => {},
-  stopDurableRuntimeAdmission: vi.fn(),
-  closeDurableGatewayOnQuit: fixture.closeGateway,
-}));
-vi.mock('../main/ipc/backupScheduler', () => ({
-  wireBackupScheduler: vi.fn(),
-  sealBackupSchedulerForRestore: vi.fn(),
-  hasBackupSchedulerPendingWork: () => false,
-  flushAllForQuitWithBudget: vi.fn(),
-  AUTO_BACKUP_QUIT_FLUSH_BUDGET_MS: 2000,
-}));
-vi.mock('../main/db/materialIndexer', () => ({
-  bindGlobalMaterialOwner: vi.fn(),
-  captureGlobalMaterialOwnerReadWitness: fixture.globalWitness,
-  readGlobalDocumentParseIndex: fixture.readGlobal,
-  sealGlobalMaterialResourcesForMaintenance: vi.fn(),
-  sealMaterialResourcesForRestore: vi.fn(),
-  backfillGlobalMaterials: async () => {},
-}));
-vi.mock('../main/db/closureCraftIndexer', () => ({ scanAndReindexCraftKb: async () => {} }));
-vi.mock('../main/db/embeddingIndexReconcile', () => ({
-  reconcileEmbeddingIndexOnStartup: async () => {},
-}));
-vi.mock('../main/ipc/modelGatewayIpc', () => ({
-  registerModelGatewayIpc: vi.fn(),
-  resolveModel: vi.fn(),
-  resolveDefaultNativeModelRef: vi.fn(() => null),
-  wasAntigravityCliUsed: () => false,
-  createSsrfGuardedImageDownloadFetch: vi.fn(() => vi.fn()),
-}));
-vi.mock('../main/ipc/agyBridgeIpc', () => ({
-  registerAgyBridgeIpc: vi.fn(),
-  wasAgyBridgeUsed: () => false,
-}));
-vi.mock('../main/ipc/agyBridge', () => ({
-  getProductionAgyBridgeRegistry: () => undefined,
-  installShellAgyBridgeCore: () => ({}),
-  setProductionAgyBridgeRuntime: vi.fn(),
-}));
-
-// Remaining startup registrations are explicit no-I/O stubs; no native module is evaluated.
-vi.mock('../main/studioProtocol', () => ({
-  fetchStudioResource: vi.fn(),
-  STUDIO_CSP: vi.fn(),
-  STUDIO_ORIGIN: 'closure-studio://local',
-}));
-vi.mock('../main/ipc/imageStudioIpc', () => ({ registerImageStudioIpc: vi.fn() }));
-vi.mock('../main/ipc/scenePlanIpc', () => ({ registerScenePlanIpc: vi.fn() }));
-vi.mock('../main/ipc/projectIpc', () => ({
-  setUnwatchProjectRunChecker: vi.fn(),
-  registerProjectIpc: vi.fn(),
-  getSenderWatchedProjectAssociation: vi.fn(),
-  getSenderWatchedProjectRegistrationIdentity: vi.fn(),
-}));
-vi.mock('../main/ipc/manuscriptExportIpc', () => ({ registerManuscriptExportIpc: vi.fn() }));
-vi.mock('../main/ipc/sourceLifecycleIpc', () => ({ registerSourceLifecycleIpc: vi.fn() }));
-vi.mock('../main/ipc/sourceUpdatesIpc', () => ({ registerSourceUpdatesIpc: vi.fn() }));
-vi.mock('../main/ipc/register05xIpc', () => ({ register05xIpc: vi.fn() }));
-vi.mock('../main/ipc/cloudSyncIpc', () => ({
-  registerCloudSyncMainWiring: vi.fn(() => ({
-    hasPendingWork: () => false,
-    flushWithBudget: vi.fn(async () => {}),
-    dispose: vi.fn(),
-  })),
-}));
-vi.mock('../main/ipc/styleExemplarIpc', () => ({ registerStyleExemplarIpc: vi.fn() }));
-vi.mock('../main/ipc/preWriteStyleContextBridge', () => ({
-  registerTextModelReadinessProbeBridge: vi.fn(),
-}));
-vi.mock('../main/ipc/pathGuard', () => ({
-  initProjectsRoot: vi.fn(),
-  allowReadableStaticRoot: vi.fn(),
-}));
-vi.mock('../main/ipc/windowIpc', () => ({ registerWindowIpc: vi.fn() }));
-vi.mock('../main/ipc/fieldSyncIpc', () => ({ registerFieldSyncIpc: vi.fn() }));
-vi.mock('../main/ipc/toolNotify', () => ({
-  notifyUI: vi.fn(),
-  registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
-}));
-vi.mock('../main/sync', () => ({
-  subscribeProjectSaved: vi.fn(),
-  saveProject: vi.fn(),
-  loadProject: vi.fn(),
-}));
-vi.mock('../main/ipc/modelProviderIpc', () => ({ registerModelProviderIpc: vi.fn() }));
-vi.mock('../main/ipc/chatgptIpc', () => ({ registerChatGPTIpc: vi.fn() }));
-vi.mock('@closure/model-protocols', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
-  disposeAntigravityCliDriver: vi.fn(),
-  disposeAgyBridgeRuntime: vi.fn(),
-}));
-vi.mock('../main/ipc/agyTextAgentIpc', () => ({
-  migrateLegacyGlobalTextAgentProduction: vi.fn(),
-  registerAgyTextAgentIpc: vi.fn(),
-}));
-vi.mock('../main/ipc/usageIpc', () => ({
-  installBudgetGateProduction: vi.fn(),
-  installUsageMeteringProduction: vi.fn(),
-  registerUsageIpc: vi.fn(),
-}));
-vi.mock('../main/ipc/toolGatewayInstall', () => ({ installToolGatewayShellCore: vi.fn() }));
-vi.mock('../main/runtime/codeMode/resources', () => ({ configureCodeModeResources: vi.fn() }));
-vi.mock('../main/db/llmUsageLedgerRepository', () => ({ pruneExpiredLedger: vi.fn() }));
-vi.mock('../main/ipc/taskIpc', () => ({ registerTaskIpc: vi.fn() }));
-vi.mock('../main/ipc/assetIpc', () => ({ registerAssetIpc: vi.fn() }));
-vi.mock('../main/ipc/logIpc', () => ({ registerLogIpc: vi.fn() }));
-vi.mock('../main/ipc/updateIpc', () => ({
-  registerUpdateIpc: vi.fn(),
-  checkForUpdateOnStartup: vi.fn(),
-}));
-vi.mock('../main/ipc/gitIpc', () => ({
-  isGitRepo: vi.fn(async () => false),
-  registerGitIpc: fixture.registerGit,
-  setRestoreProjectRunChecker: vi.fn(),
-  setRestoreSourceReconciler: vi.fn(),
-}));
-vi.mock('../main/ipc/gitRestoreCoordinator', () => ({
-  createGitRestoreCoordinator: () => fixture.restoreCore,
-  createGitBranchSwitchCoordinator: () => vi.fn(),
-}));
-vi.mock('../main/ipc/safeDeleteCoordinator', () => ({ registerSafeDeleteIpc: vi.fn() }));
-vi.mock('../main/ipc/toolHandlers/cardSchemaAndGraphHandlers', () => ({
-  registerCardSchemaIpc: vi.fn(),
-}));
-vi.mock('../main/ipc/deepInquiryIpc', () => ({ registerDeepInquiryIpc: vi.fn() }));
-vi.mock('../main/runtime/deepInquiry/resumabilityBridge', () => ({
-  reconcileAllStaleDeepInquiryWorkOnStartup: () => ({
-    reconciledRuns: 0,
-    reconciledReadingSessions: 0,
-  }),
-}));
-vi.mock('../main/runtime/deepInquiry/sqliteStore', () => ({ closeAllDeepInquiryStores: vi.fn() }));
-vi.mock('../main/ipc/showcaseSandboxIpc', () => ({ registerShowcaseSandboxIpc: vi.fn() }));
-vi.mock('../main/ipc/projectOpenCoordinator', () => ({
-  cancelAllProjectOpenSessions: vi.fn(),
-  isAnyProjectHydratingCriticalStage: () => false,
-}));
-vi.mock('../main/runtime/cliBridge/antigravityAcpHostPool', () => ({
-  disposeAntigravityAcpHostPool: vi.fn(async () => {}),
-}));
-vi.mock('../main/fs/sourceObserver', () => ({ reconcileProjectSources: vi.fn() }));
-vi.mock('../main/runtime/restoreResourceHolds', () => ({
-  sealProjectWatchersForRestore: vi.fn(),
-  sealProjectTranscriptsForRestore: vi.fn(),
-}));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({ captureAuthorizedNativeProject: vi.fn() }));
-vi.mock('../main/ipc/agentIpc', () => ({
-  getAgentRuntime: vi.fn(),
-  isProjectLeaderRunActive: vi.fn(),
-  registerAgentIpc: vi.fn(),
-  sealAgentRunsForRestore: vi.fn(),
-}));
-vi.mock('../main/ipc/workbenchIpc', () => ({ registerWorkbenchIpc: vi.fn() }));
-vi.mock('../main/ipc/mcpEntryIpc', () => ({ registerMcpEntryIpc: vi.fn() }));
-vi.mock('../main/ipc/researchActivityIpc', () => ({ registerResearchActivityIpc: vi.fn() }));
-vi.mock('../main/ipc/researchDomainIpc', () => ({ registerResearchDomainIpc: vi.fn() }));
-vi.mock('../main/ipc/researchMaterialIpc', () => ({ registerResearchMaterialIpc: vi.fn() }));
-vi.mock('../main/ipc/researchAuthorIpc', () => ({ registerResearchAuthorIpc: vi.fn() }));
-vi.mock('../main/ipc/closureCraftIpc', () => ({ registerClosureCraftIpc: vi.fn() }));
-vi.mock('../main/ipc/closureIndexIpc', () => ({ registerClosureIndexIpc: vi.fn() }));
-vi.mock('../main/ipc/closureChainIpc', () => ({ registerClosureChainIpc: vi.fn() }));
-vi.mock('../main/ipc/authorProfileIpc', () => ({ registerAuthorProfileIpc: vi.fn() }));
-vi.mock('../main/ipc/researchConfigIpc', () => ({
-  registerResearchConfigIpc: fixture.registerResearch,
-}));
-vi.mock('../main/ipc/lintIpc', () => ({ registerLintIpc: vi.fn() }));
-vi.mock('../main/ipc/worldIpc', () => ({ registerWorldIpc: vi.fn() }));
-vi.mock('../main/ipc/toolHandlers/parseDocumentHandlers', () => ({
-  registerInboxAttachmentIpc: vi.fn(),
-}));
-vi.mock('../main/ipc/materialIpc', () => ({ registerMaterialIpc: vi.fn() }));
-vi.mock('../main/ipc/toolHandlers/materialLLMCore', () => ({
-  installMaterialLLMCoreProduction: vi.fn(),
-}));
-vi.mock('../main/ipc/toolHandlers/craftDistillLlmCore', () => ({
-  installCraftDistillLlmCoreProduction: vi.fn(),
-}));
-vi.mock('../main/decon/deconLlmCore', () => ({ installDeconLlmCoreProduction: vi.fn() }));
-vi.mock('../main/db/docSummaryNativeRoute', () => ({ setDocSummaryNativeRouter: vi.fn() }));
-vi.mock('../main/db/docSummary', () => ({ DOC_SUMMARY_PROMPT: vi.fn() }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
-  runRoutedNativeOneShot: vi.fn(),
-}));
-vi.mock('../main/decon/deconJob', () => ({ reconcileStaleDeconJobsOnStartup: vi.fn() }));
-vi.mock('../main/db/closureCraftDistillRepository', () => ({ closeStaleRunningDistills: vi.fn() }));
-vi.mock('../main/ipc/craftIpc', () => ({ registerCraftIpc: vi.fn() }));
-vi.mock('../main/ipc/deconIpc', () => ({ registerDeconIpc: vi.fn() }));
-vi.mock('../main/db/materialWatcher', () => ({
-  startGlobalMaterialWatcher: vi.fn(),
-  stopGlobalMaterialWatcher: vi.fn(),
-  stopProjectMaterialWatcher: vi.fn(),
-}));
-vi.mock('../main/orisonFileProtocol', () => ({
-  fetchOrisonFile: vi.fn(),
-  fetchClosureFile: vi.fn(),
-}));
-vi.mock('../main/db/craftKbWatcher', () => ({
-  startCraftKbWatcher: vi.fn(),
-  stopCraftKbWatcher: vi.fn(),
-}));
-vi.mock('../main/db/assetCardsWatcher', () => ({ stopAssetCardsWatcher: vi.fn() }));
-vi.mock('../main/db/settingMdWatcher', () => ({ stopSettingMdWatcher: vi.fn() }));
-vi.mock('../main/db/chapterChunkWatcher', () => ({ stopChapterChunkWatcher: vi.fn() }));
+  });
+}
 
 function deferred(): Gate {
   let resolve!: () => void;
@@ -872,21 +617,8 @@ beforeEach(() => {
   fixture.state.restoreState = 'restored';
   fixture.assertMineruResources.mockReset();
   fixture.indexResources.mockReset();
-  vi.doMock('../main/model/mineruRuntimeProduction', () => ({
-    supplyProductionMineruRuntimeResources: fixture.supplyMineru,
-  }));
   vi.mocked(fixture.mineru.seal).mockReset();
-  vi.doMock('../main/research/mineruLeaseProvider', async () => {
-    await fixture.state.quiesceGate?.promise;
-    fixture.mineruModuleLoaded();
-    return { installMineruDocumentParserRuntime: fixture.installMineru };
-  });
-  vi.doMock('../main/research/documentParseService', () => ({
-    withDocumentParseLocalQuiescence: fixture.quiesceForIndex,
-    getDocumentParseIndexResources: fixture.indexResources,
-    sealDocumentParseIntake: fixture.sealNative,
-    withDocumentParseNativeOwnerOpening: fixture.nativeOpening,
-  }));
+  registerRerankerMainStubs();
   vi.stubGlobal(
     'process',
     Object.create(process, { resourcesPath: { value: process.cwd(), configurable: true } }),

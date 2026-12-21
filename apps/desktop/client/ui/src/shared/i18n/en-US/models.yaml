@@ -725,8 +725,6 @@ rerankerResource:
   assignmentSummary: "Current assignment: {target}"
   openAssignmentsShort: "Model roles →"
 
-rerankDetails:
-  characterRange: 'Characters [{start}, {end})'
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

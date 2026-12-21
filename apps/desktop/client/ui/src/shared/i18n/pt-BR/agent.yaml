@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "Atualizações da história ({note}): {fields} salvos automaticamente"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Falha ao retomar cadeia do capítulo: {error}"
-  reviewPendingJump: "Ir para Escrita"
   selectionHint: "Revisar este trecho"
   instructionInputPlaceholder: "Descreva como revisar o trecho selecionado (ex.: \"aumentar a tensão do combate sem mudar a personalidade\")"
   compileIntent: "Compilar intenção"

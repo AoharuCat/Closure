@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "本文フィードバック（{note}）：{fields} を自動保存しました"
   reviewStorySyncFieldSeparator: "・"
   reviewResumeFailed: "チェーン区間の再開に失敗しました：{error}"
-  reviewPendingJump: "執筆ページで対応する"
   selectionHint: "この選択箇所を指示して推敲"
   instructionInputPlaceholder: "この選択範囲をどう修正するか記述（例：「戦闘のテンポを緊張感あるものにし、キャラの口調は変えない」）"
   compileIntent: "意図をコンパイル"

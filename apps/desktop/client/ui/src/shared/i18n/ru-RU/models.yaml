@@ -706,8 +706,6 @@ rerankerResource:
   lifecycleLine: "Готово после запуска · Холодный старт по запросу после освобождения VRAM"
   assignmentSummary: "Текущее назначение: {target}"
   openAssignmentsShort: "Роли моделей →"
-rerankDetails:
-  characterRange: "Символы [{start}, {end})"
 
 # ── oauth-browser-fallback ──
 oauthBrowserFallback:

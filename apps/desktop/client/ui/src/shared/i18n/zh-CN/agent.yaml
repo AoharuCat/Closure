@@ -211,7 +211,6 @@ agent:
   reviewStorySyncLanded: "正文反哺（{note}）：{fields} 已自动落盘"
   reviewStorySyncFieldSeparator: "、"
   reviewResumeFailed: "链段续跑失败: {error}"
-  reviewPendingJump: "到写作页处理"
   # Story 7.1 B1：选区指挥精修 UI（ChapterReviewPanel draft stage）。
   selectionHint: "指挥精修这段"
   instructionInputPlaceholder: "描述怎么改这段（如「把战斗节奏改紧张，别动角色性格」）"

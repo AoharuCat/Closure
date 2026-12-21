@@ -103,7 +103,6 @@ const UNIT_TESTS = [
 // no direct better-sqlite3 / @node-rs/jieba / child_process / .realrun.
 // Run in per-file isolated `vmThreads` with `./test/setup.ts` DB cleanup (~1.66x faster than forks).
 const VM_FAST_TESTS = [
-  'test/adjudicator-authenticity-fields.test.ts',
   'test/agentPrompt.test.ts',
   'test/antiCollapseCompilerAndReviews.test.ts',
   'test/ask-author-tool.test.ts',

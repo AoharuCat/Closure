@@ -200,7 +200,6 @@ agent:
   reviewStorySyncLanded: "內文反饋（{note}）：{fields} 已自動寫入"
   reviewStorySyncFieldSeparator: "、"
   reviewResumeFailed: "鏈段續跑失敗：{error}"
-  reviewPendingJump: "前往寫作頁處理"
   selectionHint: "指揮精修這段"
   instructionInputPlaceholder: "描述怎麼改這段（如「把戰鬥節奏改緊湊，別動角色性格」）"
   compileIntent: "編譯意圖"
