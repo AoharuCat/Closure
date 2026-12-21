@@ -18,7 +18,12 @@ import { collectRelevantDecisions, type StoryDecision } from './story-decision';
 import type { CustomWorldTableDef } from './world-custom-tables';
 import type { WritingRulesConfig } from './writing-rules';
 import { isWritingStyleEstablished } from './writing-rules-presets';
-import { evaluateTextModelConfiguredCheck } from './pre-write-valve-checks';
+import {
+  evaluateCharacterDesignSchoolCheck,
+  evaluateTextModelConfiguredCheck,
+  inspectSoulCraftMissingAnchors,
+  type StructuralCharacterCard,
+} from './pre-write-valve-checks';
 
 // ── M7：正式动笔前强制总阀门（PreWriteReadinessValve，Wave 7）──
 // 仅做确定性存在性、结构锚点、新鲜度与未决状态核查及 A/B 双轨路由；skeleton/skipReadinessValve 放宽 scene_graph。
@@ -138,6 +143,8 @@ export interface PreWriteValveInput {
   writingRulesInitialized?: boolean;
   writingRules?: unknown;
   writingStyleEstablished?: boolean;
+  characterDesignSchoolEstablished?: boolean;
+  enforceSoulCraftCore?: boolean;
   writingStyleMdText?: string;
   hasActiveStyleExemplars?: boolean;
   hasConfiguredTextModel?: boolean;
@@ -167,17 +174,6 @@ export interface PreWriteValveInput {
   settingsPresent?: boolean;
 }
 
-type StructuralCharacterCard = AssetCard & {
-  characterTier?: string;
-  basics?: { functionalRole?: string };
-  personality?: { surface?: string; innerTruth?: string; personaApproach?: string };
-  desireAndBottomline?: { coreDesire?: string; coreFear?: string; oocAnchors?: string[] };
-  voice?: { speechStyle?: string; behaviorStyle?: string };
-  background?: { keyPastEvents?: string[] };
-  npcAutonomy?: { independentAgenda?: string; resourceCeiling?: string };
-  appearance?: { visualSignature?: string };
-};
-
 const PLACEHOLDER_TEXT_RE = /^(?:待定|待补|待填|暂无|略|无|tbd|todo|placeholder|\?+|_+|\.+|-+)$/i;
 
 function hasText(v: unknown): boolean {
@@ -185,9 +181,7 @@ function hasText(v: unknown): boolean {
 }
 
 function hasSubstantiveText(v: unknown): boolean {
-  if (typeof v !== 'string') return false;
-  const trimmed = v.trim();
-  return trimmed.length > 0 && !PLACEHOLDER_TEXT_RE.test(trimmed);
+  return typeof v === 'string' && v.trim().length > 0 && !PLACEHOLDER_TEXT_RE.test(v.trim());
 }
 
 function isProtagonistCard(card: AssetCard, explicitId?: string): boolean {
@@ -197,15 +191,20 @@ function isProtagonistCard(card: AssetCard, explicitId?: string): boolean {
   if (sc.characterTier === 'S') return true;
   const role = sc.basics?.functionalRole ?? card.narrative?.storyFunction ?? '';
   if (/主角|protagonist/i.test(role)) return true;
-  if (card.tags.some((t) => /主角|protagonist/i.test(t))) return true;
-  return false;
+  return (
+    Array.isArray(card.tags) &&
+    card.tags.some((t) => typeof t === 'string' && /主角|protagonist/i.test(t))
+  );
 }
 
-function inspectStructuralMissingAnchors(card: StructuralCharacterCard): string[] {
-  const tier = card.characterTier;
+export function inspectStructuralMissingAnchors(
+  card: StructuralCharacterCard,
+  isProtagonist = false,
+  enforceSoulCraftCore = true,
+): string[] {
+  const tier = card.characterTier ?? (isProtagonist ? 'S' : undefined);
   if (tier !== 'S' && tier !== 'A') return [];
   const missing: string[] = [];
-
   if (tier === 'S') {
     if (!hasText(card.desireAndBottomline?.coreDesire))
       missing.push('desireAndBottomline.coreDesire');
@@ -215,31 +214,27 @@ function inspectStructuralMissingAnchors(card: StructuralCharacterCard): string[
     if (
       !Array.isArray(card.background?.keyPastEvents) ||
       card.background.keyPastEvents.length === 0
-    ) {
+    )
       missing.push('background.keyPastEvents');
-    }
     if (!hasText(card.voice?.speechStyle)) missing.push('voice.speechStyle');
     if (!hasText(card.voice?.behaviorStyle)) missing.push('voice.behaviorStyle');
     if (
       !Array.isArray(card.desireAndBottomline?.oocAnchors) ||
       card.desireAndBottomline.oocAnchors.length === 0
-    ) {
+    )
       missing.push('desireAndBottomline.oocAnchors');
-    }
     if (!hasText(card.appearance?.visualSignature)) missing.push('appearance.visualSignature');
   } else {
-    if (!hasText(card.basics?.functionalRole) && !hasText(card.personality?.personaApproach)) {
+    if (!hasText(card.basics?.functionalRole) && !hasText(card.personality?.personaApproach))
       missing.push('basics.functionalRole/personaApproach');
-    }
     if (!hasText(card.desireAndBottomline?.coreDesire))
       missing.push('desireAndBottomline.coreDesire');
-    if (!hasText(card.voice?.speechStyle) && !hasText(card.appearance?.visualSignature)) {
+    if (!hasText(card.voice?.speechStyle) && !hasText(card.appearance?.visualSignature))
       missing.push('voice.speechStyle/appearance.visualSignature');
-    }
     if (!hasText(card.npcAutonomy?.independentAgenda))
       missing.push('npcAutonomy.independentAgenda');
   }
-
+  missing.push(...inspectSoulCraftMissingAnchors(card, tier, enforceSoulCraftCore));
   return missing;
 }
 
@@ -415,6 +410,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       ? []
       : ['ask_author', 'configure_writing_style_and_rules'],
   });
+  pushCheck(evaluateCharacterDesignSchoolCheck(input, requiresFirstChapterStyleGate));
 
   // ── 门禁 2：多层剧情锚点（plot_hierarchy）──
 
@@ -629,7 +625,11 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
     }
     const card = cardById.get(cid);
     if (card && card.type === 'character') {
-      const missing = inspectStructuralMissingAnchors(card as StructuralCharacterCard);
+      const missing = inspectStructuralMissingAnchors(
+        card as StructuralCharacterCard,
+        isProtagonistCard(card, input.protagonistCardId),
+        input.enforceSoulCraftCore !== false,
+      );
       if (missing.length > 0) {
         incompleteCharacters.push({ characterId: cid, missingAnchors: missing });
       }

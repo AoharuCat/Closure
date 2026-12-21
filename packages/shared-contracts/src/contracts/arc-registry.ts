@@ -1,4 +1,5 @@
 import { groundedBeatReferenceSchema, beatOccurrenceQueryFields } from './grounded-beat';
+import { onionRevealLayerSchema } from './character-design-schools';
 import { z } from 'zod';
 
 // ── Story 8.2：arc_registry 创作字段 + 弧审 schema + 关口/停滞判定纯函数（design §3）──
@@ -52,6 +53,7 @@ export const arcBeatSchema = z.object({
   /** 正文原句锚定（close 必填——闭合声明须有 grounding，mirror promise beat grounding 哲学；写入侧 schema 强制）。 */
   grounding: z.string().optional(),
   groundingRef: groundedBeatReferenceSchema.optional(),
+  revealLayer: onionRevealLayerSchema.optional(),
 });
 export type ArcBeat = z.infer<typeof arcBeatSchema>;
 

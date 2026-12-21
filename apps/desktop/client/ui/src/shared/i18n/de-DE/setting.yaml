@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: Der Schlüsselmoment, in dem sich die Figur ihrem Grundmakel zu einem echten Preis stellt…
     fourBeatDestination: 4 · Zielzustand
     fourBeatDestinationPlaceholder: Endgültige Haltung und Nachhall nach geglücktem Wandel oder tragischer Verhärtung…
+  designSchool:
+    daily_bond_charm: "Alltagsglanz & Comedy-Speicher (Ref.: Blue Archive)"
+    mythic_curse_bond: "Schicksalswunsch & Epischer Fluch (Ref.: Type-Moon / FGO)"
+    structural_wound_dossier: "Systemwunde & Zurückhaltendes Dossier (Ref.: Arknights)"
+    catharsis_contrast_stage: "Kontraststurz & Solo-Höhepunkt (Ref.: HoYoverse / Shaoji)"
+    toxic_defense_surgery: "Abwehrmechanismus & Dunkle Chirurgie (Ref.: Limbus Company)"
+    classic_dramatic_web: "Klassische Dramaturgie & Ensemble-Netz (Ref.: Sanderson / Truby / Weiland / Shonen)"
+  arcType:
+    positive: "Positiver Entwicklungsbogen (Lüge durchbrechen)"
+    flat_impact: "Flacher Wirkungsbogen (feste Wahrheit formt andere)"
+    disillusionment: "Desillusionierungsbogen (Wahrheit um hohen Preis)"
+    fall: "Tragischer Abstiegsbogen (Verblendung führt ins Verderben)"
+    corruption: "Korruptionsbogen (die dunkle Lüge annehmen)"
   visibility:
     label: "POV-Sichtbarkeit"
     known: "Öffentlich bekannt"
@@ -449,6 +462,7 @@ settingPage:
     personality: "Persönlichkeit"
     desireAndBottomline: "Verlangen & Grenzen"
     dramaticBone: Dramatisches Grundgerüst
+    soulCraft: "Seelenkern & Bogendesign"
     abilities: "Fähigkeiten"
     voice: "Stimme & Ausdruck"
     background: "Hintergrund"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "Figurenrang"
+      designSchoolOverride: "Designschule überschreiben (leer = Buchstandard)"
       basics-functionalRole: "Funktionsrolle"
       basics-aliases: "Aliasse"
       basics-gender: "Geschlecht"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: Psychologie (unbewusste Abwehr & Denkmuster)
       dramaticBone-dramaticFlaw: Dramatischer Makel (wiederkehrende Schwachstelle)
       dramaticBone-coreNeed: Tiefer Kernbedarf (was den Bogen wahrhaft vollendet)
+      soulCraft-readerHook: "Auftrittshaken (sofort einprägsamer Kontrast oder Anker)"
+      soulCraft-humanNoise: "Irrationale Ecken (Eigenheiten, Macken & kleine Egoismen)"
+      soulCraft-beliefLieAndCage: "Obsessionslüge & Seelenkäfig (Stärke als Gefängnis)"
+      soulCraft-permanentHandicap: "Dauerhafte Einschränkung (unumkehrbarer Lebenspreis)"
+      soulCraft-arcType: "Charakterbogentyp"
+      soulCraft-signatureMomentAndFinale: "Schlüsselhöhepunkt & Finalnachklang"
       abilities-core: "Kernfähigkeiten"
       abilities-cost: "Preis & Schwächen"
       voice-speechStyle: "Sprechweise"

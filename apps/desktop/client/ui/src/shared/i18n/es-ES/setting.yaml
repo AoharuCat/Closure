@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: El instante en que afronta su defecto central y toma una decisión con coste real…
     fourBeatDestination: 4 · Destino final
     fourBeatDestinationPlaceholder: Posición final y resonancia tras su transformación o endurecimiento trágico…
+  designSchool:
+    daily_bond_charm: "Brillo cotidiano y reserva cómica (ref.: Blue Archive)"
+    mythic_curse_bond: "Deseo mítico y maldición épica (ref.: Type-Moon / FGO)"
+    structural_wound_dossier: "Herida social y perfil contenido (ref.: Arknights)"
+    catharsis_contrast_stage: "Caída por contraste y momento cumbre (ref.: HoYoverse / Shaoji)"
+    toxic_defense_surgery: "Defensa psicológica y cirugía oscura (ref.: Limbus Company)"
+    classic_dramatic_web: "Dramaturgia clásica y red coral (ref.: Sanderson / Truby / Weiland / shonen)"
+  arcType:
+    positive: "Arco positivo (romper la mentira hacia la verdad)"
+    flat_impact: "Arco plano de impacto (convicción firme que transforma al resto)"
+    disillusionment: "Arco de desilusión (ver la verdad a un alto coste)"
+    fall: "Arco de caída trágica (aferrarse a la ilusión hasta la ruina)"
+    corruption: "Arco de corrupción (abrazar la mentira oscura)"
   visibility:
     label: "Visibilidad POV"
     known: "Conocido"
@@ -449,6 +462,7 @@ settingPage:
     personality: "Personalidad"
     desireAndBottomline: "Deseo y límites"
     dramaticBone: Estructura dramática tridimensional
+    soulCraft: "Núcleo del alma y arco"
     abilities: "Habilidades"
     voice: "Voz"
     background: "Trasfondo"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "Nivel de personaje"
+      designSchoolOverride: "Anular escuela de diseño (vacío = ajuste del libro)"
       basics-functionalRole: "Rol funcional"
       basics-aliases: "Alias"
       basics-gender: "Género"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: Psicología (defensas inconscientes e inercias mentales)
       dramaticBone-dramaticFlaw: Defecto dramático (punto débil que lo arrastra al conflicto)
       dramaticBone-coreNeed: Necesidad profunda (lo que completa de verdad su arco)
+      soulCraft-readerHook: "Gancho de debut (contraste o rasgo inolvidable)"
+      soulCraft-humanNoise: "Aristas humanas irracionales (manías y pequeños egoísmos)"
+      soulCraft-beliefLieAndCage: "Mentira obsesiva y jaula mental (la virtud como prisión)"
+      soulCraft-permanentHandicap: "Limitación permanente (coste irreversible de por vida)"
+      soulCraft-arcType: "Tipo de arco del personaje"
+      soulCraft-signatureMomentAndFinale: "Escena cumbre y eco final"
       abilities-core: "Habilidades clave"
       abilities-cost: "Coste y debilidades"
       voice-speechStyle: "Estilo de habla"

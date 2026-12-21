@@ -3727,10 +3727,10 @@
       "file": "apps/desktop/agent/src/nodes/brief-compiler-node.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4608 lines (limit 800)",
-      "line": 4608,
+      "sample": "4582 lines (limit 800)",
+      "line": 4582,
       "count": 1,
-      "maxLines": 4608
+      "maxLines": 4582
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/chapter-chain.ts|<file-lines>|max-lines:800",
@@ -3826,10 +3826,10 @@
       "file": "apps/desktop/agent/src/nodes/postWriteCompactPipeline.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1317 lines (limit 800)",
-      "line": 1317,
+      "sample": "1299 lines (limit 800)",
+      "line": 1299,
       "count": 1,
-      "maxLines": 1317
+      "maxLines": 1299
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/nodes/revision-optimizer-node.ts|<file-lines>|max-lines:800",
@@ -4178,10 +4178,10 @@
       "file": "apps/desktop/agent/src/tool/write-chapter.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "7226 lines (limit 800)",
-      "line": 7226,
+      "sample": "7192 lines (limit 800)",
+      "line": 7192,
       "count": 1,
-      "maxLines": 7226
+      "maxLines": 7192
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/types.ts|<file-lines>|max-lines:800",
@@ -7368,10 +7368,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/fieldSpec.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "900 lines (limit 800)",
-      "line": 900,
+      "sample": "890 lines (limit 800)",
+      "line": 890,
       "count": 1,
-      "maxLines": 900
+      "maxLines": 890
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/SettingPage.tsx|<file-lines>|max-lines:800",
@@ -8215,10 +8215,10 @@
       "file": "packages/shared-contracts/src/contracts/screenwritingContextCompiler.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1135 lines (limit 800)",
-      "line": 1135,
+      "sample": "1132 lines (limit 800)",
+      "line": 1132,
       "count": 1,
-      "maxLines": 1135
+      "maxLines": 1132
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/setting-prefix.ts|<file-lines>|max-lines:800",
@@ -11426,10 +11426,10 @@
       "file": "apps/desktop/agent/src/nodes/screenwritingProseAuditor.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "777 lines (limit 500)",
-      "line": 777,
+      "sample": "764 lines (limit 500)",
+      "line": 764,
       "count": 1,
-      "maxLines": 777
+      "maxLines": 764
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/nodes/story-sync-agent/index.ts|<file-lines>|max-lines:500",

@@ -25,6 +25,10 @@ import { resolveAiReadinessSkipGate } from './readinessSkipChallenge';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { withProjectPersistenceAdmission } from '../agent/persistence';
 import { readLeaderPersonaConfig, sanitizePersonaQuirksFromPayload } from '../prompt/leaderPersona';
+import {
+  buildArcAuditCharacterRadarPayload,
+  buildArcAuditContextHelper,
+} from '../nodes/characterRadarPrewriteHelper';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 import {
   CHAPTER_CHAIN_POST_WRITE_MODES,
@@ -45,6 +49,7 @@ import {
   ARC_STAGNATION_CHAPTERS,
   autoCreatedChapterFileContent,
   buildAcceptStoryDecisions,
+  buildCharacterSchoolRemediationQuestion,
   collectAllStoryUnits,
   buildChapterAccept,
   describeAcceptSkip,
@@ -57,6 +62,7 @@ import {
   normalizeStoryUnitSixSteps,
   resolveEffectivePhilosophyLens,
   parseAdjudication,
+  readGrowthCurves,
   parseDirectorInfoRelease,
   parseDirectorEmotion,
   parseDirectorAtomicEdits,
@@ -110,6 +116,7 @@ import {
   type NarrativePov,
   type NativeReadContext,
   type PromiseRegistry,
+  type RelationshipGraph,
   type ResolvableChapter,
   type ResearchSuspension,
   type RevisionIntent,
@@ -1113,71 +1120,8 @@ function resolveCurrentEpisodeIndex(
  * line 弧附 line 结构（mice_type/convergence_target）/ growth 弧附 characterId（`growth:<id>` 前缀剥离——
  * 角色卡详情 agent 可经既有读工具自查）；章清单 = span 区间 episodes（id/index/title，导航 + 通读范围）。
  */
-function buildArcAuditContext(args: {
-  arcRef: string;
-  arcKind: 'volume' | 'line' | 'growth' | 'unit';
-  span: { fromEpisodeIndex: number; toEpisodeIndex: number };
-  episodeOutlines: ChapterChainProjectInput['episode_outlines'];
-  sceneGraph: SceneGraph | undefined;
-  outlinePhases: unknown;
-  storyUnits?: unknown;
-  chaptersSinceLastBeat?: number;
-}): string {
-  const chapterList = (Array.isArray(args.episodeOutlines) ? args.episodeOutlines : [])
-    .filter(
-      (e) =>
-        typeof e?.index === 'number' &&
-        e.index >= args.span.fromEpisodeIndex &&
-        e.index <= args.span.toEpisodeIndex,
-    )
-    .map((e) => ({ id: e.id, index: e.index, title: e.title }));
-  const structure =
-    args.arcKind === 'volume'
-      ? {
-          phase:
-            (Array.isArray(args.outlinePhases) ? args.outlinePhases : []).find(
-              (p) => p && typeof p === 'object' && (p as { id?: unknown }).id === args.arcRef,
-            ) ?? null,
-        }
-      : args.arcKind === 'unit'
-        ? {
-            unit:
-              collectAllStoryUnits({
-                phases: Array.isArray(args.outlinePhases)
-                  ? (args.outlinePhases as ReadonlyArray<{
-                      id?: string;
-                      story_units?: ReadonlyArray<Record<string, unknown>>;
-                    }>)
-                  : undefined,
-                story_units: Array.isArray(args.storyUnits)
-                  ? (args.storyUnits as ReadonlyArray<Record<string, unknown>>)
-                  : undefined,
-              }).find((u) => u.id === args.arcRef) ?? null,
-          }
-        : args.arcKind === 'growth'
-          ? {
-              characterId: args.arcRef.startsWith('growth:')
-                ? args.arcRef.slice('growth:'.length)
-                : args.arcRef,
-            }
-          : {
-              line:
-                args.sceneGraph?.lines.find(
-                  (l) => l && typeof l === 'object' && l.id === args.arcRef,
-                ) ?? null,
-            };
-  return formatCompactPromptKv({
-    auditTarget: {
-      arcRef: args.arcRef,
-      arcKind: args.arcKind,
-      span: args.span,
-      ...(args.chaptersSinceLastBeat !== undefined
-        ? { chaptersSinceLastBeat: args.chaptersSinceLastBeat }
-        : {}),
-    },
-    structure,
-    chapterList,
-  });
+function buildArcAuditContext(args: Parameters<typeof buildArcAuditContextHelper>[0]): string {
+  return buildArcAuditContextHelper(args);
 }
 
 /**
@@ -1378,8 +1322,22 @@ export async function runArcAuditPostSettle(args: {
   sceneGraph: SceneGraph | undefined;
   outlinePhases: unknown;
   storyUnits?: unknown;
+  assetCards?: ChapterChainProjectInput['asset_cards'];
+  growthCurvesRaw?: unknown;
+  relationshipGraph?: RelationshipGraph;
 }): Promise<string[]> {
-  const { summary, ctx, episodeId, episodeOutlines, sceneGraph, outlinePhases, storyUnits } = args;
+  const {
+    summary,
+    ctx,
+    episodeId,
+    episodeOutlines,
+    sceneGraph,
+    outlinePhases,
+    storyUnits,
+    assetCards,
+    growthCurvesRaw,
+    relationshipGraph,
+  } = args;
   const lines: string[] = [];
   let stage: 'query' | 'dispatch' | 'record' = 'query';
   try {
@@ -1413,6 +1371,14 @@ export async function runArcAuditPostSettle(args: {
           `弧审核：本章声明卷弧「${closeBeat.arcRef}」闭合，但全量节拍区间不可解析（读窗截断？）——关口大审未执行，请检查 arc_registry。`,
         );
       } else {
+        const characterPipelineRadar = buildArcAuditCharacterRadarPayload({
+          assetCards: assetCards as AssetCard[] | undefined,
+          growthCurves: readGrowthCurves(growthCurvesRaw),
+          arcBeats: allBeats,
+          relationshipGraph,
+          episodeOutlines,
+          currentOrdinal: span.toEpisodeIndex,
+        });
         const arcContext = buildArcAuditContext({
           arcRef: closeBeat.arcRef,
           arcKind: 'volume',
@@ -1420,6 +1386,7 @@ export async function runArcAuditPostSettle(args: {
           episodeOutlines,
           sceneGraph,
           outlinePhases,
+          ...(characterPipelineRadar ? { characterPipelineRadar } : {}),
         });
         const requirement =
           `卷弧闭合关口大审（audit_kind=closure）：通读该卷 span 全部正文（chapter_read 逐章，跨 turn 累积），` +
@@ -4228,6 +4195,12 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
     options,
   });
   switch (check.checkId) {
+    case 'foundation.character_design_school_established':
+      return buildCharacterSchoolRemediationQuestion({
+        checkId: check.checkId,
+        context: baseContext,
+        details: check.details,
+      });
     case 'foundation.writing_style_established':
       return ask('首章开写前尚未确立本书文风，您希望如何敲定文风基调？', [
         opt(
@@ -4262,60 +4235,47 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
       ]);
     case 'foundation.protagonist_card':
     case 'entity.sa_character_completeness':
-      return {
-        checkId: check.checkId,
-        question: '本章关键人物（主角或 S/A 级核心角色）立体设定尚未齐全，希望如何补建？',
-        context: baseContext,
-        options: [
-          {
-            id: 'launch_character_architect',
-            label: '启用角色建筑师（character-architect）共创核心立体锚点（推荐）',
-            description: '按核心欲望/恐惧、表里反差、声纹口癖与底线锚点快速立住 S/A 级角色卡。',
-          },
-          {
-            id: 'author_custom_character',
-            label: '我直接提供人物核心设定与性格要点',
-            description: '根据作者口述整理并调用 asset_cards_update 落盘人物卡。',
-          },
-        ],
-      };
+      return ask('本章关键人物（主角或 S/A 级核心角色）立体设定尚未齐全，希望如何补建？', [
+        opt(
+          'launch_character_architect',
+          '启用角色建筑师（character-architect）共创核心立体锚点（推荐）',
+          '按核心欲望/恐惧、表里反差、声纹口癖与底线锚点快速立住 S/A 级角色卡。',
+        ),
+        opt(
+          'author_custom_character',
+          '我直接提供人物核心设定与性格要点',
+          '根据作者口述整理并调用 asset_cards_update 落盘人物卡。',
+        ),
+      ]);
     case 'plot.outline_core':
-      return {
-        checkId: check.checkId,
-        question:
-          '总纲尚未明确全书核心冲突（central_conflict）与主线目标（main_goal），请拍板方向：',
-        context: baseContext,
-        options: [
-          {
-            id: 'propose_three_conflicts',
-            label: '结合现有设定给我 3 套主线冲突与终极目标方案挑选（推荐）',
-            description: '生成差异化的主线矛盾与总目标供拍板，确认后更新 outline_v2。',
-          },
-          {
-            id: 'skeleton_quick_anchor',
-            label: '采用骨架大纲模式，只定核心冲突与首章破局目标快速开写',
-            description: '锁定核心矛盾与主线大目标，豁免多分卷细化，直接推进当前集。',
-          },
+      return ask(
+        '总纲尚未明确全书核心冲突（central_conflict）与主线目标（main_goal），请拍板方向：',
+        [
+          opt(
+            'propose_three_conflicts',
+            '结合现有设定给我 3 套主线冲突与终极目标方案挑选（推荐）',
+            '生成差异化的主线矛盾与总目标供拍板，确认后更新 outline_v2。',
+          ),
+          opt(
+            'skeleton_quick_anchor',
+            '采用骨架大纲模式，只定核心冲突与首章破局目标快速开写',
+            '锁定核心矛盾与主线大目标，豁免多分卷细化，直接推进当前集。',
+          ),
         ],
-      };
+      );
     case 'plot.volume_phase_goal':
-      return {
-        checkId: check.checkId,
-        question: '当前总纲缺少分卷阶段目标（phase.goal），您希望先细化分卷还是切换骨架模式？',
-        context: baseContext,
-        options: [
-          {
-            id: 'plan_volume_phases',
-            label: '先规划当前分卷的目标、阻力与卷末高潮（推荐）',
-            description: '补齐 phases[].goal 与阶段冲突，稳固长篇分卷节奏后再动笔。',
-          },
-          {
-            id: 'switch_to_skeleton_outline',
-            label: '切换为骨架大纲模式（skeleton），豁免分卷直接推进单集',
-            description: '保留总纲核心冲突与单集实质节拍要求，跳过多分卷细化门禁。',
-          },
-        ],
-      };
+      return ask('当前总纲缺少分卷阶段目标（phase.goal），您希望先细化分卷还是切换骨架模式？', [
+        opt(
+          'plan_volume_phases',
+          '先规划当前分卷的目标、阻力与卷末高潮（推荐）',
+          '补齐 phases[].goal 与阶段冲突，稳固长篇分卷节奏后再动笔。',
+        ),
+        opt(
+          'switch_to_skeleton_outline',
+          '切换为骨架大纲模式（skeleton），豁免分卷直接推进单集',
+          '保留总纲核心冲突与单集实质节拍要求，跳过多分卷细化门禁。',
+        ),
+      ]);
     case 'plot.current_episode_substantive':
       return {
         checkId: check.checkId,
@@ -4813,7 +4773,6 @@ export async function collectAgentPreWriteValveInput(params: {
   const rawEpisodes = Array.isArray(doc.episode_outlines)
     ? (doc.episode_outlines as EpisodeOutline[])
     : [];
-
   const summaryByEpisode = new Map<string, Record<string, unknown>>();
   const staleSummaryEpisodeIds: string[] = [];
   let summaryCheckState: 'skipped' | 'succeeded' | 'failed' = 'skipped';
@@ -4947,13 +4906,17 @@ export async function collectAgentPreWriteValveInput(params: {
     : undefined;
 
   const sceneGraph = (params.sceneGraphOverride ?? doc.scene_graph) as SceneGraph | undefined;
+  const hasExistingChapters = priorDraftedChapters.some((c) => c.hasProse);
+  const configuredSchools = creativeBrief?.creative_philosophy?.characterDesignSchools;
   const out: PreWriteValveInput = {
     targetEpisodeId,
     writingRulesInitialized,
     writingStyleEstablished,
     hasActiveStyleExemplars,
-    hasExistingChapters: priorDraftedChapters.some((c) => c.hasProse),
+    hasExistingChapters,
     outlineMirrorStale,
+    characterDesignSchoolEstablished:
+      hasExistingChapters || (Array.isArray(configuredSchools) && configuredSchools.length > 0),
   };
   if (resolvedOutlineDepth) out.outlineDepth = resolvedOutlineDepth;
   if (params.skipReadinessValve !== undefined) out.skipReadinessValve = params.skipReadinessValve;
@@ -7174,6 +7137,9 @@ export async function executeChapterWorkflow(
           sceneGraph: initialArtifacts['scene_graph'] as SceneGraph | undefined,
           outlinePhases: project.outlinePhases,
           storyUnits: project.outlineV2?.story_units,
+          assetCards: project.asset_cards,
+          growthCurvesRaw: project.growth_curve,
+          relationshipGraph: project.relationship_graph as RelationshipGraph | undefined,
         });
         lines.push(...arcAuditLines);
       } catch (error) {

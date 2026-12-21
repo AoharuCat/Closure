@@ -1,63 +1,20 @@
-/**
- * 设定卡表单引擎字段规格（task 08-30-asset-cards-visualization A2 波，design §4/§5）。
- *
- * FIELD_SPEC 是「8 类设定卡的表单如何渲染」的声明式清单：组序 = 显示序（主显组在前，对齐
- * `CORE_FIELD_SPEC`（setting-prefix.ts）coreFields 涉及的组——写手供给的「核心字段优先」语义
- * 与可视化详情排序同源），组内 field = 点路径 + 控件类型。
- *
- * 权威数据源 = `packages/shared-contracts/src/contracts/creative-fields.ts` 的 8 个
- * *FieldsSchema + 4 公共 sub-schema + base。**双向对拍测试**（test/fieldSpec.schemaCrossCheck.test.ts）
- * 守死 spec ↔ schema 漂移：
- *   - 正向：每条 path 逐段 walk 对应 variant 的 Zod shape 必须存在，叶类型与 control 匹配；
- *   - 反向：schema 每个可编辑叶字段必须出现在 spec（SKIP_OBJECT_ARRAYS 清单内的除外——
- *     且清单内每项必须真实存在于 schema，防「假跳过」）。
- *
- * 不进 per-type 可编辑 spec 的 base 结构字段（design §4/§5 + S2/S5 边界）：
- *   - `id`（身份键不可改：投影 by-id / 索引 entry_id / story-sync update_card 匹配）；
- *   - `identity.subjectId`（叙事主体稳定只读 ID：CardForm 身份栏专门只读展示，未建立时显式标
- *     「未建立」且绝不在 UI 伪造映射；`identity.aliases` 则作为作者声明别名进入 `BASE_GROUP`
- *     提供真实 chips 编辑控件，与 `basics.aliases` 角色称号分离保留）；
- *   - `type` / `status` / `tier` / `locked`（卡头控件与卡级锁徽标，CardForm 卡头单独渲染）；
- *   - `authorProfile.domain`（`initial` / `planned` / `unspecified`，CardForm 作者档案区按
- *     初始设定 / 计划设定 / 未指定独立渲染，明确标识作者设定规划而非正文已发生事实）；
- *   - `relationships`（唯一作者权威已迁至 `creativeFields.relationship_graph`，SettingPage
- *     按 `cardId ↔ nodeId` 投影后通过独立 props 传入 CardForm 统一只读呈现，不回写卡体）；
- *   - `legacyFields`（`{ path, value }[]` 迁移保留原始字段，CardForm 专用只读区块逐条展示，
- *     严禁混入 `SKIP_OBJECT_ARRAYS` 隐匿）；
- *   - `details`（kv 自由表，由 CardForm 内置 KvTable 单独可编辑渲染——`FieldControl` 保留
- *     `'kv'` 枚举位以契约定稿，spec 条目暂不使用）。
- *
- * SKIP_OBJECT_ARRAYS：object 数组字段本波不进 spec（没有安全控件，硬上 textarea 存原文
- * 会写坏结构）。CardForm 对「卡上存在且在清单内」的字段显示只读占位（不改值——缺失控件
- * 不误伤数据）。当前 8 类 schema 无 object 数组叶（lore.versionSystem.versions 是
- * string[]、golden_finger.growthSystem.stages 是 string），清单为空；schema 未来新增
- * object 数组字段时反向对拍测试会红，届时把路径登进本清单（或补控件）。
- *
- * 标签出口（i18n 的唯一 seam——别在组件里散落硬编码标签）：
- *   - `labelFor(type, path, t?)` / `groupLabelFor(key, t?)` / `typeLabelFor(type, t?)` /
- *     `statusLabelFor` / `tierLabelFor` / `tierUnsetLabel` / `tierDefaultBadgeLabel` /
- *     `detailsGroupLabel` / `unsupportedFieldNote` / `deleteCardLabel` /
- *     `addChipPlaceholder` / `kvAddRowLabel` / kv 行与 chips 删除钮 aria
- *     （kvKeyAriaLabel / kvValueAriaLabel / kvDeleteAriaLabel / chipRemoveAriaLabel）。
- *   传入 `t` → 走 `translate`（键位派生函数 fieldI18nKey / groupI18nKey / … 给出 yaml 键
- *   形）；**缺省回落值仅测试与缺键防倒退用**（生产路径 CardForm 恒传 t——zh 界面真渲染
- *   中文人话，AC7）。本模块是纯 TS 非组件（不能用 hook），t 由组件层解析后传入
- *   （CardForm 自订 resolvedLocale，WorkingStyleSection 自含订阅先例）。
- *
- * 词表（vocabKey）：指向 shared-contracts 的 9 个分类词表常量（先验非门禁、开放输入——
- * schema 语义是自由 string，词表只作 UI 建议项）。`vocabFor(key)` 返回实值供 chips /
- * datalist 建议。
- */
+/** 设定卡表单字段规格（单源 = `creative-fields.ts`，双向守门见 `fieldSpec.schemaCrossCheck.test.ts`）。 */
 
 import type {
   AssetCard,
   AssetCardLockScope,
+  CharacterArcType,
+  CharacterDesignSchoolId,
   DramaticMisalignmentKind,
 } from '@closure/shared-contracts';
 import {
   assetCardLockScopeSchema,
   assetCardStatusSchema,
+  CHARACTER_ARC_TYPE_LABELS,
+  CHARACTER_ARC_TYPES,
   CHARACTER_DEPTH_TIER_VOCAB,
+  CHARACTER_DESIGN_SCHOOL_IDS,
+  CHARACTER_DESIGN_SCHOOLS,
   characterTierSchema,
   CORE_FIELD_SPEC,
   dramaticMisalignmentKindSchema,
@@ -108,7 +65,9 @@ export type VocabKey =
   | 'FUNCTIONAL_CHARACTER_ROLE'
   | 'PERSONA_APPROACH'
   | 'POWER_REGIME'
-  | 'ORGANIZATION_NARRATIVE_ROLE';
+  | 'ORGANIZATION_NARRATIVE_ROLE'
+  | 'CHARACTER_DESIGN_SCHOOL'
+  | 'CHARACTER_ARC_TYPE';
 
 export interface FieldSpecEntry {
   /** 卡上点路径（如 'personality.coreTraits'、顶层字段单段如 'landmarks'）。 */
@@ -147,6 +106,14 @@ export const VOCAB_REGISTRY: Record<VocabKey, ReadonlyArray<{ value: string; glo
   PERSONA_APPROACH: PERSONA_APPROACH_VOCAB,
   POWER_REGIME: POWER_REGIME_VOCAB,
   ORGANIZATION_NARRATIVE_ROLE: ORGANIZATION_NARRATIVE_ROLE_VOCAB,
+  CHARACTER_DESIGN_SCHOOL: CHARACTER_DESIGN_SCHOOL_IDS.map((id) => ({
+    value: id,
+    gloss: `${CHARACTER_DESIGN_SCHOOLS[id].nameZh}（${CHARACTER_DESIGN_SCHOOLS[id].referenceArchetypeZh}）`,
+  })),
+  CHARACTER_ARC_TYPE: CHARACTER_ARC_TYPES.map((id) => ({
+    value: id,
+    gloss: CHARACTER_ARC_TYPE_LABELS[id],
+  })),
 };
 
 /** select/chips 建议词表实值（词表只是建议，输入开放）。 */
@@ -269,6 +236,14 @@ const PER_TYPE_GROUPS: Record<AssetCardType, readonly GroupSpec[]> = {
       area('dramaticBone.dramaticFlaw'),
       area('dramaticBone.coreNeed'),
     ]),
+    grp('soulCraft', [
+      area('soulCraft.readerHook'),
+      area('soulCraft.humanNoise'),
+      area('soulCraft.beliefLieAndCage'),
+      area('soulCraft.permanentHandicap'),
+      sel('soulCraft.arcType', 'CHARACTER_ARC_TYPE'),
+      area('soulCraft.signatureMomentAndFinale'),
+    ]),
     grp('appearance', [
       txt('appearance.visualSignature'),
       txt('appearance.attireAndDemeanor'),
@@ -280,6 +255,7 @@ const PER_TYPE_GROUPS: Record<AssetCardType, readonly GroupSpec[]> = {
     ]),
     grp('basics', [
       sel('characterTier', 'CHARACTER_DEPTH_TIER'),
+      sel('designSchoolOverride', 'CHARACTER_DESIGN_SCHOOL'),
       sel('basics.functionalRole', 'FUNCTIONAL_CHARACTER_ROLE'),
       arr('basics.aliases'),
       txt('basics.gender'),
@@ -896,4 +872,18 @@ export function visibilityI18nKey(visibility: AssetCardVisibility): string {
 }
 export function authorProfileDomainI18nKey(domain: AuthorProfileDomain): string {
   return `settingPage.authorProfile.domain.${domain}`;
+}
+export function designSchoolI18nKey(school: CharacterDesignSchoolId): string {
+  return `settingPage.designSchool.${school}`;
+}
+export function arcTypeI18nKey(arcType: CharacterArcType): string {
+  return `settingPage.arcType.${arcType}`;
+}
+export function designSchoolLabelFor(school: CharacterDesignSchoolId, t?: Translate): string {
+  if (t) return t(designSchoolI18nKey(school));
+  const def = CHARACTER_DESIGN_SCHOOLS[school];
+  return `${def.nameZh}（${def.referenceArchetypeZh}）`;
+}
+export function arcTypeLabelFor(arcType: CharacterArcType, t?: Translate): string {
+  return t ? t(arcTypeI18nKey(arcType)) : CHARACTER_ARC_TYPE_LABELS[arcType];
 }

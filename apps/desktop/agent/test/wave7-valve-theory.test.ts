@@ -133,6 +133,12 @@ function makeCompleteProtagonistCard(): AssetCard {
       core: ['盲拆三阶机括锁', '残缺灵枢逆推阵眼'],
       cost: '每次强催灵枢左臂经脉灼裂半日',
     },
+    soulCraft: {
+      readerHook: '盲拆绝活配渗青铜微光左腕',
+      humanNoise: '修表前必须擦拭三遍放大镜',
+      beliefLieAndCage: '信奉万物皆可拆解，不肯把后背交给人',
+      arcType: 'positive',
+    },
     narrative: {
       storyFunction: '第一主角',
       coreConflict: '凡躯机括术对抗神识垄断宗门',
@@ -243,6 +249,7 @@ function makeReadySkeletonProjectDoc() {
       tone: '冷峻凌厉逆袭',
       rawRequirement: '机括流逆袭爽文',
       core_selling_point: '凡人精密机括术越阶拆解神识碾压',
+      creative_philosophy: { characterDesignSchools: ['classic_dramatic_web'] },
     },
     world_setting: {
       premise: '天枢宗垄断神识修炼，民间严禁私造超阶机括',

@@ -71,6 +71,16 @@
       "import": "./src/contracts/character-graph-bridge.ts",
       "default": "./src/contracts/character-graph-bridge.ts"
     },
+    "./contracts/character-design-schools": {
+      "types": "./src/contracts/character-design-schools.ts",
+      "import": "./src/contracts/character-design-schools.ts",
+      "default": "./src/contracts/character-design-schools.ts"
+    },
+    "./contracts/character-pipeline-radar": {
+      "types": "./src/contracts/character-pipeline-radar.ts",
+      "import": "./src/contracts/character-pipeline-radar.ts",
+      "default": "./src/contracts/character-pipeline-radar.ts"
+    },
     "./contracts/chatgpt": {
       "types": "./src/contracts/chatgpt.ts",
       "import": "./src/contracts/chatgpt.ts",

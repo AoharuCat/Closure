@@ -208,7 +208,11 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
   }
 
   /** Explicit unit entry into the original consumer, never a native completion. */
-  async function runArcConsumer(summary: RunSnapshotSummary, episodeId = 'ep2') {
+  async function runArcConsumer(
+    summary: RunSnapshotSummary,
+    episodeId = 'ep2',
+    extra?: { assetCards?: unknown[] },
+  ) {
     const fixture = readArcFixture();
     const { runArcAuditPostSettle } = await import('../src/tool/write-chapter');
     const lines = await runArcAuditPostSettle({
@@ -218,6 +222,7 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
       episodeOutlines: fixture.episode_outlines,
       sceneGraph: fixture.scene_graph,
       outlinePhases: fixture.outline.phases,
+      ...(extra?.assetCards ? { assetCards: extra.assetCards as never } : {}),
     });
     expect(runChapterChain).not.toHaveBeenCalled();
     return { output: lines.join('\n') };
@@ -1302,5 +1307,59 @@ describe('write_chapter original arc consumer unit / C10 entry refusal', () => {
     expect(result.output).toContain('来源资格未核实');
     expect(history).not.toHaveBeenCalled();
     expect(callsForRole('adjudicator-agent')).toHaveLength(0);
+  });
+
+  it('closure audit feeds 0-LLM characterPipelineRadar summary with arcType into arcContext', async () => {
+    extendEpisodeFixture(4);
+    const close = volumeCloseBeat('ep4', 3);
+    await registerQueryArc([
+      close,
+      {
+        id: 'g1',
+        episodeId: 'ep1',
+        episodeIndex: 0,
+        arcRef: 'growth:c-hero',
+        arcKind: 'growth',
+        action: 'advance',
+        revealLayer: 'L1_hook',
+      },
+    ]);
+    await registerQueryArcSummary([]);
+    await registerRecordArcAudit();
+
+    const docPath = path.join(projectPath, 'project.yaml');
+    const doc = JSON.parse(readFileSync(docPath, 'utf-8')) as Record<string, unknown>;
+    doc.asset_cards = [
+      {
+        id: 'c-hero',
+        type: 'character',
+        name: '稳态主角',
+        characterTier: 'S',
+        tags: ['主角'],
+        status: 'active',
+        soulCraft: { arcType: 'flat_impact', readerHook: '信念如磐' },
+      },
+      {
+        id: 'c-ally',
+        type: 'character',
+        name: '孤立配角',
+        characterTier: 'A',
+        tags: [],
+        basics: { functionalRole: '队友' },
+        status: 'active',
+      },
+    ];
+    writeFileSync(docPath, JSON.stringify(doc, null, 2), 'utf-8');
+
+    await runArcConsumer(makeAcceptSummary([close]), 'ep4', {
+      assetCards: doc.asset_cards as unknown[],
+    });
+    const calls = callsForRole('arc-audit-agent');
+    expect(calls).toHaveLength(1);
+    const arcContextStr = String((calls[0]![2] as { arcContext?: string }).arcContext ?? '');
+    expect(arcContextStr).toContain('characterPipelineRadar');
+    expect(arcContextStr).toContain('flat_impact');
+    expect(arcContextStr).toContain('L1_hook');
+    expect(arcContextStr).toContain('sunflowerRisk');
   });
 });

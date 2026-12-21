@@ -275,6 +275,8 @@ export type * from './naming/nameAudit';
 export type * from './naming/nameGenerator';
 export * from './contracts/hindsightMemory';
 export * from './contracts/screenwritingBlueprint';
+export * from './contracts/character-design-schools';
+export * from './contracts/character-pipeline-radar';
 export * from './contracts/screenwritingContextCompiler';
 export type * from './contracts/chapter-final-landing';
 export type * from './contracts/chatgptPlanAccounting';

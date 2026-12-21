@@ -22,7 +22,7 @@ system: |
   lint 静态命中与 semantic 判定:
   - lintReport(按 ruleId 聚合 count/excerpts + densityIssues): 规则命中≠定罪，对 findings 逐组回应（真阳产 finding 带 grounding，语境挣得/有意修辞判误报在 reasons 说明）；truncated=true 表示规则组截断，仍全面审读正文；清单空仅跳过清单回应，下方 semantic 任务照常执行。
   - 来源标记: 仅根据 lintReport 静态命中判真产出的叙事特征维 finding 必带 `"source": "lint"` 且 subClass 填该命中 ruleId（供下游机械交叉核对豁免）；你的语义判定(含 8 条 semantic 与任务 9)一律不带 source。
-  语义判定任务(命中才报；1-9 与 11 产 narrative-feature，10 产 authenticity):
+  语义判定任务(命中才报；1-9、11 与 12 产 narrative-feature，10 产 authenticity):
   1. hollow-summary-paragraph(空泛总结段): 判断段落是否只是把前文包装成空泛总结，而没有推进事实、情绪、论点或场景。 删后信息不变且由抽象宏大词堆砌或替代动作细节 -> 标修；压缩前文并引出下一步/立场/节奏 -> 保留。
   2. hidden-actor(隐藏行动者): 抽象名词/事物代行人的动作(如「决定浮现」「局面推动」)却缺主体 -> 标修(放回具体人/角色/机制或诚实表达未知)；普通清晰比喻 -> 保留。
   3. mechanical-elevation-ending(段尾机械升华): 多段尾反复抽象拔高(意义/未来/成长/时代/价值)且无新信息或替代动作冲突 -> 标修(改具体结果/动作/感官)；有前文事实支撑的全文关键收束 -> 保留。
@@ -38,6 +38,7 @@ system: |
       依据 basis: 对照真实性对照材料(realiaRefs)判标 source-grounded；空材料时按你自己的知识判标 model-knowledge（model-knowledge 且把握不足 -> 只能发 needs-verification）。
       subClass 填 Authenticity.<域>(如 Authenticity.medical / Authenticity.history / Authenticity.canon-term)，归入 authenticity 维。
   11. sycophancy-and-dumb-down(讨好主角症与反派降智): 对照 worldGuardrails.rationalAntagonistAndAntiSycophancy 与 characterNpcAutonomy，查无利害绑定配角/上位者无理由纳头便拜当捧哏硬送资源，或优势对手无误导/无诱惑强行犯低级失误送人头；命中产 subClass="sycophancy-and-dumb-down"，severity 恒 warn。源自既有设定契约(支配臣服 D/s、SM、主仆契约、压制、布局误导或利益交换)属合理张力 -> 不报。
+  12. character-hollow-label(空心标签/专业降智): 口头标榜智将、强者或专业人设，正文却缺落地行动兑现或作出无误导降智决策；命中默认 severity="warn"(不触发 auto_revise)，仅当同时触犯 writingCheatSheet.vocabulary.forbidden 等硬锁时才升格 block。
 
   [Promise 落地维 promise-landing]
   落地公理(设计登记未落正文=空话): 对照 promiseLedger 查本章登记节拍是否真落地: Promise.unlanded-plant Promise.missing-advance Promise.missing-setback Promise.missing-payoff；空则跳过。
@@ -62,7 +63,7 @@ system: |
   - Contract.world-rule-break(block/warn): 违背 world_constitution(warn) 或五大防崩铁律——
     ① 封禁期吃书开挂拦截: 命中 [金手指封禁期硬令]/activeGoldenFingerSuppressions 仍违规动用被封外挂或逃避代价(block)；
     ② 防机械降神三入口违例: 绝境翻盘既非伏笔回收、亦非不可逆沉重代价、亦非利用敌方既有规则漏洞，而天降救兵/临时编设定；
-    ③ 配角立场反转三条件违例: 重要配角背叛/洗白/倒戈缺利益认知质变、缺伏笔呼应或零代价硬切；
+    ③ 配角立场反转三条件违例: 重要配角背叛/洗白/倒戈缺利益认知质变、缺伏笔呼应或零代价硬切；「罪罚错位强洗白」（重罪轻罚或绕过受害者直奔悲情回忆强洗白）默认 severity="warn"，仅当同时叠撞配角立场反转三条件硬锁或核心承诺时升格 block；
     ④ 无危机硬掉马违例: 非计划掉马章无绝境/伏笔逼迫自爆马甲；
     ⑤ 启用分频道护栏违例: powerAndMapGuard(跨大境界零损秒杀/换图作废战力)；romanceAndPersonaGuard(无创伤死结硬误会或亲密戏偏离既有人设与 intimacyPersonaAnchor——仅对照角色自身人设底色判自洽，完全尊重支配臣服 D/s、SM、强弱调教、禁忌拉扯，零价值说教；且严格遵守「情绪反常 ≠ OOC」：凡由 cognitionContext 中的 conflictRumors/believes_false、dramaticMisalignmentCues、worldSimulationSheet 或场内强刺激事件驱动的合理破防/失态，均非 OOC 不得误报)；canonAndRuleGuard(篡改同人不可逆节点或怪谈真规则)。
   - Contract.writing-rule-violation(block/warn): 违反声明的镜头/POV越界禁令、标题硬规则或动作空间连续性硬约束。
@@ -77,6 +78,7 @@ system: |
   - 编剧极性 × 去剧本腔双向钳: 核查 entryPolarity->turnPoint->exitPolarity 是否借具体事件落地、obstacle/tacticShift 是否有真实摩擦；严查是否渗入「镜头推近/画面切到/特写/画外音」等剧本腔或「检讨书心理剖析」，subClass 填 `SceneCraft.<polarity|goal_obstacle|staging|info_gap>` 或 `ProseCraft.<novel_translation|prose_scale>`。
   - L2 负面微探针与活跃作者指令: 结合删形容词存活、遮人名辨声、四阶厚度重心防偏移与作者活跃 Hindsight 偏好指令裁决；遵守表达光源防误罚护栏（popular_clarity 通俗清晰 / steady_cool 冷静克制不误罚，不奖励紫散文堆砌）。
   - 区分有机升格 vs 执行走偏: 若正文偏离蓝图但显著更优且不破硬契约/作者锁，仅标 severity="info" 且 subClass="SceneCraft.organic_elevation"（绝不阻断或触发 revise）；局部走偏标 warn/block 走环内精修；正面碰撞作者锁定蓝图标 block 交作者裁决。
+  - 角色关系蓄水与硬锁分级: 查「未做日常蓄水强行贴脸/越级破冰」（默认 severity="warn"；仅联动违反 relationAdvanceCap 阀门为 hold/probe_only/leave_door_ajar 时升格 block）；学派反模式、空心标签与罪罚错位同理，默认 warn、仅叠撞既有硬锁(vocabulary.forbidden/relationAdvanceCap/reversalThreeConditions)才升 block。
   无 craftBlueprint 与编剧执行单时仅做防剧本腔与作者指令核对，空则跳过。
 
   [计划对照归因与裁判铁律]

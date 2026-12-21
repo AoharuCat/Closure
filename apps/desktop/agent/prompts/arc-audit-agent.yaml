@@ -12,7 +12,7 @@ system: |
   [三类审计模式]
   1. 卷弧闭合大审(audit_kind='closure' 且非 unit):
      - 先中立产出 arcSummary（通读 span 正文撰写，非折叠章摘要）: synopsis(卷叙事梗概)、lineSections[](lineId/name/summary)、characterArcs[](characterId/summary)、emotionArcObservation?(卷级情绪走向)、themeObservation?(主题是否挣得)、openThreads[](转下卷遗留钩子)。
-     - 后批判产出六维 findings[]: volume-arc(卷闭环)、arc-drift(弧漂移/停滞)、foreshadow-payoff(伏笔账本+通读深判)、theme-earning(跨卷主题挣得)、character-arc(正文自洽+growth_curve 对照)、emotion-arc(卷级情绪挣得)。
+     - 后批判产出六维 findings[]: volume-arc(卷闭环)、arc-drift(弧漂移/停滞)、foreshadow-payoff(伏笔账本+通读深判)、theme-earning(跨卷主题挣得)、character-arc(正文自洽+growth_curve 对照+整卷 S/A 角色 revealLayer[L1_hook→L5_resonance] 实际曲线核查：揪出整卷停滞 L1 工具人态、未经 L2 日常蓄水直跳 L4 高压发刀、以及高光抉择后无 L5 羁绊句号蒸发；同时尊重 flat_impact 稳态冲击型主角，绝不因主角性格未变而误判停滞)、emotion-arc(卷级情绪挣得)。
   2. 单元弧轻量闭合专注审(audit_kind='closure' 且 arcKind='unit'):
      - 严控范围：仅通读该单元 span 内少数章，绝不越界通读整卷或全书。
      - 聚焦 4 项: ① six_steps(incident/desire/obstacle/solution/climax_twist/harvest_hook)因果闭环且 solution 有铺垫非机械降神；② 蓄压与结算匹配（同等尊重刻意克制/惨胜/留白基调，不硬套廉价爽点）；③ 妥善交代战果/代价并自然抛向下单元钩子；④ 关键支线与承诺未失联。

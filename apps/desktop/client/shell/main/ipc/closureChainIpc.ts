@@ -1,5 +1,6 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { emitChapterChainFailureIncident as emitChainFail } from '../observability/incidentSink';
+import { resolveShellPreWriteMetaFlags } from './closurePrewriteMetaHelper';
 import type { CapturedNativeProjectAuthorization } from './nativeProjectAuthority';
 import {
   assertNotShowcaseSandboxBilling,
@@ -1376,19 +1377,17 @@ export async function evaluateProjectPreWriteReadiness(
     });
   }
 
-  const fieldMeta = (
-    rawDoc.field_metadata && typeof rawDoc.field_metadata === 'object'
-      ? rawDoc.field_metadata
-      : undefined
-  ) as Record<string, { stale?: boolean } | undefined> | undefined;
-  const outlineMirrorStale = Boolean(fieldMeta?.outline_v2?.stale || fieldMeta?.outline?.stale);
-  const creativeBrief = rawDoc.creative_brief as PreWriteValveInput['creativeBrief'] | undefined;
-  const outlineDepth =
-    options.outlineDepth ??
-    (rawDoc.outline_depth as PreWriteValveInput['outlineDepth']) ??
-    ((creativeBrief as Record<string, unknown> | undefined)
-      ?.outline_depth as PreWriteValveInput['outlineDepth']);
-
+  const {
+    outlineMirrorStale,
+    creativeBrief,
+    outlineDepth,
+    hasExistingChapters,
+    characterDesignSchoolEstablished,
+  } = resolveShellPreWriteMetaFlags({
+    rawDoc,
+    optionOutlineDepth: options.outlineDepth,
+    priorDraftedChapters,
+  });
   const valve = evaluatePreWriteReadinessValve({
     targetEpisodeId: resolvedEpId,
     ...(options.targetChapterNumber !== undefined
@@ -1418,10 +1417,11 @@ export async function evaluateProjectPreWriteReadiness(
     writingRulesInitialized,
     ...(writingRules ? { writingRules } : {}),
     writingStyleEstablished,
+    characterDesignSchoolEstablished,
     hasActiveStyleExemplars: exemplarState.hasActiveStyleExemplars,
     hasConfiguredTextModel: textModelStatus.configured,
     ...(textModelStatus.reason ? { configuredTextModelReason: textModelStatus.reason } : {}),
-    hasExistingChapters: priorDraftedChapters.some((c) => c.hasProse),
+    hasExistingChapters,
     outlineMirrorStale,
     ...(atlasEnabled ? { atlasEnabled: true } : {}),
     ...(atlasWorkspace ? { atlasWorkspace } : {}),

@@ -57,6 +57,8 @@ export type * from './contracts/project';
 export type * from './contracts/project-patch';
 export type * from './contracts/tasks';
 export type * from './contracts/creative-fields';
+export type * from './contracts/character-design-schools';
+export type * from './contracts/character-pipeline-radar';
 export type * from './contracts/scene-graph-analytics';
 export type * from './contracts/scene-graph-structure';
 export type * from './contracts/scene-plan-ui';

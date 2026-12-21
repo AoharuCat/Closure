@@ -3,6 +3,10 @@ import path from 'node:path';
 import * as yaml from 'yaml';
 import type { z } from 'zod';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
+import {
+  collectLongAbsentRemindersHelper,
+  scopeArcRegistryForBrief,
+} from './characterRadarPrewriteHelper';
 import { resolveBriefDualTrackContext } from './briefDualTrackHelper';
 import { preserveCompileReportReadContext } from './read-context-report';
 import {
@@ -16,6 +20,8 @@ import {
   chapterSubtextPacketSchema,
   compileBookScreenwritingConstitution,
   compileChapterScreenwritingContext,
+  type ArcRegistry,
+  type CharacterPresenceRecord,
   compileSettingPrefix,
   creativeBriefSchema,
   emotionCurveSchema,
@@ -2178,55 +2184,6 @@ function readStoryMemoryNotesSync(
   }
 }
 
-async function collectLongAbsentReminders(
-  projectPath: string,
-  episodeOutlines: readonly EpisodeOutline[],
-  targetOrdinal: number,
-  assetCards: readonly AssetCard[],
-  readContext: NativeReadContext | undefined,
-  sessionId: string,
-): Promise<string[]> {
-  if (targetOrdinal < 3 || readContext?.t.kind === 'unknown') return [];
-  const res = await invokeReadonlyToolSafe(
-    'query_mentions',
-    { view: 'ledger' },
-    projectPath,
-    readContext,
-    sessionId,
-  );
-  const rows =
-    res?.metadata?.ok === true && Array.isArray(res.metadata.rows)
-      ? (res.metadata.rows as Array<Record<string, unknown>>)
-      : [];
-  if (rows.length === 0) return [];
-  const ordByEp = new Map<string, number>(
-    [...episodeOutlines].sort((a, b) => a.index - b.index).map((ep, idx) => [ep.id, idx]),
-  );
-  const lastSeenByCard = new Map<string, number>();
-  for (const r of rows) {
-    const cardId =
-      typeof r.cardId === 'string'
-        ? r.cardId
-        : typeof r.characterId === 'string'
-          ? r.characterId
-          : '';
-    const epId = typeof r.episodeId === 'string' ? r.episodeId : '';
-    const ord = ordByEp.get(epId);
-    if (!cardId || ord === undefined || ord >= targetOrdinal) continue;
-    const prev = lastSeenByCard.get(cardId);
-    if (prev === undefined || ord > prev) lastSeenByCard.set(cardId, ord);
-  }
-  const reminders: string[] = [];
-  for (const [cardId, lastOrd] of lastSeenByCard) {
-    const gap = targetOrdinal - lastOrd;
-    if (gap < 3) continue;
-    const name = assetCards.find((c) => c.id === cardId)?.name ?? cardId;
-    reminders.push(`${name}(${cardId}) 已连续 ${gap} 章未显式出场`);
-    if (reminders.length >= 5) break;
-  }
-  return reminders;
-}
-
 async function collectRecentFeedbackDeductions(
   projectPath: string,
   episodeOutlines: readonly EpisodeOutline[],
@@ -2438,6 +2395,8 @@ interface L1PreloadAggregate {
   staleFields: string[];
   customSystemTables?: AtlasCustomTableInput[];
   customTableSnapshots?: CustomTableEvalSnapshotMap;
+  mentionRows?: CharacterPresenceRecord[];
+  scopedArcRegistry?: Pick<ArcRegistry, 'beats'>;
 }
 
 function resolveNovelChaptersSource(
@@ -3029,20 +2988,11 @@ async function collectL1PreloadedSections(params: {
           ...(customTableSnapshots ? { customTableSnapshots } : {}),
         })
       : undefined;
-  const rawArcLedger = (run.artifacts['arc_registry'] ?? run.artifacts['arc_ledger']) as
-    | { beats?: ReadonlyArray<{ episodeIndex?: number; [k: string]: unknown }> }
-    | undefined;
-  const scopedArcLedger =
-    rawArcLedger && Array.isArray(rawArcLedger.beats)
-      ? readContext?.pov.kind === 'author'
-        ? {
-            ...rawArcLedger,
-            beats: rawArcLedger.beats.filter(
-              (b) => typeof b?.episodeIndex !== 'number' || b.episodeIndex <= targetOrdinal,
-            ),
-          }
-        : rawArcLedger
-      : undefined;
+  const scopedArcLedger = scopeArcRegistryForBrief(
+    run.artifacts['arc_registry'] ?? run.artifacts['arc_ledger'],
+    readContext?.pov.kind === 'author',
+    targetOrdinal,
+  );
   const episodeAnchorsSection = buildEpisodeAnchorsSection({
     episode: mountedEpisodes.length === 1 ? mountedEpisodes[0] : undefined,
     episodes: mountedEpisodes.length ? mountedEpisodes : undefined,
@@ -3151,16 +3101,24 @@ async function collectL1PreloadedSections(params: {
         targetOrdinal,
         readContext,
       );
-  const longAbsentReminders = isColdStartFirstChapter
-    ? []
-    : await collectLongAbsentReminders(
+  const radarRes = await collectLongAbsentRemindersHelper({
+    skip: isColdStartFirstChapter || readContext?.t.kind === 'unknown',
+    invokeQueryMentions: () =>
+      invokeReadonlyToolSafe(
+        'query_mentions',
+        { view: 'ledger' },
         run.projectPath,
-        episodeOutlines,
-        targetOrdinal,
-        assetCards,
         readContext,
         sessionId,
-      );
+      ),
+    episodeOutlines,
+    targetOrdinal,
+    assetCards,
+    growthCurves: readGrowthCurves(run.artifacts['growth_curve']),
+    arcRegistry: scopedArcLedger as Pick<ArcRegistry, 'beats'> | null | undefined,
+    relationshipGraph: run.artifacts['relationship_graph'] as RelationshipGraph | undefined,
+  });
+  const longAbsentReminders = radarRes.reminders;
   const feedbackDeductions = isColdStartFirstChapter
     ? []
     : await collectRecentFeedbackDeductions(
@@ -3204,6 +3162,10 @@ async function collectL1PreloadedSections(params: {
     staleFields,
     customSystemTables: customSystemTables?.length ? customSystemTables : undefined,
     customTableSnapshots,
+    ...(radarRes.mentionRows.length ? { mentionRows: radarRes.mentionRows } : {}),
+    ...(scopedArcLedger
+      ? { scopedArcRegistry: scopedArcLedger as Pick<ArcRegistry, 'beats'> }
+      : {}),
   };
 }
 
@@ -4354,6 +4316,13 @@ export function createBriefCompilerNode(): AgentNode {
         relationshipGraph: run.artifacts['relationship_graph'] as RelationshipGraph | undefined,
         sceneIds: [...chapterSceneIds],
         creativeBrief: creativeBriefSource,
+        pov:
+          readContext?.pov.kind && readContext.pov.kind !== 'unavailable'
+            ? readContext.pov.kind
+            : undefined,
+        arcRegistry: preloadResult.scopedArcRegistry,
+        mentionRows: preloadResult.mentionRows,
+        currentOrdinal: targetOrdinal,
       });
       const hasBookPhilosophyRules = bookConstitution.sectionsIncluded.includes(
         'philosophy_operational_rules',
@@ -4437,13 +4406,18 @@ export function createBriefCompilerNode(): AgentNode {
           : {}),
       });
 
-      // Keep sceneExecutionContractMarkdown exclusively at top-level chapterTask to avoid truncated double injection.
-      const characterCraftBlock = compileCharacterCraftAnchorsBlock({
-        assetCards: normalizedAssetCards,
-        presentCardIds: presentCharIds,
-        onStageNames: simGate.worldSimulationSheet?.onStageCharacters,
-        maxChars: 340,
-      });
+      // Keep sceneExecutionContractMarkdown exclusively at top-level chapterTask; skip duplicate character anchors when micro-bible is present.
+      const hasOnStageMicroBible =
+        Boolean(sceneExecutionContractMarkdown) &&
+        chapterScreenwritingContract.onStageCharacters.length > 0;
+      const characterCraftBlock = hasOnStageMicroBible
+        ? undefined
+        : compileCharacterCraftAnchorsBlock({
+            assetCards: normalizedAssetCards,
+            presentCardIds: presentCharIds,
+            onStageNames: simGate.worldSimulationSheet?.onStageCharacters,
+            maxChars: 340,
+          });
       const anchorTailSupplements = [
         v3Context.episodeAnchorsSupplement,
         wave7Guidance?.text,

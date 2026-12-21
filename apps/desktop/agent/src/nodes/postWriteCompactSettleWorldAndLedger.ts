@@ -33,6 +33,7 @@ import {
 } from './compactChapterChain';
 import { applyEpistemicAdmissionGateToWrites } from './epistemicAdmissionBridge';
 import { isAbortError } from './llm-node';
+import { sanitizeRevealLayer } from './characterSchoolAuditHelpers';
 import type {
   CompactKnownPromiseHint,
   CompactPostWriteNodeDeps,
@@ -377,6 +378,7 @@ export async function settleCompactArcs(params: {
   ) {
     for (const delta of rawArcDeltas) {
       if (delta.action === 'close' && !delta.grounding) continue;
+      const revealLayer = sanitizeRevealLayer(delta.revealLayer);
       const candidate = normalizeArcBeat({
         arcKind: delta.arcKind,
         arcRef: delta.arcRef,
@@ -384,6 +386,7 @@ export async function settleCompactArcs(params: {
         note: delta.summary,
         ...(delta.grounding ? { grounding: delta.grounding } : {}),
         ...(delta.unitPhase ? { unitPhase: delta.unitPhase } : {}),
+        ...(revealLayer ? { revealLayer } : {}),
         episodeId,
         episodeIndex: arcEpisodeIndex,
       });

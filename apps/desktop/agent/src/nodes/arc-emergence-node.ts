@@ -24,6 +24,10 @@ import {
 import type { AgentNode, NodeResult, NodeRunInput, RunSnapshot } from '../contracts/run';
 import { createLlmNode, type LlmNodeDeps } from './llm-node';
 import { extractJson } from './extract-json';
+import {
+  sanitizeArcActionRevealLayer,
+  withValidatedRevealLayer,
+} from './characterSchoolAuditHelpers';
 import { artifactAsRecord, resolveEpisodeId, scalarOf } from './nodeArtifactHelpers';
 import { registry } from '../tool/registry';
 import { executeChainToolCall } from '../gateway';
@@ -31,7 +35,6 @@ import { formatCompactPromptKv, serializePromptVar } from '../utils/compactPromp
 import { logger } from '../logger';
 
 // ── Story 8.2 写时弧节拍登记节点（design §2 / §3 / ADR-3，mirror promise-emergence-node 结构）──
-//
 // 挂 chapter-chain 的 `promise-emergence-node` 后、`chapter-summary-node` 前（revision 闭环外，跑一次）。
 // 读既有终稿标记选定的正文（无匹配标记回退 draft.initial）+ scene_graph lines（含 mice_type/convergence_target/visibility）
 // + outline phases（卷弧候选）+ 本章 brief（导演安排的收束意图，对照判实际）+ 既有 beats（query_arc 避重复）
@@ -47,13 +50,10 @@ import { logger } from '../logger';
 //   在写作那一刻的写手视角里，事后机械反推判不了，用户修正定案）+ close 的正文 grounding 选择。
 //   伏笔弧不在此（归 promise_registry，6.5 涌现节点）——两判断认知任务不同（读者债 vs 叙事结构闭合，
 //   design §7 trade-off）。
-//
 // graceful 三路（mirror promise-emergence CR-E3）：LLM parse 失败 / builtin 未注册 / 零 beats → 空 beats
 // artifact + warning，**不破 chain**（登记缺失 = 本章弧无节拍，停滞检测兜底可见，非致命）。
-//
 // 链段节点（非 CONTRACTS[] 子 agent）：mirror promise-emergence-node / chapter-summary-node 先例——
 // 经 createChapterChainNodes 装配，不进 agentContracts.ts CONTRACTS[]（orchestration-pattern.md 约定）。
-//
 // expected_downstream_consumers:
 // - Story 8.2 Step 4（write_chapter post-settle）：summarizeRunSnapshot 透传本章 beats
 //   （summary.arcEmergenceBeats）→ detectVolumeClosure 关口判定（卷弧 close → 派 arc-audit-agent 大审）
@@ -337,7 +337,7 @@ export function parseArcEmergenceOutput(content: string): ArcLedgerAction[] {
 
   const actions: ArcLedgerAction[] = [];
   for (const raw of rawActions) {
-    const result = arcLedgerActionSchema.safeParse(raw);
+    const result = arcLedgerActionSchema.safeParse(sanitizeArcActionRevealLayer(raw));
     if (result.success) actions.push(result.data);
   }
   return actions;
@@ -609,8 +609,8 @@ export function createArcEmergenceNode(deps: LlmNodeDeps): AgentNode {
 
       // ── episode 字段纯代码覆写（mirror 7.1 F2：坐标类机械字段 LLM 产也不信）+ 自然键 id 归一（缺 id
       // 的 beat 若不补，artifact 透传侧 arcBeatSchema per-element safeParse 会静默丢——id required）──
-      const beats: ArcBeat[] = addBeatActions.map((action) =>
-        normalizeArcBeat({ ...action.beat, episodeId, episodeIndex }),
+      const beats: ArcBeat[] = addBeatActions.map((a) =>
+        normalizeArcBeat({ ...withValidatedRevealLayer(a.beat), episodeId, episodeIndex }),
       );
       const writeResult = await writeArcLedgerActions(
         beats,

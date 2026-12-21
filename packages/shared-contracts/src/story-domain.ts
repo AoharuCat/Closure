@@ -16,6 +16,8 @@ export * from './contracts/narrative-enums';
 export * from './contracts/narrative-domain';
 export * from './contracts/narrative-state';
 export * from './contracts/creative-fields';
+export * from './contracts/character-design-schools';
+export * from './contracts/character-pipeline-radar';
 export * from './contracts/craft-type-vocab';
 export * from './contracts/genre-taxonomy';
 export * from './contracts/genre-bundles';

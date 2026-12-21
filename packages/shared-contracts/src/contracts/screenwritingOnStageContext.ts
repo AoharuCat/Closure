@@ -1,3 +1,12 @@
+import type { CharacterDesignSchoolId } from './character-design-schools';
+import type { CharacterPipelineRadarResult } from './character-pipeline-radar';
+import {
+  buildExtendedMicroBibleFields,
+  formatExtendedMicroBibleLines,
+  resolveOnStageEffectiveTier,
+  type ExtendedMicroBibleFields,
+  type ScenePhaseKind,
+} from './characterSchoolContextHelpers';
 import type {
   AssetCard,
   CharacterAddressEntry,
@@ -5,6 +14,7 @@ import type {
   GrowthCurve,
   RelationshipGraph,
 } from './creative-fields';
+import type { NarrativePov } from './read-context';
 import type { DramaticBone, FourBeatJourney } from './screenwritingBlueprint';
 import { RELATION_ADVANCE_CAP_LABELS, type RelationAdvanceCap } from './screenwritingRelationCap';
 
@@ -35,7 +45,7 @@ export function pickCleanObj<T extends Record<string, unknown>, K extends keyof 
   return has ? out : undefined;
 }
 
-export interface OnStageCharacterMicroBible {
+export interface OnStageCharacterMicroBible extends ExtendedMicroBibleFields {
   characterId: string;
   name: string;
   characterTier?: string;
@@ -52,6 +62,13 @@ export interface OnStageCharacterMicroBible {
   desireAndBottomline?: { coreDesire?: string; coreFear?: string; oocAnchors?: string[] };
   fanficCanon?: { canonRef?: string; consistency?: string; deviation?: string };
   presentAddressMatrix: CharacterAddressEntry[];
+}
+
+export interface CompileOnStageCharactersOptions {
+  pov?: NarrativePov;
+  phaseKind?: ScenePhaseKind;
+  bookSchools?: readonly CharacterDesignSchoolId[];
+  radar?: CharacterPipelineRadarResult | null;
 }
 
 export interface CompiledOnStageRelationState {
@@ -76,6 +93,7 @@ export function compileOnStageCharacters(
   presentIds: readonly string[],
   assetCards: ReadonlyArray<AssetCard> | null | undefined,
   growthCurves: ReadonlyArray<GrowthCurve> | null | undefined,
+  options?: CompileOnStageCharactersOptions,
 ): OnStageCharacterMicroBible[] {
   if (!assetCards?.length || !presentIds.length) return [];
   const presentSet = new Set(presentIds);
@@ -107,9 +125,58 @@ export function compileOnStageCharacters(
     return false;
   };
 
+  const rankedSa = charCards
+    .map((card, idx) => ({ card, idx, tier: resolveOnStageEffectiveTier(card) }))
+    .filter((entry) => entry.tier === 'S' || entry.tier === 'A')
+    .sort((a, b) => (a.tier === b.tier ? a.idx - b.idx : a.tier === 'S' ? -1 : 1));
+  const fullSaIds = new Set(rankedSa.slice(0, 4).map((entry) => entry.card.id));
+
   return charCards.map((card) => {
-    const curve = curveByCharId.get(card.id);
+    const effectiveTier = resolveOnStageEffectiveTier(card);
+    const fullSaAllowed = fullSaIds.has(card.id);
+    const presentAddressMatrix = (card.namingProfile?.addressMatrix ?? []).filter((e) =>
+      isPresentOther(card.id, e),
+    );
+    const functionalRole = cleanStr(card.basics?.functionalRole);
     const voice = pickCleanObj(card.voice, ['speechStyle', 'behaviorStyle']);
+
+    if (effectiveTier === 'C') {
+      const speechOnly = voice?.speechStyle ? { speechStyle: voice.speechStyle } : undefined;
+      return {
+        characterId: card.id,
+        name: card.name,
+        ...(card.characterTier ? { characterTier: card.characterTier } : {}),
+        ...(functionalRole ? { functionalRole } : {}),
+        ...(speechOnly ? { voice: speechOnly } : {}),
+        presentAddressMatrix,
+      };
+    }
+
+    const extended = buildExtendedMicroBibleFields({
+      card,
+      effectiveTier,
+      fullSaAllowed,
+      pov: options?.pov,
+      phaseKind: options?.phaseKind ?? 'balanced',
+      bookSchools: options?.bookSchools,
+      radarEntry: options?.radar?.byCharacterId[card.id],
+    });
+
+    if (effectiveTier === 'B' || !fullSaAllowed) {
+      const coreDesire = cleanStr(card.desireAndBottomline?.coreDesire);
+      return {
+        characterId: card.id,
+        name: card.name,
+        ...(card.characterTier ? { characterTier: card.characterTier } : {}),
+        ...(functionalRole ? { functionalRole } : {}),
+        ...(voice ? { voice } : {}),
+        ...(coreDesire ? { desireAndBottomline: { coreDesire } } : {}),
+        ...extended,
+        presentAddressMatrix,
+      };
+    }
+
+    const curve = curveByCharId.get(card.id);
     const appBase = pickCleanObj(card.appearance, [
       'attireAndDemeanor',
       'habitualGesture',
@@ -134,18 +201,15 @@ export function compileOnStageCharacters(
       characterId: card.id,
       name: card.name,
       ...(card.characterTier ? { characterTier: card.characterTier } : {}),
-      ...(cleanStr(card.basics?.functionalRole)
-        ? { functionalRole: cleanStr(card.basics?.functionalRole) }
-        : {}),
+      ...(functionalRole ? { functionalRole } : {}),
       ...(card.dramaticBone ? { dramaticBone: card.dramaticBone } : {}),
       ...(curve?.fourBeatJourney ? { fourBeatJourney: curve.fourBeatJourney } : {}),
       ...(voice ? { voice } : {}),
       ...(appearance ? { appearance } : {}),
       ...(desireAndBottomline ? { desireAndBottomline } : {}),
       ...(fanficCanon ? { fanficCanon } : {}),
-      presentAddressMatrix: (card.namingProfile?.addressMatrix ?? []).filter((e) =>
-        isPresentOther(card.id, e),
-      ),
+      ...extended,
+      presentAddressMatrix,
     };
   });
 }
@@ -206,4 +270,80 @@ export function formatOnStageRelationStatesMarkdown(
     return `- ${r.fromName} ${arrow} ${r.toName}（${r.label || r.relationType}）：心防开合=${EMOTIONAL_OPENNESS_LABELS[r.emotionalOpenness] ?? r.emotionalOpenness}`;
   });
   return `### 三之二、在场角色关系开合态\n${relLines.join('\n')}`;
+}
+
+export function formatCharacterMicroBibleBlock(ch: OnStageCharacterMicroBible): string {
+  const header = `- **${ch.name}**（${ch.characterId}${ch.characterTier ? ` · ${ch.characterTier}级` : ''}${ch.functionalRole ? ` · ${ch.functionalRole}` : ''}）`;
+  const parts: string[] = [...formatExtendedMicroBibleLines(ch)];
+  const pushPairs = (prefix: string, pairs: ReadonlyArray<readonly [string, unknown]>) => {
+    const items = pairs.reduce<string[]>((acc, [k, v]) => {
+      const s = cleanStr(v);
+      if (s) acc.push(`${k}=${s}`);
+      return acc;
+    }, []);
+    if (items.length) parts.push(`${prefix}${items.join('；')}`);
+  };
+  if (ch.dramaticBone) {
+    pushPairs('戏剧根骨：', [
+      ['生理', ch.dramaticBone.physiology],
+      ['社会', ch.dramaticBone.sociology],
+      ['心理', ch.dramaticBone.psychology],
+      ['致命缺陷', ch.dramaticBone.dramaticFlaw],
+      ['隐性需要', ch.dramaticBone.coreNeed],
+    ]);
+  }
+  if (ch.fourBeatJourney) {
+    const j = [
+      ch.fourBeatJourney.origin,
+      ch.fourBeatJourney.transition,
+      ch.fourBeatJourney.turn,
+      ch.fourBeatJourney.destination,
+    ]
+      .map(cleanStr)
+      .filter(Boolean);
+    if (j.length) parts.push(`四拍弧光：${j.join(' → ')}`);
+  }
+  if (ch.voice) {
+    pushPairs('声线行为：', [
+      ['口吻', ch.voice.speechStyle],
+      ['举止', ch.voice.behaviorStyle],
+    ]);
+  }
+  if (ch.appearance) {
+    pushPairs('体态与微动作：', [
+      ['仪态', ch.appearance.attireAndDemeanor],
+      ['习惯动作', ch.appearance.habitualGesture],
+      ['反讽道具', ch.appearance.ironicProp],
+      ['松弛待机', ch.appearance.idleActions?.relaxed],
+      ['防备破绽', ch.appearance.idleActions?.tenseOrLying],
+      ['决断起手', ch.appearance.idleActions?.combatResolve],
+    ]);
+  }
+  if (ch.desireAndBottomline) {
+    const d = [
+      cleanStr(ch.desireAndBottomline.coreDesire)
+        ? `欲望=${cleanStr(ch.desireAndBottomline.coreDesire)}`
+        : '',
+      cleanStr(ch.desireAndBottomline.coreFear)
+        ? `恐惧=${cleanStr(ch.desireAndBottomline.coreFear)}`
+        : '',
+      ch.desireAndBottomline.oocAnchors?.length
+        ? `严禁OOC=${ch.desireAndBottomline.oocAnchors.join('、')}`
+        : '',
+    ].filter(Boolean);
+    if (d.length) parts.push(`欲惧底线：${d.join('；')}`);
+  }
+  if (ch.presentAddressMatrix.length) {
+    parts.push(
+      `在场称呼红线：${ch.presentAddressMatrix.map((a) => `${a.speakerLabel}称其「${a.address}」${cleanStr(a.context) ? `(${cleanStr(a.context)})` : ''}`).join('；')}`,
+    );
+  }
+  if (ch.fanficCanon) {
+    pushPairs('同人原作锚：', [
+      ['原作', ch.fanficCanon.canonRef],
+      ['锚定', ch.fanficCanon.consistency],
+      ['合理偏离', ch.fanficCanon.deviation],
+    ]);
+  }
+  return parts.length ? `${header}\n  ${parts.join('\n  ')}` : header;
 }

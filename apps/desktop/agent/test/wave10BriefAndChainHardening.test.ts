@@ -150,58 +150,56 @@ describe('Wave 10 Line 2 — S2-P0-1/2 & S2-P1-3: 写前预装区防尾截吞块
       version: 0,
       updatedBy: 'agent',
     };
-    const res = await node.run({
-      run: makeRun({
-        chapter_brief_input: { episodeId: 'ep-8', brief: { goal: '朝堂对峙高潮反转与留白收官' } },
-        scene_graph: sg,
-        episode_outlines: episodes,
-        outline_phases: [
-          {
-            id: 'vol-1',
-            title: '第一卷·风起盐司',
-            summary: '围绕北境盐司巨额亏空与朝堂党争展开的多线布局卷纲说明。'.repeat(4),
-            episodeIds: episodes.map((e) => e.id),
-            story_units: [
-              {
-                id: 'unit-1',
-                title: '盐司账册破局单元',
-                episode_ids: episodes.slice(4, 10).map((e) => e.id),
-                anti_deflation_renewal: {
-                  continuous_line_ref: 'line-main',
-                  next_desire_seed: '追查幕后京城盐政暗手',
-                  renewal_type: 'mystery_deepen',
-                },
+    const run = makeRun({
+      chapter_brief_input: { episodeId: 'ep-8', brief: { goal: '朝堂对峙高潮反转与留白收官' } },
+      scene_graph: sg,
+      episode_outlines: episodes,
+      outline_phases: [
+        {
+          id: 'vol-1',
+          title: '第一卷·风起盐司',
+          summary: '围绕北境盐司巨额亏空与朝堂党争展开的多线布局卷纲说明。'.repeat(4),
+          episodeIds: episodes.map((e) => e.id),
+          story_units: [
+            {
+              id: 'unit-1',
+              title: '盐司账册破局单元',
+              episode_ids: episodes.slice(4, 10).map((e) => e.id),
+              anti_deflation_renewal: {
+                continuous_line_ref: 'line-main',
+                next_desire_seed: '追查幕后京城盐政暗手',
+                renewal_type: 'mystery_deepen',
               },
-            ],
-          },
-        ],
-        creative_brief: { genre_tags: ['历史'] },
-        asset_cards: [
-          {
-            id: 'c1',
-            type: 'character',
-            name: '沈砚',
-            characterTier: 'S',
-            summary: '礼部主事，表面温润守礼，实则暗中追查盐司旧案多年的布局者。'.repeat(3),
-            personality: { socialMask: '温和寡言却步步杀机的礼部主事' },
-            appearance: { ironicProp: '缺角的旧铜镇纸' },
-          },
-          {
-            id: 'c2',
-            type: 'character',
-            name: '裴相',
-            summary: '权倾朝野的盐政后台，老谋深算且疑心极重。'.repeat(3),
-          },
-          {
-            id: 'c3',
-            type: 'character',
-            name: '赵衡',
-            summary: '御史台硬骨头，手握半份秘档但立场摇摆。'.repeat(3),
-          },
-        ],
-      }),
-      requirement: '',
+            },
+          ],
+        },
+      ],
+      creative_brief: { genre_tags: ['历史'] },
+      asset_cards: [
+        {
+          id: 'c1',
+          type: 'character',
+          name: '沈砚',
+          characterTier: 'S',
+          summary: '礼部主事，表面温润守礼，实则暗中追查盐司旧案多年的布局者。'.repeat(3),
+          personality: { socialMask: '温和寡言却步步杀机的礼部主事' },
+          appearance: { ironicProp: '缺角的旧铜镇纸' },
+        },
+        {
+          id: 'c2',
+          type: 'character',
+          name: '裴相',
+          summary: '权倾朝野的盐政后台，老谋深算且疑心极重。'.repeat(3),
+        },
+        {
+          id: 'c3',
+          type: 'character',
+          name: '赵衡',
+          summary: '御史台硬骨头，手握半份秘档但立场摇摆。'.repeat(3),
+        },
+      ],
     });
+    const res = await node.run({ run, requirement: '' });
 
     const brief = res.artifact as { preloadedSections?: { episodeAnchors?: string } };
     const anchors = brief.preloadedSections?.episodeAnchors ?? '';
@@ -211,7 +209,10 @@ describe('Wave 10 Line 2 — S2-P0-1/2 & S2-P1-3: 写前预装区防尾截吞块
     expect(anchors).toContain('追查幕后京城盐政暗手');
     expect(anchors).toContain('惨胜留白收尾，禁止拉回标准打脸爽文钩子');
     expect(anchors).toContain('wave7-climax-twists-fourfold-settlement');
-    expect(anchors).toContain('【人物假面/私物/待机微动作】');
+    expect(anchors).not.toContain('【人物假面/私物/待机微动作】');
+    const contractMd = String(run.artifacts['scene_execution_contract_markdown'] ?? '');
+    expect(contractMd).toContain('温和寡言却步步杀机的礼部主事');
+    expect(contractMd).toContain('缺角的旧铜镇纸');
     expect(anchors).toContain(STRUCTURAL_NO_SPOILER_AND_COGNITION_DIRECTIVE);
   });
 

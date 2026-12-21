@@ -5,6 +5,7 @@ import {
   collectAssetCardAliases,
   isAdultOnlyAssetCard,
   type CreativeFieldKey,
+  type OnionRevealLayer,
   type RelationshipGraph,
   type ReusableAgentNodeContract,
   type SceneGraph,
@@ -26,6 +27,7 @@ import {
   type AiSlopSixDimReport,
 } from '../lint/aiSlopSixDimDetector';
 import { resolveEpisodeId } from './nodeArtifactHelpers';
+import { normalizeCompactArcDeltaEntry } from './characterSchoolAuditHelpers';
 import { resolveStorySyncAllowAdult } from './story-sync-agent';
 import { currentNativeChapterOperation } from './native-chapter-operation';
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
@@ -276,6 +278,7 @@ export interface CompactArcDelta {
   summary: string;
   grounding?: string;
   unitPhase?: string;
+  revealLayer?: OnionRevealLayer;
 }
 export interface CompactTimelineEvent {
   what: string;
@@ -488,29 +491,8 @@ export function normalizePrimaryPayload(
   const arcDeltas: CompactArcDelta[] = [];
   if (hasArcDeltas) {
     for (const item of rawObj.arcDeltas as unknown[]) {
-      if (!item || typeof item !== 'object') continue;
-      const r = item as Record<string, unknown>;
-      const arcKind =
-        r.arcKind === 'line' ||
-        r.arcKind === 'volume' ||
-        r.arcKind === 'growth' ||
-        r.arcKind === 'unit'
-          ? r.arcKind
-          : undefined;
-      const arcRef = typeof r.arcRef === 'string' ? r.arcRef.trim() : '';
-      const summary = typeof r.summary === 'string' ? r.summary.trim() : '';
-      if (!arcKind || !arcRef || !summary) continue;
-      const action: CompactArcDelta['action'] = r.action === 'close' ? 'close' : 'advance';
-      const grounding = typeof r.grounding === 'string' ? r.grounding.trim() : '';
-      const unitPhase = typeof r.unitPhase === 'string' ? r.unitPhase.trim() : '';
-      arcDeltas.push({
-        arcKind,
-        arcRef,
-        action,
-        summary,
-        ...(grounding ? { grounding } : {}),
-        ...(unitPhase ? { unitPhase } : {}),
-      });
+      const entry = normalizeCompactArcDeltaEntry(item);
+      if (entry) arcDeltas.push(entry);
     }
   }
 
@@ -587,7 +569,7 @@ const PRIMARY_EXTRACTION_SYSTEM = [
   '你是 Closure 写后事实与时间线压缩提取器（必成通道 #1）。',
   '严格只基于带段落短编号 [P1..P30] 的本章正文提取：worldPatches、foreshadowDeltas、arcDeltas、emotionDelta、timelineEvents 与 synopsis（无变化时输出空数组 []，严禁省略键名）。',
   '认知轴强门控（axis="cognitive" 的 worldPatches 必填 epistemicMeta，仅据正文填写，严禁编造前提）：acquisitionTier 须取 5 级枚举 ACTOR(亲历行动者)|WITNESS(现场目击)|INFERRED(前提推理)|HEARSAY(他人转述)|RUMOR_FALSE(假消息/流言)；INFERRED 须填 basisFactIds（严禁循环或凭空读心），HEARSAY/RUMOR_FALSE 须填 sourceSubjectId（源头主动编造设局时 RUMOR_FALSE 置 fabricatedBySource:true），隐蔽破绽须填 noticedCue（及 requiresNoticedCue:true），涉职业/专长填 requiresAbilities，可选填 evidenceSceneId 与 targetFactKey。',
-  '弧节拍 arcDeltas：每条为 {arcKind:"line|volume|growth|unit", arcRef, action:"advance|close", summary, grounding?(close 必填正文原文句), unitPhase?}，仅登记本章真实推进或闭合的弧。',
+  '弧节拍 arcDeltas：每条为 {arcKind:"line|volume|growth|unit", arcRef, action:"advance|close", summary, grounding?(close 必填正文原文句), unitPhase?, revealLayer?(growth可选:L1_hook|L2_daily|L3_vulnerability|L4_pressure_choice|L5_resonance，仅本章实质推进/揭示对应层位时标注)}，仅登记本章真实推进或闭合的弧。',
   '时间线回忆隔离铁律：凡标注 |FLASHBACK 或属于角色回忆/梦境/倒叙的事件，必须标记 "isFlashback": true 且不得推进主线 storyTimeDeltaDays。',
   '严格只输出一个完整 JSON 对象，末尾必须包含截断哨兵 "end": true。',
 ].join('\n');

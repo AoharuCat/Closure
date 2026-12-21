@@ -1,13 +1,12 @@
 import { z } from 'zod';
+import { characterDesignSchoolIdSchema } from './character-design-schools';
 import { relationAdvanceCapSchema, sceneInfoGapHookSchema } from './screenwritingRelationCap';
 
 /**
- * Wave 19B First-Class Screenwriting Persistence Contracts.
+ * First-Class Screenwriting Persistence Contracts.
  *
  * Pure Zod + TypeScript schemas with zero Node/FS dependencies so this module
  * stays safe across `@closure/shared-contracts`, renderer, agent, and shell.
- * Every mounted field on existing project documents is 100% additive optional
- * for zero-migration backward compatibility.
  */
 
 // ── L1: Book Conception & Creative Philosophy ──
@@ -111,6 +110,7 @@ export const creativePhilosophySchema = z.object({
   expressionLightSource: z.string().max(600).optional(),
   coreProseRubrics: z.array(z.string().min(1).max(200)).max(2).optional(),
   openingMode: openingModeSchema.optional(),
+  characterDesignSchools: z.array(characterDesignSchoolIdSchema).max(2).optional(),
 });
 export type CreativePhilosophy = z.infer<typeof creativePhilosophySchema>;
 

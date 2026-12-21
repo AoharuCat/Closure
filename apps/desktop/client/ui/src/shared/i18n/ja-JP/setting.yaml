@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: 自らの核心的欠陥と向き合い、現実の代償を払う選択の瞬間…
     fourBeatDestination: 結 · 到達点と帰結
     fourBeatDestinationPlaceholder: 変容を遂げた後、あるいは悲劇的に固着した後の立ち位置と余韻…
+  designSchool:
+    daily_bond_charm: "日常の微光・コメディ蓄熱派（参考：『ブルーアーカイブ』）"
+    mythic_curse_bond: "運命の願い・叙事詩の呪い派（参考：型月 / FGO）"
+    structural_wound_dossier: "社会の傷痕・抑制プロファイル派（参考：『アークナイツ』）"
+    catharsis_contrast_stage: "落差カタルシス・個人回見せ場派（参考：HoYoverse / 焼鶏）"
+    toxic_defense_surgery: "心理防衛・暗黒解剖派（参考：Limbus Company）"
+    classic_dramatic_web: "王道劇作・群像ネットワーク派（参考：Sanderson / Truby / Weiland / 少年漫画）"
+  arcType:
+    positive: "成長アーク（偽りを破り真実へ）"
+    flat_impact: "フラット衝撃アーク（揺るがぬ信念で周囲を変える）"
+    disillusionment: "幻滅覚醒アーク（虚妄を見抜き痛みを受け入れる）"
+    fall: "悲劇転落アーク（錯覚にしがみつき破滅へ）"
+    corruption: "堕落変質アーク（自ら闇の嘘を受け入れる）"
   visibility:
     label: "視点可視性"
     known: "公開既知"
@@ -449,6 +462,7 @@ settingPage:
     personality: "性格"
     desireAndBottomline: "欲求と譲れぬ一線"
     dramaticBone: ドラマの骨格（三層構造）
+    soulCraft: "魂の造形とアーク設計"
     abilities: "能力"
     voice: "言動と話し方スタイル"
     background: "経歴・背景"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "人物描写ランク"
+      designSchoolOverride: "キャラ設計流派の上書き（空欄は作品全体に従う）"
       basics-functionalRole: "機能役割の位置付け"
       basics-aliases: "別名・通り名"
       basics-gender: "性別"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: 心理的骨格（無意識の防衛機制と思考の癖）
       dramaticBone-dramaticFlaw: 劇的欠陥（繰り返し窮地へ引き込む弱点）
       dramaticBone-coreNeed: 深層の真の必要（アークを真に完結させる答え）
+      soulCraft-readerHook: "初登場のフック（一目で記憶に残る落差・記号）"
+      soulCraft-humanNoise: "非合理な人間味（完璧さを崩す癖や小さな私心）"
+      soulCraft-beliefLieAndCage: "執着の嘘と心の檻（長所がそのまま牢獄になる）"
+      soulCraft-permanentHandicap: "取り除けない恒久制約（生涯背負う代償）"
+      soulCraft-arcType: "キャラクターアーク類型"
+      soulCraft-signatureMomentAndFinale: "決定的名場面と終幕の余韻"
       abilities-core: "中核能力"
       abilities-cost: "代償と弱点"
       voice-speechStyle: "話し方・口調"

@@ -2768,7 +2768,7 @@ export function buildFeedbackAndMemoryPreloadSection(input: {
   }
   if (input.longAbsentReminders && input.longAbsentReminders.length > 0) {
     sections.push({
-      text: `- 长期未出场角色提醒：${input.longAbsentReminders.slice(0, 5).join('；')}`,
+      text: `- 戏份与剥壳雷达提醒：${input.longAbsentReminders.slice(0, 6).join('；')}`,
       priority: 'normal',
     });
   }

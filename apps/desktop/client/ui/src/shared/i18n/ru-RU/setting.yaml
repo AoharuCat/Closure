@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: Момент выбора, где герой лицом к лицу сталкивается со своим изъяном и платит реальную цену…
     fourBeatDestination: 4 · Итоговый удел
     fourBeatDestinationPlaceholder: Конечная позиция и послевкусие после преображения или трагического закостенения…
+  designSchool:
+    daily_bond_charm: "Повседневный свет и комедийный резерв (ориентир: Blue Archive)"
+    mythic_curse_bond: "Мифическое желание и эпическое проклятие (ориентир: Type-Moon / FGO)"
+    structural_wound_dossier: "Социальная рана и сдержанный профиль (ориентир: Arknights)"
+    catharsis_contrast_stage: "Контрастный надлом и личный триумф (ориентир: HoYoverse / Shaoji)"
+    toxic_defense_surgery: "Психозащита и мрачная хирургия (ориентир: Limbus Company)"
+    classic_dramatic_web: "Классическая драматургия и ансамблевая сеть (ориентир: Sanderson / Truby / Weiland / сёнэн)"
+  arcType:
+    positive: "Положительная дуга (разрушить ложь ради истины)"
+    flat_impact: "Плоская дуга влияния (непоколебимое убеждение меняет других)"
+    disillusionment: "Дуга прозрения (увидеть правду дорогой ценой)"
+    fall: "Трагическое падение (цепляние за иллюзию ведёт к гибели)"
+    corruption: "Дуга падения во тьму (сознательное принятие лжи)"
   visibility:
     label: "Видимость (POV)"
     known: "Публично известно"
@@ -449,6 +462,7 @@ settingPage:
     personality: "Характер"
     desireAndBottomline: "Желания и границы"
     dramaticBone: Драматический каркас
+    soulCraft: "Ядро души и дизайн дуги"
     abilities: "Способности"
     voice: "Речь и манеры"
     background: "Прошлое"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "Уровень проработки персонажа"
+      designSchoolOverride: "Переопределить школу дизайна (пусто = из книги)"
       basics-functionalRole: "Функциональная роль"
       basics-aliases: "Псевдонимы"
       basics-gender: "Пол"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: Психология (защитные механизмы и инерция мышления)
       dramaticBone-dramaticFlaw: Драматический изъян (уязвимость, вновь втягивающая в кризис)
       dramaticBone-coreNeed: Глубинная потребность (то, что по-настоящему завершает дугу)
+      soulCraft-readerHook: "Крючок первого появления (контраст или яркий знак)"
+      soulCraft-humanNoise: "Иррациональные грани (причуды, слабости и мелкий эгоизм)"
+      soulCraft-beliefLieAndCage: "Ложь одержимости и клетка разума (достоинство как тюрьма)"
+      soulCraft-permanentHandicap: "Необратимое ограничение (пожизненная цена)"
+      soulCraft-arcType: "Тип дуги персонажа"
+      soulCraft-signatureMomentAndFinale: "Знаковая сцена и финальный отзвук"
       abilities-core: "Ключевые способности"
       abilities-cost: "Цена и уязвимости"
       voice-speechStyle: "Манера речи"

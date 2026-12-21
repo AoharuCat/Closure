@@ -129,6 +129,19 @@ settingPage:
     fourBeatDestination: "4 · Destination"
     fourBeatDestinationPlaceholder: "Final standing after transformation or tragic hardening…"
   # P1-6: Card POV visibility
+  designSchool:
+    daily_bond_charm: "Everyday Warmth & Comedy Pool (ref: Blue Archive)"
+    mythic_curse_bond: "Mythic Wish & Epic Curse (ref: Type-Moon / FGO)"
+    structural_wound_dossier: "Systemic Wound & Restrained Profile (ref: Arknights)"
+    catharsis_contrast_stage: "Contrast Drop & Spotlight Payoff (ref: HoYoverse / Shaoji)"
+    toxic_defense_surgery: "Defense Mechanism & Dark Surgery (ref: Limbus Company)"
+    classic_dramatic_web: "Classic Dramaturgy & Ensemble Web (ref: Sanderson / Truby / Weiland / Shonen)"
+  arcType:
+    positive: "Positive Change Arc (shattering the lie)"
+    flat_impact: "Flat Impact Arc (steady truth reshaping others)"
+    disillusionment: "Disillusionment Arc (seeing truth at heavy cost)"
+    fall: "Tragic Fall Arc (clinging to illusion into ruin)"
+    corruption: "Corruption Arc (embracing the dark lie)"
   visibility:
     label: "POV visibility"
     known: "Publicly known"
@@ -491,6 +504,7 @@ settingPage:
     personality: "Personality"
     desireAndBottomline: "Desire & bottomline"
     dramaticBone: "Dramatic Bone"
+    soulCraft: "Soul Craft & Arc Design"
     abilities: "Abilities"
     voice: "Voice"
     background: "Background"
@@ -549,6 +563,7 @@ settingPage:
   field:
     character:
       characterTier: "Character tier"
+      designSchoolOverride: "Design school override (blank = book default)"
       basics-functionalRole: "Functional role"
       basics-aliases: "Aliases"
       basics-gender: "Gender"
@@ -580,6 +595,12 @@ settingPage:
       dramaticBone-psychology: "Psychology (defenses & mental habits)"
       dramaticBone-dramaticFlaw: "Dramatic flaw (recurring vulnerability)"
       dramaticBone-coreNeed: "Core need (what truly completes the arc)"
+      soulCraft-readerHook: "Debut reader hook (instant contrast or signature)"
+      soulCraft-humanNoise: "Irrational human noise (quirks, flaws & petty edges)"
+      soulCraft-beliefLieAndCage: "Obsession lie & mental cage (virtue as prison)"
+      soulCraft-permanentHandicap: "Permanent handicap (irreversible lifelong cost)"
+      soulCraft-arcType: "Character arc type"
+      soulCraft-signatureMomentAndFinale: "Signature spotlight & finale echo"
       abilities-core: "Core abilities"
       abilities-cost: "Cost & weaknesses"
       voice-speechStyle: "Speech style"

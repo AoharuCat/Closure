@@ -165,41 +165,13 @@ function mapCalibrationToAuthorIntent(
   };
 }
 
-function buildPhilosophyAuditGuardrailBlock(
-  lens: EffectivePhilosophyLensResolution,
-  perSceneLensNotes: readonly string[] = [],
-): string {
-  if (lens.effectiveArchetypes.length === 0 && perSceneLensNotes.length === 0) return '';
-  const labels = lens.effectiveArchetypes
-    .map((a) => `${PHILOSOPHY_SHORT_LABELS[a]}(${a})`)
-    .join(' + ');
-  const switchNote = !lens.inherited
-    ? `（由 ${lens.source} 局部切换；全书基线：${lens.bookBaseline.length ? lens.bookBaseline.join('+') : '未设'}）`
-    : '（沿用全书基线）';
-  const guardrails: string[] = [];
-  const allRelevant = new Set<CanonicalCreativePhilosophyArchetype>([
-    ...lens.effectiveArchetypes,
-    ...lens.bookBaseline,
-  ]);
-  if (allRelevant.has('plot_drive')) {
-    guardrails.push(
-      '剧情流段位：以信息不对等/因果推演驱动看点，严禁按情绪流标准误罚克制铺陈或理性博弈。',
-    );
-  }
-  if (allRelevant.has('setting_collision')) {
-    guardrails.push('设定流段位：严禁把早期多极规则碰撞误判为吃书，且不强套雪花法。');
-  }
-  if (allRelevant.has('theme_academy')) {
-    guardrails.push(
-      '学院派立意流段位：尊重「意短情长」与审美留白，严禁以文学批评套话或强情绪爽文标准误罚。',
-    );
-  }
-  return [
-    `【当前段位生效创作观透镜（非互斥多尺度）】${labels || '按分场透镜'}${switchNote}`,
-    ...perSceneLensNotes.map((n) => `- ${n}`),
-    ...guardrails.map((g) => `- ${g}`),
-  ].join('\n');
-}
+import {
+  buildCharacterSchoolAuditGuardrailBlock,
+  buildPhilosophyAuditGuardrailBlock,
+  extractBookCharacterSchools,
+  extractOnStageCharacterAuditInputs,
+} from './characterSchoolAuditHelpers';
+export { buildCharacterSchoolAuditGuardrailBlock };
 
 function resolveScreenwritingInputsFromRun(run: RunSnapshot) {
   const a = run.artifacts;
@@ -319,6 +291,14 @@ function resolveScreenwritingInputsFromRun(run: RunSnapshot) {
     .filter((s) => s.length > 0)
     .slice(0, 8);
 
+  const bookCharacterSchools = extractBookCharacterSchools(creativeBrief);
+  const onStageRefs = resolvedContract?.onStageCharacters?.length
+    ? resolvedContract.onStageCharacters.map((c) => ({ characterId: c.characterId, name: c.name }))
+    : (resolvedContract?.scenes ?? []).flatMap((s) =>
+        (s.assetRefs ?? []).map((id) => ({ characterId: id })),
+      );
+  const onStageCharacterAudits = extractOnStageCharacterAuditInputs(assetCards, onStageRefs);
+
   return {
     constitutionMarkdown,
     contractMarkdown,
@@ -327,6 +307,8 @@ function resolveScreenwritingInputsFromRun(run: RunSnapshot) {
     knownCharacterNames,
     effectivePhilosophyLens,
     perSceneLensNotes,
+    bookCharacterSchools,
+    onStageCharacterAudits,
     cadenceProjection: writingRules?.proseScaleCalibration?.targetProjection?.cadence,
     authorIntent: mapCalibrationToAuthorIntent(
       writingRules?.proseScaleCalibration,
@@ -492,6 +474,10 @@ export async function runScreenwritingProseAuditor(
     ctx.effectivePhilosophyLens,
     ctx.perSceneLensNotes,
   );
+  const characterSchoolGuardBlock = buildCharacterSchoolAuditGuardrailBlock({
+    bookSchools: ctx.bookCharacterSchools,
+    onStageCharacters: ctx.onStageCharacterAudits,
+  });
   const styleYieldNotice = buildStyleYieldAuditNotice(
     input.relaxedAuditDimensions ?? resolveRelaxedAuditDimensionsFromArtifacts(run.artifacts),
   );
@@ -515,6 +501,7 @@ export async function runScreenwritingProseAuditor(
     ctx.constitutionMarkdown || '【全书编剧宪章】未配置（按常规小说叙事质量审计）',
     ctx.contractMarkdown || '【导演场次执行单】未配置（仅做 L1-L3 盲评与剧本腔检查）',
     ...(philosophyGuardBlock ? [philosophyGuardBlock] : []),
+    ...(characterSchoolGuardBlock ? [characterSchoolGuardBlock] : []),
     ...(styleYieldNotice ? [styleYieldNotice] : []),
     ...(conditionalFeedbackBlock ? [conditionalFeedbackBlock] : []),
     ...(ctx.writerDeviations.length > 0

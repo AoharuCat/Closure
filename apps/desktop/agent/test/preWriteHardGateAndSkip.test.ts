@@ -94,7 +94,29 @@ function writeProject(dir: string, overrides: Record<string, unknown> = {}) {
       updatedBy: 'user',
     },
     asset_cards: [
-      { id: 'char-1', type: 'character', name: '林渊', tags: ['主角'], status: 'active' },
+      {
+        id: 'char-1',
+        type: 'character',
+        name: '林渊',
+        characterTier: 'S',
+        basics: { functionalRole: '主角' },
+        appearance: { visualSignature: '青衫微破，左手虎口一道旧刀疤' },
+        personality: { surface: '冷淡寡言', innerTruth: '暗中追查宗门封锁真相' },
+        desireAndBottomline: {
+          coreDesire: '拆解锁脉大阵揭露真相',
+          coreFear: '无辜者因己殒命',
+          oocAnchors: ['绝不向封锁者低头妥协'],
+        },
+        voice: { speechStyle: '短促克制，直指要害', behaviorStyle: '先观察暗处动静再开口' },
+        background: { keyPastEvents: ['暗巷灭门案唯一幸存者'] },
+        soulCraft: {
+          readerHook: '冷面暗巷幸存者专破精密死局',
+          humanNoise: '紧张时会用拇指敲击袖内铜钱',
+          arcType: 'positive',
+        },
+        tags: ['主角'],
+        status: 'active',
+      },
     ],
     novel: {
       chapters: [
@@ -176,7 +198,14 @@ describe('Wave 1C — unified pre-write hard gate, unskippable text model & cros
   it('passes writing_style_established and feeds decon_source_excerpts/nouns when style-exemplars.json is active', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'closure-exemplar-pass-'));
     tempDirs.push(dir);
-    writeProject(dir);
+    writeProject(dir, {
+      creative_brief: {
+        rawRequirement: '主角暗巷破局',
+        genre: '悬疑',
+        tone: '冷峻',
+        creative_philosophy: { characterDesignSchools: ['toxic_defense_surgery'] },
+      },
+    });
     const rules = createDefaultWritingRulesConfig();
     rules.styleConfirmed = false;
     writeFileSync(path.join(dir, 'settings', 'writing-rules.json'), JSON.stringify(rules), 'utf8');
@@ -383,5 +412,81 @@ describe('Wave 1C — unified pre-write hard gate, unskippable text model & cros
     expect(cap).not.toContain('完全可跳过，跳过不影响任何功能');
     expect(cap).toContain('仅提取文风范段');
     expect(cap).toContain('foundation.text_model_configured');
+  });
+
+  it('hard-blocks Chapter 1 when characterDesignSchools is unset with guided options, and auto-exempts books with existing prose', async () => {
+    const ch1Dir = mkdtempSync(path.join(os.tmpdir(), 'closure-school-block-'));
+    tempDirs.push(ch1Dir);
+    writeProject(ch1Dir);
+    const rules = createDefaultWritingRulesConfig();
+    rules.styleConfirmed = true;
+    writeFileSync(
+      path.join(ch1Dir, 'settings', 'writing-rules.json'),
+      JSON.stringify(rules),
+      'utf8',
+    );
+    writeFileSync(path.join(ch1Dir, 'settings', 'style.md'), '# 文风\n冷峻克制写实。\n', 'utf8');
+
+    const runBlocked = vi.fn();
+    const blocked = await executeChapterWorkflow(
+      { episodeId: 'ep-01', chapterBrief: { goal: '暗巷反杀' } },
+      makeCtx(ch1Dir, 'sess-school-block', runBlocked),
+    );
+    expect(runBlocked).not.toHaveBeenCalled();
+    expect((blocked.metadata as { type?: string }).type).toBe('prewrite-readiness-blocked');
+    const valveMeta = (
+      blocked.metadata as {
+        readinessValve?: {
+          failedChecks: Array<{ checkId: string }>;
+          askAuthorQuestions: Array<{
+            checkId: string;
+            options: Array<{ id: string; description: string }>;
+          }>;
+        };
+      }
+    ).readinessValve;
+    expect(
+      valveMeta?.failedChecks.some(
+        (c) => c.checkId === 'foundation.character_design_school_established',
+      ),
+    ).toBe(true);
+    const q = valveMeta?.askAuthorQuestions.find(
+      (item) => item.checkId === 'foundation.character_design_school_established',
+    );
+    expect(q?.options.length).toBeGreaterThanOrEqual(3);
+    expect(q?.options.some((o) => o.id === 'school:custom')).toBe(true);
+    expect(q?.options[0]?.description).toContain('灵感参考：');
+
+    // Existing prose book auto-exempts the first-chapter school gate
+    const oldDir = mkdtempSync(path.join(os.tmpdir(), 'closure-school-exempt-'));
+    tempDirs.push(oldDir);
+    writeProject(oldDir);
+    writeFileSync(
+      path.join(oldDir, 'settings', 'writing-rules.json'),
+      JSON.stringify(rules),
+      'utf8',
+    );
+    writeFileSync(path.join(oldDir, 'settings', 'style.md'), '# 文风\n冷峻克制写实。\n', 'utf8');
+    writeFileSync(
+      path.join(oldDir, 'chapters', 'ch-01.md'),
+      '已有正文内容，老书自动豁免。',
+      'utf8',
+    );
+
+    const runExempt = vi.fn(async () => ({
+      runId: 'run-exempt',
+      status: 'completed' as const,
+      draftTitle: '第一章',
+      draftWordCount: 1200,
+      draftText: '正文',
+      routeDecision: { decision: 'accept_as_truth' as const, reason: 'ok' },
+      errors: [],
+    }));
+    const exemptRes = await executeChapterWorkflow(
+      { episodeId: 'ep-01', chapterBrief: { goal: '暗巷反杀' } },
+      makeCtx(oldDir, 'sess-school-exempt', runExempt),
+    );
+    expect(runExempt).toHaveBeenCalledTimes(1);
+    expect((exemptRes.metadata as { type?: string }).type).not.toBe('prewrite-readiness-blocked');
   });
 });

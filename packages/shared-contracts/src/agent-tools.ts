@@ -8,6 +8,9 @@
  */
 
 export * from './contracts/pre-write-valve';
+export * from './contracts/pre-write-valve-checks';
+export * from './contracts/character-design-schools';
+export * from './contracts/character-pipeline-radar';
 export * from './contracts/cognition';
 export * from './naming/nameAudit';
 export * from './naming/nameGenerator';

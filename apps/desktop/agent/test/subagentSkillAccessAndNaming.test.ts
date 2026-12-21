@@ -629,17 +629,74 @@ describe('Wave 8B Line 2: Plan A subagent readonly skill access, P0-6 namingCont
         preloadedSections?: { episodeAnchors?: string };
       };
       expect(briefPopulated.error).toBeUndefined();
+      const contractMd = (resPopulated.run?.artifacts?.['scene_execution_contract_markdown'] ??
+        '') as string;
+      const populatedRun = makeRun({
+        chapter_brief_input: { episodeId: 'ep1', brief: { goal: '雾港谈判试探' } },
+        scene_graph: sceneGraph,
+        episode_outlines: episodes,
+        asset_cards: [
+          {
+            id: 'c-lead',
+            type: 'character',
+            name: '沈怀舟',
+            characterTier: 'S',
+            personality: {
+              surface: '漫不经心的港务税官',
+              socialMask: '语调越温和越拿账本逼死对手的冷硬操盘手',
+            },
+            appearance: {
+              ironicProp: '磕掉漆的旧铁皮方糖盒',
+              idleActions: {
+                relaxed: '往冷红茶里连丢三块方糖',
+                tenseOrLying: '藏在身后的左手死攥冰冷铜筹码',
+                combatResolve: '咔哒合上停摆怀表的铜盖',
+              },
+            },
+          },
+          {
+            id: 'c-adult',
+            type: 'character',
+            name: '隐秘魅魔',
+            adultOnly: true,
+            personality: { socialMask: '不应泄漏的成人假面' },
+            appearance: { ironicProp: '不应泄漏的成人私物' },
+          },
+        ],
+      });
+      await node.run({ run: populatedRun, requirement: '' });
+      const activeContract = String(
+        populatedRun.artifacts['scene_execution_contract_markdown'] ?? contractMd,
+      );
       const anchors = briefPopulated.preloadedSections?.episodeAnchors ?? '';
       expect(anchors.length).toBeLessThanOrEqual(PRELOAD_BLOCK_CHAR_QUOTAS.episodeAnchors);
-      expect(anchors).toContain('【人物假面/私物/待机微动作】');
-      expect(anchors).toContain('沈怀舟');
-      expect(anchors).toContain('语调越温和越拿账本逼死对手的冷硬操盘手');
-      expect(anchors).toContain('磕掉漆的旧铁皮方糖盒');
-      expect(anchors).toContain('往冷红茶里连丢三块方糖');
-      expect(anchors).toContain('藏在身后的左手死攥冰冷铜筹码');
-      expect(anchors).toContain('咔哒合上停摆怀表的铜盖');
-      expect(anchors).not.toContain('不应泄漏的成人假面');
-      expect(anchors).not.toContain('不应泄漏的成人私物');
+      // Contract mode skips duplicate episodeAnchors block and delivers full micro-bible via scene_execution_contract_markdown
+      expect(anchors).not.toContain('【人物假面/私物/待机微动作】');
+      expect(activeContract).toContain('沈怀舟');
+      expect(activeContract).toContain('语调越温和越拿账本逼死对手的冷硬操盘手');
+      expect(activeContract).toContain('磕掉漆的旧铁皮方糖盒');
+      expect(activeContract).toContain('往冷红茶里连丢三块方糖');
+      expect(activeContract).toContain('藏在身后的左手死攥冰冷铜筹码');
+      expect(activeContract).toContain('咔哒合上停摆怀表的铜盖');
+      expect(activeContract).not.toContain('不应泄漏的成人假面');
+      expect(activeContract).not.toContain('不应泄漏的成人私物');
+
+      // 3) No-contract / cold-start fallback -> episodeAnchors still exposes the compact anchors block
+      const fallbackBlock = compileCharacterCraftAnchorsBlock({
+        assetCards: [
+          {
+            id: 'c-lead',
+            type: 'character',
+            name: '沈怀舟',
+            characterTier: 'S',
+            personality: { socialMask: '语调越温和越拿账本逼死对手的冷硬操盘手' },
+            appearance: { ironicProp: '磕掉漆的旧铁皮方糖盒' },
+          } as never,
+        ],
+      });
+      expect(fallbackBlock).toContain('【人物假面/私物/待机微动作】');
+      expect(fallbackBlock).toContain('沈怀舟');
+      expect(fallbackBlock).toContain('磕掉漆的旧铁皮方糖盒');
     });
   });
 });

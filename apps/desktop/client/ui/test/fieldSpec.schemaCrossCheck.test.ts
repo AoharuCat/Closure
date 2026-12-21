@@ -15,6 +15,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   assetCardSchema,
+  CHARACTER_ARC_TYPES,
+  CHARACTER_DESIGN_SCHOOL_IDS,
   narrativeSchema,
   secretsSchema,
   worldAndCanonSchema,
@@ -450,7 +452,24 @@ describe('FIELD_SPEC ↔ schema 双向对拍', () => {
   });
 
   it('vocabKey 全部命中词表 registry（非空实值）', () => {
-    expect(Object.keys(VOCAB_REGISTRY).length).toBe(14);
+    expect(Object.keys(VOCAB_REGISTRY).length).toBe(16);
+    expect(VOCAB_REGISTRY.CHARACTER_DESIGN_SCHOOL.map((item) => item.value)).toEqual([
+      ...CHARACTER_DESIGN_SCHOOL_IDS,
+    ]);
+    expect(VOCAB_REGISTRY.CHARACTER_ARC_TYPE.map((item) => item.value)).toEqual([
+      ...CHARACTER_ARC_TYPES,
+    ]);
+    expect(specPaths('character')).toEqual(
+      expect.arrayContaining([
+        'designSchoolOverride',
+        'soulCraft.readerHook',
+        'soulCraft.humanNoise',
+        'soulCraft.beliefLieAndCage',
+        'soulCraft.permanentHandicap',
+        'soulCraft.arcType',
+        'soulCraft.signatureMomentAndFinale',
+      ]),
+    );
     for (const type of CARD_TYPES) {
       for (const entry of specEntries(type)) {
         if (entry.vocabKey) {

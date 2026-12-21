@@ -48,12 +48,28 @@ import {
   type ProseScaleCalibration,
   type SceneCraftBlueprint,
 } from './screenwritingBlueprint';
+import type { ArcBeat, ArcRegistry } from './arc-registry';
+import {
+  deriveCharacterPipelineRadar,
+  type CharacterPipelineRadarResult,
+  type CharacterPresenceRecord,
+} from './character-pipeline-radar';
+import {
+  buildCharacterSchoolRemediationQuestion,
+  classifyScenePhaseKind,
+  composeSectionedExecutionContractMarkdown,
+  formatCharacterPipelineRadarReminders,
+  formatCharacterSchoolConstitutionSection,
+  type ContractSectionEntry,
+} from './characterSchoolContextHelpers';
+import type { NarrativePov } from './read-context';
 import {
   cleanStr,
   cleanStrList,
   compileOnStageCharacters,
   compileOnStageRelationStates,
   EMOTIONAL_OPENNESS_LABELS,
+  formatCharacterMicroBibleBlock,
   formatOnStageRelationStatesMarkdown,
   formatRelationAdvanceCapLine,
   pickCleanObj,
@@ -61,7 +77,10 @@ import {
   type OnStageCharacterMicroBible,
 } from './screenwritingOnStageContext';
 export {
+  buildCharacterSchoolRemediationQuestion,
+  classifyScenePhaseKind,
   EMOTIONAL_OPENNESS_LABELS,
+  formatCharacterPipelineRadarReminders,
   type CompiledOnStageRelationState,
   type OnStageCharacterMicroBible,
 };
@@ -75,9 +94,9 @@ export type CreativeBriefLike = Partial<z.infer<typeof creativeBriefSchema>>;
  * - Tier D (`compileChapterScreenwritingContext`): dynamic chapter execution contract (<= 1400 tokens)
  * - Formatter (`formatSceneExecutionContractMarkdown`): imperative Chinese 《导演场次执行单》
  */
-export const TIER_S_CONSTITUTION_DEFAULT_MAX_CHARS = 1400;
+export const TIER_S_CONSTITUTION_DEFAULT_MAX_CHARS = 1600;
 export const TIER_S_PINNED_CRAFT_DEFAULT_MAX_CHARS = 300;
-export const TIER_D_CONTRACT_DEFAULT_MAX_CHARS = 3100;
+export const TIER_D_CONTRACT_DEFAULT_MAX_CHARS = 4000;
 
 const OPENING_MODE_LABELS: Readonly<Record<OpeningMode, string>> = {
   newbie_contract: '新人签约强钩开局',
@@ -258,20 +277,13 @@ function formatPhilosophyOperationalRuleLines(
       `- 【${PHILOSOPHY_SHORT_LABELS[arch]}】${PHILOSOPHY_OPERATIONAL_RULES[arch].join('；')}。`,
   );
 }
-function labeledParts(pairs: ReadonlyArray<readonly [string, unknown]>): string[] {
-  return pairs.reduce<string[]>((acc, [k, v]) => {
-    const s = cleanStr(v);
-    if (s) acc.push(`${k}=${s}`);
-    return acc;
-  }, []);
-}
 function pushLabeled(
   lines: string[],
   prefix: string,
   pairs: ReadonlyArray<readonly [string, unknown]>,
   sep = '；',
 ): void {
-  const parts = labeledParts(pairs);
+  const parts = pairs.flatMap(([k, v]) => (cleanStr(v) ? [`${k}=${cleanStr(v)}`] : []));
   if (parts.length) lines.push(`${prefix}${parts.join(sep)}`);
 }
 /** Deterministic token estimate (CJK ≈ 0.43 tok/char, ASCII ≈ 0.28 tok/char). */
@@ -419,6 +431,13 @@ export function compileBookScreenwritingConstitution(
       `### 生效创作观操作律\n${formatPhilosophyOperationalRuleLines(effectivePhilosophyLens.effectiveArchetypes).join('\n')}`,
     );
     sectionsIncluded.push('philosophy_operational_rules');
+  }
+  const schoolConstSection = formatCharacterSchoolConstitutionSection(
+    bookPhilosophy?.characterDesignSchools,
+  );
+  if (schoolConstSection) {
+    sections.push(schoolConstSection);
+    sectionsIncluded.push('character_design_schools');
   }
 
   const rules = (input.writingRules ?? {}) as Partial<WritingRulesConfig>;
@@ -593,6 +612,11 @@ export interface ChapterScreenwritingContextInput {
   sceneIds?: ReadonlyArray<string>;
   creativePhilosophy?: CreativePhilosophy | null;
   creativeBrief?: CreativeBriefLike | Record<string, unknown> | null;
+  pov?: NarrativePov;
+  arcRegistry?: Pick<ArcRegistry, 'beats'> | readonly ArcBeat[] | null;
+  mentionRows?: readonly CharacterPresenceRecord[] | null;
+  currentOrdinal?: number;
+  characterPipelineRadar?: CharacterPipelineRadarResult | null;
 }
 
 function resolveMountedScenes(
@@ -781,6 +805,27 @@ export function compileChapterScreenwritingContext(
     input.relationshipGraph,
     input.assetCards,
   );
+  const phaseKind = classifyScenePhaseKind({
+    unitPhase: compiledEpisode?.unit_phase,
+    dramaticBudget: compiledEpisode?.dramaticBudget,
+    hasClimaxCard: Boolean(compiledEpisode?.climax_stakes_card),
+    sceneGoals: scenes.map((s) => s.craftBlueprint?.goal ?? s.summary ?? ''),
+    sceneMoods: scenes.map((s) => s.emotionPoint?.sceneMood ?? ''),
+    episodeTone: cleanStr((input.creativeBrief as CreativeBriefLike | null | undefined)?.tone),
+  });
+  const radar =
+    input.characterPipelineRadar ??
+    (input.arcRegistry || input.mentionRows
+      ? deriveCharacterPipelineRadar({
+          assetCards: input.assetCards,
+          growthCurves: input.growthCurves,
+          arcRegistry: input.arcRegistry,
+          mentionRows: input.mentionRows,
+          relationshipGraph: input.relationshipGraph,
+          currentOrdinal: input.currentOrdinal ?? compiledEpisode?.index ?? 0,
+          episodeOutlines: input.episodes ?? (episode ? [episode] : undefined),
+        })
+      : undefined);
   return {
     ...(resolvedEpisodeId ? { episodeId: resolvedEpisodeId } : {}),
     ...(input.chapterId ? { chapterId: input.chapterId } : {}),
@@ -790,7 +835,12 @@ export function compileChapterScreenwritingContext(
     ...(episodeEmotionPoint ? { episodeEmotionPoint } : {}),
     ...(chapterLens.effectiveArchetypes.length > 0 ? { effectivePhilosophyLens: chapterLens } : {}),
     scenes,
-    onStageCharacters: compileOnStageCharacters(presentIds, input.assetCards, input.growthCurves),
+    onStageCharacters: compileOnStageCharacters(presentIds, input.assetCards, input.growthCurves, {
+      pov: input.pov,
+      phaseKind,
+      bookSchools: bookPhilosophy?.characterDesignSchools,
+      radar,
+    }),
     ...(onStageRelationStates.length > 0 ? { onStageRelationStates } : {}),
   };
 }
@@ -932,74 +982,12 @@ function formatSceneDirectiveBlock(
   return lines.join('\n');
 }
 
-function formatCharacterMicroBibleBlock(ch: OnStageCharacterMicroBible): string {
-  const header = `- **${ch.name}**（${ch.characterId}${ch.characterTier ? ` · ${ch.characterTier}级` : ''}${ch.functionalRole ? ` · ${ch.functionalRole}` : ''}）`;
-  const parts: string[] = [];
-  if (ch.dramaticBone) {
-    pushLabeled(parts, '戏剧根骨：', [
-      ['生理', ch.dramaticBone.physiology],
-      ['社会', ch.dramaticBone.sociology],
-      ['心理', ch.dramaticBone.psychology],
-      ['致命缺陷', ch.dramaticBone.dramaticFlaw],
-      ['隐性需要', ch.dramaticBone.coreNeed],
-    ]);
-  }
-  if (ch.fourBeatJourney) {
-    const j = [
-      ch.fourBeatJourney.origin,
-      ch.fourBeatJourney.transition,
-      ch.fourBeatJourney.turn,
-      ch.fourBeatJourney.destination,
-    ]
-      .map(cleanStr)
-      .filter(Boolean);
-    if (j.length) parts.push(`四拍弧光：${j.join(' → ')}`);
-  }
-  if (ch.voice)
-    pushLabeled(parts, '声线行为：', [
-      ['口吻', ch.voice.speechStyle],
-      ['举止', ch.voice.behaviorStyle],
-    ]);
-  if (ch.appearance) {
-    pushLabeled(parts, '体态与微动作：', [
-      ['仪态', ch.appearance.attireAndDemeanor],
-      ['习惯动作', ch.appearance.habitualGesture],
-      ['反讽道具', ch.appearance.ironicProp],
-      ['松弛待机', ch.appearance.idleActions?.relaxed],
-      ['防备破绽', ch.appearance.idleActions?.tenseOrLying],
-      ['决断起手', ch.appearance.idleActions?.combatResolve],
-    ]);
-  }
-  if (ch.desireAndBottomline) {
-    const d = labeledParts([
-      ['欲望', ch.desireAndBottomline.coreDesire],
-      ['恐惧', ch.desireAndBottomline.coreFear],
-    ]);
-    if (ch.desireAndBottomline.oocAnchors?.length)
-      d.push(`严禁OOC=${ch.desireAndBottomline.oocAnchors.join('、')}`);
-    if (d.length) parts.push(`欲惧底线：${d.join('；')}`);
-  }
-  if (ch.presentAddressMatrix.length) {
-    parts.push(
-      `在场称呼红线：${ch.presentAddressMatrix.map((a) => `${a.speakerLabel}称其「${a.address}」${cleanStr(a.context) ? `(${cleanStr(a.context)})` : ''}`).join('；')}`,
-    );
-  }
-  if (ch.fanficCanon) {
-    pushLabeled(parts, '同人原作锚：', [
-      ['原作', ch.fanficCanon.canonRef],
-      ['锚定', ch.fanficCanon.consistency],
-      ['合理偏离', ch.fanficCanon.deviation],
-    ]);
-  }
-  return parts.length ? `${header}\n  ${parts.join('\n  ')}` : header;
-}
-
 export function formatSceneExecutionContractMarkdown(
   contract: ChapterSceneExecutionContract,
   options?: { maxChars?: number },
 ): string {
   const maxChars = options?.maxChars ?? TIER_D_CONTRACT_DEFAULT_MAX_CHARS;
-  const blocks: string[] = [];
+  const sectionEntries: ContractSectionEntry[] = [];
   const headerTag = [
     contract.chapterId ? `章=${contract.chapterId}` : '',
     contract.episode
@@ -1096,19 +1084,28 @@ export function formatSceneExecutionContractMarkdown(
       epLines.push(`- 防贤者时间续命种：${cleanStr(u.anti_deflation_renewal?.next_desire_seed)}`);
     if (u.boxScriptBudget) epLines.push(...formatBudgetLines(u.boxScriptBudget));
   }
-  if (epLines.length) blocks.push(`### 一、本集与单元执行目标\n${epLines.join('\n')}`);
+  if (epLines.length)
+    sectionEntries.push({
+      key: 'episode',
+      text: `### 一、本集与单元执行目标\n${epLines.join('\n')}`,
+    });
   const bookBaseline = contract.effectivePhilosophyLens?.bookBaseline ?? [];
   if (contract.scenes.length) {
-    blocks.push(
-      `### 二、逐场导演执行指令\n${contract.scenes.map((sc, i) => formatSceneDirectiveBlock(sc, i, bookBaseline)).join('\n\n')}`,
-    );
+    sectionEntries.push({
+      key: 'scenes',
+      text: `### 二、逐场导演执行指令\n${contract.scenes.map((sc, i) => formatSceneDirectiveBlock(sc, i, bookBaseline)).join('\n\n')}`,
+    });
   }
   if (contract.onStageCharacters.length)
-    blocks.push(
-      `### 三、在场人物执行微档案\n${contract.onStageCharacters.map(formatCharacterMicroBibleBlock).join('\n')}`,
-    );
+    sectionEntries.push({
+      key: 'characters',
+      text: `### 三、在场人物执行微档案\n${contract.onStageCharacters.map(formatCharacterMicroBibleBlock).join('\n')}`,
+    });
   if (contract.onStageRelationStates?.length) {
-    blocks.push(formatOnStageRelationStatesMarkdown(contract.onStageRelationStates));
+    sectionEntries.push({
+      key: 'relations',
+      text: formatOnStageRelationStatesMarkdown(contract.onStageRelationStates),
+    });
   }
   if (contract.phase) {
     const p = contract.phase;
@@ -1126,9 +1123,9 @@ export function formatSceneExecutionContractMarkdown(
       if (pre.length) pLines.push(`- 换图前兆：${pre.join('；')}`);
     }
     if (p.boxScriptBudget) pLines.push(...formatBudgetLines(p.boxScriptBudget));
-    blocks.push(`### 四、分卷坐标与约束\n${pLines.join('\n')}`);
+    sectionEntries.push({ key: 'phase', text: `### 四、分卷坐标与约束\n${pLines.join('\n')}` });
   }
-  if (!blocks.length) return '';
+  if (!sectionEntries.length) return '';
   const titleLine = headerTag ? `## 《导演场次执行单》（${headerTag}）` : '## 《导演场次执行单》';
-  return clampText(`${titleLine}\n\n${blocks.join('\n\n')}`, maxChars).text;
+  return composeSectionedExecutionContractMarkdown(titleLine, sectionEntries, maxChars);
 }

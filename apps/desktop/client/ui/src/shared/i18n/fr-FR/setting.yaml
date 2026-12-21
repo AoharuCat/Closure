@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: L'instant critique où il affronte sa faille profonde au prix d'un vrai sacrifice…
     fourBeatDestination: 4 · Aboutissement final
     fourBeatDestinationPlaceholder: Position finale et résonance après sa métamorphose ou son durcissement tragique…
+  designSchool:
+    daily_bond_charm: "Lueur quotidienne & réserve comique (réf. : Blue Archive)"
+    mythic_curse_bond: "Souhait mythique & malédiction épique (réf. : Type-Moon / FGO)"
+    structural_wound_dossier: "Blessure sociale & profil sobre (réf. : Arknights)"
+    catharsis_contrast_stage: "Chute de contraste & moment de grâce (réf. : HoYoverse / Shaoji)"
+    toxic_defense_surgery: "Défense toxique & chirurgie sombre (réf. : Limbus Company)"
+    classic_dramatic_web: "Dramaturgie classique & toile chorale (réf. : Sanderson / Truby / Weiland / shonen)"
+  arcType:
+    positive: "Arc positif (briser le mensonge vers la vérité)"
+    flat_impact: "Arc plat d'impact (conviction ferme qui transforme les autres)"
+    disillusionment: "Arc de désillusion (voir la vérité au prix fort)"
+    fall: "Arc de chute tragique (s'accrocher à l'illusion jusqu'à la ruine)"
+    corruption: "Arc de corruption (embrasser le mensonge sombre)"
   visibility:
     label: "Visibilité selon le point de vue"
     known: "Connu publiquement"
@@ -449,6 +462,7 @@ settingPage:
     personality: "Personnalité"
     desireAndBottomline: "Désirs et limites"
     dramaticBone: Ossature dramatique
+    soulCraft: "Âme du personnage & arc"
     abilities: "Capacités"
     voice: "Voix et manières"
     background: "Passé"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "Rang du personnage"
+      designSchoolOverride: "Remplacer l'école de conception (vide = défaut du livre)"
       basics-functionalRole: "Rôle fonctionnel"
       basics-aliases: "Alias"
       basics-gender: "Genre"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: Psychologie (défenses inconscientes et inerties mentales)
       dramaticBone-dramaticFlaw: Faille dramatique (point faible qui le replonge dans la crise)
       dramaticBone-coreNeed: Besoin profond (ce qui accomplit véritablement son arc)
+      soulCraft-readerHook: "Accroche d'entrée (contraste ou signe marquant)"
+      soulCraft-humanNoise: "Aspérités irrationnelles (tics, travers et petits égoïsmes)"
+      soulCraft-beliefLieAndCage: "Mensonge obsessionnel & cage mentale (la qualité devenue prison)"
+      soulCraft-permanentHandicap: "Handicap permanent (coût irréversible à vie)"
+      soulCraft-arcType: "Type d'arc du personnage"
+      soulCraft-signatureMomentAndFinale: "Scène signature & écho final"
       abilities-core: "Capacités clés"
       abilities-cost: "Coût et faiblesses"
       voice-speechStyle: "Style verbal"

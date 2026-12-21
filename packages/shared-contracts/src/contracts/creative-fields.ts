@@ -19,6 +19,11 @@ import {
   sceneCraftBlueprintSchema,
 } from './screenwritingBlueprint';
 import {
+  characterDesignSchoolIdSchema,
+  characterSoulCraftSchema,
+  onionRevealLayerSchema,
+} from './character-design-schools';
+import {
   SETTING_GATE_MAX_EXPR_LENGTH,
   SETTING_GATE_MAX_RULES_PER_TARGET,
   settingGateRuleSchema,
@@ -3281,22 +3286,17 @@ export function applyInfoReleaseActions(
   return { ...current, entries };
 }
 
-// ── Growth Curve 成长曲线（Story 8.5 角色弧生产线：array canonical + bounded action 写通道）──
+// ── Growth Curve 成长曲线（array canonical + bounded action 写通道）──
 //
-// 卡/弧分工（design D4 / asset-card-model spec）：卡存静态身份（story-start 快照），弧演变归本 field。
-// 生产入口 = leader 对话（弧内容是语义创作判断归 LLM——「角色的 wound 是什么」= 创作意图，ADR-3 范式
-// 判据）；落盘 = 本处 bounded action + 纯代码 projector（mirror applyAssetCardActions / applyEmotionCurveActions
-// 家族）。消费端：4.4 completeness arc 候选（readGrowthCurves 单源，arc-coverage.ts）/ 8.5 brief
-// characterProgressions 编译 / 8.2 弧审 character-arc 维设计侧对照。
-//
-// expected_downstream_consumers:
-// - Story 8.5 R1：growth_curve_update 工具（shell handler + agent builtin + ui WRITE_TOOLS 三处同步）。
-// - Story 8.5 R4：findArcCoverageGaps（arc-coverage.ts）leader 三态注入段。
-// - Story 4.4 / 8.2 既有读端（readGrowthCurves 归一，零破坏）。
+// 卡/弧分工：卡存静态身份（story-start 快照），弧演变归本 field。
+// 生产入口 = leader 对话；落盘 = 本处 bounded action + 纯代码 projector。
+// 消费端：completeness arc 候选（readGrowthCurves 单源，arc-coverage.ts）/ brief
+// characterProgressions 编译 / 弧审 character-arc 维设计侧对照。
 
 export const growthCurvePointSchema = z.object({
   turning_point: z.string(),
   linked_episode_ids: z.array(z.string()).default([]),
+  revealLayer: onionRevealLayerSchema.optional(),
 });
 
 export const growthCurveSchema = z.object({
@@ -3952,15 +3952,13 @@ export const characterFieldsSchema = z.object({
       deviation: z.string().optional(), // 偏离说明
     })
     .nullish(),
-  // Wave 1A：多马甲与掉马生命周期管理 + 配角独立性/反降智锚点（100% optional/nullish 向后兼容）
   masqueradeIdentities: z.array(characterMasqueradeItemSchema).optional(),
   npcAutonomy: characterNpcAutonomySchema.nullish(),
-  // Wave 9A：戏剧错位人设锚点（100% additive optional，零 migration）
   dramaticMisalignment: dramaticMisalignmentSchema.optional(),
-  // Wave 7：角色结构化命名与考据档案（100% additive optional，向后兼容旧项目）
   namingProfile: characterNamingProfileSchema.optional(),
-  // Wave 19B：L2 角色三维戏剧根骨（生理/社会/心理/缺陷/核心需要，100% additive optional）
   dramaticBone: dramaticBoneSchema.optional(),
+  designSchoolOverride: characterDesignSchoolIdSchema.optional(),
+  soulCraft: characterSoulCraftSchema.nullish(),
 });
 
 // §4.2 地点卡 location：统一 locations[]；嵌套→located_in（relationship_graph）。
@@ -4621,6 +4619,8 @@ export const PROTECTED_CORE_FIELD_PREFIXES: Record<AssetCardTypeLiteral, readonl
     'appearance',
     'desireAndBottomline',
     'dramaticBone',
+    'designSchoolOverride',
+    'soulCraft',
     'abilities.core',
     'voice',
     'fanficCanon',

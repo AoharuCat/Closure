@@ -45,6 +45,7 @@ import {
   stripStructuredRestrictedBlocks,
 } from '../writing-rules/dualTrackCanonIsolation';
 import { logger } from '../logger';
+import { extractCharacterForbiddenVocabLintIssues } from './characterSchoolAuditHelpers';
 import { resolveEpisodeId } from './nodeArtifactHelpers';
 
 /** 节点产出 artifact key（链段，mirror route_decision / storytime_drift 形态，非 creative field）。 */
@@ -423,10 +424,16 @@ export function createLintNode(deps: LintNodeDeps = {}): AgentNode {
         };
         run.artifacts[LINT_PROSE_DIAGNOSTICS_KEY] = proseDiagnostics;
 
+        const charVocabIssues = extractCharacterForbiddenVocabLintIssues({
+          text,
+          chapterId,
+          assetCards: lintCtx.assetCards,
+        });
         const mergedIssues = [
           ...agentBucket.issues,
           ...sixDimSlop.lintIssues,
           ...deconOrigin.advisoryIssues,
+          ...charVocabIssues,
         ];
         const summary = {
           total: mergedIssues.length,

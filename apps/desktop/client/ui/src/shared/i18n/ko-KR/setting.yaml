@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: 핵심 결함과 정면으로 맞서며 실제 대가를 치르는 선택의 순간…
     fourBeatDestination: 결 · 최종 귀결
     fourBeatDestinationPlaceholder: 변화를 이루거나 비극적으로 굳어진 뒤의 최종 위치와 여운…
+  designSchool:
+    daily_bond_charm: "일상의 미광·코미디 축적파 (참고: 『블루 아카이브』)"
+    mythic_curse_bond: "운명의 소원·서사시 저주파 (참고: 타입문 / FGO)"
+    structural_wound_dossier: "사회적 상흔·절제 측사파 (참고: 『명일방주』)"
+    catharsis_contrast_stage: "반전 낙차·개인 하이라이트파 (참고: HoYoverse / 샤오지)"
+    toxic_defense_surgery: "심리 방어·다크 수술파 (참고: Limbus Company)"
+    classic_dramatic_web: "정통 극작·왕도 군상극파 (참고: Sanderson / Truby / Weiland / 소년만화)"
+  arcType:
+    positive: "긍정 성장 아크 (거짓을 깨고 진실로)"
+    flat_impact: "플랫 충격 아크 (흔들림 없는 신념으로 주변을 변화)"
+    disillusionment: "환멸 각성 아크 (허망을 깨닫고 고통을 감수)"
+    fall: "비극 추락 아크 (착각에 매달려 파멸)"
+    corruption: "타락 변질 아크 (스스로 어두운 거짓을 수용)"
   visibility:
     label: "시점 가시성"
     known: "공개 정보"
@@ -449,6 +462,7 @@ settingPage:
     personality: "성격"
     desireAndBottomline: "욕망과 마지노선"
     dramaticBone: 서사 골격 (3층 구조)
+    soulCraft: "영혼 조형과 아크 설계"
     abilities: "능력"
     voice: "언어 및 행동 스타일"
     background: "배경 이력"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "인물 묘사 등급"
+      designSchoolOverride: "캐릭터 설계 학파 덮어쓰기 (비우면 작품 기본값)"
       basics-functionalRole: "기능성 인물 포지션"
       basics-aliases: "별칭"
       basics-gender: "성별"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: 심리적 골격 (무의식 방어기제와 사고 관성)
       dramaticBone-dramaticFlaw: 극적 결함 (반복해서 위기로 끌어당기는 약점)
       dramaticBone-coreNeed: 심층 핵심 욕구 (아크를 진정으로 완성하는 해답)
+      soulCraft-readerHook: "첫인상 기억 훅 (한눈에 각인되는 대비나 기호)"
+      soulCraft-humanNoise: "비합리적 인간미 (완벽함을 깨는 버릇과 사심)"
+      soulCraft-beliefLieAndCage: "집착의 거짓과 심리적 감옥 (장점이 곧 족쇄)"
+      soulCraft-permanentHandicap: "지울 수 없는 영구 제약 (평생 짊어지는 대가)"
+      soulCraft-arcType: "인물 아크 유형"
+      soulCraft-signatureMomentAndFinale: "결정적 명장면과 결말의 여운"
       abilities-core: "핵심 능력"
       abilities-cost: "대가와 약점"
       voice-speechStyle: "말투 스타일"

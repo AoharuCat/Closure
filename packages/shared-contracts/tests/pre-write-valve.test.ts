@@ -17,18 +17,26 @@ function makeProtagonistCard(): AssetCard {
     type: 'character',
     name: '林昭',
     tier: 'core',
+    characterTier: 'S',
     status: 'active',
     tags: [],
     relationships: [],
     sourceRefs: [],
     basics: { occupation: '书生剑客', faction: '白鹿书院' },
+    appearance: { visualSignature: '青衫袖口常沾旧墨与一枚裂纹玉扣' },
     personality: { surface: '温和', innerTruth: '警觉' },
     desireAndBottomline: {
       coreDesire: '查明灭门真相',
+      coreFear: '连累收留自己的书院同窗',
       oocAnchors: ['绝不滥杀无辜'],
     },
-    voice: { speechStyle: '克制冷峻' },
+    voice: { speechStyle: '克制冷峻', behaviorStyle: '落座前先扫视门窗退路' },
     background: { keyPastEvents: ['雨夜屠门幸存'] },
+    soulCraft: {
+      readerHook: '外温内冷的孤剑书生，嘴硬心软却总在暗处替人挡灾',
+      humanNoise: '紧张时会把宣纸角折成整齐小方块',
+      arcType: 'positive',
+    },
   };
 }
 

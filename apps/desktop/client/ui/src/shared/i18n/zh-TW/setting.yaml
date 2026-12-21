@@ -106,6 +106,19 @@ settingPage:
     fourBeatTurnPlaceholder: 直面核心缺陷並付出真實代價的抉擇瞬間…
     fourBeatDestination: 合 · 終局歸宿
     fourBeatDestinationPlaceholder: 完成蛻變或悲劇固化後的最終站位與餘韻…
+  designSchool:
+    daily_bond_charm: "日常微光·喜劇蓄水派（參考：《蔚藍檔案》）"
+    mythic_curse_bond: "命運願望·史詩詛咒派（參考：型月 / FGO）"
+    structural_wound_dossier: "社會傷疤·克制側寫派（參考：《明日方舟》）"
+    catharsis_contrast_stage: "反差落差·個人高光派（參考：米哈遊 / 燒雞）"
+    toxic_defense_surgery: "心理防禦·暗黑手術派（參考：Limbus Company）"
+    classic_dramatic_web: "經典編劇·王道群像派（參考：Sanderson / Truby / Weiland / 日漫）"
+  arcType:
+    positive: "正向成長弧（破妄立真）"
+    flat_impact: "穩態衝擊弧（Flat Arc·以定撼眾）"
+    disillusionment: "幻滅清醒弧（識破虛妄而承受痛感）"
+    fall: "悲劇墜落弧（執迷誤信致自我毀滅）"
+    corruption: "墮落異化弧（主動擁抱黑暗謊言）"
   visibility:
     label: "視角可見性"
     known: "公開已知"
@@ -449,6 +462,7 @@ settingPage:
     personality: "性格"
     desireAndBottomline: "欲望與底線"
     dramaticBone: 戲劇根骨
+    soulCraft: "靈魂核心與弧光設計"
     abilities: "能力"
     voice: "語言與行為風格"
     background: "背景經歷"
@@ -501,6 +515,7 @@ settingPage:
   field:
     character:
       characterTier: "人物刻畫等級"
+      designSchoolOverride: "角色設計學派覆蓋（留空沿用全書）"
       basics-functionalRole: "功能人物定位"
       basics-aliases: "別名"
       basics-gender: "性別"
@@ -532,6 +547,12 @@ settingPage:
       dramaticBone-psychology: 心理骨相（潛意識防衛與思維慣性）
       dramaticBone-dramaticFlaw: 戲劇缺陷（反覆拖入困境的軟肋）
       dramaticBone-coreNeed: 深層核心需要（真正完成弧光的答案）
+      soulCraft-readerHook: "首秀記憶鉤子（一眼記住的反差或符號）"
+      soulCraft-humanNoise: "非理性人性毛邊（去完美人的怪癖與私心）"
+      soulCraft-beliefLieAndCage: "執念謊言與心理牢籠（優點即牢籠）"
+      soulCraft-permanentHandicap: "不可消除的永久限制（伴隨終生的代價）"
+      soulCraft-arcType: "人物弧光類型"
+      soulCraft-signatureMomentAndFinale: "高光名場面與終局句號"
       abilities-core: "核心能力"
       abilities-cost: "代價與弱點"
       voice-speechStyle: "語言風格"

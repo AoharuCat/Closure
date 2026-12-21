@@ -1356,6 +1356,11 @@ describe('M7 PreWriteReadinessValve in closureChainIpc', () => {
           speechStyle: '言简意赅微带讽刺',
           behaviorStyle: '习惯先观察监控盲区再落步',
         },
+        soulCraft: {
+          readerHook: '黑框眼镜凡人凭冷静推理反制高维污染体',
+          humanNoise: '每次推眼镜都会在镜腿处停半拍',
+          arcType: 'positive',
+        },
       },
     ] as never;
     doc.scene_graph = {
@@ -1373,6 +1378,23 @@ describe('M7 PreWriteReadinessValve in closureChainIpc', () => {
       ],
       edges: [],
       lines: [],
+    } as never;
+    saveProject(projectDir, doc);
+
+    const missingSchool = (await checkReadiness(mainFrameEvent, {
+      projectPath: projectDir,
+      episodeId: 'ep1',
+      chapterBrief: { goal: '护送证人', tone: '紧张悬疑' },
+    })) as { failedChecks: Array<{ checkId: string }> };
+    expect(
+      missingSchool.failedChecks.some(
+        (c) => c.checkId === 'foundation.character_design_school_established',
+      ),
+    ).toBe(true);
+
+    doc.creative_brief = {
+      ...(doc.creative_brief as Record<string, unknown>),
+      creative_philosophy: { characterDesignSchools: ['toxic_defense_surgery'] },
     } as never;
     saveProject(projectDir, doc);
 

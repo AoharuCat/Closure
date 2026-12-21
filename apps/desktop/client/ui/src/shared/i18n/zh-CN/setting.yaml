@@ -128,7 +128,19 @@ settingPage:
     fourBeatTurnPlaceholder: "直面核心缺陷并付出真实代价的抉择瞬间…"
     fourBeatDestination: "合 · 终局归宿"
     fourBeatDestinationPlaceholder: "完成蜕变或悲剧固化后的最终站位与余韵…"
-  # ── P1-6：设定卡视角可见性 ──
+  designSchool:
+    daily_bond_charm: "日常微光·喜剧蓄水派（参考：《蔚蓝档案》）"
+    mythic_curse_bond: "命运愿望·史诗诅咒派（参考：型月 / FGO）"
+    structural_wound_dossier: "社会伤疤·克制侧写派（参考：《明日方舟》）"
+    catharsis_contrast_stage: "反差落差·个人高光派（参考：米哈游 / 烧鸡）"
+    toxic_defense_surgery: "心理防御·暗黑手术派（参考：Limbus Company）"
+    classic_dramatic_web: "经典编剧·王道群像派（参考：Sanderson / Truby / Weiland / 日漫）"
+  arcType:
+    positive: "正向成长弧（破妄立真）"
+    flat_impact: "稳态冲击弧（Flat Arc·以定撼众）"
+    disillusionment: "幻灭清醒弧（识破虚妄而承受痛感）"
+    fall: "悲剧坠落弧（执迷误信致自我毁灭）"
+    corruption: "堕落异化弧（主动拥抱黑暗谎言）"
   visibility:
     label: "视角可见性"
     known: "公开已知"
@@ -490,6 +502,7 @@ settingPage:
     personality: "性格"
     desireAndBottomline: "欲望与底线"
     dramaticBone: "戏剧根骨"
+    soulCraft: "灵魂内核与弧光设计"
     abilities: "能力"
     voice: "语言与行为风格"
     background: "背景经历"
@@ -548,6 +561,7 @@ settingPage:
   field:
     character:
       characterTier: "人物刻画等级"
+      designSchoolOverride: "角色设计学派覆盖（留空沿用全书）"
       basics-functionalRole: "功能人物定位"
       basics-aliases: "别名"
       basics-gender: "性别"
@@ -579,6 +593,12 @@ settingPage:
       dramaticBone-psychology: "心理骨相（潜意识防卫与思维惯性）"
       dramaticBone-dramaticFlaw: "戏剧缺陷（反复拖入困境的软肋）"
       dramaticBone-coreNeed: "深层核心需要（真正完成弧光的答案）"
+      soulCraft-readerHook: "首秀记忆钩子（一眼记住的反差或符号）"
+      soulCraft-humanNoise: "非理性人性毛边（去完美人的怪癖与私心）"
+      soulCraft-beliefLieAndCage: "执念谎言与心理牢笼（优点即牢笼）"
+      soulCraft-permanentHandicap: "不可消除的永久限制（伴随终生的代价）"
+      soulCraft-arcType: "人物弧光类型"
+      soulCraft-signatureMomentAndFinale: "高光名场面与终局句号"
       abilities-core: "核心能力"
       abilities-cost: "代价与弱点"
       voice-speechStyle: "语言风格"

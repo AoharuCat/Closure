@@ -8,7 +8,7 @@ system: |
   - volume(卷弧): arcRef=outline phase id(volumeArcs)；close=本卷 climax 与阶段主目标在正文真正落定（不按 estimated_chapters 机械判）。
   - unit(单元弧): arcRef=story_unit id(unitArcs)；advance=推进六步脉络(incident/desire/obstacle/solution/climax_twist/harvest_hook)；close=本单元 climax_twist + harvest_hook 在正文落定（必带原文 grounding）。
   - line(线弧): arcRef=scene_graph line id(lineArcs)；close=按 mice_type 收束契约收拢（参考 convergence_target）。
-  - growth(成长弧): arcRef=`growth:<characterId>`(growthArcs)；仅登 advance（不独立 close）。
+  - growth(成长弧): arcRef=`growth:<characterId>`(growthArcs)；仅登 advance（不独立 close）；可选 `revealLayer`(L1_hook|L2_daily|L3_vulnerability|L4_pressure_choice|L5_resonance)——仅当本章实质推进或揭示对应洋葱层位时标注，未推进不填。
 
   [幂等、grounding 与边界]
   - existingBeats 幂等: 同 (arcRef, episodeId, action) 覆盖，已登且无需修正则跳过；已 close 的弧不再登 advance。
@@ -28,4 +28,4 @@ user: |
   draftText(grounding 原文权威): {{draftText}}
 
   [输出 JSON 契约]（中文纯 JSON；无推进返 {"actions":[]}）
-  {"actions":[{"type":"add_beat","beat":{"episodeId":"<episodeId>","episodeIndex":<episodeIndex>,"arcRef":"<phaseId|storyUnitId|lineId|growth:<characterId>>","arcKind":"volume|unit|line|growth","action":"advance|close","note":"<可选一句话>","grounding":"<close必填原文片段;advance可选>"}}]}
+  {"actions":[{"type":"add_beat","beat":{"episodeId":"<episodeId>","episodeIndex":<episodeIndex>,"arcRef":"<phaseId|storyUnitId|lineId|growth:<characterId>>","arcKind":"volume|unit|line|growth","action":"advance|close","note":"<可选一句话>","grounding":"<close必填原文片段;advance可选>","revealLayer":"<growth可选:L1_hook|L2_daily|L3_vulnerability|L4_pressure_choice|L5_resonance>"}}]}
