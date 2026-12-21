@@ -90,8 +90,7 @@
 }
 
 .overview-setup-deck__title-row .overview-section-title,
-.overview-guardrails__title-row .overview-section-title,
-.overview-contract > .overview-setup-deck__title-row .overview-section-title {
+.overview-guardrails__title-row .overview-section-title {
   margin: 0;
 }
 
@@ -1986,4 +1985,300 @@
   gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
+}
+
+/* ── Genre Contract unified collapsible card shell & micro-cards ── */
+
+.overview-contract {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 20px 24px;
+  min-width: 0;
+  background-color: var(--layer-fill, var(--surface));
+  border: 1px solid var(--layer-stroke, var(--border-subtle));
+  border-radius: var(--radius-card, 8px);
+}
+
+.overview-contract [data-fui-focus-visible]::after {
+  border-color: var(--accent) !important;
+  outline-color: transparent !important;
+}
+
+.overview-contract .overview-deck-toggle-btn {
+  flex-shrink: 0;
+  border-radius: var(--borderRadiusMedium, 4px);
+  padding-inline: 12px;
+  min-height: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--on-surface-variant);
+  background-color: var(--surface-container-low, var(--colorNeutralBackground2));
+  border: 1px solid var(--colorNeutralStroke1, var(--border-default));
+  transition:
+    background-color var(--duration-faster) var(--curve-easy-ease),
+    border-color var(--duration-faster) var(--curve-easy-ease),
+    color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.overview-contract .overview-deck-toggle-btn:hover {
+  color: var(--on-surface);
+  background-color: var(--surface-container, var(--colorNeutralBackground2Hover));
+  border-color: var(--accent);
+}
+
+.overview-contract__body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-top: 16px;
+  min-width: 0;
+}
+
+.overview-contract-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.overview-contract-rules,
+.overview-contract-commitments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.overview-contract-rule,
+.overview-contract-commitment {
+  display: flex;
+  padding: 10px 12px;
+  min-width: 0;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-container-low, var(--colorNeutralBackground2));
+  transition:
+    border-color var(--duration-faster) var(--curve-easy-ease),
+    background-color var(--duration-faster) var(--curve-easy-ease);
+}
+
+.overview-contract-rule {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.overview-contract-commitment {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.overview-contract-rule:hover,
+.overview-contract-commitment:hover {
+  border-color: var(--border-default);
+}
+
+.overview-contract-rule.is-editing,
+.overview-contract-commitment.is-editing {
+  border-color: var(--accent);
+  background: var(--card-bg, var(--colorNeutralBackground1));
+}
+
+.overview-contract-rule__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overview-contract-rule__body.is-editable,
+.overview-contract-commitment-content.is-editable {
+  cursor: pointer;
+  border-radius: var(--borderRadiusSmall, 4px);
+}
+
+.overview-contract-rule__body.is-editable:focus-visible,
+.overview-contract-commitment-content.is-editable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.overview-contract-rule__index {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 20px;
+  margin-top: 1px;
+  padding-inline: 5px;
+  border-radius: var(--radius-2xs, 4px);
+  background: var(--surface-container, var(--colorNeutralBackground3));
+  color: var(--colorNeutralForeground3, var(--on-surface-variant));
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-contract-rule__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overview-contract-rule__title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--on-surface);
+  overflow-wrap: anywhere;
+}
+
+.overview-contract-rule-text,
+.overview-contract-commitment-content {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.overview-contract-commitment__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.overview-contract-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.overview-contract-icon-btn {
+  opacity: 0.7;
+  transition: opacity var(--duration-faster) var(--curve-easy-ease);
+}
+
+.overview-contract-rule:hover .overview-contract-icon-btn,
+.overview-contract-rule:focus-within .overview-contract-icon-btn,
+.overview-contract-commitment:hover .overview-contract-icon-btn,
+.overview-contract-commitment:focus-within .overview-contract-icon-btn,
+.overview-contract-icon-btn:hover,
+.overview-contract-icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.overview-contract-editor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--card-bg, var(--colorNeutralBackground1));
+  min-width: 0;
+}
+
+.overview-contract-editor-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.overview-contract-editor__type-input,
+.overview-contract-editor__textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.overview-contract-editor__type-input {
+  max-width: 320px;
+}
+
+.overview-contract-presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.overview-contract-presets__label {
+  font-size: 11px;
+  color: var(--colorNeutralForeground3, var(--on-surface-variant));
+  margin-inline-end: 4px;
+}
+
+.overview-contract-preset-btn.is-active {
+  color: var(--accent);
+  border-color: var(--colorBrandStroke2, var(--accent));
+  background: var(--accent-soft);
+}
+
+.overview-contract-editor__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.overview-contract-editor__hint {
+  font-size: 11px;
+  color: var(--colorNeutralForeground3, var(--on-surface-variant));
+}
+
+.overview-contract-editor__btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+@container overview-content (max-width: 560px) {
+  .overview-contract {
+    padding: 16px;
+  }
+
+  .overview-contract-rule {
+    flex-wrap: wrap;
+  }
+
+  .overview-contract-rule__body {
+    flex-basis: 100%;
+  }
+
+  .overview-contract-rule > .overview-contract-card-actions {
+    margin-inline-start: auto;
+  }
+
+  .overview-contract-editor__type-input {
+    max-width: 100%;
+  }
+
+  .overview-contract-editor__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .overview-contract-editor__btns {
+    justify-content: flex-end;
+  }
 }

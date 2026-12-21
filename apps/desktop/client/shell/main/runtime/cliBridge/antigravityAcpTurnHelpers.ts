@@ -27,6 +27,8 @@ import {
 } from './antigravityAcpSilentPatterns';
 
 export const DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS = 180_000;
+export const DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS = 360_000;
+export const MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS = 900_000;
 export const DEFAULT_ACP_POST_TEXT_IDLE_TIMEOUT_MS = 120_000;
 export const DEFAULT_ACP_TERMINAL_PARK_TIMEOUT_MS = 4_500;
 export const ACP_TERMINAL_TOOL_ACK_TEXT =
@@ -87,8 +89,9 @@ export interface AntigravityAcpHumanWaitYieldInfo {
   readonly repliesPromise: Promise<readonly CliToolReply[]>;
   readonly toolNames: readonly string[];
 }
+export type AcpStreamIdleTimeoutPhase = 'pre-text' | 'post-reasoning-pre-text' | 'post-text';
 export interface AcpStreamIdleTimeoutEvent {
-  readonly phase: 'pre-text' | 'post-text';
+  readonly phase: AcpStreamIdleTimeoutPhase;
   readonly timeoutMs: number;
   readonly hadText: boolean;
   readonly hadReasoning: boolean;
@@ -100,7 +103,7 @@ export class AntigravityAcpStreamIdleTimeoutError extends Error {
   readonly code = 'cli-acp-stream-idle-timeout';
   readonly retryable: boolean;
   constructor(
-    readonly phase: 'pre-text' | 'post-text',
+    readonly phase: AcpStreamIdleTimeoutPhase,
     readonly timeoutMs: number,
     readonly consecutiveMcpValidationFailures = 0,
     readonly lastValidationFailureTool?: string,
@@ -127,23 +130,29 @@ export class AntigravityAcpContextResetError extends Error {
 export function resolveIdleTimeoutMs(
   explicit: number | undefined,
   envKey: string,
-  fallbackMs: number,
-): number {
+  fallback: number,
+) {
   if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit > 0)
     return Math.floor(explicit);
   const parsed = Number(process.env[envKey]?.trim());
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallbackMs;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
-const IMAGE_ARTIFACT_NESTED_KEYS = [
-  'screenshots',
-  'frames',
-  'overview',
-  'snapshot',
-  'webSnapshot',
-  'mediaObservation',
-  'artifacts',
-  'observation',
-] as const;
+export function resolvePostReasoningIdleTimeoutMs(
+  explicit: number | undefined,
+  preTextMs: number,
+  explicitPre = false,
+): number {
+  const fb = explicitPre ? preTextMs : DEFAULT_ACP_POST_REASONING_IDLE_TIMEOUT_MS;
+  const raw = resolveIdleTimeoutMs(explicit, 'CLOSURE_ACP_POST_REASONING_IDLE_TIMEOUT_MS', fb);
+  return Math.min(
+    Math.max(raw, preTextMs),
+    Math.max(preTextMs, MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS),
+  );
+}
+const IMAGE_ARTIFACT_NESTED_KEYS =
+  'screenshots,frames,overview,snapshot,webSnapshot,mediaObservation,artifacts,observation'.split(
+    ',',
+  );
 function collectImageArtifactPaths(value: unknown, out: Set<string>, depth = 0): void {
   if (depth > 5 || out.size >= 16 || value == null) return;
   if (Array.isArray(value)) {
@@ -267,22 +276,20 @@ export async function readCommittedAcpTerminalReplies(input: {
     ? undefined
     : ordered;
 }
-
 export async function waitForAcpTerminalParkCompletion(
   running: Promise<void> | undefined,
   stopSignal: AbortSignal | undefined,
   timeoutMs: number,
 ): Promise<void> {
-  if (!running) return;
+  if (!running || stopSignal?.aborted) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onStop: (() => void) | undefined;
   try {
     await Promise.race([
       running,
       new Promise<void>((resolve) => {
-        if (stopSignal?.aborted) return resolve();
         if (stopSignal) {
-          onStop = () => resolve();
+          onStop = resolve;
           stopSignal.addEventListener('abort', onStop, { once: true });
         }
         timer = setTimeout(resolve, timeoutMs);
@@ -290,10 +297,9 @@ export async function waitForAcpTerminalParkCompletion(
     ]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
-    if (stopSignal && onStop !== undefined) stopSignal.removeEventListener('abort', onStop);
+    if (stopSignal && onStop) stopSignal.removeEventListener('abort', onStop);
   }
 }
-
 export async function prepareAcpGracefulTerminalPark(input: {
   readonly adapter: unknown;
   readonly sessionId: string;
@@ -313,7 +319,6 @@ export async function prepareAcpGracefulTerminalPark(input: {
   const armed = controller.armTerminalPark(input.sessionId);
   return armed.armed ? { replies, timeoutMs: armed.timeoutMs } : undefined;
 }
-
 export function degradeAcpToolImagesForReply(name: string, reply: CliToolReply) {
   const imageParts = reply.parts?.filter((part) => part.type === 'image') ?? [];
   const nonImageParts = reply.parts?.filter((part) => part.type !== 'image');
@@ -333,7 +338,6 @@ export function degradeAcpToolImagesForReply(name: string, reply: CliToolReply) 
   }
   return { output, metadata, nonImageParts };
 }
-
 type SilentPromptResult = { readonly response: PromptResponse } | { readonly error: unknown };
 type SilentRoundBase = {
   readonly currentSlashCommands: () => Iterable<string>;
@@ -343,7 +347,6 @@ type SilentRoundBase = {
   readonly getFailure: () => unknown;
   readonly resetRoundState: () => void;
 };
-
 async function runSilentAcpRound(
   p: Pick<SilentRoundBase, 'assertContinuation' | 'wait' | 'sendPrompt' | 'getFailure'> & {
     readonly blocks: ContentBlock[];
@@ -374,7 +377,6 @@ async function runSilentAcpRound(
   }
   return terminal.response;
 }
-
 export async function runAcpChunkedSeedRounds(
   params: SilentRoundBase & {
     readonly seedRounds: readonly (readonly string[])[];
@@ -413,7 +415,6 @@ export async function runAcpChunkedSeedRounds(
   }
   return accumulated;
 }
-
 export async function runAcpWarmupProbeRounds(
   params: SilentRoundBase & {
     readonly policy: AcpWarmupProbePolicy;
@@ -458,7 +459,6 @@ export async function runAcpWarmupProbeRounds(
   }
   return accumulated;
 }
-
 export async function runAcpTerminalParkClose(params: {
   readonly eligible: boolean;
   readonly adapter?: { cancel?: (sessionId: string, reason: string) => Promise<void> | void };

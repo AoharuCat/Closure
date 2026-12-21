@@ -731,7 +731,9 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
         </ClosureFluentProvider>,
       );
 
+      fireEvent.click(screen.getByTestId('overview-contract-toggle-btn'));
       expect(screen.getByTestId('overview-commitments-section')).toBeTruthy();
+      fireEvent.click(screen.getByTestId('overview-commitment-add-open-btn'));
       fireEvent.change(screen.getByTestId('overview-commitment-type-input'), {
         target: { value: '基调' },
       });
@@ -1112,6 +1114,9 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
         </ClosureFluentProvider>,
       );
 
+      fireEvent.click(screen.getByTestId('overview-contract-toggle-btn'));
+      fireEvent.click(screen.getByTestId('overview-commitment-edit-0'));
+
       const typeInput = screen.getByTestId('overview-commitment-type-0') as HTMLInputElement;
       typeInput.focus();
       expect(document.activeElement).toBe(typeInput);
@@ -1123,6 +1128,16 @@ describe('Wave 6 Core UI P0/P1/P2 Regression Suite', () => {
       fireEvent.change(typeInput, { target: { value: '节奏感极强' } });
       expect(screen.getByTestId('overview-commitment-type-0')).toBe(typeInput);
       expect(document.activeElement).toBe(typeInput);
+      // Buffered locally: store stays untouched until Save is clicked.
+      expect(
+        (
+          useAppStore.getState().creativeFields.creative_brief as {
+            commitments?: Array<{ type: string }>;
+          }
+        )?.commitments?.[0]?.type,
+      ).toBe('节奏');
+
+      fireEvent.click(screen.getByTestId('overview-commitment-save-0'));
       expect(
         (
           useAppStore.getState().creativeFields.creative_brief as {

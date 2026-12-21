@@ -48,6 +48,7 @@ import { CommercialCompassSection } from './CommercialCompassSection';
 import { CreativePhilosophySection } from './CreativePhilosophySection';
 import { ContentModeSwitchConfirmDialog } from './ContentModeSwitchConfirmDialog';
 import { GenreCascadeBar } from './GenreCascadeBar';
+import { GenreContractSection } from './GenreContractSection';
 import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
 import {
   MapTransitionPrecursorsBar,
@@ -264,11 +265,8 @@ export function OverviewPage() {
   const scheduleGitStatusRefresh = useAppStore((s) => s.scheduleGitStatusRefresh);
   const setGitDirtyCount = useAppStore((s) => s.setGitDirtyCount);
 
-  // Story 2.5 承诺区 inline 输入框状态（genre_tags / world_constitution / commitments）。
+  // Story 2.5 承诺区 inline 输入框状态（genre_tags）。
   const [genreTagInput, setGenreTagInput] = useState('');
-  const [constitutionInput, setConstitutionInput] = useState('');
-  const [commitmentTypeInput, setCommitmentTypeInput] = useState('');
-  const [commitmentContentInput, setCommitmentContentInput] = useState('');
 
   // Wave 3A + M-P1-27: Collapse heavy setup deck by default so cover, stats & progress fit in
   // the first screen; auto-expand during Spotlight Tour Stop 1 (`overview-guardrails`).
@@ -1114,72 +1112,24 @@ export function OverviewPage() {
       rawRequirement: creativeBrief?.rawRequirement ?? '',
     });
   };
-  const addConstitution = (rule: string) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    const trimmed = rule.trim();
-    if (!trimmed) return;
-    updateField('world_setting', {
-      ...worldSetting,
-      world_constitution: [...worldConstitution, trimmed],
-    });
-    setConstitutionInput('');
-  };
-  const removeConstitution = (idx: number) => {
+  const updateWorldConstitution = (next: string[]) => {
     if (isSandboxShowcase) {
       notifySandboxReadonly(resolvedLocale);
       return;
     }
     updateField('world_setting', {
       ...worldSetting,
-      world_constitution: worldConstitution.filter((_, i) => i !== idx),
+      world_constitution: next,
     });
   };
-  const addCommitment = (typeText: string, contentText: string) => {
+  const updateCommitments = (next: Array<{ type: string; content: string }>) => {
     if (isSandboxShowcase) {
       notifySandboxReadonly(resolvedLocale);
       return;
     }
-    const cleanType = typeText.trim();
-    const cleanContent = contentText.trim();
-    if (!cleanType || !cleanContent) return;
-    updateField('creative_brief', {
-      ...creativeBrief,
-      commitments: [...commitments, { type: cleanType, content: cleanContent }],
-      rawRequirement: creativeBrief?.rawRequirement ?? '',
-    });
-    setCommitmentTypeInput('');
-    setCommitmentContentInput('');
-  };
-  const updateCommitmentAt = (idx: number, patch: { type?: string; content?: string }) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    const next = commitments.map((item, i) =>
-      i === idx
-        ? {
-            type: patch.type !== undefined ? patch.type : item.type,
-            content: patch.content !== undefined ? patch.content : item.content,
-          }
-        : item,
-    );
     updateField('creative_brief', {
       ...creativeBrief,
       commitments: next,
-      rawRequirement: creativeBrief?.rawRequirement ?? '',
-    });
-  };
-  const removeCommitment = (idx: number) => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    updateField('creative_brief', {
-      ...creativeBrief,
-      commitments: commitments.filter((_, i) => i !== idx),
       rawRequirement: creativeBrief?.rawRequirement ?? '',
     });
   };
@@ -2074,166 +2024,16 @@ export function OverviewPage() {
           />
         ) : null}
 
-        {/* ── Story 2.5 GenreContract 承诺区（五轴题材选择已前置至节奏标尺之上） ── */}
-        <section className="overview-contract closure-card">
-          <div className="overview-setup-deck__title-row">
-            <h3 className="overview-section-title">{t('overview.contractSection')}</h3>
-          </div>
-
-          {/* world_constitution：inline 列表加删（impossible list） */}
-          <div className="overview-contract-group">
-            <span className="overview-contract-label">
-              {t('overview.contractWorldConstitution')}
-            </span>
-            {worldConstitution.length > 0 && (
-              <ul className="overview-contract-rules">
-                {worldConstitution.map((rule, i) => (
-                  <li key={`${rule}-${i}`} className="overview-contract-rule">
-                    <span className="overview-contract-rule-text">{rule}</span>
-                    {!isSandboxShowcase ? (
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        icon={<DismissRegular />}
-                        className="overview-contract-rule-remove"
-                        onClick={() => {
-                          removeConstitution(i);
-                        }}
-                        title={t('overview.contractWorldConstitutionRemove')}
-                        aria-label={`${t('overview.contractWorldConstitutionRemove')} ${rule}`}
-                      />
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {!isSandboxShowcase ? (
-              <div className="overview-contract-add-row">
-                <Input
-                  className="overview-contract-rule-input"
-                  aria-label={t('overview.contractWorldConstitutionAdd')}
-                  placeholder={t('overview.contractWorldConstitutionHint')}
-                  value={constitutionInput}
-                  onChange={(e) => {
-                    setConstitutionInput(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      addConstitution(constitutionInput);
-                    }
-                  }}
-                />
-                <Button
-                  icon={<AddRegular />}
-                  disabled={!constitutionInput.trim()}
-                  onClick={() => {
-                    addConstitution(constitutionInput);
-                  }}
-                >
-                  {t('overview.contractWorldConstitutionAdd')}
-                </Button>
-              </div>
-            ) : null}
-          </div>
-
-          {/* P1-07：commitments 开放作者直接编辑、新增与删除保存。 */}
-          <div className="overview-contract-group" data-testid="overview-commitments-section">
-            <span className="overview-contract-label">{t('overview.contractCommitments')}</span>
-            {commitments.length > 0 ? (
-              <ul className="overview-contract-commitments">
-                {commitments.map((c, i) => (
-                  <li key={i} className="overview-contract-commitment">
-                    {!isSandboxShowcase ? (
-                      <>
-                        <Input
-                          size="small"
-                          className="overview-contract-commitment-type"
-                          data-testid={`overview-commitment-type-${i}`}
-                          aria-label={t('overview.contractCommitmentTypePlaceholder')}
-                          value={c.type}
-                          onChange={(e) => {
-                            updateCommitmentAt(i, { type: e.target.value });
-                          }}
-                        />
-                        <Input
-                          size="small"
-                          className="overview-contract-commitment-content"
-                          data-testid={`overview-commitment-content-${i}`}
-                          aria-label={t('overview.contractCommitmentContentPlaceholder')}
-                          value={c.content}
-                          onChange={(e) => {
-                            updateCommitmentAt(i, { content: e.target.value });
-                          }}
-                        />
-                        <Button
-                          appearance="subtle"
-                          size="small"
-                          icon={<DismissRegular />}
-                          className="overview-contract-rule-remove"
-                          data-testid={`overview-commitment-remove-${i}`}
-                          onClick={() => {
-                            removeCommitment(i);
-                          }}
-                          title={t('overview.contractCommitmentRemove')}
-                          aria-label={`${t('overview.contractCommitmentRemove')} ${c.type}`}
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <span className="overview-contract-commitment-type">{c.type}</span>
-                        <span className="overview-contract-commitment-content">{c.content}</span>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="overview-empty-hint">{t('overview.contractCommitmentsEmpty')}</p>
-            )}
-            {!isSandboxShowcase ? (
-              <div className="overview-contract-add-row">
-                <Input
-                  size="small"
-                  data-testid="overview-commitment-type-input"
-                  aria-label={t('overview.contractCommitmentTypePlaceholder')}
-                  placeholder={t('overview.contractCommitmentTypePlaceholder')}
-                  value={commitmentTypeInput}
-                  onChange={(e) => {
-                    setCommitmentTypeInput(e.target.value);
-                  }}
-                />
-                <Input
-                  size="small"
-                  className="overview-contract-rule-input"
-                  data-testid="overview-commitment-content-input"
-                  aria-label={t('overview.contractCommitmentContentPlaceholder')}
-                  placeholder={t('overview.contractCommitmentContentPlaceholder')}
-                  value={commitmentContentInput}
-                  onChange={(e) => {
-                    setCommitmentContentInput(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      addCommitment(commitmentTypeInput, commitmentContentInput);
-                    }
-                  }}
-                />
-                <Button
-                  icon={<AddRegular />}
-                  data-testid="overview-commitment-add-btn"
-                  disabled={!commitmentTypeInput.trim() || !commitmentContentInput.trim()}
-                  onClick={() => {
-                    addCommitment(commitmentTypeInput, commitmentContentInput);
-                  }}
-                >
-                  {t('overview.contractCommitmentAdd')}
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        </section>
+        {/* ── Story 2.5 GenreContract 承诺区（默认折叠统一卡片壳）── */}
+        <GenreContractSection
+          worldConstitution={worldConstitution}
+          commitments={commitments}
+          projectPath={projectPath}
+          isReadOnly={isSandboxShowcase}
+          resolvedLocale={resolvedLocale}
+          onUpdateWorldConstitution={updateWorldConstitution}
+          onUpdateCommitments={updateCommitments}
+        />
 
         {/* ── Wave 3A：六大网文防写崩护栏面板（按频道与项目尺度自适应显隐）── */}
         <WorldGuardrailsSection bookDistributionProfile={effectiveProfile} />

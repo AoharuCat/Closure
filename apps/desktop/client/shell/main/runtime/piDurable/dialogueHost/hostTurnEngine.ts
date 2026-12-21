@@ -41,34 +41,33 @@ import type {
 } from '@earendil-works/pi-ai';
 import { ProtocolCapabilityError } from '@closure/model-protocols';
 import { isPiTextCarrierProtocol } from '@closure/desktop-agent';
-import type {
-  PiNativeThinkingLevel,
-  PiNativeThinkingOverride,
-  ModelRef,
-  PiNativeToolSpec,
-  PiNativeTurnInput,
-  PiNativeHistoryMessage,
-  GenerateFallbackEntry,
-  PiNativeGenerationControls,
-  PiNativeOneShotInput,
-  PiAuthorityBinding,
-  PiNativeLiveToolOccurrence,
-  PiNativeTurnEvent,
-  PiNativeToolExecute,
-  ResolvedModel,
-  Json,
-  PiNativeCardRunInput,
-  PiNativeUsage,
-  PiNativeCardRunRecord,
-  ResearchActivityConversationEntry,
-  PiNativeBridgeTurnInput,
-} from '@closure/shared-contracts';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
 import {
   cliObservedBudgetSchema,
   isCliProtocol,
   cliExecutionSourceSchema,
+  type PiNativeThinkingLevel,
+  type PiNativeThinkingOverride,
+  type ModelRef,
+  type PiNativeToolSpec,
+  type PiNativeTurnInput,
+  type PiNativeHistoryMessage,
+  type GenerateFallbackEntry,
+  type PiNativeGenerationControls,
+  type PiNativeOneShotInput,
+  type PiAuthorityBinding,
+  type PiNativeLiveToolOccurrence,
+  type PiNativeTurnEvent,
+  type PiNativeToolExecute,
+  type ResolvedModel,
+  type Json,
+  type PiNativeCardRunInput,
+  type PiNativeUsage,
+  type PiNativeCardRunRecord,
+  type ResearchActivityConversationEntry,
+  type PiNativeBridgeTurnInput,
+  type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
+import { resolveModel } from '../../../ipc/modelGatewayIpc';
 import {
   getCliProviderAdapter,
   qualifyCliExecution,
@@ -116,7 +115,6 @@ import {
 import { canonicalJsonHash } from '../../storeRuntimeCore';
 import type { NativeChapterAuthorContinuation } from '../nativeChapterAuthorContinuation';
 import { discardNeverAdmittedTurnIdentity } from '../nativeEmptyOperationMap';
-import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../modelsGateway';
 import { captureNativeToolManifest as captureToolManifest } from '../nativeOperationTool';
 import {
@@ -1929,6 +1927,7 @@ export function createHostTurnEngine(deps: {
                 return receipts;
               },
             };
+            const freezeClone = <T>(v: T) => Object.freeze(structuredClone(v));
             const external = new NativeExternalTurn(
               adapter,
               {
@@ -1943,68 +1942,68 @@ export function createHostTurnEngine(deps: {
                 requestId: input.requestId,
                 mode: input.externalMode ?? (input.tools.length ? 'closure-tools' : 'text-only'),
                 budget: cliBudget!,
-                ...(cliExecutionSource === undefined
-                  ? {}
-                  : { executionSource: cliExecutionSource }),
+                ...(cliExecutionSource !== undefined
+                  ? { executionSource: cliExecutionSource }
+                  : {}),
                 system: input.systemPrompt ?? '',
                 messages: [],
                 tools: input.tools,
-                ...(externalThinking === undefined ? {} : { thinking: externalThinking }),
-                ...(effectiveGeneration === undefined ? {} : { generation: effectiveGeneration }),
-                ...(input.jsonCompletionAllowance === undefined
-                  ? {}
-                  : {
-                      jsonCompletionAllowance: Object.freeze(
-                        structuredClone(input.jsonCompletionAllowance),
-                      ),
-                    }),
-                ...(input.markdownOutputAllocation === undefined
-                  ? {}
-                  : {
-                      markdownOutputAllocation: Object.freeze(
-                        structuredClone(input.markdownOutputAllocation),
-                      ),
-                    }),
-                ...(input.maxOutputTokens === undefined
-                  ? {}
-                  : { maxOutputTokens: input.maxOutputTokens }),
+                ...(externalThinking !== undefined ? { thinking: externalThinking } : {}),
+                ...(effectiveGeneration !== undefined ? { generation: effectiveGeneration } : {}),
+                ...(input.jsonCompletionAllowance !== undefined
+                  ? { jsonCompletionAllowance: freezeClone(input.jsonCompletionAllowance) }
+                  : {}),
+                ...(input.markdownOutputAllocation !== undefined
+                  ? { markdownOutputAllocation: freezeClone(input.markdownOutputAllocation) }
+                  : {}),
+                ...(input.maxOutputTokens !== undefined
+                  ? { maxOutputTokens: input.maxOutputTokens }
+                  : {}),
                 maxRounds: cliBudget!.maxVisibleRounds,
                 signal: input.abort,
               },
               initialHttp?.qualifyConsent ?? qualifyPrimary,
               async (reason, partial) => {
-                if (partial) {
-                  const errorMessage =
-                    (typeof reason === 'string' ? reason.trim() : '') || 'turn-aborted';
-                  const partialTurnInput: PiNativeBridgeTurnInput & {
-                    readonly errorMessage?: string;
-                  } = {
-                    projectPath,
-                    sessionId: input.externalSessionId!,
-                    role: 'assistant',
-                    content: partial.text,
-                    reasoning: partial.reasoning,
-                    modelRef: partial.modelRef,
-                    usage: partial.usage,
-                    isError: true,
-                    stopReason: partial.stopReason,
-                    errorMessage,
-                    requestId: `cli-partial:${partial.attemptId}:${partial.taskId}`,
-                    metadata: {
-                      kind: 'native-cli-partial',
-                      originalRequestId: input.requestId,
-                      generationTaskId: partial.taskId,
-                      invocationAttemptId: partial.attemptId,
-                      conversationId,
-                      ...(partial.modelIdentity === undefined
-                        ? {}
-                        : { modelIdentity: partial.modelIdentity }),
-                    },
-                  };
-                  await late.ports.recordExternalTurn(partialTurnInput);
-                }
                 await host.runtime.authority.cancelAuthorityQueued('conversation', conversationId);
                 await input.conversation.abort(host.context);
+                if (!partial) return;
+                const tid = partial.taskId.trim() ? Number(partial.taskId) : 0;
+                const existing =
+                  Number.isSafeInteger(tid) && tid > 0
+                    ? await host.runtime.adapter.all<{ id: number }>(
+                        "SELECT id FROM entries WHERE conversation_id = ? AND json_extract(record, '$.kind') = 'pi.assistant' AND json_extract(record, '$.byTaskId') = ? LIMIT 1",
+                        Number(conversationId),
+                        tid,
+                      )
+                    : [];
+                if (existing.length > 0) {
+                  log(`pi host: skip duplicate partial ${conversationId} task=${partial.taskId}`);
+                  return;
+                }
+                const errorMessage =
+                  (typeof reason === 'string' ? reason.trim() : '') || 'turn-aborted';
+                const partialTurn: PiNativeBridgeTurnInput & { readonly errorMessage?: string } = {
+                  projectPath,
+                  sessionId: input.externalSessionId!,
+                  role: 'assistant',
+                  content: partial.text,
+                  reasoning: partial.reasoning,
+                  modelRef: partial.modelRef,
+                  usage: partial.usage,
+                  isError: true,
+                  stopReason: partial.stopReason,
+                  errorMessage,
+                  requestId: `cli-partial:${partial.attemptId}:${partial.taskId}`,
+                  metadata: {
+                    kind: 'native-cli-partial',
+                    originalRequestId: input.requestId,
+                    generationTaskId: partial.taskId,
+                    invocationAttemptId: partial.attemptId,
+                    conversationId,
+                    ...(partial.modelIdentity ? { modelIdentity: partial.modelIdentity } : {}),
+                  },
+                };
+                await late.ports.recordExternalTurn(partialTurn);
               },
               capabilities,
               {

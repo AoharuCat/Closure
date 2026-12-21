@@ -69,9 +69,11 @@ import {
   isAcpHumanWaitYieldAbortError,
   parseAcpPromptUsage,
   resolveIdleTimeoutMs,
+  resolvePostReasoningIdleTimeoutMs,
   runAcpChunkedSeedRounds,
   runAcpWarmupProbeRounds,
   type AcpStreamIdleTimeoutEvent,
+  type AcpStreamIdleTimeoutPhase,
   type AcpWarmupProbePolicy,
   type AntigravityAcpHumanWaitYieldInfo,
 } from './antigravityAcpTurnHelpers';
@@ -109,6 +111,7 @@ const OCCUPANCY_SHRINK_MAX_RATIO = 0.75;
 export type AntigravityAcpTurnRuntimeOptions = AntigravityAcpTurnOptions & {
   readonly warmupProbePolicy?: AcpWarmupProbePolicy;
   readonly onWarmupCompleted?: () => void;
+  readonly postReasoningIdleTimeoutMs?: number;
 };
 
 /**
@@ -168,6 +171,13 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
     'CLOSURE_ACP_PRE_TEXT_IDLE_TIMEOUT_MS',
     DEFAULT_ACP_PRE_TEXT_IDLE_TIMEOUT_MS,
   );
+  const postReasoningIdleTimeoutMs = resolvePostReasoningIdleTimeoutMs(
+    options.postReasoningIdleTimeoutMs,
+    preTextIdleTimeoutMs,
+    typeof options.preTextIdleTimeoutMs === 'number' &&
+      Number.isFinite(options.preTextIdleTimeoutMs) &&
+      options.preTextIdleTimeoutMs > 0,
+  );
   const postTextIdleTimeoutMs = resolveIdleTimeoutMs(
     options.postTextIdleTimeoutMs,
     'CLOSURE_ACP_POST_TEXT_IDLE_TIMEOUT_MS',
@@ -225,11 +235,29 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
   };
   const canWatchIdle = (): boolean =>
     promptInFlight && active && !waitingSignal.aborted && !finishAccepted && pendingToolCount === 0;
+  const emitPhase = (
+    phase: 'connecting' | 'waiting_first_token' | 'tool_running',
+    detailKey: 'acp_handshake' | 'acp_seed' | 'model_wait' | 'tool_call',
+    toolName?: string,
+  ): void => {
+    emitCliRunPhase(callbacks, {
+      phase,
+      detailKey,
+      ...(toolName ? { toolName } : {}),
+      startedAtMs: Date.now(),
+    });
+  };
   const armIdleWatchdog = (): void => {
     clearIdleWatchdog();
     if (!canWatchIdle() || terminalParkArmed) return;
-    const phase: 'pre-text' | 'post-text' = text.length > 0 ? 'post-text' : 'pre-text';
-    const timeoutMs = phase === 'post-text' ? postTextIdleTimeoutMs : preTextIdleTimeoutMs;
+    const phase: AcpStreamIdleTimeoutPhase =
+      text.length > 0 ? 'post-text' : hadReasoning ? 'post-reasoning-pre-text' : 'pre-text';
+    const timeoutMs =
+      phase === 'post-text'
+        ? postTextIdleTimeoutMs
+        : phase === 'post-reasoning-pre-text'
+          ? postReasoningIdleTimeoutMs
+          : preTextIdleTimeoutMs;
     idleTimer = setTimeout(() => {
       idleTimer = undefined;
       if (!canWatchIdle()) return;
@@ -390,12 +418,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
           const rawTitle = (update as { title?: unknown }).title;
           const toolName =
             typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim() : undefined;
-          emitCliRunPhase(callbacks, {
-            phase: 'tool_running',
-            detailKey: 'tool_call',
-            ...(toolName ? { toolName } : {}),
-            startedAtMs: Date.now(),
-          });
+          emitPhase('tool_running', 'tool_call', toolName);
         }
       }
     }
@@ -534,12 +557,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
     if (terminalParkArmed) throw new Error('cli-acp-after-terminal-park');
     if (yieldedHumanWait !== undefined) throw new AntigravityAcpHumanWaitYieldAbortError();
     hadToolCall = true;
-    emitCliRunPhase(callbacks, {
-      phase: 'tool_running',
-      detailKey: 'tool_call',
-      toolName: name,
-      startedAtMs: Date.now(),
-    });
+    emitPhase('tool_running', 'tool_call', name);
     const callId = `${prefix}:acp:tool:${id}`;
     outputFilter.flush();
     const batchText = text,
@@ -590,12 +608,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
       parts: nonImageParts,
     });
     visibleRound();
-    if (pendingToolCount <= 1)
-      emitCliRunPhase(callbacks, {
-        phase: 'waiting_first_token',
-        detailKey: 'model_wait',
-        startedAtMs: Date.now(),
-      });
+    if (pendingToolCount <= 1) emitPhase('waiting_first_token', 'model_wait');
     return reply.isError
       ? { ok: false as const, error: effectiveOutput }
       : {
@@ -1077,11 +1090,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
               : {}),
           },
         };
-        emitCliRunPhase(callbacks, {
-          phase: 'connecting',
-          detailKey: 'acp_handshake',
-          startedAtMs: Date.now(),
-        });
+        emitPhase('connecting', 'acp_handshake');
         if (options.reusedSession) {
           sessionHandle = options.reusedSession.handle;
           attachSlotAbort(sessionHandle);
@@ -1190,12 +1199,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
         if (options.warmupProbePolicy?.enabled === true && !options.reusedSession)
           options.onWarmupCompleted?.();
 
-        if (promptPayload.seedRounds?.length)
-          emitCliRunPhase(callbacks, {
-            phase: 'connecting',
-            detailKey: 'acp_seed',
-            startedAtMs: Date.now(),
-          });
+        if (promptPayload.seedRounds?.length) emitPhase('connecting', 'acp_seed');
         const accumulatedSeedUsage = promptPayload.seedRounds?.length
           ? await runAcpChunkedSeedRounds({
               seedRounds: promptPayload.seedRounds,
@@ -1225,11 +1229,7 @@ export function createAntigravityAcpTurn(options: AntigravityAcpTurnRuntimeOptio
         visibleRound();
         active = true;
         promptInFlight = true;
-        emitCliRunPhase(callbacks, {
-          phase: 'waiting_first_token',
-          detailKey: 'model_wait',
-          startedAtMs: Date.now(),
-        });
+        emitPhase('waiting_first_token', 'model_wait');
         armIdleWatchdog();
         const terminal = await wait(
           Promise.race([

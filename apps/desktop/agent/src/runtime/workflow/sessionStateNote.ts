@@ -1393,7 +1393,7 @@ export function buildSessionStateSnapshot(input: {
     );
   }
   lines.push(
-    `Genre 设定/承诺能力：当作者要定/改题材承诺时（「帮我定仙侠题材的规矩」「这部小说的核心承诺是什么」），先看状态注记的题材先验行——按项目当前 genre_tags 路由 playbook 检索词（如标签含『悬疑』则拉悬疑 playbook），再用 search_craft({ mode: "craft", craftType: "题材playbook" }) 拉对应题材 playbook 原文，然后提议 commitments（核心承诺 type+content，如 HE/CP/爽点底线/题材核心承诺）+ world_constitution（世界规则种子，impossible list「绝不X」）+ genre_tags（题材标签）。三层权威：作者已选的标签/显式设定是硬约束（服从），craft playbook 原文是半硬参考（落实有判断空间），你的解释/建议是软参考（标「LLM 建议，非用户决定」）。讨论态用 workbench_write_draft 保存候选；明确授权执行后用 genre_contract_update 直接更新范围内字段。`,
+    `Genre 设定/承诺能力：当作者要定/改题材承诺时（「帮我定仙侠题材的规矩」「这部小说的核心承诺是什么」），先看状态注记的题材先验行——按项目当前 genre_tags 路由 playbook 检索词（如标签含『悬疑』则拉悬疑 playbook），再用 search_craft({ mode: "craft", craftType: "题材playbook" }) 拉对应题材 playbook 原文，然后提议 commitments（核心承诺 type+content；type 须用与作品语言一致的简短自然语言类别，如「基调与节奏」「结局底线」「情感线」「爽点兑现」「时间线与正史」，禁英文 snake_case 或 *_contract 内部键名如 tone_pacing_contract）+ world_constitution（世界规则种子，impossible list「绝不X」）+ genre_tags（题材标签）。三层权威：作者已选的标签/显式设定是硬约束（服从），craft playbook 原文是半硬参考（落实有判断空间），你的解释/建议是软参考（标「LLM 建议，非用户决定」）。讨论态用 workbench_write_draft 保存候选；明确授权执行后用 genre_contract_update 直接更新范围内字段。`,
   );
   if (settingCoverage && settingCoverage.length > 0) {
     const gapLines = settingCoverage.map((g) => `  · [${g.severity}] ${g.message}`);

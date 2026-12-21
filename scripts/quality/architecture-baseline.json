@@ -1409,7 +1409,7 @@
       "symbol": "handlePickCover->window.closureDesktop",
       "anchor": "1bb43786bca69114",
       "sample": "const src = await window.closureDesktop?.project?.pickCoverImage();",
-      "line": 609,
+      "line": 607,
       "count": 1
     },
     {
@@ -1419,7 +1419,7 @@
       "symbol": "handlePickCover->window.closureDesktop",
       "anchor": "bbeb126755b4bfed",
       "sample": "const dest = await window.closureDesktop.project.copyCoverImage(src, capturedProjectPath);",
-      "line": 611,
+      "line": 609,
       "count": 1
     },
     {
@@ -1429,7 +1429,7 @@
       "symbol": "handleRemoveVolume->window.closureDesktop",
       "anchor": "5f74b0453e07a25e",
       "sample": "typeof window.closureDesktop?.fs?.executeSafeDelete === 'function',",
-      "line": 1047,
+      "line": 1045,
       "count": 1
     },
     {
@@ -1439,7 +1439,7 @@
       "symbol": "handleRemoveVolume->window.closureDesktop",
       "anchor": "72bcdfe08e9e40f9",
       "sample": "typeof window.closureDesktop?.fs?.previewDeleteImpact === 'function' &&",
-      "line": 1046,
+      "line": 1044,
       "count": 1
     },
     {
@@ -1449,7 +1449,7 @@
       "symbol": "OverviewPage->window.closureDesktop",
       "anchor": "1875c262a9e92fef",
       "sample": "if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;",
-      "line": 769,
+      "line": 767,
       "count": 1
     },
     {
@@ -1459,7 +1459,7 @@
       "symbol": "OverviewPage->window.closureDesktop",
       "anchor": "557ba8528c9b4796",
       "sample": "const unsub = window.closureDesktop?.agent?.onToolEvent?.((data) => {",
-      "line": 418,
+      "line": 416,
       "count": 1
     },
     {
@@ -4101,10 +4101,10 @@
       "file": "apps/desktop/agent/src/tool/builtin.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2329 lines (limit 800)",
-      "line": 2329,
+      "sample": "2327 lines (limit 800)",
+      "line": 2327,
       "count": 1,
-      "maxLines": 2329
+      "maxLines": 2327
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/tool/chain-consultation-tools.ts|<file-lines>|max-lines:800",
@@ -6257,10 +6257,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostTurnEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3395 lines (limit 800)",
-      "line": 3395,
+      "sample": "3394 lines (limit 800)",
+      "line": 3394,
       "count": 1,
-      "maxLines": 3395
+      "maxLines": 3394
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostWorkflowSupport.ts|<file-lines>|max-lines:800",
@@ -7236,10 +7236,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/OverviewPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2369 lines (limit 800)",
-      "line": 2369,
+      "sample": "2169 lines (limit 800)",
+      "line": 2169,
       "count": 1,
-      "maxLines": 2369
+      "maxLines": 2169
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/overview/WorldGuardrailsSection.tsx|<file-lines>|max-lines:800",

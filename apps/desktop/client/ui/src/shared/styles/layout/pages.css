@@ -85,8 +85,7 @@
   color: var(--colorNeutralForeground2);
   overflow-wrap: anywhere;
 }
-.overview-resume .fui-Button,
-.overview-contract-rule .overview-contract-rule-remove {
+.overview-resume .fui-Button {
   flex-shrink: 0;
 }
 
@@ -431,9 +430,7 @@
   text-transform: none;
 }
 
-.overview-activity-list,
-.overview-contract-rules,
-.overview-contract-commitments {
+.overview-activity-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -557,7 +554,6 @@
   opacity: 0.4;
 }
 
-.overview-contract,
 .overview-working-style {
   display: flex;
   flex-direction: column;
@@ -618,8 +614,7 @@
   gap: var(--space-sm);
 }
 
-.overview-contract-add-row .overview-contract-chip-input,
-.overview-contract-add-row .overview-contract-rule-input {
+.overview-contract-add-row .overview-contract-chip-input {
   width: min(100%, 360px);
   min-width: 0;
 }
@@ -648,48 +643,4 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
   min-width: 0;
-}
-
-.overview-contract-rule {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-sm);
-  background: var(--surface-container-low);
-  font-size: var(--text-sm);
-  color: var(--on-surface);
-}
-
-.overview-contract-rule-text {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.overview-contract-commitment {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-sm);
-  padding: var(--space-2xs) var(--space-sm);
-  border-radius: var(--radius-sm);
-  background: var(--surface-container-low);
-  font-size: var(--text-sm);
-}
-
-.overview-contract-commitment-type {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.05rem 0.4rem;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.overview-contract-commitment-content {
-  color: var(--on-surface);
-  line-height: 1.5;
 }

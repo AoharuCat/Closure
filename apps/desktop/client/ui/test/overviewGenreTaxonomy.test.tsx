@@ -250,8 +250,10 @@ describe('总览页类型库轴分组选择器（E9.4 W1）', () => {
         world_constitution: string[];
       };
     render(<OverviewPage />);
+    fireEvent.click(screen.getByTestId('overview-contract-toggle-btn'));
+    fireEvent.click(screen.getByTestId('overview-rule-add-open-btn'));
     const input = screen.getByRole('textbox', { name: 'Add rule' });
-    const add = screen.getByRole('button', { name: 'Add rule' });
+    const add = screen.getByTestId('overview-rule-add-submit-btn');
     expect(add).toBeDisabled();
     fireEvent.change(input, { target: { value: '  魔法有代价  ' } });
     add.focus();
@@ -261,7 +263,7 @@ describe('总览页类型库轴分组选择器（E9.4 W1）', () => {
       rules: ['保留原世界规则'],
       world_constitution: ['不可逆转时间', '魔法有代价'],
     });
-    expect(input).toHaveValue('');
+    expect(screen.queryByTestId('overview-rule-new-input')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Remove 魔法有代价' }));
     expect(readWorld()).toEqual({
       era: '近未来',
@@ -285,18 +287,37 @@ describe('总览页类型库轴分组选择器（E9.4 W1）', () => {
       const readValues = () =>
         (useAppStore.getState().creativeFields[field] as Record<string, string[]>)[key];
       render(<OverviewPage />);
-      if (field === 'creative_brief')
+      const isRule = field === 'world_setting';
+      if (field === 'creative_brief') {
         fireEvent.click(screen.getByTestId('overview-deck-toggle-btn'));
+      } else {
+        fireEvent.click(screen.getByTestId('overview-contract-toggle-btn'));
+        fireEvent.click(screen.getByTestId('overview-rule-add-open-btn'));
+      }
       const input = screen.getByRole('textbox', { name: inputName });
       fireEvent.change(input, { target: { value: '中文候选' } });
-      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', isComposing: true });
+      fireEvent.keyDown(input, {
+        key: 'Enter',
+        code: 'Enter',
+        ctrlKey: isRule,
+        isComposing: true,
+      });
       expect(readValues()).toEqual([]);
       expect(input).toHaveValue('中文候选');
-      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', isComposing: false });
+      fireEvent.keyDown(input, {
+        key: 'Enter',
+        code: 'Enter',
+        ctrlKey: isRule,
+        isComposing: false,
+      });
       expect(readValues()).toEqual(['中文候选']);
-      expect(input).toHaveValue('');
-      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
-      expect(readValues()).toEqual(['中文候选']);
+      if (isRule) {
+        expect(screen.queryByTestId('overview-rule-new-input')).toBeNull();
+      } else {
+        expect(input).toHaveValue('');
+        fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+        expect(readValues()).toEqual(['中文候选']);
+      }
     },
   );
 

@@ -686,6 +686,9 @@ export function registerBuiltinTools() {
     }),
   );
 
+  const COMMITMENT_TYPE_DESC =
+    'Short natural-language commitment category in the story language (e.g., zh: "基调与节奏", "结局底线", "情感线", "爽点兑现", "时间线与正史"; en: "Pacing & Tone", "Ending"). Never use English snake_case or *_contract internal keys (e.g., tone_pacing_contract).';
+
   registry.register(
     remoteToolProxy({
       id: 'genre_contract_update',
@@ -701,12 +704,7 @@ export function registerBuiltinTools() {
         commitments: z
           .array(
             z.object({
-              type: z
-                .string()
-                .min(1)
-                .describe(
-                  'Commitment category (e.g. ending, romance, payoff floor, genre promise)',
-                ),
+              type: z.string().min(1).describe(COMMITMENT_TYPE_DESC),
               content: z.string().min(1).describe('Commitment statement'),
             }),
           )
@@ -1177,7 +1175,7 @@ export function registerBuiltinTools() {
             commitments: z
               .array(
                 z.object({
-                  type: z.string().min(1).describe('Short commitment category'),
+                  type: z.string().min(1).describe(COMMITMENT_TYPE_DESC),
                   content: z.string().min(1).describe('One-sentence promise to readers'),
                 }),
               )
