@@ -5921,7 +5921,7 @@ export async function executeChapterWorkflow(
       title: `write_chapter: ${params.episodeId}`,
       output:
         '请先通过作者问题确定本次阅读的目标章、视角与故事时间；当前依据尚不足以开始准备。' +
-        '可调用 ask_author 传入 readContextChoices: [{ episodeId: "<project_meta 中真实存在的集纲 ID>", selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" } }]（0 章新书首写可用 "whole-book-author-plan" 或首章 "target-chapter"）。',
+        '可调用 ask_author 传入 readContextChoices（0 章新书首写尚无已写章节时，请只传 1 个选项 [{ episodeId: "<project_meta 中真实存在的集纲 ID>", selection: { version: 1, hBoundary: "whole-book-author-plan", pov: "author" } }]，不要硬凑第二个 target-chapter 选项；已有章节后按需提供 "whole-book-author-plan" 或 "target-chapter"）。',
       metadata: { type: 'read-context-unavailable', reason },
     };
   }

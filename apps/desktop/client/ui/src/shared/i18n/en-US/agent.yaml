@@ -857,14 +857,14 @@ agent:
   # cognition time / legacy record order / unbound / not-provided state is visible before choosing.
   readContext:
     choiceLabel: "Choose a reading scope"
-    choiceHint: "Pick one candidate below. Only the selected candidate is submitted as the reading scope, and the app verifies it."
-    ordinalBound: "Cognition time: {label} {point} {unit} (registration rev. {revision})"
-    ordinalBoundUnlabeled: "Cognition time: {domainId} {point} (registration rev. {revision})"
-    legacyCeiling: "Legacy source-record order up to {ceiling} (record ordering only; not bound to actual cognition time)"
-    unbound: "Not bound to an actual cognition time"
-    timeNotProvided: "No cognition-time information was provided for this candidate"
-    noRegisteredDomain: "This work has no registered narrative ordinal domain, so this reading is not bound to an actual cognition time."
-    registrationUnavailable: "Narrative ordinal domain registrations can't be read right now, so this reading is not bound to an actual cognition time."
+    choiceHint: "Sets what the AI can see while researching and drafting this turn. Takes effect once you confirm your choice."
+    ordinalBound: "Story-time cutoff: {label} {point} {unit} (rev. {revision})"
+    ordinalBoundUnlabeled: "Story-time cutoff: {domainId} {point} (rev. {revision})"
+    legacyCeiling: "Truncated by legacy record order at #{ceiling} (not limited by story time)"
+    unbound: "Time range: no story-time cutoff"
+    timeNotProvided: "Time range: no time-point info provided"
+    noRegisteredDomain: "No story timeline scale is set up for this book yet, so content won't be cut off by story time."
+    registrationUnavailable: "Couldn't read the story timeline scale right now, so content won't be cut off by story time."
   # 09-29 UI refresh W3 (design §7.2 / R4.1 / R4.4): header avatar status, overflow menu, welcome greeting.
   statusIdle: "Idle"
   statusThinking: "Thinking…"

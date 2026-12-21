@@ -17,6 +17,7 @@ import type {
   NativeReadContextResolution,
   PiNativeOperationRef,
   PiNativeLiveToolOccurrence,
+  ReadContextChoice,
   ReadContextQuestionRef,
   ReadOrdinalDomainOptions,
   WorkbenchAuthority,
@@ -214,6 +215,17 @@ function formatCharacterSubjectDisplayLabel(
   );
   const candidate = matched?.cardId && !RAW_ID_LIKE_RE.test(matched.cardId) ? matched.cardId : raw;
   return RAW_ID_LIKE_RE.test(candidate) ? '已选定人物' : candidate;
+}
+
+function scopeCopy(f: ReadContextProjectFacts, s: ReadContextChoice['selection']) {
+  const c = formatCharacterSubjectDisplayLabel(f, s.characterSubjectId);
+  const k = s.hBoundary !== 'target-chapter' ? 0 : { author: 1, reader: 2, character: 3 }[s.pov];
+  return [
+    '看全书大纲与伏笔\n（适合开书 / 跨卷统筹）\n允许 AI 读取全书大纲、隐藏设定与后文伏笔（计划与推测不视为已发生正文）。',
+    '仅看前文已写正文\n（屏蔽后文防剧透）\n只读本章之前已写正文与本章修改前原稿，屏蔽后文大纲以防提前剧透。',
+    '仅看读者已读公开内容\n（排查剧透）\n只读读者截至本章之前能看到的公开正文，用于排查悬念是否泄密。',
+    `仅看角色「${c}」已知信息\n（防开天眼）\n只读「${c}」截至当前已知的内容，避免角色说出不该知道的秘密。`,
+  ][k].split('\n');
 }
 
 /** Native question and answer entries supply provenance; there is no extra grant or raw store. */
@@ -430,13 +442,8 @@ export function createReadContextQuestions(ports: Ports) {
       const candidates = contexts.map((context, index) => {
         const choice = choices[index];
         const episodeLabel = formatEpisodeDisplayLabel(facts, choice.episodeId);
-        const mode =
-          choice.selection.pov === 'author'
-            ? '作者参考'
-            : choice.selection.pov === 'reader'
-              ? '读者已知'
-              : '指定人物视角';
-        let time = '未绑定实际认知时间';
+        const [mode, tag, scope] = scopeCopy(facts, choice.selection);
+        let time = '';
         if (context.t.kind === 'ordinal-bound')
           time = `旧版来源记录顺序上限 ${context.t.ceiling}（仅表示记录排序，未绑定实际认知时间）`;
         if (context.t.kind === 'actual-ordinal-bound') {
@@ -450,10 +457,8 @@ export function createReadContextQuestions(ports: Ports) {
           if (!option) return fail('source-changed');
           time = `认知时间：${option.label} ${bound.point} ${option.unit}（登记修订 ${bound.ordinalDomainRef.revision}）`;
         }
-        return {
-          headline: `${index + 1}. ${choice.selection.hBoundary === 'whole-book-author-plan' ? '全书作者规划' : mode}`,
-          detail: `目标：${episodeLabel}。${choice.selection.pov === 'character' ? `人物：${formatCharacterSubjectDisplayLabel(facts, choice.selection.characterSubjectId)}。` : ''}${choice.selection.hBoundary === 'whole-book-author-plan' ? '可参考全书；计划和推测仍是计划和推测。' : `仅目标章之前的正文${choice.selection.pov === 'author' ? '，以及目标章修改前的参考原文' : ''}。`}${time}`,
-        };
+        const headline = `${index + 1}. ${mode}${tag}`;
+        return { headline, detail: `目标：${episodeLabel}。${scope}${time}` };
       });
       return {
         version: 1,
@@ -536,18 +541,10 @@ export function createReadContextQuestions(ports: Ports) {
       });
       if (!built.ok) return fail(built.reason);
       const episodeLabel = formatEpisodeDisplayLabel(facts, choice.episodeId);
-      const mode =
-        choice.selection.pov === 'author'
-          ? '作者参考'
-          : choice.selection.pov === 'reader'
-            ? '读者已知'
-            : `人物：${formatCharacterSubjectDisplayLabel(facts, choice.selection.characterSubjectId)}`;
-      const candidates = [
-        {
-          headline: '按列明的阅读范围准备本章',
-          detail: `目标：${episodeLabel}；视角：${mode}。${choice.selection.hBoundary === 'whole-book-author-plan' ? '参考全书作者规划，计划仍是计划。' : `仅目标章之前正文${choice.selection.pov === 'author' ? '及目标章修改前的参考原文' : ''}。`}${choice.selection.storyTime === undefined ? '故事时间未知，不读取时态事实。' : `故事时间不晚于 ${choice.selection.storyTime}。`}`,
-        },
-      ];
+      const [mode, , scope] = scopeCopy(facts, choice.selection);
+      const t = choice.selection.storyTime;
+      const detail = `目标：${episodeLabel}；范围：${mode}。${scope}${t === undefined ? '' : `故事时间不晚于 ${t}。`}`;
+      const candidates = [{ headline: '按列明的阅读范围准备本章', detail }];
       return {
         version: 1,
         operation,

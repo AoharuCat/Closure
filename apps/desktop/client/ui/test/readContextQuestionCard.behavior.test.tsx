@@ -150,9 +150,7 @@ describe('CandidateQuestionCard：原生阅读范围提问', () => {
     expect(screen.getByText('选择阅读范围')).toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: '选择阅读范围' })).toBeInTheDocument();
     expect(
-      screen.getByText(
-        '请从下列候选中选择一个阅读范围。只有选中的候选会作为阅读范围提交，并由应用核验。',
-      ),
+      screen.getByText('决定 AI 本次查资料和写章时能看到哪些内容，选中确认后即生效。'),
     ).toBeInTheDocument();
     expect(container.querySelector('.agent-question-card-textarea')).toBeNull();
     const radios = screen.getAllByRole('radio');
@@ -175,32 +173,36 @@ describe('CandidateQuestionCard：原生阅读范围提问', () => {
   it('选择前常显实际时钟：精确时点字符串、真实 label/unit、无元数据不编造、旧版记录顺序与未绑定如实区分', async () => {
     seedStore();
     const { container } = render(<CandidateQuestionCard />);
-    expect(screen.getByText(`认知时间：<b>王朝纪年</b> ${BIG} 年（登记修订 rev-3）`)).toBeVisible();
-    expect(screen.getByText(`认知时间：moon-count ${NEG40}（登记修订 rev-1）`)).toBeVisible();
-    expect(
-      screen.getByText('旧版来源记录顺序上限 7（仅表示记录排序，未绑定实际认知时间）'),
-    ).toBeVisible();
-    expect(screen.getByText('未绑定实际认知时间')).toBeVisible();
+    expect(screen.getByText(`故事时间上限：<b>王朝纪年</b> ${BIG} 年（修订 rev-3）`)).toBeVisible();
+    expect(screen.getByText(`故事时间上限：moon-count ${NEG40}（修订 rev-1）`)).toBeVisible();
+    expect(screen.getByText('按旧版记录顺序截断至第 7 条（不限故事时间）')).toBeVisible();
+    expect(screen.getByText('时间范围：不限故事时间点')).toBeVisible();
     expect(container.querySelector('b')).toBeNull();
     expect(container.textContent).not.toContain('a'.repeat(64));
     expect(screen.queryByRole('status')).toBeNull();
-    // 原生说明保留既有展开入口（D11 默认收起）。
+    // 阅读范围卡的说明默认可见，点击折叠按钮可收起、再点可展开。
+    const detailToggle = container.querySelector('.agent-question-candidate-detail-toggle')!;
+    expect(detailToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('原生说明：目标章节与视角。')).toBeVisible();
+    await userEvent.click(detailToggle);
+    expect(detailToggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('原生说明：目标章节与视角。')).toBeNull();
-    await userEvent.click(container.querySelector('.agent-question-candidate-detail-toggle')!);
-    expect(screen.getByText('原生说明：目标章节与视角。')).toBeInTheDocument();
+    await userEvent.click(detailToggle);
+    expect(detailToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('原生说明：目标章节与视角。')).toBeVisible();
     expect(apiMocks.resolveAgentQuestion).not.toHaveBeenCalled();
   });
 
   it.each([
     [
       'no-registered-ordinal-domain',
-      '本作品尚未登记叙事序数域，本次阅读不绑定实际认知时间。',
-      '暂时无法读取叙事序数域登记，本次阅读不绑定实际认知时间。',
+      '本书尚未设置故事时间标尺，本次不按故事时间点截断。',
+      '暂时无法读取故事时间标尺，本次不按故事时间点截断。',
     ],
     [
       'registration-unavailable',
-      '暂时无法读取叙事序数域登记，本次阅读不绑定实际认知时间。',
-      '本作品尚未登记叙事序数域，本次阅读不绑定实际认知时间。',
+      '暂时无法读取故事时间标尺，本次不按故事时间点截断。',
+      '本书尚未设置故事时间标尺，本次不按故事时间点截断。',
     ],
   ] as const)('登记元数据 unbound（%s）只显示对应的如实提示', (reason, shown, absent) => {
     seedStore({
@@ -224,7 +226,7 @@ describe('CandidateQuestionCard：原生阅读范围提问', () => {
     });
     render(<CandidateQuestionCard />);
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText(`认知时间：dynasty ${BIG}（登记修订 rev-3）`)).toBeVisible();
+    expect(screen.getByText(`故事时间上限：dynasty ${BIG}（修订 rev-3）`)).toBeVisible();
     expect(screen.queryByText(/王朝纪年<\/b>/)).toBeNull();
   });
 
@@ -235,8 +237,8 @@ describe('CandidateQuestionCard：原生阅读范围提问', () => {
       },
     });
     render(<CandidateQuestionCard />);
-    expect(screen.getAllByText('未提供此候选的认知时间信息')).toHaveLength(4);
-    expect(screen.queryByText('未绑定实际认知时间')).toBeNull();
+    expect(screen.getAllByText('时间范围：未提供时间点信息')).toHaveLength(4);
+    expect(screen.queryByText('时间范围：不限故事时间点')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getAllByRole('radio')).toHaveLength(4);
   });

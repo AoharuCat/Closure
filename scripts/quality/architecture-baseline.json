@@ -6477,10 +6477,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/readContextQuestions.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1336 lines (limit 800)",
-      "line": 1336,
+      "sample": "1333 lines (limit 800)",
+      "line": 1333,
       "count": 1,
-      "maxLines": 1336
+      "maxLines": 1333
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/workbenchHost.ts|<file-lines>|max-lines:800",

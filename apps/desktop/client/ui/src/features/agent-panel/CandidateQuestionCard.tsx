@@ -53,7 +53,8 @@ function normalizeQuestionMarkdown(raw = ''): string {
  * - abort/过期：question_resolved 事件（answered=false）→ dispatcher 移卡如实收起，本组件
  *   无残留态。
  * - 原生阅读范围提问（read-context:）：无自写框、只按原生候选 index 提交；每个候选的实际认知时间 /
- *   旧版记录顺序 / 未绑定 / 未提供状态在选择前常显；选择态随原生 ref（含 sha256）变化重置。
+ *   旧版记录顺序 / 未绑定 / 未提供状态在选择前常显，候选说明默认展开且可手动收起/展开；
+ *   选择态随原生 ref（含 sha256）变化重置。
  */
 
 type QuestionCardProps = {
@@ -113,7 +114,7 @@ function QuestionCardItem({
   const [text, setText] = useState('');
   const writeTextareaRef = useRef<HTMLTextAreaElement>(null);
   const composingRef = useRef(false);
-  // D11：阐述默认收起，逐条手动展开（不设数据侧展开标记）。
+  // D11：常规卡阐述默认收起，逐条手动展开（不设数据侧展开标记）；阅读范围卡默认展开以便作者直看范围说明，仍可手动收起/展开。
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const detailIdPrefix = useId();
 
@@ -243,7 +244,7 @@ function QuestionCardItem({
           }))}
           renderOption={({ option, index, selected, buttonProps }) => {
             const candidate = candidates[index]!;
-            const detailOpen = expanded[index] === true;
+            const detailOpen = isReadContext ? expanded[index] !== false : expanded[index] === true;
             // 时点是规范有符号整数字符串：原样插值（不转 Number、不分组、不本地化、不换算历法）；无匹配登记元数据时只用
             // 真实 domainId/revision，不编造 label/unit；原生提问缺选择数据时如实标「未提供」（不等于未绑定或无登记域）。
             const selection = question.readContextChoices?.[index]?.selection;

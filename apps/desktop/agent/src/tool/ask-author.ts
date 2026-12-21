@@ -30,7 +30,7 @@ export const askAuthorParametersSchema = z
       .optional()
       .describe(
         'Reading scope choices for verification or chapter writing. Each item has { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?: string, storyTime?: integer } }. ' +
-          'Use "target-chapter" for the target chapter and prior chapters, or "whole-book-author-plan" (author POV only) for whole-book planning and zero-chapter starts. episodeId must be an existing ID from episode_outlines.',
+          'For a brand-new book with zero written chapters, pass ONLY 1 choice: [{ episodeId, selection: { version: 1, hBoundary: "whole-book-author-plan", pov: "author" } }] (do NOT add a second "target-chapter" option that confuses the author). Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed. episodeId must be an existing ID from episode_outlines.',
       ),
     candidates: z
       .array(
@@ -93,7 +93,7 @@ export const askAuthorParametersSchema = z
 export const askAuthorTool = defineTool({
   id: 'ask_author',
   description:
-    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } (for a brand-new book with zero chapters, use "whole-book-author-plan" or first-chapter "target-chapter" with pov="author"); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
+    'Ask the author a question and wait for their answer. For reading scope confirmation before verification or chapter writing, pass readContextChoices with items { episodeId, selection: { version: 1, hBoundary: "target-chapter" | "whole-book-author-plan", pov: "author" | "reader" | "character", characterSubjectId?, storyTime? } } (for a brand-new book with zero written chapters, pass ONLY 1 option using hBoundary="whole-book-author-plan" and pov="author"; do not add a redundant "target-chapter" option. Once chapters exist, offer "whole-book-author-plan" or "target-chapter" as needed); only the author\'s explicit selection establishes the reading basis. For directional choices, provide 2-5 genuinely distinct candidates (headline, optional detail, optional axisTag); omit candidates for open-ended clarification questions. Calling this tool pauses until the author picks an option, writes an answer, or cancels; never answer on the author\'s behalf. For council discussion plans in regular chat, use workbench_plan_discussion instead.',
   parameters: askAuthorParametersSchema,
   async execute(params, ctx) {
     // R5-B R1（F-506）：执行入口校验——两车道 execute seam 均无通用参数校验（schema 此前

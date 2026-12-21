@@ -991,7 +991,7 @@ test('new package: choice/provider/config fixtures with real image import/previe
     await expect(authorQuestion).toBeVisible({ timeout: 30_000 });
     await expect(authorQuestion.getByRole('radio')).toHaveCount(1);
     await expect(authorQuestion.locator('.agent-question-candidate-headline')).toHaveText(
-      '1. 全书作者规划',
+      '1. 看全书大纲与伏笔（适合开书 / 跨卷统筹）',
     );
     await authorQuestion.getByRole('radio').check();
     await authorQuestion.locator('.agent-question-card-submit').click();

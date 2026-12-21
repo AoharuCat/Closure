@@ -469,7 +469,7 @@ describe('Wave 10A Shell Runtime Regression Suite', () => {
 
         const insertAnswer = (originalRequestId: string, choice: ReadContextChoice) => {
           const operation: PiNativeOperationRef = { projectPath, sessionId, originalRequestId };
-          const headline = '1. 全书作者规划';
+          const headline = '1. 看全书大纲与伏笔（适合开书 / 跨卷统筹）';
           const stored = {
             version: 1 as const,
             operation,
@@ -537,7 +537,7 @@ describe('Wave 10A Shell Runtime Regression Suite', () => {
           );
         };
 
-        // Turn 1 (discussion mode): Author selects "1. 全书作者规划", then turn 1 hits upstream 400
+        // Turn 1 (discussion mode): Author selects "1. 看全书大纲与伏笔（适合开书 / 跨卷统筹）", then turn 1 hits upstream 400
         insertAnswer('req-turn-1-400', {
           episodeId: 'ep-3',
           selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
@@ -575,6 +575,140 @@ describe('Wave 10A Shell Runtime Regression Suite', () => {
           episodeId: 'ep-2',
         });
         expect(expandedEp2.status).toBe('unavailable');
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  it.skipIf(!sqliteUsable)(
+    'readContextQuestions.publish produces 4 distinct plain-Chinese candidate headlines without redundant unbound time suffix',
+    async () => {
+      const Database = (await import('better-sqlite3')).default;
+      const db = new Database(':memory:');
+      try {
+        db.exec(`
+        CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL, record TEXT NOT NULL);
+        CREATE TABLE submissions (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL, request_id TEXT NOT NULL, record TEXT NOT NULL);
+        CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL);
+      `);
+        const tx = {
+          getSync: <T>(sql: string, ...params: unknown[]) =>
+            db.prepare(sql).get(...params) as T | undefined,
+          allSync: <T>(sql: string, ...params: unknown[]) => db.prepare(sql).all(...params) as T[],
+        } as unknown as BetterSqliteTransactionContext;
+
+        const projectPath = '/test/project-copy';
+        const sessionId = 'sess-copy';
+        const conversationId = '303';
+        const workId = 'work-303';
+        const facts: ReadContextProjectFacts = {
+          episodeOutlines: episodeOutlinesSchema.parse([
+            { id: 'ep-1', index: 0, title: '启程', chapterId: '第01章' },
+            { id: 'ep-2', index: 1, title: '暗涌', chapterId: '第02章' },
+          ]),
+          novelChapters: [
+            { id: '第01章', sort_order: 0 },
+            { id: '第02章', sort_order: 1 },
+          ],
+          characterCardIds: ['林渊'],
+          characterSubjects: [{ cardId: '林渊', subjectId: 'subj-lin' }],
+        };
+        const operation: PiNativeOperationRef = {
+          projectPath,
+          sessionId,
+          originalRequestId: 'req-copy',
+        };
+        const root = {
+          conversationId,
+          workId,
+          bindingHash: 'binding:req-copy',
+          input: { entryId: '10', sha256: 'input:req-copy' },
+          originalInputEntryId: 10,
+          producer: { toolTaskId: 'tool-task-1', toolCallId: 'tc-1' },
+        };
+        const questions = createReadContextQuestions({
+          projectPath,
+          facts: () => facts,
+          transaction: async (fn) => fn(tx),
+          write: async (_sid, _reqId, record) => {
+            const id = Number(
+              db
+                .prepare('INSERT INTO entries (conversation_id, record) VALUES (?, ?)')
+                .run(Number(conversationId), '{}').lastInsertRowid,
+            );
+            db.prepare('UPDATE entries SET record = ? WHERE id = ?').run(
+              JSON.stringify({ id, conversationId: Number(conversationId), ...record }),
+              id,
+            );
+            return String(id);
+          },
+          capture: () => root as never,
+          manual: () => {
+            throw new Error('unexpected');
+          },
+          current: () => ({
+            conversationId,
+            workId,
+            bindingHash: root.bindingHash,
+            input: root.input,
+            ancestors: [operation],
+          }),
+          validateSource: async () => undefined,
+        });
+
+        const choices: ReadContextChoice[] = [
+          {
+            episodeId: 'ep-2',
+            selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
+          },
+          {
+            episodeId: 'ep-2',
+            selection: { version: 1, hBoundary: 'target-chapter', pov: 'author' },
+          },
+          {
+            episodeId: 'ep-2',
+            selection: { version: 1, hBoundary: 'target-chapter', pov: 'reader' },
+          },
+          {
+            episodeId: 'ep-2',
+            selection: {
+              version: 1,
+              hBoundary: 'target-chapter',
+              pov: 'character',
+              characterSubjectId: '林渊',
+            },
+          },
+        ];
+
+        const published = await questions.publish({
+          operation,
+          questionId: 'q-copy',
+          toolOccurrence: {
+            toolTaskId: 'tool-task-1',
+            toolCallId: 'tc-1',
+            toolName: 'ask_author',
+          } as never,
+          params: { readContextChoices: choices },
+          choices,
+        });
+
+        expect(published.question).toBe('本次查询和写作按哪个阅读范围准备依据？');
+        expect(published.candidates.map((c) => c.headline)).toEqual([
+          '1. 看全书大纲与伏笔（适合开书 / 跨卷统筹）',
+          '2. 仅看前文已写正文（屏蔽后文防剧透）',
+          '3. 仅看读者已读公开内容（排查剧透）',
+          '4. 仅看角色「林渊」已知信息（防开天眼）',
+        ]);
+        expect(published.candidates.filter((c) => c.headline.includes('作者'))).toHaveLength(0);
+        for (const candidate of published.candidates) {
+          expect(candidate.detail).not.toContain('未绑定实际认知时间');
+          expect(candidate.detail).toContain('目标：第 2 章《暗涌》');
+        }
+        expect(published.candidates[0]!.detail).toContain('允许 AI 读取全书大纲');
+        expect(published.candidates[1]!.detail).toContain('只读本章之前已写正文');
+        expect(published.candidates[2]!.detail).toContain('只读读者截至本章之前');
+        expect(published.candidates[3]!.detail).toContain('只读「林渊」截至当前已知');
       } finally {
         db.close();
       }

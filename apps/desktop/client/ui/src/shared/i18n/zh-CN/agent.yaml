@@ -838,14 +838,14 @@ agent:
   # 未提供状态选择前常显；全局登记状态只取原生元数据 reason；时点为规范整数字符串原样插值。
   readContext:
     choiceLabel: "选择阅读范围"
-    choiceHint: "请从下列候选中选择一个阅读范围。只有选中的候选会作为阅读范围提交，并由应用核验。"
-    ordinalBound: "认知时间：{label} {point} {unit}（登记修订 {revision}）"
-    ordinalBoundUnlabeled: "认知时间：{domainId} {point}（登记修订 {revision}）"
-    legacyCeiling: "旧版来源记录顺序上限 {ceiling}（仅表示记录排序，未绑定实际认知时间）"
-    unbound: "未绑定实际认知时间"
-    timeNotProvided: "未提供此候选的认知时间信息"
-    noRegisteredDomain: "本作品尚未登记叙事序数域，本次阅读不绑定实际认知时间。"
-    registrationUnavailable: "暂时无法读取叙事序数域登记，本次阅读不绑定实际认知时间。"
+    choiceHint: "决定 AI 本次查资料和写章时能看到哪些内容，选中确认后即生效。"
+    ordinalBound: "故事时间上限：{label} {point} {unit}（修订 {revision}）"
+    ordinalBoundUnlabeled: "故事时间上限：{domainId} {point}（修订 {revision}）"
+    legacyCeiling: "按旧版记录顺序截断至第 {ceiling} 条（不限故事时间）"
+    unbound: "时间范围：不限故事时间点"
+    timeNotProvided: "时间范围：未提供时间点信息"
+    noRegisteredDomain: "本书尚未设置故事时间标尺，本次不按故事时间点截断。"
+    registrationUnavailable: "暂时无法读取故事时间标尺，本次不按故事时间点截断。"
   # 09-29 UI 美化 W3（design §7.2 / R4.1 / R4.4）：头部头像状态、溢出菜单、欢迎卡问候。
   statusIdle: "空闲"
   statusThinking: "思考中…"
