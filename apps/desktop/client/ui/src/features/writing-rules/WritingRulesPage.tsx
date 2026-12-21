@@ -565,34 +565,33 @@ export function WritingRulesPage() {
     }
   };
 
+  const ensureWritable = () => {
+    if (!isSandboxShowcase) return true;
+    notifySandboxReadonly(resolvedLocale);
+    return false;
+  };
   const handleSaveNow = async () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    if (!project?.path || saving) return;
+    if (!ensureWritable() || !project?.path || saving) return;
     userMutatedRef.current = true;
     await persistCurrentRules(project.path, { showSavedToast: true });
   };
-
   const handleResetDefault = () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    const fresh = createDefaultWritingRulesConfig({
-      bookDistributionProfile: latestConfigRef.current.bookDistributionProfile,
-    });
-    handleConfigChange(fresh);
+    if (!ensureWritable()) return;
+    handleConfigChange(
+      createDefaultWritingRulesConfig({
+        bookDistributionProfile: latestConfigRef.current.bookDistributionProfile,
+      }),
+    );
   };
-
   const handleWakeAi = () => {
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
+    if (!ensureWritable()) return;
     wakeWorkbenchForStyleSetup(t('writingRulesStudio.page.wakeAiPrompt'));
     showToast(t('writingRulesStudio.page.wakeAiToast'), 'info');
+  };
+  const handleOpenDecon = () => {
+    if (!ensureWritable()) return;
+    useAppStore.getState().setActivePage('decon');
+    useAppStore.getState().setDeconWizardOpen(true);
   };
 
   const flushPendingRulesForDiskAuthority = async (
@@ -953,6 +952,7 @@ export function WritingRulesPage() {
                 styleEstablished={styleEstablished}
                 abstractStyleMuted={exemplarAbstractMuted}
                 onWakeAi={handleWakeAi}
+                onOpenDecon={handleOpenDecon}
                 onChange={handleConfigChange}
                 presets={presets}
                 genreTags={genreTags}

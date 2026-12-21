@@ -627,7 +627,7 @@ writingRulesStudio:
     noProjectTitle: 请先打开或新建一部作品
     noProjectDesc: 文风与写作规则会随当前作品自动保存，个人常用配置也可存为跨书预设随时复用。
     wakeAiBtn: 请 AI 帮我定风
-    wakeAiPrompt: 我想为当前作品确立一套契合题材的文风与写作规则，请结合本书定位与我的偏好推荐 2–3 套合适流派，敲定后帮我一并配置好五环节文风、叙事镜头与章节起名规则。
+    wakeAiPrompt: "我想为当前作品确立一套契合题材的文风与写作规则：请结合本书定位给出两条可选路径——① 引导我上传喜欢的小说去「拆书」轻量文风模式提取 12–20 段原文范段深度模仿（只学文风、不带入剧情）；② 推荐 2–3 套合适内置流派，敲定后帮我一并配置好五环节文风、叙事镜头与章节起名规则。"
     wakeAiToast: 已打开右侧 AI 工作台，可直接对话定制文风规则
     saveNowBtn: 立即保存
     saveRetryBtn: 重试保存
@@ -663,9 +663,9 @@ writingRulesStudio:
   exemplars:
     sectionTitle: "原文范段库"
     sectionDesc: "按场景管理来自拆书的代表性原文范段，写章与行内 AI 会优先锚定常驻范段并按场动态匹配。"
-    unboundTitle: "尚未绑定原文范段库"
-    unboundDesc: "上传一部喜欢的参考小说，走拆书轻量模式 3 步提取 12–20 段代表性原文范段，深度模仿行文质感。"
-    unboundCta: "去拆书提取范段"
+    unboundTitle: "想模仿喜欢的作者？可去「拆书」直接学原文范段"
+    unboundDesc: "上传整本喜欢的参考小说，走拆书「仅提取文风范段」轻量模式 3 步提取 12–20 段标志性原文范段——只学行文质感、与本书剧情无关，启用后自动优先于下方抽象流派规则。"
+    unboundCta: "去拆书学文风"
     untitledSource: "未命名参考书"
     statsSummary: "共 {total} 段 · 常驻 {pinned} 段（{chars} 字）"
     enableSwitchLabel: "启用范段库"
@@ -728,14 +728,14 @@ writingRulesStudio:
     pickerConfirm: "确认选用"
   fiveStage:
     sectionTitle: 五环节文风模板库
-    sectionDesc: "支持一键套用 {count} 套流派基准套装，也可单环节自由混搭，所有写作要求均可随时调整。"
+    sectionDesc: "支持一键套用 {count} 套流派基准套装或单环节自由混搭；若想深度模仿特定作者的笔触，推荐使用上方「去拆书学文风」导入参考小说提取原文范段。"
     suiteBarTitle: "流派基准套装（共 {count} 套 · 一键套用）"
     applyFullSuite: 整套套用
     activeSuiteBadge: 当前整套
     mixedSuiteBadge: 自由混搭中
     unestablishedBadge: 尚未确立
     unestablishedTitle: 尚未确立本书文风
-    unestablishedDesc: 开写第 1 章前，请先从下方选择一套契合题材的流派基准，或让 AI 结合你的大纲与偏好帮你定风。
+    unestablishedDesc: "开写第 1 章前，可直接点击「去拆书学文风」导入参考小说提取原文范段，或从下方选择流派基准、让 AI 结合大纲帮你定风。"
     unestablishedWakeAiBtn: 唤醒 AI 帮我定风
     unestablishedCustomBtn: 直接自定义五环节细节
     unestablishedCardsHint: 选中上方任意一套流派基准后，即可在此展开五环节细节逐条微调。

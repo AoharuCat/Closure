@@ -403,7 +403,7 @@ export function evaluatePreWriteReadinessValve(input: PreWriteValveInput): PreWr
       : {
           remediationTrack: 'requires_author_input',
           authorQuestionHint:
-            '首章开写前尚未确立本书文风：请先结合本书题材与大纲向作者推荐 2–3 套标杆流派（或询问自定义文风偏好），待作者拍板后调用 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 落盘再开写。',
+            '首章开写前尚未确立本书文风，可提供双路径：① 上传喜欢的参考小说前往「材料 → 拆书」走「仅提取文风范段」轻量模式提取 12–20 段代表性原文范段绑定本书深度模仿（只学文风、与本书剧情无关）；② 结合本书题材与大纲推荐 2–3 套内置标杆流派（或询问自定义偏好），待作者拍板后调用 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 落盘再开写。',
           details: { hardBlock: true, requiresStyleConfirmation: true },
         }),
     summaryZh: writingStyleGatePassed

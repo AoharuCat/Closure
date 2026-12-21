@@ -628,7 +628,7 @@ writingRulesStudio:
     noProjectTitle: Open or Create a Project First
     noProjectDesc: Writing style and rules are saved automatically with your project, and you can store personal presets to reuse across books.
     wakeAiBtn: Set Up Style with AI
-    wakeAiPrompt: Help me establish a cohesive writing style and rule set for this book. Recommend 2–3 matching genre styles based on my premise and preferences, and once I pick one, configure the 5-stage style cards, narrative camera craft, and chapter title rules for me.
+    wakeAiPrompt: "Help me establish a cohesive writing style and rule set for this book. Based on my premise, please lay out two options: (1) guide me to upload a favorite novel in Book Study's lightweight style mode to extract 12–20 original passages for close voice emulation (style only, no plot carryover); or (2) recommend 2–3 matching built-in genre styles, and once I pick one, configure the 5-stage style cards, narrative camera craft, and chapter title rules for me."
     wakeAiToast: Opened AI Workbench for interactive style configuration
     saveNowBtn: Save Now
     saveRetryBtn: Retry Save
@@ -664,9 +664,9 @@ writingRulesStudio:
   exemplars:
     sectionTitle: "Source Style Exemplars"
     sectionDesc: "Manage representative passages extracted from reference books by scene. Chapter drafting and inline AI anchor on pinned exemplars and dynamically match the active scene."
-    unboundTitle: "No style exemplar library bound yet"
-    unboundDesc: "Upload a favorite reference novel and run the lightweight 3-step style study to extract 12–20 representative passages for close prose emulation."
-    unboundCta: "Extract Exemplars in Book Study"
+    unboundTitle: "Want to match a favorite author? Study original passages in Book Study"
+    unboundDesc: "Upload a favorite reference novel and run Book Study's lightweight \"Style Exemplars Only\" mode to extract 12–20 signature passages in 3 steps—prose craft only, zero plot tie-in. Once enabled, it automatically takes priority over abstract genre rules below."
+    unboundCta: "Learn Style in Book Study"
     untitledSource: "Untitled Reference"
     statsSummary: "{total} passages · {pinned} pinned ({chars} chars)"
     enableSwitchLabel: "Enable Exemplars"
@@ -729,14 +729,14 @@ writingRulesStudio:
     pickerConfirm: "Use Passage"
   fiveStage:
     sectionTitle: 5-Stage Mix-and-Match Style Library
-    sectionDesc: "Apply any of the {count} genre style suites in one click, or freely swap individual stage templates; every writing guideline is directly editable."
+    sectionDesc: "Apply any of the {count} genre style suites in one click or freely swap individual stage templates. To closely emulate a specific author's voice, try \"Learn Style in Book Study\" above to import a reference novel and extract original passages."
     suiteBarTitle: "Genre Style Suites ({count} available · One-Click Apply)"
     applyFullSuite: Apply Suite
     activeSuiteBadge: Active Suite
     mixedSuiteBadge: Custom Mix
     unestablishedBadge: Not Set Yet
     unestablishedTitle: Book Writing Style Not Set Yet
-    unestablishedDesc: Before drafting Chapter 1, choose a genre style suite below or ask AI to recommend and configure a voice tailored to your story.
+    unestablishedDesc: "Before drafting Chapter 1, click \"Learn Style in Book Study\" to import a reference novel and extract original passages, pick a genre style suite below, or ask AI to recommend a voice from your outline."
     unestablishedWakeAiBtn: Ask AI to Set Style
     unestablishedCustomBtn: Customize Stages Directly
     unestablishedCardsHint: Pick a genre style suite above to expand and fine-tune each of the five writing stages below.

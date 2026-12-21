@@ -40,6 +40,7 @@ export interface FiveStageStyleSectionProps {
   styleEstablished?: boolean;
   abstractStyleMuted?: boolean;
   onWakeAi?: () => void;
+  onOpenDecon?: () => void;
   onChange: (next: WritingRulesConfig) => void;
   presets: readonly WritingPreset[];
   genreTags?: readonly string[];
@@ -57,6 +58,7 @@ export function FiveStageStyleSection({
   styleEstablished = true,
   abstractStyleMuted = false,
   onWakeAi,
+  onOpenDecon,
   onChange,
   presets,
   genreTags = [],
@@ -131,6 +133,11 @@ export function FiveStageStyleSection({
     });
   };
 
+  const formatPresetError = (err: unknown) =>
+    err instanceof Error && err.message.trim()
+      ? err.message.trim()
+      : t('writingRulesStudio.page.saveFailedToast');
+
   const handleSavePreset = async () => {
     const trimmed = presetName.trim();
     if (!trimmed || savingPreset) return;
@@ -139,14 +146,9 @@ export function FiveStageStyleSection({
     onClearPresetError?.();
     try {
       const saved = await onSavePreset(trimmed);
-      if (saved !== false) {
-        setPresetName('');
-      }
+      if (saved !== false) setPresetName('');
     } catch (err) {
-      const reason =
-        err instanceof Error && err.message.trim()
-          ? err.message.trim()
-          : t('writingRulesStudio.page.saveFailedToast');
+      const reason = formatPresetError(err);
       setLocalPresetError(t('writingRulesStudio.fiveStage.presetSaveFailedToast', { reason }));
     } finally {
       setSavingPreset(false);
@@ -159,10 +161,7 @@ export function FiveStageStyleSection({
     try {
       await onDeletePreset(presetId);
     } catch (err) {
-      const reason =
-        err instanceof Error && err.message.trim()
-          ? err.message.trim()
-          : t('writingRulesStudio.page.saveFailedToast');
+      const reason = formatPresetError(err);
       setLocalPresetError(t('writingRulesStudio.fiveStage.presetDeleteFailedToast', { reason }));
     }
   };
@@ -192,6 +191,7 @@ export function FiveStageStyleSection({
       {!styleEstablished && (
         <UnestablishedStyleBanner
           onWakeAi={onWakeAi}
+          onOpenDecon={onOpenDecon}
           onStartCustom={handleStartCustomStyle}
           t={t}
         />

@@ -910,15 +910,12 @@ export function compileDialogueAndInquiryRulesSummary(
       sections.push(
         '- 整书发行与尺度轨道：原生 R18 深度创作（adult_native_r18，开放 S4 全感官深度描写，关闭公开平台敏感词预检；严守作品既定角色性别、性向与声口一致性）。',
       );
-    } else if (profile === 'dual_track_hybrid') {
+    } else
       sections.push(
-        `- 整书发行与尺度轨道：双轨并行模式（dual_track_hybrid；公开主线章上限 ${config.publicPlatformCeiling.sex}/${config.publicPlatformCeiling.violence}，独立番外/12.5 internal_unlocked 章解限深度创作；严守双轨记忆硬隔离——公开主线规划与草稿绝不直接引用或剧透未脱敏解限番外的私密细节，仅使用 sanitizedBridgeFacts 公开桥接事实）。`,
+        profile === 'dual_track_hybrid'
+          ? `- 整书发行与尺度轨道：双轨并行模式（dual_track_hybrid；公开主线章上限 ${config.publicPlatformCeiling.sex}/${config.publicPlatformCeiling.violence}，独立番外/12.5 internal_unlocked 章解限深度创作；严守双轨记忆硬隔离——公开主线规划与草稿绝不直接引用或剧透未脱敏解限番外的私密细节，仅使用 sanitizedBridgeFacts 公开桥接事实）。`
+          : `- 整书发行与尺度轨道：公开连载模式（public_serialized，尺度上限 ${config.publicPlatformCeiling.sex}/${config.publicPlatformCeiling.violence}；严守公开平台合规分寸）。`,
       );
-    } else {
-      sections.push(
-        `- 整书发行与尺度轨道：公开连载模式（public_serialized，尺度上限 ${config.publicPlatformCeiling.sex}/${config.publicPlatformCeiling.violence}；严守公开平台合规分寸）。`,
-      );
-    }
 
     const activeExemplars = isStyleExemplarLibraryActive(
       filterStyleExemplarLibraryForRatingTrack(
@@ -936,7 +933,10 @@ export function compileDialogueAndInquiryRulesSummary(
           : styleEstablished
             ? '已确立（兼容存量文风槽位或 style.md）'
             : '未确立（尚未配置文风槽位与 style.md；首章开写前必须先与作者对齐并落盘文风）';
-    sections.push(`- 文风确立状态：${styleConfirmedLabel}。`);
+    const noExemplarHint = activeExemplars
+      ? ''
+      : '（尚未绑定原文范段库；若作者希望模仿特定作者或整本小说的文风，可提示其前往「文风规则」页顶部「去拆书学文风」入口，导入小说用拆书轻量模式提取 12–20 段原文范段深度模仿，只学文风不带入剧情）';
+    sections.push(`- 文风确立状态：${styleConfirmedLabel}${noExemplarHint}。`);
 
     const camera = compileCameraDiscipline(config.cameraDiscipline, {
       bookDistributionProfile: profile,

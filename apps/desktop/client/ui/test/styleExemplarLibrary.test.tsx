@@ -217,6 +217,46 @@ describe('StyleExemplarLibraryPanel', () => {
     expect(titleCard?.getAttribute('data-abstract-muted')).toBeNull();
   });
 
+  it('renders direct decon button in UnestablishedStyleBanner when onOpenDecon is provided', () => {
+    const cfg = createDefaultWritingRulesConfig();
+    cfg.styleConfirmed = false;
+    const onOpenDecon = vi.fn();
+    const { rerender } = render(
+      <FiveStageStyleSection
+        config={cfg}
+        styleEstablished={false}
+        onOpenDecon={onOpenDecon}
+        onChange={vi.fn()}
+        presets={[]}
+        onSavePreset={vi.fn()}
+        onApplyPreset={vi.fn()}
+        onDeletePreset={vi.fn()}
+        locale="zh-CN"
+        t={t}
+      />,
+    );
+
+    const deconBtn = screen.getByTestId('unestablished-open-decon-btn');
+    expect(deconBtn.textContent).toBe('writingRulesStudio.exemplars.unboundCta');
+    fireEvent.click(deconBtn);
+    expect(onOpenDecon).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <FiveStageStyleSection
+        config={cfg}
+        styleEstablished={false}
+        onChange={vi.fn()}
+        presets={[]}
+        onSavePreset={vi.fn()}
+        onApplyPreset={vi.fn()}
+        onDeletePreset={vi.fn()}
+        locale="zh-CN"
+        t={t}
+      />,
+    );
+    expect(screen.queryByTestId('unestablished-open-decon-btn')).toBeNull();
+  });
+
   it('tracks active exemplar library reactively so styleEstablished avoids flashing unconfirmed state', () => {
     function Probe({ projectPath }: { projectPath: string }) {
       const hasActive = useHasActiveStyleExemplars(projectPath);

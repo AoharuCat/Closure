@@ -216,9 +216,9 @@
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--space-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--colorBrandStroke2);
   border-radius: var(--radius-md);
-  background: var(--surface-container-low);
+  background: var(--colorBrandBackground2);
 }
 
 .se-compact-guide-body {
@@ -227,6 +227,11 @@
   gap: var(--space-xs);
   min-width: 0;
   flex: 1 1 18rem;
+}
+
+.se-compact-guide-body > svg {
+  color: var(--colorBrandForeground1);
+  flex-shrink: 0;
 }
 
 .se-compact-guide-text {

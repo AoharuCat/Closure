@@ -6,6 +6,7 @@ import {
   applyStyleSuiteToWritingRulesConfig,
   createDefaultWritingRulesConfig,
 } from '@closure/shared-contracts';
+import { evaluatePreWriteReadinessValve } from '@closure/shared-contracts/agent-tools';
 import { registerBuiltinTools } from '../src/tool/builtin';
 import { registry } from '../src/tool/registry';
 import {
@@ -37,6 +38,7 @@ import {
 } from '../src/prompt/leaderPersona';
 import { executeRemoteTool, setExecuteToolFn } from '../src/tool/remote';
 import { summarizeRunSnapshot } from '../src/runtime/chainRunner';
+import { buildPreWriteValveRemediationPlan } from '../src/tool/write-chapter';
 import type { RunSnapshot } from '../src/contracts/run';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -122,6 +124,8 @@ describe('Wave 2 AI Writing Rules / Persona Sanitizer / Multi-Model / Pure-Yuri 
 
     const summary = compileDialogueAndInquiryRulesSummary(projectDir);
     expect(summary).toContain('styleConfirmed=true');
+    expect(summary).toContain('尚未绑定原文范段库');
+    expect(summary).toContain('去拆书学文风');
     expect(summary).toContain('章节标题命名风格卡');
     expect(summary).toContain('润色精修刀法风格卡');
     expect(summary).toContain('耳畔ASMR=开启');
@@ -150,6 +154,33 @@ describe('Wave 2 AI Writing Rules / Persona Sanitizer / Multi-Model / Pure-Yuri 
 
     const genreTool = registry.get('genre_contract_update')!;
     expect((genreTool.parameters as any).shape.world_guardrails).toBeDefined();
+  });
+
+  it('writing style gate advertises decon_style_exemplars dual path in pre-write valve and ask_author plan', () => {
+    const valve = evaluatePreWriteReadinessValve({
+      targetChapterNumber: 1,
+      hasExistingChapters: false,
+      writingStyleEstablished: false,
+      writingRulesInitialized: true,
+    });
+    const styleCheck = valve.failedChecks.find(
+      (c) => c.checkId === 'foundation.writing_style_established',
+    );
+    expect(styleCheck?.authorQuestionHint).toContain('仅提取文风范段');
+    expect(styleCheck?.authorQuestionHint).toContain('configure_writing_style_and_rules');
+
+    const plan = buildPreWriteValveRemediationPlan(valve);
+    const question = plan.askAuthorQuestions.find(
+      (q) => q.checkId === 'foundation.writing_style_established',
+    );
+    expect(question).toBeDefined();
+    const ids = question!.options.map((o) => o.id);
+    expect(ids).toContain('recommend_style_suites');
+    expect(ids).toContain('decon_style_exemplars');
+    expect(ids).toContain('author_custom_style');
+    const deconOpt = question!.options.find((o) => o.id === 'decon_style_exemplars')!;
+    expect(deconOpt.label).toContain('拆书');
+    expect(deconOpt.description).toContain('仅提取文风范段');
   });
 
   // ── BUG A2 & A3: brief-compiler-node + chapter-nodes + revision-optimizer-node ──

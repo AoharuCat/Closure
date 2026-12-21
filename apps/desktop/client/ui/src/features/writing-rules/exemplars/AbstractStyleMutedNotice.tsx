@@ -61,10 +61,12 @@ export function StageSlotTakeoverBadges({
 
 export function UnestablishedStyleBanner({
   onWakeAi,
+  onOpenDecon,
   onStartCustom,
   t,
 }: {
   onWakeAi?: () => void;
+  onOpenDecon?: () => void;
   onStartCustom: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }) {
@@ -96,6 +98,17 @@ export function UnestablishedStyleBanner({
             onClick={onWakeAi}
           >
             {t('writingRulesStudio.fiveStage.unestablishedWakeAiBtn')}
+          </Button>
+        )}
+        {onOpenDecon && (
+          <Button
+            size="small"
+            appearance="secondary"
+            icon={<FluentIcon name="book" />}
+            data-testid="unestablished-open-decon-btn"
+            onClick={onOpenDecon}
+          >
+            {t('writingRulesStudio.exemplars.unboundCta')}
           </Button>
         )}
         <Button
