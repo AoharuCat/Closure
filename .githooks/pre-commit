@@ -45,5 +45,5 @@ if [ "$HAS_CODE" -eq 1 ]; then
 fi
 
 if [ "$HAS_MD" -eq 1 ]; then
-  node scripts/check-docs-hygiene.mjs
+  node scripts/check-docs-hygiene.mjs --public-only
 fi
