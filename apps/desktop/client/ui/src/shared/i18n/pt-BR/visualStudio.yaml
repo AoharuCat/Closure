@@ -1259,5 +1259,6 @@ fileEditor:
   saveFailedToast: "Falha ao salvar: {names}"
   projectUnsavedOnClose: "As alterações do projeto não foram salvas. Fechar mesmo assim e perder essas alterações?"
   projectUnsavedToast: "Alterações do projeto não salvas"
+  deconRunningOnClose: "Há uma análise de livro em andamento. Ao fechar o aplicativo, ela será pausada com segurança mantendo os capítulos concluídos. Fechar mesmo assim?"
   openInTab: "Abrir em aba"
   unsavedDot: "Alterações não salvas"

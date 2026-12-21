@@ -1260,5 +1260,6 @@ fileEditor:
   saveFailedToast: "Speichern fehlgeschlagen: {names}"
   projectUnsavedOnClose: "Projektänderungen wurden nicht gespeichert. Trotzdem schließen und verwerfen?"
   projectUnsavedToast: "Projektänderungen nicht gespeichert"
+  deconRunningOnClose: "Eine Buchanalyse läuft noch. Beim Schließen wird sie sicher pausiert und der Stand abgeschlossener Kapitel bleibt erhalten. Trotzdem schließen?"
   openInTab: "Im Tab öffnen"
   unsavedDot: "Ungespeicherte Änderungen"

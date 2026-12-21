@@ -1259,5 +1259,6 @@ fileEditor:
   saveFailedToast: "保存失敗：{names}"
   projectUnsavedOnClose: "プロジェクトの変更が未保存です。変更を破棄して閉じますか？"
   projectUnsavedToast: "プロジェクトの変更が未保存です"
+  deconRunningOnClose: "作品の分析タスクが実行中です。アプリを閉じると安全に一時停止し、完了した章の進捗を保持します。閉じますか？"
   openInTab: "タブで開く"
   unsavedDot: "未保存の変更あり"

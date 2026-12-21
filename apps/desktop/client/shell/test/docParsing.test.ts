@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   EPUB_MAX_TEXT_CHARS,
+  EPUB_ZIP_MAX_ENTRIES,
   NON_UTF8_SUSPECT_RATIO,
   SCANNED_PAGE_CHAR_THRESHOLD,
   classifyDocumentKind,
   decodeTextDocument,
+  decodeTextDocumentWithMeta,
   extractDocxText,
   extractEpubText,
   readPdfPageCount,
@@ -91,6 +93,29 @@ describe('decodeTextDocument', () => {
     // BOM-less UTF-16LE (ASCII-heavy NUL parity sniff)
     const bomlessUtf16Le = Buffer.from('Chapter 1: Hello World', 'utf16le');
     expect(decodeTextDocument(bomlessUtf16Le)).toBe('Chapter 1: Hello World');
+  });
+
+  it('decodeTextDocumentWithMeta returns encoding and post-decode replacement ratio', () => {
+    const gbk = Buffer.from([
+      0xd6, 0xd0, 0xce, 0xc4, 0xd5, 0xfd, 0xce, 0xc4, 0xb1, 0xea, 0xcc, 0xe2,
+    ]);
+    const metaGbk = decodeTextDocumentWithMeta(gbk);
+    expect(metaGbk.encoding).toBe('gb18030');
+    expect(metaGbk.text).toBe('中文正文标题');
+    expect(metaGbk.replacementCharRatio).toBe(0);
+
+    const corruptedUtf8 = Buffer.from('\uFFFD'.repeat(10) + '正常文本', 'utf-8');
+    const metaBad = decodeTextDocumentWithMeta(corruptedUtf8);
+    expect(metaBad.encoding).toBe('utf-8');
+    expect(metaBad.replacementCharRatio).toBeGreaterThan(NON_UTF8_SUSPECT_RATIO);
+
+    // P1-4: binary / JPEG header / all 0xFE must set binarySuspect=true (never silent GB18030).
+    const randBuf = Buffer.alloc(2048);
+    for (let i = 0; i < randBuf.length; i += 1) randBuf[i] = (i * 197 + 13) & 0xff;
+    expect(decodeTextDocumentWithMeta(randBuf).binarySuspect).toBe(true);
+    const jpegLike = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), randBuf]);
+    expect(decodeTextDocumentWithMeta(jpegLike).binarySuspect).toBe(true);
+    expect(decodeTextDocumentWithMeta(Buffer.alloc(512, 0xfe)).binarySuspect).toBe(true);
   });
 });
 
@@ -355,5 +380,76 @@ describe('extractEpubText', () => {
     expect(notes).toContain('spine item doc2 media-type none skipped');
     expect(notes).not.toContain('image/png'); // 已知非正文 = 合法跳过，不 note
     expect(extraction.text).toContain('第一章');
+  }, 30_000);
+
+  it('Wave 1.4：EPUB 5,000 条目合法通过（EPUB_ZIP_MAX_ENTRIES=12,000）', async () => {
+    expect(EPUB_ZIP_MAX_ENTRIES).toBe(12_000);
+    const JSZip = (await import('jszip')).default;
+    const zip = new JSZip();
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    zip.file(
+      'META-INF/container.xml',
+      '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+    );
+    zip.file(
+      'OEBPS/content.opf',
+      '<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><manifest><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>',
+    );
+    zip.file('OEBPS/c1.xhtml', `<html><body>${LONG_BODY('第一章', '墨'.repeat(80))}</body></html>`);
+    for (let i = 0; i < 4_998; i += 1) {
+      zip.file(`OEBPS/res/r${i}.txt`, 'x', { compression: 'STORE' });
+    }
+    const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+    const extraction = await extractEpubText(buf);
+    expect(extraction.kind).toBe('text');
+    expect(extraction.text).toContain('第一章');
+  }, 30_000);
+
+  it('Wave 1.4 / P0-2：< 4 KiB 压缩炸弹（~3 KiB -> 3 MB）及 compressedSize=0 均触发 ZIP_BOMB_LIMIT_EXCEEDED', async () => {
+    const JSZip = (await import('jszip')).default;
+    const makeZip = async (body: string): Promise<Buffer> => {
+      const zip = new JSZip();
+      zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+      zip.file(
+        'META-INF/container.xml',
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+      );
+      zip.file(
+        'OEBPS/content.opf',
+        '<package xmlns="http://www.idpf.org/2007/opf" version="2.0"><manifest><item id="b" href="bomb.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="b"/></spine></package>',
+      );
+      zip.file('OEBPS/bomb.xhtml', body, {
+        compression: 'DEFLATE',
+        compressionOptions: { level: 9 },
+      });
+      return zip.generateAsync({ type: 'nodebuffer' });
+    };
+
+    const smallBomb = await makeZip(`<html><body><p>${'A'.repeat(3_000_000)}</p></body></html>`);
+    const loaded = await JSZip.loadAsync(smallBomb);
+    const meta = (
+      loaded.file('OEBPS/bomb.xhtml') as unknown as { _data?: { compressedSize?: number } }
+    )._data;
+    expect(meta?.compressedSize ?? 0).toBeLessThan(4 * 1024);
+    await expect(extractEpubText(smallBomb)).rejects.toThrow(/ZIP_BOMB_LIMIT_EXCEEDED/);
+
+    // Verify compressedSize === 0 is also rejected directly by the ratio guard (never bypassed).
+    const origLoad = JSZip.loadAsync;
+    const loadSpy = (await import('vitest')).vi
+      .spyOn(JSZip, 'loadAsync')
+      .mockImplementationOnce(async (data) => {
+        const archive = await origLoad.call(JSZip, data);
+        const bomb = archive.file('OEBPS/bomb.xhtml') as unknown as {
+          _data?: { compressedSize?: number };
+        };
+        if (bomb?._data) bomb._data.compressedSize = 0;
+        return archive;
+      });
+    try {
+      const zeroCase = await makeZip(`<html><body><p>${'B'.repeat(120_000)}</p></body></html>`);
+      await expect(extractEpubText(zeroCase)).rejects.toThrow(/ZIP_BOMB_LIMIT_EXCEEDED/);
+    } finally {
+      loadSpy.mockRestore();
+    }
   }, 30_000);
 });

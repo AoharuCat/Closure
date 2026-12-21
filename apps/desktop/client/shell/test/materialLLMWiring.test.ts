@@ -151,7 +151,7 @@ describe('installMaterialLLMCoreProduction（生产装配链）', () => {
     );
   });
 
-  it('装配后 ingestMaterial 低置信 ≥2 万字材料真走环入口（生产链贯通 + 挂起态诚实）', async () => {
+  it('需求 A：装配后 ingestMaterial 低置信 ≥2 万字材料真走 AI 行级正则链（失败补修 1 次后退回 fixed-length）', async () => {
     resolveTaskModel.mockReturnValue(undefined);
     assignmentThinkingControl.mockReturnValue(undefined);
     installMaterialLLMCoreProduction();
@@ -168,14 +168,14 @@ describe('installMaterialLLMCoreProduction（生产装配链）', () => {
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // 🔑 生产内核被消费（候选行约束 prompt 单次调用；LLM 负判 → 挂起零章界诚实标注）。
-    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(1);
+    // 默认 mock 非合法正则 JSON → 首次 chapter-regex-gen + 最多 1 次 chapter-regex-repair-1 → 平滑落 fixed-length ready。
+    expect(runRoutedNativeOneShot).toHaveBeenCalledTimes(2);
     const input = nativeInputAt(0);
-    expect(input.user).toContain('候选行');
-    expect(result.material.quality.chapterDetection.method).toBe('llm-fallback');
-    expect(result.material.chapters).toHaveLength(0);
-    expect(result.material.status).toBe('low-confidence');
-    expect(result.material.quality.parseNotes.some((n) => n.includes('LLM'))).toBe(true);
+    expect(input.user).toContain('<短行样本>');
+    expect(result.material.quality.chapterDetection.method).toBe('fixed-length');
+    expect(result.material.chapters.length).toBeGreaterThanOrEqual(3);
+    expect(result.material.status).toBe('ready');
+    expect(result.material.quality.parseNotes.some((n) => n.includes('段落边界'))).toBe(true);
   });
 });
 

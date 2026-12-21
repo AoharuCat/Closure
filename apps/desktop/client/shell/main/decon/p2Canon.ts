@@ -20,6 +20,11 @@ import { listDeconCanonEntries } from '../db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
 import {
+  DEFAULT_TERM_REGEX_CHUNK_SIZE,
+  compileChunkedTermRegexes,
+  mapBlocksToChapterIndex,
+} from '../ipc/toolHandlers/materialParagraphMap';
+import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
 } from '../ipc/toolHandlers/materialIngest';
@@ -47,33 +52,13 @@ import {
   transitionDeconJob,
 } from './deconJob';
 
-// ── E10.3a（task 09-05）W5：P2 canon 六域装配（parent design §2.2 / child A design §P2）──
-//
-// 六域（2026-09-05 拍板定稿）：world / rule / character / tone / timeline / relationship。
-// 做薄纪律：不复述情节，只存同人保真所需事实骨架；**不写自己项目的 asset_cards**（C5 边界）。
-//
-// 域装配范式（parent design §9 P2 行——两段式）：
-// - **character / relationship**：纯代码为主（P1c 实体 + 逐章关系边聚合；别名经 aliasMap 归 canonical），
-//   character 域 LLM 补画像短句（payload 含 **C7 immutable/evolvable** 语义标注槽——OOC
-//   tolerance_curve 基准；identity/speechPattern/abilities/arc/coreTrauma 对齐 **C3** 画像字段名、
-//   pillars/voiceAnchors/antiVoice/neverDo 对齐 **C6 FPS 原料**）。锚点 = 实体出场 span（纯代码携带，
-//   LLM 不产锚——7.1「选区锚点构造纯代码」同判据）。
-// - **world / rule / tone：候选供给式（F-04）**——纯代码按实体名/关键词从原文召回候选段落（带
-//   全局段号 + span），LLM 在**候选段号约束**下归纳条目并定位锚点（集外段号整体拒收），
-//   **不裸读 synopsis 归纳**（synopsis 无锚——裸归纳要么空域要么假锚）。归纳条目 evidence=inferred、
-//   直接引用条目（quote 通过子串核验）evidence=exact。
-// - **timeline**：事件按章序排列 + 故事时间标注（LLM：storyTimeLabel + timeOrder 序数 +
-//   倒叙/预叙 device 标记）+ 容错三档（**纯代码规则**：timeOrder 相对前文回退 = 时序异常，
-//   按「章内/跨章」分类）+ **intentional_loose 需 LLM 复核标记**（带 device 的回退经 review-judge
-//   复核确认为有意装置；无 device 的回退 = 真矛盾 → conflict，不使 job failed）。
-//
-// 无锚不立行：anchors min(1) 契约钉死——world/rule/tone 候选集外/引文不匹配条目直接丢（计数审计）。
-// 断点：pass='p2' unit=域名（per-domain 重入跳过）；产物（per (job,domain) 全量替换）+ pass_state
-// 同事务落库。capped 预算门前置（全部 LLM 调用 pass='p2' 茎）。
-//
-// expected_downstream_consumers:
-// - W6 deconIpc（decon:get canon 浏览面——人审取数）。
-// - 同人-1 epic（未来——C1-C9 消费面；接口形状见 shared-contracts closure-decon.ts 注释预留）。
+// ── P2 canon 六域装配（world / rule / character / tone / timeline / relationship）──
+// 做薄纪律：不复述情节，不写项目 asset_cards（C5 边界）；无锚不立行（anchors min(1)）。
+// - character / relationship：P1c 实体 + 逐章关系边聚合（别名归 canonical），LLM 补画像（C3/C6/C7 槽）。
+// - world / rule / tone：候选供给式召回（F-04，段号约束 + quote 子串核验，不裸读 synopsis）。
+// - timeline：事件按章序标注 storyTimeLabel/timeOrder/device；纯代码判回退，review-judge 复核有意装置。
+// 断点：pass='p2' unit=域名；replace + pass_state 同事务；全部 LLM 调用受 capped 预算门控制。
+// 消费面：deconIpc canon 浏览面 / 同人-1 epic（C1-C9）。
 
 // ── 常量（阈值推测值起步——dogfood 首本标定）──
 
@@ -184,12 +169,9 @@ export function mapDeconBlocksToChapters(
   blocks: readonly MaterialParagraphBlock[],
   chapters: ReadonlyArray<{ index: number; charStart: number; charEnd: number }>,
 ): Array<number | null> {
-  return blocks.map((b) => {
-    for (const ch of chapters) {
-      if (b.end > ch.charStart && b.start < ch.charEnd) return ch.index;
-    }
-    return null;
-  });
+  return mapBlocksToChapterIndex(blocks, chapters).map((ci) =>
+    ci === null ? null : chapters[ci]!.index,
+  );
 }
 
 /** 召回候选段（带全局段号 + 章 + span 坐标——供给 LLM 归纳定位）。 */
@@ -237,13 +219,31 @@ export function recallDeconCandidateParagraphs(
     }
     return picked;
   }
+  const toBuckets = (terms?: readonly string[]) => {
+    const sorted = [...new Set((terms ?? []).filter(Boolean))].sort((a, b) => b.length - a.length);
+    return compileChunkedTermRegexes(sorted, DEFAULT_TERM_REGEX_CHUNK_SIZE).map((re, k) => ({
+      re,
+      terms: sorted.slice(
+        k * DEFAULT_TERM_REGEX_CHUNK_SIZE,
+        (k + 1) * DEFAULT_TERM_REGEX_CHUNK_SIZE,
+      ),
+    }));
+  };
+  const kwBuckets = toBuckets(input.keywords);
+  const entBuckets = toBuckets(input.entityNames);
   const scored: Array<{ i: number; score: number }> = [];
   for (let i = 0; i < blocks.length; i++) {
     if (chapterOf[i] === null) continue;
     const text = derived.slice(blocks[i]!.start, blocks[i]!.end);
     let score = 0;
-    for (const kw of input.keywords ?? []) if (text.includes(kw)) score += 1;
-    for (const name of input.entityNames ?? []) if (text.includes(name)) score += 2; // 实体名主通道（CR-6）
+    for (const b of kwBuckets) {
+      if (!b.re.test(text)) continue;
+      for (const kw of b.terms) if (text.includes(kw)) score += 1;
+    }
+    for (const b of entBuckets) {
+      if (!b.re.test(text)) continue;
+      for (const name of b.terms) if (text.includes(name)) score += 2; // 实体名主通道（CR-6）
+    }
     if (score > 0) scored.push({ i, score });
   }
   scored.sort((x, y) => (y.score - x.score !== 0 ? y.score - x.score : x.i - y.i));

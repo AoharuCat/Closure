@@ -1259,5 +1259,6 @@ fileEditor:
   saveFailedToast: "Échec d'enregistrement : {names}"
   projectUnsavedOnClose: "Modifications du projet non enregistrées. Fermer quand même et les perdre ?"
   projectUnsavedToast: "Modifications du projet non enregistrées"
+  deconRunningOnClose: "Une analyse de livre est en cours. Fermer l’application la mettra en pause en conservant la progression des chapitres terminés. Fermer quand même ?"
   openInTab: "Ouvrir dans un onglet"
   unsavedDot: "Modifications non enregistrées"

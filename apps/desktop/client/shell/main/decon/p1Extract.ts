@@ -23,6 +23,10 @@ import {
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
 import {
+  findIntersectingBlockRange,
+  mapChaptersToBlockRanges,
+} from '../ipc/toolHandlers/materialParagraphMap';
+import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
 } from '../ipc/toolHandlers/materialIngest';
@@ -136,16 +140,10 @@ export interface DeconP1bSegment {
 export function buildChapterSegments(
   blocks: readonly MaterialParagraphBlock[],
   chapter: { charStart: number; charEnd: number },
+  range = findIntersectingBlockRange(blocks, chapter.charStart, chapter.charEnd),
 ): DeconP1bSegment[] {
-  let first = -1;
-  let last = -1;
-  for (let i = 0; i < blocks.length; i++) {
-    if (blocks[i]!.end > chapter.charStart && blocks[i]!.start < chapter.charEnd) {
-      if (first === -1) first = i;
-      last = i;
-    }
-  }
-  if (first === -1) return [];
+  if (!range) return [];
+  const { first, last } = range;
   const segments: DeconP1bSegment[] = [];
   let start = first;
   let len = 0;
@@ -546,7 +544,9 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
   };
   let cost = job.cost;
 
-  for (const chapter of material.chapters) {
+  const chapterRanges = mapChaptersToBlockRanges(blocks, material.chapters);
+  for (let ci = 0; ci < material.chapters.length; ci += 1) {
+    const chapter = material.chapters[ci]!;
     // 中断韧性（CR-7）：任意章边界如实判别 pause/cancel/外部翻态（旧实现一律误报 paused）。
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP1bResult(stop, stats);
@@ -585,7 +585,7 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
       return failUnit('实体词典不存在（closure_decon_dictionary 无同指纹行）——先跑 P1a 再跑 P1b');
     }
 
-    const segments = buildChapterSegments(blocks, chapter);
+    const segments = buildChapterSegments(blocks, chapter, chapterRanges[ci]);
     if (segments.length === 0) {
       // CR-15：纯标记章/空白章跳过 + 计数——不 fail 整个 p1b 与 job（重跑此章零 LLM 调用，
       // 幂等廉价；不落 facts 行——空 synopsis 违契约会污染滑窗）。

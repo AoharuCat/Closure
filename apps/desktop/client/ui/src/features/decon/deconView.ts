@@ -265,25 +265,25 @@ export function deconPassEtaMs(passStates: readonly DeconPassState[], pass: stri
   return Math.round(median * remaining);
 }
 
-// ── 材料过滤（F-12——low-confidence 分章/零章不可拆）──
-
+// ── 材料过滤（ready + 有章可拆；兜底分章向导内提示）──
 export type DeconMaterialPool = {
-  /** 可拆材料（ready + 有章 + 分章置信非 low）。 */
+  /** 可拆材料（ready + 有章；含低置信/定长兜底分章，向导内温和提示）。 */
   eligible: MaterialSummary[];
-  /** 被过滤材料（列表呈现提示——先重摄取或校对）。 */
+  /** 被过滤材料（未就绪/失败或零章——先重摄取或校对）。 */
   excluded: MaterialSummary[];
 };
 
-/**
- * 拆书材料资格（F-12）：`status==='ready'`（pending/failed 不可拆——craft 蒸馏同门）+
- * `chapterCount > 0`（零章 = 伪单章，拆书无意义）+ `chapterConfidence !== 'low'`
- * （low-confidence 分章先重摄取或校对）。两车道合并去重归调用方（mirror craft 池）。
- */
+/** 判断材料是否采用了低置信或定长兜底分章（向导内呈现温和提示）。 */
+export function isDeconFallbackChapterMaterial(m: MaterialSummary): boolean {
+  return m.chapterConfidence === 'low' || m.chapterMethod === 'fixed-length';
+}
+
+/** 拆书材料资格：`status==='ready'` 且 `chapterCount > 0`（含兜底分章；零章/未就绪排除）。 */
 export function deconEligibleMaterials(materials: readonly MaterialSummary[]): DeconMaterialPool {
   const eligible: MaterialSummary[] = [];
   const excluded: MaterialSummary[] = [];
   for (const m of materials) {
-    if (m.status !== 'ready' || m.chapterCount <= 0 || m.chapterConfidence === 'low') {
+    if (m.status !== 'ready' || m.chapterCount <= 0) {
       excluded.push(m);
     } else {
       eligible.push(m);

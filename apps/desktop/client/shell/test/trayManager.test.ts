@@ -728,4 +728,24 @@ describe('createTrayManager (Windows / macOS / Linux & close guard coordination)
       vi.useRealTimers();
     }
   });
+
+  it('marks activeWorkQuitConfirmed only when close-dialog prompted with active work and user chose quit', () => {
+    const fakeWin = createFakeWindow();
+    const { deps } = createBaseDeps({
+      win: fakeWin.win,
+      prefs: { locale: 'zh-CN', closeBehavior: 'ask', showTrayIcon: true },
+      hasMainProcessActiveWork: () => true,
+    });
+    const manager = createTrayManager(deps);
+    manager.initialize();
+
+    const preventDefault = vi.fn();
+    expect(manager.handleWindowClose(fakeWin.win, { preventDefault })).toBe('prompt-renderer');
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(manager.isActiveWorkQuitConfirmed()).toBe(false);
+    expect(manager.resolveCloseRequest({ action: 'quit' })).toEqual({ ok: true, action: 'quit' });
+    expect(manager.isActiveWorkQuitConfirmed()).toBe(true);
+    manager.cancelExplicitQuit();
+    expect(manager.isActiveWorkQuitConfirmed()).toBe(false);
+  });
 });

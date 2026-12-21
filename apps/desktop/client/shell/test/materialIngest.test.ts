@@ -64,6 +64,11 @@ import {
   type MaterialGenerateText,
   type MaterialIngestScope,
 } from '../main/ipc/toolHandlers/materialIngest';
+import { shouldRetainHighHitRegex } from '../main/ipc/toolHandlers/materialChapterFallback';
+import {
+  validateSafeLineChapterRegex,
+  verifyRegexChapterSplit,
+} from '../main/ipc/toolHandlers/materialChapterRegexLlm';
 import { parseDocumentToMarkdown } from '../main/ipc/toolHandlers/parseDocumentHandlers';
 import { buildDocxFixture, buildEpubFixture, buildPdfFixture } from './fixtures/documentFixtures';
 import { rmBestEffort } from './rmBestEffort';
@@ -392,112 +397,202 @@ describe('ingestMaterial — 分章分流', () => {
     expect(markers.every((m) => m.method === 'regex' && m.confidence === 'low')).toBe(true);
   });
 
-  it('LLM 兜底四路 — ①成功选择：切点=候选行、method=llm-fallback、confidence=low、status=ready', async () => {
-    const text = lowConfidenceLongText(90); // ~22.5K 字 ≥ 2 万，弱候选 90 条 ≤ 300
-    expect(text.length).toBeGreaterThanOrEqual(MATERIAL_LLM_FALLBACK_MIN_CHARS);
-    expect(splitChapters(text).confidence).toBe('low');
-    const candidates = extractHeadingCandidates(text);
-    expect(candidates.length).toBe(90);
-    const selected = [candidates[10].lineIndex, candidates[40].lineIndex, candidates[70].lineIndex];
+  it('需求 A — ①AI 生成安全行级正则并验算通过：method=llm-regex、confidence=medium、status=ready', async () => {
+    const customNovel = Array.from(
+      { length: 12 },
+      (_, i) => `【节目-${String(i + 1).padStart(2, '0')}】\n\n${'墨'.repeat(1_800)}。`,
+    ).join('\n\n');
+    expect(customNovel.length).toBeGreaterThanOrEqual(MATERIAL_LLM_FALLBACK_MIN_CHARS);
+    expect(splitChapters(customNovel).confidence).toBe('low');
+
     const generateText = vi.fn<MaterialGenerateText>(async () => ({
-      text: JSON.stringify({ selected }),
+      text: JSON.stringify({
+        hasChapters: true,
+        pattern: '^【节目-[0-9]{2}】$',
+        flags: 'u',
+      }),
     }));
-    const rel = writeSource('novel.txt', text);
+    const rel = writeSource('custom-novel.txt', customNovel);
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(generateText).toHaveBeenCalledTimes(1);
-    const call = generateText.mock.calls[0][0];
-    expect(call.system).toBe(MATERIAL_LLM_FALLBACK_SYSTEM_PROMPT);
-    expect(call.user).toContain(`${candidates[0].lineIndex} | ${candidates[0].text}`);
+    expect(generateText.mock.calls[0]![0].requestKey).toBe('chapter-regex-gen');
     expect(result.material.quality.chapterDetection).toMatchObject({
-      method: 'llm-fallback',
-      confidence: 'low',
+      method: 'llm-regex',
+      confidence: 'medium',
+      matchedFormats: ['llm-regex'],
     });
-    expect(result.material.quality.chapterDetection.llmCapped).toBeUndefined();
     expect(result.material.status).toBe('ready');
-    // 前导段 + 3 个选中切点 → 4 章；选中章 title = 候选行文本。
-    expect(result.material.chapters).toHaveLength(4);
-    expect(result.material.chapters[0].title).toBeNull();
-    expect(result.material.chapters[1].title).toBe(candidates[10].text);
-    expect(result.material.chapters.every((c) => c.method === 'llm-fallback')).toBe(true);
-    // 派生标记 method=llm-fallback（AC2 诚实标注）。
+    expect(result.material.chapters).toHaveLength(12);
+    expect(result.material.chapters.every((c) => c.method === 'llm-regex')).toBe(true);
     const derived = readFileSync(derivedAbs(rel), 'utf-8');
-    expect(parseChapterMarkers(derived).every((m) => m.method === 'llm-fallback')).toBe(true);
+    expect(parseChapterMarkers(derived).every((m) => m.method === 'llm-regex')).toBe(true);
   });
 
-  it('LLM 兜底四路 — ②失败回退：挂起低置信态（chapters 空、不硬给、never-throws）', async () => {
-    const rel = writeSource('novel.txt', lowConfidenceLongText(90));
+  it('需求 A — ②ReDoS/危险正则硬拒并触发至多 1 次独立 requestKey 补修', async () => {
+    const customNovel = Array.from(
+      { length: 12 },
+      (_, i) => `【节目-${String(i + 1).padStart(2, '0')}】\n\n${'雨'.repeat(1_800)}。`,
+    ).join('\n\n');
+    const generateText = vi
+      .fn<MaterialGenerateText>()
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ hasChapters: true, pattern: '^(a+)+$', flags: 'u' }),
+      })
+      .mockResolvedValueOnce({
+        text: JSON.stringify({
+          hasChapters: true,
+          pattern: '^【节目-[0-9]{2}】$',
+          flags: 'u',
+        }),
+      });
+    const rel = writeSource('repair-novel.txt', customNovel);
+    const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(generateText).toHaveBeenCalledTimes(2);
+    expect(generateText.mock.calls[0]![0].requestKey).toBe('chapter-regex-gen');
+    expect(generateText.mock.calls[1]![0].requestKey).toBe('chapter-regex-repair-1');
+    expect(generateText.mock.calls[1]![0].user).toContain('unsafe-redos');
+    expect(result.material.quality.chapterDetection.method).toBe('llm-regex');
+    expect(result.material.status).toBe('ready');
+    expect(result.material.chapters).toHaveLength(12);
+  });
+
+  it('需求 A — ③无可用 LLM / material-author-intake-required / 补修仍失败：平滑退回 4,000 字段落对齐伪章（绝不劈段）', async () => {
+    const rawNovel = Array.from({ length: 30 }, (_, i) => `第${i}段：${'风'.repeat(900)}。`).join(
+      '\n\n',
+    );
+    const rel = writeSource('plain-long.txt', rawNovel);
     const generateText = vi.fn<MaterialGenerateText>(async () => {
-      throw new Error('端点超时');
+      throw new Error('pi operation: material-author-intake-required');
     });
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.material.status).toBe('low-confidence');
-    expect(result.material.chapters).toEqual([]);
+    expect(result.material.status).toBe('ready');
     expect(result.material.quality.chapterDetection).toMatchObject({
-      method: 'llm-fallback',
+      method: 'fixed-length',
       confidence: 'low',
+      matchedFormats: ['fixed-length'],
     });
-    expect(result.material.quality.parseNotes.join('\n')).toContain('LLM 兜底调用失败');
-    // 挂起 = 裸文本落盘（无标记——重摄取可自愈重试）。
+    expect(result.material.chapters.length).toBeGreaterThanOrEqual(4);
+    expect(result.material.chapters.every((c) => c.method === 'fixed-length')).toBe(true);
+    // 验证未劈段：相邻章间在原文无单段跨界（每章边界都对齐完整段落）。
     const derived = readFileSync(derivedAbs(rel), 'utf-8');
-    expect(parseChapterMarkers(derived)).toEqual([]);
-    expect(stripChapterMarkerLines(derived)).toBe(derived);
+    const blocks = splitParagraphBlocks(derived);
+    for (const ch of result.material.chapters) {
+      expect(ch.paraEnd).toBeGreaterThan(ch.paraStart);
+      expect(ch.paraEnd).toBeLessThanOrEqual(blocks.length);
+    }
   });
 
-  it('LLM 兜底四路 — ③非法切点：候选集外行号整体拒收回退挂起（约束式，不可幻位置）', async () => {
-    const rel = writeSource('novel.txt', lowConfidenceLongText(90));
+  it('需求 A — ④未装配 LLM 内核：同样平滑退回 fixed-length ready（绝不死锁 0 章）', async () => {
+    const rel = writeSource('no-llm.txt', lowConfidenceLongText(90));
+    const result = await ingestMaterial(scope(), rel, realParseDeps());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.material.status).toBe('ready');
+    expect(result.material.quality.chapterDetection.method).toBe('fixed-length');
+    expect(result.material.chapters.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('Wave 1.2 — GBK TXT 经 parseDocumentToMarkdown 解码不再误报 nonUtf8；真乱码仍报 nonUtf8', async () => {
+    const gbkBytes = Buffer.concat(
+      Array.from({ length: 12 }, () =>
+        Buffer.from([0xd6, 0xd0, 0xce, 0xc4, 0xd5, 0xfd, 0xce, 0xc4, 0xb1, 0xea, 0xcc, 0xe2]),
+      ),
+    );
+    const gbkRel = writeSource('gbk-novel.txt', gbkBytes);
+    const gbkRes = await ingestMaterial(scope(), gbkRel, realParseDeps());
+    expect(gbkRes.ok).toBe(true);
+    if (!gbkRes.ok) return;
+    expect(gbkRes.material.quality.nonUtf8).toBe(false);
+    expect(gbkRes.material.quality.ok).toBe(true);
+    expect(gbkRes.material.quality.parseNotes.join('\n')).toContain('GB18030');
+    expect(readFileSync(derivedAbs(gbkRel), 'utf-8')).toContain('中文正文标题');
+
+    const badRel = writeSource('bad-utf8.txt', `${'\uFFFD'.repeat(20)}正常文字`);
+    const badRes = await ingestMaterial(scope(), badRel, realParseDeps());
+    expect(badRes.ok).toBe(true);
+    if (!badRes.ok) return;
+    expect(badRes.material.quality.nonUtf8).toBe(true);
+    expect(badRes.material.quality.ok).toBe(false);
+  });
+
+  it('Wave 1.3 — 阶 1 高命中低置信正则保留现有章界，不烧 LLM', async () => {
+    const chapters = Array.from({ length: 12 }, (_, i) =>
+      i === 5 ? `第${i + 1}章\n${'墨'.repeat(12_000)}。` : `第${i + 1}章\n${'墨'.repeat(1_000)}。`,
+    ).join('\n\n');
+    expect(splitChapters(chapters).confidence).toBe('low');
     const generateText = vi.fn<MaterialGenerateText>(async () => ({
-      text: JSON.stringify({ selected: [0, 99_999] }), // 99999 不在候选集
+      text: '{"hasChapters":false,"pattern":null,"flags":"u"}',
     }));
+    const rel = writeSource('high-hit.txt', chapters);
     const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
-
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.material.status).toBe('low-confidence');
-    expect(result.material.chapters).toEqual([]);
-    expect(result.material.quality.parseNotes.join('\n')).toContain('整体拒收');
-  });
-
-  it('LLM 兜底四路 — ④候选超预算 300：llmCapped=true 挂起，不调 LLM（不静默截断，F-07）', async () => {
-    const text = lowConfidenceLongText(320, 60); // 320 候选 > 300；~21K 字 ≥ 2 万
-    expect(text.length).toBeGreaterThanOrEqual(MATERIAL_LLM_FALLBACK_MIN_CHARS);
-    expect(extractHeadingCandidates(text).length).toBeGreaterThan(MATERIAL_LLM_CANDIDATE_BUDGET);
-    const rel = writeSource('novel.txt', text);
-    const generateText = vi.fn<MaterialGenerateText>(async () => ({ text: '{"selected":[2]}' }));
-    const result = await ingestMaterial(scope(), rel, { ...realParseDeps(), generateText });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(generateText).not.toHaveBeenCalled(); // 超限直接挂起——截断即假信心
-    expect(result.material.status).toBe('low-confidence');
-    expect(result.material.quality.chapterDetection.llmCapped).toBe(true);
-    expect(result.material.quality.parseNotes.join('\n')).toContain('超过预算');
-  });
-
-  it('LLM 内核未装配（deps 与 install 均缺）：挂起 + 诚实 note（never-throws）', async () => {
-    const rel = writeSource('novel.txt', lowConfidenceLongText(90));
-    const result = await ingestMaterial(scope(), rel, realParseDeps());
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.material.status).toBe('low-confidence');
-    expect(result.material.quality.parseNotes.join('\n')).toContain('未装配');
-  });
-
-  it('installMaterialLLMCore 装配内核兜底路（deps.generateText 缺省回落 core——接线缝形态）', async () => {
-    installMaterialLLMCore({
-      generateText: async () => ({ text: '{"selected":[]}' }), // 诚实负判 → 挂起
+    expect(generateText).not.toHaveBeenCalled();
+    expect(result.material.status).toBe('ready');
+    expect(result.material.quality.chapterDetection).toMatchObject({
+      method: 'regex',
+      confidence: 'medium',
     });
-    const rel = writeSource('novel.txt', lowConfidenceLongText(90));
-    const result = await ingestMaterial(scope(), rel, realParseDeps());
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.material.status).toBe('low-confidence');
-    expect(result.material.quality.parseNotes.join('\n')).toContain('均非可靠章界');
+    expect(result.material.chapters).toHaveLength(12);
+  });
+
+  it('P0-1 / P1-5：ReDoS 绕过、缺锚定、高次多项式量词及巨型未切尾段全部硬拒', () => {
+    for (const bad of [
+      '^([^x]+x?)+y$',
+      '^(?:[^\\s]+\\s?)+$',
+      '^([^:\\s]+:?)+$',
+      '^([^x]+x{0,1})+y$',
+      '第[0-9]+章',
+      '^第[0-9]+章|序章$',
+      '^.+a.+a.+a.+a.+b$',
+      '^\\w+a\\w+a\\w+a\\w+b$',
+    ]) {
+      expect(validateSafeLineChapterRegex(bad, 'u').ok, bad).toBe(false);
+    }
+
+    const giantTail = [
+      '【EP-01】\n\n' + '甲'.repeat(2_000),
+      '【EP-02】\n\n' + '乙'.repeat(2_000),
+      '【EP-03】\n\n' + '丙'.repeat(250_000),
+    ].join('\n\n');
+    const re = new RegExp('^【EP-[0-9]{2}】$', 'u');
+    const verified = verifyRegexChapterSplit(giantTail, re);
+    expect(verified.ok).toBe(false);
+
+    const shortWithGiantTail = Array.from({ length: 11 }, (_, i) => ({
+      index: i,
+      title: `第${i + 1}章`,
+      charStart: i * 1000,
+      charEnd: i === 10 ? 280_000 : (i + 1) * 1000,
+    }));
+    expect(shouldRetainHighHitRegex(280_000, shortWithGiantTail).retain).toBe(false);
+  });
+
+  it('P1-4：随机二进制 / JPEG 头 / 全 0xFE TXT 仍报 nonUtf8=true（不被 GB18030 静默吞掉）', async () => {
+    const rand = Buffer.alloc(2048);
+    for (let i = 0; i < rand.length; i += 1) rand[i] = (i * 197 + 13) & 0xff;
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), rand]);
+    const fe = Buffer.alloc(512, 0xfe);
+
+    for (const [name, buf] of [
+      ['rand.txt', rand],
+      ['jpeg.txt', jpeg],
+      ['fe.txt', fe],
+    ] as const) {
+      const rel = writeSource(name, buf);
+      const parsed = await parseDocumentToMarkdown(materialsRoot, rel);
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) expect(parsed.nonUtf8, name).toBe(true);
+    }
   });
 });
 
@@ -663,19 +758,20 @@ describe('ingestMaterial — 幂等与人工校对闭环', () => {
     expect(noSeam.material.chapters).toEqual([]); // 诚实零章（现状保持）
     expect(noSeam.material.quality.parseNotes.join('\n')).not.toContain('章标记缺失');
 
-    // ② 缝装配但既有行零章（llm-fallback 挂起材料——派生本就无标记）：belt 无可保留。
+    // ② 缝装配但既有行零章（历史挂起行——派生无标记）：belt 无可保留，保持诚实零章。
     const rel2 = writeSource('low.txt', lowConfidenceLongText(90));
     const firstLow = await ingestMaterial(scope(), rel2, realParseDeps());
     expect(firstLow.ok).toBe(true);
     if (!firstLow.ok) return;
-    expect(firstLow.material.chapters).toEqual([]); // 挂起零章
+    expect(firstLow.material.chapters.length).toBeGreaterThanOrEqual(3); // 需求 A：新摄取不再死锁零章
+    const zeroChapterRow: Material = { ...firstLow.material, chapters: [] };
     const derived2 = derivedAbs(rel2);
-    const edited2 = `${readFileSync(derived2, 'utf-8')}\n\n人工补记。`;
+    const edited2 = `${stripChapterMarkerLines(readFileSync(derived2, 'utf-8'))}\n\n人工补记。`;
     writeFileSync(derived2, edited2, 'utf-8');
     const secondLow = await ingestMaterial(scope(), rel2, {
       ...realParseDeps(),
-      getRegisteredContentHash: async () => firstLow.material.contentHash,
-      getRegisteredMaterial: () => firstLow.material, // 零章行 → 缝侧判空 → belt 不触发
+      getRegisteredContentHash: async () => zeroChapterRow.contentHash,
+      getRegisteredMaterial: () => zeroChapterRow, // 零章行 → 缝侧判空 → belt 不触发
     });
     expect(secondLow.ok).toBe(true);
     if (!secondLow.ok) return;

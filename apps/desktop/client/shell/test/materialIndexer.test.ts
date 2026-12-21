@@ -688,7 +688,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(nameOf(3)).toBe('intro-book·第 3 章');
   });
 
-  it('F-09：≥2 万字低置信挂起（无 LLM 内核）→ 零章 + 全文单伪章照索引 + status 保留 low-confidence', async () => {
+  it('Wave 1.3：≥2 万字低置信无 LLM 内核 → 平滑退回 4,000 字 fixed-length 伪章并照常索引（ready）', async () => {
     writeProjectSource('讲义.txt', lowConfidenceLongText());
     const { deps, calls } = embedCountingDeps({ withVectorOwner: true });
     const res = await registerMaterial(
@@ -700,24 +700,24 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     const materialId = res.materialId!;
 
     const row = getMaterialRow(materialId)!;
-    expect(row.status).toBe('low-confidence'); // 挂起（llm-fallback 零章界）
-    expect(row.chapters).toHaveLength(0);
-    expect(row.quality.chapterDetection.method).toBe('llm-fallback');
-    expect(row.quality.parseNotes.some((n) => n.includes('LLM'))).toBe(true);
+    expect(row.status).toBe('ready');
+    expect(row.chapters.length).toBeGreaterThanOrEqual(3);
+    expect(row.quality.chapterDetection.method).toBe('fixed-length');
+    expect(row.quality.chapterDetection.confidence).toBe('low');
+    expect(row.quality.parseNotes.some((n) => n.includes('段落边界'))).toBe(true);
 
-    // 检索照常：伪章 chunk 行已落（章界与检索解耦）。
+    // 检索照常：定长伪章 chunk 行已落。
     const rows = materialRowsRaw(materialId);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0]!.chapter_id).toBe(materialChapterRef(materialId, 0));
-    expect(rows[0]!.name).toBe('讲义·全文'); // 伪章诚实标注
     expect(calls.reduce((a, b) => a + b, 0)).toBe(rows.length);
 
-    // 重索引不翻转挂起态（零标记 → 登记元数据保留，不产 ready 假象）。
+    // 同内容重索引命中 hash-skip 且保持 ready / fixed-length。
     const re = await reindexMaterial(materialId, deps);
-    expect(re.outcome).toBe('hash-skip'); // 同内容重跑 skip
+    expect(re.outcome).toBe('hash-skip');
     const rowAfter = getMaterialRow(materialId)!;
-    expect(rowAfter.status).toBe('low-confidence');
-    expect(rowAfter.chapters).toHaveLength(0);
+    expect(rowAfter.status).toBe('ready');
+    expect(rowAfter.chapters.length).toBe(row.chapters.length);
   });
 
   it('pending_embed：无模型 → FTS-only（content_hash NULL）+ 模型恢复补嵌', async () => {

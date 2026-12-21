@@ -72,6 +72,12 @@ export interface WindowTrayState {
   readonly hasActiveBackgroundWork: boolean;
 }
 
+/** Main -> renderer push payload on `app:before-close` (optional for legacy senders). */
+export interface WindowBeforeClosePayload {
+  readonly hasActiveDecon?: boolean;
+  readonly activeWorkQuitConfirmed?: boolean;
+}
+
 /** Preload `window.closureDesktop.system` tray & close-behavior extension surface. */
 export interface WindowTrayDesktopApi {
   onCloseRequested(callback: (payload: WindowCloseRequestedPayload) => void): () => void;

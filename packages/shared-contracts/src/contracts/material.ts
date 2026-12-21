@@ -42,11 +42,20 @@ import {
  * quality.chapterDetection.method 与 chapters[].method，两处同值）。
  *
  * - `regex`：正则高/中置信直用（splitChapters 第一段）。
+ * - `llm-regex`：AI 生成本书专属行级分章正则并通过 ReDoS/全书量化验算。
  * - `llm-fallback`：低置信 LLM 兜底一次（D2 第二段；便宜档路由，切点落段落边界经校验）。
  * - `manual`：人工裁决（派生 .md 章标记编辑），最高优先——重摄取保留不重分章（F-03）。
  * - `none`：伪章（F-09：低置信且 <2 万字的讲义/访谈类材料，章标天然无意义，全文单章直进）。
+ * - `fixed-length`：超长裸文本或兜底失败后按目标长度沿段落边界切分的确定性伪章。
  */
-export const MATERIAL_CHAPTER_METHODS = ['regex', 'llm-fallback', 'manual', 'none'] as const;
+export const MATERIAL_CHAPTER_METHODS = [
+  'regex',
+  'llm-regex',
+  'llm-fallback',
+  'manual',
+  'none',
+  'fixed-length',
+] as const;
 export type MaterialChapterMethod = (typeof MATERIAL_CHAPTER_METHODS)[number];
 export const materialChapterMethodSchema = z.enum(MATERIAL_CHAPTER_METHODS);
 

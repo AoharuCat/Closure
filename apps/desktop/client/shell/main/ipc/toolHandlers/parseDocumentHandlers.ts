@@ -42,7 +42,7 @@ import {
   PDF_SCANNED_CHAR_THRESHOLD,
   SCANNED_PAGE_CHAR_THRESHOLD,
   classifyDocumentKind,
-  decodeTextDocument,
+  decodeTextDocumentWithMeta,
   extractCsvText,
   extractDocxText,
   extractEpubText,
@@ -50,7 +50,6 @@ import {
   extractPdfTextLayer,
   extractPptxText,
   extractXlsxText,
-  utf8ReplacementCharRatio,
   type DocumentKind,
   type EpubTextExtraction,
 } from '../../research/docParsing';
@@ -790,19 +789,19 @@ export async function parseDocumentToMarkdown(
           };
         }
       case 'text': {
-        // P20: heavy U+FFFD presence = the file is almost certainly not
-        // utf-8 — decode still proceeds (best effort) but the note tells
-        // the author to convert instead of trusting mojibake.
-        const notes: string[] = [];
-        const nonUtf8 = utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO;
-        if (nonUtf8) {
-          notes.push(
-            '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。',
-          );
-        }
+        const decoded = decodeTextDocumentWithMeta(buffer);
+        const nonUtf8 =
+          decoded.binarySuspect || decoded.replacementCharRatio > NON_UTF8_SUSPECT_RATIO;
+        const notes = nonUtf8
+          ? [
+              '疑似非 UTF-8 或二进制内容——解码后存在大量替换/控制字符，正文可能乱码；建议检查文件或转存 UTF-8。',
+            ]
+          : decoded.encoding === 'gb18030'
+            ? ['已自动按 GB18030/GBK 准确解码。']
+            : [];
         return {
           ok: true,
-          content: decodeTextDocument(buffer),
+          content: decoded.text,
           via: 'direct-read',
           kind,
           notes,
@@ -913,15 +912,16 @@ export async function parseDocumentToMarkdown(
         }
       }
       case 'csv': {
-        const notes: string[] = [];
-        const nonUtf8 = utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO;
-        if (nonUtf8) {
-          notes.push(
-            '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，表格可能出现乱码；建议先转存为 UTF-8 后重新解析。',
-          );
-        }
+        const decoded = decodeTextDocumentWithMeta(buffer);
+        const nonUtf8 =
+          decoded.binarySuspect || decoded.replacementCharRatio > NON_UTF8_SUSPECT_RATIO;
+        const notes = nonUtf8
+          ? ['疑似非 UTF-8 或二进制内容——表格可能出现乱码；建议检查文件或转存 UTF-8。']
+          : decoded.encoding === 'gb18030'
+            ? ['已自动按 GB18030/GBK 准确解码。']
+            : [];
         const content = extractCsv(buffer, { fileName: filePath });
-        if (!content.trim()) {
+        if (!content.trim())
           return {
             ok: false,
             reason: 'parse-failed',
@@ -929,7 +929,6 @@ export async function parseDocumentToMarkdown(
             error: 'CSV/TSV 无可提取文本',
             sourceByteHash,
           };
-        }
         return {
           ok: true,
           content,
@@ -941,16 +940,17 @@ export async function parseDocumentToMarkdown(
         };
       }
       case 'html': {
-        const notes: string[] = [];
-        const nonUtf8 = utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO;
-        if (nonUtf8) {
-          notes.push(
-            '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。',
-          );
-        }
+        const decoded = decodeTextDocumentWithMeta(buffer);
+        const nonUtf8 =
+          decoded.binarySuspect || decoded.replacementCharRatio > NON_UTF8_SUSPECT_RATIO;
+        const notes = nonUtf8
+          ? ['疑似非 UTF-8 或二进制内容——正文可能出现乱码；建议检查文件或转存 UTF-8。']
+          : decoded.encoding === 'gb18030'
+            ? ['已自动按 GB18030/GBK 准确解码。']
+            : [];
         try {
           const content = await extractHtml(buffer);
-          if (!content.trim()) {
+          if (!content.trim())
             return {
               ok: false,
               reason: 'parse-failed',
@@ -958,7 +958,6 @@ export async function parseDocumentToMarkdown(
               error: 'HTML 无可提取文本',
               sourceByteHash,
             };
-          }
           return {
             ok: true,
             content,

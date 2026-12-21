@@ -45,7 +45,11 @@ import {
   assertSenderBoundToProject,
   resolveProjectEffectiveRatingTrack,
 } from './showcaseExecutionPolicy';
-import { splitParagraphBlocks } from './toolHandlers/materialIngest';
+import {
+  findIntersectingBlockRange,
+  mapChaptersToBlockRanges,
+} from './toolHandlers/materialParagraphMap';
+import { splitParagraphBlocks, type MaterialParagraphBlock } from './toolHandlers/materialIngest';
 import { confirmProjectWritingStyleSync } from './toolHandlers/styleConfirmationSync';
 
 export const STYLE_EXEMPLARS_LOAD_CHANNEL = 'style-exemplars:load' as const;
@@ -99,19 +103,19 @@ function assertMaterialRefAllowedForProject(
 
 function getChapterParagraphSlices(
   derived: string,
+  blocks: readonly MaterialParagraphBlock[],
   chapter: { index: number; charStart: number; charEnd: number },
 ): Array<{ paraIndex: number; charStart: number; charEnd: number; text: string }> {
-  const blocks = splitParagraphBlocks(derived);
+  const range = findIntersectingBlockRange(blocks, chapter.charStart, chapter.charEnd);
+  if (!range) return [];
   const out: Array<{ paraIndex: number; charStart: number; charEnd: number; text: string }> = [];
-  let localIdx = 0;
-  for (const b of blocks) {
+  for (let i = range.first; i <= range.last; i += 1) {
+    const b = blocks[i]!;
     if (b.end <= chapter.charStart || b.start >= chapter.charEnd) continue;
     const charStart = Math.max(b.start, chapter.charStart);
     const charEnd = Math.min(b.end, chapter.charEnd);
     const text = derived.slice(charStart, charEnd);
-    if (!text.trim()) continue;
-    out.push({ paraIndex: localIdx, charStart, charEnd, text });
-    localIdx += 1;
+    if (text.trim()) out.push({ paraIndex: out.length, charStart, charEnd, text });
   }
   return out;
 }
@@ -136,11 +140,7 @@ function loadStyleExemplarsCore(
     if (!projectPath) return { ok: false, error: 'project-path-required' };
     const rawLib = readProjectStyleExemplarLibrarySync(projectPath);
     const filtered = filterStyleExemplarLibraryForTrack(rawLib, allowAdult);
-    return {
-      ok: true,
-      library: filtered.library,
-      hiddenByTrack: filtered.hiddenByTrack,
-    };
+    return { ok: true, library: filtered.library, hiddenByTrack: filtered.hiddenByTrack };
   }
 
   if (input.mode === 'decon_job') {
@@ -159,11 +159,7 @@ function loadStyleExemplarsCore(
       : null;
     const rawPack = packParsed?.success ? packParsed.data : null;
     const filtered = filterDeconExemplarPackForTrack(rawPack, allowAdult);
-    return {
-      ok: true,
-      exemplarPack: filtered.exemplarPack,
-      hiddenByTrack: filtered.hiddenByTrack,
-    };
+    return { ok: true, exemplarPack: filtered.exemplarPack, hiddenByTrack: filtered.hiddenByTrack };
   }
 
   if (!input.materialRef) return { ok: false, error: 'material-ref-required' };
@@ -177,22 +173,22 @@ function loadStyleExemplarsCore(
   const derived = (deps.readDerivedText ?? readDeconDerivedTextFor)(material);
   if (derived === null) return { ok: false, error: 'derived-text-unreadable' };
   const headings = buildChapterHeadings(derived, material.chapters);
+  const blocks = splitParagraphBlocks(derived);
 
   if (input.mode === 'material_chapters') {
     const query = input.search?.trim().toLowerCase() ?? '';
-    const chapters = material.chapters
-      .map((ch) => {
-        const title = chapterShortLabel(headings.get(ch.index), ch.index);
-        const paragraphs = getChapterParagraphSlices(derived, ch);
-        return {
+    const ranges = mapChaptersToBlockRanges(blocks, material.chapters);
+    return {
+      ok: true,
+      chapters: material.chapters
+        .map((ch, idx) => ({
           chapterIndex: ch.index,
-          title,
+          title: chapterShortLabel(headings.get(ch.index), ch.index),
           charCount: Math.max(0, ch.charEnd - ch.charStart),
-          paragraphCount: paragraphs.length,
-        };
-      })
-      .filter((ch) => !query || ch.title.toLowerCase().includes(query));
-    return { ok: true, chapters };
+          paragraphCount: ranges[idx]?.count ?? 0,
+        }))
+        .filter((ch) => !query || ch.title.toLowerCase().includes(query)),
+    };
   }
 
   if (input.chapterIndex === undefined) return { ok: false, error: 'chapter-index-required' };
@@ -201,7 +197,7 @@ function loadStyleExemplarsCore(
   return {
     ok: true,
     chapterTitle: chapterShortLabel(headings.get(chapter.index), chapter.index),
-    paragraphs: getChapterParagraphSlices(derived, chapter),
+    paragraphs: getChapterParagraphSlices(derived, blocks, chapter),
   };
 }
 
@@ -322,7 +318,7 @@ async function mutateStyleExemplarsCore(
     if (derived === null) return { ok: false, error: 'derived-text-unreadable' };
     const chapter = material.chapters.find((c) => c.index === input.chapterIndex);
     if (!chapter) return { ok: false, error: 'chapter-not-found' };
-    const paragraphs = getChapterParagraphSlices(derived, chapter);
+    const paragraphs = getChapterParagraphSlices(derived, splitParagraphBlocks(derived), chapter);
     if (input.paraStart > input.paraEnd || input.paraEnd >= paragraphs.length) {
       return { ok: false, error: 'invalid-paragraph-range' };
     }

@@ -2809,7 +2809,7 @@
       "symbol": "useCloseGuard->window.closureDesktop",
       "anchor": "8081cbcc291e8ec5",
       "sample": "const api = window.closureDesktop;",
-      "line": 72,
+      "line": 73,
       "count": 1
     },
     {
@@ -4651,10 +4651,10 @@
       "file": "apps/desktop/client/shell/main/decon/p4Craft.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1415 lines (limit 800)",
-      "line": 1415,
+      "sample": "1411 lines (limit 800)",
+      "line": 1411,
       "count": 1,
-      "maxLines": 1415
+      "maxLines": 1411
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p4Questionnaires.ts|<file-lines>|max-lines:800",
@@ -5355,10 +5355,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/materialIngest.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1945 lines (limit 800)",
-      "line": 1945,
+      "sample": "1857 lines (limit 800)",
+      "line": 1857,
       "count": 1,
-      "maxLines": 1945
+      "maxLines": 1857
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/onlineMaterial.ts|<file-lines>|max-lines:800",
@@ -5388,10 +5388,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolHandlers/parseDocumentHandlers.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1891 lines (limit 800)",
-      "line": 1891,
+      "sample": "1890 lines (limit 800)",
+      "line": 1890,
       "count": 1,
-      "maxLines": 1891
+      "maxLines": 1890
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/projectHandlers.ts|<file-lines>|max-lines:800",
@@ -5674,10 +5674,10 @@
       "file": "apps/desktop/client/shell/main/research/docParsing.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1288 lines (limit 800)",
-      "line": 1288,
+      "sample": "1284 lines (limit 800)",
+      "line": 1284,
       "count": 1,
-      "maxLines": 1288
+      "maxLines": 1284
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/research/documentParseArtifacts.ts|<file-lines>|max-lines:800",
@@ -12108,10 +12108,10 @@
       "file": "apps/desktop/client/shell/main/decon/p4Style.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "655 lines (limit 500)",
-      "line": 655,
+      "sample": "654 lines (limit 500)",
+      "line": 654,
       "count": 1,
-      "maxLines": 655
+      "maxLines": 654
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/foreshadow/foreshadowLedgerService.ts|<file-lines>|max-lines:500",
@@ -12691,10 +12691,10 @@
       "file": "apps/desktop/client/shell/main/platform/trayManager.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "765 lines (limit 500)",
-      "line": 765,
+      "sample": "756 lines (limit 500)",
+      "line": 756,
       "count": 1,
-      "maxLines": 765
+      "maxLines": 756
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/research/browser/chromium.ts|<file-lines>|max-lines:500",
@@ -14847,10 +14847,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/deconSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "674 lines (limit 500)",
-      "line": 674,
+      "sample": "670 lines (limit 500)",
+      "line": 670,
       "count": 1,
-      "maxLines": 674
+      "maxLines": 670
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/deepInquiryRunActions.ts|<file-lines>|max-lines:500",
@@ -15067,10 +15067,10 @@
       "file": "packages/shared-contracts/src/contracts/chapter-splitting.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "543 lines (limit 500)",
-      "line": 543,
+      "sample": "533 lines (limit 500)",
+      "line": 533,
       "count": 1,
-      "maxLines": 543
+      "maxLines": 533
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/contracts/closure-mention.ts|<file-lines>|max-lines:500",

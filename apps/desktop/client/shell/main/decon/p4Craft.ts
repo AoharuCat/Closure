@@ -32,6 +32,7 @@ import {
   upsertDeconProduct,
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
+import { mapChaptersToBlockRanges } from '../ipc/toolHandlers/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -799,6 +800,8 @@ export async function runDeconP4Craft(
     return { status: 'stale', message: DECON_STALE_NOTE };
   }
   const blocks = splitParagraphBlocks(derived);
+  const ranges = mapChaptersToBlockRanges(blocks, material.chapters);
+  const rangeByChapter = new Map(material.chapters.map((c, i) => [c.index, ranges[i] ?? null]));
   if (blocks.length === 0) {
     const message = '材料无有效段落（派生 .md 全空白）——不可分析';
     transitionDeconJob(jobId, 'fail', message);
@@ -950,15 +953,8 @@ export async function runDeconP4Craft(
         let promptWindows: DeconP4AnchorWindow[][] = [];
         if ('chapterIndex' in plan) {
           const chapter = material.chapters.find((c) => c.index === plan.chapterIndex)!;
-          let first = -1;
-          let last = -1;
-          for (let i = 0; i < blocks.length; i++) {
-            if (blocks[i]!.end > chapter.charStart && blocks[i]!.start < chapter.charEnd) {
-              if (first === -1) first = i;
-              last = i;
-            }
-          }
-          if (first === -1) {
+          const range = rangeByChapter.get(chapter.index) ?? null;
+          if (!range) {
             // CR-15 同款：纯标记/空白章跳过 + 计数，不 fail 整 pass。
             stats.emptyUnits += 1;
             getLogger().warn(
@@ -971,8 +967,8 @@ export async function runDeconP4Craft(
             derived,
             blocks,
             chapterIndex: chapter.index,
-            blockStart: first,
-            blockEnd: last + 1,
+            blockStart: range.first,
+            blockEnd: range.last + 1,
             facts: requireFacts().get(chapter.index) ?? null,
             labels: requireLabels().get(chapter.index) ?? null,
           });

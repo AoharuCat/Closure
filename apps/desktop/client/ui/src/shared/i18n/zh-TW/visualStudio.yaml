@@ -1259,5 +1259,6 @@ fileEditor:
   saveFailedToast: "儲存失敗：{names}"
   projectUnsavedOnClose: "作品資料未儲存。仍然關閉並遺失這些變更嗎？"
   projectUnsavedToast: "作品資料未儲存"
+  deconRunningOnClose: "目前有拆書任務正在執行，關閉應用程式將安全暫停任務並保留已完成章節斷點。是否確認關閉？"
   openInTab: "在分頁中開啟"
   unsavedDot: "有未儲存的變更"

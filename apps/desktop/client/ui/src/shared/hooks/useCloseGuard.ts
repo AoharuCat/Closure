@@ -10,6 +10,7 @@ import {
   hasPendingEdits,
 } from '../store/pendingEditCoordinator';
 import { useToastStore } from '../store/toastStore';
+import { requestConfirm } from '../components/shells/requestConfirm';
 import { translate, translateOr } from '../i18n/useI18n';
 
 export const FLUSH_PENDING_EDITS_EVENT = 'closure:flush-pending-edits';
@@ -73,7 +74,7 @@ export function useCloseGuard() {
     if (!api?.system?.onBeforeClose) return;
 
     let preparing = false;
-    const unsubscribe = api.system.onBeforeClose(async () => {
+    const unsubscribe = api.system.onBeforeClose(async (payload) => {
       // Immediately acknowledge renderer liveness so main cancels its dead-renderer watchdog
       // before slow flushes or blocking `window.confirm` prompts run.
       try {
@@ -96,8 +97,21 @@ export function useCloseGuard() {
           pendingEditFailures,
           error,
         } = await flushAllBeforeSaveOrCommit({ restoreFocus: false });
-        const ordinaryPending =
-          useAppStore.getState().hasUnsavedProjectChanges() || hasPendingEdits();
+        const latest = useAppStore.getState();
+        const hasRunningDecon =
+          typeof payload?.hasActiveDecon === 'boolean'
+            ? payload.hasActiveDecon
+            : (latest.deconJobs ?? []).some((j) => j.status === 'running') ||
+              Object.values(latest.deconProgress ?? {}).some((e) => e.status === 'running');
+        const confirmDeconIfNeeded = async (): Promise<boolean> => {
+          if (!hasRunningDecon || payload?.activeWorkQuitConfirmed) return true;
+          return requestConfirm({
+            title: t('decon.title'),
+            message: t('fileEditor.deconRunningOnClose'),
+            variant: 'warning',
+          });
+        };
+        const ordinaryPending = latest.hasUnsavedProjectChanges() || hasPendingEdits();
         if (
           failed.length === 0 &&
           !error &&
@@ -105,6 +119,7 @@ export function useCloseGuard() {
           pendingEditFailures.length === 0 &&
           !ordinaryPending
         ) {
+          if (!(await confirmDeconIfNeeded())) return;
           api.system.confirmClose();
           confirmed = true;
           return;
@@ -120,6 +135,7 @@ export function useCloseGuard() {
           ? t('fileEditor.saveFailedOnClose', { names })
           : t('fileEditor.projectUnsavedOnClose');
         if (window.confirm(message)) {
+          if (!(await confirmDeconIfNeeded())) return;
           discardCloseSaveParticipants();
           discardUnresolvedPendingEditFailures();
           api.system.confirmClose();

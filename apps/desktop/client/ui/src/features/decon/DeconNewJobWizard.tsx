@@ -1,12 +1,4 @@
-/**
- * 新建拆解向导（E10.3b W6，design §8 ①②——共享 Fluent Dialog 模态覆盖层）。
- *
- * 流程：材料选择（materials 读侧——F-12 过滤：low-confidence 分章/零章排除 + 提示先重摄取
- * 或校对）→ 档位三卡（粗拆/细拆/深度）→ 维度选择器（DECON_DIMENSIONS 目录渲染；**粗拆档
- * 只显示风格维**〔拍板②〕/ 细拆手艺维 1-3 + style 不计 / 深度预填全 12）→ 人审闸门开关
- * （默认开——拍板①）→ 预算可选 → create 回执**成本预估卡**（byPass 明细 + P1 复用打折
- * 标记——F-07）→ 启动。
- */
+/** 新建拆解向导（Fluent Dialog 模态覆盖层：选材 → 档位/维度 → 预算/预估 → 启动）。 */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DECON_DIMENSIONS,
@@ -29,6 +21,7 @@ import {
 } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import { InlineNotice } from '../../shared/components/feedback';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -43,6 +36,7 @@ import {
   deconEstimateNoteKey,
   deconEstimateRows,
   deconPassLabel,
+  isDeconFallbackChapterMaterial,
   parseDeconBudgetInput,
 } from './deconView';
 import {
@@ -109,6 +103,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   }, [projectId]);
 
   const { eligible, excluded } = useMemo(() => deconEligibleMaterials(pool ?? []), [pool]);
+  const selectedMaterial = eligible.find((m) => m.materialId === materialId);
 
   // ── F8 预填意图消费（一次性）──
   useEffect(() => {
@@ -274,6 +269,15 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
                       ))}
                     </Select>
                   </label>
+                  {selectedMaterial && isDeconFallbackChapterMaterial(selectedMaterial) && (
+                    <InlineNotice
+                      intent="warning"
+                      compact
+                      data-testid="decon-fallback-chapters-notice"
+                    >
+                      {t('decon.wizard.fallbackChaptersNotice')}
+                    </InlineNotice>
+                  )}
                   {pool !== null && eligible.length === 0 && (
                     <div
                       className="materials-empty decon-wizard-note"

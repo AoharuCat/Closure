@@ -52,6 +52,13 @@ import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob } from '../main/decon/deconJob';
 import { allowWritableProjectRoot } from '../main/ipc/pathGuard';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';
+import {
+  DEFAULT_TERM_REGEX_CHUNK_SIZE,
+  compileChunkedTermRegexes,
+  findIntersectingBlockRange,
+  mapBlocksToChapterIndex,
+  mapChaptersToBlockRanges,
+} from '../main/ipc/toolHandlers/materialParagraphMap';
 import { confirmProjectWritingStyleSync } from '../main/ipc/toolHandlers/styleConfirmationSync';
 import {
   createStyleExemplarHandlers,
@@ -602,5 +609,198 @@ describe('styleExemplarIpc load/mutate & dual-track security', () => {
       error: 'adult-material-forbidden-on-all-ages-track',
     });
     expect(JSON.parse(readFileSync(libPath, 'utf-8')).ratingScope).toBe('adult_only');
+  });
+});
+
+describe('materialParagraphMap primitives & 1500-chapter material_chapters parity', () => {
+  it('handles half-open boundaries, shared boundaries, overlaps, and non-monotonic fallback', () => {
+    const blocks = [
+      { start: 0, end: 10 },
+      { start: 12, end: 25 },
+      { start: 30, end: 40 },
+    ];
+    expect(findIntersectingBlockRange([], 0, 10)).toBeNull();
+    expect(findIntersectingBlockRange(blocks, 10, 10)).toBeNull();
+    expect(findIntersectingBlockRange(blocks, 10, 12)).toBeNull();
+    expect(findIntersectingBlockRange(blocks, 0, 10)).toEqual({ first: 0, last: 0, count: 1 });
+    expect(findIntersectingBlockRange(blocks, 5, 15)).toEqual({ first: 0, last: 1, count: 2 });
+    expect(findIntersectingBlockRange(blocks, 12, 30)).toEqual({ first: 1, last: 1, count: 1 });
+    expect(findIntersectingBlockRange(blocks, 0, 50)).toEqual({ first: 0, last: 2, count: 3 });
+
+    const chapters = [
+      { charStart: 0, charEnd: 15 },
+      { charStart: 15, charEnd: 28 },
+      { charStart: 28, charEnd: 29 },
+      { charStart: 29, charEnd: 40 },
+    ];
+    expect(mapChaptersToBlockRanges(blocks, chapters)).toEqual([
+      { first: 0, last: 1, count: 2 },
+      { first: 1, last: 1, count: 1 },
+      null,
+      { first: 2, last: 2, count: 1 },
+    ]);
+    expect(mapBlocksToChapterIndex(blocks, chapters)).toEqual([0, 0, 3]);
+
+    // Overlapping chapters: first intersecting chapter wins
+    const overlapChapters = [
+      { charStart: 0, charEnd: 20 },
+      { charStart: 10, charEnd: 35 },
+    ];
+    expect(mapChaptersToBlockRanges(blocks, overlapChapters)).toEqual([
+      { first: 0, last: 1, count: 2 },
+      { first: 1, last: 2, count: 2 },
+    ]);
+    expect(mapBlocksToChapterIndex(blocks, overlapChapters)).toEqual([0, 0, 1]);
+
+    // Non-monotonic blocks fallback matches brute force
+    const unsortedBlocks = [
+      { start: 30, end: 40 },
+      { start: 0, end: 10 },
+      { start: 12, end: 25 },
+    ];
+    expect(findIntersectingBlockRange(unsortedBlocks, 5, 15)).toEqual({
+      first: 1,
+      last: 2,
+      count: 2,
+    });
+    expect(mapChaptersToBlockRanges(unsortedBlocks, chapters)).toEqual([
+      { first: 1, last: 2, count: 2 },
+      { first: 2, last: 2, count: 1 },
+      null,
+      { first: 0, last: 0, count: 1 },
+    ]);
+    expect(mapBlocksToChapterIndex(unsortedBlocks, chapters)).toEqual([3, 0, 0]);
+
+    // Non-monotonic chapters fallback
+    const unsortedChapters = [
+      { charStart: 29, charEnd: 40 },
+      { charStart: 0, charEnd: 15 },
+    ];
+    expect(mapChaptersToBlockRanges(blocks, unsortedChapters)).toEqual([
+      { first: 2, last: 2, count: 1 },
+      { first: 0, last: 1, count: 2 },
+    ]);
+    expect(mapBlocksToChapterIndex(blocks, unsortedChapters)).toEqual([1, 1, 0]);
+
+    // Non-monotonic blocks with a non-intersecting hole: count excludes the hole
+    const holedBlocks = [
+      { start: 0, end: 10 },
+      { start: 50, end: 60 },
+      { start: 20, end: 30 },
+    ];
+    expect(findIntersectingBlockRange(holedBlocks, 5, 35)).toEqual({
+      first: 0,
+      last: 2,
+      count: 2,
+    });
+
+    // Mutable mid-array mutation must not hit stale cache
+    const mutable = [
+      { start: 0, end: 10 },
+      { start: 12, end: 20 },
+      { start: 25, end: 35 },
+    ];
+    expect(findIntersectingBlockRange(mutable, 11, 21)).toEqual({ first: 1, last: 1, count: 1 });
+    mutable[1] = { start: 40, end: 50 };
+    expect(findIntersectingBlockRange(mutable, 11, 21)).toBeNull();
+    expect(findIntersectingBlockRange(mutable, 42, 48)).toEqual({ first: 1, last: 1, count: 1 });
+
+    // Frozen array path
+    const frozen = Object.freeze([
+      { start: 0, end: 10 },
+      { start: 15, end: 25 },
+    ]);
+    expect(findIntersectingBlockRange(frozen, 5, 20)).toEqual({ first: 0, last: 1, count: 2 });
+
+    // mapBlocksToChapterIndex skips zero-width empty chapters
+    const withEmptyChapters = [
+      { charStart: 5, charEnd: 5 },
+      { charStart: 0, charEnd: 12 },
+      { charStart: 20, charEnd: 20 },
+      { charStart: 12, charEnd: 30 },
+    ];
+    expect(mapBlocksToChapterIndex(blocks, withEmptyChapters)).toEqual([1, 3, null]);
+    expect(mapBlocksToChapterIndex(blocks, [...withEmptyChapters].reverse())).toEqual([2, 0, null]);
+    expect(DEFAULT_TERM_REGEX_CHUNK_SIZE).toBe(180);
+  });
+
+  it('compiles deduped, length-desc, escaped, case-sensitive chunked regexes', () => {
+    expect(compileChunkedTermRegexes([])).toEqual([]);
+    expect(compileChunkedTermRegexes(['', ''])).toEqual([]);
+    const regexes = compileChunkedTermRegexes(['青云', '青云观', '青云', '', 'a.b[0]+(c)?*'], 2);
+    expect(regexes).toHaveLength(2);
+    expect(regexes[0]!.flags).toBe('');
+    expect(regexes[0]!.source.startsWith('a\\.b\\[0\\]\\+\\(c\\)\\?\\*')).toBe(true);
+    expect(regexes[0]!.test('a.b[0]+(c)?*')).toBe(true);
+    expect(regexes[0]!.test('axb0c')).toBe(false);
+    expect(regexes[0]!.test('A.B[0]+(C)?*')).toBe(false);
+    expect(regexes[1]!.source).toBe('青云');
+    expect(regexes[1]!.test('青云观')).toBe(true);
+
+    const many = Array.from({ length: 400 }, (_, i) => `词${i}`);
+    expect(compileChunkedTermRegexes(many)).toHaveLength(3);
+  });
+
+  it('loads 1,500-chapter material_chapters in milliseconds with 100% count parity', () => {
+    if (!dbReady) return;
+    const chapterCount = 1500;
+    const paraA = '甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥。';
+    const paraB = '风声穿过长街与旧巷，灯火一盏接一盏熄灭在夜色里。';
+    const parts: string[] = [];
+    const chapters: Material['chapters'] = [];
+    let offset = 0;
+    for (let i = 0; i < chapterCount; i += 1) {
+      const marker = `<!-- mat-chapter: index=${i} title="第${i + 1}章" method=regex confidence=high -->\n\n`;
+      const body =
+        i % 3 === 0 ? `${paraA}\n\n${paraB}\n\n${paraA}\n\n` : `${paraA}\n\n${paraB}\n\n`;
+      const charStart = offset + marker.length;
+      const charEnd = charStart + body.length;
+      parts.push(marker, body);
+      chapters.push({
+        index: i,
+        title: `第${i + 1}章`,
+        charStart,
+        charEnd,
+        paraStart: 0,
+        paraEnd: 0,
+        confidence: 'high',
+        method: 'regex',
+      });
+      offset = charEnd;
+    }
+    const bigText = parts.join('');
+    const bigId = 'mat-150015001500';
+    upsertMaterialRow(
+      makeMaterial(bigId, {
+        name: '一千五百章合成大书',
+        chapters,
+        quality: {
+          ok: true,
+          scanned: false,
+          nonUtf8: false,
+          parseNotes: [],
+          charCount: bigText.length,
+          chapterDetection: { method: 'regex', confidence: 'high', matchedFormats: [] },
+        },
+      }),
+    );
+    const handlers = createStyleExemplarHandlers({
+      readDerivedText: () => bigText,
+      nowIso: () => NOW.toISOString(),
+      jobDeps,
+    });
+    const t0 = performance.now();
+    const res = handlers.load(
+      { mode: 'material_chapters', projectPath: PROJECT_DIR, materialRef: `global:${bigId}` },
+      makeCtx(),
+    );
+    const elapsedMs = performance.now() - t0;
+    expect(res.ok).toBe(true);
+    expect(res.chapters).toHaveLength(chapterCount);
+    expect(elapsedMs).toBeLessThan(1000);
+    for (let i = 0; i < chapterCount; i += 1) {
+      const expected = i % 3 === 0 ? 3 : 2;
+      expect(res.chapters![i]!.paragraphCount).toBe(expected);
+    }
   });
 });

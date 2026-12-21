@@ -27,6 +27,11 @@ import { listDeconCanonEntries } from '../db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
 import {
+  findIntersectingBlockRange,
+  mapChaptersToBlockRanges,
+  type BlockRange,
+} from '../ipc/toolHandlers/materialParagraphMap';
+import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
 } from '../ipc/toolHandlers/materialIngest';
@@ -56,10 +61,7 @@ import {
 } from './p4StyleExemplars';
 import type { DeconStyleSectionKey } from '@closure/shared-contracts';
 
-// E10.3b W3b: P4 style pass (`p4:style`, `unit='all'`), supporting both full 14-section
-// output and lightweight `style_only` mode with shared `exemplarPack` extraction.
-
-// ── 常量 ──
+// E10.3b W3b: P4 style pass (`p4:style`, `unit='all'`), full 14-section & `style_only` modes.
 export const DECON_P4_STYLE_MAX_TOKENS = 10_240;
 export const DECON_P4_STYLE_SAMPLE_CHAR_CAP = 1_200;
 export const DECON_P4_STYLE_SAMPLES_TOTAL_CAP = 15_000;
@@ -83,16 +85,14 @@ export const DECON_STYLE_SECTION_HEADINGS: Readonly<Record<DeconStyleSectionKey,
   appendix: '## ⑭ 原文附录',
 };
 
-// ── ② 机械统计渲染（纯函数——prompt 注入与卡内 ② 节同源）──
-
+// ── ② 机械统计渲染 ──
 function fmtDist(
   label: string,
   d: { count: number; min: number; avg: number; max: number; sigma: number },
 ): string {
   return `- ${label}：均值 ${d.avg.toFixed(1)} 字（最短 ${d.min} / 最长 ${d.max}，离散度 ${d.sigma.toFixed(1)}，样本数 ${d.count}）`;
 }
-
-/** style_stats → 文本（prompt 注入面与 ② 节内容单源——数字只经此处进产物）。 */
+/** style_stats → 文本（prompt 注入与 ② 节单源）。 */
 export function renderDeconStyleStats(stats: DeconStatsPayload['styleStats']): string {
   return [
     fmtDist('句子长度', stats.sentenceChars),
@@ -100,22 +100,19 @@ export function renderDeconStyleStats(stats: DeconStatsPayload['styleStats']): s
     `- 对话行占比：${(stats.dialogueLineRatio * 100).toFixed(1)}%`,
   ].join('\n');
 }
-
-// ── 抽样段收集（纯函数——每弧首/中/尾 + 高潮段对照）──
-
 export interface DeconStyleSample {
   label: string;
   text: string;
 }
-
-/** 章内最长块（确定性 tie-break 取先）。 */
 function longestBlockInChapter(
   chapter: { charStart: number; charEnd: number },
   blocks: readonly MaterialParagraphBlock[],
+  range: BlockRange | null = findIntersectingBlockRange(blocks, chapter.charStart, chapter.charEnd),
 ): number {
+  if (!range) return -1;
   let best = -1;
   let bestLen = -1;
-  for (let i = 0; i < blocks.length; i++) {
+  for (let i = range.first; i <= range.last; i++) {
     const b = blocks[i]!;
     if (b.end > chapter.charStart && b.start < chapter.charEnd && b.end - b.start > bestLen) {
       bestLen = b.end - b.start;
@@ -134,9 +131,9 @@ export function collectDeconStyleSamples(
   labelsByChapter: ReadonlyMap<number, DeconChapterLabels>,
   chapterLabel: (chapterIndex: number) => string,
 ): { samples: DeconStyleSample[]; droppedForCap: number } {
-  const scope: Array<Pick<DeconArc, 'fromChapter' | 'toChapter'>> =
+  const scope: ReadonlyArray<Pick<DeconArc, 'fromChapter' | 'toChapter'>> =
     arcs.length > 0
-      ? arcs.map((a) => ({ fromChapter: a.fromChapter, toChapter: a.toChapter }))
+      ? arcs
       : [{ fromChapter: chapters[0]?.index ?? 0, toChapter: chapters.at(-1)?.index ?? 0 }];
   const picked: DeconStyleSample[] = [];
   let droppedForCap = 0;
@@ -150,6 +147,8 @@ export function collectDeconStyleSamples(
     total += clipped.length;
     picked.push({ label, text: clipped });
   };
+  const ranges = mapChaptersToBlockRanges(blocks, chapters);
+  const rangeByCh = new Map(chapters.map((c, i) => [c.index, ranges[i] ?? null]));
   for (const arc of scope) {
     const inArc = chapters.filter((c) => c.index >= arc.fromChapter && c.index <= arc.toChapter);
     if (inArc.length === 0) continue;
@@ -158,7 +157,7 @@ export function collectDeconStyleSamples(
     for (const ch of picks) {
       if (seen.has(ch.index)) continue;
       seen.add(ch.index);
-      const bi = longestBlockInChapter(ch, blocks);
+      const bi = longestBlockInChapter(ch, blocks, rangeByCh.get(ch.index) ?? null);
       if (bi < 0) continue;
       push(
         `弧 ${arc.fromChapter}-${arc.toChapter} 章 · ${chapterLabel(ch.index)}（${ch === inArc[0] ? '弧首' : ch === inArc.at(-1) ? '弧尾' : '弧中'}）`,

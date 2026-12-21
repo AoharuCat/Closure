@@ -29,6 +29,7 @@ import {
   deconDimensionsForTier,
   deconDeepPrefilledDimensions,
   deconEligibleMaterials,
+  isDeconFallbackChapterMaterial,
   deconEstimateNoteKey,
   deconEstimateRows,
   deconJobTierBadgeKey,
@@ -294,22 +295,36 @@ describe('failed 续跑落点 / pass ETA（C7 / U4 / CR-7 / CR-8）', () => {
   });
 });
 
-describe('材料过滤（F-12）', () => {
-  it('ready + 有章 + 非 low-confidence → eligible；其余排除', () => {
+describe('材料过滤（Wave 1.3：ready + 有章放行，兜底分章提示）', () => {
+  it('ready + 有章（含 low-confidence/fixed-length）→ eligible；零章/未就绪/失败排除', () => {
+    const normal = materialFixture();
+    const lowConf = materialFixture({ materialId: 'mat-bbbbbbbbbbbb', chapterConfidence: 'low' });
+    const fixedLen = materialFixture({
+      materialId: 'mat-ffffffffffff',
+      chapterConfidence: 'medium',
+      chapterMethod: 'fixed-length',
+    });
     const pool = deconEligibleMaterials([
-      materialFixture(), // eligible
-      materialFixture({ materialId: 'mat-bbbbbbbbbbbb', chapterConfidence: 'low' }), // 分章低置信
+      normal, // eligible
+      lowConf, // eligible（向导内温和提示）
+      fixedLen, // eligible（向导内温和提示）
       materialFixture({ materialId: 'mat-cccccccccccc', chapterCount: 0 }), // 零章（伪单章）
       materialFixture({ materialId: 'mat-dddddddddddd', status: 'pending' }), // 未就绪
       materialFixture({ materialId: 'mat-eeeeeeeeeeee', status: 'failed' }), // 摄取失败
     ]);
-    expect(pool.eligible.map((m) => m.materialId)).toEqual(['mat-aaaaaaaaaaaa']);
-    expect(pool.excluded.map((m) => m.materialId)).toEqual([
+    expect(pool.eligible.map((m) => m.materialId)).toEqual([
+      'mat-aaaaaaaaaaaa',
       'mat-bbbbbbbbbbbb',
+      'mat-ffffffffffff',
+    ]);
+    expect(pool.excluded.map((m) => m.materialId)).toEqual([
       'mat-cccccccccccc',
       'mat-dddddddddddd',
       'mat-eeeeeeeeeeee',
     ]);
+    expect(isDeconFallbackChapterMaterial(normal)).toBe(false);
+    expect(isDeconFallbackChapterMaterial(lowConf)).toBe(true);
+    expect(isDeconFallbackChapterMaterial(fixedLen)).toBe(true);
   });
 });
 

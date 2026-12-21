@@ -234,6 +234,19 @@ describe('decon:progress 事件三件套', () => {
     expect(listJobsSpy).not.toHaveBeenCalled();
   });
 
+  it('后台终态同步：activePage 非 decon 时仍清除 running 进度并修补 deconJobs.status（不重拉列表）', async () => {
+    emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'running', pass: 'p1b', unit: '3' });
+    useTestStore.setState({
+      activePage: 'craft',
+      deconJobs: [jobFixture({ jobId: 'decon-aaaaaaaaaaaa', status: 'running' })],
+    } as any);
+    emitProgress({ jobId: 'decon-aaaaaaaaaaaa', status: 'done', pass: null });
+    expect(useTestStore.getState().deconProgress['decon-aaaaaaaaaaaa']).toBeUndefined();
+    expect(useTestStore.getState().deconJobs[0]?.status).toBe('done');
+    await sleepPastDebounce();
+    expect(listJobsSpy).not.toHaveBeenCalled();
+  });
+
   it('运行态事件 → 进度图 patch（零重拉）', async () => {
     emitProgress({
       jobId: 'decon-aaaaaaaaaaaa',

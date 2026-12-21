@@ -634,27 +634,23 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     },
 
     handleDeconProgress: (event) => {
-      // 可见性门控：页面不可见不响应（管线逐 pass/逐章广播不触发面板外重拉）。
-      if ((get() as Deps).activePage !== 'decon') return;
+      const pageVisible = (get() as Deps).activePage === 'decon';
       if (event.status === 'running') {
-        // 运行态：进度图 patch（当前 pass/unit + elapsedMs——廉价内存面）。
+        if (!pageVisible) return;
         set({ deconProgress: { ...get().deconProgress, [event.jobId]: event } });
         return;
       }
-      // 终态：进度图删条目（状态/错误面回落 job 行）+ 聚合窗重拉。带非空 note 的事件例外
-      // 留存（CR-10：闸门暂停软提示——横幅消费面；running 续跑事件自然覆盖）。
       const next = { ...get().deconProgress };
-      if (event.note !== undefined && event.note !== '') {
-        next[event.jobId] = event;
-      } else {
-        delete next[event.jobId];
-      }
-      set({ deconProgress: next });
+      if (event.note !== undefined && event.note !== '') next[event.jobId] = event;
+      else delete next[event.jobId];
+      const nextJobs = get().deconJobs.map((j) =>
+        j.jobId === event.jobId && j.status !== event.status ? { ...j, status: event.status } : j,
+      );
+      set({ deconProgress: next, deconJobs: nextJobs });
+      if (!pageVisible) return;
       burstTerminal = true;
       burstEpoch = guard.epoch;
-      if (burstTimer === null) {
-        burstTimer = setTimeout(fireBurst, DECON_EVENT_DEBOUNCE_MS);
-      }
+      if (burstTimer === null) burstTimer = setTimeout(fireBurst, DECON_EVENT_DEBOUNCE_MS);
     },
 
     onDeconPageVisibility: (visible) => {

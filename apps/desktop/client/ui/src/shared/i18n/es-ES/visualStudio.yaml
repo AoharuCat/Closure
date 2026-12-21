@@ -1259,5 +1259,6 @@ fileEditor:
   saveFailedToast: "Error al guardar: {names}"
   projectUnsavedOnClose: "Los datos del proyecto no se han guardado. ¿Cerrar y perder cambios?"
   projectUnsavedToast: "Cambios del proyecto sin guardar"
+  deconRunningOnClose: "Hay un análisis de libro en curso. Al cerrar la aplicación se pausará de forma segura y se conservarán los capítulos completados. ¿Cerrar igualmente?"
   openInTab: "Abrir en pestaña"
   unsavedDot: "Cambios sin guardar"

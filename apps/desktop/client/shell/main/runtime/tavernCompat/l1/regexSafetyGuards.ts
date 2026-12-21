@@ -65,6 +65,13 @@ function matchesParsedClassMember(
   return false;
 }
 
+function isFollowedByOptionalQuantifier(pattern: string, idx: number): boolean {
+  const ch = pattern[idx];
+  if (ch === '?' || ch === '*') return true;
+  if (ch === '{') return /^\{\s*0\s*(?:,|\})/.test(pattern.slice(idx));
+  return false;
+}
+
 export function isDelimiterGuardedNegatedClass(
   classText: string,
   pattern: string,
@@ -78,10 +85,12 @@ export function isDelimiterGuardedNegatedClass(
     if (nextCh === '\\') {
       const esc = pattern[afterQuantIdx + 1];
       if (!esc) return false;
+      if (isFollowedByOptionalQuantifier(pattern, afterQuantIdx + 2)) return false;
       if (SHORTHAND_CLASS_ESCAPES.has(esc)) return members.shorthands.has(esc);
       return hasChar(CONTROL_ESCAPE_MAP[esc] ?? esc);
     }
     if ('.([|)*+?^$'.includes(nextCh)) return false;
+    if (isFollowedByOptionalQuantifier(pattern, afterQuantIdx + 1)) return false;
     return hasChar(nextCh);
   }
   const rest = pattern.slice(afterQuantIdx);

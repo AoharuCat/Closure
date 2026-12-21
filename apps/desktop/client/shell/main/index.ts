@@ -292,6 +292,7 @@ import { installMaterialLLMCoreProduction } from './ipc/toolHandlers/materialLLM
 import { installCraftDistillLlmCoreProduction } from './ipc/toolHandlers/craftDistillLlmCore';
 import { installDeconLlmCoreProduction } from './decon/deconLlmCore';
 import { setDocSummaryNativeRouter } from './db/docSummaryNativeRoute';
+import { hasAnyInflightDeconPipeline } from './decon/deconInflight';
 import { reconcileStaleDeconJobsOnStartup } from './decon/deconJob';
 import { closeStaleRunningDistills } from './db/closureCraftDistillRepository';
 import { registerCraftIpc } from './ipc/craftIpc';
@@ -386,7 +387,7 @@ const trayManager = createTrayManager({
   },
   isShutdownStarted: () => shutdownCoordinator.isQuitStarted(),
   isMacosQuitting: () => macosLifecycle.isQuitting(),
-  hasMainProcessActiveWork: () => hasActiveDeepWork(),
+  hasMainProcessActiveWork: () => hasActiveDeepWork() || hasAnyInflightDeconPipeline(),
   onExplicitQuitRequested: () => macosLifecycle.markBeforeQuit(),
   onCloseCancelled: () => macosLifecycle.cancelQuitIntent(),
   requestAppQuit: () => app.quit(),
@@ -406,7 +407,6 @@ const macosExternalOpen = createMacosExternalOpenController();
 const detachExternalOpenAppListeners = macosExternalOpen.registerAppListeners(app);
 setDefaultDialogMainWindowGetter(getMainWindow);
 let detachPowerMonitorBridge: (() => void) | undefined;
-
 let ipcRegistered = false;
 let mainGlobalMaterialOwner: GlobalMaterialOwnerRuntime | undefined;
 let embeddingSettings: ReturnType<typeof createProductionEmbeddingSettings> | undefined;
@@ -1585,6 +1585,10 @@ function createWindow() {
   attachWindowCloseGuard(trayManager.wrapWindowForCloseGuard(win), ipcMain, {
     onTimeout: () =>
       getLogger().warn('window close confirmation timed out after 4s; forcing close'),
+    getBeforeClosePayload: () => ({
+      hasActiveDecon: hasAnyInflightDeconPipeline(),
+      activeWorkQuitConfirmed: trayManager.isActiveWorkQuitConfirmed(),
+    }),
     onCloseCancelled: () => {
       macosLifecycle.cancelQuitIntent();
       trayManager.cancelExplicitQuit();
@@ -1599,11 +1603,7 @@ function createWindow() {
       });
     },
   });
-
-  // R8 全局界面缩放：启动即读偏好整体缩放（Chromium 页面级 zoom，机制选型注释在
-  // shared-contracts clampInterfaceScale / configIpc 施加点）。读路径已钳回合法带，
-  // 缺键/非法值回默认——这里拿到的一定是可用数值；缺键回退走契约单一源
-  // INTERFACE_SCALE_DEFAULT（BMad CR 组4：散布 `?? 1` 收敛）。
+  // R8 全局界面缩放：启动即读偏好并按 INTERFACE_SCALE_DEFAULT 兜底。
   win.webContents.setZoomFactor(
     readUserPreferencesFromDisk().interfaceScale ?? INTERFACE_SCALE_DEFAULT,
   );

@@ -333,3 +333,56 @@ describe('F8 材料 → 拆书 预填意图消费（真实池装载校验后一�
     expect(useAppStore.getState().deconMaterialIntent).toBeNull();
   });
 });
+
+describe('Wave 1.3 兜底分章放行与温和提示（ready + chapterCount > 0）', () => {
+  it('低置信度与 fixed-length 兜底分章材料进入可选池，选中后渲染 warning InlineNotice', async () => {
+    listMaterialsSpy.mockResolvedValue([
+      materialFixture({
+        materialId: 'mat-low-conf',
+        name: '低置信分章',
+        chapterCount: 12,
+        chapterConfidence: 'low',
+        chapterMethod: 'regex',
+      }),
+      materialFixture({
+        materialId: 'mat-fixed-len',
+        name: '定长兜底',
+        chapterCount: 8,
+        chapterConfidence: 'medium',
+        chapterMethod: 'fixed-length',
+      }),
+      materialFixture({
+        materialId: 'mat-zero-ch',
+        name: '零章空稿',
+        chapterCount: 0,
+        chapterConfidence: 'low',
+      }),
+    ]);
+    seedState();
+    await act(async () => {
+      render(<DeconNewJobWizard onClose={vi.fn()} />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-field="material"] option[value="mat-low-conf"]')).toBeTruthy();
+      expect(query('[data-decon-field="material"] option[value="mat-fixed-len"]')).toBeTruthy();
+    });
+    expect(
+      document.querySelector('[data-decon-field="material"] option[value="mat-zero-ch"]'),
+    ).toBeNull();
+    expect(query('[data-decon-material-excluded="1"]')).toBeTruthy();
+
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-low-conf' },
+    });
+    expect(query('[data-testid="decon-fallback-chapters-notice"]').textContent).toContain(
+      'decon.wizard.fallbackChaptersNotice',
+    );
+
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-fixed-len' },
+    });
+    expect(query('[data-testid="decon-fallback-chapters-notice"]').textContent).toContain(
+      'decon.wizard.fallbackChaptersNotice',
+    );
+  });
+});

@@ -1269,6 +1269,7 @@ fileEditor:
   # 显式选择」语义，重试入口在状态栏。
   projectUnsavedOnClose: "作品资料未保存。仍然关闭并丢失这些更改吗？"
   projectUnsavedToast: "作品资料未保存"
+  deconRunningOnClose: "当前有拆书任务正在运行，关闭应用将安全暂停任务并保留已完成章节断点。是否确认关闭？"
   # W11a（design §16.2）：页内详情区的嵌入编辑器头部次级动作——切到文件视图并激活该标签。
   openInTab: "在标签页中打开"
   unsavedDot: "有未保存的更改"

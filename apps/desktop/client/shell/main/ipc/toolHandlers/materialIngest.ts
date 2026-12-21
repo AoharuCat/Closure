@@ -78,7 +78,6 @@ import {
   type SubtitleParagraph,
 } from '@closure/shared-contracts';
 import {
-  extractHeadingCandidates,
   joinSubtitleCues,
   parseChapterMarkers,
   parseSubtitle,
@@ -90,11 +89,16 @@ import {
   ATTACHMENT_SIMILARITY_THRESHOLD,
   shingleSimilarity,
 } from '../../research/attachmentMeta';
+import { NON_UTF8_SUSPECT_RATIO, decodeTextDocumentWithMeta } from '../../research/docParsing';
+import { mapChaptersToBlockRanges } from './materialParagraphMap';
 import {
-  NON_UTF8_SUSPECT_RATIO,
-  decodeTextDocument,
-  utf8ReplacementCharRatio,
-} from '../../research/docParsing';
+  FIXED_LENGTH_TARGET_CHARS,
+  rescanOutlierSegments,
+  shouldRetainHighHitRegex,
+  splitFixedLengthByParagraphs,
+  type ChapterBoundary,
+} from './materialChapterFallback';
+import { runLlmChapterRegexSynthesis } from './materialChapterRegexLlm';
 import { getLogger } from '../../logger';
 import { assertWithinProject } from '../pathGuard';
 import { parseDocumentToMarkdown } from './parseDocumentHandlers';
@@ -738,14 +742,7 @@ async function polishSubtitleText(
   return { text: polished.join('\n\n'), notes: [`字幕已书面化整理（${segments.length} 段）。`] };
 }
 
-// ── 两段式分章（design §4.2 / D2）──
-
-/** 原文基面章边界（归一化文本上的半开区间）。 */
-interface ChapterBoundary {
-  start: number;
-  end: number;
-  title: string | null;
-}
+// ── 阶梯式分章（高命中保留 / AI 行级正则 / 定长段落兜底）──
 
 interface ChapteringVerdict {
   boundaries: ChapterBoundary[];
@@ -839,93 +836,7 @@ function tileBoundaries(boundaries: ChapterBoundary[], textLength: number): Chap
   return tiled;
 }
 
-/** LLM 兜底一次（never-throws——一切失败形态返回挂起原因，由调用方落 low-confidence）。 */
-async function runLlmChapterFallback(
-  normalized: string,
-  deps: MaterialIngestDeps,
-  generateSubject: { projectPath: string; subjectKey: string } | undefined,
-): Promise<{ boundaries: ChapterBoundary[]; notes: string[]; llmCapped?: boolean }> {
-  const candidates = extractHeadingCandidates(normalized);
-  if (candidates.length > MATERIAL_LLM_CANDIDATE_BUDGET) {
-    return {
-      boundaries: [],
-      llmCapped: true,
-      notes: [
-        `分章候选行 ${candidates.length} 条超过预算 ${MATERIAL_LLM_CANDIDATE_BUDGET}，为避免静默截断已挂起分章（章界待人工校对，检索照常）。`,
-      ],
-    };
-  }
-  if (candidates.length === 0) {
-    return {
-      boundaries: [],
-      notes: ['低置信且无候选章标行，分章挂起（章界待人工校对，检索照常）。'],
-    };
-  }
-  const generate = deps.generateText ?? llmCore?.generateText;
-  if (!generate) {
-    return {
-      boundaries: [],
-      notes: ['LLM 兜底内核未装配，分章挂起（章界待人工校对，检索照常）。'],
-    };
-  }
-  let responseText = '';
-  try {
-    const response = await generate({
-      system: MATERIAL_LLM_FALLBACK_SYSTEM_PROMPT,
-      user: buildChapterFallbackPrompt(candidates, normalized.split('\n')),
-      requestKey: 'chapter-boundaries',
-      ...(generateSubject ?? {}),
-    });
-    responseText = (response?.text ?? '').trim();
-  } catch (err) {
-    return {
-      boundaries: [],
-      notes: [
-        `LLM 兜底调用失败（${err instanceof Error ? err.message : String(err)}），分章挂起（章界待人工校对，检索照常）。`,
-      ],
-    };
-  }
-  if (!responseText) {
-    return {
-      boundaries: [],
-      notes: ['LLM 兜底返回空回复，分章挂起（章界待人工校对，检索照常）。'],
-    };
-  }
-  const candidateIndexes = new Set(candidates.map((c) => c.lineIndex));
-  const selected = parseChapterFallbackResponse(responseText, candidateIndexes);
-  if (selected === null) {
-    return {
-      boundaries: [],
-      notes: ['LLM 返回的行号不在候选集内（约束校验失败），整体拒收回退挂起（不硬给章界）。'],
-    };
-  }
-  if (selected.length === 0) {
-    return {
-      boundaries: [],
-      notes: ['LLM 判定候选行均非可靠章界，分章挂起（章界待人工校对，检索照常）。'],
-    };
-  }
-  // 切点 = 选中行行首；段界半开区间（纯空白段跳过——mirror splitChapters 章段规则）。
-  const starts = lineStartOffsets(normalized);
-  const titleByLineIndex = new Map(candidates.map((c) => [c.lineIndex, c.text] as const));
-  const cuts = [...new Set([0, ...selected.map((li) => starts[li]), normalized.length])]
-    .filter((o) => o !== undefined)
-    .sort((a, b) => a - b);
-  const boundaries: ChapterBoundary[] = [];
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const start = cuts[i];
-    const end = cuts[i + 1];
-    if (normalized.slice(start, end).trim() === '') continue;
-    const title =
-      selected
-        .map((li) => (starts[li] === start ? titleByLineIndex.get(li) : undefined))
-        .find((t) => t !== undefined) ?? null;
-    boundaries.push({ start, end, title: title ?? null });
-  }
-  return { boundaries, notes: [] };
-}
-
-/** 两段式分章分流（design §4.2）。返回 verdict（boundaries 在归一化原文基面）。 */
+/** 阶梯式分章分流（#365 §A.2）：高/中置信正则 → 短文 → 高命中保留+局部补扫 → AI 行级正则 → 4,000 字段落兜底。 */
 async function decideChapters(
   normalized: string,
   deps: MaterialIngestDeps,
@@ -946,9 +857,7 @@ async function decideChapters(
     };
   }
   if (normalized.length < MATERIAL_LLM_FALLBACK_MIN_CHARS) {
-    // CR-002：正则命中 ≥1（matchedFormats 非空）的短篇**真实章界不被伪章吞掉**——<2 万字
-    // 且命中 <3 只是「情报不足高置信」，章界本身是真的：沿用 regex 章界 + confidence='low'
-    // 诚实标注（不拔高）。零命中才伪章直进（讲义/访谈类章标无意义，不烧调用〔F-09/F-25〕）。
+    // CR-002：短篇正则命中 ≥1 保留低置信 regex 章界；零命中才伪章直进（F-09/F-25）。
     if (split.matchedFormats.length > 0) {
       return {
         boundaries: split.chapters.map((c) => ({
@@ -972,14 +881,55 @@ async function decideChapters(
       notes: [],
     };
   }
-  const fallback = await runLlmChapterFallback(normalized, deps, generateSubject);
+  // 阶 1：高命中正则保留 + 仅对 > median * 8 离群大段局部补扫
+  const retention = shouldRetainHighHitRegex(normalized.length, split.chapters);
+  if (retention.retain) {
+    const rescanned = rescanOutlierSegments(
+      normalized,
+      split.chapters,
+      retention.metrics.medianGap,
+    );
+    const note =
+      rescanned.addedSplits > 0
+        ? `正则已识别 ${split.chapters.length} 章，已对 ${rescanned.rescannedCount} 处离群大段局部补扫并增补 ${rescanned.addedSplits} 处切点。`
+        : `正则已识别 ${split.chapters.length} 章（覆盖率 ${(retention.metrics.coverage * 100).toFixed(0)}%），已保留现有章界。`;
+    return {
+      boundaries: rescanned.boundaries,
+      method: 'regex',
+      confidence: 'medium',
+      matchedFormats: split.matchedFormats,
+      notes: [note],
+    };
+  }
+  // 阶 2：AI 生成本书专属行级分章正则（never-throws，无可用 LLM 或补修仍失败平滑落入阶 3）
+  const synthesized = await runLlmChapterRegexSynthesis(
+    normalized,
+    deps.generateText ?? llmCore?.generateText,
+    generateSubject,
+  );
+  if (synthesized.ok) {
+    return {
+      boundaries: synthesized.boundaries,
+      method: 'llm-regex',
+      confidence: 'medium',
+      matchedFormats: ['llm-regex'],
+      notes: synthesized.notes,
+    };
+  }
+  // 阶 3：确定性 4,000 字严格沿段落边界兜底（绝不劈段、绝不退化为 0 章拒拆）
+  const fixedBoundaries = splitFixedLengthByParagraphs(
+    normalized,
+    splitParagraphBlocks(normalized),
+    FIXED_LENGTH_TARGET_CHARS,
+  );
   return {
-    boundaries: fallback.boundaries,
-    method: 'llm-fallback',
+    boundaries: fixedBoundaries,
+    method: 'fixed-length',
     confidence: 'low',
-    matchedFormats: split.matchedFormats,
-    ...(fallback.llmCapped ? { llmCapped: true } : {}),
-    notes: fallback.notes,
+    matchedFormats: ['fixed-length'],
+    notes: [
+      `未检测到高置信章标，已按约 ${FIXED_LENGTH_TARGET_CHARS} 字沿段落边界自动切分（共 ${fixedBoundaries.length} 段），可直接使用或随时在派生 .md 手工调整章界。`,
+    ],
   };
 }
 
@@ -1020,30 +970,24 @@ export function composeDerivedText(
 }
 
 /**
- * 章段落区间装配（para 基面 = 派生文本段落序，splitParagraphBlocks）：章区间取**与
- * [charStart, charEnd) 相交**的段落块范围（边界落在段中时相邻章共享该段——诚实重叠，
- * 与 chunkChapter 章切片局部段号对齐）。
+ * 章段落区间装配（para 基面 = 派生文本段落序，splitParagraphBlocks）：委托单源线性
+ * `mapChaptersToBlockRanges`（O(B + C)），保持半开相交与纯空白防御兜底语义。
  */
 export function mapParagraphRanges(
   derived: string,
   spans: ReadonlyArray<{ charStart: number; charEnd: number }>,
 ): ComposedChapterSpan[] {
   const blocks = splitParagraphBlocks(derived);
-  return spans.map(({ charStart, charEnd }) => {
-    let paraStart = -1;
-    let paraEnd = -1;
-    for (let i = 0; i < blocks.length; i++) {
-      if (blocks[i].end > charStart && blocks[i].start < charEnd) {
-        if (paraStart === -1) paraStart = i;
-        paraEnd = i + 1;
-      }
+  const ranges = mapChaptersToBlockRanges(blocks, spans);
+  return spans.map(({ charStart, charEnd }, i) => {
+    const hit = ranges[i];
+    if (hit !== null) {
+      return { charStart, charEnd, paraStart: hit.first, paraEnd: hit.last + 1 };
     }
-    if (paraStart === -1) {
-      // 纯空白章（防御——tile 后不应出现）：空段区间落在其后首段位。
-      const next = blocks.findIndex((b) => b.start >= charStart);
-      paraStart = paraEnd = next === -1 ? blocks.length : next;
-    }
-    return { charStart, charEnd, paraStart, paraEnd };
+    // 纯空白章（防御——tile 后不应出现）：空段区间落在其后首段位。
+    const next = blocks.findIndex((b) => b.start >= charStart);
+    const pos = next === -1 ? blocks.length : next;
+    return { charStart, charEnd, paraStart: pos, paraEnd: pos };
   });
 }
 
@@ -1150,32 +1094,6 @@ export function rebuildChaptersFromMarkers(
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-// ── CR-10：GBK/GB18030 字幕回退解码（UTF-8-only 解码的 mojibake 修复）──
-//
-// GBK 字幕经 UTF-8-only 解码：时间码/ASCII 存活 + 中文全替换符 → 垃圾正文 ready 落库仅
-// parseNote。修法：utf8 替换率超阈（复用 docParsing NON_UTF8_SUSPECT_RATIO 判据）时用
-// TextDecoder('gb18030') 二次解码**择优**（回退解码替换率仍 ≤ 阈才采用）+ note 记录；
-// 择优失败保持既有 UTF-8 路径 + mojibake 警告（nonUtf8 降级语义不变）。
-
-/** GB18030 二次解码 best-effort：small-icu 构建无该 label 时 TextDecoder 抛错 → null（回退 UTF-8 路径）。 */
-function decodeGb18030BestEffort(buffer: Buffer): string | null {
-  try {
-    return new TextDecoder('gb18030').decode(buffer);
-  } catch {
-    return null;
-  }
-}
-
-/** 已解码文本的替换字符（U+FFFD）占比——gb18030 解码结果的择优判据（utf8ReplacementCharRatio 的解码后形态）。 */
-function textReplacementCharRatio(text: string): number {
-  if (text.length === 0) return 0;
-  let count = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 0xfffd) count += 1;
-  }
-  return count / text.length;
 }
 
 function sha256Content(content: string): string {
@@ -1341,26 +1259,20 @@ async function ingestMaterialCore(
     }
     via = 'builtin-subtitle';
     const subtitleNotes: string[] = [];
-    let subtitleText: string;
-    if (utf8ReplacementCharRatio(buffer) > NON_UTF8_SUSPECT_RATIO) {
-      // CR-10：疑似非 UTF-8 → GB18030 二次解码择优（回退解码替换率仍低才采用）。
-      const gbDecoded = decodeGb18030BestEffort(buffer);
-      if (gbDecoded !== null && textReplacementCharRatio(gbDecoded) <= NON_UTF8_SUSPECT_RATIO) {
-        subtitleText = gbDecoded;
-        nonUtf8 = false;
-        subtitleNotes.push(
-          '字幕文件疑似 GBK/GB18030 编码：已按 GB18030 解码（如仍有乱码请转存为 UTF-8 后重新摄取）。',
-        );
-      } else {
-        nonUtf8 = true;
-        subtitleNotes.push(
-          '疑似非 UTF-8 编码（GBK/GB18030 等）——已按 UTF-8 解码，正文可能出现乱码；建议先转存为 UTF-8 后重新解析。',
-        );
-        subtitleText = decodeTextDocument(buffer);
-      }
+    const decoded = decodeTextDocumentWithMeta(buffer);
+    const subtitleText = decoded.text;
+    if (decoded.binarySuspect || decoded.replacementCharRatio > NON_UTF8_SUSPECT_RATIO) {
+      nonUtf8 = true;
+      subtitleNotes.push(
+        '疑似非 UTF-8 或二进制内容——解码后存在大量替换/控制字符，正文可能乱码；建议检查文件或转存 UTF-8。',
+      );
+    } else if (decoded.encoding === 'gb18030') {
+      nonUtf8 = false;
+      subtitleNotes.push(
+        '字幕文件疑似 GBK/GB18030 编码：已按 GB18030 解码（如仍有乱码请转存为 UTF-8 后重新摄取）。',
+      );
     } else {
       nonUtf8 = false;
-      subtitleText = decodeTextDocument(buffer);
     }
     const { cues, notes } = parseSubtitle(subtitleText, subtitleFormat);
     subtitleNotes.push(...notes);

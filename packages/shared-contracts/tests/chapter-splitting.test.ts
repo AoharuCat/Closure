@@ -241,13 +241,92 @@ describe('splitChapters — 置信分级边界（design §2.2 启发式）', () 
     expect(splitChapters(chapterDoc([100, 100])).confidence).toBe('low');
   });
 
-  it('目录页形态（20 行连续章标 + 大段正文游离）→ low（大段游离=漏检信号）', () => {
+  it('目录页形态（前 5% 区间 20 行连续章标 + 大段正文游离）→ 目录簇去噪，不再切出 19 个单行假章', () => {
     const toc = Array.from({ length: 20 }, (_, i) => `第${i + 1}章`).join('\n');
     const text = `${toc}\n\n${'墨'.repeat(30000)}。`;
     const r = splitChapters(text);
     expect(r.confidence).toBe('low');
-    expect(r.chapters).toHaveLength(20); // 19 个单行章 + 末标题段吸收整段正文（不硬给——low 交下游分流）
-    expect(r.matchedFormats).toEqual(['第X章·阿拉伯数字']);
+    expect(r.chapters).toHaveLength(1);
+    expect(r.matchedFormats).toEqual([]);
+  });
+
+  it('卷首目录簇后接真实章节 → 去噪目录簇并保留全部真实正文切点', () => {
+    const toc = Array.from({ length: 8 }, (_, i) => `第${i + 1}章`).join('\n');
+    const body = chapterDoc([2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000]);
+    const r = splitChapters(`${toc}\n\n${body}`);
+    // 1 段前置目录正文 + 8 个真实正文切点（目录内 8 行未各自切成假章）
+    expect(r.chapters).toHaveLength(9);
+    expect(r.chapters.slice(1).every((c) => c.charEnd - c.charStart >= 1500)).toBe(true);
+    expect(r.confidence).toBe('high');
+  });
+
+  it('卷/章分层：全书命中 ≥3 章级标题时，独立卷标行不切出几字假章', () => {
+    const doc = [
+      '第一卷 少年游',
+      '',
+      `第一章 风起\n${'墨'.repeat(2000)}。`,
+      '',
+      '第二卷 长安道',
+      '',
+      `第二章 进京\n${'雨'.repeat(2000)}。`,
+      '',
+      `第三章 夜宴\n${'风'.repeat(2000)}。`,
+      '',
+      `第四章 暗流\n${'雪'.repeat(2000)}。`,
+    ].join('\n');
+    const r = splitChapters(doc);
+    expect(r.chapters).toHaveLength(4);
+    expect(r.chapters.map((c) => c.title)).toEqual(['风起', '进京', '夜宴', '暗流']);
+    expect(r.chapters[0].charStart).toBe(0);
+    expect(r.confidence).toBe('high');
+  });
+
+  it('卷/章分层回落：全书章级命中 <3 时，仍按卷级标题切分', () => {
+    const doc = [
+      '第一卷 初起',
+      '墨'.repeat(1000),
+      '第二卷 变局',
+      '雨'.repeat(1000),
+      '第三卷 终焉',
+      '风'.repeat(1000),
+    ].join('\n\n');
+    const r = splitChapters(doc);
+    expect(r.chapters).toHaveLength(3);
+    expect(r.confidence).toBe('high');
+  });
+
+  it('P1-7：卷制书含 ≥3 条辅助标题（序言/尾声/后记/番外）不误丢卷标', () => {
+    const doc = [
+      '序言\n' + '墨'.repeat(500),
+      ...Array.from({ length: 10 }, (_, i) => `第${i + 1}卷\n${'风'.repeat(1200)}。`),
+      '番外一\n' + '雨'.repeat(500),
+      '尾声\n' + '雪'.repeat(500),
+      '后记\n' + '月'.repeat(500),
+    ].join('\n\n');
+    const r = splitChapters(doc);
+    expect(r.chapters).toHaveLength(14);
+  });
+
+  it('P2：目录簇紧邻全书唯一尾章时保留该尾章', () => {
+    const toc = Array.from({ length: 6 }, (_, i) => `第${i + 1}章`).join('\n');
+    const doc = `${toc}\n\n第1章\n${'墨'.repeat(2000)}。`;
+    const r = splitChapters(doc);
+    expect(r.chapters).toHaveLength(2);
+    expect(r.chapters[1].charEnd - r.chapters[1].charStart).toBeGreaterThanOrEqual(2000);
+  });
+
+  it('长篇单章漂移校准：1,500 章仅 1 章 10× 中位数 → medium（保留全部正则章界，不落 low）', () => {
+    const lengths = Array.from({ length: 1500 }, (_, i) => (i === 700 ? 20_000 : 2_000));
+    const r = splitChapters(chapterDoc(lengths));
+    expect(r.chapters).toHaveLength(1500);
+    expect(r.confidence).toBe('medium');
+  });
+
+  it('长篇极端漂移或系统性离群 → 仍判 low', () => {
+    const extreme = Array.from({ length: 30 }, (_, i) => (i === 10 ? 60_000 : 2_000));
+    expect(splitChapters(chapterDoc(extreme)).confidence).toBe('low');
+    const systemic = Array.from({ length: 50 }, (_, i) => (i % 10 === 0 ? 20_000 : 2_000));
+    expect(splitChapters(chapterDoc(systemic)).confidence).toBe('low');
   });
 
   it('无标记长文 → low + 全文单章（title null）', () => {

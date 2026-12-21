@@ -1268,6 +1268,7 @@ fileEditor:
   # 显式选择」语义，重试入口在状态栏。
   projectUnsavedOnClose: "Project changes were not saved. Close anyway and lose these changes?"
   projectUnsavedToast: "Project changes were not saved"
+  deconRunningOnClose: "A book study is currently running. Closing the app will safely pause it and keep completed chapter checkpoints. Close anyway?"
   # W11a (design §16.2): secondary action in the embedded editor header — switch to the file view and activate the tab.
   openInTab: "Open in tab"
   unsavedDot: "Unsaved changes"

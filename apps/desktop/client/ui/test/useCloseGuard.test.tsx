@@ -3,9 +3,13 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCloseGuard } from '../src/shared/hooks/useCloseGuard';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 
-type BeforeCloseHandler = () => Promise<void>;
+type BeforeCloseHandler = (payload?: {
+  hasActiveDecon?: boolean;
+  activeWorkQuitConfirmed?: boolean;
+}) => Promise<void>;
 
 describe('useCloseGuard — window close vs pending metadata', () => {
   const original = useAppStore.getState();
@@ -333,6 +337,113 @@ describe('useCloseGuard — window close vs pending metadata', () => {
       await handler!();
     });
     expect(confirmClose).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
+  it('prompts via confirmStore when a decon pipeline is running and stays open on cancel', async () => {
+    const flushDirty = vi.fn(async () => ({ failed: [] as string[] }));
+    useAppStore.setState({
+      currentProject: null,
+      hasDirtyFiles: () => false,
+      flushDirty,
+      resolvedLocale: 'en-US',
+      deconJobs: [{ jobId: 'decon-1', status: 'running' }],
+      deconProgress: {},
+    } as any);
+    const hook = renderGuard();
+
+    const firstClose = handler!();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(useConfirmStore.getState().confirmOpen).toBe(true);
+    expect(confirmDialog).not.toHaveBeenCalled();
+
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(false);
+      await firstClose;
+    });
+    expect(confirmClose).not.toHaveBeenCalled();
+    expect(cancelClose).toHaveBeenCalledTimes(1);
+
+    const secondClose = handler!();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(useConfirmStore.getState().confirmOpen).toBe(true);
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(true);
+      await secondClose;
+    });
+    expect(confirmClose).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
+  it('uses authoritative main-process hasActiveDecon and skips duplicate prompt after tray confirm', async () => {
+    const flushDirty = vi.fn(async () => ({ failed: [] as string[] }));
+    useAppStore.setState({
+      currentProject: null,
+      hasDirtyFiles: () => false,
+      flushDirty,
+      resolvedLocale: 'en-US',
+      deconJobs: [],
+      deconProgress: {},
+    } as any);
+    const hook = renderGuard();
+
+    const first = handler!({ hasActiveDecon: true });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(useConfirmStore.getState().confirmOpen).toBe(true);
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(false);
+      await first;
+    });
+    expect(confirmClose).not.toHaveBeenCalled();
+    expect(cancelClose).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await handler!({ hasActiveDecon: true, activeWorkQuitConfirmed: true });
+    });
+    expect(useConfirmStore.getState().confirmOpen).toBe(false);
+    expect(confirmClose).toHaveBeenCalledTimes(1);
+    hook.unmount();
+  });
+
+  it('still prompts for running decon after confirming dirty discard and cancels cleanly', async () => {
+    confirmDialog.mockReturnValue(true);
+    useAppStore.setState({
+      currentProject: { name: 'Novel', path: '/novel', type: 'novel' },
+      chaptersMetaPending: true,
+      hasDirtyFiles: () => false,
+      flushDirty: vi.fn(async () => ({ failed: [], error: 'EPERM' })),
+      resolvedLocale: 'en-US',
+      deconJobs: [],
+      deconProgress: {},
+    } as any);
+    const hook = renderGuard();
+
+    const attempt = handler!({ hasActiveDecon: true });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(confirmDialog).toHaveBeenCalledTimes(1);
+    expect(useConfirmStore.getState().confirmOpen).toBe(true);
+    await act(async () => {
+      useConfirmStore.getState().resolveConfirm(false);
+      await attempt;
+    });
+    expect(confirmClose).not.toHaveBeenCalled();
+    expect(cancelClose).toHaveBeenCalledTimes(1);
     hook.unmount();
   });
 });

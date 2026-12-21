@@ -40,6 +40,16 @@ export function isDeconPipelineInflight(jobId: string): boolean {
   return inflightDeconPipelines.has(jobId);
 }
 
+/** 查询：是否存在任意在途拆解管线（主进程关窗/托盘守卫判别面）。 */
+export function hasAnyInflightDeconPipeline(): boolean {
+  return inflightDeconPipelines.size > 0;
+}
+
+/** 列出当前全部在途拆解任务 ID（只读快照）。 */
+export function listInflightDeconJobIds(): string[] {
+  return Array.from(inflightDeconPipelines.keys());
+}
+
 /** 取消在途管线（返回是否确有在途——无在途为幂等 no-op）。 */
 export function cancelInflightDeconPipeline(jobId: string): boolean {
   const handle = inflightDeconPipelines.get(jobId);

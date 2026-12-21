@@ -258,7 +258,7 @@ import type {
   WritingPreset,
   WritingRulesConfig,
 } from '../index';
-import type { WindowTrayDesktopApi } from '../contracts/windowTray';
+import type { WindowBeforeClosePayload, WindowTrayDesktopApi } from '../contracts/windowTray';
 import type {
   CraftCrystallizeLearnedSkillInput,
   CraftCrystallizeLearnedSkillResult,
@@ -1277,7 +1277,7 @@ export interface ClosureDesktopApi {
       showItemInFolder(fullPath: string): void;
       openPath(fullPath: string): void;
       openExternal(url: string): void;
-      onBeforeClose(cb: () => void): () => void;
+      onBeforeClose(cb: (payload?: WindowBeforeClosePayload) => void): () => void;
       ackBeforeClose?(): void;
       cancelClose?(): void;
       confirmClose(): void;

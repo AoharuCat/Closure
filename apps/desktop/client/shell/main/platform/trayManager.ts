@@ -132,6 +132,7 @@ export interface TrayManagerController {
   isTraySupported(): boolean;
   isTrayActive(): boolean;
   isExplicitQuitRequested(): boolean;
+  isActiveWorkQuitConfirmed(): boolean;
   cancelExplicitQuit(): void;
   syncPreferences(prefs?: TrayPreferencesSlice): void;
   setRendererActivity(activity: TrayActivityPayload): void;
@@ -236,6 +237,8 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
   let explicitQuitRequested = false;
   let pendingClosePrompt = false;
   let closePromptAcked = false;
+  let closePromptShowedActiveWork = false;
+  let activeWorkQuitConfirmed = false;
   let bypassCloseInterceptionOnce = false;
   let closePromptAckTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -244,6 +247,14 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
       clearTimerImpl(closePromptAckTimer);
       closePromptAckTimer = null;
     }
+  };
+  const resetClosePrompt = (clearBypass = false): void => {
+    clearClosePromptAckTimer();
+    pendingClosePrompt = false;
+    closePromptAcked = false;
+    closePromptShowedActiveWork = false;
+    activeWorkQuitConfirmed = false;
+    if (clearBypass) bypassCloseInterceptionOnce = false;
   };
 
   const initialPrefs = deps.readPreferences();
@@ -257,10 +268,8 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
   let rendererActivity: TrayActivityPayload = { running: false };
   let mainActivity: TrayActivityPayload = { running: false };
 
-  const isTrayAlive = (): boolean => {
-    if (!tray) return false;
-    return typeof tray.isDestroyed === 'function' ? !tray.isDestroyed() : true;
-  };
+  const isTrayAlive = (): boolean =>
+    Boolean(tray && (typeof tray.isDestroyed === 'function' ? !tray.isDestroyed() : true));
 
   const hasActiveBackgroundWork = (): boolean =>
     Boolean(rendererActivity.running || mainActivity.running || deps.hasMainProcessActiveWork?.());
@@ -306,9 +315,7 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
           /* ignore */
         }
       }
-      if (typeof win.isMinimized === 'function' && win.isMinimized()) {
-        win.restore?.();
-      }
+      if (typeof win.isMinimized === 'function' && win.isMinimized()) win.restore?.();
       win.show?.();
       win.focus?.();
       deps.focusApp?.();
@@ -334,10 +341,7 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
     }
     const win = targetWin ?? deps.getMainWindow();
     if (!isWindowAlive(win)) return false;
-    clearClosePromptAckTimer();
-    pendingClosePrompt = false;
-    closePromptAcked = false;
-    bypassCloseInterceptionOnce = false;
+    resetClosePrompt(true);
     win.hide?.();
     if (platform !== 'darwin') {
       try {
@@ -384,6 +388,7 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
     clearClosePromptAckTimer();
     pendingClosePrompt = false;
     closePromptAcked = false;
+    closePromptShowedActiveWork = false;
     bypassCloseInterceptionOnce = false;
     explicitQuitRequested = true;
     deps.onExplicitQuitRequested?.();
@@ -459,13 +464,8 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
       tray = instance;
       trayAvailable = true;
       if (platform === 'win32') {
-        // Windows convention: left-click & double-click restore/focus the main window; right-click opens menu.
-        instance.on('click', () => {
-          showMainWindow();
-        });
-        instance.on('double-click', () => {
-          showMainWindow();
-        });
+        instance.on('click', () => showMainWindow());
+        instance.on('double-click', () => showMainWindow());
       }
       refreshMenu();
       return true;
@@ -500,11 +500,8 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
       return;
     }
 
-    if (!isTrayAlive()) {
-      ensureTray();
-    } else {
-      refreshMenu();
-    }
+    if (showTrayIcon && !isTrayAlive()) ensureTray();
+    else if (showTrayIcon) refreshMenu();
   };
 
   const handleWindowClose = (
@@ -570,6 +567,8 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
       wc.send(WINDOW_CLOSE_REQUESTED_CHANNEL, payload);
       pendingClosePrompt = true;
       closePromptAcked = false;
+      closePromptShowedActiveWork = payload.hasActiveBackgroundWork;
+      activeWorkQuitConfirmed = false;
       event.preventDefault();
       clearClosePromptAckTimer();
       if (closePromptAckTimeoutMs > 0) {
@@ -615,8 +614,11 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
       return { ok: true, action: 'ack' };
     }
 
+    const confirmedActiveWorkQuit = action === 'quit' && closePromptShowedActiveWork;
     pendingClosePrompt = false;
     closePromptAcked = false;
+    closePromptShowedActiveWork = false;
+    activeWorkQuitConfirmed = confirmedActiveWorkQuit;
     bypassCloseInterceptionOnce = false;
 
     let persistedCloseBehavior: CloseBehavior | undefined;
@@ -653,19 +655,13 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
   };
 
   const wrapWindowForCloseGuard = <T extends TrayWindowLike>(win: T): CloseGuardWindowLike => {
+    const resetClosePromptLocal = resetClosePrompt;
     const onShowOrHide = () => {
-      if (!isMainWindowVisible()) {
-        clearClosePromptAckTimer();
-        pendingClosePrompt = false;
-        closePromptAcked = false;
-      }
+      if (!isMainWindowVisible()) resetClosePromptLocal();
       refreshMenu();
     };
     const onClosed = () => {
-      clearClosePromptAckTimer();
-      pendingClosePrompt = false;
-      closePromptAcked = false;
-      bypassCloseInterceptionOnce = false;
+      resetClosePromptLocal(true);
       win.removeListener?.('show', onShowOrHide);
       win.removeListener?.('hide', onShowOrHide);
       refreshMenu();
@@ -709,12 +705,10 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
     isTraySupported: () => !isDisabledByMode && trayAvailable,
     isTrayActive: () => isTrayAlive(),
     isExplicitQuitRequested: () => explicitQuitRequested,
+    isActiveWorkQuitConfirmed: () => activeWorkQuitConfirmed,
     cancelExplicitQuit: () => {
       explicitQuitRequested = false;
-      clearClosePromptAckTimer();
-      pendingClosePrompt = false;
-      closePromptAcked = false;
-      bypassCloseInterceptionOnce = false;
+      resetClosePrompt(true);
     },
     syncPreferences,
     setRendererActivity: (activity: TrayActivityPayload) => {
@@ -754,10 +748,7 @@ export function createTrayManager(deps: TrayManagerDeps): TrayManagerController 
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
-      clearClosePromptAckTimer();
-      pendingClosePrompt = false;
-      closePromptAcked = false;
-      bypassCloseInterceptionOnce = false;
+      resetClosePrompt(true);
       destroyNativeTrayOnly();
     },
   };

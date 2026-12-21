@@ -1196,11 +1196,16 @@ describe('手艺卡跳转区', () => {
   });
 });
 
-describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
-  it('排除提示（low-confidence/零章）+ deep 预填 + create → 预估卡 → start', async () => {
+describe('新建向导（Wave 1.3 过滤 + 深度档预填 + 预估卡）', () => {
+  it('排除提示（零章）+ deep 预填 + create → 预估卡 → start', async () => {
     listMaterialsSpy.mockResolvedValue([
       materialFixture(),
-      materialFixture({ materialId: 'mat-bbbbbbbbbbbb', name: '坏分章', chapterConfidence: 'low' }),
+      materialFixture({
+        materialId: 'mat-bbbbbbbbbbbb',
+        name: '零章材料',
+        chapterCount: 0,
+        chapterConfidence: 'low',
+      }),
     ]);
     seedState({ deconJobs: [], deconJobsLoaded: true });
     await act(async () => {
@@ -1210,7 +1215,7 @@ describe('新建向导（F-12 过滤 + 深度档预填 + 预估卡）', () => {
     await waitFor(() => {
       expect(query('[data-decon-wizard]')).toBeTruthy();
     });
-    // F-12：排除提示（1 份 low-confidence）。
+    // Wave 1.3：排除提示（1 份零章材料）。
     await waitFor(() => {
       expect(query('[data-decon-material-excluded="1"]')).toBeTruthy();
     });

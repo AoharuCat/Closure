@@ -44,6 +44,9 @@ export function attachWindowCloseGuard(
     onClosed?: () => void;
     onTimeout?: () => void;
     onCloseCancelled?: () => void;
+    getBeforeClosePayload?: () =>
+      | { hasActiveDecon?: boolean; activeWorkQuitConfirmed?: boolean }
+      | undefined;
   },
 ): void {
   const timeoutMs = options?.timeoutMs ?? DEFAULT_WINDOW_CLOSE_CONFIRM_TIMEOUT_MS;
@@ -96,7 +99,9 @@ export function attachWindowCloseGuard(
       triggerForceClose();
     }, timeoutMs);
     try {
-      wc.send('app:before-close');
+      const payload = options?.getBeforeClosePayload?.();
+      if (payload !== undefined) wc.send('app:before-close', payload);
+      else wc.send('app:before-close');
     } catch {
       triggerForceClose();
     }

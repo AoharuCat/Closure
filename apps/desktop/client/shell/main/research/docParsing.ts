@@ -8,7 +8,12 @@ import { isUtf8 } from 'node:buffer';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parse as parseHtml } from 'node-html-parser';
-import { decodeFileToUtf8 } from '../fs/decodeText';
+import {
+  countReplacementCharRatio,
+  decodeFileToUtf8WithMeta,
+  isBinarySuspectText,
+  type DecodedTextResult,
+} from '@closure/shared-contracts/fs/decodeText';
 
 // ── Document-kind dispatch (pure, exported for tests) ──
 
@@ -33,13 +38,9 @@ export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsh
 export const EPUB_MIME = 'application/epub+zip';
 
 const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp']);
-const IMAGE_MIMES: ReadonlySet<string> = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/bmp',
-  'image/x-ms-bmp',
-]);
+const IMAGE_MIMES: ReadonlySet<string> = new Set(
+  'image/png image/jpeg image/webp image/bmp image/x-ms-bmp'.split(' '),
+);
 
 /**
  * Map a file name (+ optional declared mime) to the parse dispatch kind.
@@ -71,44 +72,41 @@ export function classifyDocumentKind(fileName: string, mime?: string): DocumentK
   return 'unsupported';
 }
 
-/** Decode txt/md/csv/html with UTF-8 fast path and UTF-16/GBK/GB18030 fallback via `decodeFileToUtf8`. */
-export function decodeTextDocument(buffer: Buffer): string {
-  if (buffer.length === 0) return '';
+/** Decode txt/md/csv/html with encoding metadata and post-decode U+FFFD ratio. */
+export function decodeTextDocumentWithMeta(buffer: Buffer): DecodedTextResult {
+  if (buffer.length === 0)
+    return { text: '', encoding: 'utf-8', replacementCharRatio: 0, binarySuspect: false };
   if (!buffer.includes(0x00) && isUtf8(buffer)) {
-    return buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf
-      ? buffer.toString('utf-8', 3)
-      : buffer.toString('utf-8');
+    const hasBom =
+      buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf;
+    const text = hasBom ? buffer.toString('utf-8', 3) : buffer.toString('utf-8');
+    const encoding = hasBom ? 'utf-8-bom' : 'utf-8';
+    return {
+      text,
+      encoding,
+      replacementCharRatio: countReplacementCharRatio(text),
+      binarySuspect: isBinarySuspectText(text, encoding),
+    };
   }
-  return decodeFileToUtf8(buffer);
+  return decodeFileToUtf8WithMeta(buffer);
 }
 
-/** Replacement-char (U+FFFD) ratio among utf-8-decoded characters (P20 mojibake detector). */
+/** Decode txt/md/csv/html with UTF-8 fast path and UTF-16/GBK/GB18030 fallback via `decodeFileToUtf8WithMeta`. */
+export function decodeTextDocument(buffer: Buffer): string {
+  return decodeTextDocumentWithMeta(buffer).text;
+}
+
+/** Replacement-char (U+FFFD) ratio among utf-8-decoded characters. */
 export const NON_UTF8_SUSPECT_RATIO = 0.03;
 
 export function utf8ReplacementCharRatio(buffer: Buffer): number {
   const text = buffer.toString('utf-8');
-  if (text.length === 0) return 0;
-  let count = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 0xfffd) count += 1;
-  }
-  return count / text.length;
+  return text.length === 0 ? 0 : countReplacementCharRatio(text);
 }
 
-// ── Scanned-document detection (design D11) ──
-
-/**
- * Per-page AND whole-document threshold: a page whose text layer carries fewer
- * non-whitespace characters than this is treated as image-only; a document
- * AVERAGING under it is a scanned PDF (no usable text layer at all).
- */
+/** Per-page / whole-document scanned PDF threshold (non-whitespace chars). */
 export const SCANNED_PAGE_CHAR_THRESHOLD = 50;
-
-/**
- * Built-in PDF text-layer scanned-document threshold: a PDF averaging fewer
- * than 30 non-whitespace characters per page is treated as a scanned/image-only
- * candidate and triggers OCR fallback when MinerU is unavailable.
- */
+/** Built-in PDF text-layer scanned-document threshold (triggers OCR fallback). */
 export const PDF_SCANNED_CHAR_THRESHOLD = 30;
 
 export interface PdfTextLayerExtraction {
@@ -283,19 +281,11 @@ export async function extractDocxText(buffer: Buffer): Promise<string> {
 // ── EPUB (jszip + node-html-parser, Story 10.1 Wave B / design §4.1) ──
 
 const EPUB_TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set(['application/xhtml+xml', 'text/html']);
-const EPUB_KNOWN_NON_TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set([
-  'text/css',
-  'application/x-dtbncx+xml',
-  'application/oebps-page-map+xml',
-  'application/smil+xml',
-  'application/vnd.ms-opentype',
-  'application/font-woff',
-  'application/x-font-ttf',
-  'application/x-font-otf',
-  'application/x-font-woff',
-  'font/woff',
-  'font/woff2',
-]);
+const EPUB_KNOWN_NON_TEXT_MEDIA_TYPES: ReadonlySet<string> = new Set(
+  'text/css application/x-dtbncx+xml application/oebps-page-map+xml application/smil+xml application/vnd.ms-opentype application/font-woff application/x-font-ttf application/x-font-otf application/x-font-woff font/woff font/woff2'.split(
+    ' ',
+  ),
+);
 const EPUB_KNOWN_NON_TEXT_MEDIA_PREFIXES = ['image/', 'audio/', 'video/'];
 function isKnownNonTextMediaType(mediaType: string): boolean {
   return (
@@ -304,53 +294,14 @@ function isKnownNonTextMediaType(mediaType: string): boolean {
     EPUB_KNOWN_NON_TEXT_MEDIA_PREFIXES.some((p) => mediaType.startsWith(p))
   );
 }
-const EPUB_SKIP_TAGS: ReadonlySet<string> = new Set([
-  'script',
-  'style',
-  'head',
-  'title',
-  'svg',
-  'noscript',
-  'template',
-]);
-const EPUB_BLOCK_TAGS: ReadonlySet<string> = new Set([
-  'address',
-  'article',
-  'aside',
-  'blockquote',
-  'body',
-  'details',
-  'dd',
-  'div',
-  'dl',
-  'dt',
-  'figcaption',
-  'figure',
-  'footer',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'header',
-  'hr',
-  'li',
-  'main',
-  'nav',
-  'ol',
-  'p',
-  'pre',
-  'section',
-  'table',
-  'tbody',
-  'td',
-  'tfoot',
-  'th',
-  'thead',
-  'tr',
-  'ul',
-]);
+const EPUB_SKIP_TAGS: ReadonlySet<string> = new Set(
+  'script style head title svg noscript template'.split(' '),
+);
+const EPUB_BLOCK_TAGS: ReadonlySet<string> = new Set(
+  'address article aside blockquote body details dd div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table tbody td tfoot th thead tr ul'.split(
+    ' ',
+  ),
+);
 export const EPUB_MAX_TEXT_CHARS = 20_000_000;
 const EPUB_UTF8_MAX_BYTES_PER_UNIT = 3;
 
@@ -391,15 +342,15 @@ function epubHtmlToText(html: string): string {
       current += node.text ?? '';
       return;
     }
-    if (node.nodeType !== 1) return; // 注释/声明等（注释实证不出现在 childNodes，belt）
+    if (node.nodeType !== 1) return;
     const tag = (node.tagName ?? '').toLowerCase();
     if (EPUB_SKIP_TAGS.has(tag)) return;
     if (tag === 'br') {
-      flushLine(); // 行内断行：只收当前行，段落继续（不制造段间空行）。
+      flushLine();
       return;
     }
     const isBlock = EPUB_BLOCK_TAGS.has(tag);
-    if (isBlock) flushParagraph(); // 块级进：先收外层开着的段（嵌套块各自成段）
+    if (isBlock) flushParagraph();
     for (const child of node.childNodes) visit(child);
     if (isBlock) flushParagraph();
   };
@@ -410,17 +361,11 @@ function epubHtmlToText(html: string): string {
 
 export interface EpubTextExtraction {
   kind: 'text' | 'scanned';
-  /** spine 顺序拼接的正文文本（kind='scanned' 时仍携带可提取部分——降级标注非拒收）。 */
   text: string;
-  /** spine 中的文本文档（xhtml/html）数（扫描判定的分母）。 */
   documents: number;
-  /** 每文档平均非空白字符数（扫描图判定）。 */
   avgCharsPerDoc: number;
-  /** 结构性备注（spine 引用缺失 / 解压截断等，人读）。 */
   notes: string[];
 }
-
-/** OPF manifest 条目（href 已按 OPF 目录解析为 zip 内路径）。 */
 interface EpubManifestItem {
   zipPath: string;
   mediaType: string;
@@ -430,6 +375,12 @@ export const DOC_ZIP_MAX_ENTRIES = 4_000;
 export const DOC_ZIP_MAX_METADATA_ENTRY_BYTES = 4 * 1024 * 1024;
 export const DOC_ZIP_MAX_SINGLE_ENTRY_BYTES = 32 * 1024 * 1024;
 export const DOC_ZIP_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+/** EPUB 专属防炸上限：覆盖 300–500 万字多章小说 EPUB，不放宽 PPTX/XLSX。 */
+export const EPUB_ZIP_MAX_ENTRIES = 12_000;
+export const EPUB_ZIP_MAX_TOTAL_BYTES = 150 * 1024 * 1024;
+/** 压缩比防炸红线：解压 > 64 KiB 时校验 actual > max(1, compressed) * 100（防 0/伪造 header）。 */
+export const DOC_ZIP_RATIO_MIN_ACTUAL_BYTES = 64 * 1024;
+export const DOC_ZIP_MAX_COMPRESSION_RATIO = 100;
 
 export interface DocZipLimitsOptions {
   maxTextChars?: number;
@@ -453,18 +404,57 @@ interface EpubZipLike {
   file(name: string): EpubZipEntryLike | null;
 }
 
+function checkZipEntryLimit(
+  actual: number,
+  maxBytes: number,
+  label: string,
+  compressed: number | null,
+): Error | null {
+  if (actual > maxBytes)
+    return new Error(`ZIP_BOMB_LIMIT_EXCEEDED: 条目 "${label}" 超过防炸上限 (${maxBytes} B)`);
+  if (
+    actual > DOC_ZIP_RATIO_MIN_ACTUAL_BYTES &&
+    compressed !== null &&
+    actual > Math.max(1, compressed) * DOC_ZIP_MAX_COMPRESSION_RATIO
+  ) {
+    return new Error(
+      `ZIP_BOMB_LIMIT_EXCEEDED: 条目 "${label}" 压缩比异常 (${actual}/${compressed} > ${DOC_ZIP_MAX_COMPRESSION_RATIO}x)`,
+    );
+  }
+  return null;
+}
+
+function declaredCompressedSize(entry: EpubZipEntryLike): number | null {
+  const data = (
+    entry as { _data?: { compressedSize?: unknown; compressedContent?: { byteLength?: unknown } } }
+  )._data;
+  const h =
+    typeof data?.compressedSize === 'number' &&
+    Number.isFinite(data.compressedSize) &&
+    data.compressedSize >= 0
+      ? data.compressedSize
+      : null;
+  const b =
+    typeof data?.compressedContent?.byteLength === 'number' &&
+    Number.isFinite(data.compressedContent.byteLength) &&
+    data.compressedContent.byteLength >= 0
+      ? data.compressedContent.byteLength
+      : null;
+  if (h !== null && b !== null) return Math.min(h, b);
+  return b ?? h;
+}
+
 function readZipEntryBoundedUtf8(
   entry: EpubZipEntryLike,
   maxBytes: number,
   label: string,
+  compressedSize: number | null = null,
 ): Promise<Buffer> {
   if (typeof entry.nodeStream !== 'function') {
     return entry.async('string').then((text) => {
       const buf = Buffer.from(text, 'utf8');
-      if (buf.byteLength > maxBytes)
-        throw new Error(
-          `ZIP_BOMB_LIMIT_EXCEEDED: 条目 "${label}" 实际解压字节超过防炸上限 (${maxBytes} B)`,
-        );
+      const err = checkZipEntryLimit(buf.byteLength, maxBytes, label, compressedSize);
+      if (err) throw err;
       return buf;
     });
   }
@@ -487,12 +477,9 @@ function readZipEntryBoundedUtf8(
     stream.on('data', (chunk: Buffer) => {
       if (settled) return;
       total += chunk.byteLength;
-      if (total > maxBytes) {
-        fail(
-          new Error(
-            `ZIP_BOMB_LIMIT_EXCEEDED: 条目 "${label}" 实际解压字节超过防炸上限 (${maxBytes} B)`,
-          ),
-        );
+      const err = checkZipEntryLimit(total, maxBytes, label, compressedSize);
+      if (err) {
+        fail(err);
         return;
       }
       chunks.push(chunk);
@@ -531,7 +518,12 @@ function createBoundedZipReader(zip: EpubZipLike, opts: DocZipLimitsOptions): Bo
         );
       }
       const cap = Math.min(kind === 'metadata' ? maxMetaBytes : maxEntryBytes, remaining);
-      const buf = await readZipEntryBoundedUtf8(entry, cap, label ?? entry.name ?? 'zip-entry');
+      const buf = await readZipEntryBoundedUtf8(
+        entry,
+        cap,
+        label ?? entry.name ?? 'zip-entry',
+        declaredCompressedSize(entry),
+      );
       totalReadBytes += buf.byteLength;
       return buf.toString('utf8');
     },
@@ -544,14 +536,18 @@ function declaredUncompressedSize(entry: EpubZipEntryLike): number | null {
   return typeof size === 'number' && Number.isFinite(size) && size >= 0 ? size : null;
 }
 
-/** Extract EPUB text in spine order with streaming ZIP-bomb & entry-count guards. */
+/** Extract EPUB text in spine order with streaming ZIP-bomb, ratio & entry-count guards. */
 export async function extractEpubText(
   buffer: Buffer,
   opts: DocZipLimitsOptions = {},
 ): Promise<EpubTextExtraction> {
   const maxTextChars = opts.maxTextChars ?? EPUB_MAX_TEXT_CHARS;
   const zip = await loadZipArchive(buffer);
-  const reader = createBoundedZipReader(zip, opts);
+  const reader = createBoundedZipReader(zip, {
+    ...opts,
+    maxZipEntries: opts.maxZipEntries ?? EPUB_ZIP_MAX_ENTRIES,
+    maxTotalUncompressedBytes: opts.maxTotalUncompressedBytes ?? EPUB_ZIP_MAX_TOTAL_BYTES,
+  });
 
   if (zip.file('META-INF/encryption.xml')) {
     throw new Error('含加密清单（DRM 保护），无法本地解析');

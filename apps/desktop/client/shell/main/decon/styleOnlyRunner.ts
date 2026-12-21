@@ -17,6 +17,7 @@ import {
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import { getDeconPassState, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
+import { mapChaptersToBlockRanges } from '../ipc/toolHandlers/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -392,22 +393,21 @@ export function buildStyleExemplarCandidates(
     bucketPos: number;
     scored: ReturnType<typeof scoreWindow>;
   }> = [];
+  const ranges = mapChaptersToBlockRanges(blocks, chapters);
   const maxPos = Math.max(1, chapters.length - 1);
   for (let ci = 0; ci < chapters.length; ci += 1) {
     const ch = chapters[ci]!;
-    const chBlocks = blocks
-      .map((b, bi) => ({ b, bi }))
-      .filter(({ b }) => b.end > ch.charStart && b.start < ch.charEnd);
-    if (chBlocks.length === 0) continue;
+    const range = ranges[ci];
+    if (!range) continue;
     const highlights = labelsByChapter.get(ch.index)?.highlightSpans ?? [];
     const bucketPos = Math.min(5, Math.floor((ci / (maxPos + 1)) * 6));
     let ptr = 0;
-    while (ptr < chBlocks.length) {
-      const s = chBlocks[ptr]!;
+    while (ptr < range.count) {
+      const sBlock = blocks[range.first + ptr]!;
       let endPtr = ptr;
-      while (endPtr + 1 < chBlocks.length) {
-        const curLen = chBlocks[endPtr]!.b.end - s.b.start;
-        const nextLen = chBlocks[endPtr + 1]!.b.end - s.b.start;
+      while (endPtr + 1 < range.count) {
+        const curLen = blocks[range.first + endPtr]!.end - sBlock.start;
+        const nextLen = blocks[range.first + endPtr + 1]!.end - sBlock.start;
         if (
           (curLen >= EXEMPLAR_WINDOW_MIN_CHARS && nextLen > EXEMPLAR_WINDOW_MAX_CHARS) ||
           nextLen > EXEMPLAR_SCHEMA_MAX_CHARS
@@ -416,15 +416,15 @@ export function buildStyleExemplarCandidates(
         endPtr += 1;
         if (nextLen >= EXEMPLAR_WINDOW_MAX_CHARS) break;
       }
-      const e = chBlocks[endPtr]!;
-      const text = derived.slice(s.b.start, e.b.end);
+      const eBlock = blocks[range.first + endPtr]!;
+      const text = derived.slice(sBlock.start, eBlock.end);
       if (text.length >= EXEMPLAR_SCHEMA_MIN_CHARS && text.length <= EXEMPLAR_SCHEMA_MAX_CHARS) {
         const span = {
           chapterIndex: ch.index,
-          charStart: s.b.start,
-          charEnd: e.b.end,
-          paraStart: s.bi,
-          paraEnd: e.bi + 1,
+          charStart: sBlock.start,
+          charEnd: eBlock.end,
+          paraStart: range.first + ptr,
+          paraEnd: range.first + endPtr + 1,
         };
         const highlight = highlights.some((h) => spansOverlap(h, span)) ? 1 : 0;
         raw.push({
@@ -435,7 +435,7 @@ export function buildStyleExemplarCandidates(
           scored: scoreWindow(text, {
             isEarly: ci < 3,
             isHead: ptr === 0,
-            isTail: endPtr === chBlocks.length - 1,
+            isTail: endPtr === range.count - 1,
             highlight,
           }),
         });

@@ -1259,5 +1259,6 @@ fileEditor:
   saveFailedToast: "저장 실패: {names}"
   projectUnsavedOnClose: "작품 자료가 저장되지 않았습니다. 그래도 닫고 변경 사항을 버릴까요?"
   projectUnsavedToast: "작품 자료가 저장되지 않았습니다"
+  deconRunningOnClose: "현재 책 분석 작업이 실행 중입니다. 앱을 닫으면 안전하게 일시 중지되고 완료된 장의 진행 상태가 유지됩니다. 그래도 닫을까요?"
   openInTab: "탭에서 열기"
   unsavedDot: "저장되지 않은 변경 사항"

@@ -11,6 +11,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  cancelInflightDeconPipeline,
+  hasAnyInflightDeconPipeline,
+  listInflightDeconJobIds,
+  registerInflightDeconPipeline,
+} from '../main/decon/deconInflight';
+import {
   allowWritableProjectRoot,
   assertWritableSafePath,
   revokeWritableProjectRoot,
@@ -403,7 +409,26 @@ describe('Wave 3A Deep Creation True Multi-Open Backend Guardrails (B1-B9)', () 
     expect(hasActiveDeepWork()).toBe(false);
 
     const indexSrc = readFileSync(path.resolve('main/index.ts'), 'utf8');
-    expect(indexSrc).toContain('hasMainProcessActiveWork: () => hasActiveDeepWork()');
+    expect(indexSrc).toContain(
+      'hasMainProcessActiveWork: () => hasActiveDeepWork() || hasAnyInflightDeconPipeline()',
+    );
+
+    expect(hasAnyInflightDeconPipeline()).toBe(false);
+    expect(listInflightDeconJobIds()).toEqual([]);
+    const cancelled: string[] = [];
+    const release = registerInflightDeconPipeline('decon-guard-1', {
+      cancel: () => {
+        cancelled.push('decon-guard-1');
+      },
+    });
+    expect(release).not.toBeNull();
+    expect(hasAnyInflightDeconPipeline()).toBe(true);
+    expect(listInflightDeconJobIds()).toEqual(['decon-guard-1']);
+    expect(cancelInflightDeconPipeline('decon-guard-1')).toBe(true);
+    expect(cancelled).toEqual(['decon-guard-1']);
+    release!();
+    expect(hasAnyInflightDeconPipeline()).toBe(false);
+    expect(listInflightDeconJobIds()).toEqual([]);
   });
 
   it('3A-1: notifies deferred unwatch cleanup when last deep work drains and defers in cancelled>0 branch', () => {
