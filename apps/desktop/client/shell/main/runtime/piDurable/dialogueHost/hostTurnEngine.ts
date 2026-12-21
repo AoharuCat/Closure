@@ -138,6 +138,8 @@ import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupp
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
 import { mapThinkingLevel, resolveEffectiveTurnThinking } from './turnThinkingControl';
 import { wrapPreWriteBackupExecutor } from './preWriteCheckpoint';
+import { isClosurePiRuntimeAdapterClosed } from '../factory';
+import { finishWorkbenchCheckpointSafely, isHostShutdownCause } from '../workbenchCheckpoints';
 import { resolveLiveWorkbenchPermissionMode } from './hostRuntimeHelpers';
 import {
   appendMissingVerbatimConstraintsToInstructions,
@@ -159,6 +161,7 @@ export function createHostTurnEngine(deps: {
     externalTurns,
     late,
     log,
+    mutable,
     now,
     operationBinders,
     options,
@@ -192,13 +195,13 @@ export function createHostTurnEngine(deps: {
     startProjection,
     stepRequestStartMs,
   } = deps.tools;
+  const isHostClosingOrClosed = (host: ProjectHostState): boolean =>
+    !mutable.runtimeFailed &&
+    Boolean(mutable.closing || host.closed || isClosurePiRuntimeAdapterClosed(host.runtime));
+
   // ── turn 执行骨架（dialogue / child / card 共用）──
 
-  /**
-   * D2-I02：完整 canonical assignment → sha256。native D-PORT-02 只比输入内容载荷；
-   * role/model/media/system/tools/thinking/fallback/history/sourceRevisions 等赋格
-   * 全在此闭合——同 requestId 异赋格 = typed conflict（零共享态变更）。
-   */
+  /** 完整 canonical assignment → sha256（同 requestId 异赋格 = typed conflict，零共享态变更）。 */
   const turnAssignmentHash = (
     input: {
       lane: 'dialogue' | 'background';
@@ -2729,7 +2732,11 @@ export function createHostTurnEngine(deps: {
                 if (task.state.status !== 'terminal')
                   return { status: 'error', error: 'native-compaction-task-not-terminal' };
                 const taskOutcome = task.state.outcome;
-                if (input.abort.aborted || taskOutcome.status === 'aborted')
+                if (
+                  input.abort.aborted ||
+                  taskOutcome.status === 'aborted' ||
+                  isHostClosingOrClosed(host)
+                )
                   return { status: 'aborted' };
                 if (taskOutcome.status !== 'completed') {
                   externalTurns
@@ -2869,15 +2876,9 @@ export function createHostTurnEngine(deps: {
               }
               return { status: 'completed', answerEntryId: String(settled.answer) };
             }
-            // leaf 5f-B 缺陷修复（§5f 验证窗发现）：turn 终局 surface（此处 error/aborted；
-            // done 由 wrapper settled 侧同清）= native generation 已放弃，同 task
-            // stock-retry 窗关闭。清 unknownPresent 的会话级 admission hold——进程内与
-            // 跨进程持久语义对齐（fresh host 放行同会话新 task；此前该 flag 无任何生产
-            // 清点，provider 失败后同会话后续轮进程内永久 hold 直到重启）。unknown 的
-            // 保守账不动：同 task 再驱仍被 unknownResidue typed 拒，预算域仍计该 attempt
-            // 的 held 预留。
+            // turn 终局 surface：native generation 已放弃，清会话级 unknownPresent hold（保留 task unknown 账）。
             host.runtime.services.clearUnknownPresent(conversationId);
-            if (aborted) return { status: 'aborted' };
+            if (aborted || isHostClosingOrClosed(host)) return { status: 'aborted' };
             const externalFailure = externalTurns.get(conversationId)?.failureOutcome();
             if (externalFailure?.kind === 'error')
               return { status: 'error', error: externalFailure.message };
@@ -2893,16 +2894,19 @@ export function createHostTurnEngine(deps: {
                   `native-boundary:${settled.reason}${typeof settled.detail === 'string' ? ':' + settled.detail : ''}`,
                 );
             }
-            // MR-3 D3-B01：unanswered 的 detail（failModelError/faulted 的 error message）
-            // 如实随行——轮数保险丝拒绝（turn-round-budget-exceeded:maxRounds=<N>）与真实
-            // provider model_error 由此可区分，wrapper 不猜原因。
+            // unanswered 的 detail 随行，使轮数保险丝与 provider model_error 可区分。
             const detailText =
               typeof settled.detail === 'string' && settled.detail !== ''
                 ? `: ${settled.detail}`
                 : '';
             return { status: 'error', error: `unanswered: ${settled.reason}${detailText}` };
           } catch (error) {
-            if (aborted) return { status: 'aborted' };
+            if (
+              aborted ||
+              isHostClosingOrClosed(host) ||
+              (!mutable.runtimeFailed && isHostShutdownCause(error))
+            )
+              return { status: 'aborted' };
             if (error instanceof ConversationBusy) {
               return { status: 'error', error: 'conversation-busy' };
             }
@@ -2912,9 +2916,7 @@ export function createHostTurnEngine(deps: {
             if (error instanceof PiRunBudgetReseedError) {
               return { status: 'error', error: `run-budget-reseed-conflict: ${error.message}` };
             }
-            // native requestId 复用检查先于 Closure domain gate 抛自身错误形态
-            //（submission-payload-conflict: … with a different payload）——归一到同一
-            // submission-conflict 家族，typed 合同保持单一可观察面（D2 dialogue leaf 证据）。
+            // native requestId 复用冲突归一到 submission-conflict 家族。
             const messageText = error instanceof Error ? error.message : String(error);
             if (messageText.includes('submission-payload-conflict')) {
               return { status: 'error', error: `submission-conflict: ${messageText}` };
@@ -2993,20 +2995,22 @@ export function createHostTurnEngine(deps: {
         }
       })();
       const enhancedIntake = enhancedConversationIntakes.get(conversationId);
+      const closingBeforeFinish = isHostClosingOrClosed(host);
       const deferForSafetyFallback =
+        !closingBeforeFinish &&
         safetyRefusalFallbackConversations.has(conversationId) &&
         outcome.status !== 'aborted' &&
         (await isNativeSafetyRefusalOutcome(host, conversationId, outcome));
-      if (
-        (!enhancedIntake ||
+      const shouldFinishNow =
+        closingBeforeFinish ||
+        ((!enhancedIntake ||
           nativeSourceHash(enhancedIntake.ref.operation) !==
             nativeSourceHash(enhancedIntake.operation)) &&
-        !deferForSafetyFallback
-      ) {
-        await finishNativeTurn(host, conversationId, input.requestId, outcome.status);
-      } else {
-        deferredTurnFinishes.set(conversationId, input.requestId);
-      }
+          !deferForSafetyFallback);
+      const skippedOnShutdown = shouldFinishNow
+        ? await finishNativeTurn(host, conversationId, input.requestId, outcome.status)
+        : (deferredTurnFinishes.set(conversationId, input.requestId), false);
+      if (skippedOnShutdown || isHostClosingOrClosed(host)) return { status: 'aborted' };
       if (externalCloseError !== undefined && outcome.status === 'completed')
         throw externalCloseError;
       return outcome;
@@ -3035,11 +3039,16 @@ export function createHostTurnEngine(deps: {
     conversationId: string,
     requestId: string,
     status: TurnOutcome['status'],
-  ) => {
+  ): Promise<boolean> => {
     if (deferredTurnFinishes.get(conversationId) === requestId)
       deferredTurnFinishes.delete(conversationId);
     // 持久执行态轮末不再自动回收回 discussion，直到人类在盾牌下拉手动切回 discussion。
-    await workbenchCheckpoints.finish(conversationId, requestId, status);
+    return finishWorkbenchCheckpointSafely(
+      workbenchCheckpoints,
+      { conversationId, requestId, status, log },
+      () => isHostClosingOrClosed(host),
+      () => mutable.runtimeFailed,
+    );
   };
 
   // ── card run 记录（typed command/inputRevision/attempt/ownerEpoch/budget lineage）──
@@ -3143,12 +3152,7 @@ export function createHostTurnEngine(deps: {
     };
   };
 
-  /**
-   * D2-I03：同 command 的接纳串行（loadCardRun 判重 → 行写入 → 任务创建 → id 回填
-   * 的原子窗）。并发同 command 调用（同载荷重放/异载荷冲突）在窗内排队后按已落
-   * 真值判定——不产生第二枚任务/第二执行（D-E04 同 key 复用；跨进程由 owner fence
-   * 单宿主保证）。锁只包接纳，任务终局等待在锁外（长等待不阻塞其他 command）。
-   */
+  /** 同 command 接纳串行窗（判重/插行/建任务），任务终局等待在锁外。 */
   const withCardCommandLock = async <T>(
     host: ProjectHostState,
     key: string,
@@ -3302,12 +3306,7 @@ export function createHostTurnEngine(deps: {
     return evidence.text;
   };
 
-  /**
-   * MR-6 R2：活动卡会话只读视图投影。native scan newest-first（`entries` 合同），
-   * DTO 视图升序 → 逆序；role 取 message 原值透传（不发明枚举）；EntryRecord 模型
-   * 面无时间戳——atMs 恒 0（未提供，不虚构）。文本部分机械拼接，无 model 条目
-   * （display/bookkeeping entry）跳过。
-   */
+  /** 活动卡会话只读视图投影（升序、role 原值透传、atMs 恒 0、跳过无 model 条目）。 */
   const readConversationEntriesView = async (
     host: ProjectHostState,
     conversationId: string,
@@ -3380,6 +3379,7 @@ export function createHostTurnEngine(deps: {
     executeTurn,
     finishCardRun,
     finishNativeTurn,
+    isHostClosingOrClosed,
     loadCardRun,
     mapThinkingLevel,
     readAssistantEntryEvidence,

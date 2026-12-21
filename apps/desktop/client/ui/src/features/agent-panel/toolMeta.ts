@@ -8,7 +8,7 @@
  * back to the raw id + a generic icon, so a new backend tool never renders blank.
  */
 
-import { MODEL_ADMISSION_ERROR_RULES } from '../../shared/utils/agentErrorDisplay';
+import { SHARED_ERROR_RULES, matchWorkbenchFallback } from '../../shared/utils/agentErrorDisplay';
 import { extractDiscoverToolsData, isKnownToolDomain } from './discoverToolsParser';
 
 export type ToolPresentation = { icon: string; i18nKey: string };
@@ -446,7 +446,7 @@ const TOOL_ERROR_SLUG_RULES: ReadonlyArray<readonly [RegExp, string, string]> = 
     'agent.errorAuthorityRevoked',
     '当前对话已停止或执行授权已收回',
   ],
-  ...MODEL_ADMISSION_ERROR_RULES.map(({ match, key, fallback }) => [match, key, fallback] as const),
+  ...SHARED_ERROR_RULES.map(({ match, key, fallback }) => [match, key, fallback] as const),
   [
     /(?:effect-intent-record-failed:)?\bresource-blocked-unknown(?::[^\s]+)?/i,
     'agent.errorGatewayResourceBlocked',
@@ -512,7 +512,7 @@ export function humanizeToolErrorSlug(
   for (const [pattern, key, fallback] of TOOL_ERROR_SLUG_RULES) {
     if (pattern.test(cleaned)) return translateIfPresent(t, key) ?? (t ? t(key) : fallback);
   }
-  return cleaned;
+  return matchWorkbenchFallback(cleaned, t) ?? cleaned;
 }
 
 type PresentResultMessageLike = {

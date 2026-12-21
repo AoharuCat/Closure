@@ -57,7 +57,7 @@ const TERMINAL_ERROR_KEY_MAP: Record<
 };
 
 const RAW_INTERNAL_ERROR_RE =
-  /pi one-shot|cli-acp-|acp-spike-|cli-native-|claude-cli-|FAILED_PRECONDITION\s*\(\s*code\s+\d+\s*\)|User location is not supported|(?:effect-intent-record-failed:)?resource-blocked-unknown|UND_ERR_|ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|ENOTFOUND|EPIPE|EAI_AGAIN|socket hang up|fetch failed|premature close|bad gateway|service unavailable|too many requests|rate.?limit|status\s*(?:code)?\s*[45]\d{2}|TypeError:|SyntaxError:|RangeError:|SilentStreamDropError|ProtocolTimeoutError|ConnectTimeoutError/i;
+  /pi one-shot|cli-acp-|acp-spike-|cli-native-|claude-cli-|workbench-checkpoint-|native-project-host-closed|pi-dialogue-host-|FAILED_PRECONDITION\s*\(\s*code\s+\d+\s*\)|User location is not supported|(?:effect-intent-record-failed:)?resource-blocked-unknown|UND_ERR_|ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|ENOTFOUND|EPIPE|EAI_AGAIN|socket hang up|fetch failed|premature close|bad gateway|service unavailable|too many requests|rate.?limit|status\s*(?:code)?\s*[45]\d{2}|TypeError:|SyntaxError:|RangeError:|SilentStreamDropError|ProtocolTimeoutError|ConnectTimeoutError/i;
 
 const STREAM_IDLE_TIMEOUT_RE = /\b(?:cli-acp-stream-idle-timeout|stream-idle-timeout)\b/i;
 const LOCATION_UNSUPPORTED_RE =

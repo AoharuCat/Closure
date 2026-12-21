@@ -620,6 +620,71 @@ describe('RuntimeIncidentCard behavior & agentEvents state isolation', () => {
     }
     expect(stackText).toContain('代理');
     expect(stackText).toContain('节点');
+
+    // Workbench checkpoint, host closed/shutdown, and arbitrary workbench-* slugs never leak raw English
+    const workbenchCases = [
+      {
+        raw: 'workbench-checkpoint-post-failed',
+        expectedKey: 'agent.errorWorkbenchCheckpointPostFailed',
+        expectRetryGuard: true,
+      },
+      {
+        raw: 'workbench-checkpoint-pre-failed',
+        expectedKey: 'agent.errorWorkbenchCheckpointPreFailed',
+        expectRetryGuard: true,
+      },
+      {
+        raw: 'native-project-host-closed',
+        expectedKey: 'agent.errorRuntimeStorageClosed',
+        expectRetryGuard: true,
+      },
+      {
+        raw: 'pi-dialogue-host-shutdown',
+        expectedKey: 'agent.errorRuntimeStorageClosed',
+        expectRetryGuard: true,
+      },
+      {
+        raw: 'workbench-foo-bar',
+        expectedKey: 'agent.errorNativeDialogueInterrupted',
+        expectRetryGuard: false,
+      },
+    ];
+    for (const tc of workbenchCases) {
+      const zh = renderAgentErrorMessage(tc.raw, tZh);
+      const en = renderAgentErrorMessage(tc.raw, tEn);
+      expect(zh).toBe(tZh(tc.expectedKey));
+      expect(en).toBe(tEn(tc.expectedKey));
+      expect(zh).not.toContain(tc.raw);
+      expect(en).not.toContain(tc.raw);
+      expect(humanizeToolErrorSlug(tc.raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(tc.raw, tEn)).toBe(en);
+      if (tc.expectRetryGuard) {
+        const retryZh = tryFormatModelTerminalError(tc.raw, tZh);
+        expect(retryZh).not.toBeNull();
+        expect(retryZh).not.toContain(tc.raw);
+      }
+    }
+    expect(renderAgentErrorMessage('workbench-ancestor-conversation-cancelled', tZh)).toBe(
+      tZh('agent.errorAuthorityRevoked'),
+    );
+    cleanup();
+    useAppStore.setState({
+      runtimeIncidentCards: workbenchCases.map((tc, idx) =>
+        makeCard({
+          incidentId: `inc-wb-${idx}`,
+          runId: `run-wb-${idx}`,
+          summary: tc.raw,
+          actions: ['dismiss'],
+        }),
+      ),
+    });
+    render(<RuntimeIncidentCard />);
+    const wbStackText = screen.getByTestId('runtime-incident-stack').textContent ?? '';
+    for (const tc of workbenchCases) {
+      expect(wbStackText).not.toContain(tc.raw);
+    }
+    expect(wbStackText).toContain(tZh('agent.errorWorkbenchCheckpointPostFailed'));
+    expect(wbStackText).toContain(tZh('agent.errorWorkbenchCheckpointPreFailed'));
   });
 
   it('keeps expanded virtualized user bubbles centered inside the reading column CSS rule', () => {

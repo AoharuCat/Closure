@@ -76,6 +76,8 @@ agent:
   errorAdmissionTurnCancelled: "This conversation or its parent conversation was cancelled or switched, so the model request was aborted. Send a new request to continue."
   errorAdmissionLatched: "Local runtime data automatically enabled a write-protection latch after a save error, so new model requests are paused for this project to prevent data corruption. Restart the app or check the diagnostic logs before continuing."
   errorRuntimeStorageClosed: "The local runtime storage connection was closed and this operation could not complete. Please retry shortly or restart the app."
+  errorWorkbenchCheckpointPostFailed: "This dialogue turn was interrupted or closed before its closing backup snapshot could be saved. Your work is safe—click Dismiss and send your next message to continue."
+  errorWorkbenchCheckpointPreFailed: "The automatic snapshot before starting this task could not be prepared, so no changes were saved. Please try again shortly or restart the app."
   errorStaleCompactionPlacement: "The previous background conversation organization record has expired, so the system declined to save the outdated summary. Please retry sending your message, or restart the app to continue."
   errorModelAdmissionDenied: "The model request did not pass runtime admission checks. Please retry shortly; if this persists, start a new request or check your model settings."
   errorAcpLocationUnsupported: "This model service is not supported in your current region. Check your proxy settings and consider switching to another node, then try again."

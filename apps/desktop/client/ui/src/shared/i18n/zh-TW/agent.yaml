@@ -73,6 +73,8 @@ agent:
   errorAdmissionTurnCancelled: "目前對話或關聯主對話已取消或切換，本次模型請求已自動中止；如需繼續，請重新發起請求。"
   errorAdmissionLatched: "本機執行資料在儲存異常後已自動開啟寫入保護鎖，目前專案暫時暫停新的模型請求以防止資料損毀；請重新啟動應用程式或查看診斷日誌後處理。"
   errorRuntimeStorageClosed: "本機執行狀態庫連線已關閉，目前操作未能完成；請稍後重試或重新啟動應用程式。"
+  errorWorkbenchCheckpointPostFailed: "本輪對話已中斷或退出，收尾備份快照未能寫入；作品資料並未遺失，可點選「忽略」後直接傳送下一則訊息繼續。"
+  errorWorkbenchCheckpointPreFailed: "任務開始前的自動快照準備未完成，本次修改未寫入；請稍後重試或重新啟動應用程式。"
   errorStaleCompactionPlacement: "上一次背景對話整理紀錄已過期失效，系統已拒絕寫入舊摘要。請重試傳送訊息，或重新啟動軟體後繼續。"
   errorModelAdmissionDenied: "本次模型請求未通過執行准入校驗，請稍後重試；若反覆出現，可嘗試重新發起對話或檢查模型設定。"
   errorAcpLocationUnsupported: "目前網路地區不支援此模型服務，請檢查代理設定並考慮更換節點後重試。"

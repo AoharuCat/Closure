@@ -3855,10 +3855,7 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
       }
     }
 
-    // dogfood T1 Stage 3（design §5.4 D4）：同项目单 run 闸——占用时结构化拒绝（含占用
-    // 会话 id + 项目路径，UI toast + 一键跳转）。会话缺失时不闸（既有 'session not found'
-    // error 路径不变）。**释放 = finally（经 acquire 返回的 handle——CR-T1-021 引用计数：
-    // 同 session 重叠 invoke 先退者只衰减自己那份，不再误删后者租约）**。
+    // 同项目单 run 闸（引用计数 handle 在 finally 释放，会话缺失时不闸）。
     let gateRelease: (() => void) | null = null;
     if (session) {
       const gate = acquireProjectRun(projectPath, input.sessionId);
@@ -3881,8 +3878,11 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
     registerStreamAbortController(input.sessionId, abortController);
     try {
       let terminalEventSent = false;
+      let abortedTerminalEventSent = false;
       const sendEvent = (event: { type: string; data: unknown }) => {
         if (event.type === 'done' || event.type === 'error') terminalEventSent = true;
+        if (event.type === 'done' && (event.data as { status?: unknown })?.status === 'aborted')
+          abortedTerminalEventSent = true;
         try {
           if (event.type === 'bridge-notice') logBridgeNotice(input.sessionId, event.data);
           sendStreamEventIfAlive(getWin, { ...event, sessionId: input.sessionId, projectPath });
@@ -4022,7 +4022,7 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
             : { status: 'completed' };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          if (isAbortError(err) && abortController.signal.aborted) {
+          if (isAbortError(err) && (abortController.signal.aborted || abortedTerminalEventSent)) {
             if (!terminalEventSent) sendEvent({ type: 'done', data: { status: 'aborted' } });
             return { status: 'aborted', message };
           }

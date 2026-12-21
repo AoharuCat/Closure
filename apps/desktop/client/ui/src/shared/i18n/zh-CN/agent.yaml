@@ -76,6 +76,8 @@ agent:
   errorAdmissionTurnCancelled: "当前对话或关联主对话已取消或切换，本次模型请求已自动中止；如需继续，请重新发起请求。"
   errorAdmissionLatched: "本地运行数据在保存异常后已自动开启写保护锁，当前项目暂时暂停新的模型请求以防止数据损坏；请重启应用或查看诊断日志后处理。"
   errorRuntimeStorageClosed: "本地运行状态库连接已关闭，当前操作未能完成；请稍后重试或重启应用。"
+  errorWorkbenchCheckpointPostFailed: "本轮对话已中断或退出，收尾备份快照未能写入；作品数据未丢失，可点击「忽略」后直接发送下一条消息继续。"
+  errorWorkbenchCheckpointPreFailed: "任务开始前的自动快照准备未完成，本次修改未写入；请稍后重试或重启应用。"
   errorStaleCompactionPlacement: "上一次后台对话整理记录已过期失效，系统已拒绝写入旧摘要。请重试发送消息，或重启软件后继续。"
   errorModelAdmissionDenied: "本次模型请求未通过运行准入校验，请稍后重试；若反复出现，可尝试重新发起对话或检查模型设置。"
   errorAcpLocationUnsupported: "当前网络地区不支持该模型服务，请检查代理设置并考虑更换节点后重试。"

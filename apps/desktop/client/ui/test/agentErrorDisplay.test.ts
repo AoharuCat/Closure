@@ -7,6 +7,10 @@ import {
   renderAgentErrorMessage,
   renderNativeOutcomeErrorMessage,
 } from '../src/shared/utils/agentErrorDisplay';
+import {
+  formatModelTerminalError,
+  tryFormatModelTerminalError,
+} from '../src/shared/utils/modelRetryDisplay';
 import { loadYamlDocument } from '../src/shared/utils/yaml';
 
 const tZh = (key: string, vars?: Record<string, string | number>) => translate('zh-CN', key, vars);
@@ -253,5 +257,90 @@ describe('model admission error classification', () => {
     expect(renderAgentErrorMessage('native-operation-plan-unresolvable', tZh)).toBe(
       tZh('agent.errorNativeOriginal'),
     );
+  });
+
+  it('maps workbench-checkpoint-* and host-closed/shutdown slugs to friendly localized copy without leaking raw English codes', () => {
+    const postRaw = 'workbench-checkpoint-post-failed';
+    const postZh = renderAgentErrorMessage(postRaw, tZh);
+    const postEn = renderAgentErrorMessage(postRaw, tEn);
+    expect(postZh).toBe(tZh('agent.errorWorkbenchCheckpointPostFailed'));
+    expect(postEn).toBe(tEn('agent.errorWorkbenchCheckpointPostFailed'));
+    expect(renderNativeOutcomeErrorMessage(`Error: ${postRaw}`, tZh)).toBe(postZh);
+    expect(postZh).not.toContain(postRaw);
+    expect(postEn).not.toContain(postRaw);
+    expect(humanizeToolErrorSlug(postRaw, tZh)).toBe(postZh);
+    expect(humanizeToolErrorSlug(`<harness>\n[error] ${postRaw}\n</harness>`, tEn)).toBe(postEn);
+    expect(humanizeToolErrorSlug(postRaw)).not.toContain(postRaw);
+    expect(tryFormatModelTerminalError(postRaw, tZh)).not.toBeNull();
+    expect(formatModelTerminalError(postRaw, tZh)).not.toContain(postRaw);
+    expect(formatModelTerminalError(postRaw, tEn)).not.toContain(postRaw);
+
+    const preCases = [
+      'workbench-checkpoint-pre-failed',
+      'workbench-checkpoint-binding-missing',
+      'workbench-checkpoint-binding-corrupt',
+      'workbench-checkpoint-operation-closed',
+    ];
+    for (const raw of preCases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorWorkbenchCheckpointPreFailed'));
+      expect(en).toBe(tEn('agent.errorWorkbenchCheckpointPreFailed'));
+      expect(zh).not.toContain(raw);
+      expect(en).not.toContain(raw);
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(raw)).not.toContain(raw);
+      expect(tryFormatModelTerminalError(raw, tZh)).not.toBeNull();
+      expect(formatModelTerminalError(raw, tZh)).not.toContain(raw);
+    }
+
+    const storageClosedCases = [
+      'native-project-host-closed',
+      'pi-dialogue-host-shutdown',
+      'pi-dialogue-host-closing',
+      'native-project-restore-sealed',
+    ];
+    for (const raw of storageClosedCases) {
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorRuntimeStorageClosed'));
+      expect(en).toBe(tEn('agent.errorRuntimeStorageClosed'));
+      expect(zh).not.toContain(raw);
+      expect(en).not.toContain(raw);
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(raw)).not.toContain(raw);
+    }
+    for (const raw of ['native-project-host-closed', 'pi-dialogue-host-shutdown']) {
+      expect(tryFormatModelTerminalError(raw, tZh)).not.toBeNull();
+      expect(formatModelTerminalError(raw, tZh)).not.toContain(raw);
+      expect(formatModelTerminalError(raw, tEn)).not.toContain(raw);
+    }
+  });
+
+  it('catches unknown workbench-* slugs with generic interrupted copy while preserving specialized authority rules', () => {
+    for (const raw of ['workbench-foo-bar', '  workbench-some:code-1  ']) {
+      const trimmed = raw.trim();
+      const zh = renderAgentErrorMessage(raw, tZh);
+      const en = renderAgentErrorMessage(raw, tEn);
+      expect(zh).toBe(tZh('agent.errorNativeDialogueInterrupted'));
+      expect(en).toBe(tEn('agent.errorNativeDialogueInterrupted'));
+      expect(zh).not.toContain(trimmed);
+      expect(en).not.toContain(trimmed);
+      expect(humanizeToolErrorSlug(raw, tZh)).toBe(zh);
+      expect(humanizeToolErrorSlug(raw, tEn)).toBe(en);
+      expect(humanizeToolErrorSlug(raw)).not.toContain(trimmed);
+    }
+
+    for (const specialized of [
+      'workbench-ancestor-conversation-cancelled',
+      'workbench-legacy-resume-execution-authority-required',
+    ]) {
+      expect(renderAgentErrorMessage(specialized, tZh)).toBe(tZh('agent.errorAuthorityRevoked'));
+      expect(renderAgentErrorMessage(specialized, tEn)).toBe(tEn('agent.errorAuthorityRevoked'));
+      expect(humanizeToolErrorSlug(specialized, tZh)).toBe(tZh('agent.errorAuthorityRevoked'));
+      expect(humanizeToolErrorSlug(specialized, tEn)).toBe(tEn('agent.errorAuthorityRevoked'));
+    }
   });
 });

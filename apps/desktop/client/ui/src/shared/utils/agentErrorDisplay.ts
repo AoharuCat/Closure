@@ -61,6 +61,48 @@ export const MODEL_ADMISSION_ERROR_RULES: ReadonlyArray<ModelAdmissionErrorRule>
   },
 ];
 
+// Specific workbench checkpoint & host-closed rules shared by agentErrorDisplay and toolMeta.
+const WORKBENCH_SPECIFIC_ERROR_RULES: ReadonlyArray<ModelAdmissionErrorRule> = [
+  {
+    match: /\bworkbench-checkpoint-post-failed\b/i,
+    key: 'agent.errorWorkbenchCheckpointPostFailed',
+    fallback:
+      '本轮对话已中断或退出，收尾备份快照未能写入；作品数据未丢失，可点击「忽略」后直接发送下一条消息继续。',
+  },
+  {
+    match:
+      /\bworkbench-checkpoint-(?:pre-failed|binding-missing|binding-corrupt|operation-closed)\b/i,
+    key: 'agent.errorWorkbenchCheckpointPreFailed',
+    fallback: '任务开始前的自动快照准备未完成，本次修改未写入；请稍后重试或重启应用。',
+  },
+  {
+    match:
+      /\b(?:native-project-host-closed|pi-dialogue-host-(?:shutdown|closing)|native-project-restore-sealed)\b/i,
+    key: 'agent.errorRuntimeStorageClosed',
+    fallback: '本地运行状态库连接已关闭，当前操作未能完成；请稍后重试或重启应用。',
+  },
+];
+
+const WORKBENCH_GENERIC_FALLBACK_RULE: ModelAdmissionErrorRule = {
+  match: /^\s*workbench-[a-z0-9:-]+\s*$/i,
+  key: 'agent.errorNativeDialogueInterrupted',
+  fallback: '本轮对话执行中途异常中断，请点击「从断点继续」或「重试」恢复。',
+};
+
+export const SHARED_ERROR_RULES: ReadonlyArray<ModelAdmissionErrorRule> = [
+  ...MODEL_ADMISSION_ERROR_RULES,
+  ...WORKBENCH_SPECIFIC_ERROR_RULES,
+];
+
+export function matchWorkbenchFallback(line: string, t?: (key: string) => string): string | null {
+  if (!WORKBENCH_GENERIC_FALLBACK_RULE.match.test(line)) return null;
+  if (!t) return WORKBENCH_GENERIC_FALLBACK_RULE.fallback;
+  const translated = t(WORKBENCH_GENERIC_FALLBACK_RULE.key);
+  return translated && translated !== WORKBENCH_GENERIC_FALLBACK_RULE.key
+    ? translated
+    : WORKBENCH_GENERIC_FALLBACK_RULE.fallback;
+}
+
 // agentError / nativeOutcome.errorMessage holds either a raw backend message or an i18n key.
 // Keys may carry a trailing detail as `agent.someKey: detail`; translate the key part and keep
 // the detail. Known internal backend/ACP/transport codes map to 10-language localized copy so
@@ -164,7 +206,7 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
     key: 'agent.errorAcpCompactionRequired',
     detail: false,
   },
-  ...MODEL_ADMISSION_ERROR_RULES.map(({ match, key }) => ({
+  ...SHARED_ERROR_RULES.map(({ match, key }) => ({
     match,
     key,
     detail: false as const,
@@ -215,6 +257,11 @@ export const BACKEND_ERROR_I18N: ReadonlyArray<{ match: RegExp; key: string; det
   {
     match: /\bnative-compaction-failed(?::[^\s]+)?\b/i,
     key: 'agent.compactExecutionFailed',
+    detail: false,
+  },
+  {
+    match: WORKBENCH_GENERIC_FALLBACK_RULE.match,
+    key: WORKBENCH_GENERIC_FALLBACK_RULE.key,
     detail: false,
   },
   { match: /^\s*(cancelled|canceled)\s*$/i, key: 'agent.nativeResponseAborted', detail: false },

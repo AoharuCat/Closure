@@ -2408,7 +2408,7 @@ export function createHostCorePorts(deps: {
         if (enhancedRef) {
           enhancedConversationIntakes.delete(convKey);
           const pendingReqId = deferredTurnFinishes.get(convKey);
-          if (input.abort.aborted) {
+          if (input.abort.aborted || deps.turnEngine.isHostClosingOrClosed(host)) {
             deferredTurnFinishes.delete(convKey);
             await finishNativeTurn(
               host,
@@ -3804,7 +3804,7 @@ export function createHostCorePorts(deps: {
         }
         if (researchRef) {
           const pendingReqId = deferredTurnFinishes.get(childConvKey);
-          if (input.abort.aborted) {
+          if (input.abort.aborted || deps.turnEngine.isHostClosingOrClosed(host)) {
             deferredTurnFinishes.delete(childConvKey);
             await finishNativeTurn(
               host,
