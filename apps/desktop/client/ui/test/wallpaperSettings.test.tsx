@@ -11,16 +11,10 @@
  *
  * （本包测试纪律：cd 到包内跑 vitest，勿在仓库根直跑——jsdom env 会丢。）
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { create } from 'zustand';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSettingsSlice, type SettingsSlice } from '../src/shared/store/settingsSlice';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const readUiCss = (relPath: string) => readFileSync(resolve(HERE, '../src', relPath), 'utf8');
 
 // App 渲染面：五个视图组件与两个窗口钩子与本任务无关，mock 成空——被测对象是
 // App.tsx 挂的那一层 .app-wallpaper。store 用真实 appStore（jsdom 可直接组装）。
@@ -783,57 +777,6 @@ describe('壁纸与材质联动 / 设置搜索 / 跨页透出 CSS 护栏', () =>
     ).toBe('settings.backgroundErrorImportFailed');
     expect(mapWallpaperImportErrorKey(new Error('unexpected failure'))).toBe(
       'settings.backgroundErrorImportFailed',
-    );
-  });
-
-  it('locks opaque canvas backdrop, custom theme coexistence, transparency-off gate, frost blur guard, and cross-page translucency', () => {
-    const globalCss = readUiCss('shared/styles/global.css');
-    const materialsCss = readUiCss('shared/styles/materials.css');
-    const agentPanelCss = readUiCss('features/agent-panel/agent-panel.css');
-    const writingRulesCss = readUiCss('features/writing-rules/WritingRulesPage.css');
-    const atlasCss = readUiCss('features/atlas/atlas.css');
-    const charGraphCss = readUiCss('features/characterGraph/characterGraph.css');
-    const deconCss = readUiCss('features/decon/decon.css');
-    const visualStudioCss = readUiCss('features/editor/visualAssets/studio/visualStudio.css');
-    const overviewCss = readUiCss('features/overview/overviewSetup.css');
-
-    // Custom theme + wallpaper canvas backdrop & transparency-off gate
-    expect(globalCss).toContain('--wallpaper-canvas-base: var(--custom-bg-base);');
-    expect(globalCss).toContain(
-      'html[data-wallpaper="on"][data-wallpaper="on"]:not([data-transparency="off"])',
-    );
-    expect(globalCss).toContain('background-color: var(--wallpaper-canvas-base);');
-    expect(globalCss).toContain('html[data-wallpaper="on"]:not([data-transparency="off"]) body');
-
-    // Frost blur avoids stacking redundant backdrop-filter on permanently mounted composer capsule
-    expect(materialsCss).toContain(
-      'html[data-wallpaper="on"][data-wallpaper-frost="on"] .agent-input-area.closure-glass.closure-glass',
-    );
-    expect(materialsCss).toContain('html[data-wallpaper="on"]:not([data-transparency="off"])');
-    expect(agentPanelCss).toMatch(
-      /html\[data-wallpaper="on"\]:not\(\[data-transparency="off"\]\)\s+\.agent-input-area\.closure-glass\.closure-composer-capsule\.closure-composer-capsule/,
-    );
-
-    // Cross-page fixes while preserving §13.1/§14.2/§15.2b opaque contracts
-    expect(writingRulesCss).toMatch(/\.writing-rules-page\s*\{[^}]*background:\s*transparent/);
-    expect(atlasCss).toMatch(/\.atlas-workspace-shell\s*\{[^}]*background:\s*transparent/);
-    expect(atlasCss).toMatch(/\.atlas-editor\s*\{[^}]*background:\s*transparent/);
-    expect(atlasCss).toContain(
-      'html[data-wallpaper="on"]:not([data-transparency="off"]) .atlas-canvas-host',
-    );
-    expect(charGraphCss).toMatch(
-      /\.closure-character-graph__canvas\s*\{[^}]*background:\s*var\(--surface-container-low\)/,
-    );
-    expect(deconCss).toMatch(/\.decon-page\.decon-page\s*\{[^}]*background:\s*transparent/);
-    expect(visualStudioCss).toMatch(/\.vs-host\s*\{[^}]*background:\s*transparent/);
-    expect(visualStudioCss).toMatch(
-      /\.vs-compose-sticky-bar\s*\{[^}]*background:\s*var\(--colorNeutralBackground1\)/,
-    );
-    expect(overviewCss).toMatch(
-      /\.overview-scale-card\s*\{[^}]*background:\s*var\(--surface-container-low,\s*var\(--colorNeutralBackground2\)\)/,
-    );
-    expect(overviewCss).toMatch(
-      /\.decon-ruler-dialog__empty\s*\{[^}]*background:\s*var\(--colorNeutralBackground2/,
     );
   });
 });

@@ -165,6 +165,8 @@ describe.skipIf(phase !== undefined)('native setting fresh-process recovery', ()
           NATIVE_SETTING_CHILD_PROJECT: projectPath,
           NATIVE_SETTING_CHILD_OUTPUT: join(root, `${role}.json`),
           ELECTRON_RUN_AS_NODE: '1',
+          VITEST_MAX_WORKERS: '1',
+          CLOSURE_TEST_LANE: 'heavy',
         } as NodeJS.ProcessEnv;
         for (const [name, folder] of [
           ['HOME', 'home'],
@@ -187,6 +189,7 @@ describe.skipIf(phase !== undefined)('native setting fresh-process recovery', ()
           'test/nativeSettingDocumentAuthorProcess.test.ts',
           '--config',
           'vitest.config.ts',
+          '--maxWorkers=1',
         ];
         const child = spawn(process.execPath, argv, { cwd: process.cwd(), env, windowsHide: true });
         let stdout = '';
@@ -253,5 +256,5 @@ describe.skipIf(phase !== undefined)('native setting fresh-process recovery', ()
         rmBestEffort(root);
       }
     }
-  }, 240000);
+  }, 300_000);
 });

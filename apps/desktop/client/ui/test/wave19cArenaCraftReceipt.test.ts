@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parse as parseYaml } from 'yaml';
 import type { CraftKbDocSummary, CraftKbSkillSummary } from '@closure/shared-contracts';
 import { DrawVariantsModal } from '../src/features/cocreation/DrawVariantsModal';
 import {
@@ -33,22 +30,6 @@ import {
   consumePendingDeepCreativeHandoff,
   DEEP_CREATIVE_HANDOFF_EVENT,
 } from '../src/shared/utils/deepCreativeEntryBridge';
-
-function collectLeafKeys(obj: unknown, prefix = ''): string[] {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    return prefix ? [prefix] : [];
-  }
-  const keys: string[] = [];
-  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-    const next = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      keys.push(...collectLeafKeys(v, next));
-    } else {
-      keys.push(next);
-    }
-  }
-  return keys.sort();
-}
 
 function makeReadyModelConfig() {
   return {
@@ -905,24 +886,5 @@ describe('3. AgentPanel AuthorOpinionReceiptPill & screenwriting conception quic
       });
     });
     expect(screen.getByTestId('author-opinion-receipt-pill')).toBeInTheDocument();
-  });
-});
-
-describe('4. Static guardrails and zh-CN/en-US i18n symmetry', () => {
-  it('has zero direct @fluentui imports in new Lane 19C-3 files and 1:1 zh-CN/en-US YAML key parity', () => {
-    const uiRoot = resolve(__dirname, '..');
-    for (const rel of [
-      'src/features/cocreation/OpeningArenaPanel.tsx',
-      'src/features/agent-panel/AuthorOpinionReceiptPill.tsx',
-    ]) {
-      const content = readFileSync(resolve(uiRoot, rel), 'utf8');
-      expect(content).not.toMatch(/from\s+['"]@fluentui\/react-(?:components|icons)['"]/);
-    }
-
-    for (const file of ['agent.yaml', 'cocreation.yaml', 'craft.yaml']) {
-      const zh = parseYaml(readFileSync(resolve(uiRoot, 'src/shared/i18n/zh-CN', file), 'utf8'));
-      const en = parseYaml(readFileSync(resolve(uiRoot, 'src/shared/i18n/en-US', file), 'utf8'));
-      expect(collectLeafKeys(zh), `${file} zh-CN/en-US parity`).toEqual(collectLeafKeys(en));
-    }
   });
 });

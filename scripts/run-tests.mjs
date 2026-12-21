@@ -84,10 +84,28 @@ function stage(args) {
 
 // 透传（定向复跑/过滤器：pnpm test -- --filter=… -- <文件>）。pnpm 会把首个 `--`
 // 原样带入 argv——剥掉该外壳分隔符后，余下参数按 turbo 语义解析（turbo 自身的
-// `-- <taskArgs>` 转发不受影响）。
+// `-- <taskArgs>` 转发不受影响）。`--heavy` 切至重型测试通道（仅跑 desktop-shell/desktop-agent）。
 const rawArgs = process.argv.slice(2);
-const extraArgs = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
-const exitCode = await stage(['run', 'test', '--concurrency=2', ...extraArgs]);
+const strippedArgs = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
+const isHeavy = strippedArgs.includes('--heavy') || process.env.CLOSURE_TEST_LANE === 'heavy';
+const extraArgs = strippedArgs.filter((arg) => arg !== '--heavy');
+if (isHeavy) {
+  childEnv.CLOSURE_TEST_LANE = 'heavy';
+}
+const hasFilter = extraArgs.some((arg) => arg === '--filter' || arg.startsWith('--filter='));
+const hasConcurrency = extraArgs.some(
+  (arg) => arg === '--concurrency' || arg.startsWith('--concurrency='),
+);
+const turboArgs = isHeavy
+  ? [
+      'run',
+      'test:heavy',
+      ...(hasConcurrency ? [] : ['--concurrency=1']),
+      ...(hasFilter ? [] : ['--filter=@closure/desktop-shell', '--filter=@closure/desktop-agent']),
+      ...extraArgs,
+    ]
+  : ['run', 'test', ...(hasConcurrency ? [] : ['--concurrency=2']), ...extraArgs];
+const exitCode = await stage(turboArgs);
 
 // owned cleanup：尽力清扫合成 profile（不吞改测试退出码；残留如实报告）。
 let cleaned = true;

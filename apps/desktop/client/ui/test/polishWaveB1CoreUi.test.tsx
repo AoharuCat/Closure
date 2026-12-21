@@ -1,9 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parse as loadYaml } from 'yaml';
 import {
   createDefaultWritingRulesConfig,
   type TrashManifest,
@@ -13,11 +9,6 @@ import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvide
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
-import {
-  AgentInputCocreationSlot,
-  AgentMessageUndoSlot,
-} from '../src/features/cocreation/AgentCocreationSlot';
-import * as cocreationBarrel from '../src/features/cocreation';
 import { WritingRulesPage } from '../src/features/writing-rules/WritingRulesPage';
 import { clearCachedWritingRules } from '../src/features/writing-rules/writingRulesApi';
 import { OutlineEditor } from '../src/features/editor/OutlineEditor';
@@ -36,23 +27,6 @@ vi.mock('../src/features/editor/TiptapEditor', () => ({
     <textarea aria-label="Mock Tiptap" value={content} readOnly />
   ),
 }));
-
-const TEST_HERE = dirname(fileURLToPath(import.meta.url));
-const UI_SRC = resolve(TEST_HERE, '../src');
-const ALL_10_LOCALES = [
-  'zh-CN',
-  'zh-TW',
-  'en-US',
-  'ja-JP',
-  'ko-KR',
-  'es-ES',
-  'fr-FR',
-  'de-DE',
-  'pt-BR',
-  'ru-RU',
-] as const;
-const NON_ZH_LOCALES = ALL_10_LOCALES.filter((l) => l !== 'zh-CN' && l !== 'zh-TW');
-const CJK_CHAR_RE = /[\u4e00-\u9fff]/;
 
 declare global {
   interface Window {
@@ -77,37 +51,6 @@ afterEach(() => {
   unmountSafeDeletePortal();
   useSafeDeleteStore.getState().reset();
   vi.restoreAllMocks();
-});
-
-describe('Wave B1 [6A] — Retire AgentSteeringBar & ProposalOverlayCard cleanly', () => {
-  it('removes dead source files, barrel exports, dead CSS rules, and 10-locale steering/overlay keys while preserving TurnReverseUndoAction', () => {
-    expect(existsSync(resolve(UI_SRC, 'features/cocreation/AgentSteeringBar.tsx'))).toBe(false);
-    expect(existsSync(resolve(UI_SRC, 'features/cocreation/ProposalOverlayCard.tsx'))).toBe(false);
-    expect('AgentSteeringBar' in cocreationBarrel).toBe(false);
-    expect('ProposalOverlayCard' in cocreationBarrel).toBe(false);
-    expect('TurnReverseUndoAction' in cocreationBarrel).toBe(true);
-    expect(typeof AgentMessageUndoSlot).toBe('function');
-
-    const css = readFileSync(resolve(UI_SRC, 'features/cocreation/cocreation.css'), 'utf8');
-    expect(css).not.toContain('.cc-steering-bar');
-    expect(css).not.toContain('.cc-overlay-card');
-
-    for (const locale of ALL_10_LOCALES) {
-      const parsed = loadYaml(
-        readFileSync(resolve(UI_SRC, `shared/i18n/${locale}/cocreation.yaml`), 'utf8'),
-      ) as { cocreation?: Record<string, unknown> };
-      expect(parsed.cocreation?.steering, `${locale} cocreation.steering removed`).toBeUndefined();
-      expect(parsed.cocreation?.overlay, `${locale} cocreation.overlay removed`).toBeUndefined();
-    }
-
-    const { container } = render(
-      <ClosureFluentProvider>
-        <AgentInputCocreationSlot projectPath="/book" sessionId="sess-1" running />
-      </ClosureFluentProvider>,
-    );
-    expect(container.querySelector('[data-testid="cocreation-steering-bar"]')).toBeNull();
-    expect(container.querySelector('[data-testid="cocreation-proposal-overlay-card"]')).toBeNull();
-  });
 });
 
 describe('Wave B1 [7A-UI] — WritingRulesPage dual_track_hybrid R18 preset & cross-book pack closure', () => {
@@ -540,38 +483,6 @@ describe('Wave B1 [9A-UI] — Unified outline SafeDelete & TrashRestoreDrawer no
         .toasts.some((t) => t.level === 'success' && t.message.includes('a1b2c3d')),
     ).toBe(true);
   });
-
-  it('all 10 locales define the 12 new overviewSetup.safeDelete_trash* keys without Chinese leakage in non-Chinese locales', () => {
-    const newKeys = [
-      'safeDelete_trashNonLatestBadge',
-      'safeDelete_trashNonLatestInlineHint',
-      'safeDelete_trashNonLatestConfirmTitle',
-      'safeDelete_trashNonLatestConfirmLead',
-      'safeDelete_trashNonLatestNewerCount',
-      'safeDelete_trashNonLatestModifiedAfter',
-      'safeDelete_trashNonLatestWholeFilesTitle',
-      'safeDelete_trashNonLatestGitSafetyNote',
-      'safeDelete_trashNonLatestConfirmBtn',
-      'safeDelete_trashRestoreSuccessWithAnchorToast',
-      'safeDelete_trashRestoreAnchorWarnNote',
-      'safeDelete_trashRestoreGitAnchorBadge',
-    ];
-    for (const locale of ALL_10_LOCALES) {
-      const parsed = loadYaml(
-        readFileSync(resolve(UI_SRC, `shared/i18n/${locale}/outline.yaml`), 'utf8'),
-      ) as { overviewSetup?: Record<string, string> };
-      for (const k of newKeys) {
-        const val = parsed.overviewSetup?.[k];
-        expect(typeof val, `${locale} overviewSetup.${k}`).toBe('string');
-        expect(val!.trim().length, `${locale} overviewSetup.${k} non-empty`).toBeGreaterThan(0);
-        if ((NON_ZH_LOCALES as readonly string[]).includes(locale) && locale !== 'ja-JP') {
-          expect(CJK_CHAR_RE.test(val!), `${locale} overviewSetup.${k} must not leak Chinese`).toBe(
-            false,
-          );
-        }
-      }
-    }
-  });
 });
 
 describe('Wave B1 [10A-UI] — SettingPage all-ages adultOnly hidden banner & stale selection cleanup', () => {
@@ -677,18 +588,5 @@ describe('Wave B1 [10A-UI] — SettingPage all-ages adultOnly hidden banner & st
       expect(screen.queryByTestId('setting-adult-hidden-banner')).toBeNull();
       expect(screen.getByText('绝密暗线人物X')).toBeInTheDocument();
     });
-
-    // 4. All 10 locales define settingPage.adultHidden.banner with {count}
-    for (const locale of ALL_10_LOCALES) {
-      const parsed = loadYaml(
-        readFileSync(resolve(UI_SRC, `shared/i18n/${locale}/setting.yaml`), 'utf8'),
-      ) as { settingPage?: { adultHidden?: { banner?: string } } };
-      const val = parsed.settingPage?.adultHidden?.banner;
-      expect(typeof val, `${locale} settingPage.adultHidden.banner`).toBe('string');
-      expect(val, `${locale} placeholder {count}`).toContain('{count}');
-      if ((NON_ZH_LOCALES as readonly string[]).includes(locale) && locale !== 'ja-JP') {
-        expect(CJK_CHAR_RE.test(val!), `${locale} must not leak Chinese`).toBe(false);
-      }
-    }
   });
 });

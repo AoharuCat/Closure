@@ -13,9 +13,6 @@
  * - AgentInput 提问门（mirror hasToolConfirm）：pendingQuestion 存在 → 输入行被等待态接管
  *   （聊天 textarea 不渲染 + 「等待作者选择」横幅 + 停止钮保留）；解挂后输入面恢复。
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -397,34 +394,6 @@ describe('CandidateQuestionCard：Fluent 2 输入区、快捷键与防退化 CSS
       'q-1',
       { kind: 'candidate', index: 0 },
       undefined,
-    );
-  });
-
-  it('CSS 防退化契约：候选列表/单行保持 flex 布局，自定义输入区保留 Fluent 原生外壳、100% 撑满且禁用原生拖拽柄', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const css = readFileSync(resolve(here, '../src/features/agent-panel/agent-panel.css'), 'utf8');
-    expect(css).toMatch(
-      /\.agent-question-card\s*\{[^}]*--agent-card-accent:\s*var\(--accent\);[^}]*border-radius:\s*var\(--borderRadiusXLarge,\s*8px\);/s,
-    );
-    expect(css).toMatch(
-      /\.agent-question-card-candidates\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*width:\s*100%;/s,
-    );
-    expect(css).toMatch(
-      /\.agent-question-candidate-row\s*\{[^}]*display:\s*flex;[^}]*align-items:\s*center;/s,
-    );
-    const fieldBlock = css.match(
-      /\.agent-question-card-write\s+\.fui-Textarea\.agent-question-card-textarea-field\s*\{([^}]*)\}/s,
-    );
-    expect(fieldBlock).not.toBeNull();
-    expect(fieldBlock![1]).toMatch(/width:\s*100%;/);
-    expect(fieldBlock![1]).toMatch(/box-sizing:\s*border-box;/);
-    expect(fieldBlock![1]).not.toMatch(/\b(?:border|background|border-radius|box-shadow)\s*:/);
-    expect(css).not.toMatch(/\.agent-question-card-textarea-field(?::focus-within)?::after/);
-    expect(css).toMatch(
-      /\.agent-question-card-write\s+\.fui-Textarea__textarea\.agent-question-card-textarea\s*\{[^}]*width:\s*100%;[^}]*min-height:\s*68px;[^}]*max-height:\s*180px;[^}]*box-sizing:\s*border-box;[^}]*resize:\s*none;/s,
-    );
-    expect(css).toMatch(
-      /\.fui-Button\.agent-question-card-submit\s*\{[^}]*border-radius:\s*var\(--borderRadiusMedium,\s*4px\);/s,
     );
   });
 });

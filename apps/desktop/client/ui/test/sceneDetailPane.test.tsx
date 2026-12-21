@@ -16,10 +16,6 @@
  *
  * Run: `cd apps/desktop/client/ui && npx vitest run sceneDetailPane`
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parse as loadYaml } from 'yaml';
 import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -1046,66 +1042,7 @@ describe('SceneDetailPane on the Structure page', () => {
   });
 });
 
-// ── i18n：zh-CN / en-US 键集合一致 ──
-
-describe('sceneDetail i18n parity', () => {
-  const load = (locale: string) => {
-    const p = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      `../src/shared/i18n/${locale}/outline.yaml`,
-    );
-    return loadYaml(readFileSync(p, 'utf8')) as Record<string, unknown>;
-  };
-  const flatKeys = (obj: unknown, prefix = ''): string[] =>
-    obj && typeof obj === 'object'
-      ? Object.entries(obj as Record<string, unknown>).flatMap(([k, v]) =>
-          flatKeys(v, prefix ? `${prefix}.${k}` : k),
-        )
-      : [prefix];
-
-  it('both locales define the same keys, all non-empty', () => {
-    const zh = load('zh-CN');
-    const en = load('en-US');
-    expect(flatKeys(zh).sort()).toEqual(flatKeys(en).sort());
-    for (const key of flatKeys(zh)) {
-      const value = key
-        .split('.')
-        .reduce<unknown>((acc, k) => (acc as Record<string, unknown>)[k], zh);
-      expect(typeof value === 'string' && value.length > 0, key).toBe(true);
-    }
-  });
-});
-
-// ── 窄布局覆盖层 + 行高：样式源码锁（jsdom 不跑容器查询）──
-
-describe('scene-detail-pane.css locks', () => {
-  const cssPath = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    '../src/features/structure/scene-detail-pane.css',
-  );
-  const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
-  it('narrow layout (< 900px container) overlays the canvas: absolute, opaque acrylic fallback, elevation-16', () => {
-    const m = css.match(/@container\s*\(max-width:\s*899\.98px\)\s*\{([\s\S]*)\}\s*$/);
-    expect(m, 'container query block').not.toBeNull();
-    const block = m![1]!;
-    const root = block.match(/\.scene-detail-pane\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(root).toContain('position: absolute');
-    expect(root).toContain('right: 0');
-    expect(root).toContain('z-index: var(--z-panel-overlay)');
-    const shell =
-      block.match(/\.scene-detail-pane__shell\.scene-detail-pane__shell\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(shell).toContain('var(--acrylic-fallback)');
-    expect(shell).toContain('var(--elevation-16)');
-  });
-
-  it('docked root: width from the session variable, prose line-height ≥ 1.5, no fixed positioning', () => {
-    const root = css.match(/^\.scene-detail-pane\s*\{([^}]*)\}/m)?.[1] ?? '';
-    expect(root).toContain('width: var(--scene-detail-pane-width, 360px)');
-    expect(root).toContain('line-height: 1.5');
-    expect(css).not.toMatch(/position:\s*fixed/);
-  });
-
+describe('sceneDetail derived memoization', () => {
   it('useSceneDetailDerived memoizes fallback resolvedWriteEpisode when episode is undefined', () => {
     const graph: SceneGraph = {
       version: 2,

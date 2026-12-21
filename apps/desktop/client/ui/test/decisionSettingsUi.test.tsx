@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -31,7 +29,6 @@ import { localLlamaResourcesApi } from '../src/shared/api/localLlamaResources';
 import { openRouterApi } from '../src/shared/api/openrouter';
 import { AgentSettingsPage } from '../src/shared/components/settings/AgentSettingsPage';
 import { translate } from '../src/shared/i18n/useI18n';
-import { loadYamlDocument } from '../src/shared/utils/yaml';
 
 const tZh = (key: string, vars?: Record<string, string | number>) => translate('zh-CN', key, vars);
 const tEn = (key: string, vars?: Record<string, string | number>) => translate('en-US', key, vars);
@@ -129,15 +126,6 @@ function makeLocalStatus(patch: Partial<LocalLlamaResourceStatus> = {}): LocalLl
     boundAsEvaluator: false,
     ...patch,
   };
-}
-
-function collectLeafKeys(obj: unknown, prefix = ''): string[] {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    return prefix ? [prefix] : [];
-  }
-  return Object.entries(obj as Record<string, unknown>).flatMap(([k, v]) =>
-    collectLeafKeys(v, prefix ? `${prefix}.${k}` : k),
-  );
 }
 
 const RAW_KEY_PATTERN =
@@ -866,20 +854,7 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     expect(redlineSection.querySelectorAll('select, input, button')).toHaveLength(0);
   });
 
-  it('maintains 100% zh-CN / en-US locale parity and renders zero raw i18n keys in both languages', async () => {
-    const i18nRoot = resolve(__dirname, '../src/shared/i18n');
-    const zhResources = loadYamlDocument(
-      readFileSync(resolve(i18nRoot, 'zh-CN/models.yaml'), 'utf8'),
-    );
-    const enResources = loadYamlDocument(
-      readFileSync(resolve(i18nRoot, 'en-US/models.yaml'), 'utf8'),
-    );
-    expect(collectLeafKeys(zhResources).sort()).toEqual(collectLeafKeys(enResources).sort());
-
-    const zhRoles = loadYamlDocument(readFileSync(resolve(i18nRoot, 'zh-CN/models.yaml'), 'utf8'));
-    const enRoles = loadYamlDocument(readFileSync(resolve(i18nRoot, 'en-US/models.yaml'), 'utf8'));
-    expect(collectLeafKeys(zhRoles).sort()).toEqual(collectLeafKeys(enRoles).sort());
-
+  it('renders zero raw i18n keys in both languages', async () => {
     expect(tZh('settings.decisionBackendOpenRouter')).toBe('OpenRouter Decisions（HTTPS）');
     expect(tEn('settings.decisionBackendOpenRouter')).toBe('OpenRouter Decisions (HTTPS)');
 

@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -29,8 +27,6 @@ import {
 } from '../src/features/agent-panel/toolMeta';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
-import { loadYamlDocument } from '../src/shared/utils/yaml';
 import type { AgentMessage } from '../src/shared/store/agentSlice';
 import type { ChapterAlignedReferenceResult } from '../src/features/writing/referenceDrawer/useChapterAlignedReference';
 
@@ -441,16 +437,6 @@ describe('Wave U2-B rescue, writing header/H1, present_result & document-drift f
     const reExtractBtn = screen.getByTestId('writing-reextract-chapter-btn');
     expect(reExtractBtn.getAttribute('aria-label')).toBeTruthy();
     expect(reExtractBtn.getAttribute('title')).toBeNull();
-
-    // CSS source guard: .writing-viewbar never hard-clips via overflow:hidden and compacts via @container
-    const cssPath = path.resolve(__dirname, '../src/features/writing/writing.css');
-    const cssRaw = fs.readFileSync(cssPath, 'utf8');
-    const viewbarBlock = /\.writing-viewbar\s*\{[^}]*\}/.exec(cssRaw)?.[0] ?? '';
-    expect(viewbarBlock).toContain('flex-wrap: wrap');
-    expect(viewbarBlock).toContain('min-width: 0');
-    expect(viewbarBlock).not.toContain('overflow: hidden');
-    expect(cssRaw).toContain('@container writing-main (max-width: 760px)');
-    expect(cssRaw).toContain('@container writing-main (max-width: 540px)');
   });
 
   it('P1-1 & P1-3: renders present_result(summary) fallback on empty assistant content and localizes native-source-project-document-drift across all 10 locales', async () => {
@@ -564,40 +550,6 @@ describe('Wave U2-B rescue, writing header/H1, present_result & document-drift f
         fakeT,
       ),
     ).toContain('当前文档在写作过程中发生了同步变化');
-
-    // Verify all 10 locales carry agent.errorNativeDocumentDrift & auditRescue advisory keys
-    const i18nRoot = path.resolve(__dirname, '../src/shared/i18n');
-    for (const locale of SUPPORTED_LOCALES) {
-      const agentDoc = loadYamlDocument(
-        fs.readFileSync(path.join(i18nRoot, locale, 'agent.yaml'), 'utf8'),
-      ) as { agent?: Record<string, unknown> };
-      const driftVal = agentDoc.agent?.errorNativeDocumentDrift;
-      expect(
-        typeof driftVal === 'string' && driftVal.trim().length > 0,
-        `${locale} missing errorNativeDocumentDrift`,
-      ).toBe(true);
-      expect(String(driftVal)).not.toContain('native-source-project-document-drift');
-
-      const rescueDoc = loadYamlDocument(
-        fs.readFileSync(path.join(i18nRoot, locale, 'writing.yaml'), 'utf8'),
-      ) as { auditRescue?: Record<string, unknown> };
-      for (const key of [
-        'headerSubtitleGeneral',
-        'advisoryOnlyBadge',
-        'advisoryOnlyTitle',
-        'advisoryOnlyBody',
-        'locateInEditorBtn',
-        'askAiRewriteBtn',
-        'askAiRewriteDraftPrompt',
-        'templateBlockedBanner',
-      ]) {
-        const val = rescueDoc.auditRescue?.[key];
-        expect(
-          typeof val === 'string' && val.trim().length > 0,
-          `${locale} missing auditRescue.${key}`,
-        ).toBe(true);
-      }
-    }
   });
 
   it('P1-1: blocks 5-9 char truncated offline romance templates while allowing matches when originalText shares the prefix', () => {
@@ -802,5 +754,131 @@ describe('Wave U2-B rescue, writing header/H1, present_result & document-drift f
     expect(await screen.findByTestId('audit-advisory-only-anchor-1')).toBeInTheDocument();
     expect(screen.getByTestId('save-uncut-to-bonus-btn')).toBeInTheDocument();
     expect(runAuditRescueMock).toHaveBeenCalledTimes(2);
+  });
+
+  // Migrated from wave16Lane1Motion.test.tsx: guard against stale keyword/rejection reason leaking across close/reopen or chapter switch.
+  it('resets AuditRescueDrawer rejectionReason & keywordsInput on close/reopen and chapter switch without leaking into rescan', async () => {
+    const ch1 = {
+      id: 'ch-1',
+      title: '第一章',
+      sortOrder: 0,
+      status: 'draft' as const,
+      sections: [{ id: 's1', sortOrder: 0, contentFile: 'chapters/ch1.md', wordCount: 20 }],
+    };
+    const ch2 = {
+      id: 'ch-2',
+      title: '第二章',
+      sortOrder: 1,
+      status: 'draft' as const,
+      sections: [{ id: 's2', sortOrder: 0, contentFile: 'chapters/ch2.md', wordCount: 20 }],
+    };
+    const stubRef = makeReference('public_serialized');
+
+    useAppStore.setState({
+      currentProject: {
+        projectId: 'proj-rescue-reset',
+        name: 'Rescue Reset',
+        path: '/proj/rescue-reset',
+        type: 'novel',
+      },
+    });
+    useAppStore.setState({
+      novelChapters: [ch1, ch2],
+      openFiles: [
+        {
+          id: 'f-1',
+          path: '/proj/rescue-reset/chapters/ch1.md',
+          name: 'ch1.md',
+          content: '清晨的钟声在雾气中回荡，人物沿着青石板路前行。',
+          savedContent: '清晨的钟声在雾气中回荡，人物沿着青石板路前行。',
+          kind: 'text',
+        },
+        {
+          id: 'f-2',
+          path: '/proj/rescue-reset/chapters/ch2.md',
+          name: 'ch2.md',
+          content: '午后的茶馆人声鼎沸，桌上摆着青瓷茶杯。',
+          savedContent: '午后的茶馆人声鼎沸，桌上摆着青瓷茶杯。',
+          kind: 'text',
+        },
+      ],
+    });
+
+    const { rerender } = render(
+      <AuditRescueDrawer
+        open={true}
+        onClose={vi.fn()}
+        chapter={ch1}
+        manuscriptPath="/proj/rescue-reset/chapters/ch1.md"
+        reference={stubRef}
+      />,
+    );
+
+    const getRejectionTextarea = () => {
+      const el = screen.getByTestId('audit-rejection-input');
+      return (el.tagName === 'TEXTAREA' ? el : el.querySelector('textarea')) as HTMLTextAreaElement;
+    };
+    const getKeywordsInput = () => {
+      const el = screen.getByTestId('audit-keywords-input');
+      return (el.tagName === 'INPUT' ? el : el.querySelector('input')) as HTMLInputElement;
+    };
+
+    fireEvent.change(getRejectionTextarea(), { target: { value: '第1段涉敏' } });
+    fireEvent.change(getKeywordsInput(), { target: { value: '青石板' } });
+    expect(getRejectionTextarea().value).toBe('第1段涉敏');
+    expect(getKeywordsInput().value).toBe('青石板');
+
+    // Trigger a manual scan so the custom keyword anchor is produced.
+    fireEvent.click(screen.getByTestId('audit-scan-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('audit-anchor-0')).toBeTruthy();
+    });
+
+    // Close and reopen on the same chapter: form inputs must reset and rescan must NOT carry stale keyword.
+    rerender(
+      <AuditRescueDrawer
+        open={false}
+        onClose={vi.fn()}
+        chapter={ch1}
+        manuscriptPath="/proj/rescue-reset/chapters/ch1.md"
+        reference={stubRef}
+      />,
+    );
+    rerender(
+      <AuditRescueDrawer
+        open={true}
+        onClose={vi.fn()}
+        chapter={ch1}
+        manuscriptPath="/proj/rescue-reset/chapters/ch1.md"
+        reference={stubRef}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(getRejectionTextarea().value).toBe('');
+      expect(getKeywordsInput().value).toBe('');
+      expect(screen.queryByTestId('audit-anchor-0')).toBeNull();
+    });
+
+    // Type again and switch chapters while open: inputs must reset cleanly for ch2 as well.
+    fireEvent.change(getRejectionTextarea(), { target: { value: '第1段卡审' } });
+    fireEvent.change(getKeywordsInput(), { target: { value: '茶馆' } });
+    expect(getRejectionTextarea().value).toBe('第1段卡审');
+    expect(getKeywordsInput().value).toBe('茶馆');
+    rerender(
+      <AuditRescueDrawer
+        open={true}
+        onClose={vi.fn()}
+        chapter={ch2}
+        manuscriptPath="/proj/rescue-reset/chapters/ch2.md"
+        reference={stubRef}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(getRejectionTextarea().value).toBe('');
+      expect(getKeywordsInput().value).toBe('');
+      expect(screen.queryByTestId('audit-anchor-0')).toBeNull();
+    });
   });
 });

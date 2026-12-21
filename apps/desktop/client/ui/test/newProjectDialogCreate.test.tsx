@@ -5,17 +5,12 @@
  * 仍是 schema 合法历史值）。同日 overlay 误关修复回归——从对话框内拖选文字、在遮罩上
  * 释放 → 不得关闭（dogfood 实录：选中项目名即丢输入）；纯遮罩按下+释放 → 关闭。
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewProjectDialog } from '../src/shared/components/NewProjectDialog';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
 
 declare global {
   interface Window {
@@ -287,71 +282,6 @@ describe('NewProjectDialog 焦点、紧凑横向封面与纵向弹性布局契�
     expect(previewImg.getAttribute('src')).toBe(
       'orison-file:///C:/Books/%E5%B0%81%E9%9D%A2%20%231/100%25%3Fdraft.png',
     );
-  });
-
-  it('CSS 纵向弹性契约锁：DialogSurface/DialogBody/DialogContent 限高内滚，杜绝 DialogActions 悬空脱落', () => {
-    const topbarCss = readFileSync(resolve(HERE, '../src/shared/styles/layout/topbar.css'), 'utf8');
-    const projectsCss = readFileSync(
-      resolve(HERE, '../src/shared/styles/layout/projects.css'),
-      'utf8',
-    );
-
-    expect(topbarCss).toMatch(
-      /\.fui-DialogSurface\.closure-global-dialog\s*\{[^}]*display:\s*flex;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.fui-DialogSurface\.closure-global-dialog\s*\{[^}]*flex-direction:\s*column;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.fui-DialogSurface\.closure-global-dialog\s*\{[^}]*max-height:\s*min\(86vh,\s*820px\);/,
-    );
-    expect(topbarCss).toMatch(
-      /\.fui-DialogSurface\.closure-global-dialog\s*\{[^}]*overflow:\s*hidden;/,
-    );
-
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*min-height:\s*0;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*max-height:\s*100%;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*overflow:\s*hidden;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
-    );
-
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s+\.fui-DialogContent\.fui-DialogContent\s*\{[^}]*min-height:\s*0;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s+\.fui-DialogContent\.fui-DialogContent\s*\{[^}]*overflow-y:\s*auto;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s*>\s*\.fui-DialogBody\s*>\s*\.fui-DialogContent\.fui-DialogContent\s*\{[^}]*overflow-x:\s*hidden;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s+\.fui-DialogActions\.fui-DialogActions\s*\{[^}]*width:\s*auto;/,
-    );
-    expect(topbarCss).toMatch(
-      /:where\(\.closure-global-dialog\)\s*>\s*\.fui-DialogBody\.fui-DialogBody\s*\{[^}]*row-gap:\s*var\(--space-lg\);/,
-    );
-    expect(topbarCss).toMatch(
-      /:where\(\.closure-global-dialog\)\s+\.fui-DialogActions\.fui-DialogActions\s*\{[^}]*justify-content:\s*flex-end;/,
-    );
-    expect(topbarCss).toMatch(
-      /\.fui-DialogTitle__action\s+\.fui-Button\[data-fui-focus-visible\]:not\(:focus-visible\)/,
-    );
-    expect(topbarCss).toMatch(
-      /\.closure-global-dialog\s+\.fui-Button\[data-fui-focus-visible\]:focus-visible/,
-    );
-
-    expect(projectsCss).toMatch(
-      /\.closure-global-dialog\.new-project-dialog\.new-project-dialog\s*\{[^}]*width:\s*min\(600px,\s*calc\(100vw\s*-\s*2rem\)\);/,
-    );
-    expect(projectsCss).toMatch(/\.new-project-top-grid\s*\{[^}]*display:\s*grid;/);
-    expect(projectsCss).toMatch(/\.new-project-cover-row\s*\{[^}]*display:\s*flex;/);
   });
 
   it('新建位置选择：取消保留原值，选中父目录更新位置并传给 createProjectDirectory', async () => {

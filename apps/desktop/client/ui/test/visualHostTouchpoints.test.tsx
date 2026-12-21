@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import cytoscape from 'cytoscape';
@@ -53,20 +50,6 @@ import { resetVisualHostHydrationCache } from '../src/shared/hooks/useVisualHost
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { translate } from '../src/shared/i18n/useI18n';
-
-const __dir = dirname(fileURLToPath(import.meta.url));
-const structureCssRaw = readFileSync(
-  resolve(__dir, '../src/features/structure/structure.css'),
-  'utf8',
-);
-const tiptapEditorRaw = readFileSync(
-  resolve(__dir, '../src/features/editor/TiptapEditor.tsx'),
-  'utf8',
-);
-const writingPageRaw = readFileSync(
-  resolve(__dir, '../src/features/writing/WritingPage.tsx'),
-  'utf8',
-);
 
 class ResizeObserverStub {
   observe(): void {}
@@ -934,13 +917,6 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
       </FluentProvider>,
     );
     expect(cardContainer.querySelector('[data-scene-visual-badge="adopted"]')).not.toBeNull();
-    // Red line #2: strict 0px outer-box invariant verified in structure.css
-    const visualBadgeRule = structureCssRaw.match(/\.scene-visual-badge\s*\{([^}]*)\}/);
-    expect(visualBadgeRule).not.toBeNull();
-    expect(visualBadgeRule![1]).toContain('position: absolute');
-    expect(visualBadgeRule![1]).toContain('left: -7px');
-    expect(visualBadgeRule![1]).toContain('bottom: -7px');
-    expect(structureCssRaw).not.toMatch(/\.scene-card[^{]*\{[^}]*padding-right/);
     unmountCard();
 
     render(
@@ -1045,11 +1021,6 @@ describe('Wave 9B Batch 9B.3 — 7 Host Visual Touchpoints & Red Lines', () => {
     ).not.toBeNull();
     const hints = card.querySelectorAll('[data-testid="writing-ref-visual-director-hint"]');
     expect(hints).toHaveLength(1);
-
-    // Red line #1: Writing body / TiptapEditor strictly 0 visual-asset inline images
-    expect(tiptapEditorRaw).not.toContain('visualAssets');
-    expect(tiptapEditorRaw).not.toContain('<img');
-    expect(writingPageRaw).not.toContain('WritingVisualAnchorCard');
   });
 
   it('Host 7 (Overview & ExportDialog): Overview cover anchor routes to Cover Studio; ExportDialog visual preflight warns on missing cover / low-res / unadopted drafts without ever blocking plain-text export', async () => {

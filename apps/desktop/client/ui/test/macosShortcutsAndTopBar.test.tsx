@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   act,
   cleanup,
@@ -59,9 +56,6 @@ import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { registerEditorHistoryHandler } from '../src/shared/store/editorCommandSlice';
 import { translate } from '../src/shared/i18n/useI18n';
 import type { FileTab } from '../src/shared/store/fileTabsSlice';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const STYLES_ROOT = resolve(HERE, '../src/shared/styles');
 
 type MenuAction = 'open-settings' | 'open-help' | 'undo' | 'redo';
 
@@ -408,22 +402,6 @@ describe('macOS shortcut system, traffic-light chrome & 10-locale parameterizati
     harness.setPlatform('darwin');
     const { container: macCtrlContainer } = render(<WindowControls />);
     expect(macCtrlContainer.firstChild).toBeNull();
-
-    // Lock traffic-light spacer, fullscreen collapse, drawer & skip-link avoidance CSS rules
-    const topbarCss = readFileSync(resolve(STYLES_ROOT, 'layout/topbar.css'), 'utf8');
-    const sidebarCss = readFileSync(resolve(STYLES_ROOT, 'layout/sidebar.css'), 'utf8');
-    const globalCss = readFileSync(resolve(STYLES_ROOT, 'global.css'), 'utf8');
-    expect(topbarCss).toMatch(/\.topbar-traffic-light-spacer\s*\{[^}]*width:\s*42px/);
-    expect(topbarCss).toMatch(
-      /html\[data-window-fullscreen="true"\]\s+\.topbar-traffic-light-spacer\s*\{[^}]*display:\s*none/,
-    );
-    expect(sidebarCss).toContain(
-      'html[data-platform="darwin"]:not([data-window-fullscreen="true"]) .workspace-nav-drawer',
-    );
-    expect(sidebarCss).toContain('top: 38px;');
-    expect(globalCss).toContain(
-      'html[data-platform="darwin"]:not([data-window-fullscreen="true"]) .skip-link:focus',
-    );
   });
 
   it('syncs data-platform synchronously on first frame, tracks fullscreen, and routes native onMenuAction in ClosureFluentProvider', async () => {

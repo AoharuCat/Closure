@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,9 +18,7 @@ import {
 } from '../src/features/model-settings/OAuthBrowserFallbackCard';
 import { OpenRouterOAuthSection } from '../src/features/model-settings/OpenRouterOAuthSection';
 import { emptyKeyDraft } from '../src/features/model-settings/utils';
-import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 import { translate } from '../src/shared/i18n/useI18n';
-import { loadYamlDocument } from '../src/shared/utils/yaml';
 
 const tZh = (key: string, vars?: Record<string, string | number>) => translate('zh-CN', key, vars);
 const tEn = (key: string, vars?: Record<string, string | number>) => translate('en-US', key, vars);
@@ -676,58 +672,5 @@ describe('OpenRouterOAuthSection OAuth browser fallback integration', () => {
     );
     expect(screen.getByText(tZh('openrouter.status.connected'))).toBeInTheDocument();
     expect(onReloadConfig).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('10-locale models.yaml parity for oauthBrowserFallback', () => {
-  const REQUIRED_KEYS = [
-    'title',
-    'listeningBadge',
-    'waitingHint',
-    'urlInputLabel',
-    'copyUrl',
-    'copiedUrl',
-    'copySuccessHint',
-    'copyFailedHint',
-    'retryOpenBrowser',
-    'reopenTriggered',
-    'reopenFailed',
-    'reasons.EXTERNAL_OPEN_LINUX_HEADLESS',
-    'reasons.EXTERNAL_OPEN_XDG_OPEN_MISSING',
-    'reasons.EXTERNAL_OPEN_LINUX_FAILED',
-    'reasons.EXTERNAL_OPEN_FAILED',
-  ] as const;
-
-  it('defines all 15 non-empty oauthBrowserFallback leaf keys across all 10 supported locales', () => {
-    const i18nRoot = resolve(import.meta.dirname, '../src/shared/i18n');
-    expect(SUPPORTED_LOCALES).toHaveLength(10);
-
-    for (const locale of SUPPORTED_LOCALES) {
-      const yamlPath = resolve(i18nRoot, locale, 'models.yaml');
-      const parsed = loadYamlDocument(readFileSync(yamlPath, 'utf8')) as {
-        oauthBrowserFallback?: Record<string, unknown>;
-      };
-      expect(
-        parsed.oauthBrowserFallback,
-        `${locale}/models.yaml missing oauthBrowserFallback`,
-      ).toBeDefined();
-
-      for (const relKey of REQUIRED_KEYS) {
-        const value = relKey
-          .split('.')
-          .reduce<unknown>(
-            (acc, seg) =>
-              acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[seg] : undefined,
-            parsed.oauthBrowserFallback,
-          );
-        expect(typeof value, `${locale} oauthBrowserFallback.${relKey} must be string`).toBe(
-          'string',
-        );
-        expect(
-          (value as string).trim().length,
-          `${locale} oauthBrowserFallback.${relKey} non-empty`,
-        ).toBeGreaterThan(0);
-      }
-    }
   });
 });

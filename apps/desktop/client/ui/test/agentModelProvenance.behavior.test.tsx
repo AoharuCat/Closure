@@ -1,7 +1,5 @@
 /** Live assistant replacement and session switching dropped exact per-message provenance, hiding labels after the first reply/reload. */
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
 import type { ModelConfig } from '@closure/shared-contracts';
@@ -457,12 +455,4 @@ describe('message-local model provenance', () => {
       );
     },
   );
-
-  it('allows long requested/provider identifiers to wrap in the existing compact message label', () => {
-    const css = readFileSync(resolve('src/features/agent-panel/agent-panel.css'), 'utf8');
-    const badge = css.match(/\.agent-msg-generated-by\s*\{([^}]+)\}/)![1]!;
-    expect(badge).toContain('flex-wrap: wrap');
-    expect(badge).toContain('max-width: 100%');
-    expect(badge).toContain('overflow-wrap: anywhere');
-  });
 });

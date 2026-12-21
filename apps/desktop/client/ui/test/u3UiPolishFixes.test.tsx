@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,12 +28,6 @@ import {
 import { useAppStore } from '../src/shared/store/appStore';
 import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import type { PendingQuestionView } from '../src/shared/store/agentDiffSlice';
-
-const UI_ROOT = resolve(__dirname, '..');
-
-function readCss(relPath: string): string {
-  return readFileSync(resolve(UI_ROOT, relPath), 'utf8');
-}
 
 function setViewport(width: number): void {
   Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
@@ -314,32 +306,6 @@ describe('U3 P2-A: 写作页与全工作区左侧二级侧栏防遮挡布局与�
       expect(document.querySelector('.workspace-sidebar--overlay')).toBeNull();
     });
   });
-
-  it('CSS 层级契约：.workspace-row 不建隔离层叠上下文（避免压盖非 Portal fixed 浮层），侧栏浮层与左导航高于任何页内列/抽屉', () => {
-    const workspaceCss = readCss('src/shared/styles/layout/workspace.css');
-    const sidebarCss = readCss('src/shared/styles/layout/sidebar.css');
-
-    const workspaceRowBlock = workspaceCss.match(/\.workspace-row\s*\{[^}]*\}/s)?.[0] ?? '';
-    expect(workspaceRowBlock).not.toBe('');
-    expect(workspaceRowBlock).not.toMatch(/z-index\s*:/);
-    expect(workspaceRowBlock).not.toMatch(/isolation\s*:\s*isolate/);
-    expect(workspaceCss).toMatch(
-      /\.workspace-sidebar--docked\s*\{[^}]*z-index:\s*calc\(var\(--z-base\)\s*\+\s*1\);/s,
-    );
-    expect(workspaceCss).toMatch(
-      /\.workspace-sidebar-view\s*\{[^}]*max-width:\s*100%;[^}]*overflow:\s*hidden;/s,
-    );
-    expect(workspaceCss).toMatch(
-      /\.workspace-sidebar-backdrop\s*\{[^}]*z-index:\s*calc\(var\(--z-panel-overlay\)\s*\+\s*1\);/s,
-    );
-    expect(workspaceCss).toMatch(/:where\(\.workspace-sidebar--overlay\)\s*\{[^}]*max-width:/s);
-    expect(workspaceCss).toMatch(
-      /\.workspace-sidebar--overlay\s*\{[^}]*z-index:\s*calc\(var\(--z-panel-overlay\)\s*\+\s*2\);[^}]*isolation:\s*isolate;/s,
-    );
-    expect(sidebarCss).toMatch(
-      /\.icon-rail\s*\{[^}]*z-index:\s*calc\(var\(--z-panel-overlay\)\s*\+\s*3\);/s,
-    );
-  });
 });
 
 describe('U3 P3-1: 开始前确认去裸 ep-UUID 与底部 composer 防裁切布局', () => {
@@ -456,36 +422,6 @@ describe('U3 P3-1: 开始前确认去裸 ep-UUID 与底部 composer 防裁切布
       (li) => li.textContent,
     );
     expect(itemsEn).toEqual(['Chapter', 'Chapter · 第02章.md']);
-  });
-
-  it('CSS 纵向 flex 契约：确认卡单层滚动不压扁正文，多待答卡外层限高防底栏越界', () => {
-    const workbenchCss = readCss('src/features/agent-panel/workbench.css');
-    const agentPanelCss = readCss('src/features/agent-panel/agent-panel.css');
-
-    expect(workbenchCss).toMatch(
-      /\.workbench-question-host\s*\{[^}]*flex:\s*0 1 auto;[^}]*min-height:\s*0;[^}]*max-height:/s,
-    );
-    expect(workbenchCss).toMatch(
-      /\.agent-question-card\.workbench-question\s*\{[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s,
-    );
-    expect(workbenchCss).toMatch(/\.workbench-question\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0;/s);
-    expect(workbenchCss).toMatch(
-      /\.workbench-question\s+\.agent-question-card-question:not\(\.agent-msg-md\)\s*\{[^}]*max-height:\s*none;[^}]*overflow-y:\s*visible;/s,
-    );
-    expect(workbenchCss).toMatch(
-      /\.workbench-question\s+\.agent-question-card-actions\s*\{[^}]*position:\s*sticky;/s,
-    );
-    expect(workbenchCss).toMatch(/\.agent-panel-header\.wb-header\s*\{[^}]*flex-shrink:\s*0;/s);
-    expect(agentPanelCss).toMatch(
-      /\.agent-panel-main\s*\{[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;/s,
-    );
-    expect(agentPanelCss).toMatch(/\.agent-input-area\s*\{[^}]*flex-shrink:\s*0;[^}]*max-height:/s);
-    expect(agentPanelCss).toMatch(
-      /\.agent-input-area\s*>\s*\.agent-question-card-stack\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto;/s,
-    );
-    expect(agentPanelCss).toMatch(
-      /\.agent-input-area\s*>\s*\.agent-question-card\s*\{[^}]*max-height:[^}]*overflow-y:\s*auto;/s,
-    );
   });
 });
 

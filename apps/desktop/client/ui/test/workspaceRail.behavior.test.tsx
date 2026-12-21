@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
 import { WorkbenchRail, workbenchRailStatus } from '../src/widgets/layout/WorkbenchRail';
 import { useAppStore } from '../src/shared/store/appStore';
-import { readFileSync } from 'node:fs';
 
 beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
@@ -112,19 +111,6 @@ describe('manual workspace rails', () => {
       pendingPatchBySession: { foreign: { patch: { patches: [] } } },
     };
     expect(workbenchRailStatus(state as ReturnType<typeof useAppStore.getState>)).toBe('idle');
-  });
-});
-
-describe('collapsed navigation affordance CSS', () => {
-  it('keeps fixed square slots, real button hit targets and motion-token keyboard equivalence', () => {
-    const css = readFileSync('src/shared/styles/layout/sidebar.css', 'utf8');
-    expect(css).toMatch(/\.icon-rail-slot\s*\{[^}]*width: 36px;[^}]*height: 36px;/);
-    expect(css).toMatch(
-      /\.icon-rail:not\(\.icon-rail--labelled\) \.icon-rail-btn\s*\{[^}]*position: absolute;[^}]*pointer-events: auto;/,
-    );
-    expect(css).toContain('.icon-rail-btn:is(:hover, :focus-visible)');
-    expect(css).toContain('width var(--duration-gentle) var(--curve-easy-ease)');
-    expect(css).toContain('width: calc(var(--nav-reveal-width) + 12px)');
   });
 });
 

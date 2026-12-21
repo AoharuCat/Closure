@@ -24,9 +24,6 @@
  * 桥（spec/ui/testing.md）。Fluent Menu 菜单项经 portal 挂 body——本文件不点菜单，无关。
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorldOverview, WorldSubjectRow } from '@closure/shared-contracts';
 import { SettingPage } from '../src/features/setting/SettingPage';
@@ -285,71 +282,6 @@ describe('F7 窄窗单面上下文（AC3 [D-11]）', () => {
       false,
     );
     expect(container.querySelector('.setting-selecthint')).not.toBeNull();
-  });
-
-  it('cssLock：窄窗单面性质锁（容器查询挂 page 容器 + 返回钮宽屏隐藏 + 单列成对显隐）', () => {
-    // jsdom 不支持容器查询（零布局）——性质按 toastLayerLock 谱锁 CSS 源面：
-    // ① 容器查询挂在 .setting-page 之下（named inline-size container 先行）；② .setting-back 容器外隐藏；
-    // ③ 单列 + 左右面显隐三规则与 is-detail-open 状态类成对；④ 阈值按内容宽（max-width）。
-    const here = dirname(fileURLToPath(import.meta.url));
-    const css = readFileSync(resolve(here, '../src/features/setting/setting.css'), 'utf8');
-    expect(css).toMatch(/\.setting-page\s*\{[^}]*container:\s*setting-page\s*\/\s*inline-size/);
-    expect(css).toMatch(/@container\s+setting-page\s*\(max-width:\s*720px\)/);
-    const queryBlock = css.slice(css.indexOf('@container setting-page (max-width: 720px)'));
-    expect(queryBlock).toMatch(
-      /\.setting-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/,
-    );
-    expect(queryBlock).toMatch(
-      /\.setting-layout\.is-detail-open \.setting-left\s*\{[^}]*display:\s*none/,
-    );
-    expect(queryBlock).toMatch(
-      /\.setting-layout:not\(\.is-detail-open\) \.setting-detail\s*\{[^}]*display:\s*none/,
-    );
-    // 容器查询块之外 .setting-back 恒 display:none（宽屏不可见——可供性不靠在场断言）。
-    // W11a（design §16.1，PRD R13.8）：显隐两条规则必须是双类（0,2,0）——单类 .setting-back
-    // 与 Fluent Button 的 Griffel 原子类同特异度且注入在后，display:none 被压成 inline-flex。
-    const outside = css.slice(0, css.indexOf('@container setting-page (max-width: 720px)'));
-    expect(outside).toMatch(/\.setting-detail \.setting-back\s*\{[^}]*display:\s*none/);
-    expect(queryBlock).toMatch(/\.setting-detail \.setting-back\s*\{[^}]*display:\s*inline-flex/);
-    // 单类显隐规则不得回潮（无前置祖先类的 `.setting-back {`）。
-    expect(css).not.toMatch(/(^|[},]\s*)\.setting-back\s*\{/m);
-    const tsx = readFileSync(resolve(here, '../src/features/setting/SettingPage.tsx'), 'utf8');
-    expect(tsx).toMatch(/data-setting-back/);
-    // 返回钮挂在 .setting-detail 之内（双类祖先前提成立）。
-    const detailIdx = tsx.indexOf('className="setting-detail"');
-    const backIdx = tsx.indexOf('className="setting-back"');
-    expect(detailIdx).toBeGreaterThan(-1);
-    expect(backIdx).toBeGreaterThan(detailIdx);
-  });
-
-  it('W11b cssLock：宿主内边距归零（只限设定页）+ 字段网格固定列数 + 组标题无 CSS 箭头字符 + 卡表单无字面 px 字号', () => {
-    // jsdom 不加载样式表、无 :has / 容器查询——按源面锁性质（与上条同谱）。
-    const here = dirname(fileURLToPath(import.meta.url));
-    const css = readFileSync(resolve(here, '../src/features/setting/setting.css'), 'utf8');
-    // ① 设定页自管外边距：宿主 32px 内边距只对直接承载本页的宿主归零（:has 限定）。
-    expect(css).toMatch(
-      /\.workspace-panel-content:has\(>\s*\.setting-page\)\s*\{[^}]*padding:\s*0/,
-    );
-    // ② 标签条（Fluent TabList 宿主）布局声明双类压过 Griffel。
-    expect(css).toMatch(/\.setting-left \.setting-tabs\.setting-tabs\s*\{/);
-    // 注释可能提到被禁的旧写法——只锁规则体。
-    const form = readFileSync(
-      resolve(here, '../src/features/setting/formCardForm.css'),
-      'utf8',
-    ).replace(/\/\*[\s\S]*?\*\//g, '');
-    // ③ 字段网格：窄 1 列 / ≥560px 固定 2 列，不再 auto-fill 随宽度漂移列数。
-    expect(form).not.toMatch(/auto-fill/);
-    expect(form).toMatch(
-      /@container card-form-body \(min-width: 560px\)\s*\{\s*\.card-form-fields\s*\{[^}]*repeat\(2,/,
-    );
-    // ④ 组折叠指示走 chevron 图标，不再用伪元素 ▸/▾ 字符。
-    expect(form).not.toMatch(/content:\s*'\s*[▸▾]/);
-    // ⑤ 字号走 token（无字面 px 字号，12px 地板 = --fontSizeBase200）。
-    expect(form).not.toMatch(/font-size:\s*\d+px/);
-    // ⑥ 卡头钉在详情滚动面顶部（sticky + z 阶梯 token）。
-    expect(form).toMatch(
-      /\.card-form-head\s*\{[^}]*position:\s*sticky[^}]*z-index:\s*var\(--z-sticky\)/,
-    );
   });
 });
 

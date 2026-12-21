@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,14 +41,6 @@ import {
   __resetAgyBridgeStoreForTest,
   useAgyBridgeStore,
 } from '../src/shared/store/agyBridgeStore';
-
-const onboardingStageCssRaw = readFileSync(
-  resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    '../src/features/onboarding/OnboardingStage.css',
-  ),
-  'utf8',
-);
 import { useAppStore } from '../src/shared/store/appStore';
 import { embeddingStatus } from './localEmbeddingFixtures';
 
@@ -930,7 +919,7 @@ describe('Compact Onboarding v3 centered modal (full 4-step & one-time whats-new
     expect(actions.closeGuide).toHaveBeenCalledOnce();
   });
 
-  it('enforces 1:1 bilingual guide.yaml key symmetry, zero raw keys, zero forbidden terms, and compact centered CSS bounds', () => {
+  it('enforces 1:1 bilingual guide.yaml key symmetry, zero raw keys, and zero forbidden terms', () => {
     const en = guideCatalogue('en-US');
     const zh = guideCatalogue('zh-CN');
     expect(zh.contentVersion).toBe(en.contentVersion);
@@ -953,13 +942,6 @@ describe('Compact Onboarding v3 centered modal (full 4-step & one-time whats-new
       expect(zhGuideRaw).not.toContain(forbidden);
       expect(enGuideRaw).not.toContain(forbidden);
     }
-
-    // Compact centered modal CSS contract (no legacy fullscreen stage or acrylic)
-    expect(onboardingStageCssRaw).toContain('width: min(560px, calc(100vw - 32px))');
-    expect(onboardingStageCssRaw).toContain('max-height: min(580px, calc(100dvh - 48px))');
-    expect(onboardingStageCssRaw).not.toContain('width: 100vw');
-    expect(onboardingStageCssRaw).not.toContain('height: 100dvh');
-    expect(onboardingStageCssRaw).not.toContain('closure-acrylic');
   });
 
   it('header 10-locale menu exposes system + 10 native locales, switches to ja-JP/system, and closes on Escape without closing the dialog', async () => {

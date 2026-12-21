@@ -135,6 +135,8 @@ function runChild(mode: 'conflict' | 'takeover' | 'latch', dbPath: string): unkn
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
+        VITEST_MAX_WORKERS: '1',
+        CLOSURE_TEST_LANE: 'heavy',
         FRESH_CHILD_DB: dbPath,
         FRESH_CHILD_MODE: mode,
         FRESH_CHILD_OUT: outPath,

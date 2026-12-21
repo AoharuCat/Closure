@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -39,24 +36,6 @@ import {
 } from '../src/features/deep-creative/v2/DualStyleReportReader';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
-import { loadYamlDocument } from '../src/shared/utils/yaml';
-import zhSettingLocksRaw from '../src/shared/i18n/zh-CN/setting.yaml?raw';
-import enSettingLocksRaw from '../src/shared/i18n/en-US/setting.yaml?raw';
-import zhRefDrawerRaw from '../src/shared/i18n/zh-CN/writing.yaml?raw';
-import enRefDrawerRaw from '../src/shared/i18n/en-US/writing.yaml?raw';
-import zhOutlineRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
-import enOutlineRaw from '../src/shared/i18n/en-US/outline.yaml?raw';
-import zhStructureRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
-import enStructureRaw from '../src/shared/i18n/en-US/outline.yaml?raw';
-import zhAtlasRaw from '../src/shared/i18n/zh-CN/atlas.yaml?raw';
-import enAtlasRaw from '../src/shared/i18n/en-US/atlas.yaml?raw';
-import zhDeepCreativeRaw from '../src/shared/i18n/zh-CN/workbench.yaml?raw';
-import enDeepCreativeRaw from '../src/shared/i18n/en-US/workbench.yaml?raw';
-
-const structureCssRaw = readFileSync(
-  resolve(dirname(fileURLToPath(import.meta.url)), '../src/features/structure/structure.css'),
-  'utf8',
-);
 
 class ResizeObserverStub {
   observe(): void {}
@@ -73,19 +52,6 @@ if (typeof window !== 'undefined' && typeof window.ResizeObserver !== 'function'
 
 const PROJECT_PATH = '/proj/w9a-touchpoints';
 const initialState = useAppStore.getState();
-
-function flattenKeys(obj: Record<string, unknown>, prefix = ''): string[] {
-  const keys: string[] = [];
-  for (const [k, v] of Object.entries(obj)) {
-    const next = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      keys.push(...flattenKeys(v as Record<string, unknown>, next));
-    } else {
-      keys.push(next);
-    }
-  }
-  return keys.sort();
-}
 
 function makeDashboard(overrides: Partial<WorldSimDashboardState> = {}): WorldSimDashboardState {
   return {
@@ -717,18 +683,6 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
     expect(badgeBtn).not.toBeNull();
     const sceneCardEl = cardContainer.querySelector('.scene-card');
     expect(sceneCardEl?.classList.contains('scene-card--has-undercurrent')).toBe(true);
-    // Strict 0px outer-box & zero inner-flow squeeze invariant: outer corner hang (-7px/-7px), no padding-right or max-width clamp on card body/location
-    const ucBadgeMatch = structureCssRaw.match(
-      /\.scene-undercurrent-badge\.scene-undercurrent-badge\s*\{([^}]*)\}/,
-    );
-    expect(ucBadgeMatch, 'scene-undercurrent-badge rule present').not.toBeNull();
-    expect(ucBadgeMatch![1]).toContain('right: -7px');
-    expect(ucBadgeMatch![1]).toContain('bottom: -7px');
-    expect(ucBadgeMatch![1]).toContain('box-shadow: 0 0 0 2px var(--surface-container-lowest)');
-    expect(structureCssRaw).not.toContain('.scene-card--has-undercurrent .scene-card-location');
-    expect(structureCssRaw).not.toContain(
-      '.scene-card--has-undercurrent:not(.scene-card--has-location) .scene-card-body',
-    );
     fireEvent.click(badgeBtn);
     const triggerInPopover = await waitFor(() => {
       const el = document.querySelector(
@@ -1151,21 +1105,5 @@ describe('Wave 9A Batch 9A.3 Five-Surface Touchpoints', () => {
       );
     });
     expect(await screen.findByTestId('di-sandbox-adopted-branch-a')).toBeTruthy();
-  });
-
-  it('keeps 1:1 zh-CN and en-US YAML key symmetry across all 6 touched i18n namespaces', () => {
-    const pairs: Array<[string, string, string]> = [
-      ['settingLocksTimeline', zhSettingLocksRaw, enSettingLocksRaw],
-      ['writingReferenceDrawer', zhRefDrawerRaw, enRefDrawerRaw],
-      ['outlinePage', zhOutlineRaw, enOutlineRaw],
-      ['structure', zhStructureRaw, enStructureRaw],
-      ['atlas', zhAtlasRaw, enAtlasRaw],
-      ['deepCreative', zhDeepCreativeRaw, enDeepCreativeRaw],
-    ];
-    for (const [name, zhRaw, enRaw] of pairs) {
-      const zhKeys = flattenKeys(loadYamlDocument(zhRaw) as Record<string, unknown>);
-      const enKeys = flattenKeys(loadYamlDocument(enRaw) as Record<string, unknown>);
-      expect(zhKeys, `i18n symmetry mismatch in ${name}.yaml`).toEqual(enKeys);
-    }
   });
 });

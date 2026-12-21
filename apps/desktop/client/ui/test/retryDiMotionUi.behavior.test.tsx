@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -17,8 +15,6 @@ import {
   tryFormatModelTerminalError,
   useRetryCountdownSeconds,
 } from '../src/shared/utils/modelRetryDisplay';
-import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
-import { loadYamlDocument } from '../src/shared/utils/yaml';
 import {
   formatCardPersonaName,
   formatInquiryToolTraceLabel,
@@ -31,7 +27,6 @@ import {
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
 import { DeepInquiryProposalCard } from '../src/features/agent-panel/DeepInquiryProposalCard';
 import { WorkbenchTaskCapsule } from '../src/features/agent-panel/WorkbenchTaskCapsule';
-import { WorkspaceLayout } from '../src/widgets/layout/WorkspaceLayout';
 import { handleAgentStreamEvent } from '../src/shared/store/agentEvents';
 import { useAppStore } from '../src/shared/store/appStore';
 import { translate } from '../src/shared/i18n/useI18n';
@@ -295,32 +290,6 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
       expect(document.body.textContent).toContain('未触发自动重试');
       expect(document.body.textContent).not.toContain('自动重试后仍未成功');
       expect(document.body.textContent).not.toContain('acp-spike-terminal-with-pending-tool');
-
-      // Verify all 10 locales carry the 3 new Bug C keys with non-empty localized copy
-      const i18nRoot = resolve(__dirname, '../src/shared/i18n');
-      for (const locale of SUPPORTED_LOCALES) {
-        const doc = loadYamlDocument(
-          readFileSync(resolve(i18nRoot, locale, 'agent.yaml'), 'utf8'),
-        ) as {
-          agent?: {
-            errorAskAuthorAborted?: unknown;
-            errorToolAborted?: unknown;
-            modelRetry?: Record<string, unknown>;
-          };
-        };
-        expect(typeof doc.agent?.errorAskAuthorAborted, `${locale} errorAskAuthorAborted`).toBe(
-          'string',
-        );
-        expect(String(doc.agent?.errorAskAuthorAborted).trim().length).toBeGreaterThan(0);
-        expect(typeof doc.agent?.errorToolAborted, `${locale} errorToolAborted`).toBe('string');
-        expect(String(doc.agent?.errorToolAborted).trim().length).toBeGreaterThan(0);
-        const pendingToolCopy = doc.agent?.modelRetry?.terminal_acpPendingToolInterrupted;
-        expect(typeof pendingToolCopy, `${locale} terminal_acpPendingToolInterrupted`).toBe(
-          'string',
-        );
-        expect(String(pendingToolCopy).trim().length).toBeGreaterThan(10);
-        expect(String(pendingToolCopy)).not.toContain('acp-spike-terminal-with-pending-tool');
-      }
     });
   });
 
@@ -733,116 +702,6 @@ describe('Unified retry UX, Deep Inquiry honesty & jargon sweep, and workbench m
         />,
       );
       expect(document.querySelector('.wb-task-capsule')?.textContent).toContain('重试中 5/7');
-    });
-  });
-
-  describe('4. Workbench expand/collapse symmetric motion CSS & layout wiring', () => {
-    it('defines symmetric close & unexpand keyframes and covers both in reduced motion CSS', () => {
-      const workspaceCss = readFileSync(
-        resolve(__dirname, '../src/shared/styles/layout/workspace.css'),
-        'utf8',
-      );
-      const motionCss = readFileSync(resolve(__dirname, '../src/shared/styles/motion.css'), 'utf8');
-
-      expect(workspaceCss).toContain('@keyframes closure-workspace-sidebar-open');
-      expect(workspaceCss).toContain('@keyframes closure-workspace-sidebar-close');
-      expect(workspaceCss).toContain('@keyframes closure-workspace-agent-close');
-      expect(workspaceCss).toMatch(
-        /\.workspace-agent-pane--closing\s*\{[^}]*closure-workspace-agent-close[^}]*forwards/,
-      );
-      expect(workspaceCss).toContain('@keyframes closure-workspace-workbench-unexpand');
-      expect(workspaceCss).toMatch(
-        /\.workspace-agent-pane--unexpanding\s*\{[^}]*closure-workspace-workbench-unexpand/,
-      );
-
-      // M2 zero per-frame layout reflow: no grid-template-columns / padding-left / width / margin-left / border-width animations
-      expect(workspaceCss).not.toMatch(/transition:\s*[^;]*grid-template-columns/);
-      expect(workspaceCss).not.toMatch(/\.workspace-body--sidebar-motion\s*>\s*\.workspace-row/);
-      expect(workspaceCss).not.toMatch(
-        /\.workspace-agent-pane--motion\s*\{[^}]*(?:\bwidth\b|\bborder-width\b)/,
-      );
-      for (const kfName of [
-        'closure-workspace-sidebar-open',
-        'closure-workspace-sidebar-close',
-        'closure-workspace-agent-open',
-        'closure-workspace-agent-close',
-        'closure-workspace-workbench-expand',
-        'closure-workspace-workbench-unexpand',
-      ]) {
-        const match = workspaceCss.match(
-          new RegExp(`@keyframes\\s+${kfName}\\s*\\{[\\s\\S]*?\\n\\}`),
-        );
-        expect(match?.[0], `missing @keyframes ${kfName}`).toBeTruthy();
-        expect(match![0]).not.toMatch(/\b(?:width|margin-left|padding-left|border-width)\s*:/);
-        expect(match![0]).toMatch(/\btransform\s*:/);
-      }
-
-      expect(motionCss).toContain('.workspace-sidebar--closing');
-      expect(motionCss).toContain('.icon-rail--motion');
-      expect(motionCss).toContain('.workspace-agent-pane--closing');
-      expect(motionCss).toContain('.workspace-agent-pane--unexpanding');
-    });
-
-    it('keeps pane width stable during closing animation and applies unexpanding class when leaving fullscreen', () => {
-      vi.useFakeTimers();
-      (window as unknown as { closureDesktop: unknown }).closureDesktop = {
-        project: { watchProject: vi.fn(), unwatchProject: vi.fn() },
-      };
-      Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
-      useAppStore.setState({
-        activePage: 'overview',
-        currentProject: null,
-        agentPanelOpen: true,
-        agentPanelWidth: 380,
-        agentExpanded: false,
-        projectTreeOpen: false,
-        mainView: 'page',
-        openFiles: [],
-        activeFilePath: null,
-        splitDirection: 'none',
-        splitFilePath: null,
-        bottomPanelOpen: false,
-      } as never);
-
-      render(<WorkspaceLayout />);
-      const pane = () => document.querySelector('.workspace-agent-pane') as HTMLElement;
-
-      // Closing docked workbench keeps non-zero width while closing animation runs
-      act(() => {
-        useAppStore.setState({ agentPanelOpen: false } as never);
-      });
-      expect(pane()).toHaveClass('workspace-agent-pane--closing');
-      expect(pane().style.width).not.toBe('0px');
-
-      act(() => {
-        vi.advanceTimersByTime(320);
-      });
-      expect(pane()).toHaveClass('workspace-agent-pane--collapsed');
-      expect(pane().style.width).toBe('0px');
-
-      // Open -> expand -> unexpand applies workspace-agent-pane--unexpanding symmetrically
-      act(() => {
-        useAppStore.setState({ agentPanelOpen: true } as never);
-      });
-      act(() => {
-        vi.advanceTimersByTime(320);
-      });
-      act(() => {
-        useAppStore.setState({ agentExpanded: true } as never);
-      });
-      expect(pane()).toHaveClass('workspace-agent-pane--expanding');
-      act(() => {
-        vi.advanceTimersByTime(320);
-      });
-
-      act(() => {
-        useAppStore.setState({ agentExpanded: false } as never);
-      });
-      expect(pane()).toHaveClass('workspace-agent-pane--unexpanding');
-      act(() => {
-        vi.advanceTimersByTime(320);
-      });
-      expect(pane()).not.toHaveClass('workspace-agent-pane--unexpanding');
     });
   });
 });

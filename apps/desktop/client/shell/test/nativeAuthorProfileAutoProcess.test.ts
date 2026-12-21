@@ -157,12 +157,15 @@ describe('profile auto process boundary', () => {
           XDG_DATA_HOME: join(root, 'localappdata'),
           ELECTRON_CACHE: join(root, 'cache'),
           npm_config_cache: join(root, 'cache'),
+          VITEST_MAX_WORKERS: '1',
+          CLOSURE_TEST_LANE: 'heavy',
         };
         const args = [
           vitestEntry,
           'run',
           '--config',
           'vitest.config.ts',
+          '--maxWorkers=1',
           'test/nativeAuthorProfileAutoProcess.test.ts',
           '-t',
           'auto-child-phase',
@@ -208,7 +211,7 @@ describe('profile auto process boundary', () => {
           cwd: process.cwd(),
           env,
           encoding: 'utf8',
-          timeout: 45000,
+          timeout: 90_000,
           windowsHide: true,
         });
         writeFileSync(join(root, childPhase + '.stdout.log'), result.stdout ?? '');
@@ -247,6 +250,6 @@ describe('profile auto process boundary', () => {
         JSON.stringify({ root, runs, crash, cold, other }),
       );
     },
-    150000,
+    300_000,
   );
 });

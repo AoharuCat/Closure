@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createElement, useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,9 +38,6 @@ import {
   parseTargetWordCount,
 } from '../src/features/outline/Ch13DualModeStrip';
 import { useAppStore } from '../src/shared/store/appStore';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const UI_SRC = resolve(HERE, '../src');
 
 const t = (key: string, vars?: Record<string, string | number>): string => {
   if (!vars) return key;
@@ -89,42 +83,6 @@ function makeEpisode(overrides: Partial<EpisodeOutline> = {}): EpisodeOutline {
 }
 
 describe('Wave 19C Structure & Outline UI guardrails', () => {
-  const newFiles = [
-    'features/structure/SceneDetailCraftTab.tsx',
-    'features/outline/PhaseBoxScriptBudgetSection.tsx',
-    'features/outline/EpisodeDramaticBudgetSection.tsx',
-    'features/outline/Ch13DualModeStrip.tsx',
-  ];
-
-  it('has ZERO direct imports from @fluentui/react-components or @fluentui/react-icons in new components', () => {
-    for (const rel of newFiles) {
-      const src = readFileSync(resolve(UI_SRC, rel), 'utf8');
-      expect(src, `${rel} must not import @fluentui/react-components`).not.toMatch(
-        /from\s+['"]@fluentui\/react-components['"]/,
-      );
-      expect(src, `${rel} must not import @fluentui/react-icons`).not.toMatch(
-        /from\s+['"]@fluentui\/react-icons['"]/,
-      );
-    }
-  });
-
-  it('keeps every new component <= 760 lines and modified panes <= 800 lines', () => {
-    for (const rel of newFiles) {
-      const lines = readFileSync(resolve(UI_SRC, rel), 'utf8').split(/\r?\n/).length;
-      expect(lines, `${rel} line count`).toBeLessThanOrEqual(760);
-    }
-    const scenePaneLines = readFileSync(
-      resolve(UI_SRC, 'features/structure/SceneDetailPane.tsx'),
-      'utf8',
-    ).split(/\r?\n/).length;
-    const phasePaneLines = readFileSync(
-      resolve(UI_SRC, 'features/outline/PhaseDetailPane.tsx'),
-      'utf8',
-    ).split(/\r?\n/).length;
-    expect(scenePaneLines).toBeLessThanOrEqual(800);
-    expect(phasePaneLines).toBeLessThanOrEqual(800);
-  });
-
   it('registers craft as the 5th SceneDetailTab', () => {
     resetSceneDetailPaneState();
     expect(SCENE_DETAIL_TABS).toEqual(['summary', 'time', 'relations', 'reference', 'craft']);
@@ -665,65 +623,5 @@ describe('Layer 3: PhaseBoxScriptBudgetSection, EpisodeDramaticBudgetSection & C
     // Expandable on demand
     fireEvent.click(screen.getByTestId('ch13-strip-toggle'));
     expect(strip.getAttribute('data-expanded')).toBe('true');
-  });
-
-  it('keeps zh-CN and en-US outline.yaml Wave 19C keys cleanly paired with identical placeholders', async () => {
-    const yaml = await import('yaml');
-    const zh = yaml.parse(
-      readFileSync(resolve(UI_SRC, 'shared/i18n/zh-CN/outline.yaml'), 'utf8'),
-    ) as Record<string, unknown>;
-    const en = yaml.parse(
-      readFileSync(resolve(UI_SRC, 'shared/i18n/en-US/outline.yaml'), 'utf8'),
-    ) as Record<string, unknown>;
-
-    const flatten = (obj: unknown, prefix = ''): Map<string, string> => {
-      const out = new Map<string, string>();
-      if (!obj || typeof obj !== 'object') return out;
-      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-        const key = prefix ? `${prefix}.${k}` : k;
-        if (typeof v === 'string') out.set(key, v);
-        else if (v && typeof v === 'object') {
-          for (const [ck, cv] of flatten(v, key)) out.set(ck, cv);
-        }
-      }
-      return out;
-    };
-
-    const scopes = [
-      [
-        (zh.outlinePage as Record<string, unknown>).screenwriting,
-        (en.outlinePage as Record<string, unknown>).screenwriting,
-        'outlinePage.screenwriting',
-      ],
-      [
-        (zh.structure as Record<string, unknown>).craftBadge,
-        (en.structure as Record<string, unknown>).craftBadge,
-        'structure.craftBadge',
-      ],
-      [
-        (zh.sceneDetail as Record<string, unknown>).craft,
-        (en.sceneDetail as Record<string, unknown>).craft,
-        'sceneDetail.craft',
-      ],
-    ] as const;
-
-    for (const [zhScope, enScope, label] of scopes) {
-      const zhMap = flatten(zhScope);
-      const enMap = flatten(enScope);
-      expect([...zhMap.keys()].sort(), `${label} key parity`).toEqual([...enMap.keys()].sort());
-      expect(zhMap.size, `${label} non-empty`).toBeGreaterThan(0);
-      for (const [k, zhVal] of zhMap) {
-        const enVal = enMap.get(k)!;
-        const zhVars = [...zhVal.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-        const enVars = [...enVal.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-        expect(enVars, `${label}.${k} placeholders`).toEqual(zhVars);
-      }
-    }
-    expect(
-      ((zh.sceneDetail as Record<string, unknown>).tabs as Record<string, unknown>).craft,
-    ).toBeTypeOf('string');
-    expect(
-      ((en.sceneDetail as Record<string, unknown>).tabs as Record<string, unknown>).craft,
-    ).toBeTypeOf('string');
   });
 });

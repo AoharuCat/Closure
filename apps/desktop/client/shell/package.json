@@ -30,6 +30,7 @@
     "pack:dir": "pnpm check:full-resources && pnpm build && electron-builder --config electron-builder.portable.yml --dir",
     "pack:dir:mac": "pnpm build && electron-builder --config electron-builder.lite.yml --mac --dir",
     "test": "node scripts/test-electron.mjs",
+    "test:heavy": "node scripts/test-electron.mjs --heavy",
     "test:fast": "vitest run --project unit --maxWorkers=8",
     "test:node": "vitest --run",
     "transcript:material": "node scripts/generate-material-transcript.mjs",

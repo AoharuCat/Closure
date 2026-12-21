@@ -1,7 +1,4 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BUILTIN_CARD_PRESET_PACKS,
@@ -1003,32 +1000,5 @@ describe('Wave 7 Batch 4A — Adaptive S/A/B/C CardForm, All-Type EvolutionStage
     // Silent-by-default: complete S-tier hides redundant max-tier badge (only incomplete renders pending anchor)
     const completeMaxEl = completeContainer.querySelector('[data-character-tier-max]');
     expect(completeMaxEl).toBeNull();
-  });
-
-  it('10. P1-2 / P1-3 / P2-2 / P2-3 CSS 布局锁：防抽屉字段拉伸断层、防顶栏按钮折字、底部留白与 14px 锁图标', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const settingCss = readFileSync(resolve(here, '../src/features/setting/setting.css'), 'utf8');
-    const formCss = readFileSync(resolve(here, '../src/features/setting/formCardForm.css'), 'utf8');
-
-    // P1-2: .setting-schema-label 基准 flex: 0 0 auto，横向拉伸仅限定在 .setting-schema-form-row > .setting-schema-label
-    expect(settingCss).toMatch(/\.setting-schema-label\s*\{[^}]*flex:\s*0\s+0\s+auto/s);
-    expect(settingCss).toMatch(
-      /\.setting-schema-form-row\s*>\s*\.setting-schema-label\s*\{[^}]*flex:\s*1\s+1\s+11rem/s,
-    );
-
-    // P1-3: 顶栏按钮不折行、不压缩，并具备 860px 容器折行规则
-    expect(settingCss).toMatch(
-      /\.setting-commands\s+\.setting-schema-btn\.setting-schema-btn,\s*\.setting-commands\s+\.setting-new-btn\.setting-new-btn\s*\{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap/s,
-    );
-    expect(settingCss).toContain('@container setting-page (max-width: 860px)');
-
-    // P2-3: 抽屉内容区双类底部呼吸留白
-    expect(settingCss).toMatch(
-      /\.setting-schema-drawer-content\.setting-schema-drawer-content\s*\{[^}]*padding-bottom:\s*var\(--space-xl\)/s,
-    );
-
-    // P2-2: 锁图标 0.875rem（14px）且无字面 px font-size
-    expect(formCss).toMatch(/\.card-form-lock-capsule-icon[^}]*width:\s*0\.875rem/s);
-    expect(settingCss).toMatch(/\.setting-cardrow-lock-icon\s*\{[^}]*width:\s*0\.875rem/s);
   });
 });

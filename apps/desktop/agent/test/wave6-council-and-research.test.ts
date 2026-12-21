@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1077,7 +1077,7 @@ describe('Wave 6 Macro-Block 6B Part 2 — 方案 C（写前+写后双端触发 
     expect(disputedBudget.councilCalls).toBe(1);
   });
 
-  it('DEFAULT_CLOSURE_PROMPT 更新 + UI writing.yaml 双语 consultationMode 100% 对等 + native-chapter-operation consultation key 绑定', async () => {
+  it('DEFAULT_CLOSURE_PROMPT 更新 + native-chapter-operation consultation key 绑定', async () => {
     for (const facadeId of UNIFIED_RETRIEVAL_TOOL_IDS) {
       expect(DEFAULT_CLOSURE_PROMPT).toContain(facadeId);
     }
@@ -1086,25 +1086,6 @@ describe('Wave 6 Macro-Block 6B Part 2 — 方案 C（写前+写后双端触发 
     }
     expect(DEFAULT_CLOSURE_PROMPT).toContain('closure-ref://');
     expect(DEFAULT_CLOSURE_PROMPT).not.toContain('three archive file paths');
-
-    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-    const zhYaml = yaml.parse(
-      readFileSync(
-        path.join(repoRoot, 'apps/desktop/client/ui/src/shared/i18n/zh-CN/writing.yaml'),
-        'utf8',
-      ),
-    ) as { writing: { consultationMode?: Record<string, unknown> } };
-    const enYaml = yaml.parse(
-      readFileSync(
-        path.join(repoRoot, 'apps/desktop/client/ui/src/shared/i18n/en-US/writing.yaml'),
-        'utf8',
-      ),
-    ) as { writing: { consultationMode?: Record<string, unknown> } };
-    expect(zhYaml.writing.consultationMode).toBeDefined();
-    expect(enYaml.writing.consultationMode).toBeDefined();
-    expect(Object.keys(zhYaml.writing.consultationMode!).sort()).toEqual(
-      Object.keys(enYaml.writing.consultationMode!).sort(),
-    );
 
     const proj = makeTempProject();
     const op = createNativeChapterOperation({

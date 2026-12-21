@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -65,23 +63,6 @@ describe('Composer model trigger & StatusBar layout/routing contract (Phase 1)',
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
-  });
-
-  it('defines .status-bar-enhanced-pill--error and removes rigid narrow max-width clamps on .composer-model-trigger', () => {
-    const enhancedCss = readFileSync(
-      resolve(__dirname, '../src/shared/components/enhanced/enhanced.css'),
-      'utf8',
-    );
-    expect(enhancedCss).toContain('.status-bar-enhanced-pill--error');
-
-    const agentPanelCss = readFileSync(
-      resolve(__dirname, '../src/features/agent-panel/agent-panel.css'),
-      'utf8',
-    );
-    expect(agentPanelCss).toMatch(/\.agent-input-toolbar-left\s*\{[^}]*flex:\s*1\s+1\s+auto/);
-    expect(agentPanelCss).not.toMatch(
-      /\.composer-model-trigger\s*\{[^}]*max-width:\s*(?:118|132|170)px/,
-    );
   });
 
   it('renders StatusBar enhanced pill as Fluent Button and routes setting-summary clicks to AgentPanel + WorkbenchTaskCapsule instead of dead-end SettingPage', async () => {

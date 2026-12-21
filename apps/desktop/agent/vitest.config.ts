@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
-// Pure in-memory unit suites (92 files, 1,206 tests):
+// Pure in-memory unit suites (91 files):
 // zero fs/tmpdir writes, zero better-sqlite3/persistence/workflow/jieba/child_process.
 // Run in per-file isolated `vmThreads` (`isolate: true`) without `./test/setup.ts`
 // (avoiding per-file `persistence` + `better-sqlite3` load and double GC).
@@ -99,7 +99,7 @@ const UNIT_TESTS = [
   'test/writing-memory.test.ts',
 ];
 
-// Fast (<2s) VM-compatible fs / lightweight-runtime suites (91 files):
+// Fast (<2s) VM-compatible fs / lightweight-runtime suites (90 files):
 // no direct better-sqlite3 / @node-rs/jieba / child_process / .realrun.
 // Run in per-file isolated `vmThreads` with `./test/setup.ts` DB cleanup (~1.66x faster than forks).
 const VM_FAST_TESTS = [
@@ -231,65 +231,97 @@ class CriticalPathSequencer extends BaseSequencer {
 //   以及所有未来新增测试文件；走 `forks` + `./test/setup.ts` 显式关闭 persistence dbCache。
 // - `vm-fast`：实测 <2s 且 100% 兼容 vmThreads 的 fs/轻量套件，走 `vmThreads` (`512MiB`) + `./test/setup.ts`。
 // - `unit`：92 份纯内存快单测（`pnpm run test:fast`），走 `vmThreads` (`512MiB`) 且免加载 `./test/setup.ts`。
+const HEAVY_TESTS = [
+  'test/sessionTranscriptFreshProcess.test.ts',
+  'test/sessionTranscriptFreshProcessChild.test.ts',
+];
+
+const isHeavyLane = process.env.CLOSURE_TEST_LANE === 'heavy';
+const normalizedCliArgs = process.argv.slice(2).map((arg) => arg.replace(/\\/g, '/'));
+const explicitHeavyTargets = new Set(
+  HEAVY_TESTS.filter((file) =>
+    normalizedCliArgs.some(
+      (arg) => !arg.startsWith('-') && (arg === file || arg.endsWith(`/${file}`)),
+    ),
+  ),
+);
+const defaultHeavyExclude = isHeavyLane
+  ? []
+  : HEAVY_TESTS.filter((file) => !explicitHeavyTargets.has(file));
+
+// Cap default worker concurrency on CI across all OSes (avoid 7 GiB RAM swap on macOS)
+// and on Windows dev hosts to prevent V8 Commit Charge OOM (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
 const parsedEnvMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10);
-// Cap default worker concurrency on Windows to prevent V8 Commit Charge OOM
-// when running alongside turbo --concurrency=2 (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
-const defaultMaxWorkers =
-  Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
+const defaultMaxWorkers = isHeavyLane
+  ? 1
+  : Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
     ? parsedEnvMaxWorkers
-    : process.platform === 'win32'
-      ? process.env.CI
-        ? 2
-        : 4
-      : undefined;
+    : process.env.CI
+      ? 2
+      : process.platform === 'win32'
+        ? 4
+        : undefined;
 
 export default defineConfig({
   test: {
     ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
-    testTimeout: process.env.CI ? 60_000 : 30_000,
-    hookTimeout: process.env.CI ? 60_000 : 30_000,
+    testTimeout: isHeavyLane ? 300_000 : process.env.CI ? 60_000 : 30_000,
+    hookTimeout: isHeavyLane ? 120_000 : process.env.CI ? 60_000 : 30_000,
     sequence: {
       sequencer: CriticalPathSequencer,
     },
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: 'integration',
-          environment: 'node',
-          pool: 'forks',
-          // 08-29 vitest 4 迁移专项 S1：每测试文件收尾显式关 persistence dbCache 全部句柄
-          // ——worker 拆卸期不再析构未 close 的 better-sqlite3 Database（详 test/setup.ts）。
-          setupFiles: ['./test/setup.ts'],
-          sequence: { groupOrder: 0 },
-          include: ['test/**/*.test.ts'],
-          exclude: [...UNIT_TESTS, ...VM_FAST_TESTS],
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'vm-fast',
-          environment: 'node',
-          pool: 'vmThreads',
-          vmMemoryLimit: '512MiB',
-          setupFiles: ['./test/setup.ts'],
-          sequence: { groupOrder: 1 },
-          include: VM_FAST_TESTS,
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'unit',
-          environment: 'node',
-          pool: 'vmThreads',
-          vmMemoryLimit: '512MiB',
-          setupFiles: [],
-          sequence: { groupOrder: 2 },
-          include: UNIT_TESTS,
-        },
-      },
-    ],
+    projects: isHeavyLane
+      ? [
+          {
+            extends: true,
+            test: {
+              name: 'heavy',
+              environment: 'node',
+              pool: 'forks',
+              setupFiles: ['./test/setup.ts'],
+              include: HEAVY_TESTS,
+            },
+          },
+        ]
+      : [
+          {
+            extends: true,
+            test: {
+              name: 'integration',
+              environment: 'node',
+              pool: 'forks',
+              // 08-29 vitest 4 迁移专项 S1：每测试文件收尾按需显式关 persistence dbCache 全部句柄
+              // ——worker 拆卸期不再析构未 close 的 better-sqlite3 Database（详 test/setup.ts）。
+              setupFiles: ['./test/setup.ts'],
+              sequence: { groupOrder: 0 },
+              include: ['test/**/*.test.ts'],
+              exclude: [...UNIT_TESTS, ...VM_FAST_TESTS, ...defaultHeavyExclude],
+            },
+          },
+          {
+            extends: true,
+            test: {
+              name: 'vm-fast',
+              environment: 'node',
+              pool: 'vmThreads',
+              vmMemoryLimit: '512MiB',
+              setupFiles: ['./test/setup.ts'],
+              sequence: { groupOrder: 1 },
+              include: VM_FAST_TESTS,
+            },
+          },
+          {
+            extends: true,
+            test: {
+              name: 'unit',
+              environment: 'node',
+              pool: 'vmThreads',
+              vmMemoryLimit: '512MiB',
+              setupFiles: [],
+              sequence: { groupOrder: 2 },
+              include: UNIT_TESTS,
+            },
+          },
+        ],
   },
 });

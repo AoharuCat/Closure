@@ -357,6 +357,11 @@ describe('D5 registered renderer generation lane', () => {
     expect(supportsNativeModel).not.toHaveBeenCalled();
     expect(runNativeOneShot).not.toHaveBeenCalled();
   });
+
+  it('getSoleWatchedProjectDir global watch helper remains removed from projectIpc exports', () => {
+    const src = readFileSync(path.resolve(__dirname, '../../main/ipc/projectIpc.ts'), 'utf-8');
+    expect(src).not.toMatch(/export\s+(?:function|const|let|var)\s+getSoleWatchedProjectDir\b/);
+  });
 });
 
 // ══ D-PORT-02（修正语义）：requestId 逻辑身份确定性 ══

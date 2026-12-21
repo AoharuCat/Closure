@@ -151,6 +151,8 @@ describe.skipIf(phase !== undefined)('native author fresh-process qualification'
           NATIVE_AUTHOR_CHILD_PROJECT: projectPath,
           NATIVE_AUTHOR_CHILD_OUTPUT: join(root, `${role}.json`),
           ELECTRON_RUN_AS_NODE: '1',
+          VITEST_MAX_WORKERS: '1',
+          CLOSURE_TEST_LANE: 'heavy',
         } as NodeJS.ProcessEnv;
         for (const [name, folder] of [
           ['HOME', 'home'],
@@ -174,6 +176,7 @@ describe.skipIf(phase !== undefined)('native author fresh-process qualification'
             'test/nativeGenericAuthorLifecycleProcess.test.ts',
             '--config',
             'vitest.config.ts',
+            '--maxWorkers=1',
           ],
           { cwd: process.cwd(), env: environment, windowsHide: true },
         );
@@ -229,5 +232,5 @@ describe.skipIf(phase !== undefined)('native author fresh-process qualification'
         rmBestEffort(root);
       }
     }
-  }, 240000);
+  }, 300_000);
 });

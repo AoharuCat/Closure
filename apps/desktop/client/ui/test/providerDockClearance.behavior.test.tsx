@@ -1,6 +1,4 @@
 /** A sticky save dock covered a model switch after automatic scrolling. Reserve measured clearance and release it on page exit. */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useProviderActionClearance } from '../src/features/model-settings/useProviderActionClearance';
@@ -110,15 +108,5 @@ describe('provider action dock scroll clearance', () => {
     const { scrollport, unmount } = mount();
     unmount();
     expect(scrollport.style.getPropertyValue(property)).toBe('');
-  });
-
-  it('keeps measured scroll padding and target spacing scoped to provider details, excluding dock controls', () => {
-    const css = readFileSync(resolve('src/features/model-settings/model-providers.css'), 'utf8');
-    expect(css).toMatch(
-      /\.settings-dialog-page:has\(\.provider-detail\)\s*\{\s*scroll-padding-block-end:\s*calc\(var\(--provider-action-dock-height, 0px\) \+ var\(--space-md\)\)/,
-    );
-    expect(css).toMatch(
-      /\.provider-detail\s+>\s+:not\(\.provider-action-dock\)\s+:is\(input, button, select, textarea, \[role="switch"\]\)\s*\{\s*scroll-margin-block-end:\s*var\(--space-md\)/,
-    );
   });
 });

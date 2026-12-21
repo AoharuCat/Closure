@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts --env-file=.env.agent",
     "test": "vitest --run",
+    "test:heavy": "node --input-type=module -e \"import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import path from 'node:path'; const vitest = path.join(path.dirname(createRequire(import.meta.url).resolve('vitest/package.json')), 'vitest.mjs'); const raw = process.argv.slice(1); const args = raw[0] === '--' ? raw.slice(1) : raw; const child = spawn(process.execPath, [vitest, 'run', '--maxWorkers=1', ...args], { stdio: 'inherit', env: { ...process.env, CLOSURE_TEST_LANE: 'heavy', VITEST_MAX_WORKERS: '1' } }); child.on('close', (code, sig) => (sig ? process.kill(process.pid, sig) : process.exit(code ?? 1)));\"",
     "test:fast": "vitest run --project unit --maxWorkers=8",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.fixtures.json --noEmit"

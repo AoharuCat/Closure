@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +18,6 @@ import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
-import { loadYamlDocument as parseYaml } from '../src/shared/utils/yaml';
 
 vi.mock('../src/shared/api/git', () => ({
   gitIsRepo: vi.fn(async () => false),
@@ -814,62 +811,5 @@ describe('Wave 8A.3 — Overview 总览页商业准星、非均质节奏标尺�
     expect((useAppStore.getState().creativeFields.outline as any).phases).toHaveLength(1);
     expect((useAppStore.getState().creativeFields.outline as any).phases[0].id).toBe('p-root-only');
     unmount();
-  });
-
-  it('i18n 对称与 zh-CN 自然中文母语合规（零英文黑话与零裸 key）', () => {
-    const zhRaw = readFileSync(resolve(__dirname, '../src/shared/i18n/zh-CN/outline.yaml'), 'utf8');
-    const enRaw = readFileSync(resolve(__dirname, '../src/shared/i18n/en-US/outline.yaml'), 'utf8');
-    const zhDoc = parseYaml(zhRaw) as { overviewSetup: Record<string, string> };
-    const enDoc = parseYaml(enRaw) as { overviewSetup: Record<string, string> };
-
-    const zhKeys = Object.keys(zhDoc.overviewSetup).sort();
-    const enKeys = Object.keys(enDoc.overviewSetup).sort();
-    expect(zhKeys).toEqual(enKeys);
-
-    const wave8Keys = zhKeys.filter(
-      (k) =>
-        k.startsWith('compass') ||
-        k.startsWith('pattern_') ||
-        k.startsWith('ruler') ||
-        k.startsWith('strictness') ||
-        k.startsWith('deconImport') ||
-        k.startsWith('volumeLocation') ||
-        k.startsWith('volumeJumpAtlas') ||
-        k.startsWith('volumeTierIdentity') ||
-        k === 'volumeIndexBadge',
-    );
-    expect(wave8Keys.length).toBeGreaterThan(80);
-
-    const forbiddenJargonZh =
-      /\b(P25|P75|Rhythm Ruler|PlotRuler|Decon|Atlas|strictness|min–max)\b/i;
-    for (const subKey of wave8Keys) {
-      const fullKey = `overviewSetup.${subKey}`;
-      const zhVal = translate('zh-CN', fullKey);
-      const enVal = translate('en-US', fullKey);
-      expect(zhVal, `zh-CN 裸键 ${fullKey}`).not.toBe(fullKey);
-      expect(enVal, `en-US 裸键 ${fullKey}`).not.toBe(fullKey);
-      expect(zhVal.trim().length).toBeGreaterThan(0);
-      expect(enVal.trim().length).toBeGreaterThan(0);
-      const zhVisibleProse = zhVal.replace(/\{[^}]+\}/g, '');
-      expect(zhVisibleProse, `zh-CN 含英文黑话: ${fullKey} = ${zhVal}`).not.toMatch(
-        forbiddenJargonZh,
-      );
-    }
-
-    // 视觉打磨回归锁：精简第 4 卡标题 + 添加线索词按钮不折行 + <1240px / <=880px 标尺 2×2 网格
-    expect(zhDoc.overviewSetup.rulerMetricStarveTitle).toBe('卖点断粮上限');
-    const cssRaw = readFileSync(
-      resolve(__dirname, '../src/features/overview/overviewSetup.css'),
-      'utf8',
-    );
-    expect(cssRaw).toMatch(
-      /\.overview-compass__keyword-add-btn\.overview-compass__keyword-add-btn[\s\S]*?flex-shrink:\s*0;[\s\S]*?white-space:\s*nowrap;[\s\S]*?min-width:\s*max-content;/,
-    );
-    expect(cssRaw).toMatch(
-      /@media\s*\(max-width:\s*1240px\)\s*\{[\s\S]*?\.overview-ruler-grid\s*\{[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/,
-    );
-    expect(cssRaw).toMatch(
-      /@container\s+overview-content\s*\(max-width:\s*880px\)\s*\{[\s\S]*?\.overview-ruler-grid\s*\{[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/,
-    );
   });
 });

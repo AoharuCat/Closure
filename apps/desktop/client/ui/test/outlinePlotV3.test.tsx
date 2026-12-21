@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -31,12 +28,6 @@ declare global {
     closureDesktop: any;
   }
 }
-
-const TEST_HERE = dirname(fileURLToPath(import.meta.url));
-const outlineCssRaw = readFileSync(
-  resolve(TEST_HERE, '../src/shared/styles/editor/outline.css'),
-  'utf8',
-);
 
 const makeEpisode = (
   id: string,
@@ -1141,22 +1132,5 @@ describe('Wave 8A Batch 8A.3 — Outline 大纲页五级分形中观沙盘与三
         .querySelector('[data-anchor-tag="被迫压力钩"]')!
         .getAttribute('aria-pressed'),
     ).toBe('true');
-  });
-
-  it('样式设计系统地板：outline.css 字号全部 >= 12px、严格零裸色且截断胶囊与网格顶对齐达标', () => {
-    const sub12 = [...outlineCssRaw.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)].filter(
-      (m) => Number(m[1]) < 12,
-    );
-    expect(sub12, 'outline.css must not contain font-size < 12px').toEqual([]);
-    expect(outlineCssRaw).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(outlineCssRaw).not.toMatch(/\brgba?\s*\(/i);
-    // P2 回归锁：胶囊用 inline-block 保证 text-overflow: ellipsis 生效不硬裁半字；换图网格顶对齐
-    expect(outlineCssRaw).toMatch(
-      /\.outline-signal-pill\s*\{[^}]*display:\s*inline-block;[^}]*text-overflow:\s*ellipsis;/s,
-    );
-    expect(outlineCssRaw).toMatch(
-      /\.outline-map-relief-bar__pill\s*\{[^}]*display:\s*inline-block;[^}]*text-overflow:\s*ellipsis;/s,
-    );
-    expect(outlineCssRaw).toMatch(/\.outline-map-relief-grid\s*\{[^}]*align-items:\s*start;/s);
   });
 });

@@ -14,7 +14,7 @@ import { finiteHttpModelResolver } from './finiteModelResolver';
 //      推断）；声明 turn#67 铸新域成功；同载荷重投（fresh host）= 零新派发 replay。
 //   S6 privateProfile §5f.4 效应前校验：junction 祖先 typed 拒、logdir 越根拒。
 //
-// 运行要求：ABI136 Electron runner（better-sqlite3 native；见 leafD5 头注）。
+// 运行要求：ABI136 Electron runner（better-sqlite3 native）。
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,7 +83,7 @@ afterAll(() => {
   }
 });
 
-// ══ 载荷/观察面 helpers（leafD5 harness 同形）══
+// ══ 载荷/观察面 helpers ══
 
 function writePlansRaw(projectPath: string, text: string): void {
   const orisonDir = path.join(projectPath, '.closure');

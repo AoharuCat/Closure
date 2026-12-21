@@ -15,9 +15,6 @@
  * 5. `KbIndexSettingsPage` 升级：4 项概览统计卡片、一键跳转「打开全局知识与预设中心」关闭设置并切至 guides Tab，
  *    以及静态校验 4 个受控命名空间 YAML 零 `.orison` 残留且双语键树 1:1 对称。
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -61,8 +58,6 @@ import { KbIndexSettingsPage } from '../src/features/kb-index/KbIndexSettingsPag
 import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
-
-const UI_ROOT = resolve(__dirname, '..');
 
 function docFixture(over: Partial<CraftKbDocSummary> = {}): CraftKbDocSummary {
   return {
@@ -200,22 +195,6 @@ function doneDeconJobFixture(): DeconJobDetail {
     reviews: [],
     reportCounts: { book_reading: 1 },
   };
-}
-
-function collectLeafKeys(obj: unknown, prefix = ''): string[] {
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    return prefix ? [prefix] : [];
-  }
-  const out: string[] = [];
-  for (const [key, val] of Object.entries(obj as Record<string, unknown>)) {
-    const next = prefix ? `${prefix}.${key}` : key;
-    if (val && typeof val === 'object' && !Array.isArray(val)) {
-      out.push(...collectLeafKeys(val, next));
-    } else {
-      out.push(next);
-    }
-  }
-  return out.sort();
 }
 
 beforeEach(() => {
@@ -771,11 +750,6 @@ describe('3. MaterialsPage 搜索 + 全局 .md 只读预览 + materials.css 零�
       ).toContain('续载正文');
     });
   });
-
-  it('materials.css 已彻底清零遗留 :not(.fui-) 垫片', () => {
-    const css = readFileSync(resolve(UI_ROOT, 'src/features/materials/materials.css'), 'utf8');
-    expect(css).not.toContain(':not(.fui-');
-  });
 });
 
 describe('4. DeconJobPanel Fluent v9 迁移与一键保存拆书配方包', () => {
@@ -913,45 +887,9 @@ describe('5. KbIndexSettingsPage 知识库概览统计、直达入口与双语 i
     expect(useAppStore.getState().activePage).toBe('craft');
     expect(consumeCraftHubTab()).toBe('guides');
   });
-
-  it('受控域 YAML（craft / decon，含 materials 与 kbIndex）零 .orison 路径暴露且 zh-CN / en-US 键树 1:1 严格对称', () => {
-    for (const ns of ['craft', 'decon'] as const) {
-      const zhRaw = readFileSync(resolve(UI_ROOT, `src/shared/i18n/zh-CN/${ns}.yaml`), 'utf8');
-      const enRaw = readFileSync(resolve(UI_ROOT, `src/shared/i18n/en-US/${ns}.yaml`), 'utf8');
-      expect(zhRaw.toLowerCase()).not.toContain('.orison');
-      expect(enRaw.toLowerCase()).not.toContain('.orison');
-      const zhKeys = collectLeafKeys(parseYaml(zhRaw));
-      const enKeys = collectLeafKeys(parseYaml(enRaw));
-      expect(zhKeys).toEqual(enKeys);
-    }
-  });
 });
 
-describe('6. Wave 10 视觉对比度与异步乱序取消守卫回归（#891 / #897）', () => {
-  it('手艺中心与视觉词典设置页彻底消除浅色白字白底 Badge（appearance="outline" + color="subtle"）', () => {
-    const targets = [
-      'src/features/craft/CraftGuidesView.tsx',
-      'src/features/craft/CraftGuideDetail.tsx',
-      'src/features/craft/CraftPacksView.tsx',
-      'src/features/craft/CraftPackDetail.tsx',
-      'src/features/craft/CraftSkillsView.tsx',
-      'src/features/craft/CraftSkillDetail.tsx',
-      'src/shared/components/settings/StudioDictionarySettingsPage.tsx',
-    ];
-    for (const rel of targets) {
-      const src = readFileSync(resolve(UI_ROOT, rel), 'utf8');
-      const badgeTags = src.match(/<Badge\b[^>]*>/gs) ?? [];
-      for (const tag of badgeTags) {
-        const hasOutline = /appearance=(?:"outline"|\{[^}]*'outline')/.test(tag);
-        const hasSubtle = /color=(?:"subtle"|\{[^}]*'subtle')/.test(tag);
-        expect(
-          hasOutline && hasSubtle,
-          `${rel} contains low-contrast outline+subtle Badge: ${tag}`,
-        ).toBe(false);
-      }
-    }
-  });
-
+describe('6. Wave 10 异步乱序取消守卫回归（#897）', () => {
   it('CraftPage 异步乱序守卫：快速切换 allowAdult 时慢旧响应不得覆写新状态', async () => {
     let resolveSlowR18!: (value: {
       docs: CraftKbDocSummary[];

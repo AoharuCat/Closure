@@ -33,7 +33,26 @@ const vitestCli = path.join(
   'vitest.mjs',
 );
 
-const maxWorkers = process.env.SHELL_TEST_MAX_WORKERS?.trim() || '2';
+const rawArgs = process.argv.slice(2);
+const strippedLeading = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
+const isHeavyFlag =
+  strippedLeading.includes('--heavy') || process.env.CLOSURE_TEST_LANE === 'heavy';
+const forwardedArgs = strippedLeading.filter((arg) => arg !== '--heavy');
+const rawShard = process.env.SHELL_TEST_SHARD?.trim() || '';
+if (rawShard && !/^\d+\/\d+$/.test(rawShard)) {
+  console.error(
+    `[test-electron] invalid SHELL_TEST_SHARD="${rawShard}" (expected "<index>/<total>")`,
+  );
+  process.exit(1);
+}
+const hasExplicitShardArg = forwardedArgs.some(
+  (arg) => arg === '--shard' || arg.startsWith('--shard='),
+);
+const shardArgs = rawShard && !hasExplicitShardArg ? [`--shard=${rawShard}`] : [];
+
+const maxWorkers = isHeavyFlag
+  ? process.env.SHELL_TEST_MAX_WORKERS?.trim() || '1'
+  : process.env.SHELL_TEST_MAX_WORKERS?.trim() || '2';
 
 // Isolate user-home / appdata so shell tests never read or write the developer's real
 // `~/.closure` (which on dev hosts contains DPAPI/safeStorage keys that fail closed under
@@ -44,7 +63,11 @@ const shouldIsolateHome =
   !process.env.CLOSURE_PRIVATE_PROFILE &&
   !process.env.ORISON_PRIVATE_PROFILE;
 let isolatedHomeDir = null;
-const childEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+const childEnv = {
+  ...process.env,
+  ELECTRON_RUN_AS_NODE: '1',
+  ...(isHeavyFlag ? { CLOSURE_TEST_LANE: 'heavy', VITEST_MAX_WORKERS: maxWorkers } : {}),
+};
 if (shouldIsolateHome) {
   isolatedHomeDir = mkdtempSync(path.join(tmpdir(), 'closure-shell-test-home-'));
   const isolatedAppData = path.join(isolatedHomeDir, 'appdata');
@@ -74,7 +97,7 @@ const cleanupIsolatedHome = () => {
 
 const child = spawn(
   electronExe,
-  [vitestCli, 'run', `--maxWorkers=${maxWorkers}`, ...process.argv.slice(2)],
+  [vitestCli, 'run', `--maxWorkers=${maxWorkers}`, ...shardArgs, ...forwardedArgs],
   {
     cwd: shellRoot,
     stdio: 'inherit',

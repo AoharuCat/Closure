@@ -1,0 +1,1217 @@
+{
+  "schema": "closure.test-standards-baseline.v1",
+  "entries": [
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/chapter-nodes.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/desire-emotion-seed.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/episode-batch-reviewer-v3.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/four-causes-seed.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/information-gap-seed.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/leaderPersonaAndBatchPrecheck.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/narrativeDepthAndStorycraft.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/six-step-seed.integration.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/style-card.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/wave18cSkillGuardAndStablePrefix.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/wave19bScreenwritingScalesAndSkills.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/wave4NativeFusion.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/wave8-p0-agent-nodes.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/agent/test/write-chapter-style-context.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/shell/test/wave6DeepInquiryDirectApply.test.ts"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/p1m2UiDomain5Fixes.test.tsx"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/wave10GenreCascade.test.tsx"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/wave1SettingPropUi.test.tsx"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/wave3aOverviewAndPersona.test.tsx"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/wave6CoreUiFixes.behavior.test.tsx"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/waveB2UiAndPerfGuardrails.behavior.test.tsx"
+    },
+    {
+      "rule": "no-non-guardrail-source-regex-lock",
+      "file": "apps/desktop/client/ui/test/waveR3ConfigSingleSource.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/polishWaveA3AgentRename.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round10RadarDbFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round13MediaPolicyFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round14AgentRenameExemptionJsonFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round16LiveStoryRadar.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round19SettingPrefixAndJudge.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round21AgentCtxCompactionReadCache.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round22DeepInquiryPolicy.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round22EntityRenameDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round23AgentCoreFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round25AgentCoreFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round26AgentContextAuditFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round27AgentIsoAndBgFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round28PublicSerializedAndSessionMeta.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round29BgTasksRetrievalAndDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round30SubagentRenameSessionFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round31BgTasksWatchdogSettled.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round32ProviderAndHelperFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/round9AgentFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave10a-contracts-agent-fixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave10AgentPresetInjection.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave10BriefAndChainHardening.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave10LcmAndRuntimeHardening.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave10ToolPolicyHardening.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave11DisclosureAndSkillHardening.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave11SessionStateAndRecall.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave12EnhancedAgent.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave13BgTurnOperationCapture.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave14SystemNoticeAndCitation.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave18bLeaderDisciplineAndTools.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave18cSkillGuardAndStablePrefix.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave19aProseJudgeAndDrift.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave19bChainDualReviewAndAutonomous.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave19bLeaderRadarAndTools.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave19bScreenwritingScalesAndSkills.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave20bBranchToolsPolicy.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave21aProseOrderAndProbes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave24aSevenStageAndPrewriteRelax.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave2AiRulesR18Fixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave4-cr-fixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave4NativeFusion.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave6-council-and-research.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave6-facade-and-plot.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave6bReadonlyUnblock.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave7-ctx-tools-atlas.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave7-valve-theory.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave8-p0-agent-nodes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave8-p0-agent-tools.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave8a-director-completeness.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave8b-atlas-core.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/wave8b-atlas-ecosystem.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/waveR2PromptDedupAndSovereignty.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/agent/test/waveR2SingleTrackChain.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/piDurable/wave10LcmProjectionAndWitness.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/polishWaveA1InfraSec.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/polishWaveA2DataHybrid.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/polishWaveA3SafeDeletePiCarrier.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/polishWaveA4VisualNoCooldown.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round10NetSecFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round10OptionalVisualTools.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round11DeconVisFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round11DocxInqUpdFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round11MatCraftFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round12CraftCanonOnlineFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round12ManagedToolsFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round13MediaH2oFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round13SandboxSqliteAtlasFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round13VisualPipeAuthFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round14InqWorldRestoreFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round14SecExportOcrFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round15BusLlamaGitFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round15ExportVolumeCoversShell.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round16RadarWorldGraphFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round16ShellIpcPrefsFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round17DualTrackWorldAtlasFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round17IpcBindNotifyArtifactFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round17PublishForceBlurShell.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round18AgentChainInboxAuthFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round18VisualAuthForceBlurShell.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round19CharGraphAndStoryGraphDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round20AgentEffectsRegression.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round20DualTrackReadAndMemoryLock.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round20IpcSandboxAndAuditSync.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round20ReviewRemediationDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round21ShellNetMediaHardening.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round21ShellReadsDualTrackAndSpoiler.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round22CocreationDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round22ShellIpcRegressions.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round22ShellTrackWriteWorldRadarFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round23ShellIpcFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round23ShowcaseDialogueHostZeroWrite.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round24ShellCoreFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round24ShellToolsFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round24VisualSecFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round25SafeDeleteDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round25ShellMiscFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round25ShellToolDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round26DupAndTrashFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round26ShellCoreFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round27BatchRulesVisionFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round27ScopedFetchAndCodecFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round27WorldSimAndPublishFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round28ChapterSecurityFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round28ShellDbAndCodexFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round29ExportSanitizerAndVisualTools.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round29ResearchSsrfMcpAndLifecycle.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round30CodexVisualDictAndProposeFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round30GitDirtyAndWinRenameFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round30SafeDeleteDupAndDeconAuthFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round31AssetDictAndGitDualTrackFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round31DerivedIndexAndRecallDualTrack.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round31VideoIngestAndWorldHorizonFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round32ProtoPathSearchFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round32VisualDictStatsAndPipelineLifecycle.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round6SafeDeleteAndMedia.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round6VisualExportFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round7ShellLockFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round8ShellBizFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round8ShellSecFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round9MatDeconFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/round9VisAtlasZipFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/tavernCompat/wave2aRegressions.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave0Ipc05x.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave10aShellRuntimeFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave10CraftKbAndPresetHub.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave10IpcDualTrackSync.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave10PackagingAndEnums.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave10SecurityToolHandlers.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave11AcpAndAbortHardening.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave11ColdStartReadContext.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave11DeleteCleanup.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave12AcpSwitchAndRetry.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave12EnhancedShell.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave12InquiryAndRerank.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave12PiDurableSlimming.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave13AcpAskYield.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave13AcpPromptBudget.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave13BgTurnAndRerank.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave14CompactionAuditProjection.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave14MaterialDisplayTitle.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave14SteeringRecoveryAndCancel.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave18bDeepInquiryEngine.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave18cLcmAndReadingDag.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave18dAllyAndIpc.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave19aHindsightEngine.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave19bHindsightIpcAndAutoRetain.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave19bOpeningArenaAndUnify.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave19bSchemaAndCompiler.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave20aContractsAndSqliteV22.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave20aHybridMergeAndReplay.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave20aShadowGitPlumbing.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave20bBranchAgentRunner.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave20bLeaderBusAndIpc.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave20bShadowToolExec.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave21aPhilosophyLensAndCompiler.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave2AiRulesShellFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave2CoreDualTrackGuardrails.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave2eShellIpcAndLocks.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave2ImgAndDeepInquiryGuardrails.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave3DeepCreationMultiOpenGuardrails.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave3MemoryAndDevBrandGuardrails.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave4-cr-fixes-shell.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave4ClosureChainFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave4ReadTools.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave4ReviewRemediation.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave4ShellIpcFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave5ShellInfraFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave5ShellRuntimeFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave6bReadonlyUnblock.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave6DeepInquiryDirectApply.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave6HybridRetrieval.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave7AtlasCardsValve.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave7GitAndSafeDelete.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave7PiLoopsAndInquiry.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave8b-links.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave8b-safedel-git.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave9aGraphInquiry.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/wave9bShellFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/waveBVecStatCacheRegression.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/waveBZeroInoCacheGuard.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/waveR2E9AndWorldAmendUnification.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/shell/test/waveR3PresetHubMigration.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/polishWaveB1CoreUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/polishWaveB2VisualUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/polishWaveB3ThemeAtlasGemini.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round10UiFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round11UiMatFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round12UiStreamToolsFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round13OutlineUndoModal.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round13ShowcaseExitCreateOpen.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round14UiExportSkillFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round15ExportVolumeCovers.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round15ThemeWritingStudioFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round16EditorTabsFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round16SettingsExportModalsFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round17EditorFindTimelineFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round17PublishForceBlurUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round18EditorOutlineImeFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round18PublishForceBlurCoverUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round18UiRaceAndAgentStatusFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round19FindReplaceAndUiGuards.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round25DeepInquirySliceRace.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round26MaterialsSliceRace.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round27UiStoresRaceFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round28EditorSaveAndEventsFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round28StoreResetAndWorldEpoch.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round29ExportFilterAndFileTabsRace.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round30PendingEditReconcileAndReopenFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round31CreativeFieldsLockRace.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round32VisualDictAndWritingRulesSync.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round8UiBizFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/round9UiFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave10GenreCascade.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave10PresetHub.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave11UiColdStartAndModals.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave12EnhancedUiRuntime.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave12EnhancedUiSettings.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave12InquiryRulingUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave14NoticeBannerAndLinks.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave14QueueDrawerAndDefaultMode.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave15ChatUnify.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave15Foundation.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave16MotionFoundation.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave17CrossSessionUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave17TypingReveal.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave18dAppEntryWiring.behavior.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave18dPanoramaCore.behavior.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave19cArenaCraftReceipt.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave19cCharRulesInlineAi.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave19cStructureOutline.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave1AtlasUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave1SettingPropUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave1UsageModelsUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave1WriteRulesUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave20cBranchMergeUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave21bPhilosophyAndProseOrderUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave2aImageStudioEvolutionUi.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave2b4bUiUpgrades.behavior.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave2SessionAndDualTrackUiGuard.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave2WritingEditorAndRulesFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3aOverviewAndPersona.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3bOutlineMirrorAndPrecheck.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3cSettingLocksAndTimeline.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3DeepCreationMultiOpenUi.behavior.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3dRulesLintExport.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3eWritingDrawerAndRescue.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave3Guards.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave4-cr-fixes-ui.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave4UiEditorFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave4UiReviewFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave4UiWorkflowBridges.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave6CoreUiFixes.behavior.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave6VisualStudioFixes.behavior.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave7DeleteValveOutline.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave7SettingCards.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave7WorldAndGit.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave9bExportTourDialogFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/wave9bProjectsLocaleCraftAtlasFixes.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/waveB2UiAndPerfGuardrails.behavior.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/waveR1SafeDeleteAndCacheSync.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/waveR3ConfigSingleSource.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "apps/desktop/client/ui/test/waveR3WritingUxConvergence.test.tsx"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/model-protocols/test/polishWaveA3GeminiForwardCompat.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/model-protocols/test/round10ImageNormalize.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/model-protocols/test/round14GoogleToolId.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/model-protocols/test/round30UnifiedSseDone.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/model-protocols/test/round8ProtocolFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/test/round25FrontmatterFixes.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/test/round26EmptyFrontmatter.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/test/round28SettingMdEdit.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/test/round29WorldCustomTablesPreset.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/test/round30AtomicWrite.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/test/round31WorldStateReduceArray.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave10a-scene-graph-schema.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave10PresetContracts.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave1a-contracts-and-locks.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave1b-rules-taxonomy-persona.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave4-contracts.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave6-mn-plot.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/shared-contracts/tests/wave9bVisualContracts.test.ts"
+    },
+    {
+      "rule": "no-wave-fragment-test-name",
+      "file": "packages/story-sync/test/round14FenceExtract.test.ts"
+    }
+  ]
+}

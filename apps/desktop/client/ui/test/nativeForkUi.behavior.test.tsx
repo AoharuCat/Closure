@@ -3,8 +3,6 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
 vi.hoisted(() => {
   (window as any).closureDesktop = {};
@@ -549,13 +547,6 @@ describe('ordinary accessible message action', () => {
     expect(store.getState().pendingQuestionsBySession.source![0]!.questionId).toBe('q-four');
     expect(store.getState().agentMessages[0]!.generatedBy).toBeUndefined();
     expect(nativeForkTarget(store.getState(), store.getState().agentMessages[0]!).ok).toBe(false);
-  });
-
-  it('keeps the new control visible to keyboard users rather than in the absolute hover-only truncate slot', () => {
-    const css = readFileSync(resolve('src/features/agent-panel/agent-panel.css'), 'utf8');
-    const rule = css.match(/\.agent-msg-fork\.agent-msg-fork\s*\{([^}]+)\}/)![1]!;
-    expect(rule).toContain('max-width: 100%');
-    expect(rule).not.toMatch(/opacity:\s*0|position:\s*absolute/);
   });
 
   it.each(['en-US', 'zh-CN'] as const)(

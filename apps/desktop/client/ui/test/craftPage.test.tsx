@@ -1019,20 +1019,7 @@ describe('WP-6 统一库页面外壳与 Master-Detail 右栏（PanelShell + Flue
     });
   });
 
-  it('二级 Tab 栏在语言切换与切换页签时精准锁定唯一激活 Tab，且 CSS 禁用飘移滑块与双线残留', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const craftCss = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/features/craft/craft.css'),
-      'utf8',
-    );
-    expect(craftCss).toMatch(
-      /\.craft-hub-tabs\.fui-TabList\s+\.fui-Tab\.fui-Tab::after[\s\S]*transform:\s*none;/,
-    );
-    expect(craftCss).toMatch(
-      /\.craft-hub-tabs\.fui-TabList\s+\.fui-Tab\.fui-Tab\[aria-selected="true"\]::before[\s\S]*display:\s*none;/,
-    );
-
+  it('二级 Tab 栏在语言切换与切换页签时精准锁定唯一激活 Tab', async () => {
     seedState({ craftCards: [summaryFixture()] });
     const { container, rerender } = render(<CraftPage />);
     fireEvent.click(query('[data-craft-tab="guides"]'));

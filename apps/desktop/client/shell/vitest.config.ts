@@ -43,6 +43,7 @@ const UNIT_TESTS = [
   'test/orisonFileProtocol.test.ts',
   'test/pathGuard.test.ts',
   'test/piDurable/jsonTransport.test.ts',
+  'test/piDurable/nativeEnhancedCoreClassification.test.ts',
   'test/piDurable/piGoogleVendorSeams.test.ts',
   'test/piDurable/workbenchSessionMigration.test.ts',
   'test/piDurable/workbenchTaskView.test.ts',
@@ -163,69 +164,111 @@ class CriticalPathSequencer extends BaseSequencer {
 //   （单次 ABI 探针 + 按需懒 GC）。
 // - `vm-fast`：46 份实测 <1.5s 且 100% 兼容 vmThreads 的轻 fs 套件，走 `vmThreads` (`512MiB`) 免 setup。
 // - `unit`：58 份纯内存无直写 fs 与安全表面快单测（`pnpm run test:fast`），走 `vmThreads` (`512MiB`) 免 setup。
+const HEAVY_TESTS = [
+  'test/retrievalScale.test.ts',
+  'test/worldStateScale.test.ts',
+  'test/nativeAuthorProfileLifecycleProcess.test.ts',
+  'test/nativeAuthorProfileAutoProcess.test.ts',
+  'test/nativeGenericAuthorLifecycleProcess.test.ts',
+  'test/nativeSettingDocumentAuthorProcess.test.ts',
+  'test/piDurable/freshProcess.test.ts',
+  'test/piDurable/freshProcessChild.test.ts',
+  'test/piDurable/nativeChapterBudget.test.ts',
+  'test/browserRuntime.test.ts',
+];
+
+const isHeavyLane = process.env.CLOSURE_TEST_LANE === 'heavy';
+const normalizedCliArgs = process.argv.slice(2).map((arg) => arg.replace(/\\/g, '/'));
+const explicitHeavyTargets = new Set(
+  HEAVY_TESTS.filter((file) =>
+    normalizedCliArgs.some(
+      (arg) => !arg.startsWith('-') && (arg === file || arg.endsWith(`/${file}`)),
+    ),
+  ),
+);
+const defaultHeavyExclude = isHeavyLane
+  ? []
+  : HEAVY_TESTS.filter((file) => !explicitHeavyTargets.has(file));
+
 const parsedEnvMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10);
-// Cap default worker concurrency on Windows to prevent V8 Commit Charge OOM
-// when running alongside turbo --concurrency=2 (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
-const defaultMaxWorkers =
-  Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
+// Cap default worker concurrency on CI across all OSes (avoid 7 GiB RAM swap on macOS)
+// and on Windows dev hosts to prevent V8 Commit Charge OOM (overridable via VITEST_MAX_WORKERS or CLI --maxWorkers).
+const defaultMaxWorkers = isHeavyLane
+  ? 1
+  : Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
     ? parsedEnvMaxWorkers
-    : process.platform === 'win32'
-      ? 4
-      : undefined;
+    : process.env.CI
+      ? 2
+      : process.platform === 'win32'
+        ? 4
+        : undefined;
 
 export default defineConfig({
   test: {
     ...(defaultMaxWorkers !== undefined ? { maxWorkers: defaultMaxWorkers } : {}),
-    testTimeout: process.env.CI ? 60_000 : 30_000,
-    hookTimeout: process.env.CI ? 60_000 : 30_000,
+    testTimeout: isHeavyLane ? 300_000 : process.env.CI ? 60_000 : 30_000,
+    hookTimeout: isHeavyLane ? 120_000 : process.env.CI ? 60_000 : 30_000,
     // 2026-10-20 vitest 5 迁移：vitest 5 把 clearMocks 默认值从 false 翻成 true——
     // 收集（collection）与执行（run）两轮求值间会清空 vi.hoisted mock 的 calls，
     // 「模块顶层 registerXxxIpc(...) 经 vi.mock('electron') 的 ipcMain.handle 落账、
     // 用例内 find 断言注册」的既有形态（agentDeleteSessionGuard / projectRunGate /
-    // researchCliTelemetryGate / leafG1 等一族）整族假红（注册被清，find 恒空）。
+    // researchCliTelemetryGate 等一族）整族假红（注册被清，find 恒空）。
     // 本仓测试按 vitest 4 语义写（beforeEach 自管 mockReset），显式还原默认。
     clearMocks: false,
     sequence: {
       sequencer: CriticalPathSequencer,
     },
-    projects: [
-      {
-        extends: true,
-        test: {
-          name: 'integration',
-          environment: 'node',
-          pool: 'threads',
-          // 08-29 vitest 4 迁移专项 S1：每测试文件收尾按需显式关 main/db 单例句柄 + 懒 GC（详 test/setup.ts）。
-          setupFiles: ['./test/setup.ts'],
-          sequence: { groupOrder: 0 },
-          include: ['test/**/*.test.ts'],
-          exclude: [...UNIT_TESTS, ...VM_FAST_TESTS],
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'vm-fast',
-          environment: 'node',
-          pool: 'vmThreads',
-          vmMemoryLimit: '512MiB',
-          setupFiles: [],
-          sequence: { groupOrder: 1 },
-          include: VM_FAST_TESTS,
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'unit',
-          environment: 'node',
-          pool: 'vmThreads',
-          vmMemoryLimit: '512MiB',
-          setupFiles: [],
-          sequence: { groupOrder: 2 },
-          include: UNIT_TESTS,
-        },
-      },
-    ],
+    projects: isHeavyLane
+      ? [
+          {
+            extends: true,
+            test: {
+              name: 'heavy',
+              environment: 'node',
+              pool: 'threads',
+              setupFiles: ['./test/setup.ts'],
+              include: HEAVY_TESTS,
+            },
+          },
+        ]
+      : [
+          {
+            extends: true,
+            test: {
+              name: 'integration',
+              environment: 'node',
+              pool: 'threads',
+              // 08-29 vitest 4 迁移专项 S1：每测试文件收尾按需显式关 main/db 单例句柄 + 懒 GC（详 test/setup.ts）。
+              setupFiles: ['./test/setup.ts'],
+              sequence: { groupOrder: 0 },
+              include: ['test/**/*.test.ts'],
+              exclude: [...UNIT_TESTS, ...VM_FAST_TESTS, ...defaultHeavyExclude],
+            },
+          },
+          {
+            extends: true,
+            test: {
+              name: 'vm-fast',
+              environment: 'node',
+              pool: 'vmThreads',
+              vmMemoryLimit: '512MiB',
+              setupFiles: [],
+              sequence: { groupOrder: 1 },
+              include: VM_FAST_TESTS,
+            },
+          },
+          {
+            extends: true,
+            test: {
+              name: 'unit',
+              environment: 'node',
+              pool: 'vmThreads',
+              vmMemoryLimit: '512MiB',
+              setupFiles: [],
+              sequence: { groupOrder: 2 },
+              include: UNIT_TESTS,
+            },
+          },
+        ],
   },
 });

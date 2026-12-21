@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -23,7 +24,13 @@ const api = vi.hoisted(() => ({
 vi.mock('../src/shared/api/filesystem', () => api);
 
 import { CommandPalette } from '../src/features/command-palette/CommandPalette';
+import {
+  PALETTE_MOTION_FALLBACK_MS,
+  useCommandPaletteLifecycle,
+} from '../src/features/command-palette/useCommandPaletteLifecycle';
+import { useGlobalShortcuts } from '../src/shared/hooks/useGlobalShortcuts';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useModalStackStore } from '../src/shared/store/modalStackStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 
 const openFile = vi.fn();
@@ -44,8 +51,62 @@ function renderPalette() {
   );
 }
 
+function PaletteLifecycleHarness({ onOpen }: { onOpen?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useCommandPaletteLifecycle({
+    open,
+    mode: 'commands',
+    onClose: () => setOpen(false),
+    inputRef,
+  });
+  useGlobalShortcuts({
+    'Shift+p': () => {
+      if (open) setOpen(false);
+      else {
+        onOpen?.();
+        setOpen(true);
+      }
+    },
+  });
+  return (
+    <div>
+      <button type="button" data-testid="palette-trigger" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <button type="button" data-testid="outside-btn">
+        Outside
+      </button>
+      {open && (
+        <div className="cmd-palette" role="dialog" aria-modal="true" data-testid="palette-surface">
+          <input ref={inputRef} data-testid="palette-input" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RealCommandPaletteHarness() {
+  useGlobalShortcuts({
+    'Shift+p': () => {
+      const s = useAppStore.getState();
+      if (s.paletteOpen && s.paletteMode === 'commands') s.closePalette();
+      else s.openPalette('commands');
+    },
+  });
+  return (
+    <ClosureFluentProvider>
+      <button type="button" data-testid="real-palette-trigger">
+        Open Palette Trigger
+      </button>
+      <CommandPalette />
+    </ClosureFluentProvider>
+  );
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  useModalStackStore.setState({ entries: [] });
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener() {},
@@ -195,5 +256,160 @@ describe('command palette file mode failures and listbox semantics', () => {
     fireEvent.change(combobox, { target: { value: '>settings' } });
     await waitFor(() => expect(useAppStore.getState().paletteMode).toBe('commands'));
     expect(await screen.findByRole('option', { name: 'Settings' })).toBeInTheDocument();
+  });
+
+  // Migrated from wave1ShellChromeFixes.test.tsx (P0-5): Escape outside input, focus restore, ModalStack clear, 3x Ctrl+Shift+P loops.
+  it('P0-5: CommandPalette closes on Escape outside input, restores focus, and toggles on 3x Ctrl+Shift+P', () => {
+    render(<PaletteLifecycleHarness />);
+    const trigger = screen.getByTestId('palette-trigger');
+    const outside = screen.getByTestId('outside-btn');
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(screen.getByTestId('palette-surface')).toBeInTheDocument();
+
+    outside.focus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('palette-surface')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(window, { key: 'P', ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId('palette-surface')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'P', ctrlKey: true, shiftKey: true });
+    expect(screen.queryByTestId('palette-surface')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'P', ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId('palette-surface')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('palette-surface')).not.toBeInTheDocument();
+    expect(useModalStackStore.getState().entries).toHaveLength(0);
+  });
+
+  it('P0-5: real <CommandPalette /> unmounts surface & backdrop across 3x Ctrl+Shift+P -> Escape loops in hidden document and restores trigger focus', () => {
+    const hiddenDesc = Object.getOwnPropertyDescriptor(document, 'hidden');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      currentProject: null,
+      paletteOpen: false,
+      paletteMode: 'commands',
+      settingsDialogOpen: false,
+      newProjectDialogOpen: false,
+      exportDialogOpen: false,
+      guideOpen: false,
+    });
+    try {
+      render(<RealCommandPaletteHarness />);
+      const trigger = screen.getByTestId('real-palette-trigger');
+      trigger.focus();
+      expect(document.activeElement).toBe(trigger);
+
+      for (let round = 0; round < 3; round++) {
+        fireEvent.keyDown(window, { key: 'P', ctrlKey: true, shiftKey: true });
+        expect(document.querySelectorAll('.cmd-palette')).toHaveLength(1);
+        expect(document.querySelectorAll('.cmd-palette-backdrop')).toHaveLength(1);
+        expect(document.querySelector<HTMLElement>('.cmd-palette')?.style.opacity).not.toBe('0');
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(document.querySelectorAll('.cmd-palette')).toHaveLength(0);
+        expect(document.querySelectorAll('.cmd-palette-backdrop')).toHaveLength(0);
+        expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+        expect(document.activeElement).toBe(trigger);
+        expect(useModalStackStore.getState().entries).toHaveLength(0);
+      }
+    } finally {
+      if (hiddenDesc) Object.defineProperty(document, 'hidden', hiddenDesc);
+      else delete (document as unknown as { hidden?: boolean }).hidden;
+    }
+  });
+
+  it('P0-5: real <CommandPalette /> forces stalled WAAPI enter/exit animations to finish in visible document across 3x Ctrl+Shift+P -> Escape loops', async () => {
+    vi.useFakeTimers();
+    const hiddenDesc = Object.getOwnPropertyDescriptor(document, 'hidden');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    const activeAnims = new WeakMap<Element, Set<Animation>>();
+    const origAnimate = Element.prototype.animate;
+    const origGetAnimations = Element.prototype.getAnimations;
+    const finishSpy = vi.fn();
+
+    Element.prototype.animate = function mockStalledAnimate() {
+      let set = activeAnims.get(this);
+      if (!set) {
+        set = new Set();
+        activeAnims.set(this, set);
+      }
+      const anim: Partial<Animation> = {
+        playState: 'running',
+        pending: false,
+        onfinish: null,
+        oncancel: null,
+        persist() {},
+        finish() {
+          finishSpy();
+          if (this.playState === 'finished') return;
+          (this as { playState: AnimationPlayState }).playState = 'finished';
+          set?.delete(this as Animation);
+          this.onfinish?.call(this as Animation, {} as AnimationPlaybackEvent);
+        },
+        cancel() {
+          (this as { playState: AnimationPlayState }).playState = 'idle';
+          set?.delete(this as Animation);
+          this.oncancel?.call(this as Animation, {} as AnimationPlaybackEvent);
+        },
+      };
+      set.add(anim as Animation);
+      return anim as Animation;
+    };
+    Element.prototype.getAnimations = function mockGetAnimations() {
+      return [...(activeAnims.get(this) ?? [])];
+    };
+
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      currentProject: null,
+      paletteOpen: false,
+      paletteMode: 'commands',
+      settingsDialogOpen: false,
+      newProjectDialogOpen: false,
+      exportDialogOpen: false,
+      guideOpen: false,
+    });
+
+    try {
+      render(<RealCommandPaletteHarness />);
+      const trigger = screen.getByTestId('real-palette-trigger');
+      trigger.focus();
+
+      for (let round = 0; round < 3; round++) {
+        act(() => {
+          fireEvent.keyDown(window, { key: 'P', ctrlKey: true, shiftKey: true });
+        });
+        expect(document.querySelectorAll('.cmd-palette')).toHaveLength(1);
+        await act(async () => {
+          vi.advanceTimersByTime(PALETTE_MOTION_FALLBACK_MS + 10);
+          await Promise.resolve();
+        });
+        expect(document.querySelectorAll('.cmd-palette')).toHaveLength(1);
+
+        act(() => {
+          fireEvent.keyDown(window, { key: 'Escape' });
+        });
+        await act(async () => {
+          vi.advanceTimersByTime(PALETTE_MOTION_FALLBACK_MS + 10);
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(document.querySelectorAll('.cmd-palette')).toHaveLength(0);
+        expect(document.querySelectorAll('.cmd-palette-backdrop')).toHaveLength(0);
+        expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+        expect(document.activeElement).toBe(trigger);
+        expect(useModalStackStore.getState().entries).toHaveLength(0);
+      }
+      expect(finishSpy).toHaveBeenCalled();
+    } finally {
+      Element.prototype.animate = origAnimate;
+      Element.prototype.getAnimations = origGetAnimations;
+      if (hiddenDesc) Object.defineProperty(document, 'hidden', hiddenDesc);
+      else delete (document as unknown as { hidden?: boolean }).hidden;
+      vi.useRealTimers();
+    }
   });
 });

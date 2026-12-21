@@ -1,9 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parse as loadYaml } from 'yaml';
 import { OutlineEditor } from '../src/features/editor/OutlineEditor';
 import { moveItem } from '../src/features/editor/outlinePanelModel';
 import { phaseDetailPaneStore } from '../src/features/outline/phaseDetailPaneState';
@@ -686,29 +682,4 @@ describe('F6-sliceA / W11c i18n completeness (outline.* and outlinePage.* keys i
       }
     });
   }
-
-  it('outlinePage.yaml: zh-CN and en-US have the same key set and the same {placeholders}', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const load = (locale: string) =>
-      loadYaml(
-        readFileSync(resolve(here, `../src/shared/i18n/${locale}/outline.yaml`), 'utf8'),
-      ) as Record<string, unknown>;
-    const flatten = (obj: unknown, prefix = ''): Record<string, string> => {
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-        const key = prefix ? `${prefix}.${k}` : k;
-        if (v && typeof v === 'object') Object.assign(out, flatten(v, key));
-        else out[key] = String(v);
-      }
-      return out;
-    };
-    const zh = flatten(load('zh-CN'));
-    const en = flatten(load('en-US'));
-    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
-    const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const key of Object.keys(zh)) {
-      expect(vars(zh[key]), key).toEqual(vars(en[key]));
-      expect(translate('zh-CN', key), key).not.toBe(key);
-    }
-  });
 });

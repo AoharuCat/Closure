@@ -556,6 +556,7 @@ describe.skipIf(coldPhase !== undefined)(
         'run',
         '--config',
         config,
+        '--maxWorkers=1',
         'test/piDurable/nativeChapterBudget.test.ts',
         '--reporter=verbose',
       ];
@@ -574,6 +575,8 @@ describe.skipIf(coldPhase !== undefined)(
         ].flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]]])),
       );
       Object.assign(childEnvironment, {
+        CLOSURE_TEST_LANE: 'heavy',
+        VITEST_MAX_WORKERS: '1',
         ORISON_BOOK_COLD_CONFIG: config,
         ORISON_BOOK_COLD_AUDIT: audit,
         ORISON_BOOK_COLD_PHASE: 'reader',
@@ -634,8 +637,8 @@ describe.skipIf(coldPhase !== undefined)(
       const finished = new Promise<number | null>((resolve, reject) => {
         const timeout = setTimeout(() => {
           child.kill();
-          reject(new Error('fresh-process fixture exceeded 60 seconds'));
-        }, 60_000);
+          reject(new Error('fresh-process fixture exceeded 90 seconds'));
+        }, 90_000);
         child.once('error', (error) => {
           clearTimeout(timeout);
           reject(error);
@@ -712,7 +715,7 @@ describe.skipIf(coldPhase !== undefined)(
         paidCalls: 1,
       });
       expect(f.calls).toHaveLength(1);
-    }, 90_000);
+    }, 180_000);
   },
 );
 

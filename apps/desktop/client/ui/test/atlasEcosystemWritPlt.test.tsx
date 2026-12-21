@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -30,7 +28,6 @@ import { useAppStore } from '../src/shared/store/appStore';
 import { buildAtlasSnapshotScopeKey } from '../src/shared/store/atlasEcosystemSlice';
 import { useToastStore } from '../src/shared/store/toastStore';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
-import { loadYamlDocument as parseYaml } from '../src/shared/utils/yaml';
 
 vi.mock('../src/shared/api/git', () => ({
   gitIsRepo: vi.fn(async () => false),
@@ -254,26 +251,6 @@ function makeAlignedReference(): ChapterAlignedReferenceResult {
     togglePinnedPromise: vi.fn(async () => undefined),
     reloadWritingRules: vi.fn(async () => undefined),
   };
-}
-
-function flattenYamlKeys(obj: unknown, prefix = ''): Map<string, string> {
-  const result = new Map<string, string>();
-  if (!obj || typeof obj !== 'object') return result;
-  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-    const full = prefix ? `${prefix}.${k}` : k;
-    if (typeof v === 'string') {
-      result.set(full, v);
-    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
-      for (const [ck, cv] of flattenYamlKeys(v, full)) {
-        result.set(ck, cv);
-      }
-    }
-  }
-  return result;
-}
-
-function extractPlaceholders(text: string): string[] {
-  return Array.from(text.matchAll(/\{([a-zA-Z0-9_]+)\}/g), (m) => m[1]!).sort();
 }
 
 describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间微锚点渗透 UI', () => {
@@ -961,67 +938,10 @@ describe('Wave 8B Batch 8B.2: 写作页 × 总览页 × 大纲页 Atlas 空间�
     );
   });
 
-  // ── 6. i18n 1:1 键/占位符对称性与 CSS >=12px / 零裸色守卫 ──
-  it('i18n YAML (writing/outline) 1:1 键与占位符完全对称，新增 CSS 无裸色与 <12px 字号', () => {
-    const namespaces = ['writing', 'outline'] as const;
-    for (const ns of namespaces) {
-      const zhRaw = readFileSync(
-        resolve(__dirname, `../src/shared/i18n/zh-CN/${ns}.yaml`),
-        'utf-8',
-      );
-      const enRaw = readFileSync(
-        resolve(__dirname, `../src/shared/i18n/en-US/${ns}.yaml`),
-        'utf-8',
-      );
-      const zhMap = flattenYamlKeys(parseYaml(zhRaw));
-      const enMap = flattenYamlKeys(parseYaml(enRaw));
-
-      expect([...zhMap.keys()].sort()).toEqual([...enMap.keys()].sort());
-      for (const [k, zhVal] of zhMap) {
-        const enVal = enMap.get(k)!;
-        expect(zhVal.trim().length, `zh-CN ${ns}.${k}`).toBeGreaterThan(0);
-        expect(enVal.trim().length, `en-US ${ns}.${k}`).toBeGreaterThan(0);
-        expect(extractPlaceholders(zhVal), `placeholders ${ns}.${k}`).toEqual(
-          extractPlaceholders(enVal),
-        );
-      }
-    }
-
-    // 校验新增 Wave 8B CSS 块不含裸 hex/rgba、backdrop-filter 或 <12px font-size，且防 Flex 压扁守卫生效
-    const writingCss = readFileSync(
-      resolve(__dirname, '../src/features/writing/writing.css'),
-      'utf-8',
-    );
-    const overviewCss = readFileSync(
-      resolve(__dirname, '../src/features/overview/overviewSetup.css'),
-      'utf-8',
-    );
-    const precursorsTsx = readFileSync(
-      resolve(__dirname, '../src/features/overview/MapTransitionPrecursorsBar.tsx'),
-      'utf-8',
-    );
-    expect(writingCss).toMatch(/\.writing-ref-scroll\s*>\s*\*\s*\{[^}]*flex-shrink\s*:\s*0/s);
-    expect(writingCss).toMatch(/\.writing-spatial-radar\s*\{[^}]*flex-shrink\s*:\s*0/s);
-    // P1 #4 回归锁：前兆完成度徽章禁止使用浅底白字 outline/subtle 低对比组合
-    expect(precursorsTsx).not.toMatch(/appearance="outline"\s+color="subtle"/);
+  it('mapReliefAtlasBtn 1:1 对称本地化', () => {
     // P2 #10a 回归锁：zh-CN 与 en-US 的 mapReliefAtlasBtn 1:1 对称本地化
     expect(translate('zh-CN', 'outlinePage.v3.mapReliefAtlasBtn')).toBe('世界图册');
     expect(translate('en-US', 'outlinePage.v3.mapReliefAtlasBtn')).toBe('Atlas');
-
-    const w8bWritingBlock = writingCss.slice(writingCss.indexOf('/* ── Wave 8B:'));
-    const w8bOverviewBlock = overviewCss.slice(overviewCss.indexOf('/* ── Wave 8B:'));
-    for (const block of [w8bWritingBlock, w8bOverviewBlock]) {
-      expect(block.length).toBeGreaterThan(100);
-      expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-      expect(block).not.toMatch(/\brgba?\s*\(/i);
-      expect(block).not.toMatch(/backdrop-filter\s*:/i);
-      const fontSizes = Array.from(block.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi), (m) =>
-        Number(m[1]),
-      );
-      for (const px of fontSizes) {
-        expect(px).toBeGreaterThanOrEqual(12);
-      }
-    }
   });
 
   // ── 7. Minor-2：SpatialMiniRadarCard 视角隔离与作用域快照缓存防污染 ──

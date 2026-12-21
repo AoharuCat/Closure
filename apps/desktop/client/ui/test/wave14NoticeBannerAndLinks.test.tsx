@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentMessageItem } from '../src/features/agent-panel/AgentMessageItem';
@@ -25,15 +23,6 @@ import { useToastStore } from '../src/shared/store/toastStore';
 import { renderNativeOutcomeErrorMessage } from '../src/shared/utils/agentErrorDisplay';
 import { renderAgentMessageMarkdown } from '../src/shared/utils/markdown';
 import { extractBakedUserAttachmentPrefix } from '../src/shared/utils/userAttachmentPrefix';
-
-const AGENT_PANEL_CSS = readFileSync(
-  resolve(__dirname, '../src/features/agent-panel/agent-panel.css'),
-  'utf8',
-);
-const FEEDBACK_CSS = readFileSync(
-  resolve(__dirname, '../src/shared/components/feedback/feedback.css'),
-  'utf8',
-);
 
 const initialAppState = useAppStore.getState();
 
@@ -238,22 +227,6 @@ describe('Wave 14 Issue 1: 系统通知全链路静默隐藏与消费面排除',
 });
 
 describe('Wave 14 Issue 2: 窄栏红框 MessageBar 双行 Grid 契约与同类横幅加固', () => {
-  it('agent-panel.css 解除旧 flex 冲突并锁定双类原生 Grid + flex-shrink: 0 兜底', () => {
-    expect(FEEDBACK_CSS).toMatch(
-      /\.closure-alert-banner\.fui-MessageBar\s*\{[^}]*flex-shrink:\s*0;[^}]*min-width:\s*0;[^}]*grid-template-columns:/s,
-    );
-    expect(FEEDBACK_CSS).toMatch(
-      /\.closure-alert-banner__body\.fui-MessageBarBody\s*\{[^}]*overflow-wrap:\s*anywhere;/s,
-    );
-    expect(FEEDBACK_CSS).toMatch(
-      /\.closure-alert-banner__actions\.fui-MessageBarActions\s*\{[^}]*flex-wrap:\s*wrap;/s,
-    );
-    expect(AGENT_PANEL_CSS).toMatch(/\.agent-model-retry-bar-host\s*\{[^}]*flex-shrink:\s*0;/s);
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-model-retry-bar__text\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*anywhere;/s,
-    );
-  });
-
   it('AgentMessages 报错条/警示条与 AgentMessageItem nativeOutcome 条均渲染 multiline MessageBar 结构', () => {
     useAppStore.setState({
       currentProject: {
@@ -424,7 +397,7 @@ describe('Wave 14 Issue 3: 假链接去伪装、closure-ref:// 安全跳转与 t
     }
   });
 
-  it('renderAgentMessageMarkdown 剥离 file:// 与恶意链接 href，保留合法 closure-ref:// 标记与 CSS 去伪装规则', () => {
+  it('renderAgentMessageMarkdown 剥离 file:// 与恶意链接 href，保留合法 closure-ref:// 标记', () => {
     const md = [
       '- 历史死链接：[card-ef8aea-1.md](file:///C:/Workspace/Demo/cards/card-ef8aea-1.md)',
       '- 恶意穿越：[越权文档](closure-ref://doc/../../secret.md)',
@@ -461,13 +434,6 @@ describe('Wave 14 Issue 3: 假链接去伪装、closure-ref:// 安全跳转与 t
     // 5. valid https preserved
     expect(anchors[4]?.getAttribute('href')).toBe('https://example.com/wiki');
     expect(anchors[4]?.hasAttribute('data-closure-ref-kind')).toBe(false);
-
-    // CSS guard: only a[href] is styled as link; a:not([href]) inherits plain text
-    expect(AGENT_PANEL_CSS).toMatch(
-      /\.agent-msg-md\s+a:not\(\[href\]\)\s*\{[^}]*color:\s*inherit;[^}]*text-decoration:\s*none;[^}]*cursor:\s*text;/s,
-    );
-    expect(AGENT_PANEL_CSS).toContain('.agent-msg-md a[href]');
-    expect(AGENT_PANEL_CSS).toContain('.agent-msg-md a[href^="closure-ref://"]');
   });
 
   it('AgentMessageItem 点击委托准确路由 https、closure-ref://inquiry 与 closure-ref://doc，拒绝死链接', async () => {

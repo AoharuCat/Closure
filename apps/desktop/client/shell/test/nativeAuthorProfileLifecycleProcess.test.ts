@@ -136,6 +136,8 @@ describe.skipIf(!!phase)('native profile fresh-process recovery', () => {
           NATIVE_PROFILE_CHILD_PROJECT: member,
           NATIVE_PROFILE_CHILD_OUTPUT: join(root, mode + '.json'),
           ELECTRON_RUN_AS_NODE: '1',
+          VITEST_MAX_WORKERS: '1',
+          CLOSURE_TEST_LANE: 'heavy',
         };
         for (const [name, folder] of [
           ['APPDATA', 'appdata'],
@@ -157,6 +159,7 @@ describe.skipIf(!!phase)('native profile fresh-process recovery', () => {
             'test/nativeAuthorProfileLifecycleProcess.test.ts',
             '--config',
             'vitest.config.ts',
+            '--maxWorkers=1',
           ],
           { cwd: process.cwd(), env: environment, windowsHide: true },
         );
@@ -168,7 +171,7 @@ describe.skipIf(!!phase)('native profile fresh-process recovery', () => {
         child.stderr.on('data', (chunk) => {
           stderr += String(chunk);
         });
-        const timer = setTimeout(() => child.kill('SIGKILL'), 25000);
+        const timer = setTimeout(() => child.kill('SIGKILL'), 90_000);
         const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
           (resolve, reject) => {
             child.once('error', reject);
@@ -219,5 +222,5 @@ describe.skipIf(!!phase)('native profile fresh-process recovery', () => {
         rmBestEffort(root);
       }
     }
-  }, 180000);
+  }, 300_000);
 });

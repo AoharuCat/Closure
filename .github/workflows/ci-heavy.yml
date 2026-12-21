@@ -1,0 +1,56 @@
+name: CI Heavy
+
+on:
+  schedule:
+    # Daily at 19:30 UTC (03:30 Asia/Shanghai)
+    - cron: '30 19 * * *'
+  workflow_dispatch:
+
+jobs:
+  heavy-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CLOSURE_TEST_LANE: heavy
+      SHELL_TEST_MAX_WORKERS: '1'
+      VITEST_MAX_WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Build offline visual dictionary
+        run: node scripts/build-visual-dictionary.mjs --offline-only
+
+      - name: Install Linux display and keychain packages (xvfb, libsecret, dbus)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
+
+      - name: Run heavy test lane
+        if: matrix.os != 'ubuntu-latest'
+        run: pnpm test:heavy
+
+      - name: Run heavy test lane (xvfb)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: xvfb-run -a --server-args="-screen 0 1280x800x24" pnpm test:heavy

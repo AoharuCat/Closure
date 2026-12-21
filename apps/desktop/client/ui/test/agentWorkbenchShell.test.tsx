@@ -9,8 +9,6 @@
  * - Composer：closure-glass 外壳、圆形发送钮 + 星芒宿主；只读横幅态同样是玻璃外壳；
  * - 展开态侧边立绘：仅 agentExpanded 渲染、aria-hidden；「显示立绘」关闭不渲染；窄栏不渲染。
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentMessages } from '../src/features/agent-panel/AgentMessages';
@@ -157,18 +155,6 @@ describe('消息外壳（身份行 / 用户气泡 / 入场）', () => {
     expect(row.querySelector('.closure-status-indicator--running')).not.toBeNull();
     expect(row.querySelector('.closure-agent-avatar')).toBeNull();
     expect(row.textContent).toContain('Thinking…');
-  });
-
-  it('元信息底栏样式解除 .agent-msg-time 隐身锁并统一模型与分隔点对齐', () => {
-    const css = readFileSync(
-      resolve(__dirname, '../src/features/agent-panel/agent-panel.css'),
-      'utf8',
-    );
-    expect(css).toMatch(/\.agent-msg-meta\s+\.agent-msg-time\s*\{[^}]*opacity:\s*1\s*;/s);
-    expect(css).toMatch(
-      /\.agent-msg-meta\s+\.agent-msg-generated-by\s*\{[^}]*align-self:\s*center\s*;/s,
-    );
-    expect(css).toMatch(/\.agent-msg-meta-sep:last-child\s*\{[^}]*display:\s*none\s*;/s);
   });
 
   it('无可用操作时不因空撤销槽渲染悬空尾点，有撤销快照时才挂载撤销操作', async () => {

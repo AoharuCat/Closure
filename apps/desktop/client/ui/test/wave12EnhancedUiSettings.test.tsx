@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
@@ -25,7 +22,6 @@ import {
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import { translate } from '../src/shared/i18n/useI18n';
-import { loadYamlDocument } from '../src/shared/utils/yaml';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
@@ -50,21 +46,8 @@ import {
   aggregateEnhancedVsRegularUsage,
 } from '../src/features/usage/UsageSettingsPage';
 
-const TEST_DIR = dirname(fileURLToPath(import.meta.url));
 const tZh = (key: string, vars?: Record<string, string | number>) => translate('zh-CN', key, vars);
 const tEn = (key: string, vars?: Record<string, string | number>) => translate('en-US', key, vars);
-
-function collectLeafKeys(node: unknown, prefix = ''): string[] {
-  if (!node || typeof node !== 'object' || Array.isArray(node)) {
-    return prefix ? [prefix] : [];
-  }
-  const keys: string[] = [];
-  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-    const next = prefix ? `${prefix}.${k}` : k;
-    keys.push(...collectLeafKeys(v, next));
-  }
-  return keys.sort();
-}
 
 function makeModelConfig(overrides?: Partial<ModelConfig>): ModelConfig {
   return {
@@ -154,27 +137,8 @@ describe('Wave 12 Enhanced Generation UI Group 2 (Settings, OpenRouter 3-bind, S
     vi.restoreAllMocks();
   });
 
-  describe('i18n symmetry and semantic accuracy', () => {
-    it('maintains 1:1 zh-CN / en-US leaf key parity across modelRoles and usagePanel keys', () => {
-      const i18nRoot = resolve(TEST_DIR, '../src/shared/i18n');
-      const zhRoles = loadYamlDocument(
-        readFileSync(resolve(i18nRoot, 'zh-CN/models.yaml'), 'utf8'),
-      );
-      const enRoles = loadYamlDocument(
-        readFileSync(resolve(i18nRoot, 'en-US/models.yaml'), 'utf8'),
-      );
-      expect(collectLeafKeys(zhRoles)).toEqual(collectLeafKeys(enRoles));
-
-      const zhSettings = loadYamlDocument(
-        readFileSync(resolve(i18nRoot, 'zh-CN/settings.yaml'), 'utf8'),
-      ) as Record<string, unknown>;
-      const enSettings = loadYamlDocument(
-        readFileSync(resolve(i18nRoot, 'en-US/settings.yaml'), 'utf8'),
-      ) as Record<string, unknown>;
-      expect(collectLeafKeys(zhSettings.usagePanel)).toEqual(
-        collectLeafKeys(enSettings.usagePanel),
-      );
-
+  describe('i18n semantic accuracy', () => {
+    it('describes preflight switches and tvdModeTagged fallback accurately', () => {
       // Group description no longer claims "all off by default" when preflight switches default on.
       expect(tZh('modelRoles.enhancedDescription')).not.toContain('默认全部关闭');
       expect(tEn('modelRoles.enhancedDescription')).not.toContain('All off by default');

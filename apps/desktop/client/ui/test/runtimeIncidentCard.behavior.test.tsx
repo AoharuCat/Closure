@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import fs from 'node:fs';
-import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeIncidentCardPayload } from '@closure/shared-contracts';
@@ -685,16 +683,6 @@ describe('RuntimeIncidentCard behavior & agentEvents state isolation', () => {
     }
     expect(wbStackText).toContain(tZh('agent.errorWorkbenchCheckpointPostFailed'));
     expect(wbStackText).toContain(tZh('agent.errorWorkbenchCheckpointPreFailed'));
-  });
-
-  it('keeps expanded virtualized user bubbles centered inside the reading column CSS rule', () => {
-    const agentPanelCssRaw = fs.readFileSync(
-      path.resolve(__dirname, '../src/features/agent-panel/agent-panel.css'),
-      'utf8',
-    );
-    expect(agentPanelCssRaw).toMatch(
-      /\.agent-panel--expanded\s+\.agent-messages\s*>\s*\[data-index\]/,
-    );
   });
 
   it('invokes resumeAgentBgTask on resume_bg_task action and supports failed bg task resume in ChildInspectHeader & ChainOutcome', async () => {

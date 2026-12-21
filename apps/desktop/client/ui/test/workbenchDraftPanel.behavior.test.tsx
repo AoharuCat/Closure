@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkbenchDraft } from '@closure/shared-contracts';
@@ -946,30 +944,5 @@ describe('native-backed workbench draft pane', () => {
     } finally {
       globalThis.requestAnimationFrame = rafBackup;
     }
-  });
-
-  it('locks workbench.css narrow drilldown contract without hardcoded 220px split or banned motion hacks', () => {
-    const css = readFileSync(
-      resolve(__dirname, '../src/features/agent-panel/workbench.css'),
-      'utf8',
-    );
-    expect(css).toMatch(/\.workbench-drafts-body\s*\{[^}]*container-name:\s*wb-drafts;/s);
-    expect(css).toMatch(/\.workbench-drafts-body\s*\{[^}]*container-type:\s*inline-size;/s);
-    expect(css).toContain('@container wb-drafts (max-width: 640px)');
-    expect(css).not.toMatch(/\.wb-draft-sidebar\s*\{[^}]*max-height:\s*220px/s);
-    expect(css).toMatch(/\.wb-draft-canvas\s+\.wb-draft-narrow-bar\s*\{[^}]*display:\s*none;/s);
-    expect(css).toMatch(/\.wb-draft-layout\[data-empty-library="true"\]:not\(\.is-detail-open\)/);
-    expect(css).toMatch(
-      /closure-fade-in\s+var\(--duration-normal\)\s+var\(--curve-decelerate-max\)/,
-    );
-    const narrowBlockIdx = css.indexOf('@container wb-drafts (max-width: 640px)');
-    expect(narrowBlockIdx).toBeGreaterThan(-1);
-    expect(narrowBlockIdx).toBeGreaterThan(css.indexOf('.wb-draft-owner-pill {'));
-    expect(narrowBlockIdx).toBeGreaterThan(css.indexOf('.wb-draft-toolbar {'));
-    expect(narrowBlockIdx).toBeGreaterThan(css.indexOf('.wb-draft-toolbar__right {'));
-    expect(narrowBlockIdx).toBeGreaterThan(
-      css.indexOf('.wb-draft-canvas .wb-draft-title-input textarea {'),
-    );
-    expect(css).not.toContain('0.01ms');
   });
 });

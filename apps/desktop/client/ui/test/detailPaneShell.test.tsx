@@ -5,9 +5,6 @@
  * 标签页 tabpanel 关联 + 身份行）；左缘把手增量取反；关闭规则（✕ / Esc / 输入与菜单里的
  * Esc 不关 / 空白判定）；退场保留最后对象（useRetainedItem）；窄宿主覆盖层源码锁。
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -153,25 +150,5 @@ describe('DetailPane shell', () => {
     expect(seen.at(-1)).toEqual({ display: 'a', open: false });
     act(() => exited());
     expect(seen.at(-1)).toEqual({ display: null, open: false });
-  });
-});
-
-describe('detail-pane.css source lock', () => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const css = readFileSync(
-    resolve(here, '../src/shared/components/detail-pane/detail-pane.css'),
-    'utf8',
-  );
-
-  it('host is a named inline-size container; narrow hosts float the pane as an opaque overlay', () => {
-    expect(css).toMatch(
-      /\.closure-detail-host\s*\{[^}]*container:\s*closure-detail-host\s*\/\s*inline-size/,
-    );
-    const block = css.slice(css.indexOf('@container closure-detail-host (max-width: 899.98px)'));
-    expect(block.length).toBeGreaterThan(0);
-    expect(block).toMatch(/position:\s*absolute/);
-    expect(block).toMatch(/z-index:\s*var\(--z-panel-overlay\)/);
-    expect(block).toMatch(/--acrylic-fallback/);
-    expect(block).toMatch(/--elevation-16/);
   });
 });

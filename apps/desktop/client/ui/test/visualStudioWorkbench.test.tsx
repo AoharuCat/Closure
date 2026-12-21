@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Konva from 'konva';
@@ -1491,34 +1488,7 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
     expect(screen.queryByTestId('vs-style-status-notice')).toBeNull();
   });
 
-  it('uses CSS Container Queries (zero viewport @media) and anti-squeeze grids across all 5 Visual Studio submodes', () => {
-    const cssPath = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      '../src/features/editor/visualAssets/studio/visualStudio.css',
-    );
-    const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
-    // Container-query architecture (responds to actual center-pane width even inside 1440px+ windows)
-    expect(css).not.toMatch(/@media\s*\(/);
-    expect(css).toContain('container: vs-host / inline-size;');
-    expect(css).toContain('container: vs-workspace / inline-size;');
-    expect(css).toContain('container: vs-card / inline-size;');
-    expect(css).toContain('container: vs-subtle / inline-size;');
-    expect(css).toMatch(/@container\s+vs-workspace\s*\(max-width:\s*839\.98px\)/);
-    expect(css).toMatch(/@container\s+vs-card\s*\(max-width:\s*799\.98px\)/);
-    expect(css).toMatch(/@container\s+vs-card\s*\(max-width:\s*639\.98px\)/);
-    expect(css).toMatch(/@container\s+vs-subtle\s*\(max-width:\s*399\.98px\)/);
-
-    // Anti-overlap guards: TabList wrap, Fluent Slider min-width override, Cover 100px auto-fit thumbs, Split-Beta sliders
-    expect(css).toMatch(/\.vs-main-scroll\s+\.fui-TabList\.fui-TabList\s*\{[^}]*flex-wrap:\s*wrap/);
-    expect(css).toMatch(/\.vs-host\s+\.fui-Slider\.fui-Slider\s*\{[^}]*min-width:\s*0/);
-    expect(css).toMatch(
-      /\.vs-cover-thumbs-row\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*116px\),\s*1fr\)\)/,
-    );
-    expect(css).toMatch(
-      /\.vs-slider-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/,
-    );
-
+  it('mounts responsive layout hooks across all 5 Visual Studio submodes', () => {
     // Verify all 5 submodes mount the expected responsive layout hooks
     const ui = render(<ImageStudioEditor />);
     expect(ui.container.querySelector('.vs-host')).not.toBeNull();
@@ -1556,22 +1526,6 @@ describe('Wave 9B.3 Native Fluent v9 Visual Studio Workbench', () => {
   });
 
   it('[Wave 10 VIS-P1-5 / VIS-P2-6 / VIS-P2-7 / VIS-P2-9] enforces single-row topbar overflow menu, deduplicated detail trigger, collapsible summary capsules + sticky CTA bar, centered EmptyState stage, unified Director filter states, and clarified Cover copy', async () => {
-    const cssPath = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      '../src/features/editor/visualAssets/studio/visualStudio.css',
-    );
-    const css = readFileSync(cssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
-    // CSS contracts: single-row topbar (wrap deferred below 720px), sticky stage & sticky CTA bar, spacious empty stage
-    expect(css).toMatch(/\.vs-topbar\s*\{[^}]*flex-wrap:\s*nowrap/);
-    expect(css).toMatch(/\.vs-toolbar-actions\s*\{[^}]*flex-wrap:\s*nowrap/);
-    expect(css).toMatch(/@container\s+vs-host\s*\(max-width:\s*719\.98px\)/);
-    expect(css).toMatch(
-      /\.vs-compose-stage-image\s*\{[^}]*min-height:\s*clamp\(200px,\s*30vh,\s*280px\)/,
-    );
-    expect(css).toMatch(/\.vs-compose-sticky-bar\s*\{[^}]*position:\s*sticky[^}]*bottom:\s*0/);
-    expect(css).toMatch(/\.vs-compose-sticky-cta\s*\{[^}]*grid-template-columns:/);
-
     const openSettingsSection = vi.fn();
     useAppStore.setState({ openSettingsSection });
 

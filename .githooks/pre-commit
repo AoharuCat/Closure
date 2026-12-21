@@ -14,6 +14,7 @@ node scripts/check-sanitized.mjs --staged
 HAS_CODE=0
 HAS_MD=0
 
+set -f
 OLD_IFS=$IFS
 IFS='
 '
@@ -28,6 +29,7 @@ for file in $STAGED_ALL; do
   esac
 done
 IFS=$OLD_IFS
+set +f
 
 if [ "$HAS_CODE" -eq 1 ]; then
   node scripts/clean-stale-comments.mjs --check-diff --staged
@@ -46,4 +48,17 @@ fi
 
 if [ "$HAS_MD" -eq 1 ]; then
   node scripts/check-docs-hygiene.mjs --public-only
+fi
+
+STAGED_TESTS=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.test\.(ts|tsx|js|jsx|mjs|cjs)$' || true)
+if [ -n "$STAGED_TESTS" ]; then
+  set -f
+  # shellcheck disable=SC2086
+  OLD_IFS=$IFS
+  IFS='
+'
+  set -- $STAGED_TESTS
+  IFS=$OLD_IFS
+  set +f
+  node scripts/quality/check-test-standards.mjs --files "$@"
 fi

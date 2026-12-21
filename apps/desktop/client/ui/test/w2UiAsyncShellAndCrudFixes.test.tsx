@@ -1,7 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { StrictMode } from 'react';
-import { parse as parseYaml } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
@@ -105,22 +102,6 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
-
-function flattenYamlKeys(obj: unknown, prefix = ''): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!obj || typeof obj !== 'object') return out;
-  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-    const nextKey = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      for (const [subK, subV] of flattenYamlKeys(v, nextKey)) {
-        out.set(subK, subV);
-      }
-    } else {
-      out.set(nextKey, String(v ?? ''));
-    }
-  }
-  return out;
 }
 
 function buildExportSnapshot(
@@ -233,31 +214,6 @@ describe('W2 UI Async Shell, Export D1/PDF, Git Checkout Reload & Global Save Gu
     useAppStore.setState({ currentProject: null } as never);
     clearCachedWritingRules();
     vi.useRealTimers();
-  });
-
-  it('maintains zh-CN / en-US workspace.yaml key symmetry for hydration progress and book name revert toast', () => {
-    const i18nRoot = path.resolve(__dirname, '../src/shared/i18n');
-    const zhFlat = flattenYamlKeys(
-      parseYaml(fs.readFileSync(path.join(i18nRoot, 'zh-CN/workspace.yaml'), 'utf8')),
-    );
-    const enFlat = flattenYamlKeys(
-      parseYaml(fs.readFileSync(path.join(i18nRoot, 'en-US/workspace.yaml'), 'utf8')),
-    );
-
-    expect([...zhFlat.keys()].sort()).toEqual([...enFlat.keys()].sort());
-    for (const key of [
-      'statusBar.hydrationShell',
-      'statusBar.hydrationChapters',
-      'statusBar.hydrationChaptersCount',
-      'statusBar.hydrationSources',
-      'statusBar.hydrationSourcesCount',
-      'statusBar.hydrationIndexing',
-      'statusBar.hydrationIndexingCount',
-      'workspace.projectNameEmptyReverted',
-    ]) {
-      expect(zhFlat.get(key)?.trim().length).toBeGreaterThan(0);
-      expect(enFlat.get(key)?.trim().length).toBeGreaterThan(0);
-    }
   });
 
   it('Track B: mounts WorkspaceProjectScope immediately on openProjectShell without blocking on Agent resume, guards dirty tabs & epochs in reconcileChaptersMeta, and hides StatusBar hydration pill on ready', async () => {

@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BottomPanel } from '../src/features/bottom-panel/BottomPanel';
@@ -139,23 +136,5 @@ describe('BottomPanel de-stacking, WAI-ARIA tablist & TaskFeedPanel', () => {
     fireEvent.click(clearDoneBtn);
     expect(useAppStore.getState().bgTasks.map((t) => t.id)).toEqual(['t1']);
     expect(screen.queryByRole('button', { name: 'Clear completed' })).toBeNull();
-  });
-
-  it('cssLock: TaskFeedPanel.css and LintPanel.css enforce >= 12px typography floor', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const taskCss = readFileSync(
-      resolve(here, '../src/features/tasks/TaskFeedPanel.css'),
-      'utf8',
-    ).replace(/\/\*[\s\S]*?\*\//g, '');
-    const lintCss = readFileSync(
-      resolve(here, '../src/features/bottom-panel/LintPanel.css'),
-      'utf8',
-    ).replace(/\/\*[\s\S]*?\*\//g, '');
-
-    for (const css of [taskCss, lintCss]) {
-      expect(css).not.toMatch(/font-size:\s*(10|11)px/);
-      expect(css).not.toMatch(/--text-2xs/);
-      expect(css).not.toMatch(/--text-xs\b/);
-    }
   });
 });

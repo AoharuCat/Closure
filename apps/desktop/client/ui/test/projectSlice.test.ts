@@ -953,4 +953,33 @@ describe('projectSlice regressions', () => {
     const [, , baseIds2] = sync.mock.calls[1];
     expect([...baseIds2].sort()).toEqual(['one', 'two']);
   });
+
+  // Migrated from wave1ShellChromeFixes.test.tsx (P0-4): Tier C 00000 showcase sandbox exclusion & self-healing.
+  it('recentProjectsSlice filters and self-heals showcase 00000 entries', () => {
+    localStorage.setItem(
+      'closure_recent_projects',
+      JSON.stringify([
+        { name: 'Showcase', path: '/showcase', projectId: '00000', isSandboxShowcase: true },
+        { name: 'My Novel', path: '/novels/my-novel', projectId: 'novel-1' },
+      ]),
+    );
+    const store = create<RecentProjectsSlice>()(createRecentProjectsSlice);
+    expect(store.getState().recentProjects.map((p) => p.projectId)).toEqual(['novel-1']);
+    const persisted = JSON.parse(localStorage.getItem('closure_recent_projects') || '[]');
+    expect(persisted.map((p: { projectId?: string }) => p.projectId)).toEqual(['novel-1']);
+
+    store.getState().addRecentProject({
+      name: 'Showcase',
+      path: '/showcase-2',
+      projectId: '00000',
+      isSandboxShowcase: true,
+    });
+    expect(store.getState().recentProjects).toHaveLength(1);
+
+    store.getState().replaceRecentProjects([
+      { name: 'Showcase', path: '/showcase-3', projectId: '00000' },
+      { name: 'Second Book', path: '/novels/second', projectId: 'novel-2' },
+    ]);
+    expect(store.getState().recentProjects.map((p) => p.projectId)).toEqual(['novel-2']);
+  });
 });

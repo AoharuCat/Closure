@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { parse as loadYaml } from 'yaml';
@@ -19,24 +16,6 @@ import zhOutlinePageRaw from '../src/shared/i18n/zh-CN/outline.yaml?raw';
 import enOutlinePageRaw from '../src/shared/i18n/en-US/outline.yaml?raw';
 import zhAgentRaw from '../src/shared/i18n/zh-CN/agent.yaml?raw';
 import enAgentRaw from '../src/shared/i18n/en-US/agent.yaml?raw';
-
-const TEST_HERE = dirname(fileURLToPath(import.meta.url));
-const safeDeleteCssRaw = readFileSync(
-  resolve(TEST_HERE, '../src/features/safe-delete/safeDelete.css'),
-  'utf8',
-);
-const outlineMirrorPrecheckCssRaw = readFileSync(
-  resolve(TEST_HERE, '../src/features/outline/outlineMirrorPrecheck.css'),
-  'utf8',
-);
-const timelineW7CssRaw = readFileSync(
-  resolve(TEST_HERE, '../src/features/timeline/timeline-w7.css'),
-  'utf8',
-);
-const detailPaneCssRaw = readFileSync(
-  resolve(TEST_HERE, '../src/shared/components/detail-pane/detail-pane.css'),
-  'utf8',
-);
 import { translate } from '../src/shared/i18n/useI18n';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
@@ -1164,10 +1143,7 @@ describe('Wave 7 M10 — OverviewPage.tsx:727 phase_ref 修复与大纲页 story
 });
 
 describe('Wave 7 Phase 1 QA Fixes — P1-11 / P1-12 / P2-1 回归锁', () => {
-  it('P1-11：末章回退命中硬冲突时渲染强制勾选框与禁用原因提示，勾选后解除死锁并执行回退；CSS 保留双类提权', async () => {
-    expect(safeDeleteCssRaw).toContain('.safe-delete-content.safe-delete-content');
-    expect(safeDeleteCssRaw).toContain('.safe-delete-actions.safe-delete-actions');
-
+  it('P1-11：末章回退命中硬冲突时渲染强制勾选框与禁用原因提示，勾选后解除死锁并执行回退', async () => {
     const conflictImpact: DeleteImpactReport = {
       target: { kind: 'chapter', id: 'ch-002', label: '第二章 霜剑临门' },
       basisRevision: 'rev-2',
@@ -1247,12 +1223,7 @@ describe('Wave 7 Phase 1 QA Fixes — P1-11 / P1-12 / P2-1 回归锁', () => {
     );
   });
 
-  it('P1-12：StoryUnitsSection 双行头部 + 集数单位 + 保留自定义 plot_mode/line_role + 渲染 functional_cast + detail-pane 1440px 停靠分栏', () => {
-    expect(detailPaneCssRaw).toContain('@container closure-detail-host (max-width: 899.98px)');
-    expect(detailPaneCssRaw).toContain(
-      '@container closure-detail-host (min-width: 720px) and (max-width: 899.98px)',
-    );
-
+  it('P1-12：StoryUnitsSection 双行头部 + 集数单位 + 保留自定义 plot_mode/line_role + 渲染 functional_cast', () => {
     setupWorkspace({
       creativeFields: {
         asset_cards: [{ id: 'char-1', type: 'character', name: '沈清河', tags: [] }],
@@ -1350,8 +1321,6 @@ describe('Wave 7 Phase 1 QA Fixes — P1-11 / P1-12 / P2-1 回归锁', () => {
   });
 
   it('P1-NEW-1：中文锁定阻断文案（已锁定，需先解锁或显式确认解锁后再操作）渲染临时解锁复选框并透传 confirmUnlockLocked: true', async () => {
-    expect(safeDeleteCssRaw).toContain('.safe-delete-content > .fui-MessageBar');
-
     const previewDeleteImpact = vi.fn(
       async (req: any): Promise<DeleteImpactReport> => ({
         target: { kind: 'setting_card', id: 'char-s-1', label: '沈清河' },
@@ -1601,22 +1570,7 @@ describe('Wave 7 Phase 1 QA Fixes — P1-11 / P1-12 / P2-1 回归锁', () => {
     ).toBe(true);
   });
 
-  it('Minor 2 & Minor 4：Wave 7 样式守卫（>=12px 字号地板 + 双类 Dialog 提权）与 timeline switchBranchConfirmMsg 双语占位符一致', () => {
-    expect(safeDeleteCssRaw).toContain('.safe-delete-dialog.safe-delete-dialog');
-    expect(safeDeleteCssRaw).toContain('.safe-delete-trash-dialog.safe-delete-trash-dialog');
-    expect(outlineMirrorPrecheckCssRaw).toContain('.outline-valve-dialog.outline-valve-dialog');
-
-    for (const [name, css] of [
-      ['safeDelete.css', safeDeleteCssRaw],
-      ['outlineMirrorPrecheck.css', outlineMirrorPrecheckCssRaw],
-      ['timeline-w7.css', timelineW7CssRaw],
-    ] as const) {
-      const sub12Matches = [...css.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)].filter(
-        (m) => Number(m[1]) < 12,
-      );
-      expect(sub12Matches, `${name} must not contain font-size < 12px`).toEqual([]);
-    }
-
+  it('Minor 4：timeline switchBranchConfirmMsg 双语占位符一致', () => {
     const zhSwitch = translate('zh-CN', 'timeline.switchBranchConfirmMsg', {
       from: 'main',
       to: 'if/alt',

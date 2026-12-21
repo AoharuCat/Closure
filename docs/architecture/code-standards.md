@@ -30,11 +30,20 @@
 
 | 工具 / 命令 | 职责与执行范围 |
 |---|---|
-| **`pnpm check:standards`** | **全仓统一规范总门禁**（CI 同步执行）：`check-engineering.mjs --strict-ratchet`（含 16 条架构规则零反弹）+ `check-i18n-parity.mjs --require-all-10`（含 G1a 10 语 Raw Emoji 0 新增与 G3a 15 组内部黑话 0 债务硬错，`scripts/quality/check-i18n-guards.test.mjs` 单测守护）+ `i18n-sync.mjs --report-dead --fail-on-dead` + `check-docs-hygiene.mjs` + `scripts/quality/check-architecture.test.mjs`。 |
+| **`pnpm check:standards`** | **全仓统一规范总门禁**（CI 同步执行）：`check-engineering.mjs --strict-ratchet`（含 16 条架构规则零反弹）+ `check-test-standards.mjs --strict-ratchet`（T1/T2/T3 测试卫生棘轮）+ `check-i18n-parity.mjs --require-all-10`（含 G1a 10 语 Raw Emoji 0 新增与 G3a 15 组内部黑话 0 债务硬错，`scripts/quality/check-i18n-guards.test.mjs` 单测守护）+ `i18n-sync.mjs --report-dead --fail-on-dead` + `check-docs-hygiene.mjs` + `scripts/quality/{check-architecture,check-i18n-guards,check-test-standards}.test.mjs`。 |
 | **`pnpm check:ui-probe`** | 隔离只读隐藏窗 CDP 视觉与 8 项不变量回归探针（`scripts/quality/ui-visual-probe.mjs`，固化 `1280×800@1x` / `1100×760@1x` DPI 归一化，支持 `--self-test` 离线校验与 `--screenshots <dir>` 截图复拍）。 |
 | **`pnpm verify`** | 本地/发版快速综合校验：`typecheck:fast` + `pnpm check:standards` + `pnpm check:bundle-size`（锁定 Wave 24 包体上限）。 |
 | **`pnpm format` / `pnpm format:check`** | **Biome 格式化器（`biome.json`，仅启用 formatter，关闭 linter/assist 不与 ESLint 冲突）**：统一 2 空格、LF、100 列宽、单引号、分号与尾逗号。 |
-| **`.githooks/pre-commit`** | 通过 **`node scripts/setup-git-hooks.mjs`**（或 `pnpm hooks:install`）一键启用；仅扫描暂存区变更文件（`< 3s`）：JS/TS/TSX/CSS 跑 `clean-stale-comments.mjs --check-diff --staged` 与 Biome 格式化校验，`.md` 跑 `check-docs-hygiene.mjs`。 |
+| **`.githooks/pre-commit`** | 通过 **`node scripts/setup-git-hooks.mjs`**（或 `pnpm hooks:install`）一键启用；仅扫描暂存区变更文件（`< 3s`）：JS/TS/TSX/CSS 跑 `clean-stale-comments.mjs --check-diff --staged` 与 Biome 格式化校验，`.md` 跑 `check-docs-hygiene.mjs --public-only`，暂存测试跑 `check-test-standards.mjs --files`。 |
+
+## 测试按风险精简与快慢分层契约（Test Hygiene）
+
+1. **聚焦高风险边界**：仅对数据防丢/持久化、安全/IPC/沙盒/双轨/权限、并发/状态机不变量与真实 bug 回归编写自动化测试；小改优先复用现有领域单测或靠类型/静态护栏兜底，禁止机械堆砌重复测试。
+2. **三类新增零容忍（`scripts/quality/check-test-standards.mjs --strict-ratchet`）**：
+   - **T1 (`no-non-guardrail-source-regex-lock`)**：严禁在非官方白名单测试中对仓内 `.css` / `.tsx` / `prompts/*.yaml` / `SKILL.md` / `src/prompt/` / `shared/i18n/*.yaml` 做 `readFileSync` 源码正则锁（合成 `tmpDir` 读写合法豁免）。
+   - **T2 (`no-per-page-i18n-test`)**：零债务硬错，严禁新增非白名单逐页 `*i18n*.test.ts(x)` 键表校验（10 语对称与死键统一由 `check-i18n-parity` + `i18n-sync` 兜底）。
+   - **T3 (`no-wave-fragment-test-name`)**：严禁新增 `wave*` / `round*` / `polish*` 过程波次碎片命名测试，须归入对应领域命名测试文件。
+3. **快慢分层（`test` vs `test:heavy`）**：默认 `pnpm test` 仅运行确定性单测与集成测试；百万字压测（`*Scale.test.ts`）、嵌套多进程 `SIGKILL` 崩溃恢复（`*Process.test.ts`）与真实 Chromium 运行时归入 `pnpm test:heavy`（独立 `ci-heavy.yml` 夜间/手动/发版前跑）。**严禁将任何 Tier C 快速安全/双轨/持久化回归移出常规 CI**。
 
 ## 研发与独立审查执行闭环
 

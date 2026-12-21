@@ -352,10 +352,15 @@ function resolveDefaultI18nDir(): string {
  */
 export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plugin {
   const i18nDir = path.resolve(options?.i18nDir ?? resolveDefaultI18nDir());
+  const shardedLocaleCache = new Map<string, CompiledLocaleShardsResult>();
 
   return {
     name: 'closure-i18n-precompile',
     enforce: 'pre',
+
+    buildStart() {
+      shardedLocaleCache.clear();
+    },
 
     resolveId(id) {
       if (id === VIRTUAL_I18N_MANIFEST_ID) {
@@ -396,7 +401,11 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
         const { locale, shard } = parseLocaleVirtualSpec(spec);
         const localeDir = path.join(i18nDir, locale);
         if (shard !== null) {
-          const compiled = compileLocaleDirectorySharded(localeDir, locale);
+          let compiled = shardedLocaleCache.get(locale);
+          if (!compiled) {
+            compiled = compileLocaleDirectorySharded(localeDir, locale);
+            shardedLocaleCache.set(locale, compiled);
+          }
           for (const filePath of compiled.sourceFiles) {
             this.addWatchFile(filePath);
           }
@@ -427,6 +436,12 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
         const locale = rel.split(path.sep)[0];
         if (!locale || !SAFE_LOCALE_RE.test(locale)) return;
 
+        const localeLower = locale.toLowerCase();
+        for (const cachedKey of [...shardedLocaleCache.keys()]) {
+          if (cachedKey === locale || cachedKey.toLowerCase() === localeLower) {
+            shardedLocaleCache.delete(cachedKey);
+          }
+        }
         for (const suffix of ['', '-p1', '-p2']) {
           const localeMod = server.moduleGraph.getModuleById(
             `${RESOLVED_LOCALE_PREFIX}${locale}${suffix}`,

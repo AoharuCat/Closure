@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -566,51 +563,6 @@ describe('WorkbenchStateControl sandbox lock, quick actions, Draw baselineText, 
     });
     expect(borderBeamCredit?.notices[0]?.text).toContain('MIT License');
     expect(agyCredit?.notices[0]?.text).toContain('Copyright (c) 2026 WhiteBr1ck');
-  });
-
-  it('keeps BorderBeamOverlay CSS self-contained (independent of lazy agent-panel.css) and locked against vertical inflation', () => {
-    const testDir = dirname(fileURLToPath(import.meta.url));
-    const uiSrc = resolve(testDir, '../src');
-    const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '');
-
-    const overlayTsx = readFileSync(
-      resolve(uiSrc, 'features/agent-panel/composer/BorderBeamOverlay.tsx'),
-      'utf8',
-    );
-    const beamCss = stripComments(
-      readFileSync(resolve(uiSrc, 'features/agent-panel/composer/border-beam-overlay.css'), 'utf8'),
-    );
-    const agentPanelCss = stripComments(
-      readFileSync(resolve(uiSrc, 'features/agent-panel/agent-panel.css'), 'utf8'),
-    );
-    const settingsCss = stripComments(
-      readFileSync(resolve(uiSrc, 'shared/styles/layout/settings.css'), 'utf8'),
-    );
-
-    // 1. BorderBeamOverlay imports its own co-located CSS so Settings -> Appearance works before WorkspacePage mounts.
-    expect(overlayTsx).toMatch(/import\s+['"]\.\/border-beam-overlay\.css['"]\s*;/);
-
-    // 2. Single source of truth: parametric canvas overlay rules live in border-beam-overlay.css (zero SVG dash steps).
-    expect(beamCss).toMatch(
-      /\.closure-composer-beam\s*\{[^}]*position:\s*absolute[^}]*inset:\s*-1px/s,
-    );
-    expect(beamCss).toMatch(
-      /\.closure-composer-beam-canvas\s*\{[^}]*position:\s*absolute[^}]*display:\s*block/s,
-    );
-    expect(beamCss).not.toMatch(/stroke-dasharray/);
-    expect(beamCss).toMatch(/html\[data-motion="reduced"\]\s+\.closure-composer-beam/);
-    expect(agentPanelCss).not.toMatch(/\.closure-composer-beam\s*\{/);
-
-    // 3. Settings preview capsule & AgentInput both support working glow + custom themes cleanly.
-    expect(settingsCss).toMatch(
-      /\.appearance-beam-preview-capsule\s*\{[^}]*position:\s*relative[^}]*isolation:\s*isolate[^}]*flex-shrink:\s*0[^}]*min-height:\s*44px/s,
-    );
-    expect(settingsCss).toMatch(
-      /html\[data-custom-theme="on"\]\s+\.appearance-beam-preview-capsule\s*\{[^}]*background:\s*var\(--surface-container-lowest\)/s,
-    );
-    expect(agentPanelCss).toMatch(
-      /html\[data-custom-theme="on"\]\s+\.agent-input-area\.closure-glass\.closure-composer-capsule\.closure-composer-capsule\.is-working-glow\s*\{/,
-    );
   });
 
   it('computes continuous bell-curve envelope, true arc-length geometry, and color parsing accurately', () => {

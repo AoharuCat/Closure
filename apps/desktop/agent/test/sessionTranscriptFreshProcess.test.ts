@@ -42,6 +42,8 @@ function runChild(
     timeout: 110_000,
     env: {
       ...process.env,
+      VITEST_MAX_WORKERS: '1',
+      CLOSURE_TEST_LANE: 'heavy',
       ORISON_TRANSCRIPT_CHILD_MODE: mode,
       ORISON_TRANSCRIPT_CHILD_PROJECT: projectPath,
       ORISON_TRANSCRIPT_CHILD_SESSION: sessionId,
