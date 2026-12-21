@@ -56,8 +56,10 @@ export function expandLinuxCaseInsensitiveFilters(
 /**
  * Linux GTK Save Dialogs do not auto-append the active filter extension when users type
  * a bare filename, causing `assertExternalSaveDialogPath` to reject the destination.
- * On Linux, append `.${defaultExt}` when `filePath` does not already end with it
- * (case-insensitive). Non-Linux platforms return `filePath` unchanged.
+ * On Linux, append `.${defaultExt}` ONLY when `filePath` has no explicit extension
+ * (`path.extname(filePath) === ''`); never rewrite an explicit extension (e.g. `.exe` or
+ * `.png`) so downstream `assertExternalSaveDialogPath` extension whitelists cannot be
+ * bypassed. Non-Linux platforms return `filePath` unchanged.
  */
 export function ensureSaveDialogExtension(
   filePath: string,
@@ -67,8 +69,7 @@ export function ensureSaveDialogExtension(
   if (platform !== 'linux') return filePath;
   const cleanExt = defaultExt.trim().replace(/^\.+/, '');
   if (!cleanExt || !filePath.trim()) return filePath;
-  const dotExtLower = `.${cleanExt.toLowerCase()}`;
-  if (filePath.toLowerCase().endsWith(dotExtLower)) return filePath;
+  if (path.extname(filePath) !== '') return filePath;
   return `${filePath}.${cleanExt}`;
 }
 

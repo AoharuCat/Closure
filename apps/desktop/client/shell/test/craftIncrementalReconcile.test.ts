@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 import { closeDb, getDb } from '../main/db/index';
 import * as vectors from '../main/db/vectorIntegration';
 import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
@@ -283,7 +283,7 @@ beforeEach(async (context) => {
   directory = path.join(fixture.home, 'v');
   file = context.task.name.startsWith('bundled ')
     ? path.join(fixture.home, 'resources', 'craft-kb', craftId + '.md')
-    : path.join(fixture.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb', craftId + '.md');
+    : path.join(resolveClosureDataDir({ homedir: fixture.home }), 'craft-kb', craftId + '.md');
   calls = [];
   unloads = 0;
   sourceIo.openFiles.clear();
@@ -591,7 +591,11 @@ it(cases[10]!, async () => {
 it(cases[11]!, async () => {
   const before = await snapshot();
   relocateBundled();
-  const userFile = path.join(fixture.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb', craftId + '.md');
+  const userFile = path.join(
+    resolveClosureDataDir({ homedir: fixture.home }),
+    'craft-kb',
+    craftId + '.md',
+  );
   mkdirSync(path.dirname(userFile), { recursive: true });
   writeFileSync(userFile, before.source);
   expect(

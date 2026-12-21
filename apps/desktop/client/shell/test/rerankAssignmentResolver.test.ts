@@ -5,7 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP },
   ipcMain: { handle: vi.fn() },
-  safeStorage: {},
+  safeStorage: {
+    getSelectedStorageBackend: () => 'gnome_libsecret',
+  },
 }));
 vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), info: vi.fn() }) }));

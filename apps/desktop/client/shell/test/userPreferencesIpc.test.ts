@@ -1,7 +1,8 @@
 import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { parseFlatYaml, WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import { parseFlatYaml } from '@closure/shared-contracts';
+import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserPreferencesConfig } from '@closure/shared-contracts';
@@ -209,12 +210,10 @@ describe('user preferences IPC round-trip', () => {
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(730);
 
     // 读侧 lenient（flat YAML 可手改，interfaceScale 同款）：手写盘文件越界 → 读路径归位。
-    mkdirSync(path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user'), { recursive: true });
-    writeFileSync(
-      path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user', 'preferences.yaml'),
-      'theme: system\nlocale: system\nusageRetentionDays: 6\n',
-      'utf-8',
-    );
+    const prefsDir = path.join(resolveClosureConfigDir({ homedir: TEST_HOME }), 'user');
+    const prefsFile = path.join(prefsDir, 'preferences.yaml');
+    mkdirSync(prefsDir, { recursive: true });
+    writeFileSync(prefsFile, 'theme: system\nlocale: system\nusageRetentionDays: 6\n', 'utf-8');
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(7);
 
     // 缺键保存保留磁盘既有合法 usageRetentionDays（经写时钳制）；真正无该键的存量文件读侧默认 90。
@@ -224,11 +223,7 @@ describe('user preferences IPC round-trip', () => {
     } as UserPreferencesConfig);
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(7);
 
-    writeFileSync(
-      path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user', 'preferences.yaml'),
-      'theme: system\nlocale: system\n',
-      'utf-8',
-    );
+    writeFileSync(prefsFile, 'theme: system\nlocale: system\n', 'utf-8');
     expect(((await load({})) as UserPreferencesConfig).usageRetentionDays).toBe(90);
   });
 
@@ -276,12 +271,8 @@ describe('onboarding preference owner', () => {
     status: 'in-progress',
     sections: { resources: 'deferred' },
   };
-  const preferencesPath = path.join(
-    TEST_HOME,
-    WORKSPACE_DIRECTORY_NAME,
-    'user',
-    'preferences.yaml',
-  );
+  const getPreferencesPath = () =>
+    path.join(resolveClosureConfigDir({ homedir: TEST_HOME }), 'user', 'preferences.yaml');
   beforeEach(() => {
     rmBestEffort(TEST_HOME);
     mkdirSync(TEST_HOME, { recursive: true });
@@ -303,6 +294,7 @@ describe('onboarding preference owner', () => {
       {},
       { theme: 'dark', locale: 'zh-CN', onboarding: progress, usageRetentionDays: 30 },
     );
+    const preferencesPath = getPreferencesPath();
     const first = readFileSync(preferencesPath, 'utf8');
     expect(typeof parseFlatYaml(first).onboarding).toBe('string');
     expect(JSON.parse(parseFlatYaml(first).onboarding as string)).toEqual(progress);
@@ -318,6 +310,7 @@ describe('onboarding preference owner', () => {
   it('rejects invalid progress before altering existing preference bytes', async () => {
     const { save } = getHandlers();
     await save({}, { theme: 'dark', locale: 'zh-CN', onboarding: progress });
+    const preferencesPath = getPreferencesPath();
     const before = readFileSync(preferencesPath, 'utf8');
     expect(() =>
       save({}, { theme: 'light', locale: 'en-US', onboarding: { ...progress, ready: true } }),
@@ -327,6 +320,7 @@ describe('onboarding preference owner', () => {
   it('does not discard existing preferences when a saved progress scalar is malformed', async () => {
     const { load, save } = getHandlers();
     await save({}, { theme: 'dark', locale: 'zh-CN' });
+    const preferencesPath = getPreferencesPath();
     writeFileSync(
       preferencesPath,
       `${readFileSync(preferencesPath, 'utf8')}onboarding: "broken-json"\n`,

@@ -5,6 +5,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeconCost, DeconStylePayload, Material } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 import {
   bindTestGlobalMaterialOwner,
   type BoundTestGlobalMaterialOwner,
@@ -301,7 +302,9 @@ describe('Round 24 (Convergence #20) — Shell Core Fixes', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'closure-r24-shell-core-'));
     tempRoots.push(root);
     fixture.home = path.join(root, 'home');
-    mkdirSync(path.join(fixture.home, '.closure', 'data'), { recursive: true });
+    mkdirSync(path.join(resolveClosureDataDir({ homedir: fixture.home }), 'data'), {
+      recursive: true,
+    });
     initProjectsRoot(path.join(fixture.home, 'Documents'));
   });
 

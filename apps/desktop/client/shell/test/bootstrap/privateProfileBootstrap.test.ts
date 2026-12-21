@@ -51,6 +51,8 @@ vi.mock('electron', () => {
         }
         return value;
       }),
+      getName: vi.fn(() => 'closure-test'),
+      setName: vi.fn(),
     },
     shell: {
       openPath: vi.fn(),

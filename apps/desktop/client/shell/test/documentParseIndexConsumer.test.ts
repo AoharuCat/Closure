@@ -53,6 +53,7 @@ import {
 import { derivedRelPathFor, ingestMaterial } from '../main/ipc/toolHandlers/materialIngest';
 import { readGlobalMaterialPublication } from '../main/runtime/piDurable/globalMaterialPublication';
 import { boot, mainFrame } from './piDurable/globalMaterialOwnerFixture';
+import { resolveRegistryStateRoot } from '../main/db/registryStateRoot';
 import type { GlobalMaterialOwnerRuntime } from '../main/runtime/piDurable/globalMaterialOwner';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -201,7 +202,7 @@ async function seed(
   mkdirSync(materialsRoot, { recursive: true });
   if (global) {
     globalOwner = await boot({
-      registryStateRoot: path.join(fixture.home, '.closure', 'data'),
+      registryStateRoot: resolveRegistryStateRoot(),
       materialsRoot,
     });
     bindGlobalMaterialOwner(globalOwner);

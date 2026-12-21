@@ -2,11 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, renameSync, mkdtempSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  WORKSPACE_DIRECTORY_NAME,
-  buildNativeReadContext,
-  projectDocumentSchema,
-} from '@closure/shared-contracts';
+import { buildNativeReadContext, projectDocumentSchema } from '@closure/shared-contracts';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 import type { CraftHit, EntryHit } from '@closure/shared-contracts';
 
 // Real-SQLite handler suite (mirror queryEvidenceWindow.test.ts harness): real
@@ -385,7 +382,11 @@ describe('query_craft material-chunk evidence honesty', () => {
   });
 
   it('non-material craft docs stay unchanged; the evidence note is material-anchors only', async () => {
-    const source = path.join(fixture.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb', 'global-doc.md');
+    const source = path.join(
+      resolveClosureDataDir({ homedir: fixture.home }),
+      'craft-kb',
+      'global-doc.md',
+    );
     mkdirSync(path.dirname(source), { recursive: true });
     writeFileSync(
       source,

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 import { bindGlobalMaterialOwner } from '../../main/db/materialIndexer';
 import { boot, mainFrame } from '../piDurable/globalMaterialOwnerFixture';
 import { rmBestEffort } from '../rmBestEffort';
@@ -15,16 +15,18 @@ export interface BoundTestGlobalMaterialOwner {
 }
 
 /**
- * Boots and binds a real global material owner rooted under `home/.closure/`
- * so tests exercising `upsertMaterialRow` / `registerMaterial` / decon pipelines
- * satisfy the production global-material owner admission invariant without
- * touching any real user profile.
+ * Boots and binds a real global material owner rooted under
+ * `resolveClosureDataDir({ homedir: home })` so tests exercising
+ * `upsertMaterialRow` / `registerMaterial` / decon pipelines satisfy the
+ * production global-material owner admission invariant without touching any
+ * real user profile.
  */
 export async function bindTestGlobalMaterialOwner(
   home: string,
 ): Promise<BoundTestGlobalMaterialOwner> {
-  const registryStateRoot = path.join(home, WORKSPACE_DIRECTORY_NAME, 'data');
-  const materialsRoot = path.join(home, WORKSPACE_DIRECTORY_NAME, 'materials');
+  const dataDir = resolveClosureDataDir({ homedir: home });
+  const registryStateRoot = path.join(dataDir, 'data');
+  const materialsRoot = path.join(dataDir, 'materials');
   const nativeDirectory = path.resolve(registryStateRoot, 'native', 'global-materials');
   rmBestEffort(nativeDirectory);
   mkdirSync(registryStateRoot, { recursive: true });

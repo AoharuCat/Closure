@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -487,6 +488,7 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     );
     const chromeMacBin = path.join(chromeMacosDir, 'Google Chrome');
     writeFileSync(chromeMacBin, 'MACHO-CHROME');
+    if (process.platform !== 'win32') chmodSync(chromeMacBin, 0o755);
 
     const macFetchedUrls: string[] = [];
     _setManagedToolsDepsForTest({
@@ -538,6 +540,11 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
     writeFileSync(brewFfmpeg, 'MACHO-FFMPEG');
     writeFileSync(brewFfprobe, 'MACHO-FFPROBE');
     writeFileSync(brewWhisper, 'MACHO-WHISPER');
+    if (process.platform !== 'win32') {
+      chmodSync(brewFfmpeg, 0o755);
+      chmodSync(brewFfprobe, 0o755);
+      chmodSync(brewWhisper, 0o755);
+    }
 
     const macWithBrew = await runManagedToolAction({ action: 'probe' });
     expect(macWithBrew.tools.ffmpeg).toMatchObject({
@@ -678,7 +685,7 @@ describe('managedTools — 3-tier auto-discovery, streaming download, cancel & Y
         executablePath: linkFfmpeg,
       });
       expect(snap.tools.ffmpeg.state).toBe('ready');
-      expect(snap.tools.ffmpeg.executablePath).toBe(realFfmpeg);
+      expect(snap.tools.ffmpeg.executablePath).toBe(realpathSync(realFfmpeg));
 
       // Broken symlink is still rejected
       const brokenLink = path.join(linkBinDir, 'ffmpeg-broken');

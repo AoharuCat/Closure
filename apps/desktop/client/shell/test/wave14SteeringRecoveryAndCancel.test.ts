@@ -127,7 +127,7 @@ describe('Wave 14 Fix 1: ACP supplement retirement preserves shared anchor prepa
     const root = makeTempRoot('closure-w14-fix1-');
     saveProject(root, createEmptyProjectDocument('Wave 14 Fix 1 ACP supplement fixture'));
     const executable = path.join(root, 'synthetic-acp.exe');
-    fs.writeFileSync(executable, 'SYNTHETIC_ACP_BINARY_V1', 'utf8');
+    fs.writeFileSync(executable, 'SYNTHETIC_ACP_BINARY_V1', { encoding: 'utf8', mode: 0o755 });
     const authSource = writeSyntheticAuth(root);
 
     const ref = { keyId: 'w14-acp', modelId: 'synthetic-acp-model' };
@@ -423,7 +423,7 @@ describe('Wave 14 Fix 1: ACP supplement retirement preserves shared anchor prepa
   it('still fails closed and marks prepared closed on real model errors, user aborts, and binary tampering', async () => {
     const root = makeTempRoot('closure-w14-fix1-neg-');
     const executable = path.join(root, 'synthetic-acp-neg.exe');
-    fs.writeFileSync(executable, 'SYNTHETIC_ACP_NEG_V1', 'utf8');
+    fs.writeFileSync(executable, 'SYNTHETIC_ACP_NEG_V1', { encoding: 'utf8', mode: 0o755 });
     const authSource = writeSyntheticAuth(root);
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     cleanups.push(() => registry.disposeAll());
@@ -529,11 +529,11 @@ describe('Wave 14 Fix 1: ACP supplement retirement preserves shared anchor prepa
 
       const prepared = await adapter.prepareTurn!(input);
       if (mode === 'binary-tamper') {
-        fs.writeFileSync(executable, 'TAMPERED_BINARY', 'utf8');
+        fs.writeFileSync(executable, 'TAMPERED_BINARY', { encoding: 'utf8', mode: 0o755 });
         await expect(prepared.assertCurrent(new AbortController().signal)).rejects.toThrow(
           'cli-acp-executable-tampered',
         );
-        fs.writeFileSync(executable, 'SYNTHETIC_ACP_NEG_V1', 'utf8');
+        fs.writeFileSync(executable, 'SYNTHETIC_ACP_NEG_V1', { encoding: 'utf8', mode: 0o755 });
         await prepared.close();
         return { launchClosed, physicalClosed };
       }

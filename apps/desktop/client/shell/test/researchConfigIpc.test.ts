@@ -46,6 +46,7 @@ const {
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => false),
+    getSelectedStorageBackend: vi.fn(() => 'gnome_libsecret'),
     encryptString: vi.fn(),
     decryptString: vi.fn(),
   },

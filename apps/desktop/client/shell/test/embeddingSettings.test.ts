@@ -50,6 +50,24 @@ vi.mock('../main/db/vectorIntegration', () => ({
   vectorIntegrationAvailable: () => !!fixture.active,
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), error: vi.fn() }) }));
+vi.mock('../main/model/localEmbedding/owner/runtimeCatalog', () => ({
+  getEmbeddingRuntimeCatalogs: () => [
+    Object.freeze({
+      platform: process.platform,
+      arch: process.arch,
+      entry: 'node_modules/@huggingface/transformers/dist/transformers.node.mjs',
+      checksumCalibrated: true,
+      missingArtifacts: Object.freeze([]),
+      files: Object.freeze([
+        Object.freeze({
+          path: 'node_modules/@huggingface/transformers/dist/transformers.node.mjs',
+          size: 1,
+          sha256: '0'.repeat(64),
+        }),
+      ]),
+    }),
+  ],
+}));
 vi.mock('../main/model/localEmbedding/owner/factory', () => ({
   createTrustedEmbeddingOwner: (...args: unknown[]) => {
     fixture.create(...args);

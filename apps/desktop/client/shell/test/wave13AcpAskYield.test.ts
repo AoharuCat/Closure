@@ -199,7 +199,7 @@ async function createWarmAcpHarness(
   options: { readonly executableVersion?: string } = {},
 ) {
   const executable = path.join(root, `agy-${randomUUID()}.exe`);
-  await fs.writeFile(executable, 'ACP_W13_YIELD_BIN');
+  await fs.writeFile(executable, 'ACP_W13_YIELD_BIN', { mode: 0o755 });
   const source = path.join(root, 'selected/.gemini');
   await fs.mkdir(path.join(source, 'antigravity-cli'), { recursive: true });
   await fs.writeFile(path.join(source, 'settings.json'), '{}');

@@ -25,7 +25,7 @@ const {
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => true),
-    getSelectedStorageBackend: vi.fn(() => 'dpapi'),
+    getSelectedStorageBackend: vi.fn(() => 'gnome_libsecret'),
     encryptString: vi.fn((value: string) => Buffer.from(value, 'utf8')),
     decryptString: vi.fn((buf: Buffer) => buf.toString('utf8')),
   },

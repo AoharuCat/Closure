@@ -699,7 +699,7 @@ describe('Macro P0-1 — parse_document dual-track, anti-spoiler, POV & internal
       readContext: unavailableCtx,
     });
     const unavailAdultMatRes = await parseDoc({
-      params: { filePath: 'materials/adult-ref.md' },
+      params: { filePath: 'materials/db-adult.md' },
       projectDir: fix.projectDir,
       sessionId: 's1',
       abort: new AbortController().signal,

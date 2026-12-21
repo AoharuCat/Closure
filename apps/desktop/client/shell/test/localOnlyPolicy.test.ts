@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: {
     isEncryptionAvailable: () => true,
-    getSelectedStorageBackend: () => 'dpapi',
+    getSelectedStorageBackend: () => 'gnome_libsecret',
     encryptString: (value: string) => Buffer.from(value, 'utf8'),
     decryptString: (value: Buffer) => value.toString('utf8'),
   },

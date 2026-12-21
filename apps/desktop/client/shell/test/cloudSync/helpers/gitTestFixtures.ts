@@ -50,6 +50,7 @@ export function createFakeVault(available = true): StrictSecretVault {
   return createStrictSecretVault({
     storage: {
       isEncryptionAvailable: () => available,
+      getSelectedStorageBackend: () => 'gnome_libsecret',
       encryptString: (plain: string) => Buffer.from(`enc:${plain}`, 'utf8'),
       decryptString: (buf: Buffer) => {
         const s = buf.toString('utf8');

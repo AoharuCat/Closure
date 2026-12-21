@@ -4,10 +4,10 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   writeFileSync,
   unlinkSync,
   renameSync,
-  rmdirSync,
   linkSync,
   symlinkSync,
 } from 'node:fs';
@@ -399,7 +399,8 @@ it('linked foreign directories and source paths are refused without crossing the
       /path-invalid/,
     );
   } finally {
-    rmdirSync(junction);
+    if (process.platform === 'win32') rmdirSync(junction);
+    else unlinkSync(junction);
   }
   expect(
     getDb()
@@ -653,7 +654,8 @@ it('registered project directory aliases retain current zero witnesses in qualif
     expect((await reindexAllSettingMd(alias, deps)).reindexed).toBe(2);
     expect(qualifySettingLinkIndex(getDb(), alias, projectId).coverage.status).toBe('current');
   } finally {
-    rmdirSync(alias);
+    if (process.platform === 'win32') rmdirSync(alias);
+    else unlinkSync(alias);
   }
 });
 

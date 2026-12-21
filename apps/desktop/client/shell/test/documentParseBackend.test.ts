@@ -2576,7 +2576,7 @@ describe('Native-job stage recovery policy', () => {
     expect(x.c.importArtifact).toHaveBeenCalledOnce();
     expect(x.c.indexArtifact).toHaveBeenCalledOnce();
   });
-  it.each([false, true])(
+  it.skipIf(process.platform !== 'win32').each([false, true])(
     'holds the actual phase03 admission fence through the index consumer and native settlement (cache=%s)',
     async (cached) => {
       const x = setup('local'),

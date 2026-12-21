@@ -366,7 +366,7 @@ describe('ACP Disconnect Infinite Hang & Auto-Compaction Recovery', () => {
 
     it('retries compaction-summary mid-stream EOF cleanly without disabling retry on first chunk', async () => {
       const executable = path.join(root, 'synthetic-agy.exe');
-      await fs.writeFile(executable, 'ACP_COMPACTION_BIN');
+      await fs.writeFile(executable, 'ACP_COMPACTION_BIN', { mode: 0o755 });
       const registry = createAgyBridgeRegistry({ warn: () => {} });
       const modelOptions: SessionConfigOption[] = [
         {
@@ -731,7 +731,7 @@ describe('ACP Disconnect Infinite Hang & Auto-Compaction Recovery', () => {
 
     it('auto-retries mid-turn (epoch > 0) disconnect before new output with zero duplicate tool calls, and fails cleanly when partial prose was emitted', async () => {
       const executable = path.join(root, 'synthetic-agy-epoch.exe');
-      await fs.writeFile(executable, 'ACP_EPOCH_RETRY_BIN');
+      await fs.writeFile(executable, 'ACP_EPOCH_RETRY_BIN', { mode: 0o755 });
       const registry = createAgyBridgeRegistry({ warn: () => {} });
       const modelOptions: SessionConfigOption[] = [
         {

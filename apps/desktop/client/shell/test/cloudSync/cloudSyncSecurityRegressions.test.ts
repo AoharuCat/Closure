@@ -374,6 +374,7 @@ describe('Cloud sync security regressions (#1, #2, #3, #6, #7, #10, Minor #1-#2)
       platform: 'win32',
       storage: {
         isEncryptionAvailable: () => true,
+        getSelectedStorageBackend: () => 'gnome_libsecret',
         encryptString: (s) => Buffer.from(`enc:${s}`, 'utf8'),
         decryptString: (b) => b.toString('utf8').replace(/^enc:/, ''),
       },

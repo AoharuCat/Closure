@@ -750,6 +750,7 @@ it('same-operation ask_author B invalidates the memoized whole-book scope for th
   allowPath(root);
   const metaId = writeRawScopeProject(root, 'Raw scope A then B');
   const profilePath = path.join(route.home, '.closure/author_profile.md');
+  mkdirSync(path.dirname(profilePath), { recursive: true });
   writeFileSync(profilePath, 'Author preface\n');
   _setAuthorProfilePathForTest(profilePath);
   const identity = resolveProjectWorkIdentity(root);

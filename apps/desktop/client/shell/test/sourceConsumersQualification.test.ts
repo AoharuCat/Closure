@@ -1043,12 +1043,12 @@ describe.skipIf(!sqliteUsable)('S5 source consumers qualification (real db/files
   });
 
   it('CR-33：win32 大小写变体 project_path 不误诊外来 work（两侧 resolve + 大小写归一）', () => {
-    const variant = process.platform === 'win32' ? PROJECT_A.slice(0, -6) + 'PROJ-A' : PROJECT_A; // POSIX 大小写敏感：变体即另一路径，保持 identity-mismatch 语义
+    const variant = PROJECT_A.slice(0, -6) + 'PROJ-A'; // POSIX 大小写敏感：变体即另一路径，保持 identity-mismatch 语义
     makeResearchRunsStore({ activityId: 'act-case', projectPath: variant }, [
       { consumerKey: 'k1', sourceKey: 'material:main-notes', revision: 'r1-aaaaaaaa' },
     ]);
     const observed = observeResearchSourceRevision(PROJECT_A, 'act-case/material:main-notes');
-    if (process.platform === 'win32') {
+    if (process.platform === 'win32' || process.platform === 'darwin') {
       expect(observed).toEqual({ ok: true, revision: 'r1-aaaaaaaa' });
     } else {
       expect(observed.ok).toBe(false);

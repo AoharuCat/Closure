@@ -9,6 +9,7 @@ import {
   type AtlasWorkspace,
 } from '@closure/shared-contracts/atlas';
 import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { isMacosSystemRootSymlinkAncestor } from '../platform/macosPath';
 
 /** Main-created witness for the actual registered work and author snapshot.
  * assertCurrent must requalify work/registry/path, restore state and source revision. */
@@ -74,7 +75,13 @@ export function assertOrdinaryAtlasPath(
       throw error;
     }
     const directory = index < parts.length - 1 || kind === 'directory';
-    if (stat.isSymbolicLink() || (directory ? !stat.isDirectory() : !stat.isFile()))
+    if (stat.isSymbolicLink()) {
+      if (index < parts.length - 1 && isMacosSystemRootSymlinkAncestor(current)) {
+        continue;
+      }
+      throw new Error('atlas-file-nonordinary-path');
+    }
+    if (directory ? !stat.isDirectory() : !stat.isFile())
       throw new Error('atlas-file-nonordinary-path');
   }
 }

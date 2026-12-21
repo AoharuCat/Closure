@@ -167,11 +167,13 @@ afterEach(async () => {
   }
   Reflect.deleteProperty(globalThis, '__TEST_GTE');
 });
+const hostTarget =
+  targets.find((t) => t.platform === process.platform && t.arch === process.arch) ?? targets[0]!;
 async function fixture(model = true, classStyle = false) {
   const root = await mkdtemp(path.join(tmpdir(), 'TEST-shared-owner-'));
   roots.add(root);
   const runtime = path.join(root, 'runtime'),
-    entries = files(targets[0]!);
+    entries = files(hostTarget);
   const entry = 'node_modules/@huggingface/transformers/dist/transformers.node.mjs';
   entries.set(entry, entries.get(entry)! + tokenizerEntry);
   entries.set('node_modules/onnxruntime-node/package.json', '{"type":"module"}');
@@ -185,7 +187,7 @@ async function fixture(model = true, classStyle = false) {
       : ortEntry,
   );
   const catalog = Object.freeze({
-    ...targets[0],
+    ...hostTarget,
     entry,
     missingArtifacts: [],
     files: [...entries].map(([path, body]) => ({
@@ -1208,7 +1210,7 @@ it('qualifies real runtime files before enabling the resource Load contract and 
   try {
     const native = path.join(
       f.runtime,
-      [...files(targets[0]!).keys()].find(
+      [...files(hostTarget).keys()].find(
         (name) => name.includes('/@img/') && name.endsWith('.node'),
       )!,
     );
@@ -1673,14 +1675,14 @@ it('keeps snapshot checking during slow runtime inspect and lets explicit downlo
     // Start startup/page-open read() while load lane is occupied: artifacts.inspect() finishes immediately
     // with files='missing', while inspectRuntime() waits on the load lane.
     const reading = service.read();
-    await vi.waitFor(() => expect(service.snapshot.files).toBe('missing'));
+    await vi.waitFor(() => expect(service.snapshot.files).toBe('missing'), { timeout: 5000 });
     // Snapshot MUST stay 'checking' (not leak 'missing') while inspect still owns active.
     expect(service.snapshot.state).toBe('checking');
     expect(states).not.toContain('missing');
     // User clicks download while background inspect is waiting on the load lane:
     // download cleanly preempts inspect (never returns reranker-resource-busy) and immediately reports 'downloading'.
     const downloading = service.command({ action: 'download' });
-    await vi.waitFor(() => expect(service.snapshot.state).toBe('downloading'));
+    await vi.waitFor(() => expect(service.snapshot.state).toBe('downloading'), { timeout: 5000 });
     expect(service.snapshot.operationId).toBeTruthy();
     loadBlocker.resolve();
     await holdingLoad;

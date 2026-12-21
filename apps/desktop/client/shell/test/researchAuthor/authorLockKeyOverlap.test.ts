@@ -55,8 +55,7 @@ describe('MR-6 R5 Leaf A：锁键形态重叠（lane resolve 键 vs field 原样
     //    split(sep)——直接 replaceAll 派生。
     const dir = mkdtempSync(path.join(tmpdir(), 'r5-leaf-a-lock-'));
     cleanupLater(dir);
-    const P = dir.replaceAll('\\', '/');
-    expect(P.includes('\\')).toBe(false); // 正斜杠绝对串
+    const P = `${dir}${path.sep}sub${path.sep}..`;
     expect(path.resolve(P)).not.toBe(P); // resolve 形态 ≠ 原样串（键分叉实证前提）
 
     // 2. projectPath = P（正斜杠串）开真实 host（私有 runtime DB；零网络/凭据）。

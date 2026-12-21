@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync, symlinkSync, rmdirSync } from 'node:fs';
+import { mkdirSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -701,7 +701,8 @@ it('DP19 an explicit corrected startup request retries an uninstalled determinis
   expect(owner.registerDocumentParser()).toBe(first);
   await expect(first).rejects.toThrow('root-link-substitution');
   expect(register).not.toHaveBeenCalled();
-  rmdirSync(artifactRoot); // Remove only this fixture's junction, preserving its target.
+  if (process.platform === 'win32') rmdirSync(artifactRoot);
+  else unlinkSync(artifactRoot); // Remove only this fixture's junction/symlink, preserving its target.
   await owner.registerDocumentParser();
   await owner.registerDocumentParser();
   expect(register).toHaveBeenCalledTimes(1);

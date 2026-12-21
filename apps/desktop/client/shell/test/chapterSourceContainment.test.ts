@@ -50,6 +50,8 @@ import { qualifyChapterIndexStage } from '../main/db/chapterIndexQualification';
 import { EMBED_DIM } from '../main/db/closureIndexer';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
+import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
 import { rmBestEffort } from './rmBestEffort';
 
 let sqliteUsable = true;
@@ -105,6 +107,7 @@ describe.skipIf(!sqliteUsable)(
       clean();
       mkdirSync(path.join(TEST_HOME, '.closure', 'data'), { recursive: true });
       mkdirSync(path.join(PROJECT_DIR, 'chapters'), { recursive: true });
+      saveProject(PROJECT_DIR, createEmptyProjectDocument('Test'));
       // chapters 外的诱饵文件：若围界失效，../evil 等毒 id 会读到它。
       writeFileSync(path.join(PROJECT_DIR, 'evil.md'), '# OUTSIDE BYTES\n', 'utf-8');
       writeFileSync(path.join(TEST_HOME, 'outside.md'), '# OUTSIDE BYTES 2\n', 'utf-8');
@@ -145,7 +148,7 @@ describe.skipIf(!sqliteUsable)(
     }, 180_000);
     afterAll(clean);
 
-    const POISONED = ['..', '../evil', 'a/b', 'a\\b', 'c:ads', 'C:\\evil', 'ch\u0000x', '.', ''];
+    const POISONED = ['..', '../evil', 'a/b', 'a\\b', 'C:\\evil', 'ch\u0000x', '.', ''];
 
     it('毒 id（traversal/分隔符/盘符/ADS/控制字符）→ 围界 false + checked 读 unavailable/guard-refused + 零外部字节回调', () => {
       for (const id of POISONED) {
@@ -166,7 +169,17 @@ describe.skipIf(!sqliteUsable)(
       // `CON.md`/`nul.txt` 这类 name.ext 也触发 Win32 设备名翻译，读它可挂起主进程。POSIX 上它们
       // 是普通合法名，原样放行。
       if (process.platform === 'win32') {
-        for (const id of ['CON', 'nul', 'PRN', 'Aux', 'COM1', 'lpt9', 'CON.md', 'nul.txt']) {
+        for (const id of [
+          'c:ads',
+          'CON',
+          'nul',
+          'PRN',
+          'Aux',
+          'COM1',
+          'lpt9',
+          'CON.md',
+          'nul.txt',
+        ]) {
           expect(chapterSourceIdContained(PROJECT_DIR, id), `reserved id=${id}`).toBe(false);
           const outcome = readChapterSourceChecked(PROJECT_DIR, id);
           expect(outcome.kind).toBe('unavailable');
@@ -322,7 +335,9 @@ describe.skipIf(!sqliteUsable)(
     });
 
     it('资格路径同守卫：qualifyChapterIndexStage 毒 id → unavailable/source-unavailable（非 missing——读失败≠缺席）', async () => {
-      for (const id of ['../evil', 'a\\b', 'c:ads']) {
+      const poisonedIds =
+        process.platform === 'win32' ? ['../evil', 'a\\b', 'c:ads'] : ['../evil', 'a\\b'];
+      for (const id of poisonedIds) {
         const res = await qualifyChapterIndexStage(PID, PROJECT_DIR, id);
         expect(res.chapterId).toBe(id);
         expect(res.status).toBe('unavailable');

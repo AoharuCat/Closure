@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -116,15 +116,13 @@ jobs:
         run: pnpm test -- --concurrency=1 --filter=@closure/desktop-ui --log-order=stream
 
   test-shell:
-    # 3 shards keep macOS concurrency aligned with the public-repo limit of 5
-    # (test-core-agent(1) + test-ui(1) + test-shell(3) = 5, zero queuing).
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         shard: ['1/3', '2/3', '3/3']
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       SHELL_TEST_MAX_WORKERS: '2'
       SHELL_TEST_SHARD: ${{ matrix.shard }}
@@ -149,12 +147,12 @@ jobs:
       - name: Build offline visual dictionary
         run: node scripts/build-visual-dictionary.mjs --offline-only
 
-      - name: Install Linux display and keychain packages (xvfb, libsecret, dbus)
+      - name: Install Linux display, keychain, and media packages (xvfb, libsecret, dbus, ffmpeg)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11 ffmpeg
 
       - name: Test shell shard ${{ matrix.shard }}
         if: matrix.os != 'ubuntu-latest'
@@ -167,13 +165,50 @@ jobs:
           xvfb-run -a --server-args="-screen 0 1280x800x24"
           pnpm test -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream
 
+  test-shell-heavy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SHELL_TEST_MAX_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Build offline visual dictionary
+        run: node scripts/build-visual-dictionary.mjs --offline-only
+
+      - name: Install Linux display, keychain, and media packages (xvfb, libsecret, dbus, ffmpeg)
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11 ffmpeg
+
+      - name: Test shell heavy suites (xvfb)
+        shell: bash
+        run: >-
+          xvfb-run -a --server-args="-screen 0 1280x800x24"
+          pnpm test:heavy -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream
+
   build-smoke-pack:
-    # Wait for test-ui so macOS peak concurrency stays strictly <= 5.
     needs: [static-gates, test-ui]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -204,7 +239,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb libsecret-1-0 dbus-x11
 
-      # ── 启动冒烟（三平台各一次；R8 / design D4）───────────────────────────
+      # ── 启动冒烟（Ubuntu/Windows；macOS 走独立双轨 build-smoke-pack-mac）────────
       # better-sqlite3 13+ 使用 ABI 稳定的 N-API v9 预编译制品，Node（vitest）与
       # Electron 主进程直接共享同一 prebuild，无需额外重编原生模块。
       - name: Build shell (renderer + main)
@@ -256,15 +291,170 @@ jobs:
           echo "[ci] PASS: Linux Lite unpacked bundle verified (zero .dll/.exe/.dylib, vec0.so & better-sqlite3 .node present)"
         timeout-minutes: 10
 
+  # ── macOS 严格双轨流水线（任意时刻 macos-latest 并发数 <= 2，避免排队取消）────
+  # 轨 A: test-core-agent-mac -> test-shell-mac-1 -> build-smoke-pack-mac
+  # 轨 B: test-ui-mac -> test-shell-mac-2
+  test-core-agent-mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      VITEST_MAX_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Test core & agent packages
+        run: >-
+          pnpm test -- --concurrency=1 --log-order=stream
+          --filter=@closure/shared-contracts
+          --filter=@closure/model-protocols
+          --filter=@closure/story-sync
+          --filter=@closure/diagnostics-worker
+          --filter=@closure/desktop-e2e
+          --filter=@closure/desktop-agent
+
+  test-ui-mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      VITEST_MAX_WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test UI package
+        run: pnpm test -- --concurrency=1 --filter=@closure/desktop-ui --log-order=stream
+
+  test-shell-mac-1:
+    needs: [test-core-agent-mac]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      SHELL_TEST_MAX_WORKERS: '2'
+      SHELL_TEST_SHARD: '1/2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Build offline visual dictionary
+        run: node scripts/build-visual-dictionary.mjs --offline-only
+
+      - name: Test shell shard 1/2
+        run: pnpm test -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream
+
+  test-shell-mac-2:
+    needs: [test-ui-mac]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      SHELL_TEST_MAX_WORKERS: '2'
+      SHELL_TEST_SHARD: '2/2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Build offline visual dictionary
+        run: node scripts/build-visual-dictionary.mjs --offline-only
+
+      - name: Test shell shard 2/2
+        run: pnpm test -- --concurrency=1 --filter=@closure/desktop-shell --log-order=stream
+
+  build-smoke-pack-mac:
+    needs: [static-gates, test-ui-mac, test-shell-mac-1]
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rebuild native modules (better-sqlite3)
+        run: pnpm rebuild -r better-sqlite3
+
+      - name: Build offline visual dictionary
+        run: node scripts/build-visual-dictionary.mjs --offline-only
+
+      - name: Build shell (renderer + main)
+        run: pnpm --filter @closure/desktop-shell build
+
+      - name: Bundle size & credits isolation gate
+        run: pnpm check:bundle-size
+
+      - name: Startup smoke (Electron main to ready)
+        working-directory: apps/desktop/client/shell
+        run: node scripts/ci-smoke.mjs
+        timeout-minutes: 5
+
       - name: Pack macOS unsigned --dir bundle
-        if: matrix.os == 'macos-latest'
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: pnpm --filter @closure/desktop-shell pack:dir:mac
         timeout-minutes: 10
 
       - name: Verify packaged macOS .app bundle
-        if: matrix.os == 'macos-latest'
         shell: bash
         run: |
           if [ "$(uname -m)" = "arm64" ]; then

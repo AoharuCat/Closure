@@ -160,6 +160,7 @@ it('author-plan tools through the real wrapper, host policy and effect accountin
   mkdirSync(path.join(root, 'settings'));
   writeFileSync(path.join(root, 'settings/rules.md'), '---\nid: rules\n---\n# Rules\n\nOriginal\n');
   const profilePath = path.join(route.home, '.closure/author_profile.md');
+  mkdirSync(path.dirname(profilePath), { recursive: true });
   writeFileSync(profilePath, 'Author preface\n');
   _setAuthorProfilePathForTest(profilePath);
   const before = readFileSync(path.join(root, 'project.yaml'));

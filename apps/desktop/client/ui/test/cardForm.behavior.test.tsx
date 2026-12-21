@@ -113,7 +113,9 @@ describe('CardForm', () => {
 
   it('卡头：status select 离散即存（收到整张新卡、兄弟字段保留）', () => {
     render(<CardForm card={characterCard()} onSave={onSave} />);
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'active' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), {
+      target: { value: 'active' },
+    });
     expect(onSave).toHaveBeenCalledTimes(1);
     const next = onSave.mock.calls[0][0] as AssetCard;
     expect(next.status).toBe('active');
@@ -342,7 +344,9 @@ describe('CardForm', () => {
     const resilienceInput = within(sectionOf('性格')).getByLabelText('情绪弹性');
     expect(nameInput).toHaveAttribute('readonly');
     expect(nameInput).not.toBeDisabled();
-    expect(screen.getByRole('combobox')).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: '状态' })).toBeDisabled();
+    expect(screen.getByTestId('soul-core-school-override-select')).toBeDisabled();
+    expect(screen.getByTestId('soul-core-arc-type-select')).toBeDisabled();
     expect(coreInput).toBeDisabled();
     expect(resilienceInput).toHaveAttribute('readonly');
     expect(resilienceInput).not.toBeDisabled();
@@ -353,7 +357,9 @@ describe('CardForm', () => {
     fireEvent.blur(nameInput);
     fireEvent.change(resilienceInput, { target: { value: '0.9' } });
     fireEvent.blur(resilienceInput);
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'active' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), {
+      target: { value: 'active' },
+    });
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -363,7 +369,9 @@ describe('CardForm', () => {
       customExtra: { nested: [1, 2] },
     } as AssetCard;
     render(<CardForm card={card} onSave={onSave} />);
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'deprecated' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), {
+      target: { value: 'deprecated' },
+    });
     const next = onSave.mock.calls[0][0] as unknown as { customExtra: unknown };
     expect(next.customExtra).toEqual({ nested: [1, 2] });
   });
@@ -400,7 +408,7 @@ describe('CardForm', () => {
     expect(screen.queryByRole('menuitem', { name: '删除这张卡' })).toBeNull();
   });
 
-  it('W11b 组内目录：跳到收起的组 = 展开 + 滚到组首；目录钮可访问名与组标题不重名', () => {
+  it('W11b 组内目录：跳到收起的组 = 展开 + 滚到组首；目录钮可访问名与组标题不重名', async () => {
     const scrollSpy = vi.fn();
     // setup.ts 在 HTMLElement.prototype 上挂了 no-op 桩——spy 挂同一层才不被遮蔽。
     const original = HTMLElement.prototype.scrollIntoView;
@@ -410,7 +418,8 @@ describe('CardForm', () => {
       // 「基本信息」是次显组（默认收起）：性别字段不在 DOM。
       expect(screen.queryByLabelText('性别')).toBeNull();
       const nav = screen.getByRole('navigation', { name: '表单目录' });
-      fireEvent.click(within(nav).getByRole('button', { name: '跳到「基本信息」' }));
+      fireEvent.click(within(nav).getByTestId('card-form-jump-more'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: '跳到「基本信息」' }));
       expect(screen.getByLabelText('性别')).toBeInTheDocument();
       expect(scrollSpy).toHaveBeenCalledTimes(1);
       expect(scrollSpy.mock.contexts[0]).toBe(sectionOf('基本信息'));

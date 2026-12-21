@@ -49,9 +49,12 @@ describe('linuxDialogFilters', () => {
       expect(ensureSaveDialogExtension('/tmp/my-export', 'png', 'darwin')).toBe('/tmp/my-export');
     });
 
-    it('appends expected extension on Linux when missing and handles case-insensitive existing suffix', () => {
+    it('appends expected extension on Linux only when filename has no explicit extension', () => {
       expect(ensureSaveDialogExtension('/home/u/graph', 'json', 'linux')).toBe(
         '/home/u/graph.json',
+      );
+      expect(ensureSaveDialogExtension('/home/u/dir.v1/atlas', '.zip', 'linux')).toBe(
+        '/home/u/dir.v1/atlas.zip',
       );
       expect(ensureSaveDialogExtension('/home/u/atlas', '.zip', 'linux')).toBe('/home/u/atlas.zip');
       expect(ensureSaveDialogExtension('/home/u/graph.json', 'json', 'linux')).toBe(
@@ -62,6 +65,21 @@ describe('linuxDialogFilters', () => {
       );
       expect(ensureSaveDialogExtension('/home/u/map.PNG', '.png', 'linux')).toBe('/home/u/map.PNG');
       expect(ensureSaveDialogExtension('', 'json', 'linux')).toBe('');
+    });
+
+    it('never rewrites an explicit foreign extension on Linux so save-dialog extension whitelists stay Fail-Closed', () => {
+      expect(ensureSaveDialogExtension('/home/u/evil.exe', 'zip', 'linux')).toBe(
+        '/home/u/evil.exe',
+      );
+      expect(ensureSaveDialogExtension('/home/u/wrong.png', 'zip', 'linux')).toBe(
+        '/home/u/wrong.png',
+      );
+      expect(ensureSaveDialogExtension('/home/u/wrong.zip', 'png', 'linux')).toBe(
+        '/home/u/wrong.zip',
+      );
+      expect(ensureSaveDialogExtension('/home/u/trailing.', 'zip', 'linux')).toBe(
+        '/home/u/trailing.',
+      );
     });
   });
 

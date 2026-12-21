@@ -251,16 +251,11 @@ function buildScopeFilterNotice(
   filteredReasons: ReadonlySet<string>,
   filteredBuckets: ReadonlySet<string>,
   options: { tool: 'list_files' | 'search'; hasVisibleResults: boolean },
-): {
-  notice?: string;
-  outputNotice?: string;
-  reasons: string[];
-} {
+): { notice?: string; outputNotice?: string; reasons: string[] } {
   if (filteredReasons.size === 0) return { reasons: [] };
   const reasons = [...filteredReasons];
-  const isNonAuthorPov = readContext !== undefined && readContext.pov.kind !== 'author';
 
-  if (isNonAuthorPov) {
+  if (readContext !== undefined && readContext.pov.kind !== 'author') {
     if (options.hasVisibleResults) {
       // Preserve anti-spoiler silence when non-author POV already has visible matches.
       return { reasons: [] };
@@ -270,20 +265,25 @@ function buildScopeFilterNotice(
     return { notice: genericNotice, outputNotice: genericNotice, reasons };
   }
 
+  if (!readContext) {
+    // Zero existence oracle: without a bound readContext, never reveal project directory names.
+    const noScopeNotice =
+      '提示：当前尚未绑定阅读范围（readContext 缺失），已过滤部分范围外项目资料。请优先使用六大统一只读门面（recall_story / read_chapters / inspect_world / inspect_plot / inspect_atlas / search_craft）查询设定、大纲、规则与参考资料，或调用 ask_author（传 readContextChoices）选择/切换阅读范围后再重试。';
+    const outputNotice = options.hasVisibleResults
+      ? '_提示：当前尚未绑定阅读范围，另有部分范围外项目资料已按阅读范围过滤；如需查看设定卡、大纲、规则或整书目录，请使用六大统一只读门面（recall_story / inspect_world / inspect_plot 等）或调用 ask_author（传 readContextChoices）绑定阅读范围。_'
+      : noScopeNotice;
+    return { notice: noScopeNotice, outputNotice, reasons };
+  }
+
   const buckets = [...filteredBuckets].sort();
   const bucketLabel = buckets.length > 0 ? buckets.join('、') : '部分项目文件';
-  const scopeDesc = !readContext
-    ? '当前尚未绑定阅读范围（readContext 缺失）'
-    : readContext.h.kind === 'chapter-bounded'
+  const scopeDesc =
+    readContext.h.kind === 'chapter-bounded'
       ? '当前为章节有界阅读范围（chapter-bounded）'
       : '当前阅读范围限制';
-  const detailedNotice =
-    `提示：${scopeDesc}，已过滤项目内真实存在的文件范围（${bucketLabel}）。` +
-    '请优先使用六大统一只读门面（recall_story / read_chapters / inspect_world / inspect_plot / inspect_atlas / search_craft）查询设定、大纲、规则与参考资料，或调用 ask_author（传 readContextChoices）选择/切换阅读范围后再重试。';
-
+  const detailedNotice = `提示：${scopeDesc}，已过滤项目内真实存在的文件范围（${bucketLabel}）。请优先使用六大统一只读门面（recall_story / read_chapters / inspect_world / inspect_plot / inspect_atlas / search_craft）查询设定、大纲、规则与参考资料，或调用 ask_author（传 readContextChoices）选择/切换阅读范围后再重试。`;
   if (options.hasVisibleResults) {
-    // Keep non-empty author bounded listing output concise and free of hidden directory name leakage,
-    // while surfacing full structured filteredNotice/filteredReasons in metadata.
+    // Keep non-empty author bounded listing concise and free of hidden directory name leakage.
     const compactFooter =
       '_提示：当前为章节有界阅读范围，另有部分范围外项目资料已按阅读范围过滤；如需查看设定卡、大纲、规则或整书目录，请使用六大统一只读门面（recall_story / inspect_world / inspect_plot 等）或调用 ask_author（传 readContextChoices）切换阅读范围。_';
     return { notice: detailedNotice, outputNotice: compactFooter, reasons };

@@ -751,9 +751,20 @@ describe('CR-waves-acd-1 闭环：project:pick-import-files 与 project:import-f
     // 过滤器自动剔除 .exe
     expect(showOpenDialog).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: [{ name: 'Supported Files', extensions: ['md'] }],
+        filters: expect.arrayContaining([
+          expect.objectContaining({
+            name: 'Supported Files',
+            extensions: expect.arrayContaining(['md']),
+          }),
+        ]),
       }),
     );
+    const dialogArg = (showOpenDialog.mock.calls as unknown[][])[0]?.[0] as
+      | { filters?: Array<{ extensions?: string[] }> }
+      | undefined;
+    expect(
+      dialogArg?.filters?.flatMap((f) => f.extensions ?? []).map((e) => e.toLowerCase()),
+    ).not.toContain('exe');
 
     // 3. 错 sender 不能冒用 grant（且子帧直接拒收）
     await expect(

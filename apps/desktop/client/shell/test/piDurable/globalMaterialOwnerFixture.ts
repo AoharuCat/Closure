@@ -8,15 +8,17 @@ import {
   captureGlobalMaterialBootstrapQualification,
   type GlobalMaterialRoots,
 } from '../../main/runtime/piDurable/globalMaterialOwner';
+import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 
 /** Retained fixtures when NATIVE_OWNER_FOUNDATION_TEST_ROOT is bound; otherwise uses isolated os.tmpdir(). */
 export function fixture() {
   const configured = process.env.NATIVE_OWNER_FOUNDATION_TEST_ROOT;
   const parent = configured && path.isAbsolute(configured) ? configured : os.tmpdir();
   const home = mkdtempSync(path.join(parent, 'global-owner-'));
+  const dataDir = resolveClosureDataDir({ homedir: home });
   const roots: GlobalMaterialRoots = {
-    registryStateRoot: path.join(home, '.closure', 'data'),
-    materialsRoot: path.join(home, '.closure', 'materials'),
+    registryStateRoot: path.join(dataDir, 'data'),
+    materialsRoot: path.join(dataDir, 'materials'),
   };
   mkdirSync(roots.registryStateRoot, { recursive: true });
   return { home, roots };

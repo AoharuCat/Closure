@@ -17,6 +17,8 @@ import { createModels } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { IpcMainInvokeEvent } from 'electron';
 import {
+  LEGACY_WORKSPACE_DIRECTORY_NAME,
+  WORKSPACE_DIRECTORY_NAME,
   materialSchema,
   nativeGlobalMaterialBindingSchema,
   type PiNativeGlobalMaterialBinding,
@@ -38,10 +40,7 @@ import {
   completedWorkspaceMigration,
   userWorkspaceIdentity,
 } from '../../fs/identityMigrationProof';
-import {
-  WORKSPACE_DIRECTORY_NAME,
-  LEGACY_WORKSPACE_DIRECTORY_NAME,
-} from '@closure/shared-contracts';
+import { isMacosSystemRootSymlinkAncestor } from '../../platform/macosPath';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
 import { BYTE_LIMIT } from '../nativeConsumedFiles';
 import { isPlainObject } from './runBudget';
@@ -58,8 +57,6 @@ import {
   assertPublicationObserved,
   validatePublicationObservation,
   type GlobalMaterialPublicationObservation,
-} from './globalMaterialPublication';
-import {
   validateCueArtifactIntent,
   cueArtifactProjection,
   assertCueArtifactProjection,
@@ -73,8 +70,10 @@ import type {
 } from '@closure/shared-contracts/contracts/native-cue-artifact';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { materialIdFor, materialSourcePath } from '../../ipc/toolHandlers/materialIngest';
-import type { DocumentParseNativeOwnerRegistration } from '../../research/documentParseService';
-import type { DocumentParseIndexWrite } from '../../research/documentParseService';
+import type {
+  DocumentParseNativeOwnerRegistration,
+  DocumentParseIndexWrite,
+} from '../../research/documentParseService';
 import {
   readGlobalMaterialIndexInventoryFrame,
   captureGlobalMaterialDerivedIndexSources,
@@ -83,14 +82,14 @@ import {
   type GlobalMaterialDerivedIndexAction,
   type GlobalMaterialIndexInventory,
 } from './globalMaterialDerivedIndex';
-export type {
-  GlobalMaterialDerivedIndexInput,
-  GlobalMaterialDerivedIndexAction,
-  GlobalMaterialDerivedIndexSource,
-  GlobalMaterialDerivedIndexRequest,
-  GlobalMaterialIndexInventory,
+export {
+  GlobalMaterialDerivedIndexAdmissionError,
+  type GlobalMaterialDerivedIndexInput,
+  type GlobalMaterialDerivedIndexAction,
+  type GlobalMaterialDerivedIndexSource,
+  type GlobalMaterialDerivedIndexRequest,
+  type GlobalMaterialIndexInventory,
 } from './globalMaterialDerivedIndex';
-export { GlobalMaterialDerivedIndexAdmissionError } from './globalMaterialDerivedIndex';
 import type { DocumentParseIndexRead } from '../../db/documentParseIndexConsumer';
 import {
   GLOBAL_PARSER_DOCUMENTS_SQL,
@@ -317,10 +316,9 @@ export function globalMaterialOwnerDbPath(roots: GlobalMaterialRoots): string {
   return path.join(roots.registryStateRoot, 'native', 'global-materials', 'pi-durable.sqlite');
 }
 function noLinks(value: string, checked = new Set<string>()): BigIntStats | undefined {
-  let current = path.resolve(value);
+  const resolved = path.resolve(value);
   const pending: string[] = [];
-  for (;;) {
-    if (checked.has(current)) break;
+  for (let current = resolved; !checked.has(current); ) {
     pending.push(current);
     const parent = path.dirname(current);
     if (parent === current) break;
@@ -332,8 +330,10 @@ function noLinks(value: string, checked = new Set<string>()): BigIntStats | unde
   for (const candidate of pending.reverse()) {
     try {
       const info = lstatSync(candidate, { bigint: true });
-      if (info.isSymbolicLink()) throw new Error('global-material-root-link-substitution');
-      if (candidate === path.resolve(value)) leaf = info;
+      const okLink = candidate !== resolved && isMacosSystemRootSymlinkAncestor(candidate);
+      if (info.isSymbolicLink() && !okLink)
+        throw new Error('global-material-root-link-substitution');
+      if (candidate === resolved) leaf = info;
     } catch (error) {
       // A missing descendant still requires checking every existing ancestor before mkdir.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;

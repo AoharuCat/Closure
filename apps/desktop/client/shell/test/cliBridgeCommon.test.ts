@@ -21,7 +21,7 @@ vi.mock('../main/ipc/agyBridge', () => ({
     },
   }),
 }));
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
 import { readCliBridgeConsent, setCliBridgeConsent } from '../main/runtime/cliBridge/consent';
 import {
   discoverCliProvider,
@@ -69,7 +69,7 @@ it('persists three distinct consent grants, defaulting Antigravity to ok when un
   expect(readCliBridgeConsent('codex-cli').state).toBe('ok');
   const stored = JSON.parse(
     readFileSync(
-      join(fixture.home, WORKSPACE_DIRECTORY_NAME, 'cli-bridge', 'consents.json'),
+      join(resolveClosureConfigDir({ homedir: fixture.home }), 'cli-bridge', 'consents.json'),
       'utf8',
     ),
   );

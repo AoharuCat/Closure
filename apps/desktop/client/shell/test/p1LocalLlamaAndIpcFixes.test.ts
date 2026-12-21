@@ -13,7 +13,7 @@ const { handle, safeStorage } = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => true),
-    getSelectedStorageBackend: vi.fn(() => 'dpapi'),
+    getSelectedStorageBackend: vi.fn(() => 'gnome_libsecret'),
     encryptString: vi.fn((value: string) => Buffer.from(`v10${value}`, 'utf-8')),
     decryptString: vi.fn((buf: Buffer) => {
       const text = buf.toString('utf-8');

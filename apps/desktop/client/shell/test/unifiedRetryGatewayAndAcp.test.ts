@@ -415,7 +415,7 @@ describe('Antigravity ACP adapter unified 7-step retry & 0-chunk invariant', () 
 
   it('retries cli-acp-empty-degenerated-turn up to recovery with exact schedule and emits onRetry, but stops immediately if visible text was emitted', async () => {
     const executable = path.join(root, 'synthetic-agy.exe');
-    await fs.writeFile(executable, 'ACP_RETRY_BIN');
+    await fs.writeFile(executable, 'ACP_RETRY_BIN', { mode: 0o755 });
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     const delays: number[] = [];
     const retryEvents: ModelRetryStatusEvent[] = [];
@@ -584,7 +584,7 @@ describe('Antigravity ACP adapter unified 7-step retry & 0-chunk invariant', () 
 
   it('auto-retries cli-acp-location-unsupported when zero visible text was emitted and surfaces cli-acp-location-unsupported if exhausted', async () => {
     const executable = path.join(root, 'synthetic-agy-loc.exe');
-    await fs.writeFile(executable, 'ACP_LOC_RETRY_BIN');
+    await fs.writeFile(executable, 'ACP_LOC_RETRY_BIN', { mode: 0o755 });
     const registry = createAgyBridgeRegistry({ warn: () => {} });
     const modelOptions: SessionConfigOption[] = [
       {

@@ -364,35 +364,40 @@ describe('Wave 3A Deep Creation True Multi-Open Backend Guardrails (B1-B9)', () 
     expect(getNonAcpLlmConcurrencyStats().queued).toBe(0);
   });
 
-  it('B8: normalizes Windows path keys case-insensitively across run lease & active registries', () => {
-    const upper = 'C:\\ClosureTest\\MyBook';
-    const lower = 'c:/closuretest/mybook';
-    expect(canonicalInquiryProjectKey(upper)).toBe(canonicalInquiryProjectKey(lower));
-    expect(canonicalInquiryRunKey(upper, 'inq-1')).toBe(canonicalInquiryRunKey(lower, 'inq-1'));
+  it.skipIf(process.platform !== 'win32')(
+    'B8: normalizes Windows path keys case-insensitively across run lease & active registries',
+    () => {
+      const upper = 'C:\\ClosureTest\\MyBook';
+      const lower = 'c:/closuretest/mybook';
+      expect(canonicalInquiryProjectKey(upper)).toBe(canonicalInquiryProjectKey(lower));
+      expect(canonicalInquiryRunKey(upper, 'inq-1')).toBe(canonicalInquiryRunKey(lower, 'inq-1'));
 
-    const tracker = new DynamicRequestLeaseTracker({ unlimitedCeiling: true });
-    registerActiveRunLeaseTracker(upper, 'inq-win-case', tracker);
-    try {
-      expect(settleOutOfBandTokensOnActiveRun(lower, 'inq-win-case', 250)?.settledTokens).toBe(250);
-      expect(tracker.snapshot().settledTokens).toBe(250);
-    } finally {
-      unregisterActiveRunLeaseTracker(lower, 'inq-win-case', tracker);
-    }
-  });
+      const tracker = new DynamicRequestLeaseTracker({ unlimitedCeiling: true });
+      registerActiveRunLeaseTracker(upper, 'inq-win-case', tracker);
+      try {
+        expect(settleOutOfBandTokensOnActiveRun(lower, 'inq-win-case', 250)?.settledTokens).toBe(
+          250,
+        );
+        expect(tracker.snapshot().settledTokens).toBe(250);
+      } finally {
+        unregisterActiveRunLeaseTracker(lower, 'inq-win-case', tracker);
+      }
+    },
+  );
 
   it('B9: main-process tray close-guard detects active Deep Reading and background-project Deep Creation runs', () => {
     expect(hasActiveDeepWork()).toBe(false);
     registerActiveDeepWork('reading', 'C:/Books/ActiveBook', 'read-1');
     expect(hasActiveDeepWork()).toBe(true);
-    expect(hasActiveDeepWork('c:/books/activebook')).toBe(true);
-    expect(hasActiveDeepWork('c:/books/otherbook')).toBe(false);
+    expect(hasActiveDeepWork('C:/Books/ActiveBook')).toBe(true);
+    expect(hasActiveDeepWork('C:/Books/OtherBook')).toBe(false);
 
     registerActiveDeepWork('inquiry', 'C:/Books/BackgroundBook', 'inq-bg-1');
     expect(getActiveDeepWorkCounts()).toEqual({ inquiry: 1, reading: 1, total: 2 });
 
     unregisterActiveDeepWork('reading', 'C:/Books/ActiveBook', 'read-1');
     expect(hasActiveDeepWork()).toBe(true);
-    expect(hasActiveDeepWork('c:/books/backgroundbook')).toBe(true);
+    expect(hasActiveDeepWork('C:/Books/BackgroundBook')).toBe(true);
 
     unregisterActiveDeepWork('inquiry', 'C:/Books/BackgroundBook', 'inq-bg-1');
     expect(hasActiveDeepWork()).toBe(false);

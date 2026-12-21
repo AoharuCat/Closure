@@ -171,7 +171,9 @@ describe('onSave 落盘契约（B1 + dispatch 契约 2：垃圾元素保留）',
     const { container } = render(<SettingPage />);
     fireEvent.click(container.querySelector('[data-setting-card-id="protagonist"]')!);
 
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'active' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '状态' }), {
+      target: { value: 'active' },
+    });
 
     const next = useAppStore.getState().creativeFields.asset_cards as Array<{ status: string }>;
     expect(next[0].status).toBe('active');
@@ -641,9 +643,10 @@ describe('标签中文化冒烟（B2/AC7：真 t 渲染非键名）', () => {
     ).toBeInTheDocument();
     // 卡头：类型徽标「人物」/ status select 现值「草稿」/ tier 未标显「核心（默认）」。
     expect(container.querySelector('.card-form-type-badge')?.textContent).toBe('人物');
-    expect((screen.getByRole('combobox') as HTMLSelectElement).selectedOptions[0].textContent).toBe(
-      '草稿',
-    );
+    expect(
+      (screen.getByRole('combobox', { name: '状态' }) as HTMLSelectElement).selectedOptions[0]
+        .textContent,
+    ).toBe('草稿');
     const formEl = container.querySelector('.card-form') as HTMLElement;
     expect(within(formEl).getAllByText('默认').length).toBeGreaterThan(0); // 左列行徽标同词——表单内定界
     // 零键名露出（真 t 通道断言——缺键/路由错会显 settingPage.* 裸键）。

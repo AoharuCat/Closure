@@ -180,8 +180,9 @@ describe('macOS packaging configs, entitlements, icon, scripts and CI/Release wo
     const rootPkg = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as {
       scripts: Record<string, string>;
     };
-    expect(shellPkg.scripts['pack:dir:mac']).toContain('--mac --dir');
-    expect(shellPkg.scripts['pack:dir:mac']).toContain('-c.mac.identity=null');
+    expect(shellPkg.scripts['pack:dir:mac']).toContain('electron-builder.lite.yml --mac --dir');
+    // Unsigned CI/release mode uses CSC_IDENTITY_AUTO_DISCOVERY=false (avoid electron-builder -c.* string-"null" merge bug).
+    expect(shellPkg.scripts['pack:dir:mac']).not.toContain('-c.mac.identity=null');
     expect(shellPkg.scripts['dist:lite:mac']).toContain('electron-builder.lite.yml --mac');
     expect(rootPkg.scripts['pack:dir:mac']).toContain('pack:dir:mac');
     expect(rootPkg.scripts['dist:lite:mac']).toContain('dist:lite:mac');
@@ -192,19 +193,27 @@ describe('macOS packaging configs, entitlements, icon, scripts and CI/Release wo
       readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8'),
     ) as {
       jobs: {
-        verify: {
+        'build-smoke-pack': {
+          strategy?: { matrix?: { os?: string[] } };
+          steps: Array<{ name?: string; if?: string; run?: string; env?: Record<string, string> }>;
+        };
+        'build-smoke-pack-mac': {
+          'runs-on'?: string;
           steps: Array<{ name?: string; if?: string; run?: string; env?: Record<string, string> }>;
         };
       };
     };
-    const ciSteps = ciYml.jobs.verify.steps;
-    const packMacStep = ciSteps.find((s) => s.run?.includes('pack:dir:mac'));
-    const verifyMacStep = ciSteps.find((s) => s.run?.includes('verify-mac-app-bundle.mjs'));
+    const crossOsPack = ciYml.jobs['build-smoke-pack'];
+    expect(crossOsPack.strategy?.matrix?.os).toEqual(['ubuntu-latest', 'windows-latest']);
+
+    const macPackJob = ciYml.jobs['build-smoke-pack-mac'];
+    expect(macPackJob['runs-on']).toBe('macos-latest');
+    const ciMacSteps = macPackJob.steps;
+    const packMacStep = ciMacSteps.find((s) => s.run?.includes('pack:dir:mac'));
+    const verifyMacStep = ciMacSteps.find((s) => s.run?.includes('verify-mac-app-bundle.mjs'));
     expect(packMacStep).toBeDefined();
-    expect(packMacStep?.if).toContain('macos-latest');
     expect(packMacStep?.env?.CSC_IDENTITY_AUTO_DISCOVERY).toBe('false');
     expect(verifyMacStep).toBeDefined();
-    expect(verifyMacStep?.if).toContain('macos-latest');
 
     const releaseYml = parseYaml(
       readFileSync(path.join(repoRoot, '.github', 'workflows', 'release.yml'), 'utf8'),
@@ -228,7 +237,7 @@ describe('macOS packaging configs, entitlements, icon, scripts and CI/Release wo
     expect(buildStep?.env?.MAC_CSC_LINK).toContain('secrets.MAC_CSC_LINK');
     expect(buildStep?.run).toContain('CSC_LINK=');
     expect(buildStep?.run).toContain('CSC_IDENTITY_AUTO_DISCOVERY=false');
-    expect(buildStep?.run).toContain('-c.mac.identity=null');
+    expect(buildStep?.run).not.toContain('-c.mac.identity=null');
 
     const verifyReleaseStep = macSteps.find((s) => s.run?.includes('verify-mac-app-bundle.mjs'));
     expect(verifyReleaseStep).toBeDefined();

@@ -267,8 +267,10 @@ describe('macOS offscreen cover/poster /private/var realpathSync, font stack, op
       toolsRootDir: toolsRoot,
       explicitUserConfirmed: true,
       platform: 'darwin',
-      chmodSync: (filePath, mode) =>
-        chmodCalls.push({ filePath: filePath.replace(/\\/g, '/'), mode }),
+      chmodSync: (filePath, mode) => {
+        chmodCalls.push({ filePath: filePath.replace(/\\/g, '/'), mode });
+        fs.chmodSync(filePath, mode);
+      },
       trustedManifestOverride: {
         realesrgan_ncnn_vulkan: {
           version: 'v0.2.5.0',

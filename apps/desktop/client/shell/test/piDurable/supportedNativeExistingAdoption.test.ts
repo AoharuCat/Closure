@@ -19,6 +19,7 @@ import {
   MATERIAL_NAME_MAX_CHARS,
 } from '@closure/shared-contracts';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: process.env.HOME ?? '',
@@ -136,11 +137,11 @@ function allocate() {
       : process.getBuiltinModule('node:os').tmpdir();
   const root = mkdtempSync(path.join(parent, 'supported-adoption-'));
   const home = path.join(root, 'home'),
-    namespace = path.join(home, '.closure'),
     userData = path.join(root, 'user-data');
   mkdirSync(home);
   state.home = home;
   allowPath(home);
+  const namespace = resolveClosureDataDir({ homedir: home });
   const roots = {
     registryStateRoot: path.join(namespace, 'data'),
     materialsRoot: path.join(namespace, 'materials'),

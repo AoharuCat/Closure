@@ -9,7 +9,7 @@
 //    随后用模块 killProcessTree 手工回收（不影响服务面结论）。
 // 4. 直系先行死亡（外部 taskkill）→ disconnect 无异常零副作用（绝不裸 PID kill）。
 // 5. config 负控：processMarker 过短（<8）→ 明确拒绝。
-import { describe, expect, test, beforeAll, afterAll } from 'vitest';
+import { describe, expect, test, beforeAll, afterAll, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -213,8 +213,7 @@ describe('MR-2 M2_BINDING E11 进程树（真实 Windows 进程表）', () => {
     const directPid = connected.status.childPid!;
     const grand = await findGrandchild(directPid, marker);
     expect(grand).toBeDefined();
-    const beatsBefore = heartbeats(heartbeat);
-    expect(beatsBefore).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(heartbeats(heartbeat)).toBeGreaterThan(0), { timeout: 5000 });
 
     await service.disconnectServer(SERVER, 'e11-nomark-done');
     const directGone = await isPidAliveWithIdentity(directPid, { commandLineMarker: marker });

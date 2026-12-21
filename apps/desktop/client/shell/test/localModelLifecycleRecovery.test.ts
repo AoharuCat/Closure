@@ -735,6 +735,8 @@ describe('Branch 1B — Local model lifecycle, transparent cold-start, anti-orph
           childPid,
           parentPid,
           expectedExecutablePath: process.execPath,
+          // Cold PowerShell Add-Type C# compilation can exceed the 10s default on busy 2-core Windows CI runners.
+          attachTimeoutMs: 30_000,
         });
         const attached = await guardian.attached;
         expect(attached).toMatchObject({ attached: true, pid: childPid });
@@ -764,7 +766,7 @@ describe('Branch 1B — Local model lifecycle, transparent cold-start, anti-orph
         } catch {}
       }
     },
-    20_000,
+    45_000,
   );
 
   it('startup debris sweep cleans leftover .part/.partial/.runtime-staging-* and artifact-store temp dirs while preserving verified weights and active downloads', async () => {

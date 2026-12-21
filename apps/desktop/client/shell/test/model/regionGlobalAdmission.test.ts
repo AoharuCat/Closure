@@ -77,12 +77,14 @@ afterEach(async () => {
 });
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'TEST-region-global-'));
+  const hostTarget =
+    targets.find((t) => t.platform === process.platform && t.arch === process.arch) ?? targets[0]!;
   const runtime = path.join(root, 'runtime'),
-    entries = files(targets[0]!);
+    entries = files(hostTarget);
   entries.set(entry, model);
   entries.set('node_modules/sharp/dist/index.mjs', sharp);
   state.catalogs.splice(0, state.catalogs.length, {
-    ...targets[0],
+    ...hostTarget,
     entry,
     missingArtifacts: [],
     files: [...entries].map(([path, body]) => ({

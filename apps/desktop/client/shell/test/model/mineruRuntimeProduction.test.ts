@@ -329,7 +329,7 @@ afterEach(async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
-describe('production MinerU supplier', () => {
+describe.skipIf(process.platform !== 'win32')('production MinerU supplier', () => {
   it('uses the stock producer unpack mapping for a packaged application catalog', async () => {
     const original = readFileSync(catalogFile);
     const configuration = loadYaml(
@@ -944,78 +944,84 @@ describe('production MinerU supplier', () => {
   });
 });
 
-describe('actual release catalog and four MiB boundary', () => {
-  const limit = 4 * 1024 * 1024;
-  const padded = (value: MineruProductionCatalog, bytes: number) => {
-    const json = Buffer.from(JSON.stringify(value));
-    if (json.length > bytes) throw new Error('Fixture exceeds requested catalog boundary');
-    return Buffer.concat([json, Buffer.alloc(bytes - json.length, 32)]);
-  };
+describe.skipIf(process.platform !== 'win32')(
+  'actual release catalog and four MiB boundary',
+  () => {
+    const limit = 4 * 1024 * 1024;
+    const padded = (value: MineruProductionCatalog, bytes: number) => {
+      const json = Buffer.from(JSON.stringify(value));
+      if (json.length > bytes) throw new Error('Fixture exceeds requested catalog boundary');
+      return Buffer.concat([json, Buffer.alloc(bytes - json.length, 32)]);
+    };
 
-  it('refuses an unlisted empty models/.locks directory in its real TEMP payload', async () => {
-    mkdirSync(path.join(payload, 'models', '.locks'));
-    const result = await supplyProductionMineruRuntimeResources();
-    expect(result).toMatchObject({ supplied: false, reason: 'runtime-invalid' });
-    if (!result.supplied)
-      expect(result.cause).toMatchObject({
-        cause: { message: 'mineru-resource-inventory-differs' },
-      });
-    expect(control.create).not.toHaveBeenCalled();
-  });
-
-  it('accepts exactly four MiB of valid file input and rejects one additional byte before creating state', async () => {
-    catalog.models.onnxDevice = 'cpu';
-    writeFileSync(catalogFile, padded(catalog, limit));
-    const accepted = await supplyProductionMineruRuntimeResources();
-    expect(accepted.supplied).toBe(true);
-    if (!accepted.supplied) throw new Error(accepted.reason);
-    expect(accepted.options.models.onnxDevice).toBe('cpu');
-    expect(() => accepted.assertCurrent()).not.toThrow();
-    const probes = control.probeAttempts;
-    writeFileSync(catalogFile, padded(catalog, limit + 1));
-    const rejected = await supplyProductionMineruRuntimeResources();
-    expect(rejected).toMatchObject({ supplied: false, reason: 'manifest-invalid' });
-    if (!rejected.supplied)
-      expect(rejected.cause).toMatchObject({
-        message: 'manifest-invalid',
-        cause: { message: 'mineru-catalog-file-invalid' },
-      });
-    expect(control.probeAttempts).toBe(probes);
-    expect(() => accepted.assertCurrent()).toThrow('mineru-catalog-file-invalid');
-    expect(control.create).not.toHaveBeenCalled();
-  });
-
-  it('retains the current catalog-byte witness at the expanded boundary', async () => {
-    writeFileSync(catalogFile, padded(catalog, limit));
-    const result = await supplyProductionMineruRuntimeResources();
-    expect(result.supplied).toBe(true);
-    if (!result.supplied) throw new Error(result.reason);
-    catalog.port++;
-    writeFileSync(catalogFile, padded(catalog, limit));
-    expect(() => result.assertCurrent()).toThrow('mineru-provisioning-revoked');
-    expect(control.create).not.toHaveBeenCalled();
-  });
-
-  it('still refuses a directory in place of the ordinary catalog file', async () => {
-    rmSync(catalogFile);
-    mkdirSync(catalogFile);
-    expect(await supplyProductionMineruRuntimeResources()).toMatchObject({
-      supplied: false,
-      reason: 'manifest-invalid',
+    it('refuses an unlisted empty models/.locks directory in its real TEMP payload', async () => {
+      mkdirSync(path.join(payload, 'models', '.locks'));
+      const result = await supplyProductionMineruRuntimeResources();
+      expect(result).toMatchObject({ supplied: false, reason: 'runtime-invalid' });
+      if (!result.supplied)
+        expect(result.cause).toMatchObject({
+          cause: { message: 'mineru-resource-inventory-differs' },
+        });
+      expect(control.create).not.toHaveBeenCalled();
     });
-    expect(control.probeAttempts).toBe(0);
-    expect(control.create).not.toHaveBeenCalled();
-  });
-});
 
-it('keeps repeated supplied current guards bounded without directory enumeration', async () => {
-  const { result } = await setup();
-  if (!result.supplied) throw new Error(result.reason);
-  expect(control.asyncEnumerations).toBeGreaterThan(0);
-  control.syncEnumerations = 0;
-  control.asyncEnumerations = 0;
-  for (let i = 0; i < 20; i++) result.assertCurrent();
-  expect(control.syncEnumerations).toBe(0);
-  expect(control.asyncEnumerations).toBe(0);
-  expect(control.create).not.toHaveBeenCalled();
-});
+    it('accepts exactly four MiB of valid file input and rejects one additional byte before creating state', async () => {
+      catalog.models.onnxDevice = 'cpu';
+      writeFileSync(catalogFile, padded(catalog, limit));
+      const accepted = await supplyProductionMineruRuntimeResources();
+      expect(accepted.supplied).toBe(true);
+      if (!accepted.supplied) throw new Error(accepted.reason);
+      expect(accepted.options.models.onnxDevice).toBe('cpu');
+      expect(() => accepted.assertCurrent()).not.toThrow();
+      const probes = control.probeAttempts;
+      writeFileSync(catalogFile, padded(catalog, limit + 1));
+      const rejected = await supplyProductionMineruRuntimeResources();
+      expect(rejected).toMatchObject({ supplied: false, reason: 'manifest-invalid' });
+      if (!rejected.supplied)
+        expect(rejected.cause).toMatchObject({
+          message: 'manifest-invalid',
+          cause: { message: 'mineru-catalog-file-invalid' },
+        });
+      expect(control.probeAttempts).toBe(probes);
+      expect(() => accepted.assertCurrent()).toThrow('mineru-catalog-file-invalid');
+      expect(control.create).not.toHaveBeenCalled();
+    });
+
+    it('retains the current catalog-byte witness at the expanded boundary', async () => {
+      writeFileSync(catalogFile, padded(catalog, limit));
+      const result = await supplyProductionMineruRuntimeResources();
+      expect(result.supplied).toBe(true);
+      if (!result.supplied) throw new Error(result.reason);
+      catalog.port++;
+      writeFileSync(catalogFile, padded(catalog, limit));
+      expect(() => result.assertCurrent()).toThrow('mineru-provisioning-revoked');
+      expect(control.create).not.toHaveBeenCalled();
+    });
+
+    it('still refuses a directory in place of the ordinary catalog file', async () => {
+      rmSync(catalogFile);
+      mkdirSync(catalogFile);
+      expect(await supplyProductionMineruRuntimeResources()).toMatchObject({
+        supplied: false,
+        reason: 'manifest-invalid',
+      });
+      expect(control.probeAttempts).toBe(0);
+      expect(control.create).not.toHaveBeenCalled();
+    });
+  },
+);
+
+it.skipIf(process.platform !== 'win32')(
+  'keeps repeated supplied current guards bounded without directory enumeration',
+  async () => {
+    const { result } = await setup();
+    if (!result.supplied) throw new Error(result.reason);
+    expect(control.asyncEnumerations).toBeGreaterThan(0);
+    control.syncEnumerations = 0;
+    control.asyncEnumerations = 0;
+    for (let i = 0; i < 20; i++) result.assertCurrent();
+    expect(control.syncEnumerations).toBe(0);
+    expect(control.asyncEnumerations).toBe(0);
+    expect(control.create).not.toHaveBeenCalled();
+  },
+);

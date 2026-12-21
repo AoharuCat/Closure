@@ -427,6 +427,7 @@ describe('Group B Item 4: Multi-Platform Optional Visual Tools, Pick-Path IPC & 
       () => manager,
       () => toolsRoot,
       {
+        vulkanPrecheck: () => ({ available: true }),
         execFileImpl: async (file, args, opts) => {
           execCalls.push({ file, args, cwd: opts.cwd });
           fs.writeFileSync(outputImg, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01]));

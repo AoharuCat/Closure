@@ -62,26 +62,30 @@ export async function killOwnedClaudeProcess(child: ChildProcessWithoutNullStrea
   if (isExited(child)) return;
   const pid = child.pid;
   if (pid !== undefined) {
-    await terminateProcessTree(pid, {
-      graceSignal: 'SIGTERM',
-      graceMs: 1000,
-      forceKillWaitMs: 300,
-      detachedGroup: isDetachedProcessGroupSupported(),
-      unrefTimers: true,
-      isExited: () => isExited(child),
-      taskkillFn: (targetPid) =>
-        new Promise<void>((resolve) => {
-          execFile(
-            'taskkill',
-            ['/PID', String(targetPid), '/T', '/F'],
-            { windowsHide: true, timeout: 3000 },
-            (error) => {
-              if (error && !isExited(child)) child.kill('SIGKILL');
-              resolve();
-            },
-          );
-        }),
-    });
+    try {
+      await terminateProcessTree(pid, {
+        graceSignal: 'SIGTERM',
+        graceMs: 1000,
+        forceKillWaitMs: 300,
+        detachedGroup: isDetachedProcessGroupSupported(),
+        unrefTimers: true,
+        isExited: () => isExited(child),
+        taskkillFn: (targetPid) =>
+          new Promise<void>((resolve) => {
+            execFile(
+              'taskkill',
+              ['/PID', String(targetPid), '/T', '/F'],
+              { windowsHide: true, timeout: 3000 },
+              (error) => {
+                if (error && !isExited(child)) child.kill('SIGKILL');
+                resolve();
+              },
+            );
+          }),
+      });
+    } catch {
+      /* Fall through to direct child.kill('SIGKILL') fallback below (e.g. POSIX EPERM). */
+    }
   }
   if (!isExited(child)) {
     try {

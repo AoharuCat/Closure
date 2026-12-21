@@ -620,7 +620,7 @@ describe('Wave 14: antigravityAcpAdapter single-source prepareAcpPromptPayload i
     },
   ) {
     const executable = path.join(root, 'synthetic-never-executed.exe');
-    await fs.writeFile(executable, 'ACP_UNIT_SOURCE');
+    await fs.writeFile(executable, 'ACP_UNIT_SOURCE', { mode: 0o755 });
     const source = path.join(root, 'selected/.gemini');
     await fs.mkdir(path.join(source, 'antigravity-cli'), { recursive: true });
     await fs.writeFile(path.join(source, 'oauth_creds.json'), 'SYNTHETIC_AUTH');

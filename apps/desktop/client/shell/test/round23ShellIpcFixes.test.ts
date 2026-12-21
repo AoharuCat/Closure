@@ -673,7 +673,12 @@ describe('Round 23 Shell IPC fixes (P1-1, P1-3, P2-1)', () => {
 
       expect(mocks.showOpenDialog).toHaveBeenCalledWith(
         expect.objectContaining({
-          filters: [{ name: 'Images', extensions: expect.not.arrayContaining(['svg']) }],
+          filters: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Images',
+              extensions: expect.not.arrayContaining(['svg', 'SVG']),
+            }),
+          ]),
         }),
       );
       expect(imported).toEqual(['assets/images/my-cover.png']);

@@ -405,7 +405,8 @@ it('refuses unconfirmed shared managed import before copying auth or resolving i
     createCodexProfile(
       { executable: process.execPath, command: process.execPath, prefix: [] },
       file,
-      AbortSignal.timeout(60_000),
+      // Windows runs two sequential PowerShell ACL helpers (45s budget each); allow 120s on busy CI runners.
+      AbortSignal.timeout(120_000),
       {
         defaultAuthentication: false,
         managedAuth: () => {
@@ -417,7 +418,7 @@ it('refuses unconfirmed shared managed import before copying auth or resolving i
   ).rejects.toThrow('codex-dedicated-login-required');
   expect(resolved).toBe(0);
   expect(await readFile(file, 'utf8')).toBe(JSON.stringify(dedicatedDocument()));
-}, 60000);
+}, 120_000);
 it('maps fixed connection failures and never returns arbitrary provider messages', async () => {
   const fx = await fixture({
     qualifyLogin: async () => {

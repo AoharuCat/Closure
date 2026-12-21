@@ -57,6 +57,7 @@ import {
 import { SecurityMiddlewareError } from '../main/security/securityAndScopeMiddleware';
 import { _resetUpdateIpcRegistrationForTest, registerUpdateIpc } from '../main/ipc/updateIpc';
 import { registerWritingRulesAndBatchIpc } from '../main/ipc/toolHandlers/writingRulesAndBatchHandlers';
+import { getAppVersion } from '../main/appVersion';
 import { registerTaskIpc } from '../main/ipc/taskIpc';
 
 function makeMainFrameEvent(senderId = 1) {
@@ -402,7 +403,7 @@ describe('updateIpc & writingRulesAndBatchHandlers main-frame + sandbox hardenin
     const versionFn = ipcHandleSpy.mock.calls.find(([name]) => name === 'app:get-version')?.[1] as (
       e: unknown,
     ) => Promise<unknown>;
-    await expect(versionFn(makeMainFrameEvent())).resolves.toBe('0.5.0-test');
+    await expect(versionFn(makeMainFrameEvent())).resolves.toBe(getAppVersion());
   });
 
   it('writingRulesAndBatchHandlers rejects subframe calls on all 14 channels and blocks 00000 showcase writes/billing', async () => {

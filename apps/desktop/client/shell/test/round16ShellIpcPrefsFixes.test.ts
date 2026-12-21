@@ -11,6 +11,7 @@ import type {
   UserPreferencesConfig,
 } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
+import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
 import { rmBestEffort } from './rmBestEffort';
 
 const {
@@ -420,7 +421,8 @@ describe('Round 16 Shell IPC / CAS / Preferences fixes', () => {
   });
 
   describe('Micro P1-2: configIpc writeUserPreferences retains disk usageRetentionDays & onboarding', () => {
-    const prefsFile = path.join(TEST_HOME, WORKSPACE_DIRECTORY_NAME, 'user', 'preferences.yaml');
+    const getPrefsFile = () =>
+      path.join(resolveClosureConfigDir({ homedir: TEST_HOME }), 'user', 'preferences.yaml');
     const initialOnboarding = {
       contentVersion: 'v1',
       status: 'in-progress' as const,
@@ -494,6 +496,8 @@ describe('Round 16 Shell IPC / CAS / Preferences fixes', () => {
       });
 
       // 5. Corrupt non-numeric on-disk usageRetentionDays is not perpetuated when omitted (falls back to 90).
+      const prefsFile = getPrefsFile();
+      mkdirSync(path.dirname(prefsFile), { recursive: true });
       writeFileSync(
         prefsFile,
         'theme: dark\nlocale: zh-CN\nusageRetentionDays: "corrupt"\n',

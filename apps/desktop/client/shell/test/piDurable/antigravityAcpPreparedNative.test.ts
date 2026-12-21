@@ -104,7 +104,7 @@ async function fixture(
     rmBestEffort(root);
   });
   const executable = path.join(root, 'synthetic-never-executed.exe');
-  fs.writeFileSync(executable, 'SYNTHETIC_PREPARED_ENTRY');
+  fs.writeFileSync(executable, 'SYNTHETIC_PREPARED_ENTRY', { mode: 0o755 });
   const authSource = path.join(root, 'synthetic-auth/.gemini');
   fs.mkdirSync(path.join(authSource, 'antigravity-cli'), { recursive: true });
   fs.writeFileSync(path.join(authSource, 'oauth_creds.json'), 'NONSECRET_SYNTHETIC_AUTH');
@@ -452,7 +452,8 @@ async function fixture(
                 content: { type: 'text', text: 'FINAL_NATIVE_ANSWER' },
               },
             });
-            if (mutateAtTerminal) fs.writeFileSync(executable, 'CHANGED_SYNTHETIC_EXECUTABLE');
+            if (mutateAtTerminal)
+              fs.writeFileSync(executable, 'CHANGED_SYNTHETIC_EXECUTABLE', { mode: 0o755 });
             return { stopReason: 'end_turn' };
           },
           {
@@ -901,7 +902,8 @@ async function fixture(
     },
     releaseSummary: () => releaseSummary.resolve(),
     cancel: () => abort.abort(new DOMException('Synthetic context author stop', 'AbortError')),
-    mutateSource: () => fs.writeFileSync(executable, 'CHANGED_SYNTHETIC_EXECUTABLE'),
+    mutateSource: () =>
+      fs.writeFileSync(executable, 'CHANGED_SYNTHETIC_EXECUTABLE', { mode: 0o755 }),
     mutateSourceAtTerminal() {
       mutateAtTerminal = true;
     },

@@ -16,6 +16,7 @@ import {
   type TavernSandboxPanelBounds,
 } from '@closure/shared-contracts';
 import { DEFAULT_PROJECT_GITIGNORE } from '../../main/fs/localHistory';
+import { COPY_EXCLUDED_PATHS } from '../../main/ipc/projectLifecycle';
 import { allowPath, revokePath } from '../../main/ipc/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
@@ -231,15 +232,7 @@ describe('tavern-compat storage & guarded IPC', () => {
   });
 
   it('projectBindingStore is pure-read, enforces 00000 showcase short-circuit/deny, locks writes, and is excluded from copy & gitignore', async () => {
-    const lifecycleSrc = readFileSync(
-      path.resolve(
-        path.dirname(fileURLToPath(import.meta.url)),
-        '../../main/ipc/projectLifecycle.ts',
-      ),
-      'utf-8',
-    );
-    const copyBlock = lifecycleSrc.match(/export const COPY_EXCLUDED_PATHS[\s\S]*?\];/)?.[0] ?? '';
-    expect(copyBlock).toContain("'.closure/tavern-binding.json'");
+    expect(COPY_EXCLUDED_PATHS).toContain('.closure/tavern-binding.json');
     expect(DEFAULT_PROJECT_GITIGNORE).toContain('.closure/tavern-binding.json');
 
     // Pure read on fresh project creates nothing on disk

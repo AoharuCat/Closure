@@ -179,6 +179,7 @@ describe('CloudSync security guards, vault Fail-Closed, visual rail protection &
     const workingVault = createStrictSecretVault({
       storage: {
         isEncryptionAvailable: () => true,
+        getSelectedStorageBackend: () => 'gnome_libsecret',
         encryptString: (plain) => Buffer.from(Buffer.from(plain, 'utf8').toString('hex'), 'utf8'),
         decryptString: (buf) => Buffer.from(buf.toString('utf8'), 'hex').toString('utf8'),
       },

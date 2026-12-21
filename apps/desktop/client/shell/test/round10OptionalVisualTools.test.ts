@@ -152,7 +152,7 @@ describe('Round 10 Micro P1-1: Optional Local Visual Tools Calibration, Safe ZIP
       const downloadHandler = ipcHandlers.get(VISUAL_STUDIO_IPC_CHANNELS.publishToolDownload)!;
       await expect(
         downloadHandler(fakeMainEvent, {
-          toolId: 'waifu2x_caffe',
+          toolId: 'realesrgan_ncnn_vulkan',
           explicitUserConfirmed: true,
           downloadUrl: 'https://evil.example/fake.zip',
           sha256: 'a'.repeat(64),
@@ -235,6 +235,7 @@ describe('Round 10 Micro P1-1: Optional Local Visual Tools Calibration, Safe ZIP
       () => manager,
       () => toolsRoot,
       {
+        vulkanPrecheck: () => ({ available: true }),
         execFileImpl: async (file, args, opts) => {
           execCalls.push({ file, args, cwd: opts.cwd });
           fs.writeFileSync(outputImg, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01, 0x02]));
@@ -373,7 +374,7 @@ describe('Round 10 Micro P1-1: Optional Local Visual Tools Calibration, Safe ZIP
     const runner = createLocalVisualUpscalerRunner(
       () => manager,
       () => toolsRoot,
-      { execFileImpl: execSpy },
+      { vulkanPrecheck: () => ({ available: true }), execFileImpl: execSpy },
     );
 
     await expect(

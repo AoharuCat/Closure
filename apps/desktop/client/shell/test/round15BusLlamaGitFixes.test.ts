@@ -265,7 +265,7 @@ function writeCatalogRuntimeFixture(
   const exeBytes = Buffer.from('MZ-fixture-llama');
   const licBytes = Buffer.from('MIT');
   if (opts?.createExe !== false) {
-    writeFileSync(path.join(runtimeRoot, exeName), exeBytes);
+    writeFileSync(path.join(runtimeRoot, exeName), exeBytes, { mode: 0o755 });
   }
   writeFileSync(path.join(runtimeRoot, 'LICENSE'), licBytes);
   const catalog: LocalLlamaCatalog = {

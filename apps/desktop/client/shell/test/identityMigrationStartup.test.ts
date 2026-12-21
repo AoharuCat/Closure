@@ -8,6 +8,7 @@ import {
 import { allowPath, revokePath } from '../main/ipc/pathGuard';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb, getDb } from '../main/db';
+import { resolveRegistryStateRoot } from '../main/db/registryStateRoot';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
@@ -59,7 +60,7 @@ it('admits a real current-repository project and keeps identity through actual s
   const { project, record, document } = registered('current');
   const admitted = await admitRegisteredProjectIdentity(project);
   expect(admitted).toEqual({ root: path.join(project, '.closure'), kind: 'fresh' });
-  expect(getDb().name).toBe(path.join(fixtureHome, '.closure', 'data', 'projects.db'));
+  expect(getDb().name).toBe(path.join(resolveRegistryStateRoot(), 'projects.db'));
   await withProjectLock(project, () => {
     const next = loadProject(project)!;
     next.meta.logline = '实际仓库写入';

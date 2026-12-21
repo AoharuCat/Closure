@@ -1336,6 +1336,7 @@ describe('main-owned ChatGPT lifecycle', () => {
         // Reuse the existing real AES-GCM fixture; this probe does not claim real DPAPI/account proof.
         safeStorage: {
           isEncryptionAvailable: () => f.codec.available(),
+          getSelectedStorageBackend: () => 'gnome_libsecret',
           encryptString: (plain: string) => f.codec.encrypt(plain),
           decryptString: (bytes: Buffer) => f.codec.decrypt(bytes),
         },
@@ -1384,7 +1385,8 @@ describe('main-owned ChatGPT lifecycle', () => {
         expect(later).toMatchObject({ ok: true, snapshot: { connections: [] } });
         expect(createRoot).toHaveBeenCalledTimes(1);
         expect(verifyRoot).toHaveBeenCalledTimes(2);
-        expect(Date.now() - started).toBeLessThan(30_000);
+        // Cold Windows PowerShell ownership helpers routinely exceed 30s on shared CI runners.
+        expect(Date.now() - started).toBeLessThan(process.env.CI ? 150_000 : 30_000);
         expect(openExternal).not.toHaveBeenCalled();
         expect(fetcher).not.toHaveBeenCalled();
       } catch (error) {
@@ -1406,6 +1408,7 @@ describe('main-owned ChatGPT lifecycle', () => {
         }
       }
     },
+    180_000,
   );
 
   it('exposes read-only browserFallback on pending attempt and clears it on success or cancellation', async () => {

@@ -227,6 +227,7 @@ it.each(matrix)(
     if (scenario === 'style')
       writeFileSync(path.join(root, 'settings/style.md'), '# Style\n\nOriginal\n');
     const profilePath = path.join(route.home, '.closure/author_profile.md');
+    mkdirSync(path.dirname(profilePath), { recursive: true });
     writeFileSync(profilePath, 'Author preface\n');
     _setAuthorProfilePathForTest(profilePath);
     const file =

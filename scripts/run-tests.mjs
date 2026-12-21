@@ -83,17 +83,19 @@ function stage(args) {
 }
 
 // 透传（定向复跑/过滤器：pnpm test -- --filter=… -- <文件>）。pnpm 会把首个 `--`
-// 原样带入 argv——剥掉该外壳分隔符后，余下参数按 turbo 语义解析（turbo 自身的
-// `-- <taskArgs>` 转发不受影响）。`--heavy` 切至重型测试通道（仅跑 desktop-shell/desktop-agent）。
+// 原样带入 argv——先提取 `--heavy` 再仅剥掉紧随其后的单个外壳分隔符 `--`，保留后续
+// 透传给 turbo/vitest 的 `-- <taskArgs>`。`--heavy` 切至重型测试通道（仅跑 desktop-shell/desktop-agent）。
 const rawArgs = process.argv.slice(2);
-const strippedArgs = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
-const isHeavy = strippedArgs.includes('--heavy') || process.env.CLOSURE_TEST_LANE === 'heavy';
-const extraArgs = strippedArgs.filter((arg) => arg !== '--heavy');
+const isHeavy = rawArgs.includes('--heavy') || process.env.CLOSURE_TEST_LANE === 'heavy';
+const withoutHeavy = rawArgs.filter((arg) => arg !== '--heavy');
+const extraArgs = withoutHeavy[0] === '--' ? withoutHeavy.slice(1) : withoutHeavy;
 if (isHeavy) {
   childEnv.CLOSURE_TEST_LANE = 'heavy';
 }
-const hasFilter = extraArgs.some((arg) => arg === '--filter' || arg.startsWith('--filter='));
-const hasConcurrency = extraArgs.some(
+const passthroughSep = extraArgs.indexOf('--');
+const turboFlagArgs = passthroughSep === -1 ? extraArgs : extraArgs.slice(0, passthroughSep);
+const hasFilter = turboFlagArgs.some((arg) => arg === '--filter' || arg.startsWith('--filter='));
+const hasConcurrency = turboFlagArgs.some(
   (arg) => arg === '--concurrency' || arg.startsWith('--concurrency='),
 );
 const turboArgs = isHeavy

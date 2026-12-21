@@ -16,6 +16,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import ts from 'typescript';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: process.env.HOME ?? '',
@@ -117,11 +118,11 @@ function allocate() {
       : process.getBuiltinModule('node:os').tmpdir();
   const root = mkdtempSync(path.join(parent, '旧资料库-'));
   const home = path.join(root, '作者主页'),
-    namespace = path.join(home, '.closure'),
     userData = path.join(root, '应用资料');
   mkdirSync(home);
   state.home = home;
   allowPath(home);
+  const namespace = resolveClosureDataDir({ homedir: home });
   const roots = {
     registryStateRoot: path.join(namespace, 'data'),
     materialsRoot: path.join(namespace, 'materials'),

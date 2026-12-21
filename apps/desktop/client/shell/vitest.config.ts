@@ -126,10 +126,12 @@ const CRITICAL_PATH_PRIORITY = [
   '/test/piDurable/nativeOrdinaryLedger.test.ts',
   '/test/piDurable/nativeManualLedger.test.ts',
   '/test/piDurable/nativeManualChapterIntake.test.ts',
+  '/test/piDurable/mentionSourceIntegration.test.ts',
   '/test/piDurable/ordinaryChapterLanding.test.ts',
   '/test/piDurable/nativeNormalAuthorReplan.test.ts',
   '/test/piDurable/d3ChainNativeLoop.test.ts',
   '/test/researchArchiveNativeReuse.test.ts',
+  '/test/piDurable/groundedBeatOccurrences.test.ts',
   '/test/nativeSettingDocumentAuthorProcess.test.ts',
   '/test/nativeGenericAuthorLifecycleProcess.test.ts',
   '/test/nativeAuthorProfileLifecycleProcess.test.ts',
@@ -175,6 +177,11 @@ const HEAVY_TESTS = [
   'test/piDurable/freshProcessChild.test.ts',
   'test/piDurable/nativeChapterBudget.test.ts',
   'test/browserRuntime.test.ts',
+  'test/piDurable/nativeManualChapterIntake.test.ts',
+  'test/piDurable/mentionSourceIntegration.test.ts',
+  'test/researchArchiveNativeReuse.test.ts',
+  'test/piDurable/nativeManualLedger.test.ts',
+  'test/piDurable/groundedBeatOccurrences.test.ts',
 ];
 
 const isHeavyLane = process.env.CLOSURE_TEST_LANE === 'heavy';

@@ -366,11 +366,8 @@ describe('agyBridge：prepareBridgeHome（四件套 + 桥 agent 文件 + marker 
     expect(
       existsSync(path.join(homeDir, '.gemini', 'antigravity-cli', 'cli-20260919_184948.log')),
     ).toBe(false);
-    // CR-2：大小写变体目录——win32/darwin 盘面不区分大小写（与真 log 同目录被排除）；
-    // 仅 linux 大小写敏感盘面上 `Log` 是独立合法目录，语义如实拷入。
-    expect(existsSync(path.join(homeDir, '.gemini', 'antigravity-cli', 'Log'))).toBe(
-      process.platform === 'linux',
-    );
+    // 仅写作 settings/config，不拷贝 realHome/.gemini/antigravity-cli/Log（全平台一致）。
+    expect(existsSync(path.join(homeDir, '.gemini', 'antigravity-cli', 'Log'))).toBe(false);
     // CR-4：指入真 log/ 的界外 symlink 不拷（lstat 分流 + realpath 目标判拒）；指向 brain
     // 的 symlink 照常 dereference 拷入（非日志目标不误伤）。
     expect(existsSync(path.join(homeDir, '.gemini', 'config', 'loglink'))).toBe(false);

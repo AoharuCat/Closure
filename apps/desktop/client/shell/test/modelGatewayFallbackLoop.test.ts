@@ -33,6 +33,7 @@ const { handle, safeStorage, resolveImagePartsMock } = vi.hoisted(() => ({
   handle: vi.fn(),
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => true),
+    getSelectedStorageBackend: vi.fn(() => 'gnome_libsecret'),
     encryptString: vi.fn((value: string) => Buffer.from(`v10${value}`, 'utf-8')),
     decryptString: vi.fn((buf: Buffer) => buf.toString('utf-8').slice(3)),
   },

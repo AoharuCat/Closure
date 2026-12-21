@@ -24,6 +24,7 @@ import type {
 } from '../../../../../../packages/shared-contracts/src/contracts/workbench-discussion';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
+import { resolveClosureConfigDir } from '../../main/bootstrap/closureUserDirs';
 const route = vi.hoisted(() => ({
   home: '',
   ports: {} as NativeDialoguePorts,
@@ -228,7 +229,11 @@ it.each(scenarios)(
       localFingerprint: path.resolve(root),
       path: path.resolve(root),
     });
-    const profile = path.join(route.home, '.closure/author_profile.md');
+    const profile = path.join(
+      resolveClosureConfigDir({ homedir: route.home }),
+      'author_profile.md',
+    );
+    mkdirSync(path.dirname(profile), { recursive: true });
     writeFileSync(profile, 'Original profile\n'); // The scoped homedir mock supplies this path; no singleton override.
     const formalBefore = readFileSync(path.join(root, 'project.yaml'));
     registerBuiltinTools();

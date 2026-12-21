@@ -5,7 +5,6 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import {
-  WORKSPACE_DIRECTORY_NAME,
   collectWorkSourceManifestRefs,
   globalLaneSourceManifestSchema,
   sourceLifecycleRefSchema,
@@ -13,6 +12,7 @@ import {
   type CraftCard,
   type ResolvedModel,
 } from '@closure/shared-contracts';
+import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: '',
@@ -740,7 +740,7 @@ it('ACS8 original craft documents and pending rejected cards stay separate from 
       (row) => row.ok,
     ),
   ).toBe(true);
-  const craftRoot = path.join(state.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb');
+  const craftRoot = path.join(resolveClosureDataDir({ homedir: state.home }), 'craft-kb');
   mkdirSync(craftRoot, { recursive: true });
   const craftFile = path.join(craftRoot, 'owned-craft.md');
   const craftText =
@@ -1106,11 +1106,9 @@ it('ACS8 unsupported aliased and unreadable original scopes remain explicit part
     configurable: true,
     value: path.join(state.home, 'absent-resources'),
   });
-  mkdirSync(path.join(state.home, WORKSPACE_DIRECTORY_NAME), { recursive: true });
-  writeFileSync(
-    path.join(state.home, WORKSPACE_DIRECTORY_NAME, 'craft-kb'),
-    'Not a craft directory',
-  );
+  const userDataDir = resolveClosureDataDir({ homedir: state.home });
+  mkdirSync(userDataDir, { recursive: true });
+  writeFileSync(path.join(userDataDir, 'craft-kb'), 'Not a craft directory');
   expect(() => captureGlobalLaneSourceManifest()).toThrow('original-input/root-not-directory');
   const composed = await captureRegisteredSourceInputHandoff();
   expect(composed.status).toBe('partial');

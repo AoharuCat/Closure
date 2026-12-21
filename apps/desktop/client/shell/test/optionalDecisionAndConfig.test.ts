@@ -64,6 +64,7 @@ const {
     showOpenDialog: vi.fn(),
     safeStorage: {
       isEncryptionAvailable: vi.fn(() => true),
+      getSelectedStorageBackend: vi.fn(() => 'gnome_libsecret'),
       encryptString: vi.fn((value: string) => Buffer.from(`v10${value}`)),
       decryptString: vi.fn((buf: Buffer) => buf.toString('utf8').slice(3)),
     },

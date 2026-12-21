@@ -16,7 +16,7 @@
 // （主/worker isolate heap 上限均 4192MB，非 heap 限制）——任务内既定
 // maxWorkers=2 边界固化为默认（SHELL_TEST_MAX_WORKERS 可覆盖，供定向诊断）。
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -69,7 +69,8 @@ const childEnv = {
   ...(isHeavyFlag ? { CLOSURE_TEST_LANE: 'heavy', VITEST_MAX_WORKERS: maxWorkers } : {}),
 };
 if (shouldIsolateHome) {
-  isolatedHomeDir = mkdtempSync(path.join(tmpdir(), 'closure-shell-test-home-'));
+  const canonicalTmpDir = realpathSync(tmpdir());
+  isolatedHomeDir = mkdtempSync(path.join(canonicalTmpDir, 'closure-shell-test-home-'));
   const isolatedAppData = path.join(isolatedHomeDir, 'appdata');
   mkdirSync(isolatedAppData, { recursive: true });
   childEnv.HOME = isolatedHomeDir;

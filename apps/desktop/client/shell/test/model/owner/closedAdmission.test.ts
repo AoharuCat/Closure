@@ -58,15 +58,16 @@ beforeEach(async () => {
   await writeFile(path.join(root, 'entry.mjs'), fixture.entry);
   await writeFile(path.join(root, 'native.node'), fixture.native);
 });
+const winX64 = { platform: 'win32', arch: 'x64' } as const;
 it('admits and imports the intact fixed controlled catalog as a discriminating positive fixture', async () => {
-  const capability = await admitOrtComponent(root);
+  const capability = await admitOrtComponent(root, undefined, winX64);
   expect(marker.__ownerRejectedEntry).toBe(false);
   await expect(importOrtComponent(capability)).resolves.toMatchObject({ controlled: true });
   expect(marker.__ownerRejectedEntry).toBe(true);
 });
 it('rejects same size hash corruption before the controlled entry can execute', async () => {
   await writeFile(path.join(root, 'entry.mjs'), fixture.entry.replace('true', 'null'));
-  await expect(admitOrtComponent(root)).rejects.toMatchObject({
+  await expect(admitOrtComponent(root, undefined, winX64)).rejects.toMatchObject({
     code: 'artifact-invalid',
     message: expect.stringContaining('hash differs'),
   });
@@ -74,7 +75,7 @@ it('rejects same size hash corruption before the controlled entry can execute', 
 });
 it('refuses an unexpected closed inventory member before entry execution', async () => {
   await writeFile(path.join(root, 'unexpected.js'), 'throw new Error("never execute");');
-  await expect(admitOrtComponent(root)).rejects.toMatchObject({
+  await expect(admitOrtComponent(root, undefined, winX64)).rejects.toMatchObject({
     code: 'artifact-invalid',
     message: expect.stringContaining('inventory'),
   });
@@ -82,7 +83,7 @@ it('refuses an unexpected closed inventory member before entry execution', async
 });
 it('refuses a nonordinary catalog entry using a controlled link identity event', async () => {
   fixture.link = path.join(root, 'native.node');
-  await expect(admitOrtComponent(root)).rejects.toMatchObject({
+  await expect(admitOrtComponent(root, undefined, winX64)).rejects.toMatchObject({
     code: 'artifact-invalid',
     message: expect.stringContaining('size/type'),
   });
@@ -92,14 +93,14 @@ it('refuses a directory substituted for an expected ordinary catalog file', asyn
   const other = await mkdtemp(path.join(tmpdir(), 'owner-closed-nonordinary-'));
   await writeFile(path.join(other, 'entry.mjs'), fixture.entry);
   await mkdir(path.join(other, 'native.node'));
-  await expect(admitOrtComponent(other)).rejects.toMatchObject({
+  await expect(admitOrtComponent(other, undefined, winX64)).rejects.toMatchObject({
     code: 'artifact-invalid',
     message: expect.stringContaining('type/link'),
   });
   expect(marker.__ownerRejectedEntry).toBe(false);
 });
 it('refuses mutation after admission before fixed entry import with no entry execution', async () => {
-  const capability = await admitOrtComponent(root);
+  const capability = await admitOrtComponent(root, undefined, winX64);
   await writeFile(path.join(root, 'entry.mjs'), fixture.entry.replace('true', 'null'));
   await expect(importOrtComponent(capability)).rejects.toMatchObject({
     code: 'artifact-invalid',

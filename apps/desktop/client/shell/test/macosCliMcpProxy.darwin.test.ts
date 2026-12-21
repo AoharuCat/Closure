@@ -478,7 +478,9 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
         expect(profile.env.TMPDIR).toBe(path.join(profile.cwd, 'tmp'));
         expect(profile.env.HTTPS_PROXY).toBe('http://127.0.0.1:7890');
         expect(profile.env.HTTP_PROXY).toBe('http://127.0.0.1:7890');
-        expect(profile.env.NO_PROXY).toBe('localhost,127.0.0.1');
+        expect(profile.env.NO_PROXY).toBe(
+          process.platform === 'linux' ? '127.0.0.1,localhost,::1' : 'localhost,127.0.0.1',
+        );
       } finally {
         await profile.close();
       }

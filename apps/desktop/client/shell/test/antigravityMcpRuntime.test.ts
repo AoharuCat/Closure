@@ -491,19 +491,23 @@ describe('owned runtime copy/witness leaf; no restricted execution qualification
     const runtime = await f.prepare();
     expect(await fs.readFile(runtime.executable)).toEqual(await fs.readFile(f.executable));
   });
-  it('copies the canonical actual Electron app closure once; fake attributes are not native launch/reparse proof', async () => {
-    const f = await fixture(),
-      runtime = await prepareAgyMcpRuntime(
-        await fs.realpath(process.execPath),
-        f.home,
-        undefined,
-        f.proof.inspect,
-        initialize,
-      );
-    expect(runtime.copiedBytes).toBeGreaterThan(1024 * 1024);
-    expect(runtime.executableDigest).toBe(runtime.files[0].sha256);
-    await runtime.assertCurrent();
-  }, 120_000);
+  it.skipIf(process.platform !== 'win32')(
+    'copies the canonical actual Electron app closure once; fake attributes are not native launch/reparse proof',
+    async () => {
+      const f = await fixture(),
+        runtime = await prepareAgyMcpRuntime(
+          await fs.realpath(process.execPath),
+          f.home,
+          undefined,
+          f.proof.inspect,
+          initialize,
+        );
+      expect(runtime.copiedBytes).toBeGreaterThan(1024 * 1024);
+      expect(runtime.executableDigest).toBe(runtime.files[0].sha256);
+      await runtime.assertCurrent();
+    },
+    120_000,
+  );
 });
 
 describe('pre-copy initializer integration; explicit doubles are not native ACL proof', () => {

@@ -16,6 +16,7 @@ import { createModels } from '@earendil-works/pi-ai';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: process.env.HOME ?? '',
@@ -134,7 +135,7 @@ function legacy() {
   mkdirSync(home);
   state.home = home;
   allowPath(home);
-  const namespace = path.join(home, '.closure'),
+  const namespace = resolveClosureDataDir({ homedir: home }),
     userData = path.join(root, '应用资料');
   const roots = {
     registryStateRoot: path.join(namespace, 'data'),
@@ -368,7 +369,7 @@ it('actual owner close after explicit identity initialization and ordinary intak
   mkdirSync(home);
   state.home = home;
   allowPath(home);
-  const namespace = path.join(home, '.closure'),
+  const namespace = resolveClosureDataDir({ homedir: home }),
     userData = path.join(root, '应用资料');
   const roots = {
     registryStateRoot: path.join(namespace, 'data'),

@@ -84,11 +84,19 @@ const controls = vi.hoisted(() => ({
 }));
 // Existing runtime admission/model proofs are inherited. Only the model is numerical;
 // production factory, utility transport, broker, endpoint, service and Sharp decode are exercised.
-vi.mock('../main/model/localEmbedding/owner/admission', async (importOriginal) => {
-  const { embeddingRuntimeCatalog } =
-    await importOriginal<typeof import('../main/model/localEmbedding/owner/admission')>();
+vi.mock('../main/model/localEmbedding/owner/admission', () => {
   return {
-    embeddingRuntimeCatalog,
+    embeddingRuntimeCatalog: (platform: string = process.platform, arch: string = process.arch) =>
+      Object.freeze({
+        platform,
+        arch,
+        entry: 'TEST-admitted-transformers',
+        checksumCalibrated: true,
+        missingArtifacts: Object.freeze([]),
+        files: Object.freeze([
+          Object.freeze({ path: 'TEST-admitted-transformers', size: 1, sha256: '0'.repeat(64) }),
+        ]),
+      }),
     async admitEmbeddingRuntime(directory: string) {
       return { directory, entry: 'TEST-admitted-transformers', build: controls.build };
     },

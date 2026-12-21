@@ -317,6 +317,34 @@ export function isMacosSystemRootSymlinkAlias(
   return stripMacosPrivatePrefix(normInput) === stripMacosPrivatePrefix(normReal);
 }
 
+const MACOS_SYSTEM_ROOT_SYMLINKS = new Set(['/var', '/tmp', '/etc']);
+
+/**
+ * Returns `true` ONLY on `darwin` when `candidate` is one of the three canonical
+ * macOS system root symlinks (`/var`, `/tmp`, `/etc`) resolving to a real non-symlink
+ * directory under `/private/*`. Always returns `false` (Fail-Closed) on other platforms
+ * or for any user/project symlink.
+ */
+export function isMacosSystemRootSymlinkAncestor(
+  candidate: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform !== 'darwin') return false;
+  const normCandidate = normalizePathForAllowCompare(candidate, {
+    platform: 'darwin',
+    caseInsensitiveVolume: false,
+  });
+  if (!MACOS_SYSTEM_ROOT_SYMLINKS.has(normCandidate)) return false;
+  try {
+    const canonical = realpathSync(candidate);
+    if (!isMacosSystemRootSymlinkAlias(candidate, canonical, platform)) return false;
+    const realStat = lstatSync(canonical);
+    return !realStat.isSymbolicLink() && realStat.isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves the POSIX file mode to apply when extracting a ZIP entry on non-Windows hosts.
  * Strips setuid/setgid/sticky bits (`0o7000`) and returns `0o755` iff any execute bit (`0o111`) is set.
