@@ -428,6 +428,10 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     await registerStoryDecisionsUpdateTool();
     const writeChapterTool = await fixtureChapterTool();
 
+    mockedGetSession.mockReturnValue({
+      permissionMode: 'suggest',
+      messages: [{ id: 'msg-u1', role: 'user', content: '开写第一章', createdAt: 1 }],
+    } as SessionState);
     const firstRes = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '抵达 B 城' }, skipReadinessValve: true },
       ctx,
@@ -435,6 +439,16 @@ describe('write_chapter Director 决策登记段（Story 2.6）', () => {
     const skipToken = String(
       (firstRes.metadata as Record<string, unknown> | undefined)?.confirmToken ?? '',
     );
+    // Advance real author turn boundary so the cross-turn skip token is validly consumed.
+    if (skipToken) {
+      mockedGetSession.mockReturnValue({
+        permissionMode: 'suggest',
+        messages: [
+          { id: 'msg-u1', role: 'user', content: '开写第一章', createdAt: 1 },
+          { id: 'msg-u2', role: 'user', content: '确认跳过写前门禁', createdAt: 2 },
+        ],
+      } as SessionState);
+    }
     const res = skipToken
       ? await writeChapterTool.execute(
           {

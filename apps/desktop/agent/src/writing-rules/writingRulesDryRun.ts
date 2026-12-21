@@ -192,7 +192,9 @@ export function evaluateWritingRulesDryRun(
     chapterDistributionMode: distributionMode,
   });
   // Fail-closed: caller context can narrow to general, never escalate past EffectiveRatingTrack.
-  const allowAdult = effectiveRatingTrack.allowAdult && context.allowAdult !== false;
+  const allowAdult =
+    effectiveRatingTrack.allowAdult &&
+    (context.allowAdult === undefined || context.allowAdult === true);
   const effectiveAutoRewrite = resolveEffectiveAutoRewrite(rulesConfig, chapterOverrides);
   const effectiveEpisodeId = ttlOptions?.currentEpisodeId ?? context.episodeId ?? context.chapterId;
   const maxRules = Math.max(

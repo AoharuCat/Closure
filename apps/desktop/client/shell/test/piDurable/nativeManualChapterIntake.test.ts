@@ -13,6 +13,13 @@ import type {
   NativeDialoguePorts,
   RunChapterChainSummary,
 } from '@closure/shared-contracts';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_READY_WRITING_RULES,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  withPreWriteReadyProtagonist,
+} from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
 vi.mock('../../main/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
@@ -405,7 +412,12 @@ it.each([
     allowPath(root);
     const doc = createEmptyProjectDocument('Actual manual chapter');
     Object.assign(doc, {
-      creative_brief: { rawRequirement: '主角抵达新城', genre: '都市奇幻', genre_tags: ['都市'] },
+      creative_brief: {
+        rawRequirement: '主角抵达新城',
+        genre: '都市奇幻',
+        genre_tags: ['都市'],
+        creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+      },
       world_setting: { premise: '现代城市有魔法' },
       outline_v2: {
         central_conflict: '主角须突破封锁抵达新城完成交接',
@@ -413,7 +425,7 @@ it.each([
         phases: [{ id: 'p1', title: '第一幕', goal: '启程前往新城' }],
       },
       asset_cards: [
-        {
+        withPreWriteReadyProtagonist({
           id: 'lead',
           type: 'character',
           name: '主角',
@@ -422,7 +434,7 @@ it.each([
           narrative: { storyFunction: 'protagonist' },
           desireAndBottomline: { coreDesire: '抵达新城' },
           personality: { coreTraits: ['冷静'] },
-        },
+        }),
       ],
       scene_graph: {
         nodes: [
@@ -436,7 +448,11 @@ it.each([
       ],
     });
     mkdirSync(path.join(root, 'settings'), { recursive: true });
-    writeFileSync(path.join(root, 'settings/writing-rules.json'), JSON.stringify({ version: 1 }));
+    writeFileSync(
+      path.join(root, 'settings/writing-rules.json'),
+      JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
+    );
+    writeFileSync(path.join(root, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN);
     mkdirSync(path.join(root, 'chapters'));
     const file = path.join(
       root,

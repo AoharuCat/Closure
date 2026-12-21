@@ -1072,6 +1072,7 @@ describe('Wave 6 Step 2: 由上而下·全书多层 M:N 情节金字塔 + 缓存
           rawRequirement: '流放世子十年潜伏北境复国雪冤',
           taboos: ['禁降智'],
           core_selling_point: '流放世子十年潜伏复国雪冤',
+          creative_philosophy: { characterDesignSchools: ['classic_dramatic_web'] },
         },
         asset_cards: [
           {
@@ -1096,6 +1097,11 @@ describe('Wave 6 Step 2: 由上而下·全书多层 M:N 情节金字塔 + 缓存
             background: { keyPastEvents: ['十年前宫变夜流放北境'] },
             abilities: { core: ['军情推演', '短刃近战'], cost: '旧伤逢寒发作' },
             narrative: { storyFunction: '第一主角', coreConflict: '孤身谋局对抗镇北侯阵营' },
+            soulCraft: {
+              readerHook: '以十年孤臣隐忍执棋换一次雪夜破关反杀',
+              arcType: 'positive',
+              beliefLieAndCage: '以为只有彻底隔绝温情才能护住旧部',
+            },
             tags: ['主角'],
             relationships: [],
             sourceRefs: [],
@@ -1155,7 +1161,12 @@ describe('Wave 6 Step 2: 由上而下·全书多层 M:N 情节金字塔 + 缓存
       mkdirSync(path.join(tmpProj, 'settings'), { recursive: true });
       writeFileSync(
         path.join(tmpProj, 'settings', 'writing-rules.json'),
-        JSON.stringify({ bookDistributionProfile: 'public_serialized' }),
+        JSON.stringify({ bookDistributionProfile: 'public_serialized', styleConfirmed: true }),
+        'utf8',
+      );
+      writeFileSync(
+        path.join(tmpProj, 'settings', 'style.md'),
+        '# 文风\n冷峻克制古风权谋。\n',
         'utf8',
       );
       writeFileSync(path.join(tmpProj, 'project.yaml'), JSON.stringify(doc), 'utf8');
@@ -1909,6 +1920,7 @@ describe('Wave 6 Step 2: 由上而下·全书多层 M:N 情节金字塔 + 缓存
           tone: '冷峻权谋',
           rawRequirement: '流亡皇子整合暗卫双线合章夺回兵权复国平乱',
           core_selling_point: '多线合章并进复国平乱',
+          creative_philosophy: { characterDesignSchools: ['classic_dramatic_web'] },
         },
         asset_cards: [
           {
@@ -1933,6 +1945,11 @@ describe('Wave 6 Step 2: 由上而下·全书多层 M:N 情节金字塔 + 缓存
             background: { keyPastEvents: ['藩镇兵变后隐姓埋名'] },
             abilities: { core: ['密令调度', '兵法奇袭'], cost: '身份暴露即遭合围' },
             narrative: { storyFunction: '第一主角', coreConflict: '流亡皇子对抗藩镇割据势力' },
+            soulCraft: {
+              readerHook: '隐姓埋名整合暗卫残部双线奇袭夺兵符',
+              arcType: 'positive',
+              beliefLieAndCage: '认定兵权高于一切盟誓直至孤军受困',
+            },
             tags: ['主角'],
             relationships: [],
             sourceRefs: [],
@@ -2034,7 +2051,12 @@ describe('Wave 6 Step 2: 由上而下·全书多层 M:N 情节金字塔 + 缓存
       mkdirSync(path.join(tmpProj, 'settings'), { recursive: true });
       writeFileSync(
         path.join(tmpProj, 'settings', 'writing-rules.json'),
-        JSON.stringify({ bookDistributionProfile: 'public_serialized' }),
+        JSON.stringify({ bookDistributionProfile: 'public_serialized', styleConfirmed: true }),
+        'utf8',
+      );
+      writeFileSync(
+        path.join(tmpProj, 'settings', 'style.md'),
+        '# 文风\n冷峻克制古风权谋。\n',
         'utf8',
       );
       writeFileSync(path.join(tmpProj, 'project.yaml'), JSON.stringify(doc), 'utf8');

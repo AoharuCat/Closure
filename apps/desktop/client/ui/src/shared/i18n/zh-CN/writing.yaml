@@ -708,7 +708,7 @@ writingRulesStudio:
     properNounsSectionTitle: "防串戏专名表（{count} 词，已排除本书设定名）"
     properNounsEmpty: "暂无提取到的原书高频专名"
     hiddenByTrackTitle: "当前内容轨道已屏蔽"
-    hiddenByTrackDesc: "该范段库来源标记为成人内容，在全年龄公开轨道下已严格隔离隐藏。"
+    hiddenByTrackDesc: "该范段库来源标记为成人内容，在全龄公开轨道下已严格隔离隐藏。"
     loading: "正在读取…"
     loadFailed: "读取原书章节失败，请重试。"
     saveFailed: "保存范段库失败，请重试。"

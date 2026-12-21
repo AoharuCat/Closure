@@ -20,6 +20,13 @@ import type {
 } from '@closure/shared-contracts';
 import { episodeOutlineSchema } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../../packages/shared-contracts/src/contracts/workspace-paths';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_READY_WRITING_RULES,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  withPreWriteReadyProtagonist,
+} from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
 vi.mock('../../main/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
@@ -45,7 +52,10 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/ipc/configIpc', async () => {
+  const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
+  return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
+});
 vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -166,7 +176,12 @@ async function runActualOrdinaryLedger(
   allowPath(root);
   const doc = createEmptyProjectDocument('Ordinary actual chapter');
   Object.assign(doc, {
-    creative_brief: { rawRequirement: 'Repair the clock', genre: '都市奇幻', genre_tags: ['都市'] },
+    creative_brief: {
+      rawRequirement: 'Repair the clock',
+      genre: '都市奇幻',
+      genre_tags: ['都市'],
+      creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+    },
     world_setting: { premise: 'A clock shop' },
     outline_v2: {
       central_conflict: 'Repair the broken harbor clock before midnight',
@@ -174,7 +189,7 @@ async function runActualOrdinaryLedger(
       phases: [{ id: 'p1', title: 'Act 1', goal: 'Repair the clock' }],
     },
     asset_cards: [
-      {
+      withPreWriteReadyProtagonist({
         id: 'watchmaker',
         type: 'character',
         name: 'Watchmaker',
@@ -183,7 +198,7 @@ async function runActualOrdinaryLedger(
         narrative: { storyFunction: 'protagonist' },
         desireAndBottomline: { coreDesire: 'repair the clock' },
         personality: { coreTraits: ['patient'] },
-      },
+      }),
     ],
     scene_graph: {
       nodes: [
@@ -215,7 +230,11 @@ async function runActualOrdinaryLedger(
     },
   });
   mkdirSync(path.join(root, 'settings'), { recursive: true });
-  writeFileSync(path.join(root, 'settings/writing-rules.json'), JSON.stringify({ version: 1 }));
+  writeFileSync(
+    path.join(root, 'settings/writing-rules.json'),
+    JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
+  );
+  writeFileSync(path.join(root, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN);
   mkdirSync(path.join(root, 'chapters'));
   const file = path.join(root, 'chapters/one.md');
   writeFileSync(file, 'Original manuscript.');

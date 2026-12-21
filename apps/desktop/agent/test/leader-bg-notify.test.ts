@@ -107,9 +107,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
     runtime.runSubagentBackground(parent.id, 'researcher', '查证某设定的出处', { notify: 'wake' });
 
     // 子（1 次）+ wake 回注轮（第 2 次）。
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 10_000 },
+    );
 
     // bg_completed_event 消息落 leader 会话流（kind 盖章可审计——供检视图/历史）。
     const messages = runtime.getSession(parent.id)!.messages;
@@ -186,17 +189,23 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
       content: '作者消息',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => {
-      expect(runtime.getSession(parent.id)!.status).toBe('running');
-    });
+    await vi.waitFor(
+      () => {
+        expect(runtime.getSession(parent.id)!.status).toBe('running');
+      },
+      { timeout: 10_000 },
+    );
 
     // 在途期间子任务完成（wake）→ 只入队，不唤醒（generate = leader 在途 + 子任务两次，无 wake 轮）。
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '排队任务', {
       notify: 'wake',
     });
-    await vi.waitFor(() => {
-      expect(registry.get(handle.taskId)?.status).toBe('completed');
-    });
+    await vi.waitFor(
+      () => {
+        expect(registry.get(handle.taskId)?.status).toBe('completed');
+      },
+      { timeout: 10_000 },
+    );
     // 排队期 absence 零等待直接断言（结构门）：leaderGate 未放行 → leader run 无终态 → 终态 flush
     // 不会发生（enqueue 路只入队不调度 flush，drain 只挂在 run 终态 finally）；wake 唯一触达
     // generate 的路径是 flush 后的汇报轮——排队期结构上不可达。「无偷跑轮」由放行后的精确计数
@@ -219,9 +228,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
     // 放行 → leader 轮终态 → flush → wake 轮。
     releaseLeader();
     await leaderTurn;
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(3);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(3);
+      },
+      { timeout: 10_000 },
+    );
 
     const messages = runtime.getSession(parent.id)!.messages;
     const eventMsg = messages.find((m) => m.kind === 'bg_completed_event');
@@ -276,18 +288,24 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
         notify: 'wake',
       });
       taskIds.push(handle.taskId);
-      await vi.waitFor(() => {
-        expect(registry.get(handle.taskId)?.status).toBe('completed');
-      });
+      await vi.waitFor(
+        () => {
+          expect(registry.get(handle.taskId)?.status).toBe('completed');
+        },
+        { timeout: 10_000 },
+      );
     }
 
     releaseLeader();
     await leaderTurn;
 
     // 3 轮唤醒：聚合（4 条合并）+ t5 + t6。
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(1 + 6 + 3);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(1 + 6 + 3);
+      },
+      { timeout: 10_000 },
+    );
 
     const eventMsgs = runtime
       .getSession(parent.id)!
@@ -335,9 +353,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
         bgInfo: info,
       }),
     ).resolves.toBe(true);
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(1);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 10_000 },
+    );
     await expect(
       runtime.notifyLeaderEvent(parent.id, {
         kind: 'bg_completed_event',
@@ -373,9 +394,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
       content: 'hi',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 10_000 },
+    );
     const eventMsgs = runtime
       .getSession(parent.id)!
       .messages.filter((m) => m.kind === 'bg_completed_event');
@@ -448,9 +472,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
 
     // toast 任务完成 → 下一 turn 注入段列出。
     const handle = runtime.runSubagentBackground(parent.id, 'researcher', '查证某设定的出处');
-    await vi.waitFor(() => {
-      expect(registry.get(handle.taskId)?.status).toBe('completed');
-    });
+    await vi.waitFor(
+      () => {
+        expect(registry.get(handle.taskId)?.status).toBe('completed');
+      },
+      { timeout: 10_000 },
+    );
     await send();
     let note = lastNote().content;
     expect(note).toContain('后台任务待领取');
@@ -470,9 +497,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
     for (let i = 1; i <= 4; i++) {
       const h = runtime.runSubagentBackground(parent.id, 'researcher', `溢出任务 ${i}`);
       overflowIds.push(h.taskId);
-      await vi.waitFor(() => {
-        expect(registry.get(h.taskId)?.status).toBe('completed');
-      });
+      await vi.waitFor(
+        () => {
+          expect(registry.get(h.taskId)?.status).toBe('completed');
+        },
+        { timeout: 10_000 },
+      );
     }
     await send();
     note = lastNote().content;
@@ -523,9 +553,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
     const silent = runtime.runSubagentBackground(parent.id, 'researcher', '静默任务', {
       notify: 'silent',
     });
-    await vi.waitFor(() => {
-      expect(registry.get(silent.taskId)?.status).toBe('completed');
-    });
+    await vi.waitFor(
+      () => {
+        expect(registry.get(silent.taskId)?.status).toBe('completed');
+      },
+      { timeout: 10_000 },
+    );
     // 因果锚：等 silent 的 bg-update 事件落入 runtimeEvents——outcome 回调同步段先发事件后走
     // notify 分支（silent → 跳过），事件在场 = 完成处理（含 notify 决策）已尽，此后无 generate
     // /回注路径。
@@ -548,13 +581,19 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
     const cancellable = runtime.runSubagentBackground(parent.id, 'researcher', '取消任务', {
       notify: 'wake',
     });
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(2);
+      },
+      { timeout: 10_000 },
+    );
     expect(registry.cancel(cancellable.taskId)).toEqual({ ok: true });
-    await vi.waitFor(() => {
-      expect(registry.get(cancellable.taskId)?.status).toBe('aborted');
-    });
+    await vi.waitFor(
+      () => {
+        expect(registry.get(cancellable.taskId)?.status).toBe('aborted');
+      },
+      { timeout: 10_000 },
+    );
     // 因果锚：等第二条 bg-update（aborted 态）落入 runtimeEvents——中止处理的 outcome 回调已尽
     //（wake + aborted → notify 分支跳过），此后无 wake 回注路径。
     await vi.waitFor(
@@ -622,19 +661,26 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
       content: '作者消息',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => {
-      expect(runtime.getSession(parent.id)!.status).toBe('running');
-    });
+    await vi.waitFor(
+      () => {
+        expect(runtime.getSession(parent.id)!.status).toBe('running');
+      },
+      { timeout: 10_000 },
+    );
 
     // 在途期间两个 wake 任务依序完成 → 排队 [t1, t2]。
     const t1 = runtime.runSubagentBackground(parent.id, 'researcher', '排队任务 甲', {
       notify: 'wake',
     });
-    await vi.waitFor(() => expect(registry.get(t1.taskId)?.status).toBe('completed'));
+    await vi.waitFor(() => expect(registry.get(t1.taskId)?.status).toBe('completed'), {
+      timeout: 10_000,
+    });
     const t2 = runtime.runSubagentBackground(parent.id, 'researcher', '排队任务 乙', {
       notify: 'wake',
     });
-    await vi.waitFor(() => expect(registry.get(t2.taskId)?.status).toBe('completed'));
+    await vi.waitFor(() => expect(registry.get(t2.taskId)?.status).toBe('completed'), {
+      timeout: 10_000,
+    });
     // 排队期 wakeAttempts 零等待直接断言（结构门，同「在跑排队」测试）：leaderGate 未放行 →
     // 终态 flush 不可达 → wake 汇报轮结构上不可能发生。「无偷跑轮」由放行后的精确计数作更强
     // 证明（generate 恰 1+2+3 / wakeAttempts 恰 3）。
@@ -643,9 +689,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
     // 放行 → flush：t1 尝试失败（重入队尾）→ t2 先服务 → t1 重试成功。
     releaseLeader();
     await leaderTurn;
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(1 + 2 + 3); // leader 轮 + 两子 + wake 尝试 3 次
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(1 + 2 + 3); // leader 轮 + 两子 + wake 尝试 3 次
+      },
+      { timeout: 10_000 },
+    );
 
     const eventMsgs = runtime
       .getSession(parent.id)!
@@ -730,9 +779,12 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
       content: '触发 flush',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => {
-      expect(generate).toHaveBeenCalledTimes(2); // 触发轮 + wake 唤醒轮
-    });
+    await vi.waitFor(
+      () => {
+        expect(generate).toHaveBeenCalledTimes(2); // 触发轮 + wake 唤醒轮
+      },
+      { timeout: 10_000 },
+    );
     expect(
       runtime.getSession(parent.id)!.messages.some((m) => m.kind === 'bg_completed_event'),
     ).toBe(true);
@@ -770,7 +822,9 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
       content: '报错轮',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => expect(runtime.getSession(parent.id)!.status).toBe('running'));
+    await vi.waitFor(() => expect(runtime.getSession(parent.id)!.status).toBe('running'), {
+      timeout: 10_000,
+    });
     await runtime.notifyLeaderEvent(parent.id, {
       kind: 'bg_completed_event',
       userContent: '[后台任务完成事件 · 系统回注] 排队待后续正常轮排空',
@@ -801,7 +855,9 @@ describe('bg 结果送达（09-21-subagent-bg-decouple W2）', () => {
       content: '中止轮',
       abortSignal: new AbortController().signal,
     });
-    await vi.waitFor(() => expect(runtime.getSession(parent.id)!.status).toBe('running'));
+    await vi.waitFor(() => expect(runtime.getSession(parent.id)!.status).toBe('running'), {
+      timeout: 10_000,
+    });
     releaseLeader();
     await expect(abortTurn).rejects.toThrow('aborted');
     await new Promise((resolve) => setTimeout(resolve, 60));

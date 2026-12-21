@@ -17,6 +17,13 @@ import { tmpdir } from 'node:os';
 import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { NativeDialoguePorts, RunChapterChainSummary } from '@closure/shared-contracts';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  buildPreWriteReadyWritingRules,
+  withPreWriteReadyProtagonist,
+} from '../piDurable/preWriteReadyFixture';
 const state = vi.hoisted(() => ({
   runtime: undefined as
     | ReturnType<typeof import('@closure/desktop-agent')['createWorkflowRuntime']>
@@ -37,27 +44,31 @@ vi.mock('../../main/ipc/gitIpc', () => ({
   createNode: async () => ({ oid: '1'.repeat(40) }),
 }));
 vi.mock('../../main/ipc/codexLoginIpc', () => ({ registerCodexLoginIpc: () => {} }));
-vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
-  ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
-  readModelConfigFromDisk: () => ({ keys: [] }),
-  resolveModel: () => ({
-    keyId: 'owned',
-    modelId: 'bounded',
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'TEST offline',
-    capability: 'text',
-  }),
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  handleGenerateText: () => {
-    throw new Error('TEST external provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('TEST external provider forbidden');
-  },
-}));
+vi.mock('../../main/ipc/modelGatewayIpc', async (original) => {
+  const actual = await original<typeof import('../../main/ipc/modelGatewayIpc')>();
+  const { createSyntheticTextModelConfig } = await import('../piDurable/preWriteReadyFixture');
+  return {
+    ...actual,
+    readModelConfigFromDisk: () => createSyntheticTextModelConfig(),
+    resolveModel: () => ({
+      keyId: 'owned',
+      modelId: 'bounded',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'TEST offline',
+      capability: 'text',
+    }),
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    handleGenerateText: () => {
+      throw new Error('TEST external provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('TEST external provider forbidden');
+    },
+  };
+});
 vi.mock('../../main/fs/projectWatcher', () => ({
   watchProject: vi.fn(),
   unwatchProject: vi.fn(),
@@ -312,12 +323,20 @@ it('reopens genuine accepted original prose/UTF16 grounding and rejects altered 
   allowPath(root);
   writeFileSync(
     path.join(root, 'settings/writing-rules.json'),
-    JSON.stringify({ version: 1, rules: [] }),
+    JSON.stringify(buildPreWriteReadyWritingRules({ rules: [] })),
   );
+  writeFileSync(path.join(root, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN);
   const doc = createEmptyProjectDocument('TEST accepted source');
   Object.assign(doc, {
-    asset_cards: [{ id: 'king-card', type: 'character', name: 'King' }],
-    creative_brief: { rawRequirement: 'TEST arrive', genre: 'fantasy', genre_tags: ['fantasy'] },
+    asset_cards: [
+      withPreWriteReadyProtagonist({ id: 'king-card', type: 'character', name: 'King' }),
+    ],
+    creative_brief: {
+      rawRequirement: 'TEST arrive',
+      genre: 'fantasy',
+      genre_tags: ['fantasy'],
+      creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+    },
     world_setting: { premise: 'City' },
     outline_v2: {
       central_conflict: 'King defends the city gate against siege.',

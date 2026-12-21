@@ -11,7 +11,7 @@ import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { z } from 'zod';
-import { projectDocumentSchema } from '@closure/shared-contracts';
+import { preserveNarrativeLegacyFields, projectDocumentSchema } from '@closure/shared-contracts';
 import YAML from 'yaml';
 import { canonicalizeFsPath } from './corruptRecovery';
 import {
@@ -89,7 +89,9 @@ function projectFileCacheKey(filePath: string): string {
   return canonicalizeFsPath(filePath);
 }
 
-function sameBigIntFileStat(a: BigIntStats, b: BigIntStats): boolean {
+type FileIdentityFields = Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>;
+
+function sameBigIntFileStat(a: FileIdentityFields, b: FileIdentityFields): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
@@ -238,11 +240,7 @@ function validateCachedFileStat(
     fileStat.ino === 0n ||
     dirStat.dev !== expected.dirDev ||
     dirStat.ino !== expected.dirIno ||
-    fileStat.dev !== expected.dev ||
-    fileStat.ino !== expected.ino ||
-    fileStat.size !== expected.size ||
-    fileStat.mtimeNs !== expected.mtimeNs ||
-    fileStat.ctimeNs !== expected.ctimeNs
+    !sameBigIntFileStat(fileStat, expected)
   ) {
     return { ok: false };
   }
@@ -258,16 +256,11 @@ function validateCachedFileStat(
         cacheStat === null ||
         cacheStat.dirDev !== expected.dirDev ||
         cacheStat.dirIno !== expected.dirIno ||
-        cacheStat.dev !== expected.dev ||
-        cacheStat.ino !== expected.ino ||
-        cacheStat.size !== expected.size ||
-        cacheStat.mtimeNs !== expected.mtimeNs ||
-        cacheStat.ctimeNs !== expected.ctimeNs
+        !sameBigIntFileStat(cacheStat, expected)
       ) {
         return { ok: false };
       }
-      const currentSha = createHash('sha256').update(rawBuffer).digest('hex');
-      if (currentSha !== expectedSha256) {
+      if (createHash('sha256').update(rawBuffer).digest('hex') !== expectedSha256) {
         return { ok: false };
       }
       const verifiedNowMs = Date.now();
@@ -470,7 +463,14 @@ function readStrictCachedProjectDocumentInternal(
     canCache = canCache && assembled.allShardStatsValid;
   }
 
-  const strictParsed = projectDocumentSchema.safeParse(logicalRaw);
+  if (!projectDocumentSchema.safeParse(logicalRaw).success) return null;
+  let preserved: Record<string, unknown>;
+  try {
+    preserved = preserveNarrativeLegacyFields(logicalRaw);
+  } catch {
+    return null;
+  }
+  const strictParsed = projectDocumentSchema.safeParse(preserved);
   if (!strictParsed.success) return null;
   parsedProjectDocumentCacheMisses += 1;
   let fallbackMtimeMs = 0;

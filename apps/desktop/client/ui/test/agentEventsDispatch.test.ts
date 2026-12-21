@@ -47,7 +47,10 @@ import {
 } from '../src/shared/store/agentEvents';
 import { __clearAgentStreamBuffers } from '../src/shared/store/agentStreamBuffer';
 import { useToastStore } from '../src/shared/store/toastStore';
-import { sameProjectPath } from '../src/shared/store/projectRunBusy';
+import {
+  normalizeProjectPathForCompare,
+  sameProjectPath,
+} from '../src/shared/store/projectRunBusy';
 import {
   createAgentSessionSlice,
   type AgentSessionSlice,
@@ -988,8 +991,10 @@ describe('CR-T1-048 项目级链锚（decision 2A：dogfood stub 会话的链卡
       ),
     );
     expect(useTestStore.getState().chainRunAnchorByProject?.['/proj-a']).toBeUndefined();
-    // 非盘符路径不归大小写（normalizeProjectPathForCompare 仅盘符小写）——键保原样。
-    expect(useTestStore.getState().chainRunAnchorByProject?.['/proj-B']).toBe('stub-other');
+    // 经 normalizeProjectPathForCompare 取键：macOS (APFS) 折叠小写，Linux 保留原大小写。
+    expect(
+      useTestStore.getState().chainRunAnchorByProject?.[normalizeProjectPathForCompare('/proj-B')],
+    ).toBe('stub-other');
   });
 });
 

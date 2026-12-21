@@ -344,6 +344,18 @@ vi.mock('../main/ipc/sourceLifecycleIpc', () => ({
 vi.mock('../main/ipc/sourceUpdatesIpc', () => ({
   registerSourceUpdatesIpc: registerSourceUpdatesIpcSpy,
 }));
+vi.mock('../main/ipc/register05xIpc', () => ({ register05xIpc: vi.fn() }));
+vi.mock('../main/ipc/cloudSyncIpc', () => ({
+  registerCloudSyncMainWiring: vi.fn(() => ({
+    hasPendingWork: () => false,
+    flushWithBudget: vi.fn(async () => {}),
+    dispose: vi.fn(),
+  })),
+}));
+vi.mock('../main/ipc/styleExemplarIpc', () => ({ registerStyleExemplarIpc: vi.fn() }));
+vi.mock('../main/ipc/preWriteStyleContextBridge', () => ({
+  registerTextModelReadinessProbeBridge: vi.fn(),
+}));
 vi.mock('../main/ipc/workbenchIpc', () => ({ registerWorkbenchIpc: registerWorkbenchIpcSpy }));
 vi.mock('../main/ipc/mcpEntryIpc', () => ({ registerMcpEntryIpc: vi.fn() }));
 vi.mock('../main/ipc/researchActivityIpc', () => ({ registerResearchActivityIpc: vi.fn() }));

@@ -135,7 +135,8 @@ describe('W4A canonicalProjectPath', () => {
     );
     expect(canonicalProjectPath('C:\\')).toBe('c:/');
     expect(canonicalProjectPath('\\\\NAS\\Share\\Novel\\')).toBe('//nas/share/novel');
-    expect(canonicalProjectPath('/Users/Author/Novel/')).toBe('/Users/Author/Novel');
+    expect(canonicalProjectPath('/Users/Author/Novel/', 'linux')).toBe('/Users/Author/Novel');
+    expect(canonicalProjectPath('/Users/Author/Novel/', 'darwin')).toBe('/users/author/novel');
     expect(canonicalProjectPath('/')).toBe('/');
     expect(canonicalProjectPath('   ')).toBe('');
     expect(canonicalProjectKey(null)).toBeNull();
@@ -145,7 +146,12 @@ describe('W4A canonicalProjectPath', () => {
   it('compares canonical paths while preserving nullish identity semantics', () => {
     expect(isSameCanonicalProjectPath('D:\\Work\\BookA\\', 'd:/work/booka')).toBe(true);
     expect(isSameCanonicalProjectPath('D:\\Work\\BookA', 'D:\\Work\\BookB')).toBe(false);
-    expect(isSameCanonicalProjectPath('/tmp/Book/Hero.png', '/tmp/Book/hero.png')).toBe(false);
+    expect(isSameCanonicalProjectPath('/tmp/Book/Hero.png', '/tmp/Book/hero.png', 'linux')).toBe(
+      false,
+    );
+    expect(isSameCanonicalProjectPath('/tmp/Book/Hero.png', '/tmp/Book/hero.png', 'darwin')).toBe(
+      true,
+    );
     expect(isSameCanonicalProjectPath('/tmp/Book/Hero.png', '/tmp/Book/Hero.png/')).toBe(true);
     expect(isSameCanonicalProjectPath(null, null)).toBe(true);
     expect(isSameCanonicalProjectPath(undefined, undefined)).toBe(true);

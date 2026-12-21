@@ -126,6 +126,7 @@ import {
 } from '../main/db/narrativeReadQualification';
 import { ensureProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 import { allowPath, revokePath } from '../main/ipc/pathGuard';
 import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';
@@ -177,6 +178,7 @@ function makeTempProject(name = 'Wave7 Test Project'): {
 }
 
 afterEach(() => {
+  _setModelConfigDirForTest(null);
   closeDb();
   resetSqliteVecState();
   ipcHandlers.clear();
@@ -1208,6 +1210,25 @@ describe('M4/M5 Custom Card Schema, Lock Policies, Tiered Indexing & Stage Resol
 
 describe('M7 PreWriteReadinessValve in closureChainIpc', () => {
   it('evaluates readiness with two-track remediation via closure:check-prewrite-readiness and blocks unready ai_draft launches BEFORE empty .md creation', async () => {
+    const testModelDir = path.join(TEST_HOME, 'model-config');
+    mkdirSync(path.join(testModelDir, 'keys'), { recursive: true });
+    writeFileSync(
+      path.join(testModelDir, 'keys', 'owned.yaml'),
+      [
+        'id: wave7-text-fixture',
+        'name: Wave7 Text Fixture',
+        'protocol: openai-compatible',
+        'baseUrl: https://fixture.invalid/v1',
+        'apiKey: synthetic-only',
+        'models.0.id: fixture-text',
+        'models.0.alias: Fixture text',
+        'models.0.capability: text',
+        'models.0.enabled: true',
+      ].join('\n'),
+      'utf-8',
+    );
+    _setModelConfigDirForTest(testModelDir);
+
     const { projectDir } = makeTempProject('PreWrite Valve');
     const doc = projectDocumentSchema.parse(createEmptyProjectDocument('PreWrite Valve'));
     doc.episode_outlines = [{ id: 'ep1', index: 0, title: '开篇' }] as never;

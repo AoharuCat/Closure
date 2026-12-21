@@ -239,7 +239,9 @@ const defaultMaxWorkers =
   Number.isFinite(parsedEnvMaxWorkers) && parsedEnvMaxWorkers > 0
     ? parsedEnvMaxWorkers
     : process.platform === 'win32'
-      ? 4
+      ? process.env.CI
+        ? 2
+        : 4
       : undefined;
 
 export default defineConfig({

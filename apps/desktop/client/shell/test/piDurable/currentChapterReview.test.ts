@@ -25,6 +25,13 @@ import {
   OPERATION_REVISION,
 } from '../../main/runtime/piDurable/nativeOperation';
 import { rmBestEffort } from './piDurableFixture';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_READY_WRITING_RULES,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  withPreWriteReadyProtagonist,
+} from './preWriteReadyFixture';
 
 let project: string,
   file: string,
@@ -809,10 +816,18 @@ describe('readonly original child-operation source lineage', () => {
     mkdirSync(join(sourceProject, 'settings'), { recursive: true });
     writeFileSync(
       join(sourceProject, 'settings', 'writing-rules.json'),
-      JSON.stringify({ version: 1 }),
+      JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
+    );
+    writeFileSync(
+      join(sourceProject, PRE_WRITE_STYLE_MARKDOWN_PATH),
+      PRE_WRITE_READY_STYLE_MARKDOWN,
     );
     writeValidProject(sourceProject, 'Owned source project', {
-      creative_brief: { rawRequirement: 'Verify the ticket', genre: 'urban' },
+      creative_brief: {
+        rawRequirement: 'Verify the ticket',
+        genre: 'urban',
+        creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+      },
       world_setting: { premise: 'An ordinary station' },
       outline_v2: {
         central_conflict: 'Verify the station ticket before departure',
@@ -820,7 +835,7 @@ describe('readonly original child-operation source lineage', () => {
         phases: [{ id: 'p1', title: 'Opening', goal: 'Verify the ticket' }],
       },
       asset_cards: [
-        {
+        withPreWriteReadyProtagonist({
           id: 'traveler',
           type: 'character',
           name: 'Traveler',
@@ -829,7 +844,7 @@ describe('readonly original child-operation source lineage', () => {
           narrative: { storyFunction: 'protagonist' },
           desireAndBottomline: { coreDesire: 'verify a ticket' },
           personality: { coreTraits: ['careful'] },
-        },
+        }),
       ],
       scene_graph: {
         nodes: [

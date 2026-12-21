@@ -105,15 +105,19 @@ vi.mock('../../../main/ipc/modelGatewayIpc', async (original) => {
     },
   };
 });
-vi.mock('../../../main/ipc/configIpc', () => ({
-  readModelConfigFromDisk: () => ({ keys: [] }),
-  encrypt: () => {
-    throw new Error('credentials forbidden');
-  },
-  decrypt: () => {
-    throw new Error('credentials forbidden');
-  },
-}));
+vi.mock('../../../main/ipc/configIpc', async () => {
+  const { createSyntheticTextModelConfig } = await import('../preWriteReadyFixture');
+  return {
+    readModelConfigFromDisk: () =>
+      createSyntheticTextModelConfig('native-batch-fixture', 'bounded-batch'),
+    encrypt: () => {
+      throw new Error('credentials forbidden');
+    },
+    decrypt: () => {
+      throw new Error('credentials forbidden');
+    },
+  };
+});
 vi.mock('../../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 vi.mock('../../../../../agent/src/skill/discovery', () => ({ discoverSkills: async () => [] }));
 
@@ -146,6 +150,10 @@ import { handleToolExecute } from '../../../main/ipc/toolExecution';
 import { registerClosureChainIpc } from '../../../main/ipc/closureChainIpc';
 import { closeDialogueHostsForProject } from '../../../main/runtime/piDurable/dialogueHostRegistry';
 import { allowPath } from '../../../main/ipc/pathGuard';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  withPreWriteReadyProtagonist,
+} from '../preWriteReadyFixture';
 
 export interface BatchAction {
   content: string;
@@ -182,15 +190,16 @@ export function writeBatchNativeProject(projectPath: string) {
       genre: '奇幻',
       tone: '冷峻写实',
       commitments: [{ type: 'HE', content: '圆满' }],
+      creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
     },
     asset_cards: [
-      {
+      withPreWriteReadyProtagonist({
         id: 'char-hero',
         type: 'character',
         name: '主角',
         tier: 'core',
         summary: '背负火种的荒野斥候',
-      },
+      }),
     ],
     outline_v2: {
       central_conflict: '荒野势力围城与主角突围',
@@ -270,7 +279,7 @@ export function writeBatchNativeProject(projectPath: string) {
   writeFileSync(join(projectPath, 'project.yaml'), JSON.stringify(project));
   writeFileSync(
     join(projectPath, 'settings', 'writing-rules.json'),
-    JSON.stringify(writingRulesConfigSchema.parse({})),
+    JSON.stringify(writingRulesConfigSchema.parse({ styleConfirmed: true })),
   );
   writeFileSync(
     join(projectPath, 'settings', 'style.md'),

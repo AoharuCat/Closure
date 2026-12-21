@@ -97,6 +97,7 @@ const EXPECTED_GROUP_KEYS = [
   'secrets',
   'sensoryDetails',
   'socioCulture',
+  'soulCraft',
   'storyBody',
   'structure',
   'themeMapping',

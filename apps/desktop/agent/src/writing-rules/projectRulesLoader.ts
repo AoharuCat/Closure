@@ -596,7 +596,7 @@ export interface CompileWriterChapterRulesOptions {
   manipulationModes?: readonly string[];
   chapterTaskSummaryText?: string;
   cameraDisciplineEnabled?: boolean;
-  /** 当原文范段库启用抽象文风自动静音时，静音 opening/proseNarrative 抽象长篇说教，保留硬约束。 */
+  /** 当原文范段库启用抽象文风自动静音时，静音 opening/proseNarrative 抽象长篇论述，保留硬约束。 */
   muteAbstractStyleProse?: boolean;
   sovereignty?: { mutedSlots?: ReadonlySet<string> | readonly string[]; pureProse?: boolean };
 }

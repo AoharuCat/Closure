@@ -218,6 +218,8 @@ describe('U8 维度可见性（coarse 档提示 + 展开预览 + chip title i18n
     await act(async () => {
       render(<DeconNewJobWizard onClose={vi.fn()} />);
     });
+    // d0e4df2 起向导默认选中轻量 style_only；切至完整拆解模式以验证 coarse 档维度区。
+    fireEvent.click(query('[data-decon-mode="full_decon"]'));
     // 默认 coarse：维度区只有 style chip + 预览区（折叠态）提示。
     await waitFor(() => {
       expect(document.querySelectorAll('[data-decon-dim]').length).toBe(1);

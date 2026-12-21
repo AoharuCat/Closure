@@ -14,7 +14,13 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../main/ipc/configIpc', async () => {
+  const { createSyntheticTextModelConfig } = await import('./piDurable/preWriteReadyFixture');
+  return {
+    readModelConfigFromDisk: () =>
+      createSyntheticTextModelConfig('durable-chapter-fixture', 'bounded-chapter'),
+  };
+});
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -42,6 +48,13 @@ import { readWorkbenchRecallSnapshot } from '../main/runtime/piDurable/workbench
 import { writeChapterTool } from '../../../agent/src/tool/write-chapter';
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { _setAuthorProfilePathForTest } from '../../../agent/src/runtime/workflow';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  buildPreWriteReadyWritingRules,
+  withPreWriteReadyProtagonist,
+} from './piDurable/preWriteReadyFixture';
 
 /** Real native host/runtime/source validator; only the physical responder is scripted. */
 async function openWorkflow(projectPath: string, generate: GenerateFn) {
@@ -133,11 +146,17 @@ it('associates a displayed final reply with its real owned write_chapter input/r
   mkdirSync(path.join(projectPath, 'settings'));
   writeFileSync(
     path.join(projectPath, 'settings/writing-rules.json'),
-    JSON.stringify({ rules: [{ id: 'rule-1', text: '保持简洁。' }] }),
+    JSON.stringify(
+      buildPreWriteReadyWritingRules({ rules: [{ id: 'rule-1', text: '保持简洁。' }] }),
+    ),
   );
   const document = {
     ...createEmptyProjectDocument('Owned recall report'),
-    creative_brief: { genre: 'urban', rawRequirement: 'An ordinary traveler verifies a ticket.' },
+    creative_brief: {
+      genre: 'urban',
+      rawRequirement: 'An ordinary traveler verifies a ticket.',
+      creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+    },
     world_setting: { premise: 'An ordinary station' },
     outline_v2: {
       central_conflict: '旅人必须核验车票真相',
@@ -147,7 +166,7 @@ it('associates a displayed final reply with its real owned write_chapter input/r
       acts: [{ id: 'act-1', title: '第一幕', summary: '车站核验车票' }],
     },
     asset_cards: [
-      {
+      withPreWriteReadyProtagonist({
         id: 'traveler',
         type: 'character',
         name: 'Traveler',
@@ -156,7 +175,7 @@ it('associates a displayed final reply with its real owned write_chapter input/r
         narrative: { storyFunction: 'protagonist' },
         desireAndBottomline: { coreDesire: 'verify a ticket' },
         personality: { coreTraits: ['careful'] },
-      },
+      }),
     ],
     scene_graph: {
       nodes: [
@@ -195,11 +214,11 @@ it('associates a displayed final reply with its real owned write_chapter input/r
   mkdirSync(path.join(projectPath, 'settings'), { recursive: true });
   writeFileSync(
     path.join(projectPath, 'settings/writing-rules.json'),
-    JSON.stringify({ version: 1, rules: [], styleConfirmed: true }),
+    JSON.stringify(buildPreWriteReadyWritingRules({ rules: [] })),
   );
   writeFileSync(
-    path.join(projectPath, 'settings/writing-style.md'),
-    '# Writing Style\n\nPlain grounded prose.\n',
+    path.join(projectPath, PRE_WRITE_STYLE_MARKDOWN_PATH),
+    PRE_WRITE_READY_STYLE_MARKDOWN,
   );
   const choices = [
     {

@@ -23,6 +23,13 @@ import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/sea
 import type { ChainNodeDef } from '../../../../agent/src/contracts/run';
 import type { GenerateFn } from '../../../../agent/src/nodes/llm-node';
 import type { NativeDialoguePorts, ModelRef } from '@closure/shared-contracts';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_READY_WRITING_RULES,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  withPreWriteReadyProtagonist,
+} from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
 vi.mock('../../main/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
@@ -56,6 +63,18 @@ vi.mock('../../main/sync', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../main/sync')>();
   return {
     ...actual,
+    prepareOnFieldEdited: (...args: Parameters<typeof actual.prepareOnFieldEdited>) => {
+      const prepared = actual.prepareOnFieldEdited(...args);
+      return {
+        ...prepared,
+        commit: () => {
+          const result = prepared.commit();
+          if (state.scenario === 'story-sync-partial')
+            throw new Error('Owned failure after actual story-sync field write.');
+          return result;
+        },
+      };
+    },
     onFieldEdited: (...args: Parameters<typeof actual.onFieldEdited>) => {
       const result = actual.onFieldEdited(...args);
       if (state.scenario === 'story-sync-partial')
@@ -93,7 +112,10 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/ipc/configIpc', async () => {
+  const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
+  return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
+});
 vi.mock('../../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
@@ -334,6 +356,7 @@ it.each([
         rawRequirement: 'Owned chapter generation',
         genre: '都市奇幻',
         genre_tags: ['都市', '奇幻'],
+        creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
       },
       world_setting: { premise: '灵气复苏的现代都市' },
       outline_v2: {
@@ -342,7 +365,7 @@ it.each([
         phases: [{ id: 'p1', title: '第一幕', goal: '启程前往B城' }],
       },
       asset_cards: [
-        {
+        withPreWriteReadyProtagonist({
           id: 'lead',
           type: 'character',
           name: '主角',
@@ -351,7 +374,7 @@ it.each([
           narrative: { storyFunction: 'protagonist' },
           desireAndBottomline: { coreDesire: '抵达B城查明真相' },
           personality: { coreTraits: ['冷静'] },
-        },
+        }),
       ],
       scene_graph: {
         nodes: [
@@ -365,7 +388,11 @@ it.each([
       ],
     });
     mkdirSync(path.join(root, 'settings'), { recursive: true });
-    writeFileSync(path.join(root, 'settings/writing-rules.json'), JSON.stringify({ version: 1 }));
+    writeFileSync(
+      path.join(root, 'settings/writing-rules.json'),
+      JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
+    );
+    writeFileSync(path.join(root, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN);
     mkdirSync(path.join(root, 'chapters'));
     const file = path.join(root, 'chapters', !creating ? 'one.md' : '第01章.md');
     if (!creating) {

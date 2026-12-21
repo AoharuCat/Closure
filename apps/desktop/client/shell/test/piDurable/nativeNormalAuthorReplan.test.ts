@@ -72,6 +72,13 @@ import { rmBestEffort } from './piDurableFixture';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { allowPath, revokePath } from '../../main/ipc/pathGuard';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_READY_WRITING_RULES,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  withPreWriteReadyProtagonist,
+} from './preWriteReadyFixture';
 
 const parentModel = { keyId: 'finite-normal-author', modelId: 'parent' };
 const planModel = { keyId: 'finite-normal-plan', modelId: 'plan' };
@@ -141,7 +148,11 @@ describe('normal author task-card continuation', () => {
     allowPath(projectPath);
     _setModelConfigDirForTest(join(projectPath, 'isolated-model-config'));
     mkdirSync(join(projectPath, 'settings'), { recursive: true });
-    writeFileSync(join(projectPath, 'settings/writing-rules.json'), JSON.stringify({ version: 1 }));
+    writeFileSync(
+      join(projectPath, 'settings/writing-rules.json'),
+      JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
+    );
+    writeFileSync(join(projectPath, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN);
     const baseDoc = createEmptyProjectDocument('Clockwork city');
     const parsedDoc = projectDocumentSchema.parse({
       ...baseDoc,
@@ -149,6 +160,7 @@ describe('normal author task-card continuation', () => {
         ...baseDoc.creative_brief,
         rawRequirement: 'Repair the failing city clock before midnight',
         genre: 'urban',
+        creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
       },
       world_setting: { ...baseDoc.world_setting, premise: 'Clockwork city' },
       outline_v2: {
@@ -157,7 +169,7 @@ describe('normal author task-card continuation', () => {
         phases: [{ id: 'p1', title: 'Act 1', goal: 'Diagnose and repair the main escapement' }],
       },
       asset_cards: [
-        {
+        withPreWriteReadyProtagonist({
           id: 'clockmaker',
           type: 'character',
           name: 'Lu Yan',
@@ -166,7 +178,7 @@ describe('normal author task-card continuation', () => {
           narrative: { storyFunction: 'protagonist' },
           desireAndBottomline: { coreDesire: 'repair the clock' },
           personality: { coreTraits: ['careful'] },
-        },
+        }),
       ],
       scene_graph: {
         nodes: [

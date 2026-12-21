@@ -312,7 +312,7 @@ describe('CORE_FIELD_SPEC（声明式核心/可查字段清单）', () => {
         id: 'p',
         type: 'prop',
         name: 'P',
-        basics: { type: '武器' },
+        basics: { type: '武器', ownerId: 'c1', holderId: 'c1' },
         mechanics: { coreFunction: 'cf', limitations: 'lim' },
       },
       {

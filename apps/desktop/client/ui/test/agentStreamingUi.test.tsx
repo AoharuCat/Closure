@@ -14,7 +14,7 @@
  * - typewriter 零回归：非流式新到最新 assistant 消息照旧走打字机（跳过钮「跳过」出现）；
  *   R2 #11⑤ 流式直出钮挪到输入行（消息体无任何 skip 钮）。
  * - BMad CR 组4（#50 追补）：会话切换跳底为有限帧 rAF 循环（晚 settle 多帧跟到底 /
- *   settle 提前收工 / ≤15 帧上限自停 / 卸载清挂起帧）。
+ *   settle 提前收工 / ≤30 帧上限自停 / 卸载清挂起帧）。
  *
  * jsdom 无布局——scrollHeight/clientHeight 定值 + scrollIntoView prototype mock。
  */
@@ -802,6 +802,10 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
   function instrument(el: HTMLElement) {
     let height = 100;
     const sets: number[] = [];
+    Object.defineProperty(el, 'clientHeight', {
+      configurable: true,
+      get: () => 400,
+    });
     Object.defineProperty(el, 'scrollHeight', {
       configurable: true,
       get: () => height,
@@ -894,18 +898,18 @@ describe('R2 #50 追补：跳底复位为有限帧 rAF 循环', () => {
     expect(inst.sets.filter((v) => v === 900).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('异常布局下永远长高也有限次（≤15 帧）自停，不做无限循环', () => {
+  it('异常布局下永远长高也有限次（≤30 帧）自停，不做无限循环', () => {
     const h = installRafHarness();
     mountTwoMessages();
     const inst = instrument(document.querySelector('.agent-messages') as HTMLElement);
-    // 每帧都长高——settle 条件永不满足，唯一能停排的是帧数上限。
+    // 每帧都长高——settle 条件永不满足，唯一能停排的是帧数上限（MAX_SETTLE_FRAMES = 30，见 7dc74b4）。
     let i = 0;
     while (driveToNextWrite(h, inst)) {
       i += 1;
       inst.grow(300 + i); // 写完立刻再长——下一帧读到新值必不 settle
-      expect(i).toBeLessThanOrEqual(15);
+      expect(i).toBeLessThanOrEqual(30);
     }
-    expect(i).toBeLessThanOrEqual(15); // ≤15 帧后不再有写入（同步首跳未被 getter 捕获）
+    expect(i).toBeLessThanOrEqual(30); // ≤30 帧后不再有写入（同步首跳未被 getter 捕获）
   });
 
   it('卸载清挂起帧（cancel 兜底，不再驱动已卸载容器）', () => {

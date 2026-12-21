@@ -16,6 +16,13 @@ import {
   type NativeDialoguePorts,
   type RunChapterChainSummary,
 } from '@closure/shared-contracts';
+import {
+  PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
+  PRE_WRITE_READY_STYLE_MARKDOWN,
+  PRE_WRITE_READY_WRITING_RULES,
+  PRE_WRITE_STYLE_MARKDOWN_PATH,
+  withPreWriteReadyProtagonist,
+} from './preWriteReadyFixture';
 const ownedHome = vi.hoisted(() => {
   const fs = process.getBuiltinModule('node:fs'),
     paths = process.getBuiltinModule('node:path');
@@ -600,7 +607,7 @@ async function runMentionScenario(
   const doc = createEmptyProjectDocument('Mention source');
   Object.assign(doc, {
     asset_cards: [
-      {
+      withPreWriteReadyProtagonist({
         id: 'hero',
         type: 'character',
         name: 'Hero',
@@ -609,13 +616,14 @@ async function runMentionScenario(
         narrative: { storyFunction: 'protagonist' },
         desireAndBottomline: { coreDesire: 'Arrive in the new city' },
         personality: { coreTraits: ['calm'] },
-      },
+      }),
       { id: 'unseen', type: 'character', name: 'FUTURE LABEL' },
     ],
     creative_brief: {
       rawRequirement: 'Arrive in a new city',
       genre: 'fantasy',
       genre_tags: ['fantasy'],
+      creative_philosophy: PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
     },
     world_setting: { premise: 'City' },
     outline_v2: {
@@ -661,7 +669,11 @@ async function runMentionScenario(
     },
   });
   mkdirSync(path.join(root, 'settings'), { recursive: true });
-  writeFileSync(path.join(root, 'settings/writing-rules.json'), JSON.stringify({ version: 1 }));
+  writeFileSync(
+    path.join(root, 'settings/writing-rules.json'),
+    JSON.stringify(PRE_WRITE_READY_WRITING_RULES),
+  );
+  writeFileSync(path.join(root, PRE_WRITE_STYLE_MARKDOWN_PATH), PRE_WRITE_READY_STYLE_MARKDOWN);
   mkdirSync(path.join(root, 'chapters'));
   const file = path.join(root, 'chapters/one.md');
   writeFileSync(file, originalText);

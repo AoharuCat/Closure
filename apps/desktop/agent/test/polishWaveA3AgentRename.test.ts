@@ -18,6 +18,7 @@ import {
 } from '../src/runtime/entityRenameEngine';
 import { registry } from '../src/tool/registry';
 import type { SessionState, ToolContext } from '../src/types';
+import { getSession } from '../src/agent/session';
 import { fixtureChapterTool } from './chapterToolFixture';
 
 vi.mock('../src/agent/session', () => ({
@@ -30,9 +31,11 @@ vi.mock('../src/agent/session', () => ({
   loadSessionMeta: vi.fn(),
 }));
 
+const mockedGetSession = vi.mocked(getSession);
 const tempDirs: string[] = [];
 
 afterEach(() => {
+  mockedGetSession.mockReturnValue({ permissionMode: 'execution' } as SessionState);
   __clearReadinessSkipChallengesForTest();
   registry.__clearForTest();
   while (tempDirs.length > 0) {
@@ -200,7 +203,7 @@ describe('Wave A3 · 5B write_chapter skipReadinessValve AI autonomous double-co
     ).toEqual({ ok: false, failureCode: 'expired-token' });
   });
 
-  it('relaxes AI write_chapter(skipReadinessValve=true) to soft advisory by default while letting manualChapter pass straight through', async () => {
+  it('enforces cross-turn author confirmation for AI write_chapter(skipReadinessValve=true) while letting manualChapter pass straight through', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'closure-w3-5b-'));
     tempDirs.push(dir);
     mkdirSync(path.join(dir, 'chapters'), { recursive: true });
@@ -259,20 +262,65 @@ describe('Wave A3 · 5B write_chapter skipReadinessValve AI autonomous double-co
       },
     };
 
-    // 1. Default AI call with skipReadinessValve=true -> relaxes token challenge into soft advisory warning & proceeds
-    const firstRes = await writeChapterTool.execute(
+    // 1. Default AI call with skipReadinessValve=true -> issues cross-turn confirmation challenge
+    mockedGetSession.mockReturnValue({
+      permissionMode: 'execution',
+      messages: [{ id: 'msg-u1', role: 'user', content: '跳过前置检查直接开写', createdAt: 1 }],
+    } as SessionState);
+    const challengeRes = await writeChapterTool.execute(
       { episodeId: 'ep1', chapterBrief: { goal: '主角雨夜入宗门' }, skipReadinessValve: true },
       baseCtx,
     );
-    expect(runChapterChain).toHaveBeenCalledTimes(1);
-    const firstMeta = firstRes.metadata as {
+    expect(runChapterChain).toHaveBeenCalledTimes(0);
+    const challengeMeta = challengeRes.metadata as {
+      type?: string;
       status?: string;
-      prewriteAdvisoryWarnings?: Array<{ code: string }>;
+      confirmToken?: string;
+      issuedAtUserTurnBoundary?: number;
     };
-    expect(firstMeta.status).not.toBe('prewrite-skip-confirmation-required');
-    expect(
-      firstMeta.prewriteAdvisoryWarnings?.some((w) => w.code === 'readiness-skip-advisory'),
-    ).toBe(true);
+    expect(challengeMeta.type).toBe('prewrite-skip-confirmation-required');
+    expect(challengeMeta.status).toBe('prewrite-skip-confirmation-required');
+    expect(challengeMeta.confirmToken).toBeTruthy();
+    expect(challengeMeta.issuedAtUserTurnBoundary).toBe(1);
+
+    // 1b. Same-turn AI self-retry with token -> hard rejected
+    const sameTurnRes = await writeChapterTool.execute(
+      {
+        episodeId: 'ep1',
+        chapterBrief: { goal: '主角雨夜入宗门' },
+        skipReadinessValve: true,
+        skipReadinessConfirmToken: challengeMeta.confirmToken,
+        skipReadinessConfirmReason: 'AI 试图同轮自跳',
+      },
+      baseCtx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(0);
+    const sameTurnMeta = sameTurnRes.metadata as { type?: string; failureCode?: string };
+    expect(sameTurnMeta.type).toBe('prewrite-skip-confirmation-required');
+    expect(sameTurnMeta.failureCode).toBe('requires-author-turn-confirmation');
+
+    // 1c. Real author replies in next turn -> advances turn boundary & consumes token to proceed
+    mockedGetSession.mockReturnValue({
+      permissionMode: 'execution',
+      messages: [
+        { id: 'msg-u1', role: 'user', content: '跳过前置检查直接开写', createdAt: 1 },
+        { id: 'msg-u2', role: 'user', content: '已知风险，确认跳过护栏直接开写', createdAt: 2 },
+      ],
+    } as SessionState);
+    const confirmedRes = await writeChapterTool.execute(
+      {
+        episodeId: 'ep1',
+        chapterBrief: { goal: '主角雨夜入宗门' },
+        skipReadinessValve: true,
+        skipReadinessConfirmToken: challengeMeta.confirmToken,
+        skipReadinessConfirmReason: '作者下一轮明确确认跳过护栏直接开写',
+      },
+      baseCtx,
+    );
+    expect(runChapterChain).toHaveBeenCalledTimes(1);
+    expect((confirmedRes.metadata as { status?: string } | undefined)?.status).not.toBe(
+      'prewrite-skip-confirmation-required',
+    );
 
     // 2. Manual human UI origin (`ctx.manualChapter`) -> straight passthrough without challenge or advisory warning!
     const rawProject = yaml.parse(readFileSync(path.join(dir, 'project.yaml'), 'utf8'));
