@@ -372,6 +372,17 @@
   overflow-y: auto;
 }
 
+.decon-jobpanel-body > * {
+  flex-shrink: 0;
+}
+
+.decon-jobpanel-body > .closure-content-transition {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
 .decon-budget-bar {
   padding: var(--space-sm) var(--space-md);
 }

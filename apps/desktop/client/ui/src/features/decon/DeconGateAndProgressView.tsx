@@ -401,18 +401,18 @@ export const DeconProgressCard = memo(function DeconProgressCard({
                     : unitText(liveEvent.unit)
                 }`
               : passText(liveEvent.pass);
+          const passDone = liveEvent.passDone;
+          const passTotal = liveEvent.passTotal;
           const hasCount =
-            typeof liveEvent.passDone === 'number' &&
-            typeof liveEvent.passTotal === 'number' &&
-            liveEvent.passTotal > 0;
+            typeof passDone === 'number' && typeof passTotal === 'number' && passTotal > 0;
           return (
             <div className="decon-progress-current" data-decon-progress-current={liveEvent.pass}>
               <Spinner size="extra-tiny" />
               {hasCount
                 ? t('decon.progress.runningStepWithCount', {
                     phase: phaseLabel,
-                    done: liveEvent.passDone,
-                    total: liveEvent.passTotal,
+                    done: passDone,
+                    total: passTotal,
                   })
                 : t('decon.progress.runningStep', { phase: phaseLabel })}
             </div>
