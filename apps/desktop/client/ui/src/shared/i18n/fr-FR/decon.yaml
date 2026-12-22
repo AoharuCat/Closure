@@ -412,6 +412,7 @@ decon:
     resetOne: "Réinitialiser"
     resetOneToast: "Entité restaurée à l’état d’origine"
     readOnlyNotice: "Projet de démonstration en lecture seule : édition désactivée."
+    dictionaryPreviewNotice: "Affichage du dictionnaire préliminaire d’entités P1a ; les apparitions par chapitre et les alias seront agrégés automatiquement une fois l’extraction terminée."
     stalePassesNotice: "{count} étape(s) suivante(s) doivent être reconfirmées après ces changements."
     searchPlaceholder: "Rechercher un nom ou alias…"
     typeFilterAria: "Filtrer par type"

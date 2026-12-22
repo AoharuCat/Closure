@@ -412,6 +412,7 @@ decon:
     resetOne: "원본 복원"
     resetOneToast: "원본 추출 결과로 복원했습니다"
     readOnlyNotice: "샘플 프로젝트는 읽기 전용이라 수정할 수 없습니다."
+    dictionaryPreviewNotice: "현재 P1a 1차 엔티티 사전을 표시하고 있습니다. 장별 추출이 모두 완료되면 등장 장과 별칭이 자동으로 집계됩니다."
     stalePassesNotice: "수정 사항을 반영하려면 하위 {count}개 단계를 다시 확인해야 합니다."
     searchPlaceholder: "이름 또는 별칭 검색…"
     typeFilterAria: "유형별 필터"

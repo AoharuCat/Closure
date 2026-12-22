@@ -412,6 +412,7 @@ decon:
     resetOne: "恢復原始"
     resetOneToast: "已恢復該實體的原始辨識"
     readOnlyNotice: "目前示範專案為唯讀，僅可瀏覽實體詞表。"
+    dictionaryPreviewNotice: "目前顯示 P1a 初篩實體詞典；逐章擷取全部完成後將自動彙總全書出場章次與別名。"
     stalePassesNotice: "實體修正後有 {count} 個下游階段待重新確認以更新結果。"
     searchPlaceholder: "搜尋名稱或別名…"
     typeFilterAria: "依實體類型篩選"

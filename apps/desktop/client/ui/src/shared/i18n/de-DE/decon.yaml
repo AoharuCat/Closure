@@ -412,6 +412,7 @@ decon:
     resetOne: "Zurücksetzen"
     resetOneToast: "Ursprüngliche Erkennung wiederhergestellt"
     readOnlyNotice: "Dieses Beispielprojekt ist schreibgeschützt."
+    dictionaryPreviewNotice: "Es wird das vorläufige P1a-Entitätenwörterbuch angezeigt; Kapitelvorkommen und Aliase werden nach Abschluss der Kapitelextraktion automatisch zusammengefasst."
     stalePassesNotice: "{count} nachfolgende Stufe(n) sollten zur Aktualisierung erneut bestätigt werden."
     searchPlaceholder: "Name oder Alias suchen…"
     typeFilterAria: "Nach Typ filtern"

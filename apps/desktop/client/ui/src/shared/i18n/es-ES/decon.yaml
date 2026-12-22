@@ -412,6 +412,7 @@ decon:
     resetOne: "Restablecer"
     resetOneToast: "Se restauró la extracción original"
     readOnlyNotice: "Proyecto de ejemplo de solo lectura; edición deshabilitada."
+    dictionaryPreviewNotice: "Mostrando el diccionario preliminar de entidades P1a; las apariciones por capítulo y los alias se consolidarán automáticamente al finalizar la extracción."
     stalePassesNotice: "{count} etapa(s) posterior(es) requieren confirmación para actualizarse."
     searchPlaceholder: "Buscar nombre o alias…"
     typeFilterAria: "Filtrar por tipo"

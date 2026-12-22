@@ -412,6 +412,7 @@ decon:
     resetOne: "元に戻す"
     resetOneToast: "元の抽出結果に戻しました"
     readOnlyNotice: "サンプル作品のため閲覧のみ可能です。"
+    dictionaryPreviewNotice: "現在は P1a の暫定エンティティ辞書を表示しています。全章の抽出が完了すると、登場章と別名が自動で集計されます。"
     stalePassesNotice: "修正を反映するため、後続の {count} 段階の再確認が必要です。"
     searchPlaceholder: "名前または別名を検索…"
     typeFilterAria: "種別で絞り込む"

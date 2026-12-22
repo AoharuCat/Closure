@@ -443,6 +443,7 @@ decon:
     resetOne: "Reset"
     resetOneToast: "Restored original entity extraction"
     readOnlyNotice: "This sample project is read-only; entity editing is disabled."
+    dictionaryPreviewNotice: "Showing the P1a preliminary entity dictionary; chapter appearances and aliases will be aggregated automatically once chapter extraction finishes."
     stalePassesNotice: "{count} downstream stage(s) need confirmation to reflect these edits."
     searchPlaceholder: "Search name or alias…"
     typeFilterAria: "Filter by entity type"

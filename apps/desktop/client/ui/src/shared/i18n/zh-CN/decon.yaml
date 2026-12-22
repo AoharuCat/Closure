@@ -447,6 +447,7 @@ decon:
     resetOne: "恢复原始"
     resetOneToast: "已恢复该实体的原始识别"
     readOnlyNotice: "当前示范项目为只读，仅可浏览实体词表。"
+    dictionaryPreviewNotice: "当前展示 P1a 初筛实体词典；逐章提取全部完成后将自动汇总全书出场章次与别名。"
     stalePassesNotice: "实体修正后有 {count} 个下游阶段待重新确认以更新结果。"
     searchPlaceholder: "搜索名称或别名…"
     typeFilterAria: "按实体类型筛选"
