@@ -133,6 +133,9 @@ export function MaterialsPage() {
   const [dragOver, setDragOver] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [dismissedFeedback, setDismissedFeedback] = useState<typeof materialsImportFeedback>(null);
+  const visibleFeedback =
+    materialsImportFeedback !== dismissedFeedback ? materialsImportFeedback : null;
   const [globalPreview, setGlobalPreview] = useState<GlobalPreviewState | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const listBodyRef = useRef<HTMLDivElement | null>(null);
@@ -612,9 +615,7 @@ export function MaterialsPage() {
         busy={actionBusyId === row.materialId}
         writesDisabled={globalWritesBlocked}
         onToggleProvenance={() => handleToggleProvenance(row)}
-        onReingest={() => {
-          void handleReingest(row);
-        }}
+        onReingest={() => void handleReingest(row)}
         replaceDisabled={isSandbox}
         onReplaceSource={() =>
           void runMaterialSourceReplace({
@@ -640,19 +641,11 @@ export function MaterialsPage() {
                 })
             : undefined
         }
-        onDelete={() => {
-          void handleDelete(row);
-        }}
-        onOpenDerived={() => {
-          void handleOpenDerived(row);
-        }}
-        onReveal={() => {
-          void handleReveal(row);
-        }}
+        onDelete={() => void handleDelete(row)}
+        onOpenDerived={() => void handleOpenDerived(row)}
+        onReveal={() => void handleReveal(row)}
         distill={materialDistillBadge(row.materialId, craftDistillLedgers, craftDistillProgress)}
-        onDistill={() => {
-          void handleDistill(row);
-        }}
+        onDistill={() => void handleDistill(row)}
         onOpenCraft={() => handleOpenCraft(row)}
         onDecon={() => handleDecon(row)}
         onDeepRead={hasProject ? () => handleDeepRead(row) : undefined}
@@ -690,9 +683,7 @@ export function MaterialsPage() {
                   aria-label={t('materials.action.import')}
                   disabled={globalWritesBlocked}
                   data-materials-import-btn="true"
-                  onClick={() => {
-                    void handleBrowseImport();
-                  }}
+                  onClick={() => void handleBrowseImport()}
                 >
                   {t('materials.action.import')}
                 </Button>
@@ -810,9 +801,7 @@ export function MaterialsPage() {
                 void runBufferImport(Array.from(e.dataTransfer.files));
               }}
               aria-disabled={globalWritesBlocked}
-              onClick={() => {
-                void handleBrowseImport();
-              }}
+              onClick={() => void handleBrowseImport()}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
@@ -830,12 +819,7 @@ export function MaterialsPage() {
                     ? t('materials.import.dropzoneGlobal')
                     : t('materials.import.dropzone', { videoMaxMb: LOCAL_VIDEO_MAX_MB })}
               </span>
-              <span
-                className="materials-dropzone-actions"
-                onKeyDown={(e) => {
-                  e.stopPropagation();
-                }}
-              >
+              <span className="materials-dropzone-actions" onKeyDown={(e) => e.stopPropagation()}>
                 <Button
                   type="button"
                   appearance="secondary"
@@ -886,7 +870,7 @@ export function MaterialsPage() {
               />
             </div>
 
-            {(materialsImporting || materialsImportFeedback !== null) && (
+            {(materialsImporting || visibleFeedback !== null) && (
               <div className="materials-importfeedback" data-materials-import-feedback="true">
                 {materialsImporting && materialsImportProgress !== null && (
                   <div
@@ -907,30 +891,40 @@ export function MaterialsPage() {
                     </span>
                   </div>
                 )}
-                {materialsImportFeedback !== null && (
+                {visibleFeedback !== null && (
                   <div className="materials-importsummary">
                     <span className="materials-importsummary-item">
                       {renderMetricText('materials.import.summary', {
-                        count: materialsImportFeedback.imported.length,
+                        count: visibleFeedback.imported.length,
                       })}
                     </span>
-                    {materialsImportFeedback.rejected.length > 0 && (
+                    {visibleFeedback.rejected.length > 0 && (
                       <span className="materials-importsummary-item materials-importsummary-item--warn">
                         {renderMetricText('materials.import.rejectedSummary', {
-                          count: materialsImportFeedback.rejected.length,
+                          count: visibleFeedback.rejected.length,
                         })}
                       </span>
                     )}
-                    {materialsImportFeedback.failed.length > 0 && (
+                    {visibleFeedback.failed.length > 0 && (
                       <span className="materials-importsummary-item materials-importsummary-item--warn">
                         {renderMetricText('materials.import.failedSummary', {
-                          count: materialsImportFeedback.failed.length,
+                          count: visibleFeedback.failed.length,
                         })}
                       </span>
                     )}
-                    {materialsImportFeedback.rejected.length > 0 && (
+                    <Button
+                      type="button"
+                      appearance="subtle"
+                      size="small"
+                      icon={<FluentIcon name="close" />}
+                      className="materials-iconbtn"
+                      aria-label={t('common.close')}
+                      data-materials-feedback-close="true"
+                      onClick={() => setDismissedFeedback(materialsImportFeedback)}
+                    />
+                    {visibleFeedback.rejected.length > 0 && (
                       <ul className="materials-importlist" data-rejected-list="true">
-                        {materialsImportFeedback.rejected.map((r, idx) => {
+                        {visibleFeedback.rejected.map((r, idx) => {
                           const isVideo = isLocalVideoFileName(r.name);
                           const reasonText =
                             r.kind === 'too-large' && isVideo && materialsScope === 'project'
@@ -953,9 +947,9 @@ export function MaterialsPage() {
                         })}
                       </ul>
                     )}
-                    {materialsImportFeedback.failed.length > 0 && (
+                    {visibleFeedback.failed.length > 0 && (
                       <ul className="materials-importlist" data-failed-list="true">
-                        {materialsImportFeedback.failed.map((f, idx) => (
+                        {visibleFeedback.failed.map((f, idx) => (
                           <li key={`fail-${idx}-${f.name}-${f.relPath}`}>
                             {f.name}
                             {t('materials.import.entrySeparator')}
@@ -966,8 +960,8 @@ export function MaterialsPage() {
                     )}
                   </div>
                 )}
-                {materialsImportFeedback !== null && (
-                  <ImportSourcePicker items={materialsImportFeedback.imported} />
+                {visibleFeedback !== null && (
+                  <ImportSourcePicker items={visibleFeedback.imported} />
                 )}
               </div>
             )}

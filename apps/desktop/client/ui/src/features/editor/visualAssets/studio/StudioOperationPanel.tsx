@@ -1171,7 +1171,6 @@ export function StudioOperationPanel(props: Props) {
                   {view.planningStatus.error ? ` · ${view.planningStatus.error}` : ''}
                 </p>
               )}
-              <p className={styles.muted}>{t('imageStudio.operation.costUnknown')}</p>
               {unknown && (
                 <div className={styles.row} data-testid="studio-unknown-recovery-bar">
                   <p role="status">{t('imageStudio.operation.unknown')}</p>

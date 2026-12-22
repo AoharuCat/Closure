@@ -49,8 +49,18 @@ import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import * as globalMaterialLegacyReaders from '../../main/bootstrap/globalMaterialLegacyState';
 import * as native from '../../main/runtime/piDurable/globalMaterialOwner';
 import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../../main/runtime/piDurable/hostSchema';
-import { captureNativeOperationForAuthor } from '../../main/runtime/piDurable/dialogueHostRegistry';
+import {
+  captureNativeOperationForAuthor,
+  closeDialogueHostsForProject,
+  ensureDialogueHost,
+} from '../../main/runtime/piDurable/dialogueHostRegistry';
+import {
+  readRoutedNativeOperation,
+  readRoutedNativeOperationFamilyUsage,
+} from '../../main/runtime/piDurable/nativeOneShotRouting';
 import { closeDb, getDb } from '../../main/db';
+import { setGlobalMaterialOwner } from '../../main/db/globalMaterialOwnerRef';
+import { listProjects } from '../../main/db/projectRepository';
 import {
   bindGlobalMaterialOwner,
   currentGlobalMaterialOwnerBinding,
@@ -63,14 +73,21 @@ import {
   type MaterialIpcDeps,
 } from '../../main/ipc/materialIpc';
 import { createDeconIpcHandlers } from '../../main/ipc/deconIpc';
-import { prepareDeconNativeOperation } from '../../main/decon/deconNativeOperation';
+import {
+  cancelDeconNativeOperation,
+  prepareDeconNativeOperation,
+  readDeconNativeCost,
+} from '../../main/decon/deconNativeOperation';
 import { installDeconLlmCoreProduction } from '../../main/decon/deconLlmCore';
-import { revokePath } from '../../main/ipc/pathGuard';
+import { installCraftDistillLlmCoreProduction } from '../../main/ipc/toolHandlers/craftDistillLlmCore';
+import { prepareCraftDistillOperation } from '../../main/ipc/toolHandlers/craftDistillPipeline';
+import { allowPath, revokePath } from '../../main/ipc/pathGuard';
 import { prepareLegacyAuthorFixture } from './legacyAuthorFixture';
 import { unknownOccurrence } from './globalMaterialOwnerFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';
 
 const owners = new Set<native.GlobalMaterialOwnerRuntime>();
+const openedHostPaths = new Set<string>();
 
 function makeFrame(senderId = 81) {
   let destroyed = false;
@@ -151,10 +168,15 @@ function mutateSqlite(file: string, fn: (db: Database.Database) => void): void {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  for (const hostPath of openedHostPaths) {
+    await closeDialogueHostsForProject(hostPath).catch(() => undefined);
+  }
+  openedHostPaths.clear();
   for (const owner of owners) {
     await owner.closeForMaintenance().catch(() => undefined);
   }
   owners.clear();
+  setGlobalMaterialOwner(undefined);
   closeDb();
   if (state.home) revokePath(state.home);
   state.registrations.clear();
@@ -704,5 +726,119 @@ describe('No-project global material decon flow (watchedDir = null)', () => {
     expect(
       getDb().prepare('SELECT job_id FROM closure_decon_job WHERE job_id=?').get(created.job.jobId),
     ).toEqual({ job_id: created.job.jobId });
+  });
+
+  it('routes real non-mock global dialogue host, native usage reads, decon and craft-distill with zero registered projects while keeping ordinary unregistered directories rejected', async () => {
+    const f = makeTempWorkspace('decon-real-host-');
+    const startup = captureGlobalMaterialStartup(f.roots.registryStateRoot, f.userData);
+    mkdirSync(f.roots.materialsRoot, { recursive: true });
+    const unboundGlobalRoot = path.normalize(realpathSync.native(f.roots.materialsRoot));
+
+    // Before globalMaterialOwner is bound, opening global host fails closed without poisoning retry.
+    setGlobalMaterialOwner(undefined);
+    await expect(ensureDialogueHost(unboundGlobalRoot)).rejects.toThrow(
+      'work-identity-global-material-owner-unavailable',
+    );
+
+    const owner = await openAndBindGlobalMaterialOwner(startup, (o) => {
+      owners.add(o);
+      bindGlobalMaterialOwner(o);
+    });
+    const globalRoot = getGlobalMaterialsRoot();
+    openedHostPaths.add(globalRoot);
+
+    // Verify ZERO projects are registered in projects.db.
+    expect(listProjects()).toEqual([]);
+
+    // Register a real global material with derived text.
+    const sampleRel = 'long-novel-global.txt';
+    const sampleText = '第一章 启程\n' + '长篇正文内容用于全局拆书与技法提炼测试。'.repeat(120);
+    writeFileSync(path.join(globalRoot, sampleRel), sampleText, 'utf8');
+    const frame = makeFrame(107);
+    const capture = owner.captureAuthorizationForMainFrame(frame.event);
+    const reg = await registerMaterial({ scope: 'global' }, sampleRel, {
+      globalCapture: capture,
+      parse: async () => ({
+        ok: true,
+        via: 'direct-read',
+        kind: 'text',
+        notes: [],
+        content: sampleText,
+        sourceByteHash: `sha256:${createHash('sha256').update(sampleText, 'utf8').digest('hex')}`,
+      }),
+    });
+    expect(reg.outcome).toBe('registered');
+    const materialId = reg.materialId!;
+
+    // Real non-mock ensureDialogueHost succeeds on globalRoot with zero registered projects.
+    const host = await ensureDialogueHost(globalRoot);
+    expect(host).toBeDefined();
+
+    // Create a global decon job and run REAL decon:get (no mocked runPipeline -> invokes real readDeconNativeCost).
+    const decon = createDeconIpcHandlers({ event: frame.event });
+    const created = await decon.createDecon({
+      materialId,
+      tier: 'coarse',
+      dimensions: ['style'],
+      reviewCheckpoints: false,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error(created.message);
+
+    // Direct real native usage + operation lookup + readDeconNativeCost all succeed without work-identity-work-unregistered.
+    const deconUsage = await readRoutedNativeOperationFamilyUsage({
+      projectPath: globalRoot,
+      source: 'decon',
+      invocationKeyPrefix: `decon:${created.job.jobId}:`,
+    });
+    expect(deconUsage.operations).toEqual([]);
+    await expect(readDeconNativeCost(created.job)).resolves.toBeUndefined();
+    await expect(
+      readRoutedNativeOperation({
+        projectPath: globalRoot,
+        source: 'decon',
+        invocationKey: `decon:${created.job.jobId}:${created.job.materialContentHash}:${created.job.derivedHash}`,
+        attempt: 1,
+      }),
+    ).resolves.toBeUndefined();
+
+    // Real decon:get executes readDeconNativeCost cleanly without appending any accounting error.
+    const detail = await decon.getDecon({ jobId: created.job.jobId });
+    expect(detail?.job.jobId).toBe(created.job.jobId);
+    expect(detail?.job.error).toBeNull();
+
+    // Real prepareDeconNativeOperation + cold cancelDeconNativeOperation succeed cleanly.
+    installDeconLlmCoreProduction();
+    const deconOp = prepareDeconNativeOperation(created.job, true);
+    expect(typeof deconOp.generateText).toBe('function');
+    await expect(
+      cancelDeconNativeOperation(created.job, 'test-cold-cancel', capture),
+    ).resolves.toBeUndefined();
+
+    // Real prepareCraftDistillOperation + craft-distill operation read succeed on global material.
+    installCraftDistillLlmCoreProduction();
+    const craftOp = prepareCraftDistillOperation(materialId, true);
+    expect(typeof craftOp.generateText).toBe('function');
+    await expect(
+      readRoutedNativeOperation({
+        projectPath: globalRoot,
+        source: 'craft-distill',
+        invocationKey: `craft:${materialId}:probe`,
+        attempt: 1,
+      }),
+    ).resolves.toBeUndefined();
+
+    // Negative guard: ordinary unregistered non-global directory MUST STILL throw work-identity-work-unregistered.
+    const unregisteredDir = mkdtempSync(
+      path.join(process.getBuiltinModule('node:os').tmpdir(), 'ordinary-unregistered-'),
+    );
+    allowPath(unregisteredDir);
+    try {
+      await expect(ensureDialogueHost(unregisteredDir)).rejects.toThrow(
+        'work-identity-work-unregistered',
+      );
+    } finally {
+      revokePath(unregisteredDir);
+    }
   });
 });

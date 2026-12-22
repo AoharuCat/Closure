@@ -53,7 +53,6 @@
     "refresh": "Refresh saved results"
     "stop": "Stop this operation"
     "activeTarget": "This operation uses"
-    "costUnknown": "Actual cost is unknown."
     "counts": "Requested {requested} · received {received} · saved {imported}"
     "unknown": "The provider result is unknown. Reconcile this operation; do not resend generation to repair saving."
     "partial": "Partial results"

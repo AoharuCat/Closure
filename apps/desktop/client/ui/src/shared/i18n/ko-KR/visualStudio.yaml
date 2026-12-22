@@ -53,7 +53,6 @@ imageStudio:
     refresh: '저장된 결과 새로고침'
     stop: '이 작업 중지'
     activeTarget: '이번 작업에 사용'
-    costUnknown: '실제 비용을 알 수 없습니다.'
     counts: '요청 {requested} · 수신 {received} · 저장 {imported}'
     unknown: '상위 공급자의 생성 결과를 알 수 없습니다. 저장 문제를 고치려고 다시 생성하지 말고 이 작업을 대조 확인하세요.'
     partial: '부분 결과'

@@ -271,19 +271,10 @@ workbench:
     historicalGrant: 历史许可记录，此记录已不再开启执行权限。
     revoked: 许可已撤回
     usage: 模型调用与用量
-    tokens: "已知 token · {count}"
-    calls: "已记录模型调用 · {count} 次"
-    unknownUsage: 部分或全部用量未知，不按零计。
-    heldTokens: "仍在预留的 token · {count}"
-    budgetViolation: 运行时记录了预算违规。
-    usageScope: 仅统计所选子代理的运行记录，不叠加主助手或其他子代理的用量。
-    costUnknown: 实际费用暂不可用
     physicalRoute: "记录的实际路由 · {model} · 回退序号 {index}"
     physicalUnknown: 实际模型路由暂不可用
     outcomes: 已记录的结果
     taskOutcome: "任务 {id} · {state}"
-    knownAttemptTokens: "本次调用 token · {count}"
-    unknown: 未知
     cancellation:
       requested: 已请求停止，尚未确认取消。
       confirmed: 已确认取消

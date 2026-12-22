@@ -72,6 +72,22 @@ function sameWitness(left: PhysicalWitness, right: PhysicalWitness): boolean {
   );
 }
 
+export function globalMaterialsWorkIdentity(
+  binding: PiNativeGlobalMaterialBinding | undefined,
+):
+  | { ok: true; identity: { namespace: 'project'; workId: string; registryId: string } }
+  | { ok: false; errorKind: 'global-material-owner-unavailable' } {
+  if (!binding) return { ok: false, errorKind: 'global-material-owner-unavailable' };
+  return {
+    ok: true,
+    identity: {
+      namespace: 'project',
+      workId: `global-materials:${binding.scope.libraryId}`,
+      registryId: `global-materials:${binding.scope.storeId}`,
+    },
+  };
+}
+
 /**
  * Admits a parent-directory relocation on the same physical volume when all three
  * physical witnesses (`dev:ino:birthtimeNs`) remain identical, no symlink/junction

@@ -310,12 +310,6 @@ decon:
   deleteConfirmLabel: "Supprimer"
   budgetPrompt: "Nouveau plafond de budget (jetons)"
   budgetApply: "Appliquer et continuer"
-  costLabel: "{tokens} jetons consommés"
-  knownCostLabel: "{tokens} jetons consignés"
-  nativeAttempts: "{count} tentatives natives"
-  reservedTokens: "{tokens} jetons réservés"
-  nativeUsageUnknown: "Une partie de l'usage n'est pas vérifiée ; ne pas présumer nul ou gratuit"
-  nativeUsageViolation: "Dépassement de plafond consigné ; usage à rapprocher"
   materialMissing: "Matériau manquant (supprimé ?)"
   toast:
     started: "Étude lancée — progression dans le panneau"

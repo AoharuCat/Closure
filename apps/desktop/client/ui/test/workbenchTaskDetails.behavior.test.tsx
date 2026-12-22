@@ -158,13 +158,13 @@ describe('selected native task observation', () => {
     expect(screen.getAllByText('Execute')).toHaveLength(1);
     expect(screen.getByText('Permission details are unavailable.')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Model calls and usage'));
-    expect(screen.getByText('Known tokens · 15')).toBeInTheDocument();
+    expect(screen.queryByText('Known tokens · 15')).not.toBeInTheDocument();
     expect(
-      screen.getByText('Some or all usage is unknown; it is not counted as zero.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Actual charge unavailable')).toBeInTheDocument();
+      screen.queryByText('Some or all usage is unknown; it is not counted as zero.'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Actual charge unavailable')).not.toBeInTheDocument();
     expect(screen.getByText('Physical model route unavailable')).toBeInTheDocument();
-    expect(screen.getByText('Attempt tokens · Unknown')).toBeInTheDocument();
+    expect(screen.queryByText('Attempt tokens · Unknown')).not.toBeInTheDocument();
     expect(screen.queryByText(/fallback index 0/)).not.toBeInTheDocument();
     expect(
       screen.getByText('Stop requested; cancellation is not yet confirmed.'),

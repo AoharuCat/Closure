@@ -490,8 +490,8 @@ describe('WorkbenchTaskDetails 实际供应商与回退记录', () => {
       );
       openUsage();
       expect(
-        screen.getByText('Some or all usage is unknown; it is not counted as zero.'),
-      ).toBeInTheDocument();
+        screen.queryByText('Some or all usage is unknown; it is not counted as zero.'),
+      ).not.toBeInTheDocument();
       const row = screen.getByText(
         'Model fallback: Cloud Relay / gpt-x → Local llama / qwen · attempt 1 · quota or rate limit',
       );

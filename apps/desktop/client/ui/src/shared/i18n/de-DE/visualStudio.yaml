@@ -53,7 +53,6 @@
     "refresh": "Gespeicherte Ergebnisse aktualisieren"
     "stop": "Auftrag stoppen"
     "activeTarget": "Dieser Auftrag nutzt"
-    "costUnknown": "Tatsächliche Kosten unbekannt."
     "counts": "Angefordert {requested} · erhalten {received} · gespeichert {imported}"
     "unknown": "Anbieterergebnis unbekannt. Bitte diesen Auftrag abgleichen, statt durch Neugenerierung ein Speichern zu erzwingen."
     "partial": "Teilergebnisse"

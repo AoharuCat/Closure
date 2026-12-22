@@ -53,7 +53,6 @@ imageStudio:
     refresh: '保存済み結果を更新'
     stop: 'このジョブを停止'
     activeTarget: '今回のジョブで使用'
-    costUnknown: '実際の費用は不明です。'
     counts: 'リクエスト {requested} · 受信 {received} · 保存済み {imported}'
     unknown: '上流の生成結果が不明です。保存修復のために再生成せず、このジョブの照合を行ってください。'
     partial: '一部結果'

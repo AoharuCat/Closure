@@ -53,7 +53,6 @@
     "refresh": "Actualiser les résultats"
     "stop": "Arrêter l'opération"
     "activeTarget": "Cible utilisée"
-    "costUnknown": "Coût réel inconnu."
     "counts": "Demandées {requested} · reçues {received} · sauvées {imported}"
     "unknown": "Résultat fournisseur inconnu. Rapprochez cette opération sans relancer pour réparer la sauvegarde."
     "partial": "Résultats partiels"

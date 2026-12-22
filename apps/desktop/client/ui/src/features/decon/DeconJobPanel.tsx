@@ -1,4 +1,3 @@
-import { DeconCostSummary } from './DeconCostSummary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isDeconStyleOnlyJob,
@@ -549,19 +548,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               >
                 {t(deconStatusKey(job.status))}
               </span>
-              <DeconCostSummary
-                cost={
-                  liveEvent?.status === 'running' && typeof liveEvent.costTokens === 'number'
-                    ? {
-                        ...job.cost,
-                        totalTokens: Math.max(job.cost.totalTokens, liveEvent.costTokens),
-                        calls: Math.max(job.cost.calls, liveEvent.costCalls ?? job.cost.calls),
-                      }
-                    : job.cost
-                }
-                verificationFailed={Boolean(job.error)}
-                locale={resolvedLocale}
-              />
             </span>
           ) : undefined
         }

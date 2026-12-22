@@ -310,12 +310,6 @@ decon:
   deleteConfirmLabel: "Eliminar"
   budgetPrompt: "Nuevo tope de presupuesto (tokens)"
   budgetApply: "Aplicar y seguir"
-  costLabel: "{tokens} tokens gastados"
-  knownCostLabel: "{tokens} tokens registrados"
-  nativeAttempts: "{count} intentos nativos"
-  reservedTokens: "{tokens} tokens reservados"
-  nativeUsageUnknown: "Parte del uso está sin verificar; no es uso gratuito ni cero"
-  nativeUsageViolation: "Violación de límite conservada; requiere conciliación"
   materialMissing: "Material ausente (¿eliminado?)"
   toast:
     started: "Análisis iniciado — progreso en el panel"

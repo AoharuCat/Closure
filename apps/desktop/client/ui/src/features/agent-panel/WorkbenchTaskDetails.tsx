@@ -13,7 +13,7 @@ import { modelRouteLabel } from '../../shared/model/modelDisplay';
 import { attributeModelFallbacks, ModelFallbackRow } from './modelFallbackView';
 import { toolLabel } from './toolMeta';
 
-/** Facts are kept separate: inherited constraints, requests, outcomes and unknown usage. */
+/** Facts are kept separate: inherited constraints, requests, outcomes and model routing. */
 export function WorkbenchTaskDetails({
   locale,
   view,
@@ -210,84 +210,57 @@ export function WorkbenchTaskDetails({
           )}
           <p className="agent-settings-note">{t('workbench.child.boundaryHint')}</p>
         </Collapsible>
-        <Collapsible
-          className="wb-collapsible"
-          headerClassName="wb-collapsible-trigger"
-          bodyClassName="wb-collapsible-body"
-          header={t('workbench.child.usage')}
-        >
-          {usage ? (
-            <>
-              <p>
-                {t('workbench.child.tokens', { count: usage.knownTokens.toLocaleString(locale) })}
-              </p>
-              <p>{t('workbench.child.calls', { count: usage.calls })}</p>
-              {usage.hasUnknown && <p>{t('workbench.child.unknownUsage')}</p>}
-              {usage.heldTokens > 0 && (
-                <p>
-                  {t('workbench.child.heldTokens', {
-                    count: usage.heldTokens.toLocaleString(locale),
-                  })}
-                </p>
-              )}
-              {usage.hasViolation && <p>{t('workbench.child.budgetViolation')}</p>}
-              <p className="agent-settings-note">{t('workbench.child.usageScope')}</p>
-              <p>{t('workbench.child.costUnknown')}</p>
-              {attempts.map((attempt, index) => {
-                const matchedChain = matchedFallbacks[index] ?? [];
-                return (
-                  <div key={attempt.attemptId}>
+        {(attempts.length > 0 || looseFallbacks.length > 0) && (
+          <Collapsible
+            className="wb-collapsible"
+            headerClassName="wb-collapsible-trigger"
+            bodyClassName="wb-collapsible-body"
+            header={t('workbench.child.usage')}
+          >
+            {attempts.map((attempt, index) => {
+              const matchedChain = matchedFallbacks[index] ?? [];
+              return (
+                <div key={attempt.attemptId}>
+                  <p>
+                    {t('workbench.child.route', {
+                      model: modelRouteLabel(modelConfig, attempt.modelRef),
+                    })}
+                  </p>
+                  {attempt.physicalTarget ? (
                     <p>
-                      {t('workbench.child.route', {
-                        model: modelRouteLabel(modelConfig, attempt.modelRef),
+                      {t('workbench.child.physicalRoute', {
+                        model: modelRouteLabel(modelConfig, attempt.physicalTarget.modelRef),
+                        index: attempt.physicalTarget.fallbackIndex,
                       })}
                     </p>
-                    {attempt.physicalTarget ? (
-                      <p>
-                        {t('workbench.child.physicalRoute', {
-                          model: modelRouteLabel(modelConfig, attempt.physicalTarget.modelRef),
-                          index: attempt.physicalTarget.fallbackIndex,
-                        })}
-                      </p>
-                    ) : (
-                      <p>{t('workbench.child.physicalUnknown')}</p>
-                    )}
-                    {matchedChain.map((fallback) => (
-                      <ModelFallbackRow
-                        key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}`}
-                        modelConfig={modelConfig}
-                        fallback={fallback}
-                        t={t}
-                      />
-                    ))}
-                    <p>
-                      {t('workbench.child.knownAttemptTokens', {
-                        count:
-                          attempt.tokens === undefined
-                            ? t('workbench.child.unknown')
-                            : attempt.tokens.toLocaleString(locale),
-                      })}
-                    </p>
-                  </div>
-                );
-              })}
-            </>
-          ) : (
-            <p>{t('workbench.child.unknownUsage')}</p>
-          )}
-          {looseFallbacks.length > 0 && (
-            <div className="workbench-child-fallbacks">
-              {looseFallbacks.map((fallback, index) => (
-                <ModelFallbackRow
-                  key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}:${index}`}
-                  modelConfig={modelConfig}
-                  fallback={fallback}
-                  t={t}
-                />
-              ))}
-            </div>
-          )}
-        </Collapsible>
+                  ) : (
+                    <p>{t('workbench.child.physicalUnknown')}</p>
+                  )}
+                  {matchedChain.map((fallback) => (
+                    <ModelFallbackRow
+                      key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}`}
+                      modelConfig={modelConfig}
+                      fallback={fallback}
+                      t={t}
+                    />
+                  ))}
+                </div>
+              );
+            })}
+            {looseFallbacks.length > 0 && (
+              <div className="workbench-child-fallbacks">
+                {looseFallbacks.map((fallback, index) => (
+                  <ModelFallbackRow
+                    key={`${fallback.runId}:${fallback.nodeId}:${fallback.attempt}:${index}`}
+                    modelConfig={modelConfig}
+                    fallback={fallback}
+                    t={t}
+                  />
+                ))}
+              </div>
+            )}
+          </Collapsible>
+        )}
         {(enhancedRuntime.goals.length > 0 || enhancedRuntime.status === 'error') && (
           <Collapsible
             className="wb-collapsible"

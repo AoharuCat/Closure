@@ -177,28 +177,28 @@ craft:
     mergedInto: "Merged → {target}"
     pendingSuffix: " (pending)"
   distill:
-    run: "Distill"
+    run: "Extract craft cards"
     jump: "View craft cards"
-    idleBadge: "Not distilled"
-    pendingBadge: "Distillation queued"
+    idleBadge: "Not extracted"
+    pendingBadge: "Extraction queued"
     runningBadge: "{phase}·{elapsed}"
     runningTooltip: "{phase}·elapsed {elapsed}"
     # done "outputs" semantics (CR-2b-11 — new cards + auto-merged teachings total, not "N cards")
-    doneBadge: "Distilled·{count} outputs"
+    doneBadge: "Extracted·{count} outputs"
     # Ledger stats + output breakdown (CR-2b-10 — AC1 visibility tooltip; error note line when non-null)
     doneTooltip: "{newCards} new cards · {mergedAuto} teachings auto-merged"
     doneTooltipStats: "Ledger: claims {claims} · anchored {anchored} · dropped no-anchor {droppedNoAnchor} · dropped malformed {droppedMalformed} · dropped uncategorized {droppedNoCategory}"
     doneErrorNote: "Note: {note}"
-    failedBadge: "Failed·click to retry"
+    failedBadge: "Extraction failed·click to retry"
     deletedBadge: "Material deleted"
     notDistillable: "Material not ready (pending/failed cannot be distilled)"
     queuedToast: "Queued for distillation"
     failedToast: "Failed to queue distillation: {message}"
     # Batch distill entry (CR-2b-20 — craft page queue head; driven by distill-status ledger)
-    batchHead: "Batch distill"
+    batchHead: "Batch extract craft"
     batchCount: "{count} to distill"
-    batchRun: "Batch distill materials"
-    batchRunHint: "Queue {count} un-distilled/failed materials (running phases in the strip above)"
+    batchRun: "Batch extract pending materials"
+    batchRunHint: "Queue {count} writing-guide materials to extract craft cards (for novels, run book study directly)"
     batchEmpty: "No distillable materials (not ready, or already distilled/running)"
     batchQueuedToast: "Queued {count} materials for distillation"
     # F8 CR-7: while pool/lists are not ready the batch header must not show a contradictory
@@ -773,11 +773,11 @@ materials:
   import:
     entrySeparator: " — "
     dropzone: "Drop files here or choose files to ingest — documents & subtitles TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT up to 50MB each; local video MP4 / MKV / WEBM / MOV / M4V up to {videoMaxMb}MB each (up to 250 per batch)"
-    dropzoneGlobal: "Drop files here or choose files for the global library — TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT (up to 250 per batch, 50MB each; local video is supported in This project only)"
+    dropzoneGlobal: "Drop files here or choose files for the global library — TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT (up to 250 per batch, 50MB each; open a project to import local video)"
     dropzoneActive: "Drop to import"
     browse: "Browse files…"
     progress: "Importing {done}/{total}…"
-    summary: "Imported {count}"
+    summary: "Import complete ({count} files)"
     rejectedSummary: "Rejected {count}"
     failedSummary: "Failed to ingest {count} (files copied; check the files and retry)"
     rejectedKind:
@@ -791,7 +791,7 @@ materials:
       missing: "Source file unavailable"
     failedTitle: "Import failed: {message}"
     source:
-      title: "Label the source (optional — feeds list badges, retrieval, and book study)"
+      title: "Optional: add source labels (already imported — ready for search and book study)"
       skipMedium: "Skip (defaults to Other)"
       skipTier: "Skip (defaults to Unlabeled)"
       saved: "Saved"
@@ -1019,26 +1019,6 @@ sourceUpdates:
     gaps: 'Diagnostic gaps: '
     noGaps: No gaps reported
     unavailable: Diagnostics or usage need verification. Missing records do not mean zero usage or current sources.
-    pending: Needs verification
-    callsDetail: 'Native call details ({n} groups)'
-    step: 'Original step: {id}'
-    callKey: 'Call group: {id}'
-    callUsage: 'This call group · {tokens} recorded tokens · {calls} calls · {held} held tokens · Unknown usage: {unknown}'
-    attempt: 'Attempt: {id} · Conversation: {conversation} · Task: {task} · Native status: {status}'
-    attemptUsage: 'This attempt · {tokens} recorded tokens · {held} held tokens'
-    operationTotal: Original operation total usage
-    operationScope: Covers all chapters and calls in the original operation. Per-axis call details are already included in this total; do not add or charge them again.
-    tokens: Recorded tokens
-    calls: Calls
-    held: Held tokens
-    hasUnknown: Includes unknown usage
-    reported: Native recorded usage is not an actual bill or measured tokenization. Unknown usage is not treated as zero.
-    estimated: Native usage includes estimates. It is not an actual bill or measured tokenization. Unknown usage is not treated as zero.
-    violation: Native usage has a budget violation record. Check the original operation.
-    unattributed: Call groups not attributed to this chapter’s axes
-    unknown:
-      'yes': Yes, needs verification
-      'no': 'No'
     coverage:
       qualified: This chapter’s axis diagnostics and source qualification are complete.
       incomplete: This chapter’s axes are not all qualified. Check each axis and its gaps.

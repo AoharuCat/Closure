@@ -1209,7 +1209,7 @@
       "symbol": "StudioOperationPanel->window.closureDesktop",
       "anchor": "495aa43a8e4ccae1",
       "sample": "typeof window.closureDesktop?.imageStudio?.clearUnknown === 'function' && (",
-      "line": 1179,
+      "line": 1178,
       "count": 1
     },
     {
@@ -5003,10 +5003,10 @@
       "file": "apps/desktop/client/shell/main/ipc/deconIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2117 lines (limit 800)",
-      "line": 2117,
+      "sample": "2103 lines (limit 800)",
+      "line": 2103,
       "count": 1,
-      "maxLines": 2117
+      "maxLines": 2103
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/deepInquiryIpc.ts|<file-lines>|max-lines:800",
@@ -6862,10 +6862,10 @@
       "file": "apps/desktop/client/ui/src/features/decon/DeconJobPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "832 lines (limit 800)",
-      "line": 832,
+      "sample": "818 lines (limit 800)",
+      "line": 818,
       "count": 1,
-      "maxLines": 832
+      "maxLines": 818
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/deep-creative/v2/ContradictionTriageSection.tsx|<file-lines>|max-lines:800",
@@ -7005,10 +7005,10 @@
       "file": "apps/desktop/client/ui/src/features/editor/visualAssets/studio/StudioOperationPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1572 lines (limit 800)",
-      "line": 1572,
+      "sample": "1571 lines (limit 800)",
+      "line": 1571,
       "count": 1,
-      "maxLines": 1572
+      "maxLines": 1571
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/editor/visualAssets/studio/StyleEvolutionLab.tsx|<file-lines>|max-lines:800",
@@ -7071,10 +7071,10 @@
       "file": "apps/desktop/client/ui/src/features/materials/MaterialsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1251 lines (limit 800)",
-      "line": 1251,
+      "sample": "1245 lines (limit 800)",
+      "line": 1245,
       "count": 1,
-      "maxLines": 1251
+      "maxLines": 1245
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/EmbeddingSettingsSection.tsx|<file-lines>|max-lines:800",
@@ -15931,7 +15931,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:approve-review)",
       "anchor": "e23c8d4ce5ff4705",
       "sample": "registerGuardedIpc('decon:approve-review', {",
-      "line": 2060,
+      "line": 2046,
       "count": 1
     },
     {
@@ -15941,7 +15941,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:cancel)",
       "anchor": "1d226950c61d12e7",
       "sample": "registerGuardedIpc('decon:cancel', {",
-      "line": 2036,
+      "line": 2022,
       "count": 1
     },
     {
@@ -15951,7 +15951,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:confirm-rerun)",
       "anchor": "089365a23eeb8391",
       "sample": "registerGuardedIpc('decon:confirm-rerun', {",
-      "line": 2069,
+      "line": 2055,
       "count": 1
     },
     {
@@ -15961,7 +15961,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:create)",
       "anchor": "3b7470cb84152dc5",
       "sample": "registerGuardedIpc('decon:create', {",
-      "line": 2011,
+      "line": 1997,
       "count": 1
     },
     {
@@ -15971,7 +15971,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:delete)",
       "anchor": "fbd2a66d351d001d",
       "sample": "registerGuardedIpc('decon:delete', {",
-      "line": 2044,
+      "line": 2030,
       "count": 1
     },
     {
@@ -15981,7 +15981,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:export-plot-ruler)",
       "anchor": "0b5cdf8dacd6b8dd",
       "sample": "registerGuardedIpc('decon:export-plot-ruler', {",
-      "line": 2097,
+      "line": 2083,
       "count": 1
     },
     {
@@ -15991,7 +15991,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:export-style)",
       "anchor": "16c7620f284bec7f",
       "sample": "registerGuardedIpc('decon:export-style', {",
-      "line": 2085,
+      "line": 2071,
       "count": 1
     },
     {
@@ -16001,7 +16001,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:get)",
       "anchor": "cd1c9d59cac48232",
       "sample": "registerGuardedIpc('decon:get', {",
-      "line": 2052,
+      "line": 2038,
       "count": 1
     },
     {
@@ -16011,7 +16011,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:list-plot-ruler-sources)",
       "anchor": "2a9a07130672b951",
       "sample": "registerGuardedIpc('decon:list-plot-ruler-sources', {",
-      "line": 2093,
+      "line": 2079,
       "count": 1
     },
     {
@@ -16021,7 +16021,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:list)",
       "anchor": "9be2a187e388398f",
       "sample": "registerGuardedIpc('decon:list', {",
-      "line": 2056,
+      "line": 2042,
       "count": 1
     },
     {
@@ -16031,7 +16031,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:pause)",
       "anchor": "47f559323e84e7f5",
       "sample": "registerGuardedIpc('decon:pause', {",
-      "line": 2028,
+      "line": 2014,
       "count": 1
     },
     {
@@ -16041,7 +16041,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:products)",
       "anchor": "dc45cf2b58f10efc",
       "sample": "registerGuardedIpc('decon:products', {",
-      "line": 2077,
+      "line": 2063,
       "count": 1
     },
     {
@@ -16051,7 +16051,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:reports)",
       "anchor": "db7c643b482001c4",
       "sample": "registerGuardedIpc('decon:reports', {",
-      "line": 2081,
+      "line": 2067,
       "count": 1
     },
     {
@@ -16061,7 +16061,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:start)",
       "anchor": "3d4a84f2b4d9d0ba",
       "sample": "registerGuardedIpc('decon:start', {",
-      "line": 2020,
+      "line": 2006,
       "count": 1
     },
     {

@@ -53,7 +53,6 @@ imageStudio:
     refresh: 'Actualizar guardados'
     stop: 'Detener operación'
     activeTarget: 'Esta operación usa'
-    costUnknown: 'El coste real es desconocido.'
     counts: 'Pedidas {requested} · recibidas {received} · guardadas {imported}'
     unknown: 'Resultado del proveedor desconocido. Concilia esta operación; no reenvíes para reparar el guardado.'
     partial: 'Resultados parciales'

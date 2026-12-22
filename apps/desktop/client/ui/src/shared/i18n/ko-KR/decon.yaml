@@ -310,12 +310,6 @@ decon:
   deleteConfirmLabel: "삭제"
   budgetPrompt: "새 예산 상한 (token)"
   budgetApply: "적용 후 계속"
-  costLabel: "{tokens} tokens 소모됨"
-  knownCostLabel: "{tokens} tokens 기록됨"
-  nativeAttempts: "네이티브 시도 {count}회"
-  reservedTokens: "{tokens} tokens 예약됨"
-  nativeUsageUnknown: "일부 사용량은 아직 확인되지 않았으므로 무료나 0 소모로 간주할 수 없습니다"
-  nativeUsageViolation: "상한 초과 사실이 보존됨 — 사용량 대조 필요"
   materialMissing: "자료가 없습니다(삭제되었나요?)"
   toast:
     started: "분석을 시작했습니다 — 진행 상황은 오른쪽 패널을 확인하세요"

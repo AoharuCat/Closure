@@ -304,15 +304,6 @@
   border: 1px solid color-mix(in srgb, var(--error) 30%, transparent);
 }
 
-.decon-cost-chip {
-  font-variant-numeric: tabular-nums;
-}
-
-.decon-cost-chip--warn.decon-cost-chip--warn {
-  color: color-mix(in srgb, var(--warning) 82%, var(--on-surface));
-  background: var(--warning-bg);
-}
-
 .decon-tabular {
   font-variant-numeric: tabular-nums;
 }

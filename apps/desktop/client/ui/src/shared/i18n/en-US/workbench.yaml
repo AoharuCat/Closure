@@ -271,19 +271,10 @@ workbench:
     historicalGrant: Historical permission record; execution is no longer enabled by this record.
     revoked: Permission revoked
     usage: Model calls and usage
-    tokens: "Known tokens · {count}"
-    calls: "Recorded model calls · {count}"
-    unknownUsage: Some or all usage is unknown; it is not counted as zero.
-    heldTokens: "Tokens still reserved · {count}"
-    budgetViolation: A native budget violation was recorded.
-    usageScope: Counts only this selected subagent's native attempts. Parent and sibling totals are excluded.
-    costUnknown: Actual charge unavailable
     physicalRoute: "Recorded physical route · {model} · fallback index {index}"
     physicalUnknown: Physical model route unavailable
     outcomes: Recorded outcomes
     taskOutcome: "Task {id} · {state}"
-    knownAttemptTokens: "Attempt tokens · {count}"
-    unknown: Unknown
     cancellation:
       requested: Stop requested; cancellation is not yet confirmed.
       confirmed: Cancellation confirmed

@@ -53,7 +53,6 @@ imageStudio:
     refresh: 'Atualizar resultados salvos'
     stop: 'Parar esta operação'
     activeTarget: 'Esta operação usa'
-    costUnknown: 'O custo real é desconhecido.'
     counts: 'Solicitadas {requested} · recebidas {received} · salvas {imported}'
     unknown: 'O resultado do provedor é desconhecido. Reconcilie esta operação; não reenvie a geração para corrigir o salvamento.'
     partial: 'Resultados parciais'

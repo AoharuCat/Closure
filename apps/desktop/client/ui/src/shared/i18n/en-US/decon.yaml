@@ -340,12 +340,6 @@ decon:
   deleteConfirmLabel: "Delete"
   budgetPrompt: "New budget cap (tokens)"
   budgetApply: "Apply & continue"
-  costLabel: "{tokens} tokens spent"
-  knownCostLabel: "{tokens} recorded tokens"
-  nativeAttempts: "{count} native attempts"
-  reservedTokens: "{tokens} tokens reserved"
-  nativeUsageUnknown: "Some usage is unverified; it is not free or zero usage"
-  nativeUsageViolation: "Retained limit violation; usage needs reconciliation"
   materialMissing: "Material missing (deleted?)"
   # ── Toasts ──
   toast:

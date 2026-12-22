@@ -828,7 +828,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       const isShowcaseReadonly = isShowcaseReadonlyDeconContext(activeEvent, ctx, rawInput);
       let job = getDeconJob(jobId);
       if (job === null || !authorizeDeconJobForContext(job, ctx).ok) return null;
-      let accountingError: string | undefined;
       let projectedNativeCost: DeconJob['cost'] | undefined;
       const isShowcaseProjectJob = isShowcaseSandboxTarget({
         projectId: parseDeconMaterialRef(job.materialRef)?.projectId,
@@ -841,7 +840,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
             else writeDeconCost(jobId, job, nativeCost, now().toISOString());
           }
         } catch (error) {
-          accountingError = `原生用量尚未核实：${errMsg(error)}`;
           getLogger().warn(
             { err: errMsg(error), jobId },
             'decon:get native cost projection refused - prior display retained',
@@ -863,27 +861,15 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       );
       const currentJob = getDeconJob(jobId);
       if (currentJob === null) return null;
-      const jobWithCost =
+      const liveJob =
         projectedNativeCost === undefined
           ? currentJob
           : { ...currentJob, cost: projectedNativeCost };
-      const liveJob =
-        accountingError === undefined
-          ? jobWithCost
-          : {
-              ...jobWithCost,
-              error: jobWithCost.error?.trim()
-                ? `${jobWithCost.error}\n${accountingError}`
-                : accountingError,
-            };
       const reportCounts: Record<string, number> = {};
       if (freshness.fresh) {
-        for (const r of getDb()
-          .prepare(
-            'SELECT kind, COUNT(*) AS cnt FROM closure_decon_report WHERE job_id=? GROUP BY kind',
-          )
-          .all(jobId) as Array<{ kind: string; cnt: number }>)
-          reportCounts[r.kind] = Number(r.cnt) || 0;
+        for (const r of listDeconReportMetas(jobId)) {
+          reportCounts[r.kind] = (reportCounts[r.kind] ?? 0) + 1;
+        }
       }
       if (view === 'summary') {
         const base = computeDeconJobSummary(liveJob);

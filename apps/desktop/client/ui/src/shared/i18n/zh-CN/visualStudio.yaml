@@ -53,7 +53,6 @@
     "refresh": "刷新已保存结果"
     "stop": "停止本次任务"
     "activeTarget": "本次任务使用"
-    "costUnknown": "实际费用未知。"
     "counts": "请求 {requested} · 收到 {received} · 已保存 {imported}"
     "unknown": "上游生成结果未知。请对账本次任务，不要通过重新生成来修复保存。"
     "partial": "部分结果"

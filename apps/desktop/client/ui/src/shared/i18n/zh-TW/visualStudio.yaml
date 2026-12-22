@@ -53,7 +53,6 @@ imageStudio:
     refresh: '重新整理已儲存結果'
     stop: '停止本次任務'
     activeTarget: '本次任務使用'
-    costUnknown: '實際費用未知。'
     counts: '請求 {requested} · 收到 {received} · 已儲存 {imported}'
     unknown: '上游生成結果未知。請對帳本次任務，不要透過重新生成來修復儲存。'
     partial: '部分結果'

@@ -1192,8 +1192,9 @@ describe('手艺卡跳转区', () => {
     });
     fireEvent.click(query('[data-decon-action="jump-craft"]'));
     await waitFor(() => {
-      expect(useAppStore.getState().activePage).toBe('craft');
-      expect(useAppStore.getState().craftMaterialFilter).toBe('mat-aaaaaaaaaaaa');
+      const s = useAppStore.getState();
+      expect(s.currentProject ? s.activePage : s.homeSection).toBe('craft');
+      expect(s.craftMaterialFilter).toBe('mat-aaaaaaaaaaaa');
     });
   });
 });
@@ -1789,9 +1790,17 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
   it('openDeconJob 切换至拆书页并选中目标会话；running 事件按 pass 切换/节流刷新 summary', async () => {
     getJobSpy.mockResolvedValue(detailFixture({ job: jobFixture({ status: 'running' }) }));
     reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
-    useAppStore.setState({ activePage: 'materials', deconSelectedJobId: null } as any);
+    useAppStore.setState({
+      activePage: 'materials',
+      homeSection: 'materials',
+      deconSelectedJobId: null,
+    } as any);
     useAppStore.getState().openDeconJob('decon-aaaaaaaaaaaa');
-    expect(useAppStore.getState().activePage).toBe('decon');
+    expect(
+      useAppStore.getState().currentProject
+        ? useAppStore.getState().activePage
+        : useAppStore.getState().homeSection,
+    ).toBe('decon');
     expect(useAppStore.getState().deconSelectedJobId).toBe('decon-aaaaaaaaaaaa');
 
     getJobSpy.mockClear();

@@ -310,12 +310,6 @@ decon:
   deleteConfirmLabel: "刪除"
   budgetPrompt: "新預算上限（token）"
   budgetApply: "套用並續跑"
-  costLabel: "已耗 {tokens} tokens"
-  knownCostLabel: "已記錄 {tokens} tokens"
-  nativeAttempts: "{count} 次原生嘗試"
-  reservedTokens: "預留 {tokens} tokens"
-  nativeUsageUnknown: "部分用量尚待核實，不可視為免費或零消耗"
-  nativeUsageViolation: "保留超限事實；用量需要核查"
   materialMissing: "素材不存在（已刪除？）"
   toast:
     started: "已啟動拆解——進度見右側面板"

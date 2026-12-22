@@ -57,7 +57,10 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { getDb } from '../../db';
-import { getGlobalMaterialsRoot } from '../../db/globalMaterialOwnerRef';
+import {
+  currentGlobalMaterialOwnerBinding,
+  getGlobalMaterialsRoot,
+} from '../../db/globalMaterialOwnerRef';
 import { getProject } from '../../db/projectRepository';
 import { searchClosure } from '../../db/closureRetrieval';
 import { rerankCandidates } from '../../db/closureRerank';
@@ -79,7 +82,7 @@ import {
   normalizeProjectKey,
   realResolve,
 } from '../../ipc/pathGuard';
-import { noLinks } from './globalMaterialRelocation';
+import { globalMaterialsWorkIdentity, noLinks } from './globalMaterialRelocation';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
@@ -506,21 +509,19 @@ export function captureNativeOperationForAuthor(input: {
   return captureNativeOperation({ ...input, runPlan: plan }, (id) => store.resolve(id));
 }
 
-const isExactRealGlobalMaterialsRoot = (projectPath: string): boolean => {
+const isGlobalMaterialsRoot = (p: string): boolean => {
   try {
-    const globalRoot = getGlobalMaterialsRoot();
-    noLinks(projectPath);
-    noLinks(globalRoot);
-    return (
-      normalizeProjectKey(realResolve(projectPath)) === normalizeProjectKey(realResolve(globalRoot))
-    );
+    const g = getGlobalMaterialsRoot();
+    noLinks(p);
+    noLinks(g);
+    return normalizeProjectKey(realResolve(p)) === normalizeProjectKey(realResolve(g));
   } catch {
     return false;
   }
 };
 const guardProjectPath = (projectPath: string): void => {
   assertNativeHostAdmissionOpen();
-  if (!isExactRealGlobalMaterialsRoot(projectPath)) assertSafePath(projectPath);
+  if (!isGlobalMaterialsRoot(projectPath)) assertSafePath(projectPath);
   assertWithinProject(projectPath, join(projectPath, WORKSPACE_DIRECTORY_NAME, 'mcp.json'));
 };
 
@@ -748,28 +749,27 @@ const ensureHost = (projectPath: string): Promise<ClosureDialogueHost> => {
       hostGateways.set(opening, gateway);
       syncConfiguredModelHardLimits(gateway);
     }
+    const reqId = <T>(
+      k: 'work' | 'workbench',
+      r: { ok: true; identity: T } | { ok: false; errorKind: string },
+    ): T => {
+      if (r.ok) return r.identity;
+      const err = new Error(`${k}-identity-${r.errorKind}`);
+      if (!hostReturned) preStorageIdentityError = err;
+      throw err;
+    };
     const options: Parameters<typeof openClosureDialogueHost>[0] = {
       projectPath,
       resolveLocalDecisionRuntime: () => localDecisionRuntimeResolver?.(),
       workbenchSources: sourceLifecycleReadPort,
-      resolveWorkbenchIdentity: () => {
-        const result = resolveProjectWorkIdentity(projectPath);
-        if (!result.ok) {
-          const err = new Error(`workbench-identity-${result.errorKind}`);
-          if (!hostReturned) preStorageIdentityError = err;
-          throw err;
-        }
-        return result.identity;
-      },
-      resolveWorkIdentity: () => {
-        const result = resolveProjectWorkIdentity(projectPath);
-        if (!result.ok) {
-          const err = new Error(`work-identity-${result.errorKind}`);
-          if (!hostReturned) preStorageIdentityError = err;
-          throw err;
-        }
-        return result.identity;
-      },
+      resolveWorkbenchIdentity: () => reqId('workbench', resolveProjectWorkIdentity(projectPath)),
+      resolveWorkIdentity: () =>
+        reqId(
+          'work',
+          isGlobalMaterialsRoot(projectPath)
+            ? globalMaterialsWorkIdentity(currentGlobalMaterialOwnerBinding())
+            : resolveProjectWorkIdentity(projectPath),
+        ),
       // §5f.1：普通 producer 的 gateway 实例（含已登记 VALIDATED 硬限额）。
       gateway,
       // Research lanes are installed lazily; installation enables no model or tool effects.

@@ -938,12 +938,7 @@ describe('readonly axis usage in the existing task details', () => {
       expect(axisRow.getByText('来源或配方已变化（过时）')).toBeInTheDocument();
       expect(axisRow.getByText('已结算')).toBeInTheDocument();
       expect(axisRow.getByText('诊断缺口：来源已变化')).toBeInTheDocument();
-      fireEvent.click(axisRow.getByText('原生调用明细（1 组）'));
-      expect(axisRow.getByText(`调用组：invocation-${axis}`)).toBeVisible();
-      expect(axisRow.getByText(new RegExp(`attempt-${axis}`))).toHaveTextContent(
-        '原生状态：settled',
-      );
-      expect(axisRow.getByText(/本调用组/)).toHaveTextContent('已记录 3 tokens · 1 次调用');
+      expect(axisRow.queryByText(/本调用组/)).not.toBeInTheDocument();
     }
     expect(area.getByText(/本次轴诊断/)).toHaveTextContent('chapter-1');
     expect(area.getByText(/历史已结算用量仍保留/)).toBeInTheDocument();
@@ -988,22 +983,9 @@ describe('readonly axis usage in the existing task details', () => {
     latest.axisUsage!.unattributedCallKeys = ['outer-transport'];
     latest.axisUsage!.gaps = ['unattributed-native-calls'];
     const area = await openAxisDetails();
-    const total = within(area.getByRole('region', { name: '原操作总用量' }));
-    for (const [label, expected] of [
-      ['已记录 tokens', '22'],
-      ['调用次数', '6'],
-      ['保留 tokens', '4'],
-      ['含未知用量', '是，待核对'],
-    ]) {
-      expect(total.getByText(label).nextElementSibling).toHaveTextContent(expected);
-    }
-    expect(total.getByText(/不另相加或重复计费/)).toBeInTheDocument();
-    expect(total.getByText(/含估算/)).toBeInTheDocument();
-    for (const button of area.getAllByRole('button', { name: '原生调用明细（1 组）' }))
-      fireEvent.click(button);
-    expect(area.getAllByText(/本调用组 · 已记录 3 tokens/)).toHaveLength(5);
-    fireEvent.click(total.getByText('未归属到本章轴的调用组'));
-    expect(total.getByText('outer-transport')).toBeVisible();
+    expect(area.queryByRole('region', { name: '原操作总用量' })).not.toBeInTheDocument();
+    expect(area.queryByText(/本调用组/)).not.toBeInTheDocument();
+    expect(area.getAllByText('已结算')).toHaveLength(5);
     expectNoExecution();
   });
   it('leaves unavailable accounting and absent operation usage pending without invented zero totals', async () => {
@@ -1021,9 +1003,7 @@ describe('readonly axis usage in the existing task details', () => {
     const area = await openAxisDetails();
     expect(area.getAllByText('未核实')).toHaveLength(5);
     expect(area.getAllByText('无法读取，待核对')).toHaveLength(5);
-    const total = within(area.getByRole('region', { name: '原操作总用量' }));
-    expect(total.getByText(/暂无可核对/)).toBeInTheDocument();
-    expect(total.queryByText('0')).not.toBeInTheDocument();
+    expect(area.queryByRole('region', { name: '原操作总用量' })).not.toBeInTheDocument();
     expectNoExecution();
   });
   it('refreshes only by reading the same original operation without starting or resuming', async () => {
@@ -1082,8 +1062,6 @@ describe('readonly axis usage in the existing task details', () => {
         (value) => `accountings.${value}`,
       ),
       ...['qualified', 'incomplete', 'no-axis-steps'].map((value) => `coverage.${value}`),
-      'unknown.yes',
-      'unknown.no',
     ];
     for (const locale of ['zh-CN', 'en-US'])
       for (const suffix of keys) {

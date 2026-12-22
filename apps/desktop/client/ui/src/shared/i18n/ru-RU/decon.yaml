@@ -310,12 +310,6 @@ decon:
   deleteConfirmLabel: "Удалить"
   budgetPrompt: "Новый лимит бюджета (токены)"
   budgetApply: "Применить и продолжить"
-  costLabel: "Потрачено {tokens} токенов"
-  knownCostLabel: "Записано {tokens} токенов"
-  nativeAttempts: "Нативных попыток: {count}"
-  reservedTokens: "Зарезервировано {tokens} токенов"
-  nativeUsageUnknown: "Часть расхода не подтверждена; нельзя считать бесплатным или нулевым"
-  nativeUsageViolation: "Зафиксировано превышение лимита; расход требует сверки"
   materialMissing: "Материал не найден (удалён?)"
   toast:
     started: "Разбор запущен — прогресс на правой панели"

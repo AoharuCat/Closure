@@ -193,28 +193,28 @@ craft:
     pendingSuffix: "（待并）"
   # ── 蒸馏（材料页联动 + 手艺页运行条/批量入口共用）──
   distill:
-    run: "蒸馏"
+    run: "提炼手艺卡"
     jump: "查看手艺卡"
-    idleBadge: "未蒸馏"
-    pendingBadge: "蒸馏排队中"
+    idleBadge: "未提炼手艺"
+    pendingBadge: "手艺提炼排队中"
     runningBadge: "{phase}·{elapsed}"
     runningTooltip: "{phase}·已耗时 {elapsed}"
     # done「产出 N」语义（CR-2b-11——新建卡 + 自动并入讲法合计，不虚称「N 卡」）
-    doneBadge: "已蒸馏·产出 {count}"
+    doneBadge: "已提炼·产出 {count}"
     # 台账 stats + 产出分解（CR-2b-10——AC1「落库可见」tooltip 面；error 非空加注行）
     doneTooltip: "新建 {newCards} 卡 · 自动并入 {mergedAuto} 讲法"
     doneTooltipStats: "台账：主张 {claims} · 落锚 {anchored} · 无锚弃 {droppedNoAnchor} · 坏形弃 {droppedMalformed} · 归类弃 {droppedNoCategory}"
     doneErrorNote: "备注：{note}"
-    failedBadge: "蒸馏失败·点击重试"
+    failedBadge: "提炼失败·点击重试"
     deletedBadge: "材料已删"
     notDistillable: "材料未就绪（pending/failed 不可蒸馏）"
     queuedToast: "已加入蒸馏队列"
     failedToast: "蒸馏入队失败：{message}"
     # 批量蒸馏入口（CR-2b-20——手艺页队列头；distill-status 清单驱动）
-    batchHead: "批量蒸馏"
+    batchHead: "批量提炼手艺"
     batchCount: "{count} 份待蒸馏"
-    batchRun: "批量蒸馏未蒸馏材料"
-    batchRunHint: "把 {count} 份未蒸馏/蒸馏失败的材料加入队列（运行相位见上方运行条）"
+    batchRun: "批量提炼未提炼材料"
+    batchRunHint: "从写作教程/干货类材料中提炼手艺卡并入队，共 {count} 份（小说正文请直接拆书，无需提炼）"
     batchEmpty: "没有可蒸馏的材料（材料未就绪，或均已蒸馏/蒸馏进行中）"
     batchQueuedToast: "已批量入队 {count} 份材料"
     # F8 CR-7：池/清单未就绪时批量头不呈「0 份待蒸馏」矛盾态——计数未知 + tooltip 对齐。
@@ -804,11 +804,11 @@ materials:
   import:
     entrySeparator: " — "
     dropzone: "拖入文件或选择文件开始摄取——文档与字幕 TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT 单份上限 50MB；本地视频 MP4 / MKV / WEBM / MOV / M4V 单份上限 {videoMaxMb}MB（每批最多 250 份）"
-    dropzoneGlobal: "拖入文件或选择文件导入全局库——TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT（每批最多 250 份、单份上限 50MB；本地视频仅支持导入「本项目」）"
+    dropzoneGlobal: "拖入文件或选择文件导入全局库——TXT / MD / DOCX / PDF / EPUB / SRT / ASS / VTT（每批最多 250 份、单份上限 50MB；打开项目后支持导入本地视频）"
     dropzoneActive: "松开导入"
     browse: "选择文件…"
     progress: "导入中 {done}/{total}…"
-    summary: "已导入 {count} 份"
+    summary: "导入完成，共 {count} 份"
     rejectedSummary: "拒收 {count} 份"
     failedSummary: "摄取失败 {count} 份（文件已拷入，请检查后重试）"
     rejectedKind:
@@ -823,7 +823,7 @@ materials:
     failedTitle: "导入失败：{message}"
     # ── 导入来源引导（C9/F3：反馈区「选来源（可跳过）」——落库复用 update-provenance patch）──
     source:
-      title: "标注来源（可跳过——列表徽章、检索与拆书立即可用）"
+      title: "可选：补充来源标签（已入库，不选也可直接拆书与检索）"
       skipMedium: "跳过（默认「其他」）"
       skipTier: "跳过（默认「未标注」）"
       saved: "已保存"
@@ -1057,26 +1057,6 @@ sourceUpdates:
     gaps: '诊断缺口：'
     noGaps: 未报告缺口
     unavailable: 暂无可核对的诊断或用量，待核对；不代表用量为零或来源仍有效。
-    pending: 待核对
-    callsDetail: '原生调用明细（{n} 组）'
-    step: '原步骤：{id}'
-    callKey: '调用组：{id}'
-    callUsage: '本调用组 · 已记录 {tokens} tokens · {calls} 次调用 · 保留 {held} tokens · 未知用量：{unknown}'
-    attempt: '尝试：{id} · 会话：{conversation} · 任务：{task} · 原生状态：{status}'
-    attemptUsage: '本尝试 · 已记录 {tokens} tokens · 保留 {held} tokens'
-    operationTotal: 原操作总用量
-    operationScope: 覆盖整个原操作的全部章节与调用。每轴调用明细已包含在总量中，不另相加或重复计费。
-    tokens: 已记录 tokens
-    calls: 调用次数
-    held: 保留 tokens
-    hasUnknown: 含未知用量
-    reported: 原生已记录用量；不等于实际账单或实测分词。未知部分未被当作零。
-    estimated: 原生用量含估算；不等于实际账单或实测分词。未知部分未被当作零。
-    violation: 原生用量存在预算违规记录，请核对原操作。
-    unattributed: 未归属到本章轴的调用组
-    unknown:
-      'yes': 是，待核对
-      'no': 否
     coverage:
       qualified: 本章轴诊断完整且来源资格已核对。
       incomplete: 本章轴诊断尚未全部合格；请查看各轴与缺口。

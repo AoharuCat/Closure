@@ -271,19 +271,10 @@ workbench:
     historicalGrant: Ancien enregistrement de permission ; il n'ouvre plus aucun droit d'exécution.
     revoked: Permission révoquée
     usage: Appels modèle et consommation
-    tokens: "Jetons connus · {count}"
-    calls: "Appels modèle enregistrés · {count}"
-    unknownUsage: Une partie ou la totalité de la consommation est inconnue et n'est pas comptée à zéro.
-    heldTokens: "Jetons encore réservés · {count}"
-    budgetViolation: Une infraction de quota native a été enregistrée.
-    usageScope: Comptabilise uniquement les tentatives natives du sous-agent sélectionné, hors parent et pairs.
-    costUnknown: Coût réel indisponible
     physicalRoute: "Route réelle enregistrée · {model} · repli n° {index}"
     physicalUnknown: Route réelle du modèle indisponible
     outcomes: Résultats enregistrés
     taskOutcome: "Tâche {id} · {state}"
-    knownAttemptTokens: "Jetons de cette tentative · {count}"
-    unknown: Inconnu
     cancellation:
       requested: Arrêt demandé ; annulation non encore confirmée.
       confirmed: Annulation confirmée

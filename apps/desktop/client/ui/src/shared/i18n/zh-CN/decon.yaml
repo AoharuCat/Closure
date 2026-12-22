@@ -344,12 +344,6 @@ decon:
   deleteConfirmLabel: "删除"
   budgetPrompt: "新预算上限（token）"
   budgetApply: "应用并续跑"
-  costLabel: "已耗 {tokens} tokens"
-  knownCostLabel: "已记录 {tokens} tokens"
-  nativeAttempts: "{count} 次原生尝试"
-  reservedTokens: "预留 {tokens} tokens"
-  nativeUsageUnknown: "部分用量尚待核实，不能视作免费或零消耗"
-  nativeUsageViolation: "保留超限事实；用量需要核查"
   materialMissing: "材料不存在（已删除？）"
   # ── toast ──
   toast:
@@ -373,7 +367,7 @@ decon:
     step1Title: 导入小说至材料库
     step1Desc: 导入 TXT / EPUB / DOCX 标杆小说，系统自动识别章节结构并建立索引。
     step2Title: 选择拆解维度与档位
-    step2Desc: 粗拆摸清全书骨架，细拆聚焦情绪爽点、伏笔形态与文笔画面等手艺维。
+    step2Desc: 粗拆摸清全书骨架，细拆聚焦情绪爽点、伏笔形态与文笔画面等手艺维度。
     step3Title: 沉淀手艺卡供写章调用
     step3Desc: 生成书级读法、角色设定与风格报告，一键导入当前作品的文风规则。
   scope:

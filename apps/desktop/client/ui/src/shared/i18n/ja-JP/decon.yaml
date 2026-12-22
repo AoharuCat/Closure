@@ -310,12 +310,6 @@ decon:
   deleteConfirmLabel: "削除"
   budgetPrompt: "新しい予算上限（トークン）"
   budgetApply: "適用して続行"
-  costLabel: "消費済み {tokens} トークン"
-  knownCostLabel: "記録済み {tokens} トークン"
-  nativeAttempts: "ネイティブ試行 {count} 回"
-  reservedTokens: "予約中 {tokens} トークン"
-  nativeUsageUnknown: "一部の使用量が未確定です。無料や消費ゼロとみなすことはできません"
-  nativeUsageViolation: "上限超過の事実を保持しました。使用量の照合が必要です"
   materialMissing: "素材が見つかりません（削除済み？）"
   toast:
     started: "分析を開始しました — 右側パネルで進捗を確認できます"

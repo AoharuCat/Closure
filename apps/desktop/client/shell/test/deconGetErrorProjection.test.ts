@@ -14,6 +14,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: fixture.warn }) }));
 vi.mock('../main/db/index', () => ({
+  isDbOpen: () => false,
   getDb: () => {
     throw new Error('This read-projection fixture must not open a database');
   },
@@ -69,7 +70,6 @@ import { createDeconIpcHandlers } from '../main/ipc/deconIpc';
 const primary = 'p1b 第 4 章提取调用失败：claude-cli-compatibility-sdk-restart-required';
 const refusal =
   'admission-authority(policy-denied): native-operation-family-original-bindings-unavailable';
-const secondary = '原生用量尚未核实：' + refusal;
 const previousCost: DeconCost = {
   totalTokens: 142909,
   calls: 12,
@@ -121,11 +121,12 @@ beforeEach(() => {
 });
 
 describe('decon:get primary failure and native accounting projection', () => {
-  it('keeps the stored first failure first, retains accounting refusal and prior unknown/holds, without writing either error', async () => {
+  it('keeps the stored first failure clean, logs accounting refusal, and retains prior unknown/holds without writing either error', async () => {
     const before = structuredClone(fixture.job);
     const consumer = handlers();
     const detail = await consumer.getDecon({ jobId: fixture.job!.jobId });
-    expect(detail?.job.error).toBe(primary + '\n' + secondary);
+    expect(detail?.job.error).toBe(primary);
+    expect(detail?.job.error).not.toContain('原生用量尚未核实');
     expect(detail?.job.status).toBe('failed');
     expect(detail?.job.cost).toEqual(previousCost);
     expect(fixture.job).toEqual(before);
@@ -135,24 +136,28 @@ describe('decon:get primary failure and native accounting projection', () => {
       expect.stringContaining('prior display retained'),
     );
     expect((await consumer.getDecon({ jobId: before!.jobId }))?.job.error).toBe(detail?.job.error);
-    expect(fixture.job?.error).toBe(primary); // Repeated reads never accumulate presentation suffixes in storage.
+    expect(fixture.job?.error).toBe(primary);
   });
 
   it.each([null, '', ' \t\n'])(
-    'still exposes accounting refusal when stored primary is blank (%j)',
+    'does not pollute job.error when stored primary is blank (%j) and accounting read is refused',
     async (error) => {
       fixture.job = storedJob({ error });
       const detail = await handlers().getDecon({ jobId: fixture.job.jobId });
-      expect(detail?.job.error).toBe(secondary);
+      expect(detail?.job.error).toBe(error);
       expect(detail?.job.status).toBe('failed');
       expect(detail?.job.cost).toEqual(previousCost);
       expect(fixture.job.error).toBe(error);
       expect(fixture.writes).not.toHaveBeenCalled();
+      expect(fixture.warn).toHaveBeenCalledWith(
+        { err: refusal, jobId: fixture.job.jobId },
+        expect.stringContaining('prior display retained'),
+      );
     },
   );
 
   it.each(['stale', 'cancelled'] as const)(
-    'retains both errors without reopening the %s product gate',
+    'retains stored error cleanly without reopening the %s product gate',
     async (status) => {
       fixture.job = storedJob({ status, error: '  ' + primary + '  ' });
       const detail = await handlers().getDecon({ jobId: fixture.job.jobId });
@@ -163,10 +168,14 @@ describe('decon:get primary failure and native accounting projection', () => {
         entities: [],
         reportCounts: {},
       });
-      expect(detail?.job.error).toBe('  ' + primary + '  \n' + secondary);
+      expect(detail?.job.error).toBe('  ' + primary + '  ');
       expect(detail?.job.status).toBe(status);
       expect(detail?.job.cost).toEqual(previousCost);
       expect(fixture.writes).not.toHaveBeenCalled();
+      expect(fixture.warn).toHaveBeenCalledWith(
+        { err: refusal, jobId: fixture.job.jobId },
+        expect.stringContaining('prior display retained'),
+      );
     },
   );
 
@@ -205,7 +214,7 @@ describe('decon:get primary failure and native accounting projection', () => {
       throw new Error(refusal);
     });
     const detail = await handlers().getDecon({ jobId: fixture.job!.jobId });
-    expect(detail?.job.error).toBe('newly stored first failure\n' + secondary);
+    expect(detail?.job.error).toBe('newly stored first failure');
     expect(fixture.job?.error).toBe('newly stored first failure');
     expect(fixture.writes).not.toHaveBeenCalled();
   });
