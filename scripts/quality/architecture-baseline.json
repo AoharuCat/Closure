@@ -4508,10 +4508,10 @@
       "file": "apps/desktop/client/shell/main/db/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1981 lines (limit 800)",
-      "line": 1981,
+      "sample": "1979 lines (limit 800)",
+      "line": 1979,
       "count": 1,
-      "maxLines": 1981
+      "maxLines": 1979
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/materialIndexer.ts|<file-lines>|max-lines:800",

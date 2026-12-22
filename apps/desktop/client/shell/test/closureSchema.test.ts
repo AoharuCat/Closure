@@ -904,5 +904,232 @@ describe.skipIf(!sqliteUsable)(
         db.exec(`INSERT INTO entry_fts(entry_fts) VALUES('integrity-check')`),
       ).not.toThrow();
     });
+
+    it('upgrades a pre-Wave-2/3 legacy db through real getDb() without no-such-column errors, preserves rows, and is idempotent', () => {
+      const matId = 'mat-0123456789ab';
+      const matRef = `global:${matId}`;
+      const derivedHash = `sha256:${'a'.repeat(64)}`;
+      const contentHash = `sha256:${'b'.repeat(64)}`;
+      const legacyChunkId = `mat:${matId}.ch0#c0`;
+
+      buildPre87Db((raw) => {
+        raw.exec(`
+          CREATE TABLE closure_decon_job (
+            job_id                TEXT PRIMARY KEY,
+            material_ref          TEXT NOT NULL,
+            tier                  TEXT NOT NULL CHECK (tier IN ('coarse','fine','deep')),
+            dimensions_json       TEXT NOT NULL DEFAULT '[]',
+            status                TEXT NOT NULL CHECK (status IN ('pending','running','paused','done','failed','capped','stale','cancelled')),
+            budget_json           TEXT NOT NULL,
+            cost_json             TEXT NOT NULL,
+            material_content_hash TEXT NOT NULL,
+            derived_hash          TEXT NOT NULL,
+            error                 TEXT,
+            created_at            TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
+          );
+          CREATE TABLE closure_decon_pass_state (
+            job_id      TEXT NOT NULL,
+            pass        TEXT NOT NULL,
+            unit        TEXT NOT NULL,
+            status      TEXT NOT NULL CHECK (status IN ('pending','running','done','failed','capped')),
+            output_ref  TEXT,
+            output_hash TEXT,
+            updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (job_id, pass, unit)
+          );
+          CREATE TABLE closure_decon_facts (
+            material_ref  TEXT NOT NULL,
+            derived_hash  TEXT NOT NULL,
+            chapter_index INTEGER NOT NULL,
+            facts_json    TEXT NOT NULL,
+            PRIMARY KEY (material_ref, derived_hash, chapter_index)
+          );
+          CREATE TABLE closure_craft_entry (
+            craft_id      TEXT PRIMARY KEY,
+            craft_type    TEXT NOT NULL,
+            source_kind   TEXT NOT NULL DEFAULT 'craft_md',
+            name          TEXT NOT NULL,
+            body_text     TEXT NOT NULL,
+            tags          TEXT,
+            source        TEXT,
+            content_hash  TEXT,
+            model         TEXT,
+            dim           INTEGER,
+            updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+          );
+        `);
+
+        raw
+          .prepare(
+            `INSERT INTO closure_decon_job
+               (job_id, material_ref, tier, dimensions_json, status, budget_json, cost_json, material_content_hash, derived_hash, error)
+             VALUES (?, ?, 'fine', '[]', 'done', '{}', '{}', ?, ?, NULL)`,
+          )
+          .run('decon-legacy000001', matRef, contentHash, derivedHash);
+        raw
+          .prepare(
+            `INSERT INTO closure_decon_pass_state
+               (job_id, pass, unit, status, output_ref, output_hash)
+             VALUES (?, 'p1b', '0', 'done', 'facts:0', ?)`,
+          )
+          .run('decon-legacy000001', derivedHash);
+        raw
+          .prepare(
+            `INSERT INTO closure_decon_facts
+               (material_ref, derived_hash, chapter_index, facts_json)
+             VALUES (?, ?, 0, ?)`,
+          )
+          .run(matRef, derivedHash, '{"synopsis":"旧库第一章梗概"}');
+        raw
+          .prepare(
+            `INSERT INTO closure_craft_entry
+               (craft_id, craft_type, source_kind, name, body_text, content_hash, model, dim)
+             VALUES (?, 'material', 'material_chunk', '旧书·第1章·c0', '旧库迁移青铜古剑正文', ?, 'm1', 768)`,
+          )
+          .run(legacyChunkId, contentHash);
+      });
+
+      const verifyUpgraded = (conn: Database.Database) => {
+        const factCols = (conn.pragma('table_info(closure_decon_facts)') as { name: string }[]).map(
+          (c) => c.name,
+        );
+        expect(factCols).toContain('chapter_content_hash');
+
+        const factIndexes = conn.pragma('index_list(closure_decon_facts)') as Array<{
+          name: string;
+        }>;
+        expect(factIndexes.map((idx) => idx.name)).toContain('idx_closure_decon_facts_mat_chhash');
+        const idxInfo = (
+          conn.pragma('index_info(idx_closure_decon_facts_mat_chhash)') as Array<{
+            seqno: number;
+            name: string;
+          }>
+        )
+          .sort((a, b) => a.seqno - b.seqno)
+          .map((c) => c.name);
+        expect(idxInfo).toEqual(['material_ref', 'chapter_content_hash']);
+
+        const jobCols = (conn.pragma('table_info(closure_decon_job)') as { name: string }[]).map(
+          (c) => c.name,
+        );
+        expect(jobCols).toEqual(
+          expect.arrayContaining(['scope_json', 'concurrency', 'model_overrides_json']),
+        );
+
+        const passCols = (
+          conn.pragma('table_info(closure_decon_pass_state)') as { name: string }[]
+        ).map((c) => c.name);
+        expect(passCols).toEqual(expect.arrayContaining(['error_kind', 'error_note']));
+
+        expect(
+          conn
+            .prepare(
+              'SELECT material_ref, derived_hash, chapter_index, facts_json, chapter_content_hash FROM closure_decon_facts',
+            )
+            .all(),
+        ).toEqual([
+          {
+            material_ref: matRef,
+            derived_hash: derivedHash,
+            chapter_index: 0,
+            facts_json: '{"synopsis":"旧库第一章梗概"}',
+            chapter_content_hash: null,
+          },
+        ]);
+        expect(
+          conn
+            .prepare(
+              'SELECT job_id, material_ref, tier, status, scope_json, concurrency, model_overrides_json FROM closure_decon_job',
+            )
+            .all(),
+        ).toEqual([
+          {
+            job_id: 'decon-legacy000001',
+            material_ref: matRef,
+            tier: 'fine',
+            status: 'done',
+            scope_json: null,
+            concurrency: null,
+            model_overrides_json: null,
+          },
+        ]);
+        expect(
+          conn
+            .prepare(
+              'SELECT job_id, pass, unit, status, output_ref, error_kind, error_note FROM closure_decon_pass_state ORDER BY unit ASC',
+            )
+            .all(),
+        ).toEqual(
+          expect.arrayContaining([
+            {
+              job_id: 'decon-legacy000001',
+              pass: 'p1b',
+              unit: '0',
+              status: 'done',
+              output_ref: 'facts:0',
+              error_kind: null,
+              error_note: null,
+            },
+          ]),
+        );
+
+        expect(
+          conn
+            .prepare(
+              "SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk'",
+            )
+            .get(),
+        ).toEqual({ n: 0 });
+        expect(
+          conn
+            .prepare(
+              'SELECT chunk_id, material_id, chapter_index, chunk_no, rating_scope FROM closure_global_material_chunk',
+            )
+            .all(),
+        ).toEqual([
+          {
+            chunk_id: legacyChunkId,
+            material_id: matId,
+            chapter_index: 0,
+            chunk_no: 0,
+            rating_scope: 'general',
+          },
+        ]);
+        expect(
+          conn
+            .prepare(
+              'SELECT chunk_id FROM closure_global_material_chunk_fts WHERE closure_global_material_chunk_fts MATCH ?',
+            )
+            .all('"青铜古剑"'),
+        ).toEqual([{ chunk_id: legacyChunkId }]);
+        expect(
+          conn
+            .prepare(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name='closure_decon_entity_override'",
+            )
+            .get(),
+        ).toEqual({ name: 'closure_decon_entity_override' });
+      };
+
+      const db = getDb();
+      verifyUpgraded(db);
+      expect(() =>
+        db
+          .prepare(
+            "INSERT INTO closure_decon_pass_state (job_id, pass, unit, status, error_kind, error_note) VALUES (?, 'p1b', '1', 'skipped_error', 'content_filter', 'isolated')",
+          )
+          .run('decon-legacy000001'),
+      ).not.toThrow();
+
+      // Re-open / re-run initSchema(): 100% idempotent.
+      closeDb();
+      resetSqliteVecState();
+      const reopened = getDb();
+      verifyUpgraded(reopened);
+      expect(reopened.prepare('SELECT COUNT(*) AS n FROM closure_decon_pass_state').get()).toEqual({
+        n: 2,
+      });
+    });
   },
 );

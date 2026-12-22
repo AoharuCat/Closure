@@ -157,7 +157,12 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
     return result;
   }
 
-  db.transaction(() => {
+  const runMigrationTx = db.transaction((): GlobalMaterialChunkMigrationResult => {
+    const txResult: GlobalMaterialChunkMigrationResult = {
+      migratedRows: 0,
+      retiredPayloads: 0,
+      cleanedVecRows: 0,
+    };
     const insertChunk = db.prepare(
       `INSERT OR IGNORE INTO closure_global_material_chunk
          (chunk_id, material_id, chapter_index, chunk_no, name, body_text,
@@ -181,7 +186,7 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
         row.dim,
         row.updated_at,
       );
-      result.migratedRows += info.changes;
+      txResult.migratedRows += info.changes;
     }
 
     if (hasVectorPayloadTable) {
@@ -192,7 +197,7 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
            WHERE retired = 0 AND owner_kind = 'craft' AND entry_id LIKE 'mat:%'`,
         )
         .run();
-      result.retiredPayloads = retired.changes;
+      txResult.retiredPayloads = retired.changes;
     }
 
     db.prepare("DELETE FROM closure_craft_entry WHERE source_kind = 'material_chunk'").run();
@@ -203,9 +208,36 @@ export function ensureGlobalMaterialChunkSchemaAndMigrate(
           "DELETE FROM closure_craft_vec WHERE source_kind = 'material_chunk' OR craft_id LIKE 'mat:%'",
         )
         .run();
-      result.cleanedVecRows = deletedVec.changes;
+      txResult.cleanedVecRows = deletedVec.changes;
     }
-  })();
+
+    return txResult;
+  });
+
+  // Match db/index.ts rating_scope migration: if closure_craft_fts drifted from
+  // closure_craft_entry, AFTER DELETE fires malformed — rebuild FTS5 and retry once.
+  let txResult: GlobalMaterialChunkMigrationResult;
+  try {
+    txResult = runMigrationTx();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!tableExists(db, 'closure_craft_fts') || !/malformed/i.test(message)) {
+      throw err;
+    }
+    try {
+      getLogger().warn(
+        { err: message },
+        'global material chunk migration hit closure_craft_fts drift - rebuilding closure_craft_fts and retrying',
+      );
+    } catch {
+      // Logger may be uninitialized in isolated unit tests.
+    }
+    db.exec(`INSERT INTO closure_craft_fts(closure_craft_fts) VALUES('rebuild')`);
+    txResult = runMigrationTx();
+  }
+  result.migratedRows = txResult.migratedRows;
+  result.retiredPayloads = txResult.retiredPayloads;
+  result.cleanedVecRows = txResult.cleanedVecRows;
 
   try {
     getLogger().info(

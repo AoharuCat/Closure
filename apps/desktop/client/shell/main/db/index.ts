@@ -1496,8 +1496,6 @@ function initSchema(db: Database.Database): void {
       chapter_content_hash TEXT,
       PRIMARY KEY (material_ref, derived_hash, chapter_index)
     );
-    CREATE INDEX IF NOT EXISTS idx_closure_decon_facts_mat_chhash
-      ON closure_decon_facts (material_ref, chapter_content_hash);
 
     -- P1c 聚合实体（材料级键控；别名归并后聚合行——canonical_name 域内唯一）。
     CREATE TABLE IF NOT EXISTS closure_decon_entity (
