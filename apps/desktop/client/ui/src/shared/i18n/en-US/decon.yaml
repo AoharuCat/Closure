@@ -117,6 +117,8 @@ decon:
     passCoverage: "{done}/{total} passes complete"
     expandPasses: "Show stages"
     collapsePasses: "Hide stages"
+    runningStep: "Processing: {phase}"
+    runningStepWithCount: "Processing: {phase} ({done} / {total} completed)"
   # ── New-study wizard ──
   wizard:
     modelSlots:

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { DeconReviewCheckpoint } from '@closure/shared-contracts';
 import { Button, FluentIcon, Spinner } from '../../shared/components/fluent';
 import { AnimatedMetric } from '../../shared/components/motion';
@@ -43,6 +43,23 @@ export interface DeconStatusBannerProps {
   t: DeconTranslateFn;
 }
 
+function useLiveTickDeltaMs(active: boolean, resetKey: string): number {
+  const anchorRef = useRef({ key: resetKey, at: Date.now() });
+  const [deltaMs, setDeltaMs] = useState(0);
+  if (anchorRef.current.key !== resetKey) anchorRef.current = { key: resetKey, at: Date.now() };
+  useEffect(() => {
+    setDeltaMs(0);
+    if (!active) return;
+    const anchor = anchorRef.current;
+    // interval-guard-allow: 1s live elapsed and ETA countdown while decon job is running
+    const timer = window.setInterval(() => {
+      setDeltaMs(Math.max(0, Date.now() - anchor.at));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [active, resetKey]);
+  return active ? deltaMs : 0;
+}
+
 export const DeconStatusBanner = memo(function DeconStatusBanner({
   banner,
   job,
@@ -53,16 +70,23 @@ export const DeconStatusBanner = memo(function DeconStatusBanner({
   onOpenReading,
   t,
 }: DeconStatusBannerProps) {
+  const isRunningWithPass =
+    banner === 'running' && liveEvent !== undefined && liveEvent.pass !== null;
+  const elapsedDeltaMs = useLiveTickDeltaMs(
+    isRunningWithPass,
+    `${liveEvent?.jobId ?? ''}:${liveEvent?.pass ?? ''}:${liveEvent?.unit ?? ''}:${liveEvent?.elapsedMs ?? 0}`,
+  );
+  const liveElapsedMs = Math.max(0, liveEvent?.elapsedMs ?? 0) + elapsedDeltaMs;
   return (
     <div className={`decon-banner decon-banner--${banner}`} data-decon-banner={banner}>
       <div className="decon-banner-main">
         <span className="decon-banner-text">
           {banner === 'pending' && t('decon.banner.pending')}
-          {banner === 'running' && liveEvent !== undefined && liveEvent.pass !== null && (
+          {isRunningWithPass && (
             <>
               {t('decon.banner.running', {
-                phase: `${passText(liveEvent.pass)}${liveEvent.unit != null && liveEvent.unit !== '' ? `·${unitText(liveEvent.unit)}` : ''}`,
-                elapsed: formatElapsedMs(liveEvent.elapsedMs ?? 0),
+                phase: `${passText(liveEvent.pass!)}${liveEvent.unit != null && liveEvent.unit !== '' ? `·${unitText(liveEvent.unit)}` : ''}`,
+                elapsed: formatElapsedMs(liveElapsedMs),
               })}
             </>
           )}
@@ -317,6 +341,31 @@ export const DeconProgressCard = memo(function DeconProgressCard({
   t,
 }: DeconProgressCardProps) {
   const isDoneCompact = job?.status === 'done' && !donePassesExpanded;
+  const isLiveEta =
+    job?.status === 'running' && currentPassSummary !== null && currentPassEtaMs !== null;
+  const etaDeltaMs = useLiveTickDeltaMs(
+    isLiveEta,
+    `${currentPassSummary?.pass ?? ''}:${currentPassSummary?.done ?? 0}:${currentPassEtaMs ?? 0}`,
+  );
+  const liveEtaMs =
+    currentPassEtaMs === null
+      ? null
+      : isLiveEta
+        ? Math.max(1000, currentPassEtaMs - etaDeltaMs)
+        : currentPassEtaMs;
+  const rem = currentPassSummary
+    ? Math.max(0, currentPassSummary.total - currentPassSummary.done)
+    : 0;
+  const avgUnitMs =
+    rem > 0 && currentPassEtaMs && currentPassEtaMs > 0 ? currentPassEtaMs / rem : null;
+  const intra = isLiveEta && avgUnitMs ? Math.min(0.9, etaDeltaMs / avgUnitMs) : 0;
+  const barPct =
+    !currentPassSummary || currentPassSummary.total === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(((currentPassSummary.done + intra) / currentPassSummary.total) * 1000) / 10,
+        );
 
   return (
     <div
@@ -325,50 +374,50 @@ export const DeconProgressCard = memo(function DeconProgressCard({
     >
       {currentPassSummary !== null && (
         <div className="decon-progress-total" data-decon-progress-total={currentPassSummary.pass}>
-          <div
-            className="decon-progress-total-bar"
-            style={{
-              width: `${
-                currentPassSummary.total === 0
-                  ? 0
-                  : Math.round((currentPassSummary.done / currentPassSummary.total) * 100)
-              }%`,
-            }}
-          />
+          <div className="decon-progress-total-bar" style={{ width: `${barPct}%` }} />
           <span className="decon-progress-total-text">
             {t('decon.progress.total', {
               done: currentPassSummary.done,
               total: currentPassSummary.total,
             })}
-            {currentPassEtaMs !== null
-              ? `·${t('decon.progress.eta', { eta: formatElapsedMs(currentPassEtaMs) })}`
+            {liveEtaMs !== null
+              ? `·${t('decon.progress.eta', { eta: formatElapsedMs(liveEtaMs) })}`
               : ''}
           </span>
         </div>
       )}
-      {liveEvent !== undefined && liveEvent.status === 'running' && liveEvent.pass !== null && (
-        <div className="decon-progress-current" data-decon-progress-current={liveEvent.pass}>
-          <Spinner size="extra-tiny" />
-          {passText(liveEvent.pass)}
-          {liveEvent.unit != null && liveEvent.unit !== ''
-            ? `·${
-                currentPassSummary !== null && /^[0-9]+$/.test(liveEvent.unit)
-                  ? t('decon.progress.unitOfTotal', {
-                      unit: unitText(liveEvent.unit),
-                      total: currentPassSummary.total,
-                    })
-                  : unitText(liveEvent.unit)
-              }`
-            : ''}
-          {`·${formatElapsedMs(liveEvent.elapsedMs ?? 0)}`}
-          {typeof liveEvent.passDone === 'number' && typeof liveEvent.passTotal === 'number'
-            ? `·${liveEvent.passDone}/${liveEvent.passTotal}`
-            : ''}
-          {typeof liveEvent.costTokens === 'number' && liveEvent.costTokens > 0
-            ? `·${liveEvent.costTokens.toLocaleString()} tok`
-            : ''}
-        </div>
-      )}
+      {liveEvent !== undefined &&
+        liveEvent.status === 'running' &&
+        liveEvent.pass !== null &&
+        (() => {
+          const phaseLabel =
+            liveEvent.unit != null && liveEvent.unit !== ''
+              ? `${passText(liveEvent.pass)}·${
+                  currentPassSummary !== null && /^[0-9]+$/.test(liveEvent.unit)
+                    ? t('decon.progress.unitOfTotal', {
+                        unit: unitText(liveEvent.unit),
+                        total: currentPassSummary.total,
+                      })
+                    : unitText(liveEvent.unit)
+                }`
+              : passText(liveEvent.pass);
+          const hasCount =
+            typeof liveEvent.passDone === 'number' &&
+            typeof liveEvent.passTotal === 'number' &&
+            liveEvent.passTotal > 0;
+          return (
+            <div className="decon-progress-current" data-decon-progress-current={liveEvent.pass}>
+              <Spinner size="extra-tiny" />
+              {hasCount
+                ? t('decon.progress.runningStepWithCount', {
+                    phase: phaseLabel,
+                    done: liveEvent.passDone,
+                    total: liveEvent.passTotal,
+                  })
+                : t('decon.progress.runningStep', { phase: phaseLabel })}
+            </div>
+          );
+        })()}
       {passSummaries.length > 0 && (
         <div className="decon-progress-head">
           <div

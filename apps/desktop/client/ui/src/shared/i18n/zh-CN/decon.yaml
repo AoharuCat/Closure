@@ -122,6 +122,8 @@ decon:
     passCoverage: "已完成 {done}/{total} 个阶段"
     expandPasses: "展开阶段明细"
     collapsePasses: "收起阶段明细"
+    runningStep: "正在处理：{phase}"
+    runningStepWithCount: "正在处理：{phase}（已完成 {done} / {total} 项）"
   # ── 新建向导 ──
   wizard:
     modelSlots:

@@ -104,6 +104,8 @@ decon:
     passCoverage: "Завершено этапов: {done}/{total}"
     expandPasses: "Показать этапы"
     collapsePasses: "Скрыть этапы"
+    runningStep: "Обработка: {phase}"
+    runningStepWithCount: "Обработка: {phase} (готово {done} / {total})"
   wizard:
     modelSlots:
       title: "Модели для этой задачи"

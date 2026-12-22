@@ -378,6 +378,47 @@ describe('列表 + 详情装载', () => {
     });
     expect(query('[data-decon-progress-current="p3b"]').textContent).toContain('decon.unit.arcs');
   });
+
+  it('running 横幅每秒本地推进已耗时并在退出 running 后停止；当前进度行不显示 tok 或重复 0s', async () => {
+    await openJob(detailFixture());
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        useAppStore.setState({
+          deconProgress: {
+            'decon-aaaaaaaaaaaa': {
+              jobId: 'decon-aaaaaaaaaaaa',
+              status: 'running',
+              pass: 'p1a',
+              unit: '',
+              elapsedMs: 0,
+              passDone: 0,
+              passTotal: 1,
+              costTokens: 9876,
+            },
+          },
+        } as any);
+      });
+      const current = query('[data-decon-progress-current="p1a"]').textContent ?? '';
+      expect(current).toContain('decon.progress.runningStepWithCount');
+      expect(current).not.toContain('tok');
+      expect(current).not.toContain('0s');
+      expect(query('[data-decon-banner="running"]').textContent).toContain('0s');
+
+      await act(async () => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(query('[data-decon-banner="running"]').textContent).toContain('4s');
+
+      await act(async () => {
+        useAppStore.setState({ deconProgress: {} } as any);
+      });
+      expect(query('[data-decon-banner="running"]').textContent).toBe('decon.status.running');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('人审闸门（design §6——闸门暂停优先 + 确认即续跑）', () => {
@@ -1064,6 +1105,84 @@ describe('U4 总进度条（当前 pass done/total + 第 N/M 章 + 诚实 ETA）
       useAppStore.setState({ deconProgress: {} } as any);
     });
     expect(document.querySelector('[data-decon-progress-total]')).toBeNull();
+  });
+
+  it('预计剩余随计时器递减且封顶不归零；passTotal=0 时退回 runningStep 不渲染 0/0', async () => {
+    await openJob(
+      detailFixture({
+        job: jobFixture({ status: 'running' }),
+        passStates: [
+          ...['0', '1', '2', '3'].map((u, i) => ({
+            jobId: 'decon-aaaaaaaaaaaa',
+            pass: 'p1b',
+            unit: u,
+            status: 'done' as const,
+            outputRef: null,
+            outputHash: null,
+            updatedAt: `2026-09-05T08:0${i}:00.000Z`,
+          })),
+          ...['4', '5'].map((u) => ({
+            jobId: 'decon-aaaaaaaaaaaa',
+            pass: 'p1b',
+            unit: u,
+            status: 'pending' as const,
+            outputRef: null,
+            outputHash: null,
+            updatedAt: '2026-09-05T08:03:00.000Z',
+          })),
+        ],
+      }),
+    );
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        useAppStore.setState({
+          deconProgress: {
+            'decon-aaaaaaaaaaaa': {
+              jobId: 'decon-aaaaaaaaaaaa',
+              status: 'running',
+              pass: 'p1b',
+              unit: '4',
+              elapsedMs: 30_000,
+              passDone: 0,
+              passTotal: 0,
+            },
+          },
+        } as any);
+      });
+      const current = query('[data-decon-progress-current="p1b"]').textContent ?? '';
+      expect(current).toContain('decon.progress.runningStep:');
+      expect(current).not.toContain('runningStepWithCount');
+      const total = query('[data-decon-progress-total="p1b"]');
+      expect(total.textContent).toContain('decon.progress.eta:2m00s');
+      const barBefore = parseFloat(
+        (total.querySelector('.decon-progress-total-bar') as HTMLElement).style.width,
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(5_000);
+      });
+      expect(query('[data-decon-progress-total="p1b"]').textContent).toContain(
+        'decon.progress.eta:1m55s',
+      );
+      const barAfter = parseFloat(
+        (total.querySelector('.decon-progress-total-bar') as HTMLElement).style.width,
+      );
+      expect(barAfter).toBeGreaterThan(barBefore);
+      // Capped strictly below (done + 1) / total = 5 / 6 ≈ 83.33%.
+      await act(async () => {
+        vi.advanceTimersByTime(180_000);
+      });
+      expect(query('[data-decon-progress-total="p1b"]').textContent).toContain(
+        'decon.progress.eta:1s',
+      );
+      const barCapped = parseFloat(
+        (total.querySelector('.decon-progress-total-bar') as HTMLElement).style.width,
+      );
+      expect(barCapped).toBeLessThan(83);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

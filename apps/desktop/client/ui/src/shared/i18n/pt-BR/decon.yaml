@@ -104,6 +104,8 @@ decon:
     passCoverage: "{done}/{total} etapas concluídas"
     expandPasses: "Mostrar etapas"
     collapsePasses: "Ocultar etapas"
+    runningStep: "Processando: {phase}"
+    runningStepWithCount: "Processando: {phase} ({done} / {total} concluídos)"
   wizard:
     modelSlots:
       title: "Divisão de modelos desta tarefa"

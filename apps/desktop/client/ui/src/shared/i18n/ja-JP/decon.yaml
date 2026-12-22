@@ -104,6 +104,8 @@ decon:
     passCoverage: "{done}/{total} 段階を完了"
     expandPasses: "段階の詳細を開く"
     collapsePasses: "段階の詳細を隠す"
+    runningStep: "処理中：{phase}"
+    runningStepWithCount: "処理中：{phase}（{done} / {total} 完了）"
   wizard:
     modelSlots:
       title: "このタスクのモデル分担"

@@ -104,6 +104,8 @@ decon:
     passCoverage: "{done}/{total}단계 완료됨"
     expandPasses: "단계 상세 펼치기"
     collapsePasses: "단계 상세 접기"
+    runningStep: "처리 중: {phase}"
+    runningStepWithCount: "처리 중: {phase} ({done} / {total} 완료)"
   wizard:
     modelSlots:
       title: "이번 작업 모델 분담"

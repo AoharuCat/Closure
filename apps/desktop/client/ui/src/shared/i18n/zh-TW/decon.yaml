@@ -104,6 +104,8 @@ decon:
     passCoverage: "已完成 {done}/{total} 個階段"
     expandPasses: "展開階段明細"
     collapsePasses: "收合階段明細"
+    runningStep: "正在處理：{phase}"
+    runningStepWithCount: "正在處理：{phase}（已完成 {done} / {total} 項）"
   wizard:
     modelSlots:
       title: "本任務模型分工"

@@ -104,6 +104,8 @@ decon:
     passCoverage: "{done}/{total} passes terminées"
     expandPasses: "Afficher les étapes"
     collapsePasses: "Masquer les étapes"
+    runningStep: "Traitement : {phase}"
+    runningStepWithCount: "Traitement : {phase} ({done} / {total} terminés)"
   wizard:
     modelSlots:
       title: "Répartition des modèles"
