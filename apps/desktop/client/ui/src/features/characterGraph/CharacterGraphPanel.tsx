@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -69,7 +71,6 @@ import type {
   GraphProducerPort,
   QualifiedGraphResult,
 } from './domain/types';
-import { GraphCanvas } from './GraphCanvas';
 import {
   GraphAvatar,
   resolvePolymorphicGraphAvatar,
@@ -103,6 +104,8 @@ import type {
   GraphNavigationPort,
   GraphTranslator,
 } from './uiTypes';
+
+const GraphCanvas = lazy(() => import('./GraphCanvas').then((m) => ({ default: m.GraphCanvas })));
 
 export type GraphSelection = Pick<GraphContext, 'mode' | 'horizonRef' | 'storyTimeRef' | 'povRef'>;
 export interface GraphFocusSelection {
@@ -447,17 +450,7 @@ function GraphProjectScope(props: CharacterGraphPanelProps & DraftProps) {
       item.projectId === context.projectId &&
       ['pending', 'unknown', 'not-found'].includes(item.status),
   );
-  const latestScopeRef = useRef({
-    projectId: context.projectId,
-    commands,
-    localLayout,
-    layoutRefreshing,
-    layoutUnresolved: scopeLayoutUnresolved,
-    demoReadOnly: Boolean(props.demoReadOnly),
-    suspended: Boolean(props.suspended),
-    newOperationId: props.newOperationId,
-  });
-  latestScopeRef.current = {
+  const latestScope = {
     projectId: context.projectId,
     commands,
     localLayout,
@@ -467,6 +460,8 @@ function GraphProjectScope(props: CharacterGraphPanelProps & DraftProps) {
     suspended: Boolean(props.suspended),
     newOperationId: props.newOperationId,
   };
+  const latestScopeRef = useRef(latestScope);
+  latestScopeRef.current = latestScope;
   useEffect(() => {
     discardedOnCloseRef.current = false;
     const flushScopeLayout = async (): Promise<boolean> => {
@@ -1882,34 +1877,38 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
                 )}
               </div>
               {showGraph && (
-                <GraphCanvas
-                  graph={canvas}
-                  avatars={avatars}
-                  positions={view.positions}
-                  viewport={dualActive ? undefined : view.viewport}
-                  autoFitKey={
-                    dualActive && dualSnapshot
-                      ? `dual:${dualSnapshot.viewMode}:${dualSnapshot.asOfEpisodeId ?? 'latest'}:${dualSnapshot.observerId ?? 'all'}:${canvas.nodes.length}:${canvas.edges.length}`
-                      : !layoutDirty &&
-                          Object.keys(view.positions).length === 0 &&
-                          view.viewport.x === 0 &&
-                          view.viewport.y === 0 &&
-                          view.viewport.zoom === 1 &&
-                          canvas.nodes.length > 0
-                        ? `fresh:${effectiveResult.context.projectId}:${canvas.nodes.length}`
-                        : undefined
-                  }
-                  factory={engine}
-                  themeKey={themeKey}
-                  t={t}
-                  callbacks={{
-                    selectNode: (id) => selectFocusNode(id),
-                    selectEdge,
-                    moveNode: (id, position) =>
-                      props.onLayoutChange({ positions: { [id]: { ...position, pinned: true } } }),
-                    moveViewport: (viewport) => props.onLayoutChange({ viewport }),
-                  }}
-                />
+                <Suspense fallback={<PanelLoading label={t('loading')} />}>
+                  <GraphCanvas
+                    graph={canvas}
+                    avatars={avatars}
+                    positions={view.positions}
+                    viewport={dualActive ? undefined : view.viewport}
+                    autoFitKey={
+                      dualActive && dualSnapshot
+                        ? `dual:${dualSnapshot.viewMode}:${dualSnapshot.asOfEpisodeId ?? 'latest'}:${dualSnapshot.observerId ?? 'all'}:${canvas.nodes.length}:${canvas.edges.length}`
+                        : !layoutDirty &&
+                            Object.keys(view.positions).length === 0 &&
+                            view.viewport.x === 0 &&
+                            view.viewport.y === 0 &&
+                            view.viewport.zoom === 1 &&
+                            canvas.nodes.length > 0
+                          ? `fresh:${effectiveResult.context.projectId}:${canvas.nodes.length}`
+                          : undefined
+                    }
+                    factory={engine}
+                    themeKey={themeKey}
+                    t={t}
+                    callbacks={{
+                      selectNode: (id) => selectFocusNode(id),
+                      selectEdge,
+                      moveNode: (id, position) =>
+                        props.onLayoutChange({
+                          positions: { [id]: { ...position, pinned: true } },
+                        }),
+                      moveViewport: (viewport) => props.onLayoutChange({ viewport }),
+                    }}
+                  />
+                </Suspense>
               )}
               {effectiveResult.edges.length === 0 ? (
                 <PanelEmpty

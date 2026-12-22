@@ -6,7 +6,15 @@ export async function upgradeAuthorDomainBeforeEdit(
   projectPath: string,
   assertCurrent: () => void | Promise<void>,
 ): Promise<void> {
-  const { upgradeNarrativeDomainProject, loadProjectWithQuarantine } = await import('../sync');
+  await assertCurrent();
+  const { loadProjectReadonly, upgradeNarrativeDomainProject, loadProjectWithQuarantine } =
+    await import('../sync');
+  // Fast path: zero-clone readonly check before acquiring project write lock.
+  let rawHasNarrativeDomain = false;
+  const existing = loadProjectReadonly(projectPath, (raw) => {
+    rawHasNarrativeDomain = raw.narrative_domain !== undefined;
+  });
+  if (existing && rawHasNarrativeDomain) return;
   const upgrade = async () => {
     await assertCurrent();
     const loaded = loadProjectWithQuarantine(projectPath);

@@ -91,7 +91,8 @@ export function enrichFactsWithEpisodeRefs(
   projectDir: string,
   facts: FactsWithEpisodes | undefined,
 ): FactsWithEpisodes | undefined {
-  if (!facts?.novelChapters || facts.novelChapters.some((ch) => Array.isArray(ch.episodeRefs)))
+  const chapters = facts?.novelChapters;
+  if (!facts || !chapters?.length || chapters.some((ch) => Array.isArray(ch.episodeRefs)))
     return facts;
   try {
     const rawChapters = (
@@ -103,19 +104,17 @@ export function enrichFactsWithEpisodeRefs(
     const refsById = new Map<string, string[]>();
     for (const raw of rawChapters) {
       if (!raw || typeof raw !== 'object') continue;
-      const item = raw as { id?: unknown; episodeRefs?: unknown };
-      if (typeof item.id === 'string' && Array.isArray(item.episodeRefs)) {
-        const refs = item.episodeRefs.filter(
-          (v): v is string => typeof v === 'string' && v.length > 0,
-        );
-        if (refs.length > 0) refsById.set(item.id, refs);
+      const { id, episodeRefs } = raw as { id?: unknown; episodeRefs?: unknown };
+      if (typeof id === 'string' && Array.isArray(episodeRefs)) {
+        const refs = episodeRefs.filter((v): v is string => typeof v === 'string' && v.length > 0);
+        if (refs.length > 0) refsById.set(id, refs);
       }
     }
     return refsById.size === 0
       ? facts
       : {
           ...facts,
-          novelChapters: facts.novelChapters.map((ch) =>
+          novelChapters: chapters.map((ch) =>
             refsById.has(ch.id) ? { ...ch, episodeRefs: refsById.get(ch.id) } : ch,
           ),
         };

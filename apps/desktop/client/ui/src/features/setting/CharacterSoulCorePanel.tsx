@@ -37,7 +37,6 @@ export interface CharacterSoulCorePanelProps {
   readOnly?: boolean;
   isSandboxShowcase?: boolean;
   bookSchools?: readonly CharacterDesignSchoolId[];
-  isPathAiUpdated?: (path: string) => boolean;
   onSave: (next: AssetCard | null) => void;
   onJumpToGroup?: (groupKey: string) => void;
   t: Translate;
@@ -48,7 +47,6 @@ export function CharacterSoulCorePanel({
   readOnly = false,
   isSandboxShowcase: isSandboxShowcaseProp,
   bookSchools: bookSchoolsProp,
-  isPathAiUpdated,
   onSave,
   onJumpToGroup,
   t,
@@ -120,21 +118,10 @@ export function CharacterSoulCorePanel({
     const path = SOUL_CORE_FIELD_PATHS[field];
     const label = t(SOUL_CORE_FIELD_LABEL_KEYS[field]);
     const placeholderKey = getSoulCraftPlaceholderKey(primarySchool, field);
-    const aiUpdated = isPathAiUpdated?.(path) ?? false;
     return (
-      <div
-        key={path}
-        className={`char-soul-core__field${aiUpdated ? ' is-ai-updated' : ''}`}
-        data-soul-field={field}
-        data-ai-updated-field={aiUpdated ? path : undefined}
-      >
+      <div key={path} className="char-soul-core__field" data-soul-field={field}>
         <div className="card-form-field-label-row">
           <span className="card-form-field-label">{label}</span>
-          {aiUpdated && (
-            <span className="card-form-ai-field-tag">
-              {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-            </span>
-          )}
         </div>
         <FormTextControl
           multiline
@@ -153,8 +140,6 @@ export function CharacterSoulCorePanel({
 
   const schoolFieldLabel = t('settingPage.field.character.designSchoolOverride');
   const arcTypeFieldLabel = t('settingPage.field.character.soulCraft-arcType');
-  const schoolAiUpdated = isPathAiUpdated?.('designSchoolOverride') ?? false;
-  const arcTypeAiUpdated = isPathAiUpdated?.('soulCraft.arcType') ?? false;
 
   return (
     <PanelShell
@@ -205,18 +190,9 @@ export function CharacterSoulCorePanel({
       )}
 
       <div className="char-soul-core__enum-row">
-        <div
-          className={`char-soul-core__field${schoolAiUpdated ? ' is-ai-updated' : ''}`}
-          data-soul-field="designSchoolOverride"
-          data-ai-updated-field={schoolAiUpdated ? 'designSchoolOverride' : undefined}
-        >
+        <div className="char-soul-core__field" data-soul-field="designSchoolOverride">
           <div className="card-form-field-label-row">
             <span className="card-form-field-label">{schoolFieldLabel}</span>
-            {schoolAiUpdated && (
-              <span className="card-form-ai-field-tag">
-                {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-              </span>
-            )}
           </div>
           <FormSelectControl
             label={schoolFieldLabel}
@@ -233,18 +209,9 @@ export function CharacterSoulCorePanel({
           />
         </div>
 
-        <div
-          className={`char-soul-core__field${arcTypeAiUpdated ? ' is-ai-updated' : ''}`}
-          data-soul-field="arcType"
-          data-ai-updated-field={arcTypeAiUpdated ? 'soulCraft.arcType' : undefined}
-        >
+        <div className="char-soul-core__field" data-soul-field="arcType">
           <div className="card-form-field-label-row">
             <span className="card-form-field-label">{arcTypeFieldLabel}</span>
-            {arcTypeAiUpdated && (
-              <span className="card-form-ai-field-tag">
-                {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-              </span>
-            )}
           </div>
           <FormSelectControl
             label={arcTypeFieldLabel}

@@ -35,7 +35,6 @@
 
 import { Suspense, lazy, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  applyAssetCardActions,
   isAssetCardLocked,
   resolveApplicableCustomFields,
   resolveAssetCardLockScope,
@@ -174,8 +173,6 @@ export interface CardFormProps {
   readOnly?: boolean;
   /** 「⋯」菜单删除项透传（确认框归宿主）；未传或只读时不出现删除项。 */
   onDeleteRequest?: () => void;
-  /** AI 新补充卡点击「删除此补充卡」时的快捷移除回调（未传回退 onDeleteRequest）。 */
-  onDiscardAiNewCard?: () => void;
   onCopyRequest?: () => void;
   onMergeRequest?: () => void;
   /** W11b：关系目标 id → 卡名（null = 不在库，回落显示 id 且不可点）。 */
@@ -246,7 +243,6 @@ export const CardForm = memo(function CardForm({
   onSave,
   readOnly = false,
   onDeleteRequest,
-  onDiscardAiNewCard,
   onCopyRequest,
   onMergeRequest,
   resolveCardName,
@@ -446,7 +442,7 @@ export const CardForm = memo(function CardForm({
     save(commitAuthorProfileDomain(card, domain));
   };
 
-  // ── Wave 3C：单卡防改锁（仅拦截 AI 自动改写，作者本人手改顺畅不死锁）+ AI 补充审阅态 ──
+  // ── 单卡防改锁（仅拦截 AI 自动改写，作者本人手改顺畅不死锁） ──
   const isCardLocked = isAssetCardLocked(card);
   const currentLockOption: 'unlocked' | AssetCardLockScope = isCardLocked
     ? resolveAssetCardLockScope(card)
@@ -455,43 +451,6 @@ export const CardForm = memo(function CardForm({
   const commitCardLockOption = (option: 'unlocked' | AssetCardLockScope) => {
     if (readOnly || option === currentLockOption) return;
     save(applyCardLockOption(card, option));
-  };
-
-  const aiSupplement = card.aiSupplement?.pendingReview === true ? card.aiSupplement : null;
-  const aiUpdatedPaths = aiSupplement?.updatedPaths ?? [];
-  const isPathAiUpdated = (fieldPath: string): boolean => {
-    if (!aiSupplement || aiUpdatedPaths.length === 0) return false;
-    return aiUpdatedPaths.some(
-      (p) => p === fieldPath || fieldPath.startsWith(`${p}.`) || p.startsWith(`${fieldPath}.`),
-    );
-  };
-
-  const handleAcceptAiSupplement = () => {
-    if (readOnly || !aiSupplement) return;
-    const accepted = applyAssetCardActions(
-      [card],
-      [{ op: 'accept_ai_supplement', cardId: card.id }],
-      { actor: 'author_ui' },
-    )[0];
-    if (accepted) save(accepted);
-  };
-
-  const handleRevertAiSupplement = () => {
-    if (readOnly || !aiSupplement) return;
-    if (aiSupplement.kind === 'new_card') {
-      if (onDiscardAiNewCard) {
-        onDiscardAiNewCard();
-      } else {
-        onDeleteRequest?.();
-      }
-      return;
-    }
-    const reverted = applyAssetCardActions(
-      [card],
-      [{ op: 'revert_ai_supplement', cardId: card.id }],
-      { actor: 'author_ui' },
-    )[0];
-    if (reverted) save(reverted);
   };
 
   const copyId = () => {
@@ -1105,105 +1064,6 @@ export const CardForm = memo(function CardForm({
       </header>
 
       <div className="card-form-body">
-        {aiSupplement && (
-          <div
-            className={`card-form-ai-banner is-${aiSupplement.kind}`}
-            role="status"
-            data-card-ai-banner={aiSupplement.kind}
-          >
-            <div className="card-form-ai-banner-main">
-              <div className="card-form-ai-banner-head">
-                <span className="card-form-ai-banner-badge">
-                  <FluentIcon name="sparkle" />
-                  <span>
-                    {t(
-                      aiSupplement.kind === 'field_update'
-                        ? 'settingLocksTimeline.aiSupplement.badgeFieldUpdate'
-                        : 'settingLocksTimeline.aiSupplement.badgeNewCard',
-                    )}
-                  </span>
-                </span>
-                <span className="card-form-ai-banner-source">
-                  {aiSupplement.sourceChapterDisplayNumber
-                    ? t('settingLocksTimeline.aiSupplement.fromChapter', {
-                        chapter: aiSupplement.sourceChapterDisplayNumber,
-                      })
-                    : t(
-                        aiSupplement.source === 'agent_tool'
-                          ? 'settingLocksTimeline.aiSupplement.fromAgent'
-                          : 'settingLocksTimeline.aiSupplement.fromStorySync',
-                      )}
-                </span>
-              </div>
-              <p className="card-form-ai-banner-title">
-                {t(
-                  aiSupplement.kind === 'field_update'
-                    ? 'settingLocksTimeline.aiSupplement.bannerFieldUpdateTitle'
-                    : 'settingLocksTimeline.aiSupplement.bannerNewCardTitle',
-                )}
-              </p>
-              {aiUpdatedPaths.length > 0 && (
-                <p className="card-form-ai-banner-fields" data-card-ai-updated-fields>
-                  {t('settingLocksTimeline.aiSupplement.bannerUpdatedFields', {
-                    fields: aiUpdatedPaths
-                      .map((p) => {
-                        if (p === 'details') return detailsGroupLabel(t);
-                        if (p.startsWith('details.')) {
-                          const detailKey = p.slice('details.'.length);
-                          const i18nSubKey = `settingLocksTimeline.aiSupplement.detailField.${detailKey}`;
-                          const subTranslated = t(i18nSubKey);
-                          const subLabel =
-                            subTranslated && subTranslated !== i18nSubKey
-                              ? subTranslated
-                              : detailKey;
-                          return `${detailsGroupLabel(t)} · ${subLabel}`;
-                        }
-                        const resolved = labelFor(card.type, p, t);
-                        if (
-                          resolved.startsWith('settingPage.field.') ||
-                          resolved.startsWith('settingLocksTimeline.field.')
-                        ) {
-                          const leaf = p.split('.').pop() ?? p;
-                          return leaf.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
-                        }
-                        return resolved;
-                      })
-                      .join(t('settingLocksTimeline.aiSupplement.fieldListSep')),
-                  })}
-                </p>
-              )}
-            </div>
-            {!readOnly && (
-              <div className="card-form-ai-banner-actions">
-                <Button
-                  size="small"
-                  appearance="primary"
-                  icon={<FluentIcon name="check" />}
-                  data-card-ai-accept
-                  onClick={handleAcceptAiSupplement}
-                >
-                  {t('settingLocksTimeline.aiSupplement.acceptAction')}
-                </Button>
-                <Button
-                  size="small"
-                  appearance="secondary"
-                  icon={
-                    aiSupplement.kind === 'field_update' ? undefined : <FluentIcon name="close" />
-                  }
-                  data-card-ai-revert
-                  onClick={handleRevertAiSupplement}
-                >
-                  {t(
-                    aiSupplement.kind === 'field_update'
-                      ? 'settingLocksTimeline.aiSupplement.revertAction'
-                      : 'settingLocksTimeline.aiSupplement.deleteNewAction',
-                  )}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-
         <ContentTransition transitionKey={activeView}>
           {activeView === 'timeline' ? (
             <CardEvolutionTimeline
@@ -1238,17 +1098,11 @@ export const CardForm = memo(function CardForm({
               {/* ── 创作摘要优先置顶（首屏首位，[M-P1-37]）：summary 字段的唯一编辑器 ── */}
               <section
                 ref={registerSection('summary')}
-                className={`card-form-sect card-form-sect-lead${isPathAiUpdated('summary') ? ' is-ai-updated' : ''}`}
+                className="card-form-sect card-form-sect-lead"
                 data-card-form-lead-summary
-                data-ai-updated-field={isPathAiUpdated('summary') ? 'summary' : undefined}
               >
                 <div className="card-form-field-label-row">
                   <span className="card-form-field-label">{summaryLabel}</span>
-                  {isPathAiUpdated('summary') && (
-                    <span className="card-form-ai-field-tag">
-                      {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-                    </span>
-                  )}
                 </div>
                 <FormTextControl
                   multiline
@@ -1472,19 +1326,11 @@ export const CardForm = memo(function CardForm({
 
                       {!isCTierMinimal && (
                         <div
-                          className={`card-form-field card-form-field--full${isPathAiUpdated('identity.aliases') ? ' is-ai-updated' : ''}`}
+                          className="card-form-field card-form-field--full"
                           data-card-form-identity-aliases
-                          data-ai-updated-field={
-                            isPathAiUpdated('identity.aliases') ? 'identity.aliases' : undefined
-                          }
                         >
                           <div className="card-form-field-label-row">
                             <span className="card-form-field-label">{identityAliasesLabel}</span>
-                            {isPathAiUpdated('identity.aliases') && (
-                              <span className="card-form-ai-field-tag">
-                                {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-                              </span>
-                            )}
                           </div>
                           <FormChipsControl
                             label={identityAliasesLabel}
@@ -1510,7 +1356,6 @@ export const CardForm = memo(function CardForm({
                   <CharacterSoulCorePanel
                     card={card as CharacterAssetCard}
                     readOnly={readOnly}
-                    isPathAiUpdated={isPathAiUpdated}
                     onSave={save}
                     onJumpToGroup={jumpToGroupKey}
                     t={t}
@@ -1613,7 +1458,6 @@ export const CardForm = memo(function CardForm({
                         <div id={groupBodyId} className="card-form-collapse-motion">
                           <div className={`card-form-fields${singleUntitled ? ' is-single' : ''}`}>
                             {group.fields.map((entry) => {
-                              const aiUpdated = isPathAiUpdated(entry.path);
                               const onionMeta =
                                 card.type === 'character'
                                   ? CHARACTER_ONION_LAYER_META[entry.path]
@@ -1621,8 +1465,7 @@ export const CardForm = memo(function CardForm({
                               return (
                                 <div
                                   key={entry.path}
-                                  className={`card-form-field${singleUntitled ? ' is-untitled' : ''}${isFullWidthField(entry) ? ' card-form-field--full' : ''}${onionMeta ? ` ${onionMeta.tierClass}` : ''}${aiUpdated ? ' is-ai-updated' : ''}`}
-                                  data-ai-updated-field={aiUpdated ? entry.path : undefined}
+                                  className={`card-form-field${singleUntitled ? ' is-untitled' : ''}${isFullWidthField(entry) ? ' card-form-field--full' : ''}${onionMeta ? ` ${onionMeta.tierClass}` : ''}`}
                                   data-onion-layer={onionMeta?.layerKey}
                                 >
                                   {!singleUntitled && (
@@ -1633,11 +1476,6 @@ export const CardForm = memo(function CardForm({
                                       {onionMeta && (
                                         <span className="card-form-onion-hint">
                                           {t(onionMeta.hintKey)}
-                                        </span>
-                                      )}
-                                      {aiUpdated && (
-                                        <span className="card-form-ai-field-tag">
-                                          {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
                                         </span>
                                       )}
                                     </div>
@@ -1652,7 +1490,6 @@ export const CardForm = memo(function CardForm({
                               idleActions={(card as CharacterAssetCard).appearance?.idleActions}
                               cardId={card.id}
                               readOnly={readOnly}
-                              isPathAiUpdated={isPathAiUpdated}
                               t={t}
                               onChange={(next) => {
                                 save(setPathValue(card, 'appearance.idleActions', next));

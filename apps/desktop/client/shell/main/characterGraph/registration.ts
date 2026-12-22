@@ -54,9 +54,10 @@ export function registerCharacterGraphIpc(options: CharacterGraphRegistrationOpt
   const captureNativeGraph = async (
     request: Capture,
     event: IpcMainInvokeEvent,
+    forWrite = false,
   ): Promise<NativeGraph> => {
     await request.assertCurrent();
-    if (!isShowcaseSandboxTarget({ projectDir: request.projectPath })) {
+    if (forWrite && !isShowcaseSandboxTarget({ projectDir: request.projectPath })) {
       await upgradeAuthorDomainBeforeEdit(request.projectPath, () => request.assertCurrent());
     }
     if (closed) throw new Error('character-graph:registration-closed');
@@ -163,7 +164,7 @@ export function registerCharacterGraphIpc(options: CharacterGraphRegistrationOpt
   registerCharacterGraphCommandIpc({
     ...options,
     captureNativeOwner: async (captured, event) =>
-      (await captureNativeGraph(captured, event)).owner,
+      (await captureNativeGraph(captured, event, true)).owner,
   });
 
   const unregisterDualTrack = registerGuardedIpc<

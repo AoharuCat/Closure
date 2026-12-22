@@ -5,12 +5,15 @@ import type {
   PiNativeSettingSource,
   AuthorProfileTargetWitness,
 } from '@closure/shared-contracts';
-import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import { closeSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
+import {
+  readNativeProjectDocumentCached,
+  readNativeProjectDocumentFresh,
+} from './nativeProjectDocumentCache';
 import {
   sha256,
   creativeSourceSchema,
@@ -743,23 +746,18 @@ export interface NativeChapterProjectDocumentRead {
   readonly sha256: string;
 }
 
-/** 单读变体：一次有界读同时产出解析 doc 与原始字节指纹（doc/指纹同源，无 TOCTOU 窗口）。 */
-export function readNativeChapterProjectDocumentWithSha(
-  projectPath: string,
-): NativeChapterProjectDocumentRead {
+const readProjectDoc = (p: string, cached: boolean): NativeChapterProjectDocumentRead => {
   try {
-    const read = readNativeConsumedFile(path.join(projectPath, 'project.yaml'), projectPath);
-    const bytes = read.bytes;
-    if (bytes === null) throw new Error('project document absent');
-    if (!isUtf8(bytes)) throw new Error('project document is not UTF-8');
-    const doc = yaml.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
-    if (doc === null || typeof doc !== 'object' || Array.isArray(doc))
-      throw new Error('project document invalid');
-    return { doc: doc as Record<string, unknown>, sha256: bytesHash(bytes), source: read.source };
+    return cached ? readNativeProjectDocumentCached(p) : readNativeProjectDocumentFresh(p);
   } catch {
     throw new NativeChapterSourceReceiptError('native-chapter-source-project-unreadable');
   }
-}
+};
+/** 单读变体：一次有界读同时产出解析 doc 与原始字节指纹（doc/指纹同源，无 TOCTOU 窗口）。 */
+export const readNativeChapterProjectDocumentWithSha = (p: string) => readProjectDoc(p, false);
+/** 只读缓存变体：stat+dirIno+nlink=1+非符号链接+100ms racy-write 保护 + 深冻结 LRU。 */
+export const readNativeChapterProjectDocumentWithShaReadonly = (p: string) =>
+  readProjectDoc(p, true);
 
 export function nativeChapterCandidateMutation(transition: {
   readonly chapterId: string;

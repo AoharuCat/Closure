@@ -45,15 +45,12 @@ import { SettingCocreationRenameSlot } from '../cocreation/SettingCocreationRena
 import { PanelEmpty, PanelShell } from '../../shared/components/panel';
 import { AnimatedMetric, ContentTransition } from '../../shared/components/motion';
 import {
-  acceptAiSupplementsInRaw,
   coerceAssetCards,
   countByGroupKey,
-  countPendingAiSupplements,
   effectiveTypeFilter,
   groupCards,
   isKnownCardType,
   cardStatus,
-  revertOrRemoveAiSupplementInRaw,
 } from './cardList';
 import { SettingCardList } from './SettingCardList';
 import { CardSummary } from './CardSummary';
@@ -324,9 +321,8 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     if (initialTab) setSettingTab(initialTab);
   }, [initialTab, setSettingTab]);
 
-  // 搜索词与「只看 AI 补充」筛选：纯渲染 affordance，组件局部（刷新不保）。
+  // 搜索词筛选：纯渲染 affordance，组件局部（刷新不保）。
   const [search, setSearch] = useState('');
-  const [aiFilterOnly, setAiFilterOnly] = useState(false);
 
   // 窄窗单面态（[D-11]）：CSS 容器查询只负责几何（≤720px 单列），左右面显隐由本态
   // 驱动（类挂 .setting-layout）。选中卡→翻详情面；返回钮→回列表面；选中清空（删除
@@ -340,7 +336,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   useEffect(() => {
     setOpenDoc(null);
     setMergeTarget(null);
-    setAiFilterOnly(false);
     setSearch('');
   }, [projectPath]);
   const openDocLoaded = useAppStore(
@@ -641,10 +636,9 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   const filter = effectiveTypeFilter(settingView.typeFilter, rows);
   const deferredSearch = useDeferredValue(search);
   const counts = useMemo(() => countByGroupKey(rows), [rows]);
-  const pendingAiCount = useMemo(() => countPendingAiSupplements(rows), [rows]);
   const groups = useMemo(
-    () => groupCards(rows, filter, deferredSearch, { aiSupplementOnly: aiFilterOnly }),
-    [rows, filter, deferredSearch, aiFilterOnly],
+    () => groupCards(rows, filter, deferredSearch),
+    [rows, filter, deferredSearch],
   );
 
   const characterOptions = useMemo(
@@ -671,108 +665,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
   const customSchemaTotalCount =
     visibleCustomCategories.length +
     cardSchema.customFields.filter((f) => adultUnlocked || !f.adultOnly).length;
-
-  const handleAcceptAiCard = (cardId: string) => {
-    if (locked) return;
-    const state = useAppStore.getState();
-    const beforeRow = coerceAssetCards(state.creativeFields.asset_cards).find(
-      (c) => c.id === cardId,
-    );
-    if (
-      !beforeRow ||
-      (!adultUnlocked && isAdultRestrictedAssetCardRaw(beforeRow.raw, adultCategoryIds))
-    )
-      return;
-    const nextRaw = acceptAiSupplementsInRaw(state.creativeFields.asset_cards, new Set([cardId]));
-    const targetRow = coerceAssetCards(nextRaw).find((c) => c.id === cardId);
-    if (targetRow?.type === 'location') {
-      state.saveLocationCard(
-        { ...targetRow.raw, status: cardStatus(targetRow) } as AssetCard,
-        beforeRow.raw as AssetCard | undefined,
-      );
-      return;
-    }
-    state.updateField('asset_cards', nextRaw);
-  };
-
-  const handleAcceptGroupAiCards = async (cardIds: string[]) => {
-    if (locked || cardIds.length === 0) return;
-    const state = useAppStore.getState();
-    const capturedPath = state.currentProject?.path;
-    if (!capturedPath) return;
-    const currentRows = coerceAssetCards(state.creativeFields.asset_cards);
-    const locationIds: string[] = [];
-    const nonLocationIds: string[] = [];
-    for (const id of cardIds) {
-      const row = currentRows.find((c) => c.id === id);
-      if (!row || (!adultUnlocked && isAdultRestrictedAssetCardRaw(row.raw, adultCategoryIds)))
-        continue;
-      if (row.type === 'location') locationIds.push(id);
-      else nonLocationIds.push(id);
-    }
-    for (const id of locationIds) {
-      const latest = useAppStore.getState();
-      if (!sameProjectPath(latest.currentProject?.path, capturedPath)) return;
-      const acceptedRaw = acceptAiSupplementsInRaw(
-        latest.creativeFields.asset_cards,
-        new Set([id]),
-      );
-      const afterRow = coerceAssetCards(acceptedRaw).find((c) => c.id === id);
-      if (!afterRow || afterRow.type !== 'location') continue;
-      const ok = await latest.authorLocationCard({
-        kind: 'replace-card',
-        locationId: id,
-        card: { ...afterRow.raw, status: cardStatus(afterRow) } as AssetCard,
-      });
-      if (!ok) return;
-    }
-    if (nonLocationIds.length > 0) {
-      const fresh = useAppStore.getState();
-      if (!sameProjectPath(fresh.currentProject?.path, capturedPath)) return;
-      fresh.updateField(
-        'asset_cards',
-        acceptAiSupplementsInRaw(fresh.creativeFields.asset_cards, new Set(nonLocationIds)),
-      );
-    }
-  };
-
-  const handleRejectAiCard = (cardId: string) => {
-    if (locked) return;
-    const state = useAppStore.getState();
-    const capturedPath = state.currentProject?.path;
-    const beforeRow = coerceAssetCards(state.creativeFields.asset_cards).find(
-      (c) => c.id === cardId,
-    );
-    if (
-      !beforeRow ||
-      (!adultUnlocked && isAdultRestrictedAssetCardRaw(beforeRow.raw, adultCategoryIds))
-    )
-      return;
-    const res = revertOrRemoveAiSupplementInRaw(state.creativeFields.asset_cards, cardId);
-    if (res.outcome === 'noop') return;
-    if (res.outcome === 'removed') {
-      if (beforeRow?.type === 'location') {
-        void (async () => {
-          const deleted = await state.authorLocationCard({ kind: 'delete', locationId: cardId });
-          if (!deleted || useAppStore.getState().currentProject?.path !== capturedPath) return;
-          if (useAppStore.getState().settingView.selectedCardId === cardId) {
-            useAppStore.getState().selectSettingCard(null);
-          }
-        })();
-        return;
-      }
-      state.updateField('asset_cards', res.nextRawCards);
-      if (state.settingView.selectedCardId === cardId) {
-        state.selectSettingCard(null);
-      }
-      return;
-    }
-    if (res.revertedCard?.type === 'location') {
-      state.saveLocationCard(res.revertedCard, beforeRow?.raw as AssetCard | undefined);
-      return;
-    }
-    state.updateField('asset_cards', res.nextRawCards);
-  };
 
   // docs tab 生效位（CR-004 裁决 4，见文件头注）：
   // - loading 期（含初装）：按持久化 tab 直渲——tab=docs 时 docs 钮可见 + 内容区骨架，
@@ -811,10 +703,9 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
     setDetailOpenNarrow(true);
   };
 
-  // 无匹配恢复动作（§9 [D-16]）：清搜索词（组件态）+ 清 AI 筛选 + 类型过滤归 'all'（store）。
+  // 无匹配恢复动作（§9 [D-16]）：清搜索词（组件态）+ 类型过滤归 'all'（store）。
   const handleClearFilters = () => {
     setSearch('');
-    setAiFilterOnly(false);
     setSettingTypeFilter('all');
   };
 
@@ -1017,18 +908,9 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
                   counts={counts}
                   selectedId={selectedId}
                   search={search}
-                  pendingAiCount={pendingAiCount}
-                  aiFilterOnly={aiFilterOnly}
-                  readOnly={locked || isSandboxShowcase}
                   cardSchema={cardSchema}
                   onSelect={handleSelectCard}
                   onFilter={setSettingTypeFilter}
-                  onToggleAiFilter={() => {
-                    setAiFilterOnly((prev) => !prev);
-                  }}
-                  onAcceptAiCard={handleAcceptAiCard}
-                  onRejectAiCard={handleRejectAiCard}
-                  onAcceptGroupAiCards={handleAcceptGroupAiCards}
                   onClearFilters={handleClearFilters}
                   t={t}
                 />
@@ -1221,9 +1103,6 @@ export function SettingPage({ initialTab }: { initialTab?: SettingPageTab } = {}
                       onSave={handleSave}
                       readOnly={locked || isSandboxShowcase}
                       onDeleteRequest={handleDeleteRequest}
-                      onDiscardAiNewCard={() => {
-                        handleRejectAiCard(activeFormCard.id);
-                      }}
                       onCopyRequest={
                         activeFormCard.type === 'location'
                           ? () => {

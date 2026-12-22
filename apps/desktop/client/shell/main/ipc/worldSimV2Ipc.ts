@@ -853,16 +853,13 @@ function resolveRegisteredProjectId(projectPath: string): string {
 
 type LoadedProjectDocument = NonNullable<ReturnType<typeof desktopLocalBff.loadProject>>;
 
-function loadProjectDocOptional(projectPath: string): LoadedProjectDocument | null {
-  if (typeof desktopLocalBff.loadProject !== 'function') return null;
-  return desktopLocalBff.loadProject(projectPath) ?? null;
+function loadProjectDocOptional(p: string, ro = false): LoadedProjectDocument | null {
+  const fn = (ro && desktopLocalBff.loadProjectReadonly) || desktopLocalBff.loadProject;
+  return typeof fn === 'function' ? ((fn(p) as LoadedProjectDocument) ?? null) : null;
 }
-
-function loadProjectDocStrict(projectPath: string): LoadedProjectDocument {
-  const doc = loadProjectDocOptional(projectPath);
-  if (!doc) {
-    throw new Error(`无法读取项目配置（project.yaml）：${projectPath}`);
-  }
+function loadProjectDocStrict(projectPath: string, ro = false): LoadedProjectDocument {
+  const doc = loadProjectDocOptional(projectPath, ro);
+  if (!doc) throw new Error(`无法读取项目配置（project.yaml）：${projectPath}`);
   return doc;
 }
 
@@ -1461,7 +1458,7 @@ export function buildWorldSimDashboardState(
   options?: { targetChapterId?: string; targetEpisodeId?: string },
 ): WorldSimDashboardState {
   syncUndercurrentSupersessionWithAmendments(projectId);
-  const doc = loadProjectDocStrict(projectPath);
+  const doc = loadProjectDocStrict(projectPath, true);
   const allowAdult = resolveWorldSimAllowAdult(projectPath, options);
   const adultScope = allowAdult
     ? undefined

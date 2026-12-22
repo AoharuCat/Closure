@@ -134,10 +134,6 @@
 .idle-actions-slot--combat {
   border-left-color: var(--accent);
 }
-.idle-actions-slot.is-ai-updated {
-  border-color: var(--accent);
-  background: var(--notice-bg);
-}
 
 .idle-actions-slot-head {
   display: flex;

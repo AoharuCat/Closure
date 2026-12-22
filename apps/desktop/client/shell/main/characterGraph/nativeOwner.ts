@@ -6,10 +6,7 @@ import {
   buildNativeReadContext,
   nativeReadContextSchema,
   readContextProvenanceSchema,
-  readContextSelectionSchema,
   sameSourceRevision,
-  sourceLifecycleRefSchema,
-  readOrdinalDomainRefSchema,
   sameReadOrdinalDomain,
 } from '@closure/shared-contracts';
 import type {
@@ -45,9 +42,15 @@ import {
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
 import { nativeConsumedFileStateSchema } from '../runtime/nativeConsumedFiles';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import {
+  readNativeChapterProjectDocumentWithSha,
+  readNativeChapterProjectDocumentWithShaReadonly,
+} from '../runtime/nativeChapterSourceReceipt';
 import { readReadContextProjectFacts } from '../runtime/piDurable/readContextProjectFacts';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import {
+  withNativeReadonlyConnection,
+  withNativeReadonlySnapshot,
+} from '../runtime/piDurable/nativeReadonlySnapshot';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import {
   CHARACTER_GRAPH_TOOLS,
@@ -60,7 +63,6 @@ import {
   graphUndoCommandSchema,
   readNativeCharacterGraphReceipt,
   readCharacterGraphLayout,
-  readCharacterGraphWriteState,
   cardRelationCommandSchema,
   cardRelationUndoCommandSchema,
   layoutResultSchema,
@@ -96,9 +98,18 @@ import {
 } from './selectionIdentity';
 import { readGraphActualPatchTimes, type GraphAcceptedPublicationReader } from './actualTime';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
-import { integerSchema } from '@closure/shared-contracts/server';
+import {
+  CHARACTER_GRAPH_ACTION_KIND,
+  checkRelationGraphNeedsReindex,
+  graphOwnerBindingSchema as bindingSchema,
+  graphOwnerSelectedReadEventSchema as selectedReadEvent,
+  graphOwnerSelectionRequestSchema as selectionRequestSchema,
+  graphOwnerSelectionSchema as selectionSchema,
+  graphOwnerSubmissionSchema as submissionSchema,
+  readCharacterGraphLayoutState,
+} from './readonlyGraphState';
+export { CHARACTER_GRAPH_ACTION_KIND };
 
-export const CHARACTER_GRAPH_ACTION_KIND = 'closure.character-graph-action';
 const key = z.string().min(1).max(256);
 const requestSchema = z.union([
   graphSemanticCommandSchema,
@@ -108,72 +119,6 @@ const requestSchema = z.union([
   cardRelationCommandSchema,
   cardRelationUndoCommandSchema,
 ]);
-const selectionSchema = z
-  .object({
-    version: z.literal(1),
-    hBoundary: z.literal('whole-book-author-plan'),
-    pov: z.literal('author'),
-  })
-  .strict();
-const selectedReadBase = z
-  .object({
-    mode: z.enum(['history', 'belief']),
-    selection: readContextSelectionSchema,
-    targetEpisodeId: key,
-    factsHash: key,
-    horizonId: key,
-  })
-  .strict();
-const selectionTimeWitness = z.union([
-  z
-    .object({
-      row: z.object({ id: key, episodeId: key, storyTime: z.number().int() }).strict(),
-      generation: sourceLifecycleRefSchema.refine((ref) => ref.domain === 'world-generation'),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('actual-ordinal'),
-      ordinalDomainRef: readOrdinalDomainRefSchema,
-      point: integerSchema,
-      witness: z
-        .object({
-          episodeId: key,
-          generation: z.number().int().positive(),
-          annotationId: key,
-          patchId: key,
-        })
-        .strict(),
-    })
-    .strict(),
-]);
-const selectedReadEvent = z
-  .object({
-    kind: z.literal('selected-read'),
-    choice: z.discriminatedUnion('phase', [
-      selectedReadBase.extend({ phase: z.literal('options') }),
-      selectedReadBase.extend({
-        phase: z.literal('query'),
-        optionsRevision: key,
-        timeId: key,
-        viewpointId: key,
-        time: selectionTimeWitness,
-      }),
-    ]),
-  })
-  .strict();
-const selectionRequestSchema = z
-  .object({
-    projectId: key,
-    requestId: key,
-    mode: z.enum(['history', 'belief']),
-    sourceRevision: key,
-    optionsRevision: key,
-    horizonId: key,
-    timeId: key,
-    viewpointId: key,
-  })
-  .strict();
 const actionSchema = z
   .object({
     version: z.literal(1),
@@ -216,33 +161,6 @@ const entrySchema = z
     conversationId: z.number().int().positive(),
     kind: z.literal(CHARACTER_GRAPH_ACTION_KIND),
     data: actionSchema,
-  })
-  .passthrough();
-const submissionSchema = z
-  .object({
-    id: z.number().int().positive(),
-    conversationId: z.number().int().positive(),
-    type: z.literal('write'),
-    status: z.literal('done'),
-    requestId: z.string(),
-    entry: z.number().int().positive(),
-  })
-  .passthrough();
-const bindingSchema = z
-  .object({
-    conversationId: z.string(),
-    requestId: z.string(),
-    payloadHash: z.string(),
-    authority: z
-      .object({
-        actor: z.string(),
-        projectPath: z.string(),
-        role: z.literal('character-graph'),
-        permissions: z.array(z.string()),
-        revisions: z.record(z.string(), z.string()),
-      })
-      .passthrough(),
-    createdAtMs: z.number().finite(),
   })
   .passthrough();
 const projectOf = (request: NativeGraphRequest) =>
@@ -324,7 +242,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     | undefined;
   const sourceRead = <T>(work: GraphWorkBudget | undefined, read: () => T): T =>
     work ? work.read(read) : read();
-  const registered = (work?: GraphWorkBudget) => {
+  const registered = (work?: GraphWorkBudget, fresh = false) => {
     const registration = sourceRead(work, () => getProjectById(projectId));
     check(
       registration?.path === projectPath &&
@@ -335,18 +253,22 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     assertSafePath(projectPath);
     const identity = sourceRead(work, () => resolveProjectWorkIdentity(projectPath));
     check(identity.ok && identity.identity.registryId === projectId, 'registered-work-changed');
-    const raw = sourceRead(work, () => readNativeChapterProjectDocumentWithSha(projectPath));
+    const raw = sourceRead(work, () =>
+      fresh
+        ? readNativeChapterProjectDocumentWithSha(projectPath)
+        : readNativeChapterProjectDocumentWithShaReadonly(projectPath),
+    );
     const meta = z.object({ id: key }).parse(raw.doc.meta);
     check(meta.id === identity.identity.workId, 'registered-work-changed');
     return { document: { meta }, raw };
   };
-  const assertCurrent = async (work?: GraphWorkBudget) => {
+  const assertCurrent = async (work?: GraphWorkBudget, fresh = false) => {
     signal.throwIfAborted();
     await capture.assertCurrent();
-    registered(work);
+    registered(work, fresh);
   };
-  const assertActionSource = (action: GraphAction, work?: GraphWorkBudget) => {
-    const state = registered(work);
+  const assertActionSource = (action: GraphAction, work?: GraphWorkBudget, fresh = false) => {
+    const state = registered(work, fresh);
     check(
       action.packet.projectPath === projectPath &&
         action.packet.registryId === projectId &&
@@ -373,7 +295,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       );
       signal.throwIfAborted();
       capture.assertCurrent();
-      assertActionSource(action, committing.work);
+      assertActionSource(action, committing.work, true);
       committing.assertSelectionCurrent?.();
     },
   });
@@ -385,6 +307,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     conversationId: string,
     requestId: string,
     work?: GraphWorkBudget,
+    precheckedState?: ReturnType<typeof registered>,
   ) {
     const row = sourceRead(work, () =>
       tx.getSync<{ record: string }>(
@@ -409,7 +332,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       'original-entry-mismatch',
     );
     const action = entry.data;
-    const state = registered(work);
+    const state = precheckedState ?? registered(work);
     check(
       action.packet.projectPath === projectPath &&
         action.packet.registryId === projectId &&
@@ -450,7 +373,13 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
         .object({ source: z.literal('character-graph'), conversationId: key, actionEntryId: key })
         .strict()
         .parse(original.provenance);
-      const read = readAction(tx, provenance.conversationId, original.originalRequestId, work);
+      const read = readAction(
+        tx,
+        provenance.conversationId,
+        original.originalRequestId,
+        work,
+        state,
+      );
       const { contextSha256, ...content } = original;
       check(
         read.action.event.kind === 'author-read' &&
@@ -475,11 +404,10 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     kind: GraphCommandKind,
   ) {
     const rows = tx.allSync<{ record: string }>(
-      `SELECT record FROM entries WHERE json_extract(record,'$.kind')=?
+      `SELECT record FROM entries WHERE json_extract(record,'$.kind')='${CHARACTER_GRAPH_ACTION_KIND}'
       AND json_extract(record,'$.data.packet.operationId')=? AND json_extract(record,'$.data.packet.registryId')=?
       AND json_extract(record,'$.data.event.kind')='command'
       AND (json_type(record,'$.data.event.command.expectedLayoutRevision') IS NOT NULL)=? LIMIT 2`,
-      CHARACTER_GRAPH_ACTION_KIND,
       operationId,
       projectId,
       kind === 'layout' ? 1 : 0,
@@ -494,8 +422,8 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     work?: GraphWorkBudget,
     assertSelectionCurrent?: () => void,
   ) {
-    await assertCurrent(work);
-    assertActionSource(action, work);
+    await assertCurrent(work, true);
+    assertActionSource(action, work, true);
     const conversation = await runtime.harness.createConversation(
       { ownership: { kind: 'ownerless' } },
       context,
@@ -531,66 +459,91 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     }
   }
 
+  function findRetainedAuthorRead(
+    tx: BetterSqliteTransactionContext,
+    state: ReturnType<typeof registered>,
+    factsHash: string,
+    work?: GraphWorkBudget,
+  ) {
+    const row = sourceRead(work, () =>
+      tx.getSync<{ record: string }>(
+        `SELECT record FROM entries WHERE json_extract(record,'$.kind')='${CHARACTER_GRAPH_ACTION_KIND}'
+        AND json_extract(record,'$.data.packet.registryId')=? AND json_extract(record,'$.data.event.kind')='author-read'
+        AND json_extract(record,'$.data.event.factsHash')=? AND json_extract(record,'$.data.packet.source.sha256')=? ORDER BY id DESC LIMIT 1`,
+        projectId,
+        factsHash,
+        state.raw.source.sha256,
+      ),
+    );
+    if (!row) return undefined;
+    const entry = entrySchema.parse(JSON.parse(row.record));
+    const found = readAction(
+      tx,
+      String(entry.conversationId),
+      entry.data.packet.operationId,
+      work,
+      state,
+    );
+    return nativeSourceHash(found.action.packet.source) === nativeSourceHash(state.raw.source)
+      ? found
+      : undefined;
+  }
+
   async function authoredRead(
     abort: AbortSignal,
     work?: GraphWorkBudget,
   ): Promise<ToolHandlerContext> {
-    const actual = await underProjectLock(async () => {
-      await assertCurrent(work);
-      abort.throwIfAborted();
-      const state = registered(work),
-        facts = sourceRead(work, () => readReadContextProjectFacts(projectPath));
+    signal.throwIfAborted();
+    abort.throwIfAborted();
+    const fastRetained = withNativeReadonlyConnection(projectPath, () => {
+      capture.assertCurrent();
+      const state = registered(work);
+      const facts = sourceRead(work, () => readReadContextProjectFacts(projectPath));
       check(facts && facts.workId === state.document.meta.id, 'read-facts-unavailable');
       if (facts.episodeOutlines === undefined)
         throw new CharacterGraphUnavailable('author-plan-episode-unavailable');
-      const targetEpisodeId = facts.episodeOutlines?.[0]?.id;
-      const retained = await runtime.adapter.transactionSyncQueued((tx) => {
-        const row = sourceRead(work, () =>
-          tx.getSync<{ record: string }>(
-            `SELECT record FROM entries WHERE json_extract(record,'$.kind')=?
-          AND json_extract(record,'$.data.packet.registryId')=? AND json_extract(record,'$.data.event.kind')='author-read'
-          AND json_extract(record,'$.data.event.factsHash')=? AND json_extract(record,'$.data.packet.source.sha256')=? ORDER BY id DESC LIMIT 1`,
-            CHARACTER_GRAPH_ACTION_KIND,
-            projectId,
-            nativeSourceHash(facts),
-            state.raw.source.sha256,
-          ),
-        );
-        if (!row) return undefined;
-        const entry = entrySchema.parse(JSON.parse(row.record));
-        const actual = readAction(
-          tx,
-          String(entry.conversationId),
-          entry.data.packet.operationId,
-          work,
-        );
-        return nativeSourceHash(actual.action.packet.source) === nativeSourceHash(state.raw.source)
-          ? actual
-          : undefined;
-      });
-      if (retained) return retained;
-      return append(
-        actionSchema.parse({
-          version: 1,
-          packet: {
-            purpose: 'character-graph',
-            projectPath,
-            registryId: projectId,
-            workId: state.document.meta.id,
-            operationId: `read:${randomUUID()}`,
-            source: state.raw.source,
-            budget: null,
-          },
-          event: {
-            kind: 'author-read',
-            selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
-            ...(targetEpisodeId === undefined ? {} : { targetEpisodeId }),
-            factsHash: nativeSourceHash(facts),
-          },
-        }),
-        work,
+      return withNativeReadonlySnapshot(projectPath, (tx) =>
+        findRetainedAuthorRead(tx, state, nativeSourceHash(facts), work),
       );
     });
+    const actual =
+      fastRetained ??
+      (await underProjectLock(async () => {
+        await assertCurrent(work);
+        abort.throwIfAborted();
+        const state = registered(work),
+          facts = sourceRead(work, () => readReadContextProjectFacts(projectPath));
+        check(facts && facts.workId === state.document.meta.id, 'read-facts-unavailable');
+        if (facts.episodeOutlines === undefined)
+          throw new CharacterGraphUnavailable('author-plan-episode-unavailable');
+        const targetEpisodeId = facts.episodeOutlines?.[0]?.id;
+        const factsHash = nativeSourceHash(facts);
+        const retained = await runtime.adapter.transactionSyncQueued((tx) =>
+          findRetainedAuthorRead(tx, state, factsHash, work),
+        );
+        if (retained) return retained;
+        return append(
+          actionSchema.parse({
+            version: 1,
+            packet: {
+              purpose: 'character-graph',
+              projectPath,
+              registryId: projectId,
+              workId: state.document.meta.id,
+              operationId: `read:${randomUUID()}`,
+              source: state.raw.source,
+              budget: null,
+            },
+            event: {
+              kind: 'author-read',
+              selection: { version: 1, hBoundary: 'whole-book-author-plan', pov: 'author' },
+              ...(targetEpisodeId === undefined ? {} : { targetEpisodeId }),
+              factsHash,
+            },
+          }),
+          work,
+        );
+      }));
     const { action, entry } = actual;
     check(action.event.kind === 'author-read', 'read-action-mismatch');
     const facts = sourceRead(work, () => readReadContextProjectFacts(projectPath));
@@ -616,27 +569,33 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
     });
     check(built.ok, 'read-context-build-failed');
     const validateReadContext = async () => {
-      await assertCurrent(work);
+      signal.throwIfAborted();
       abort.throwIfAborted();
-      withNativeReadonlySnapshot(projectPath, (tx) => {
-        const current = readAction(
-          tx,
-          String(entry.conversationId),
-          action.packet.operationId,
-          work,
-        );
-        check(
-          current.entry.id === entry.id &&
-            nativeSourceHash(current.action) === nativeSourceHash(action),
-          'read-original-changed',
-        );
-        assertActionSource(action, work);
-        check(
-          action.event.kind === 'author-read' &&
-            nativeSourceHash(sourceRead(work, () => readReadContextProjectFacts(projectPath))) ===
-              action.event.factsHash,
-          'read-facts-changed',
-        );
+      withNativeReadonlyConnection(projectPath, () => {
+        capture.assertCurrent();
+        const state = registered(work);
+        abort.throwIfAborted();
+        withNativeReadonlySnapshot(projectPath, (tx) => {
+          const current = readAction(
+            tx,
+            String(entry.conversationId),
+            action.packet.operationId,
+            work,
+            state,
+          );
+          check(
+            current.entry.id === entry.id &&
+              nativeSourceHash(current.action) === nativeSourceHash(action),
+            'read-original-changed',
+          );
+          assertActionSource(action, work);
+          check(
+            action.event.kind === 'author-read' &&
+              nativeSourceHash(sourceRead(work, () => readReadContextProjectFacts(projectPath))) ===
+                action.event.factsHash,
+            'read-facts-changed',
+          );
+        });
       });
     };
     await validateReadContext();
@@ -1107,7 +1066,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
         check(host.readContext && host.validateReadContext, 'command-read-context-unavailable');
         await host.validateReadContext();
         const current = await producer.resolveContext(projectId, 'authored', { signal });
-        const state = registered();
+        const state = registered(undefined, true);
         return append(
           actionSchema.parse({
             version: 1,
@@ -1170,7 +1129,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
           const expected =
             progress?.kind === 'project-document' ? progress.after : action.packet.source;
           check(
-            nativeSourceHash(registered().raw.source) === nativeSourceHash(expected),
+            nativeSourceHash(registered(undefined, true).raw.source) === nativeSourceHash(expected),
             'dispatch-source-changed',
           );
         },
@@ -1287,43 +1246,32 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
         const host = await work.read(() => resolveHost(mode, abort, work));
         const current = await openCharacterGraphContext(projectId, mode, host, work);
         if (mode === 'authored' && projectId !== SHOWCASE_SANDBOX_PROJECT_ID) {
-          await underProjectLock(async () => {
-            abort.throwIfAborted();
-            try {
-              const rows = getDb()
-                .prepare(
-                  "SELECT DISTINCT basis_json FROM closure_relation WHERE project_id=? AND source='graph' LIMIT 2",
-                )
-                .all(projectId) as Array<{ basis_json: string | null }>;
-              const hasEdges = (current.graph?.edges.length ?? 0) > 0;
-              let needsReindex = rows.length === 0 ? hasEdges : rows.length > 1;
-              if (!needsReindex && rows.length === 1) {
-                const firstBasis = rows[0].basis_json;
-                if (!firstBasis) {
-                  needsReindex = true;
-                } else {
-                  try {
-                    const parsed = relationIndexBasisSchema.parse(JSON.parse(firstBasis));
-                    assertRelationIndexBasisCurrent(projectPath, projectId, parsed);
-                  } catch {
-                    needsReindex = true;
-                  }
+          const assertBasis = (pPath: string, pId: string, rawBasis: string) =>
+            assertRelationIndexBasisCurrent(
+              pPath,
+              pId,
+              relationIndexBasisSchema.parse(JSON.parse(rawBasis)),
+            );
+          const hasEdges = (current.graph?.edges.length ?? 0) > 0;
+          try {
+            if (checkRelationGraphNeedsReindex(projectPath, projectId, hasEdges, assertBasis)) {
+              await underProjectLock(async () => {
+                abort.throwIfAborted();
+                if (checkRelationGraphNeedsReindex(projectPath, projectId, hasEdges, assertBasis)) {
+                  reindexRelationGraph(current.graph, projectId, abort);
                 }
-              }
-              if (needsReindex) {
-                reindexRelationGraph(current.graph, projectId, abort);
-              }
-            } catch (reindexError) {
-              if (abort.aborted) throw reindexError;
-              getLogger().warn(
-                {
-                  err: reindexError instanceof Error ? reindexError.message : String(reindexError),
-                  projectId,
-                },
-                'character-graph: authored bootstrap relation index catch-up failed',
-              );
+              });
             }
-          });
+          } catch (reindexError) {
+            if (abort.aborted) throw reindexError;
+            getLogger().warn(
+              {
+                err: reindexError instanceof Error ? reindexError.message : String(reindexError),
+                projectId,
+              },
+              'character-graph: authored bootstrap relation index catch-up failed',
+            );
+          }
         }
         const { context: selected, scope } = current;
         const result: CharacterGraphBootstrap = {
@@ -1349,7 +1297,9 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       const host = await resolveHost('authored', abort);
       check(host.validateReadContext, 'layout-read-owner-unavailable');
       await host.validateReadContext();
-      const layout = readCharacterGraphLayout(readCharacterGraphWriteState(projectId));
+      const layout = readCharacterGraphLayout(
+        readCharacterGraphLayoutState(projectId, resolveProjectWorkIdentity),
+      );
       await host.validateReadContext();
       abort.throwIfAborted();
       return layout;
@@ -1372,45 +1322,53 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
       await assertCurrent();
     },
     async readRecovery() {
-      await assertCurrent();
-      return withNativeReadonlySnapshot(projectPath, (tx) => {
-        const rows = tx.allSync<{ record: string }>(
-          `SELECT record FROM entries WHERE json_extract(record,'$.kind')=?
-        AND json_extract(record,'$.data.packet.registryId')=? AND json_extract(record,'$.data.event.kind')='command'
-        AND json_type(record,'$.data.event.command.surface') IS NULL ORDER BY id LIMIT 257`,
-          CHARACTER_GRAPH_ACTION_KIND,
-          projectId,
-        );
-        check(rows.length <= 256, 'recovery-window-exhausted');
+      signal.throwIfAborted();
+      return withNativeReadonlyConnection(projectPath, () => {
+        capture.assertCurrent();
+        const state = registered();
+        const items = withNativeReadonlySnapshot(projectPath, (tx) => {
+          const rows = tx.allSync<{ record: string }>(
+            `SELECT record FROM entries WHERE json_extract(record,'$.kind')='${CHARACTER_GRAPH_ACTION_KIND}'
+            AND json_extract(record,'$.data.packet.registryId')=? AND json_extract(record,'$.data.event.kind')='command'
+            AND json_type(record,'$.data.event.command.surface') IS NULL ORDER BY id LIMIT 257`,
+            projectId,
+          );
+          check(rows.length <= 256, 'recovery-window-exhausted');
+          const collected: Array<{
+            request: Exclude<NativeGraphRequest, { surface: string }>;
+            admitted: boolean;
+          }> = [];
+          for (const row of rows) {
+            const parsed = entrySchema.parse(JSON.parse(row.record));
+            const actual = readAction(
+              tx,
+              String(parsed.conversationId),
+              parsed.data.packet.operationId,
+              undefined,
+              state,
+            );
+            check(actual.action.event.kind === 'command', 'recovery-original-mismatch');
+            const request = actual.action.event.command;
+            if ('surface' in request) continue;
+            const admitted = Boolean(
+              tx.getSync(
+                `SELECT 1 FROM closure_pi_occurrences WHERE origin='native-operation-tool'
+                AND tool_id=? AND json_extract(json_extract(authority_json,'$.revisions."closure.native-tool-producer"'),'$.params.operationId')=? LIMIT 1`,
+                toolOf(request),
+                request.operationId,
+              ),
+            );
+            collected.push({ request, admitted });
+          }
+          return collected;
+        });
         const recovery: {
           format: 'closure-character-graph-recovery';
           version: 1;
           operations: Array<GraphControllerRecovery['operations'][number]>;
           layouts: Array<GraphControllerRecovery['layouts'][number]>;
-        } = {
-          format: 'closure-character-graph-recovery',
-          version: 1,
-          operations: [],
-          layouts: [],
-        };
-        for (const row of rows) {
-          const parsed = entrySchema.parse(JSON.parse(row.record));
-          const actual = readAction(
-            tx,
-            String(parsed.conversationId),
-            parsed.data.packet.operationId,
-          );
-          check(actual.action.event.kind === 'command', 'recovery-original-mismatch');
-          const request = actual.action.event.command;
-          // The card relation surface reconciles its own operations; it is not a
-          // CharacterGraphController command or a local graph projection.
-          if ('surface' in request) continue;
-          const admitted = tx.getSync(
-            `SELECT 1 FROM closure_pi_occurrences WHERE origin='native-operation-tool'
-          AND tool_id=? AND json_extract(json_extract(authority_json,'$.revisions."closure.native-tool-producer"'),'$.params.operationId')=? LIMIT 1`,
-            toolOf(request),
-            request.operationId,
-          );
+        } = { format: 'closure-character-graph-recovery', version: 1, operations: [], layouts: [] };
+        for (const { request, admitted } of items) {
           const receipt = admitted
             ? readNativeCharacterGraphReceipt(
                 owner,
@@ -1425,7 +1383,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
                 ['applied', 'rejected', 'conflict'].includes(receipt.result.status),
               'character-admission-reconcile-required',
             );
-          } else if ('expectedLayoutRevision' in request)
+          } else if ('expectedLayoutRevision' in request) {
             recovery.layouts.push({
               request,
               outcome:
@@ -1438,7 +1396,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
                       message: 'Admitted native layout has no settled receipt',
                     },
             });
-          else
+          } else {
             recovery.operations.push({
               request,
               outcome:
@@ -1451,6 +1409,7 @@ export function installCharacterGraphNativeHost(options: CharacterGraphNativeIns
                       message: 'Admitted native command has no settled receipt',
                     },
             });
+          }
         }
         return recovery;
       });

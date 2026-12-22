@@ -59,6 +59,7 @@ import {
 } from '../runtime/piDurable/nativeOperationTool';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
 import { filterCardsAndGraphForRatingTrack, graphProjectSourceRevision } from './context';
+import { createDefaultGraphLayout, readCharacterGraphIdentityState } from './readonlyGraphState';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 
 const id = z.string().min(1).max(256);
@@ -646,20 +647,12 @@ export function planCharacterGraphInverse(
   return planGraphInverse(state, input, false);
 }
 
-export function readCharacterGraphLayout(state: CharacterGraphWriteState): GraphLayout {
+export function readCharacterGraphLayout(
+  state: Pick<CharacterGraphWriteState, 'projectId' | 'graph'>,
+): GraphLayout {
   const stored = state.graph.layout?.characterGraph;
   const layout =
-    stored === undefined
-      ? {
-          version: 1 as const,
-          projectId: state.projectId,
-          revision: 0,
-          positions: {},
-          collapsedNodeIds: [],
-          hiddenNodeIds: [],
-          viewport: { x: 0, y: 0, zoom: 1 },
-        }
-      : layoutSchema.parse(stored);
+    stored === undefined ? createDefaultGraphLayout(state.projectId) : layoutSchema.parse(stored);
   requireGraph(layout.projectId === state.projectId, 'layout-project-mismatch');
   return layout;
 }
@@ -707,7 +700,7 @@ type OccurrenceRow = {
 function qualifyOccurrenceProducer(
   owner: NativeCharacterGraphOwner,
   tx: BetterSqliteTransactionContext,
-  state: CharacterGraphWriteState,
+  state: Pick<CharacterGraphWriteState, 'projectPath'>,
   row: OccurrenceRow,
 ) {
   const authority = z
@@ -736,7 +729,7 @@ export function readNativeCharacterGraphReceipt(
   operationId: string,
   kind: GraphCommandKind,
 ): NativeGraphReceipt | { status: 'not-found' | 'unknown' } {
-  const state = readCharacterGraphWriteState(projectId);
+  const state = readCharacterGraphIdentityState(projectId, resolveProjectWorkIdentity);
   return withNativeReadonlySnapshot(state.projectPath, (tx) => {
     const tools =
       kind === 'layout'

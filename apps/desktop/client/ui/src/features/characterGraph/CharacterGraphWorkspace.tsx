@@ -503,16 +503,21 @@ function GraphWorkScope({
     void load();
   }, [admission, host, load]);
 
-  // Wave 9A：按需加载暗流仪表盘（向 ActorChessDetail 供应活棋手时钟与走子记录）
+  // 按需加载暗流仪表盘（延后至切出作者蓝图或首屏图谱就绪后，避免争抢主进程读 IPC）
+  const worldSimDashboardLoadedForRef = useRef<string | null>(null);
   useEffect(() => {
     if (!dualTrackSupported || !hasWorldSimV2Bridge()) return;
+    if (boardMode === 'authored' && phase.status !== 'ready') return;
+    if (worldSimDashboardLoadedForRef.current === host.projectPath) return;
+    worldSimDashboardLoadedForRef.current = host.projectPath;
     void loadWorldSimDashboard();
-  }, [dualTrackSupported, host.projectPath, loadWorldSimDashboard]);
+  }, [dualTrackSupported, boardMode, phase.status, host.projectPath, loadWorldSimDashboard]);
 
+  const coercedAssetCards = useMemo(() => coerceAssetCards(assetCards), [assetCards]);
   // Wave 9A：提取角色档位、锁定态与 npcAutonomy 蓝图元数据
   const actorMetaById = useMemo(() => {
     const map = new Map<string, GraphActorCardMeta>();
-    for (const row of coerceAssetCards(assetCards)) {
+    for (const row of coercedAssetCards) {
       if (row.type !== 'character') continue;
       const rawCard = row.raw;
       const tier = resolveEffectiveCharacterTier({
@@ -539,6 +544,7 @@ function GraphWorkScope({
         status: typeof rawCard.status === 'string' ? rawCard.status : 'draft',
       } as Parameters<typeof isAssetCardLocked>[0]);
       const subtitle = buildCharacterGraphSubtitle(rawCard);
+      const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
       const npc =
         rawCard.npcAutonomy && typeof rawCard.npcAutonomy === 'object'
           ? (rawCard.npcAutonomy as Record<string, unknown>)
@@ -550,31 +556,29 @@ function GraphWorkScope({
         ...(npc
           ? {
               blueprint: {
-                independentAgenda:
-                  typeof npc.independentAgenda === 'string' ? npc.independentAgenda : undefined,
-                localSuperiority:
-                  typeof npc.localSuperiority === 'string' ? npc.localSuperiority : undefined,
-                resourceCeiling:
-                  typeof npc.resourceCeiling === 'string' ? npc.resourceCeiling : undefined,
-                flipPrerequisites:
-                  typeof npc.flipPrerequisites === 'string' ? npc.flipPrerequisites : undefined,
+                independentAgenda: str(npc.independentAgenda),
+                localSuperiority: str(npc.localSuperiority),
+                resourceCeiling: str(npc.resourceCeiling),
+                flipPrerequisites: str(npc.flipPrerequisites),
               },
             }
           : {}),
       });
     }
     return map;
-  }, [assetCards]);
+  }, [coercedAssetCards]);
 
   // Wave 9A：按章时刻序列与创作者母语展示名映射（禁止原始 episodeId 裸露）
-  const { episodeLabelById, projectEpisodes } = useMemo(() => {
+  const { episodeLabelById, projectEpisodes, orderedEpisodeIds } = useMemo(() => {
     const map = new Map<string, string>();
     const list: Array<{ id: string; label: string }> = [];
+    const outlineIds: string[] = [];
     const seen = new Set<string>();
     if (Array.isArray(episodeOutlines)) {
       episodeOutlines.forEach((ep, idx) => {
         if (!ep || typeof ep !== 'object') return;
         const rec = ep as Record<string, unknown>;
+        if (typeof rec.id === 'string' && rec.id.length > 0) outlineIds.push(rec.id);
         const id =
           typeof rec.id === 'string'
             ? rec.id
@@ -610,7 +614,11 @@ function GraphWorkScope({
       map.set(ch.id, label);
       list.push({ id: ch.id, label });
     }
-    return { episodeLabelById: map, projectEpisodes: list };
+    return {
+      episodeLabelById: map,
+      projectEpisodes: list,
+      orderedEpisodeIds: Array.isArray(episodeOutlines) ? outlineIds : undefined,
+    };
   }, [episodeOutlines, novelChapters, t]);
 
   const timelineEpisodes = useMemo(() => {
@@ -1416,17 +1424,9 @@ function GraphWorkScope({
           showObserverComparison={compareProtagonist}
           actorClocks={worldSimDashboard?.activeActorClocks}
           actorMetaById={actorMetaById}
-          assetCards={coerceAssetCards(assetCards)}
+          assetCards={coercedAssetCards}
           asOfEpisodeId={dualSnapshot?.asOfEpisodeId ?? undefined}
-          orderedEpisodeIds={
-            Array.isArray(episodeOutlines)
-              ? episodeOutlines
-                  .map((ep) =>
-                    ep && typeof ep === 'object' ? (ep as { id?: string }).id : undefined,
-                  )
-                  .filter((id): id is string => typeof id === 'string' && id.length > 0)
-              : undefined
-          }
+          orderedEpisodeIds={orderedEpisodeIds}
           povCharacterId={dualActive ? observerId || dualSnapshot?.observerId || null : undefined}
           resolveEpisodeLabel={resolveEpisodeLabel}
           onOverrideActorClock={handleOverrideActorClock}

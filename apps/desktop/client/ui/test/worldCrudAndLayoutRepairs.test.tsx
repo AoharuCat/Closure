@@ -6,7 +6,6 @@ import {
   episodeOutlinesSchema,
   promiseRegistrySchema,
   sceneGraphSchema,
-  type AssetCard,
   type CraftCard,
   type CraftCardSummary,
   type Material,
@@ -16,7 +15,6 @@ import type {
   PromiseWorkspaceDesktopApi,
   PromiseWorkspaceSnapshot,
 } from '@closure/shared-contracts/contracts/promise-author-workspace';
-import { SettingPage } from '../src/features/setting/SettingPage';
 import {
   FormChipsControl,
   FormKvTable,
@@ -61,136 +59,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-
-describe('CRUD #4: SettingPage AI location card group accept & inline reject', () => {
-  it('routes location cards through saveLocationCard / authorLocationCard instead of updateField', async () => {
-    const store = useAppStore.getState();
-    const origUpdateField = store.updateField;
-    const origSaveLocationCard = store.saveLocationCard;
-    const origAuthorLocationCard = store.authorLocationCard;
-
-    const updateFieldSpy = vi.fn(origUpdateField);
-    const saveLocationSpy = vi.fn();
-    const authorLocationSpy = vi.fn(async () => true);
-
-    useAppStore.setState({
-      currentProject: { path: 'C:/synthetic/setting-loc', name: 'Loc Book', type: 'novel' },
-    } as any);
-    useAppStore.setState({
-      resolvedLocale: 'zh-CN',
-      settingView: { tab: 'cards', typeFilter: 'all', selectedCardId: 'char-hero' },
-      fieldMetadata: {},
-      updateField: updateFieldSpy,
-      saveLocationCard: saveLocationSpy,
-      authorLocationCard: authorLocationSpy,
-      creativeFields: {
-        asset_cards: [
-          {
-            id: 'char-hero',
-            type: 'character',
-            name: '主角',
-            status: 'confirmed',
-          },
-          {
-            id: 'loc-ai-new',
-            type: 'location',
-            name: '雾港钟楼',
-            status: 'draft',
-            aiSupplement: {
-              pendingReview: true,
-              kind: 'new_card',
-              source: 'story_sync',
-            },
-          },
-          {
-            id: 'loc-ai-patched',
-            type: 'location',
-            name: '旧港区（扩建）',
-            status: 'draft',
-            aiSupplement: {
-              pendingReview: true,
-              kind: 'field_update',
-              source: 'story_sync',
-              updatedPaths: ['name'],
-              previousSnapshot: {
-                name: '旧港区',
-              },
-            },
-          },
-        ],
-      },
-    } as any);
-
-    try {
-      const { container } = render(
-        <ClosureFluentProvider>
-          <SettingPage />
-        </ClosureFluentProvider>,
-      );
-
-      // Enable AI filter chip so group bulk-accept action renders
-      const aiFilterBtn = container.querySelector('[data-setting-ai-filter]') as HTMLElement;
-      expect(aiFilterBtn).not.toBeNull();
-      fireEvent.click(aiFilterBtn);
-
-      // 1. Group accept on location group uses serialized authorLocationCard (replace-card), never updateField
-      const acceptGroupBtn = container.querySelector(
-        '[data-setting-ai-accept-group="location"]',
-      ) as HTMLElement;
-      expect(acceptGroupBtn).not.toBeNull();
-      fireEvent.click(acceptGroupBtn);
-
-      await waitFor(() => {
-        expect(authorLocationSpy).toHaveBeenCalledTimes(2);
-      });
-      expect(updateFieldSpy).not.toHaveBeenCalled();
-      expect(authorLocationSpy.mock.calls.map((c: any) => c[0]?.locationId).sort()).toEqual([
-        'loc-ai-new',
-        'loc-ai-patched',
-      ]);
-      expect(authorLocationSpy.mock.calls.every((c: any) => c[0]?.kind === 'replace-card')).toBe(
-        true,
-      );
-
-      authorLocationSpy.mockClear();
-      saveLocationSpy.mockClear();
-
-      // 2. Inline reject on unselected AI-patched location card passes that location's own raw baseline (NOT selected char-hero!)
-      const rejectPatchedBtn = container.querySelector(
-        '[data-ai-row-reject="loc-ai-patched"]',
-      ) as HTMLElement;
-      expect(rejectPatchedBtn).not.toBeNull();
-      fireEvent.click(rejectPatchedBtn);
-
-      expect(updateFieldSpy).not.toHaveBeenCalled();
-      expect(saveLocationSpy).toHaveBeenCalledTimes(1);
-      expect((saveLocationSpy.mock.calls[0][0] as AssetCard).name).toBe('旧港区');
-      expect((saveLocationSpy.mock.calls[0][1] as AssetCard).id).toBe('loc-ai-patched');
-
-      // 3. Inline reject on AI-new location card calls authorLocationCard({ kind: 'delete', locationId })
-      const rejectNewBtn = container.querySelector(
-        '[data-ai-row-reject="loc-ai-new"]',
-      ) as HTMLElement;
-      expect(rejectNewBtn).not.toBeNull();
-      fireEvent.click(rejectNewBtn);
-
-      await waitFor(() => {
-        expect(authorLocationSpy).toHaveBeenCalledWith({
-          kind: 'delete',
-          locationId: 'loc-ai-new',
-        });
-      });
-      expect(updateFieldSpy).not.toHaveBeenCalled();
-    } finally {
-      useAppStore.setState({
-        currentProject: null,
-        updateField: origUpdateField,
-        saveLocationCard: origSaveLocationCard,
-        authorLocationCard: origAuthorLocationCard,
-      } as any);
-    }
-  });
 });
 
 describe('CRUD #5: CraftPage & CraftCardDetail card switch isolation', () => {

@@ -999,32 +999,6 @@ settingLocksTimeline:
     rowBadgeCore: Core Lock
     rowBadgeFull: Frozen
     authorEditableNotice: Lock only blocks AI auto-writes; your manual edits save normally
-  aiSupplement:
-    filterChip: AI Supplements ({count})
-    noMatchPending: No pending AI supplement cards
-    badgeNewCard: "[AI New]"
-    badgeFieldUpdate: "[AI Updated]"
-    fromChapter: From Ch. {chapter}
-    fromAgent: From AI Tool
-    fromStorySync: From Story Sync
-    rowAccept: Accept
-    rowAcceptAria: Accept AI supplement for {name}
-    rowRejectDelete: Delete
-    rowRejectAria: Remove or revert AI supplement for {name}
-    bulkAcceptGroup: Accept All in Group
-    bannerNewCardTitle: Created by AI supplement — review and accept or delete anytime
-    bannerFieldUpdateTitle: AI updated fields on this card — accept or revert to previous snapshot
-    bannerUpdatedFields: "Updated fields: {fields}"
-    fieldListSep: ", "
-    detailField:
-      recentState: Recent state
-      trustShift: Trust shift
-      currentLocation: Current location
-      injuryState: Injury state
-    acceptAction: Accept
-    revertAction: ↶ Revert Supplement
-    deleteNewAction: Delete Supplement Card
-    fieldUpdatedTag: AI Updated
   viewTabs:
     ariaLabel: Card View Switcher
     profile: Profile

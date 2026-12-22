@@ -997,32 +997,6 @@ settingLocksTimeline:
     rowBadgeCore: 核心锁
     rowBadgeFull: 整卡锁
     authorEditableNotice: 防改锁仅拦截 AI 自动改写，你的手动修改正常保存
-  aiSupplement:
-    filterChip: 只看 AI 补充 ({count})
-    noMatchPending: 当前没有待审阅的 AI 补充卡片
-    badgeNewCard: "[AI 补充]"
-    badgeFieldUpdate: "[AI 更新]"
-    fromChapter: 源自第 {chapter} 章
-    fromAgent: AI 助手建议
-    fromStorySync: 正文同步提炼
-    rowAccept: 转正
-    rowAcceptAria: 确认采纳「{name}」的 AI 补充
-    rowRejectDelete: 删除
-    rowRejectAria: 删除或撤回「{name}」的 AI 补充
-    bulkAcceptGroup: 本组一键全部确认
-    bannerNewCardTitle: 这张卡片由 AI 自动补充建档，确认前随时可删除
-    bannerFieldUpdateTitle: AI 补充更新了本卡部分设定，可一键确认或撤回至修改前快照
-    bannerUpdatedFields: 涉及字段：{fields}
-    fieldListSep: "、"
-    detailField:
-      recentState: 近期状态
-      trustShift: 信任变化
-      currentLocation: 当前位置
-      injuryState: 伤势状态
-    acceptAction: 确认
-    revertAction: ↶ 撤回本次补充
-    deleteNewAction: 删除此补充卡
-    fieldUpdatedTag: AI 新更
   viewTabs:
     ariaLabel: 设定卡视图切换
     profile: 设定档案

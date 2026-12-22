@@ -18,8 +18,6 @@ import {
   assetCardTypeSchema,
   resolveTier as resolveTierCanonical,
   type AssetCard,
-  type AssetCardAiSupplementKind,
-  type AssetCardAiSupplementSource,
   type AssetCardLockScope,
 } from '@closure/shared-contracts';
 import type { SettingTypeFilter } from '../../shared/store/settingSlice';
@@ -139,152 +137,6 @@ export function cardLockInfo(card: AssetCardRow): CardRowLockInfo {
   return { locked: true, lockScope: scope };
 }
 
-export interface CardRowAiSupplementInfo {
-  pendingReview: boolean;
-  kind: AssetCardAiSupplementKind;
-  source: AssetCardAiSupplementSource;
-  sourceChapterRef?: string;
-  sourceChapterDisplayNumber?: string;
-  updatedPaths: string[];
-}
-
-/** 单卡 AI 补充读面（unknown-safe 解析 aiSupplement 元数据）。 */
-export function cardAiSupplementInfo(card: AssetCardRow): CardRowAiSupplementInfo | null {
-  const sup = card.raw.aiSupplement;
-  if (!sup || typeof sup !== 'object' || Array.isArray(sup)) return null;
-  const obj = sup as Record<string, unknown>;
-  const kind: AssetCardAiSupplementKind = obj.kind === 'field_update' ? 'field_update' : 'new_card';
-  const source: AssetCardAiSupplementSource =
-    obj.source === 'agent_tool' ? 'agent_tool' : 'story_sync';
-  const updatedPaths = Array.isArray(obj.updatedPaths)
-    ? obj.updatedPaths.filter((p): p is string => typeof p === 'string' && p.length > 0)
-    : [];
-  return {
-    pendingReview: obj.pendingReview === true,
-    kind,
-    source,
-    ...(typeof obj.sourceChapterRef === 'string' && obj.sourceChapterRef.length > 0
-      ? { sourceChapterRef: obj.sourceChapterRef }
-      : {}),
-    ...(typeof obj.sourceChapterDisplayNumber === 'string' &&
-    obj.sourceChapterDisplayNumber.length > 0
-      ? { sourceChapterDisplayNumber: obj.sourceChapterDisplayNumber }
-      : {}),
-    updatedPaths,
-  };
-}
-
-/** 统计当前卡集中待确认（pendingReview === true）的 AI 补充卡片数。 */
-export function countPendingAiSupplements(cards: readonly AssetCardRow[]): number {
-  let count = 0;
-  for (const card of cards) {
-    if (cardAiSupplementInfo(card)?.pendingReview) count += 1;
-  }
-  return count;
-}
-
-/**
- * 在原始 `creativeFields.asset_cards` 数组上将指定卡 ID 集合的 `aiSupplement` 标记为已确认，
- * 保留非对象/未知类型的存量元素不丢失（CR P19 同款守卫）。
- */
-export function acceptAiSupplementsInRaw(
-  rawCards: unknown,
-  targetIds: ReadonlySet<string>,
-): unknown[] {
-  if (!Array.isArray(rawCards) || targetIds.size === 0) {
-    return Array.isArray(rawCards) ? [...rawCards] : [];
-  }
-  return rawCards.map((el) => {
-    if (!el || typeof el !== 'object' || Array.isArray(el)) return el;
-    const raw = el as Record<string, unknown>;
-    const id = readString(raw.id);
-    if (!id || !targetIds.has(id)) return el;
-    const sup = raw.aiSupplement;
-    if (!sup || typeof sup !== 'object' || Array.isArray(sup)) return el;
-    const nextSup: Record<string, unknown> = {
-      ...(sup as Record<string, unknown>),
-      pendingReview: false,
-    };
-    delete nextSup.previousSnapshot;
-    return { ...raw, aiSupplement: nextSup };
-  });
-}
-
-/**
- * 在原始 `creativeFields.asset_cards` 数组上撤回或删除单张卡的 AI 补充：
- * - `kind === 'new_card'`：按 id 删除该补充卡；
- * - `kind === 'field_update'`：走 shared-contracts `revert_ai_supplement` 恢复 `previousSnapshot` 并清除待审徽标。
- */
-export function revertOrRemoveAiSupplementInRaw(
-  rawCards: unknown,
-  cardId: string,
-): {
-  outcome: 'removed' | 'reverted' | 'noop';
-  nextRawCards: unknown[];
-  revertedCard?: AssetCard;
-} {
-  if (!Array.isArray(rawCards)) {
-    return { outcome: 'noop', nextRawCards: [] };
-  }
-  const idx = rawCards.findIndex(
-    (el) =>
-      el !== null &&
-      typeof el === 'object' &&
-      !Array.isArray(el) &&
-      (el as Record<string, unknown>).id === cardId,
-  );
-  if (idx === -1) {
-    return { outcome: 'noop', nextRawCards: [...rawCards] };
-  }
-  const target = rawCards[idx] as Record<string, unknown>;
-  const sup =
-    target.aiSupplement &&
-    typeof target.aiSupplement === 'object' &&
-    !Array.isArray(target.aiSupplement)
-      ? (target.aiSupplement as Record<string, unknown>)
-      : null;
-  if (!sup) {
-    return { outcome: 'noop', nextRawCards: [...rawCards] };
-  }
-  if (sup.kind !== 'field_update') {
-    const nextRawCards = rawCards.filter(
-      (el) =>
-        !(
-          el !== null &&
-          typeof el === 'object' &&
-          !Array.isArray(el) &&
-          (el as Record<string, unknown>).id === cardId
-        ),
-    );
-    return { outcome: 'removed', nextRawCards };
-  }
-
-  const targetType = readString(target.type) ?? '';
-  if (isKnownCardType(targetType)) {
-    const asCard = {
-      ...target,
-      status: (assetCardStatusSchema.options as readonly unknown[]).includes(target.status)
-        ? target.status
-        : 'draft',
-    } as AssetCard;
-    const projected = applyAssetCardActions([asCard], [{ op: 'revert_ai_supplement', cardId }], {
-      actor: 'author_ui',
-    });
-    if (projected.length > 0) {
-      const nextRawCards = [...rawCards];
-      nextRawCards[idx] = projected[0];
-      return { outcome: 'reverted', nextRawCards, revertedCard: projected[0] };
-    }
-  }
-
-  // 未知卡类型兜底：移除 aiSupplement
-  const fallback = { ...target };
-  delete fallback.aiSupplement;
-  const nextRawCards = [...rawCards];
-  nextRawCards[idx] = fallback;
-  return { outcome: 'reverted', nextRawCards };
-}
-
 /** 构造单卡切换防改锁后的新 AssetCard（委托 shared-contracts `set_card_lock` 权威语义）。 */
 export function applyCardLockOption(
   card: AssetCard,
@@ -347,9 +199,7 @@ export function groupCards(
   cards: readonly AssetCardRow[],
   filter: SettingTypeFilter,
   query: string,
-  options?: { aiSupplementOnly?: boolean },
 ): SettingCardGroup[] {
-  const aiOnly = options?.aiSupplementOnly === true;
   const counts = countByGroupKey(cards);
   const wanted: CardGroupKey[] = [];
   if (filter === 'all') {
@@ -363,12 +213,7 @@ export function groupCards(
   return wanted
     .map((key) => ({
       key,
-      cards: cards.filter(
-        (c) =>
-          cardGroupKey(c.type) === key &&
-          searchMatches(c, query) &&
-          (!aiOnly || cardAiSupplementInfo(c)?.pendingReview === true),
-      ),
+      cards: cards.filter((c) => cardGroupKey(c.type) === key && searchMatches(c, query)),
     }))
     .filter((g) => g.cards.length > 0);
 }

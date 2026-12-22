@@ -9,11 +9,11 @@
     "tsx-raw-color": 0,
     "tsx-bare-z-index": 0,
     "messagebar-multiline": 96,
-    "no-bare-messagebar": 211,
+    "no-bare-messagebar": 209,
     "no-raw-alert-container": 67,
-    "no-raw-status-container": 165,
+    "no-raw-status-container": 163,
     "no-duplicate-status-keyframes": 8,
-    "no-raw-action-button": 198,
+    "no-raw-action-button": 195,
     "pill-radius-ratchet": 46,
     "no-raw-ui-emoji": 0
   },
@@ -2932,27 +2932,6 @@
     },
     {
       "rule": "no-raw-action-button",
-      "file": "features/setting/SettingCardList.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"setting-ai-group-accept\" data-setting-ai-accept-group={group.key} onClick={() => { onAcceptGroupAiCards(gro",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/setting/SettingCardList.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"setting-ai-row-btn setting-ai-row-btn--accept\" aria-label={t('settingLocksTimeline.aiSupplement.rowAcceptAr",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/setting/SettingCardList.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" className=\"setting-ai-row-btn setting-ai-row-btn--reject\" aria-label={t('settingLocksTimeline.aiSupplement.rowRejectAr",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
       "file": "features/setting/SettingVisualMorphStrip.tsx",
       "selector": "<button>",
       "snippet": "<button key={masq.personaId} type=\"button\" className={`card-visual-anchor-chip is-masquerade${masqUrl ? ' has-media' : ''}`} data-setting-ma",
@@ -4293,13 +4272,6 @@
       "file": "features/search-panel/SearchPanel.tsx",
       "selector": "<div role=\"status\">",
       "snippet": "<div className=\"search-panel-live\" role=\"status\">",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
-      "file": "features/setting/CardForm.tsx",
-      "selector": "<div role=\"status\">",
-      "snippet": "<div className={`card-form-ai-banner is-${aiSupplement.kind}`} role=\"status\" data-card-ai-banner={aiSupplement.kind} >",
       "count": 1
     },
     {

@@ -21,7 +21,6 @@ import { LocationRegular } from '@fluentui/react-icons';
 import { resolveCustomCategoryDef, type CardSchemaSpec } from '@closure/shared-contracts';
 import {
   ASSET_CARD_TYPES,
-  cardAiSupplementInfo,
   cardLockInfo,
   cardStatus,
   cardSummary,
@@ -31,7 +30,7 @@ import {
   type SettingCardGroup,
   type CardGroupKey,
 } from './cardList';
-import { Button, FluentIcon, ToggleButton, makeStyles } from '../../shared/components/fluent';
+import { Button, ToggleButton, makeStyles } from '../../shared/components/fluent';
 import { PanelBody, PanelEmpty, PanelRow, PanelToolbar } from '../../shared/components/panel';
 import { AnimatedMetric } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
@@ -103,16 +102,9 @@ export function SettingCardList({
   counts,
   selectedId,
   search,
-  pendingAiCount = 0,
-  aiFilterOnly = false,
-  readOnly = false,
   cardSchema = null,
   onSelect,
   onFilter,
-  onToggleAiFilter,
-  onAcceptAiCard,
-  onRejectAiCard,
-  onAcceptGroupAiCards,
   onClearFilters,
   t,
 }: {
@@ -123,20 +115,10 @@ export function SettingCardList({
   selectedId: string | null;
   /** 当前搜索词（宿主组件态透传）——CR-8 无匹配文案回显范围用。 */
   search: string;
-  /** 待确认的 AI 补充卡片总数（>0 或筛选激活时显示胶囊）。 */
-  pendingAiCount?: number;
-  /** 是否开启「只看 AI 补充」筛选。 */
-  aiFilterOnly?: boolean;
-  /** 字段级锁只读态。 */
-  readOnly?: boolean;
   /** Wave 7 M4：项目级自定义类别与字段规格（用于在行徽标中回显自定义子分类名称）。 */
   cardSchema?: CardSchemaSpec | null;
   onSelect: (id: string) => void;
   onFilter: (filter: SettingTypeFilter) => void;
-  onToggleAiFilter?: () => void;
-  onAcceptAiCard?: (cardId: string) => void;
-  onRejectAiCard?: (cardId: string) => void;
-  onAcceptGroupAiCards?: (cardIds: string[]) => void;
   /** 无匹配恢复动作（§9）：清搜索词（宿主组件态）+ 类型过滤归 'all'（store）。 */
   onClearFilters: () => void;
   t: Translate;
@@ -173,20 +155,16 @@ export function SettingCardList({
   const query = search.trim();
   const typeLabel = filter === 'all' ? null : t(typeLabelKey(filter));
   const noMatchText =
-    aiFilterOnly && pendingAiCount === 0
-      ? t('settingLocksTimeline.aiSupplement.noMatchPending')
-      : query !== '' && typeLabel !== null
-        ? t('settingPage.filter.noMatchBoth', { query, type: typeLabel })
-        : query !== ''
-          ? t('settingPage.filter.noMatchQuery', { query })
-          : typeLabel !== null
-            ? t('settingPage.filter.noMatchFilter', { type: typeLabel })
-            : t('settingPage.filter.noMatch');
-
-  const showAiFilterChip = pendingAiCount > 0 || aiFilterOnly;
+    query !== '' && typeLabel !== null
+      ? t('settingPage.filter.noMatchBoth', { query, type: typeLabel })
+      : query !== ''
+        ? t('settingPage.filter.noMatchQuery', { query })
+        : typeLabel !== null
+          ? t('settingPage.filter.noMatchFilter', { type: typeLabel })
+          : t('settingPage.filter.noMatch');
 
   type FlatSettingRow =
-    | { kind: 'head'; key: string; group: SettingCardGroup; pendingIds: string[] }
+    | { kind: 'head'; key: string; group: SettingCardGroup }
     | { kind: 'card'; key: string; group: SettingCardGroup; card: AssetCardRow };
 
   const totalCardsInGroups = useMemo(
@@ -197,10 +175,7 @@ export function SettingCardList({
     if (totalCardsInGroups < DEFAULT_VIRTUAL_THRESHOLD) return [];
     const out: FlatSettingRow[] = [];
     for (const group of groups) {
-      const pendingIds = group.cards
-        .filter((c) => cardAiSupplementInfo(c)?.pendingReview === true)
-        .map((c) => c.id);
-      out.push({ kind: 'head', key: `head:${group.key}`, group, pendingIds });
+      out.push({ kind: 'head', key: `head:${group.key}`, group });
       for (const card of group.cards) {
         out.push({ kind: 'card', key: `card:${card.id}`, group, card });
       }
@@ -208,31 +183,17 @@ export function SettingCardList({
     return out;
   }, [groups, totalCardsInGroups]);
 
-  const renderGroupHead = (group: SettingCardGroup, groupPendingIds: string[]) => (
+  const renderGroupHead = (group: SettingCardGroup) => (
     <div className="setting-group-head-row">
       <h3 className="setting-group-head">
         {t(typeLabelKey(group.key))}
         <AnimatedMetric value={group.cards.length} className="setting-group-count" />
       </h3>
-      {aiFilterOnly && groupPendingIds.length > 0 && !readOnly && onAcceptGroupAiCards && (
-        <button
-          type="button"
-          className="setting-ai-group-accept"
-          data-setting-ai-accept-group={group.key}
-          onClick={() => {
-            onAcceptGroupAiCards(groupPendingIds);
-          }}
-        >
-          {t('settingLocksTimeline.aiSupplement.bulkAcceptGroup')}
-        </button>
-      )}
     </div>
   );
 
   const renderCardRow = (group: SettingCardGroup, card: AssetCardRow) => {
     const lockInfo = cardLockInfo(card);
-    const aiInfo = cardAiSupplementInfo(card);
-    const hasPendingAi = aiInfo?.pendingReview === true;
     const rawCustomCat =
       typeof (card.raw as { customCategory?: unknown }).customCategory === 'string' &&
       (card.raw as { customCategory: string }).customCategory.trim().length > 0
@@ -251,19 +212,14 @@ export function SettingCardList({
         ? (card.raw as { characterTier: 'S' | 'A' | 'B' | 'C' }).characterTier
         : null;
     const isAtlasMappedLocation = card.type === 'location' && mappedLocationIds.has(card.id);
-    const hasInlineActions = hasPendingAi && !readOnly && Boolean(onAcceptAiCard || onRejectAiCard);
     const hasBadges =
-      lockInfo.locked ||
-      hasPendingAi ||
-      customCatLabel !== null ||
-      rawCharTier !== null ||
-      isAtlasMappedLocation;
+      lockInfo.locked || customCatLabel !== null || rawCharTier !== null || isAtlasMappedLocation;
 
     return (
       <PanelRow
         key={card.id}
-        as={hasInlineActions ? 'div' : 'button'}
-        className={`setting-cardrow${selectedId === card.id ? ' is-selected' : ''}${hasPendingAi ? ' has-ai-supplement' : ''}`}
+        as="button"
+        className={`setting-cardrow${selectedId === card.id ? ' is-selected' : ''}`}
         selected={selectedId === card.id}
         aria-current={selectedId === card.id ? 'true' : undefined}
         data-setting-card-id={card.id}
@@ -318,65 +274,6 @@ export function SettingCardList({
                   </span>
                 </span>
               )}
-              {hasPendingAi && aiInfo && (
-                <span
-                  className={`setting-cardrow-ai-badge is-${aiInfo.kind}`}
-                  data-setting-card-ai={aiInfo.kind}
-                  title={
-                    aiInfo.sourceChapterDisplayNumber
-                      ? t('settingLocksTimeline.aiSupplement.fromChapter', {
-                          chapter: aiInfo.sourceChapterDisplayNumber,
-                        })
-                      : undefined
-                  }
-                >
-                  {t(
-                    aiInfo.kind === 'field_update'
-                      ? 'settingLocksTimeline.aiSupplement.badgeFieldUpdate'
-                      : 'settingLocksTimeline.aiSupplement.badgeNewCard',
-                  )}
-                </span>
-              )}
-            </span>
-          ) : undefined
-        }
-        actions={
-          hasInlineActions ? (
-            <span className="setting-cardrow-ai-actions">
-              {onAcceptAiCard && (
-                <button
-                  type="button"
-                  className="setting-ai-row-btn setting-ai-row-btn--accept"
-                  aria-label={t('settingLocksTimeline.aiSupplement.rowAcceptAria', {
-                    name: card.name,
-                  })}
-                  data-ai-row-accept={card.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAcceptAiCard(card.id);
-                  }}
-                >
-                  <FluentIcon name="check" width={11} height={11} />{' '}
-                  {t('settingLocksTimeline.aiSupplement.rowAccept')}
-                </button>
-              )}
-              {onRejectAiCard && (
-                <button
-                  type="button"
-                  className="setting-ai-row-btn setting-ai-row-btn--reject"
-                  aria-label={t('settingLocksTimeline.aiSupplement.rowRejectAria', {
-                    name: card.name,
-                  })}
-                  data-ai-row-reject={card.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRejectAiCard(card.id);
-                  }}
-                >
-                  <FluentIcon name="close" width={11} height={11} />{' '}
-                  {t('settingLocksTimeline.aiSupplement.rowRejectDelete')}
-                </button>
-              )}
             </span>
           ) : undefined
         }
@@ -406,26 +303,12 @@ export function SettingCardList({
             <span className="setting-chip-count">{chip.count}</span>
           </ToggleButton>
         ))}
-        {showAiFilterChip && onToggleAiFilter && (
-          <ToggleButton
-            size="small"
-            className={`setting-chip setting-chip--ai-supplement${aiFilterOnly ? ' is-on' : ''}`}
-            checked={aiFilterOnly}
-            data-setting-ai-filter
-            onClick={onToggleAiFilter}
-          >
-            <FluentIcon name="sparkle" />
-            <span>
-              {t('settingLocksTimeline.aiSupplement.filterChip', { count: pendingAiCount })}
-            </span>
-          </ToggleButton>
-        )}
       </PanelToolbar>
       <PanelBody
         ref={listBodyRef}
         flush
         className="setting-groups"
-        stateKey={groups.length === 0 ? 'empty' : `list:${filter}:${aiFilterOnly ? 'ai' : 'all'}`}
+        stateKey={groups.length === 0 ? 'empty' : `list:${filter}`}
       >
         {groups.length === 0 && (
           // 过滤/搜索无匹配（B6）：rows 非空但当前组合筛出零行——显提示 + 显式恢复
@@ -464,7 +347,7 @@ export function SettingCardList({
             renderItem={(row) =>
               row.kind === 'head' ? (
                 <div key={row.key} className="setting-group" data-setting-group={row.group.key}>
-                  {renderGroupHead(row.group, row.pendingIds)}
+                  {renderGroupHead(row.group)}
                 </div>
               ) : (
                 renderCardRow(row.group, row.card)
@@ -472,17 +355,12 @@ export function SettingCardList({
             }
           />
         ) : (
-          groups.map((group) => {
-            const groupPendingIds = group.cards
-              .filter((c) => cardAiSupplementInfo(c)?.pendingReview === true)
-              .map((c) => c.id);
-            return (
-              <section key={group.key} className="setting-group" data-setting-group={group.key}>
-                {renderGroupHead(group, groupPendingIds)}
-                {group.cards.map((card) => renderCardRow(group, card))}
-              </section>
-            );
-          })
+          groups.map((group) => (
+            <section key={group.key} className="setting-group" data-setting-group={group.key}>
+              {renderGroupHead(group)}
+              {group.cards.map((card) => renderCardRow(group, card))}
+            </section>
+          ))
         )}
       </PanelBody>
     </div>

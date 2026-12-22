@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1612,
+  "totalViolations": 1610,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -17,7 +17,7 @@
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
-    "no-unwrapped-project-parse": 23,
+    "no-unwrapped-project-parse": 21,
     "no-raw-guarded-ipc-in-new-domain": 122,
     "no-bare-app-get-version": 0
   },
@@ -639,7 +639,7 @@
       "symbol": "db->runtime",
       "anchor": "d2abf8f6ba91d213",
       "sample": "../runtime/piDurable/dialogueHostRegistry (resolves to apps/desktop/client/shell/main/runtime/piDurable/dialogueHostRegistry)",
-      "line": 736,
+      "line": 735,
       "count": 1
     },
     {
@@ -1759,7 +1759,7 @@
       "symbol": "hasSafeDeleteBridge->window.closureDesktop",
       "anchor": "72bcdfe08e9e40f9",
       "sample": "typeof window.closureDesktop?.fs?.previewDeleteImpact === 'function' &&",
-      "line": 141,
+      "line": 138,
       "count": 1
     },
     {
@@ -1769,7 +1769,7 @@
       "symbol": "hasSafeDeleteBridge->window.closureDesktop",
       "anchor": "f72d6d1798acab77",
       "sample": "typeof window.closureDesktop?.fs?.executeSafeDelete === 'function'",
-      "line": 142,
+      "line": 139,
       "count": 1
     },
     {
@@ -4376,10 +4376,10 @@
       "file": "apps/desktop/client/shell/main/characterGraph/commands.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1365 lines (limit 800)",
-      "line": 1365,
+      "sample": "1358 lines (limit 800)",
+      "line": 1358,
       "count": 1,
-      "maxLines": 1365
+      "maxLines": 1358
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/characterGraph/context.ts|<file-lines>|max-lines:800",
@@ -4387,10 +4387,10 @@
       "file": "apps/desktop/client/shell/main/characterGraph/context.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "991 lines (limit 800)",
-      "line": 991,
+      "sample": "990 lines (limit 800)",
+      "line": 990,
       "count": 1,
-      "maxLines": 991
+      "maxLines": 990
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/characterGraph/nativeOwner.ts|<file-lines>|max-lines:800",
@@ -4398,10 +4398,10 @@
       "file": "apps/desktop/client/shell/main/characterGraph/nativeOwner.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1460 lines (limit 800)",
-      "line": 1460,
+      "sample": "1419 lines (limit 800)",
+      "line": 1419,
       "count": 1,
-      "maxLines": 1460
+      "maxLines": 1419
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/characterGraph/producer.ts|<file-lines>|max-lines:800",
@@ -4530,10 +4530,10 @@
       "file": "apps/desktop/client/shell/main/db/narrativeReadQualification.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1956 lines (limit 800)",
-      "line": 1956,
+      "sample": "1955 lines (limit 800)",
+      "line": 1955,
       "count": 1,
-      "maxLines": 1956
+      "maxLines": 1955
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/qualifiedWorldRead.ts|<file-lines>|max-lines:800",
@@ -5531,10 +5531,10 @@
       "file": "apps/desktop/client/shell/main/ipc/worldSimV2Ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4018 lines (limit 800)",
-      "line": 4018,
+      "sample": "4015 lines (limit 800)",
+      "line": 4015,
       "count": 1,
-      "maxLines": 4018
+      "maxLines": 4015
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/lifecycle/mainShutdownCoordinator.ts|<file-lines>|max-lines:800",
@@ -6158,10 +6158,10 @@
       "file": "apps/desktop/client/shell/main/runtime/nativeChapterSourceReceipt.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1238 lines (limit 800)",
-      "line": 1238,
+      "sample": "1236 lines (limit 800)",
+      "line": 1236,
       "count": 1,
-      "maxLines": 1238
+      "maxLines": 1236
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/authority.ts|<file-lines>|max-lines:800",
@@ -6235,10 +6235,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostToolsAndProjection.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3570 lines (limit 800)",
-      "line": 3570,
+      "sample": "3569 lines (limit 800)",
+      "line": 3569,
       "count": 1,
-      "maxLines": 3570
+      "maxLines": 3569
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostTurnEngine.ts|<file-lines>|max-lines:800",
@@ -6774,10 +6774,10 @@
       "file": "apps/desktop/client/ui/src/features/characterGraph/CharacterGraphPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2084 lines (limit 800)",
-      "line": 2084,
+      "sample": "2083 lines (limit 800)",
+      "line": 2083,
       "count": 1,
-      "maxLines": 2084
+      "maxLines": 2083
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/characterGraph/CharacterGraphWorkspace.tsx|<file-lines>|max-lines:800",
@@ -7291,10 +7291,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/CardForm.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2779 lines (limit 800)",
-      "line": 2779,
+      "sample": "2616 lines (limit 800)",
+      "line": 2616,
       "count": 1,
-      "maxLines": 2779
+      "maxLines": 2616
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/setting/CardSchemaDrawer.tsx|<file-lines>|max-lines:800",
@@ -7368,10 +7368,10 @@
       "file": "apps/desktop/client/ui/src/features/setting/SettingPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1302 lines (limit 800)",
-      "line": 1302,
+      "sample": "1181 lines (limit 800)",
+      "line": 1181,
       "count": 1,
-      "maxLines": 1302
+      "maxLines": 1181
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/source-updates/SourceUpdatesWorkspace.tsx|<file-lines>|max-lines:800",
@@ -16540,27 +16540,7 @@
       "symbol": "readCharacterGraphWriteState->projectDocumentSchema.parse",
       "anchor": "95726aa3ebeba33b",
       "sample": "const document = projectDocumentSchema.parse(raw.doc);",
-      "line": 335,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-unwrapped-project-parse|apps/desktop/client/shell/main/characterGraph/context.ts|openCharacterGraphContext->projectDocumentSchema.parse|447230657d6879a1",
-      "rule": "no-unwrapped-project-parse",
-      "file": "apps/desktop/client/shell/main/characterGraph/context.ts",
-      "symbol": "openCharacterGraphContext->projectDocumentSchema.parse",
-      "anchor": "447230657d6879a1",
-      "sample": "const document = projectDocumentSchema.parse(read.doc);",
-      "line": 184,
-      "count": 1
-    },
-    {
-      "fingerprint": "no-unwrapped-project-parse|apps/desktop/client/shell/main/characterGraph/context.ts|openDualTrackGraphContext->projectDocumentSchema.parse|447230657d6879a1",
-      "rule": "no-unwrapped-project-parse",
-      "file": "apps/desktop/client/shell/main/characterGraph/context.ts",
-      "symbol": "openDualTrackGraphContext->projectDocumentSchema.parse",
-      "anchor": "447230657d6879a1",
-      "sample": "const document = projectDocumentSchema.parse(read.doc);",
-      "line": 552,
+      "line": 336,
       "count": 1
     },
     {

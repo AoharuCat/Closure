@@ -42,6 +42,7 @@ import type { ImageOperationCaller } from '../../../imageStudio/imageOperation';
 import type { JsonValue } from '@earendil-works/chord/json';
 import { assertPlanTurnCurrent, currentChatgptPlanTurn } from '../chatgptPlanNative';
 import { resolveProjectWorkIdentity } from '../../../fs/sourceObserver';
+import { verifyOrRenewDocumentOwnerLease } from './ownerLeaseCheck';
 import { observeNativeResearchQuery } from '../nativeResearchManifest';
 import {
   type NativeEnhancedSummaryIntake,
@@ -943,15 +944,13 @@ export function createHostToolsAndProjection(deps: {
     const current = documentWorkIdentity();
     if (current.workId !== identity.workId || current.registryId !== identity.registryId)
       throw new Error('native-document-work-changed');
-    if (renewLease) host.runtime.owner.renew(host.runtime.adapter);
-    withNativeReadonlySnapshot(projectPath, (tx) => {
-      host.runtime.owner.guard(tx);
-      const lease = tx.getSync<{ lease_expires_at_ms: number }>(
-        'SELECT lease_expires_at_ms FROM closure_pi_owner WHERE singleton=1',
-      );
-      if (!lease || lease.lease_expires_at_ms <= now())
-        throw new Error('native-document-owner-lease-expired');
-    });
+    verifyOrRenewDocumentOwnerLease(
+      projectPath,
+      host.runtime.owner,
+      host.runtime.adapter,
+      now,
+      renewLease,
+    );
   };
   const qualifyImageCaller = (caller: ImageOperationCaller) => {
     assertProject(caller.capture.projectPath);

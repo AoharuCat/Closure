@@ -10,12 +10,14 @@
  * 永不 quarantine/repair；字段缺席/畸形 → undefined（调用方以 witness-undefined 语义
  * 走 unknown-episode，不猜顺序、不修文件）。
  */
-import { realpathSync } from 'node:fs';
-import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
-import { assertSafePath, assertWithinProject } from '../../ipc/pathGuard';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import {
+  deepFreezeValue,
+  NATIVE_DOC_CACHE_MAX,
+  readNativeProjectDocumentCached,
+  sameBigIntFileStat,
+  verifyProjectYamlStatForCache,
+} from '../nativeProjectDocumentCache';
 
 /** bounded project.yaml 字段抽取（只取 read-context 所需三块；非字段一律忽略，永不修复文件）。 */
 export const readContextProjectSchema = z.object({
@@ -78,32 +80,82 @@ export function projectReadContextFacts(value: unknown): ReadContextProjectFacts
   };
 }
 
+interface ReadContextFactsCacheEntry {
+  readonly dirDev: bigint;
+  readonly dirIno: bigint;
+  readonly dev: bigint;
+  readonly ino: bigint;
+  readonly size: bigint;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+  readonly facts: ReadContextProjectFacts;
+}
+
+const readContextFactsCache = new Map<string, ReadContextFactsCacheEntry>();
+
+export function invalidateReadContextProjectFactsCache(): void {
+  readContextFactsCache.clear();
+}
+
 /**
  * bounded 直读 project facts；文件缺席/字段畸形 → undefined。character 身份全集 =
  * type==='character' 卡 id（buildNativeReadContext 的稳定身份匹配输入）。
+ * 启用 stat+realpath+dirIno+nlink=1+100ms racy-guard 深冻结 LRU 缓存；未命中或 100ms 热写窗内
+ * 均走 `readNativeConsumedFile` 16 MiB 同描述符有界直读，永不修复文件。
  */
 export function readReadContextProjectFacts(
   projectPath: string,
 ): ReadContextProjectFacts | undefined {
   try {
-    assertSafePath(projectPath);
-    const physical = realpathSync.native(path.resolve(projectPath));
-    const projectFile = path.join(physical, 'project.yaml');
-    assertWithinProject(physical, projectFile);
-    // The existing source reader owns the same-descriptor 16 MiB byte window,
-    // regular-file/link/identity checks and strict UTF-8 decoding. Never repair.
-    const read = readNativeConsumedFile(projectFile, physical);
-    if (read.bytes === null) return undefined;
-    // The project directory itself must not have redirected while the descriptor
-    // was open. A transported path or an earlier directory check is no authority.
-    if (
-      realpathSync.native(path.resolve(projectPath)) !== physical ||
-      realpathSync.native(physical) !== physical
-    )
-      return undefined;
-    assertSafePath(projectPath);
-    assertWithinProject(physical, projectFile);
-    return projectReadContextFacts(yaml.parse(read.bytes.toString('utf8')));
+    const verified = verifyProjectYamlStatForCache(projectPath, true);
+    if (verified) {
+      const cached = readContextFactsCache.get(verified.cacheKey);
+      if (cached) {
+        if (
+          cached.dirDev === verified.dirStat.dev &&
+          cached.dirIno === verified.dirStat.ino &&
+          sameBigIntFileStat(verified.fileStat, cached)
+        ) {
+          readContextFactsCache.delete(verified.cacheKey);
+          readContextFactsCache.set(verified.cacheKey, cached);
+          return cached.facts;
+        }
+        readContextFactsCache.delete(verified.cacheKey);
+      }
+    }
+    const read = readNativeProjectDocumentCached(projectPath, { requireSafePath: true });
+    const facts = deepFreezeValue(projectReadContextFacts(read.doc));
+    const fp = read.source.fingerprint;
+    if (fp) {
+      const postVerified = verifyProjectYamlStatForCache(projectPath, true);
+      if (
+        postVerified &&
+        sameBigIntFileStat(postVerified.fileStat, {
+          dev: BigInt(fp.dev),
+          ino: BigInt(fp.ino),
+          size: BigInt(fp.size),
+          mtimeNs: BigInt(fp.mtimeNs),
+          ctimeNs: BigInt(fp.ctimeNs),
+        })
+      ) {
+        readContextFactsCache.delete(postVerified.cacheKey);
+        if (readContextFactsCache.size >= NATIVE_DOC_CACHE_MAX) {
+          const oldest = readContextFactsCache.keys().next().value;
+          if (oldest !== undefined) readContextFactsCache.delete(oldest);
+        }
+        readContextFactsCache.set(postVerified.cacheKey, {
+          dirDev: postVerified.dirStat.dev,
+          dirIno: postVerified.dirStat.ino,
+          dev: postVerified.fileStat.dev,
+          ino: postVerified.fileStat.ino,
+          size: postVerified.fileStat.size,
+          mtimeNs: postVerified.fileStat.mtimeNs,
+          ctimeNs: postVerified.fileStat.ctimeNs,
+          facts,
+        });
+      }
+    }
+    return facts;
   } catch {
     return undefined;
   }

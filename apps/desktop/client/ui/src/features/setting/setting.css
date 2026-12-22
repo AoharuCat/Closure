@@ -506,42 +506,12 @@
   }
 }
 
-.setting-chips .setting-chip.setting-chip--ai-supplement {
-  border-color: var(--accent);
-  color: var(--accent-strong, var(--accent));
-}
-
-.setting-chips .setting-chip.setting-chip--ai-supplement.is-on {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--on-surface);
-  font-weight: 600;
-}
-
 .setting-group-head-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
   padding-right: var(--space-sm);
-}
-
-.setting-ai-group-accept {
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
-  color: var(--on-surface);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
-  padding: var(--space-3xs) var(--space-sm);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--duration-faster) var(--curve-easy-ease);
-}
-
-.setting-ai-group-accept:hover {
-  border-color: var(--accent-strong, var(--accent));
 }
 
 .setting-groups .setting-cardrow.closure-panel-row {
@@ -560,8 +530,7 @@
   margin-left: auto;
 }
 
-.setting-cardrow-badges,
-.setting-cardrow-ai-actions {
+.setting-cardrow-badges {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3xs);
@@ -592,47 +561,6 @@
   height: 0.875rem;
   font-size: var(--fontSizeBase300, 0.875rem);
   flex-shrink: 0;
-}
-
-.setting-cardrow-ai-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-2xs);
-  border-radius: var(--radius-2xs);
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-strong, var(--accent));
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.setting-cardrow-ai-badge.is-field_update {
-  border-color: var(--info, var(--accent));
-  color: var(--info, var(--accent-strong, var(--accent)));
-}
-
-.setting-ai-row-btn {
-  border: 1px solid var(--border-default);
-  background: var(--surface-container-lowest);
-  color: var(--on-surface);
-  border-radius: var(--radius-2xs);
-  font: inherit;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
-  padding: var(--space-3xs) var(--space-xs);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.setting-ai-row-btn--accept:hover {
-  border-color: var(--success);
-  color: var(--success);
-}
-.setting-ai-row-btn--reject:hover {
-  border-color: var(--error);
-  color: var(--error);
 }
 
 .setting-cardrow-char-tier,

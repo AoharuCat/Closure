@@ -78,7 +78,6 @@ export interface CharacterIdleActionsSubblockProps {
   idleActions: unknown;
   cardId: string;
   readOnly?: boolean;
-  isPathAiUpdated?: (path: string) => boolean;
   onChange: (next: CharacterIdleActions | undefined) => void;
   t: Translate;
 }
@@ -87,34 +86,29 @@ export function CharacterIdleActionsSubblock({
   idleActions: rawIdleActions,
   cardId,
   readOnly = false,
-  isPathAiUpdated,
   onChange,
   t,
 }: CharacterIdleActionsSubblockProps) {
   const normalized = useMemo(() => coerceCharacterIdleActions(rawIdleActions), [rawIdleActions]);
   const filledCount = countIdleActionFields(normalized);
   const hasAnyData = filledCount > 0;
-  const hasAnyAiUpdate = Boolean(
-    isPathAiUpdated?.('appearance.idleActions') ||
-      IDLE_ACTION_SLOTS.some((slot) => isPathAiUpdated?.(slot.path)),
-  );
 
-  const [expanded, setExpanded] = useState<boolean>(() => hasAnyData || hasAnyAiUpdate);
+  const [expanded, setExpanded] = useState<boolean>(() => hasAnyData);
   const prevFilledRef = useRef<number>(filledCount);
   const bodyId = `${useId()}-idle-actions-body`;
 
   useEffect(() => {
-    setExpanded(hasAnyData || hasAnyAiUpdate);
+    setExpanded(hasAnyData);
     prevFilledRef.current = filledCount;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardId]);
 
   useEffect(() => {
-    if ((filledCount > 0 && prevFilledRef.current === 0) || hasAnyAiUpdate) {
+    if (filledCount > 0 && prevFilledRef.current === 0) {
       setExpanded(true);
     }
     prevFilledRef.current = filledCount;
-  }, [filledCount, hasAnyAiUpdate]);
+  }, [filledCount]);
 
   const commitSlot = (slotKey: IdleActionSlotKey, rawValue: string) => {
     if (readOnly) return;
@@ -142,11 +136,7 @@ export function CharacterIdleActionsSubblock({
   );
 
   return (
-    <div
-      className={`idle-actions-subblock${hasAnyAiUpdate ? ' is-ai-updated' : ''}`}
-      data-card-form-idle-actions
-      data-ai-updated-field={hasAnyAiUpdate ? 'appearance.idleActions' : undefined}
-    >
+    <div className="idle-actions-subblock" data-card-form-idle-actions>
       <div className="idle-actions-header-row">
         <button
           type="button"
@@ -165,11 +155,6 @@ export function CharacterIdleActionsSubblock({
             <Badge size="small" appearance="outline" color="subtle" data-idle-actions-count>
               {t('settingLocksTimeline.characterCraft.idleActionsCount', { count: filledCount })}
             </Badge>
-          )}
-          {hasAnyAiUpdate && (
-            <span className="card-form-ai-field-tag">
-              {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-            </span>
           )}
           {!expanded && summaryBits.length > 0 && (
             <span className="idle-actions-header-summary" data-idle-actions-summary>
@@ -204,13 +189,11 @@ export function CharacterIdleActionsSubblock({
             <div className="idle-actions-grid">
               {IDLE_ACTION_SLOTS.map((slot) => {
                 const label = labelFor('character', slot.path, t);
-                const slotAiUpdated = Boolean(isPathAiUpdated?.(slot.path));
                 return (
                   <div
                     key={slot.key}
-                    className={`idle-actions-slot ${slot.toneClass}${slotAiUpdated ? ' is-ai-updated' : ''}`}
+                    className={`idle-actions-slot ${slot.toneClass}`}
                     data-idle-action-slot={slot.key}
-                    data-ai-updated-field={slotAiUpdated ? slot.path : undefined}
                   >
                     <div className="idle-actions-slot-head">
                       <span className="idle-actions-slot-label">
@@ -222,11 +205,6 @@ export function CharacterIdleActionsSubblock({
                         />
                         <span>{label}</span>
                       </span>
-                      {slotAiUpdated && (
-                        <span className="card-form-ai-field-tag">
-                          {t('settingLocksTimeline.aiSupplement.fieldUpdatedTag')}
-                        </span>
-                      )}
                     </div>
                     <FormTextControl
                       multiline

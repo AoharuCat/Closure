@@ -431,7 +431,7 @@ describe('Wave 3C — Setting Card Locks, AI Supplements, Masquerade/Suppression
     });
   });
 
-  it('4. SettingPage & SettingCardList：锁角标、[AI 补充]/[AI 更新] 徽标、只看 AI 补充 (N)、单行转正/撤回删除与本组一键确认', () => {
+  it('4. SettingPage & SettingCardList：锁角标可见，且已移除全部 [AI 补充]/[AI 更新]/只看 AI 补充/单行转正与批量确认 UI', () => {
     const cards = [
       {
         ...makeCharacterCard({
@@ -486,56 +486,29 @@ describe('Wave 3C — Setting Card Locks, AI Supplements, Masquerade/Suppression
     seedSettingStore(cards);
     const { container } = render(<SettingPage />);
 
-    // 单卡锁角标与 AI 徽标可见
+    // 单卡锁角标保留可见
     expect(
       container.querySelector('[data-setting-card-locked="full_card"]')?.textContent,
     ).toContain('整卡锁');
-    expect(container.querySelector('[data-setting-card-ai="new_card"]')?.textContent).toBe(
-      '[AI 补充]',
-    );
-    expect(container.querySelector('[data-setting-card-ai="field_update"]')?.textContent).toBe(
-      '[AI 更新]',
-    );
 
-    // 顶部「只看 AI 补充 (3)」胶囊开启后，未标 AI 补充的沈夜澜隐藏
-    const aiFilterBtn = container.querySelector('[data-setting-ai-filter]') as HTMLButtonElement;
-    expect(aiFilterBtn.textContent).toContain('只看 AI 补充 (3)');
-    fireEvent.click(aiFilterBtn);
-    expect(container.querySelector('[data-setting-card-id="char-locked"]')).toBeNull();
+    // 所有 AI 补充卡仍正常展示（不报错、不丢失）
+    expect(container.querySelector('[data-setting-card-id="char-locked"]')).not.toBeNull();
     expect(container.querySelector('[data-setting-card-id="char-ai-new"]')).not.toBeNull();
     expect(container.querySelector('[data-setting-card-id="char-ai-update"]')).not.toBeNull();
+    expect(container.querySelector('[data-setting-card-id="gf-ai-new"]')).not.toBeNull();
 
-    // 对 field_update 卡点击行内「✕ 删除」（实为撤回补充），恢复 previousSnapshot
-    fireEvent.click(container.querySelector('[data-ai-row-reject="char-ai-update"]')!);
-    const afterRevertCards = useAppStore.getState().creativeFields.asset_cards as Array<
-      Record<string, any>
-    >;
-    const revertedLin = afterRevertCards.find((c) => c.id === 'char-ai-update')!;
-    expect(revertedLin.personality.surface).toBe('见习书记');
-    expect(revertedLin.aiSupplement).toBeUndefined();
-
-    // 对 new_card 卡点击行内「✕ 删除」，直接移除该 AI 新补充卡
-    fireEvent.click(container.querySelector('[data-ai-row-reject="gf-ai-new"]')!);
-    const afterRemoveCards = useAppStore.getState().creativeFields.asset_cards as Array<
-      Record<string, any>
-    >;
-    expect(afterRemoveCards.some((c) => c.id === 'gf-ai-new')).toBe(false);
-
-    // 对人物组剩余 AI 补充卡点击「本组一键全部确认」
-    const bulkBtn = container.querySelector(
-      '[data-setting-ai-accept-group="character"]',
-    ) as HTMLButtonElement;
-    expect(bulkBtn).not.toBeNull();
-    fireEvent.click(bulkBtn);
-
-    const finalCards = useAppStore.getState().creativeFields.asset_cards as Array<
-      Record<string, any>
-    >;
-    const acceptedNew = finalCards.find((c) => c.id === 'char-ai-new')!;
-    expect(acceptedNew.aiSupplement.pendingReview).toBe(false);
+    // 所有多余的 [AI 补充]/[AI 更新] 徽标、只看 AI 补充胶囊、单行转正/撤回删除条与批量确认钮均已移除
+    expect(container.querySelector('[data-setting-card-ai]')).toBeNull();
+    expect(container.querySelector('[data-setting-ai-filter]')).toBeNull();
+    expect(container.querySelector('[data-ai-row-accept]')).toBeNull();
+    expect(container.querySelector('[data-ai-row-reject]')).toBeNull();
+    expect(container.querySelector('[data-setting-ai-accept-group]')).toBeNull();
+    expect(container.textContent).not.toContain('[AI 补充]');
+    expect(container.textContent).not.toContain('[AI 更新]');
+    expect(container.textContent).not.toContain('只看 AI 补充');
   });
 
-  it('5. CardForm 单卡防改锁三态胶囊切换、作者本人手改顺畅不死锁、详情横幅撤回恢复快照', () => {
+  it('5. CardForm 单卡防改锁三态胶囊切换、作者本人手改顺畅不死锁，且不显示 AI 补充横幅与字段标记', () => {
     const onSave = vi.fn();
     let current = makeCharacterCard({
       personality: { coreTraits: ['冷静'], surface: 'AI 改写后的新表象' },
@@ -561,33 +534,13 @@ describe('Wave 3C — Setting Card Locks, AI Supplements, Masquerade/Suppression
       />,
     );
 
-    // 1) AI 补充详情横幅可见，标注来源章节与涉及字段，对应字段带 AI 新更标记
-    const banner = view.container.querySelector('[data-card-ai-banner="field_update"]')!;
-    expect(banner.textContent).toContain('源自第 12 章');
-    expect(banner.textContent).toContain('表层表现');
-    expect(
-      view.container.querySelector('[data-ai-updated-field="personality.surface"]'),
-    ).not.toBeNull();
-
-    // 2) 点击「↶ 撤回本次补充」恢复 previousSnapshot
-    fireEvent.click(view.container.querySelector('[data-card-ai-revert]')!);
-    expect((current as Extract<AssetCard, { type: 'character' }>).personality?.surface).toBe(
-      '作者原写表象',
-    );
-    expect(current.aiSupplement).toBeUndefined();
-
-    view.rerender(
-      <CardForm
-        card={current}
-        onSave={(next) => {
-          current = next;
-          onSave(next);
-        }}
-      />,
-    );
+    // 1) AI 补充详情横幅与字段「AI 新更」标记均已移除
     expect(view.container.querySelector('[data-card-ai-banner]')).toBeNull();
+    expect(view.container.querySelector('[data-ai-updated-field]')).toBeNull();
+    expect(view.container.querySelector('[data-card-ai-accept]')).toBeNull();
+    expect(view.container.querySelector('[data-card-ai-revert]')).toBeNull();
 
-    // 3) 标题栏一键切换「保护核心人设」→「整卡冻结」→ 作者本人仍可自由手改任何字段不死锁！
+    // 2) 标题栏一键切换「保护核心人设」→「整卡冻结」→ 作者本人仍可自由手改任何字段不死锁！
     fireEvent.click(view.container.querySelector('[data-card-lock-option="core_identity"]')!);
     expect(current.locked).toBe(true);
     expect(current.lockScope).toBe('core_identity');

@@ -278,6 +278,29 @@ async function prepareDurableSchemaV2ToV3Upgrade(
   }
 }
 
+/** Idempotent partial expression indexes on `entries` for character-graph action lookups. */
+function ensureClosurePiEntriesIndexes(adapter: BetterSqliteAdapter): void {
+  const hasEntries =
+    adapter.querySync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'entries'",
+    ).length > 0;
+  if (!hasEntries) return;
+  adapter.transactionSync((tx) => {
+    tx.runSync(`CREATE INDEX IF NOT EXISTS closure_pi_entries_char_graph_author_read ON entries (
+      json_extract(record,'$.data.packet.registryId'),
+      json_extract(record,'$.data.event.kind'),
+      json_extract(record,'$.data.event.factsHash'),
+      json_extract(record,'$.data.packet.source.sha256'),
+      id
+    ) WHERE json_extract(record,'$.kind')='closure.character-graph-action'`);
+    tx.runSync(`CREATE INDEX IF NOT EXISTS closure_pi_entries_char_graph_command ON entries (
+      json_extract(record,'$.data.packet.registryId'),
+      json_extract(record,'$.data.event.kind'),
+      id
+    ) WHERE json_extract(record,'$.kind')='closure.character-graph-action'`);
+  });
+}
+
 function openClosurePiStorageConnection(
   options: ClosurePiStorageOptions,
 ): Promise<ClosurePiStorageHandle> {
@@ -334,7 +357,10 @@ function openClosurePiStorageConnection(
   return prepareDurableSchemaV2ToV3Upgrade(adapter, options.dbPath, now).then(
     () =>
       SqliteStorage.open(adapter).then(
-        (storage) => ({ adapter, storage, fence, facts }),
+        (storage) => {
+          ensureClosurePiEntriesIndexes(adapter);
+          return { adapter, storage, fence, facts };
+        },
         (error: unknown) => {
           // SqliteStorage.open 失败时已自行 close facade；宿主 owner 行保持（下一 owner
           // 按 lease 规则接棒），不留执行假象。

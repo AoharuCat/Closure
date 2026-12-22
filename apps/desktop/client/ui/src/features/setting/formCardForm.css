@@ -539,7 +539,6 @@ button.card-form-sect-header:hover {
 
 .card-form-identity-hint,
 .card-form-author-disclaimer,
-.card-form-ai-banner-source,
 .card-form-custom-hint,
 .card-form-subcard-count,
 .card-form-subcard-muted,
@@ -912,7 +911,6 @@ button.card-form-sect-header:hover {
 }
 
 .card-temporal-htpov-bar,
-.card-form-ai-banner-head,
 .card-form-field-label-row,
 .card-timeline-node-head,
 .card-form-char-tier-title-wrap,
@@ -1242,74 +1240,6 @@ button.card-form-sect-header:hover {
   font-size: var(--fontSizeBase200, 0.75rem);
   line-height: var(--lineHeightBase200, 1rem);
   white-space: nowrap;
-}
-
-.card-form-ai-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-sm) var(--space-md);
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--accent);
-  background: var(--accent-soft);
-}
-
-.card-form-ai-banner-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
-  min-width: 0;
-  flex: 1 1 16rem;
-}
-
-.card-form-ai-banner-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3xs);
-  font-size: var(--fontSizeBase200, 0.75rem);
-  font-weight: 600;
-  color: var(--accent-strong, var(--accent));
-}
-
-.card-form-ai-banner-title,
-.card-form-ai-banner-fields {
-  margin: 0;
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
-  color: var(--on-surface);
-}
-
-.card-form-ai-banner-fields {
-  color: var(--on-surface-variant);
-}
-
-.card-form-ai-banner-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-shrink: 0;
-}
-
-.card-form-field.is-ai-updated,
-.card-form-sect-lead.is-ai-updated {
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-sm);
-  border-left: 3px solid var(--accent);
-  background: var(--surface-container-low, var(--surface-container));
-}
-
-.card-form-ai-field-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-2xs);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent-strong, var(--accent));
-  font-size: var(--fontSizeBase200, 0.75rem);
-  line-height: var(--lineHeightBase200, 1rem);
-  font-weight: 600;
 }
 
 .card-form-custom-head,

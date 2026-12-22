@@ -5,7 +5,6 @@ import {
   episodeOutlinesSchema,
   hasExplicitR18Tag,
   isAdultOnlyAssetCard,
-  projectDocumentSchema,
   relationshipGraphSchema,
   resolveEffectiveCharacterTier,
   type ActorAgendaClock,
@@ -51,7 +50,8 @@ import {
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
 } from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
+import { narrowDualTrackDocSchema, narrowGraphContextDocSchema } from './readonlyGraphState';
 import { graphSelectionProjection } from './selectionIdentity';
 
 export const CHARACTER_GRAPH_LIMITS = Object.freeze({
@@ -104,7 +104,7 @@ export class GraphWorkBudget {
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const graphProjectSourceRevision = (
-  source: ReturnType<typeof readNativeChapterProjectDocumentWithSha>['source'],
+  source: ReturnType<typeof readNativeChapterProjectDocumentWithShaReadonly>['source'],
 ) => hash(source);
 
 /** Exactly the reviewed consumer's matching key. It is never an authority. */
@@ -180,8 +180,8 @@ export async function openCharacterGraphContext(
     throw new CharacterGraphUnavailable('belief-scope-unavailable');
   if (!['authored', 'history', 'belief'].includes(mode))
     throw new CharacterGraphUnavailable('mode-unavailable');
-  const read = meter.read(() => readNativeChapterProjectDocumentWithSha(registered.path!));
-  const document = projectDocumentSchema.parse(read.doc);
+  const read = meter.read(() => readNativeChapterProjectDocumentWithShaReadonly(registered.path!));
+  const document = narrowGraphContextDocSchema.parse(read.doc);
   const parsedGraph =
     read.doc.relationship_graph === undefined
       ? undefined
@@ -198,8 +198,7 @@ export async function openCharacterGraphContext(
     graph: parsedGraph,
     rawRelationshipGraph: read.doc.relationship_graph,
   });
-  const graph = filtered.graph;
-  const cards = filtered.cards;
+  const { graph, cards } = filtered;
   const sourceRevision = graphProjectSourceRevision(read.source);
   const context: GraphContext = {
     projectId,
@@ -208,8 +207,6 @@ export async function openCharacterGraphContext(
     storyTimeRef: hash(scope.context.t),
     povRef: hash(scope.context.pov),
     sourceRevision,
-    // This identifies the exact scope, not the unqueried world collection. The
-    // supplier must qualify/pin each selected generation and revalidate at delivery.
     projectionRevision:
       graphSelectionProjection(scope.context) ??
       hash([scope.context.contextSha256, sourceRevision]),
@@ -226,7 +223,9 @@ export async function openCharacterGraphContext(
     )
       throw new Error('character-graph-registration-changed');
     await meter.read(() => scope.revalidate());
-    const current = meter.read(() => readNativeChapterProjectDocumentWithSha(registered.path!));
+    const current = meter.read(() =>
+      readNativeChapterProjectDocumentWithShaReadonly(registered.path!),
+    );
     if (JSON.stringify(current.source) !== JSON.stringify(read.source))
       throw new Error('character-graph-source-changed');
     scope.assertSourcesCurrent();
@@ -548,8 +547,8 @@ export function openDualTrackGraphContext(
   const projectPath = path.resolve(input.projectPath);
   assertSafePath(projectPath);
 
-  const read = readNativeChapterProjectDocumentWithSha(projectPath);
-  const document = projectDocumentSchema.parse(read.doc);
+  const read = readNativeChapterProjectDocumentWithShaReadonly(projectPath);
+  const document = narrowDualTrackDocSchema.parse(read.doc);
   const graph =
     read.doc.relationship_graph === undefined
       ? undefined
