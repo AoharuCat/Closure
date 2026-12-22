@@ -209,6 +209,10 @@ import {
 } from './typesAndGuards';
 import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
+import {
+  createProjectionRefusalObserver,
+  recordCommittedToolResultOnHost,
+} from './preWriteCheckpoint';
 
 const NATIVE_OVERFLOW_COMPACTION_AUDIT_ERROR_RE =
   /(?:request_too_large\s*:.*native\s+compaction\s+required|cli-acp-input-transfer-unqualified|cli-acp-context-reset)/i;
@@ -1703,25 +1707,9 @@ export function createHostToolsAndProjection(deps: {
               });
         const isDualModeProposalTool =
           options.authorApplication !== undefined &&
-          [
-            'genre_contract_update',
-            'asset_cards_update',
-            'setting_md_update',
-            'story_decisions_update',
-            'outline_update',
-            'scene_graph_update',
-            'overview_update',
-            'creative_brief_update',
-            'creative_preferences_update',
-            'growth_curve_update',
-            'pacing_curve_update',
-            'episode_outlines_update',
-            'promise_ledger_update',
-            'arc_ledger_update',
-            'info_release_map_update',
-            'emotion_curve_update',
-            'story_sync_apply',
-          ].includes(spec.id) &&
+          'genre_contract_update asset_cards_update setting_md_update story_decisions_update outline_update scene_graph_update overview_update creative_brief_update creative_preferences_update growth_curve_update pacing_curve_update episode_outlines_update promise_ledger_update arc_ledger_update info_release_map_update emotion_curve_update story_sync_apply'
+            .split(' ')
+            .includes(spec.id) &&
           !(isPlainObject(args) && args.autoApply === true);
         const shouldUseOperationTool =
           (NATIVE_CHAPTER_SOURCE_TOOL_IDS.includes(spec.id) ||
@@ -3086,6 +3074,30 @@ export function createHostToolsAndProjection(deps: {
       },
     });
     const observedBlocks = new Map<number, { field: 'text' | 'reasoning'; text: string }>();
+    const clearStreamState = (): void => {
+      streamMessageId = undefined;
+      activeGenKey = undefined;
+      streamStartedAtMs = undefined;
+      firstNonEmptyDeltaAtMs = undefined;
+      stepRequestStartMs.delete(conversationId);
+      observedBlocks.clear();
+    };
+    const startFreshStream = (useStepStart: boolean): string => {
+      observedBlocks.clear();
+      streamStartedAtMs = useStepStart ? (stepRequestStartMs.get(conversationId) ?? now()) : now();
+      firstNonEmptyDeltaAtMs = undefined;
+      streamMessageId = `pi-stream-${randomUUID()}`;
+      return streamMessageId;
+    };
+    const refusalObserver = createProjectionRefusalObserver({
+      host,
+      conversationId,
+      now,
+      onEvent,
+      notifyRetry: (retry) => notifyModelRetryEvent(retry, capturedRetryObserver?.onRetry),
+      clearStreamState,
+      resetStreamForReplacement: () => startFreshStream(false),
+    });
     const emitBlock = (contentIndex: number, block: AssistantMessage['content'][number]): void => {
       if (streamMessageId === undefined || block.type === 'toolCall') return;
       const field = block.type === 'text' ? 'text' : 'reasoning';
@@ -3111,6 +3123,7 @@ export function createHostToolsAndProjection(deps: {
       suppressDeltas: boolean,
     ): Promise<void> => {
       if (await compactionProjection.handleCommittedEntry(entry)) return;
+      if (refusalObserver.handleCommittedEntry(entry)) return;
       const rawMessage = entry.model?.[0] as
         | AssistantMessage
         | UserMessage
@@ -3120,6 +3133,13 @@ export function createHostToolsAndProjection(deps: {
       if (rawMessage === undefined) return;
       if (rawMessage.role === 'toolResult') {
         const result = rawMessage;
+        recordCommittedToolResultOnHost(
+          host,
+          conversationId,
+          Number(entry.id),
+          result.toolCallId,
+          result.toolName,
+        );
         const occurrence = host.occurrenceByCall.get(conversationId)?.get(String(entry.byTaskId));
         const output = result.content
           .map((part) => (part.type === 'text' ? (part as TextContent).text : ''))
@@ -3132,28 +3152,21 @@ export function createHostToolsAndProjection(deps: {
           toolName: result.toolName,
           output,
           isError: result.isError === true,
-          ...(result.details !== undefined && typeof result.details === 'object'
-            ? { metadata: result.details as Record<string, unknown> }
-            : {}),
+          metadata:
+            result.details !== undefined && typeof result.details === 'object'
+              ? (result.details as Record<string, unknown>)
+              : undefined,
         });
         return;
       }
       if (rawMessage.role !== 'assistant') return;
       if (isNativeOverflowCompactionAuditMessage(rawMessage)) {
-        streamMessageId = undefined;
-        activeGenKey = undefined;
-        streamStartedAtMs = undefined;
-        firstNonEmptyDeltaAtMs = undefined;
-        stepRequestStartMs.delete(conversationId);
-        observedBlocks.clear();
+        clearStreamState();
+        refusalObserver.resetReplaceCounter();
         return;
       }
       if (streamMessageId === undefined) {
-        observedBlocks.clear();
-        streamStartedAtMs = stepRequestStartMs.get(conversationId) ?? now();
-        firstNonEmptyDeltaAtMs = undefined;
-        streamMessageId = `pi-stream-${randomUUID()}`;
-        onEvent({ kind: 'assistant_start', messageId: streamMessageId });
+        onEvent({ kind: 'assistant_start', messageId: startFreshStream(true) });
         if (!suppressDeltas) emitSnapshot(rawMessage);
       }
       const stepTiming = computeStepTiming({
@@ -3162,12 +3175,9 @@ export function createHostToolsAndProjection(deps: {
         finishedAtMs: now(),
         messageDurationMs: (rawMessage as { durationMs?: unknown }).durationMs,
       });
-      streamMessageId = undefined;
-      activeGenKey = undefined;
-      streamStartedAtMs = undefined;
-      firstNonEmptyDeltaAtMs = undefined;
-      stepRequestStartMs.delete(conversationId);
-      observedBlocks.clear();
+      clearStreamState();
+      refusalObserver.resetReplaceCounter();
+      refusalObserver.syncCommittedAssistantDiagnostics(String(entry.id), rawMessage);
       const visibility = await (await enhancedConversationService(host)).readConversationVisibility(
         conversationId,
       );
@@ -3177,11 +3187,12 @@ export function createHostToolsAndProjection(deps: {
         | UserMessage
         | SystemMessage
         | undefined;
-      if (message === undefined || message.role !== 'assistant') return;
-      if (isNativeOverflowCompactionAuditMessage(message)) return;
       if (
-        safetyRefusalFallbackConversations.has(conversationId) &&
-        isNativeSafetyRefusalAssistantMessage(message)
+        message === undefined ||
+        message.role !== 'assistant' ||
+        isNativeOverflowCompactionAuditMessage(message) ||
+        (safetyRefusalFallbackConversations.has(conversationId) &&
+          isNativeSafetyRefusalAssistantMessage(message))
       ) {
         return;
       }
@@ -3205,13 +3216,14 @@ export function createHostToolsAndProjection(deps: {
           });
         }
       }
-      const usage = projectAssistantUsage(message),
-        timing =
-          stepTiming ??
-          computeStepTiming({
-            finishedAtMs: now(),
-            messageDurationMs: (message as { durationMs?: unknown }).durationMs,
-          });
+      const usage = projectAssistantUsage(message);
+      const timing =
+        stepTiming ??
+        computeStepTiming({
+          finishedAtMs: now(),
+          messageDurationMs: (message as { durationMs?: unknown }).durationMs,
+        });
+      const modelIdentity = reportedModelIdentityOf(message);
       const turnRequestId = toolOriginalRequests.get(conversationId);
       onEvent({
         kind: 'assistant',
@@ -3219,18 +3231,15 @@ export function createHostToolsAndProjection(deps: {
         nativeEntryId: String(entry.id),
         ...(turnRequestId !== undefined ? { turnRequestId } : {}),
         text,
-        ...(reasoning.length > 0 ? { reasoning } : {}),
-        ...(signatures.size === 1 ? { reasoningSignature: [...signatures][0] } : {}),
+        reasoning: reasoning.length > 0 ? reasoning : undefined,
+        reasoningSignature: signatures.size === 1 ? [...signatures][0] : undefined,
         toolCalls,
         modelRef: projectionModelRef(message.provider, message.model),
         stopReason: message.stopReason,
-        ...(reportedModelIdentityOf(message) === undefined
-          ? {}
-          : { modelIdentity: reportedModelIdentityOf(message) }),
-        ...(usage !== undefined ? { usage } : {}),
-        ...(timing !== undefined ? { timing } : {}),
+        modelIdentity,
+        usage,
+        timing,
       } as PiNativeTurnEvent);
-      // Fallback diagnostics anchor on the final assistant frame.
       for (const diagnostic of message.diagnostics ?? []) {
         if (diagnostic.type !== PI_FALLBACK_DIAGNOSTIC_TYPE) continue;
         const details = diagnostic.details as
@@ -3241,7 +3250,7 @@ export function createHostToolsAndProjection(deps: {
               attempt?: number;
             }
           | undefined;
-        if (details?.from === undefined || details.to === undefined) continue;
+        if (!details?.from || !details.to) continue;
         onEvent({
           kind: 'model_fallback',
           from: { keyId: String(details.from.keyId), modelId: String(details.from.modelId) },
@@ -3257,9 +3266,7 @@ export function createHostToolsAndProjection(deps: {
         Number(conversationId) as ConversationId,
         host.context,
       );
-      if (conversation === undefined) {
-        throw new Error(`conversation ${conversationId} not found`);
-      }
+      if (conversation === undefined) throw new Error(`conversation ${conversationId} not found`);
       const handle = await conversation.watch(host.context);
       if (stopped) {
         void handle.stop().catch(() => undefined);
@@ -3278,27 +3285,25 @@ export function createHostToolsAndProjection(deps: {
           lastEntryId = Number(entry.id);
           try {
             await projectCommittedEntry(entry, suppressDeltas);
-          } catch (error) {
+          } catch (err) {
             log(
-              `pi dialogue host: projection entry error (${entry.kind}) for ${conversationId}: ${
-                error instanceof Error ? error.message : String(error)
-              }`,
+              `pi dialogue host: projection entry error (${entry.kind}) for ${conversationId}: ${err instanceof Error ? err.message : String(err)}`,
             );
           }
         }
         try {
           const live = value.docs['pi.live'] as LiveState | undefined;
           compactionProjection.observeLiveState(live);
-          const retryMeta = (
-            live?.generation as
-              | { attempt?: number; retry?: { at?: number; error?: string } }
-              | undefined
-          )?.retry;
+          const gen = live?.generation as
+            | {
+                attempt?: number;
+                retry?: { at?: number; error?: string };
+                message?: AssistantMessage;
+              }
+            | undefined;
+          const retryMeta = gen?.retry;
           if (retryMeta && typeof retryMeta.at === 'number') {
-            const retryAttempt = Math.max(
-              1,
-              (live?.generation as { attempt?: number } | undefined)?.attempt ?? 1,
-            );
+            const retryAttempt = Math.max(1, gen?.attempt ?? 1);
             const retryKey = `${live?.run?.taskId ?? 'run'}:${retryAttempt}:${retryMeta.at}`;
             if (retryKey !== lastRetryEmitKey) {
               lastRetryEmitKey = retryKey;
@@ -3314,33 +3319,27 @@ export function createHostToolsAndProjection(deps: {
               emitConversationRunPhase(conversationId, { phase: 'retrying', startedAtMs: now() });
             }
           }
-          const partial = live?.generation?.message as AssistantMessage | undefined;
+          const partial = gen?.message;
           if (partial !== undefined && partial.role === 'assistant') {
             lastRetryEmitKey = undefined;
-            const genKey = `${live?.run?.taskId ?? 'run'}:${live?.generation?.attempt ?? 0}`;
+            const genKey = `${live?.run?.taskId ?? 'run'}:${gen?.attempt ?? 0}`;
             if (streamMessageId === undefined || activeGenKey !== genKey) {
               activeGenKey = genKey;
-              observedBlocks.clear();
-              streamStartedAtMs = stepRequestStartMs.get(conversationId) ?? now();
-              firstNonEmptyDeltaAtMs = undefined;
-              streamMessageId = `pi-stream-${randomUUID()}`;
-              onEvent({ kind: 'assistant_start', messageId: streamMessageId });
+              refusalObserver.resetReplaceCounter();
+              onEvent({ kind: 'assistant_start', messageId: startFreshStream(true) });
             }
+            refusalObserver.observePartialDiagnostics(partial, genKey);
             if (!suppressDeltas) emitSnapshot(partial);
           }
-        } catch (error) {
+        } catch (err) {
           log(
-            `pi dialogue host: projection partial error for ${conversationId}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
+            `pi dialogue host: projection partial error for ${conversationId}: ${err instanceof Error ? err.message : String(err)}`,
           );
         }
       });
-    })().catch((error) => {
+    })().catch((err) => {
       log(
-        `pi dialogue host: event projection failed for ${conversationId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        `pi dialogue host: event projection failed for ${conversationId}: ${err instanceof Error ? err.message : String(err)}`,
       );
     });
 

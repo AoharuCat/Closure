@@ -119,18 +119,15 @@ export interface PiTextCarrierContext {
   /** Reported request facts survive a later transport/parser failure; this does not certify completeness. */
   readonly onUsage?: (usage: GenerationUsage) => void;
   readonly preparation?: NativeCarrierPreparationContext;
-  /** Request-local byte checks retained through fallback and stream-to-JSON attempts. */
+  /** Request-local byte checks retained through fallback attempts. */
   readonly imageSourceChecks?: Set<() => void>;
 }
 
 export interface PiTextCarrierCallContext extends ProtocolCallContext {
   readonly responseMode?: 'json' | 'stream';
-  /** Explicit transport injection for scripted tests; production uses the request-local fetch. */
   readonly fetch?: typeof globalThis.fetch;
   readonly native?: PiTextCarrierContext;
-  /** Main's current model declaration, captured with this exact resolved target. No grant or new resolution in the carrier. */
   readonly assertImageModelCurrent?: () => void;
-  /** Main rechecks the frozen Google identity, endpoint, safety and selected model without resolving a fallback. */
   readonly assertGoogleModelCurrent?: () => void;
   readonly tavern?: TavernCarrierCallOptions;
   readonly streamWatchdog?: PiStreamWatchdogOptions;
@@ -580,8 +577,7 @@ export function preparePiTextOperands(
       (resolved.protocol === 'openai-compatible' ? '/chat/completions' : '/v1/messages'),
     resolved,
   );
-  // Arbitrary body extensions can carry credentials or undeclared controls.
-  // They still dispatch normally, but cannot become retained reuse evidence.
+  // Reject arbitrary body extensions that could carry credentials or undeclared controls.
   if (!endpoint || Object.keys(resolved.extraBody ?? {}).length > 0) return undefined;
   const body = applyPayloadControls(
     {
@@ -688,6 +684,10 @@ export async function generatePiTextAttempt(
         ...attemptCtx.tavern,
         ...tavernHints,
         ...(tavernHints.projectPath ? { projectPath: tavernHints.projectPath } : {}),
+        ...(attemptCtx.tavern?.onStreamReplacedNotice === undefined &&
+        attemptCtx.draftRollback?.onStreamReplacedNotice
+          ? { onStreamReplacedNotice: attemptCtx.draftRollback.onStreamReplacedNotice }
+          : {}),
         resolved,
         request: attemptRequest,
         onDelta: attemptOnDelta,

@@ -167,6 +167,7 @@ export function captureNativeEnhancedGeneration(
               ...(allAgesResolved.tavernEscalationFallback !== undefined
                 ? { tavernEscalationFallback: allAgesResolved.tavernEscalationFallback }
                 : {}),
+              refusalSameModelRetries: allAgesResolved.refusalSameModelRetries,
               postGenerationTagging: allAgesResolved.postGenerationTagging,
               safetyRefusalFallback: allAgesResolved.safetyRefusalFallback,
             },
@@ -179,6 +180,7 @@ export function captureNativeEnhancedGeneration(
               ...(r18Resolved.tavernEscalationFallback !== undefined
                 ? { tavernEscalationFallback: r18Resolved.tavernEscalationFallback }
                 : {}),
+              refusalSameModelRetries: r18Resolved.refusalSameModelRetries,
               postGenerationTagging: r18Resolved.postGenerationTagging,
               safetyRefusalFallback: r18Resolved.safetyRefusalFallback,
             },

@@ -112,6 +112,7 @@ import {
 export { assertCliInvocationCapabilities };
 import { canAdmitCompactionSummaryAttempt } from './antigravityAcpHangGuards';
 import { executeManagedCliTurnWithTavern } from '../tavernCompat/carrier/cliTavernL1L2Bridge';
+import { isReadonlyToolCall } from '../piDurable/dialogueHost/preWriteCheckpoint';
 export type {
   NativeExternalContextBoundary,
   NativeExternalPartial,
@@ -222,7 +223,7 @@ interface PendingBatch {
   reject: (error: unknown) => void;
 }
 
-/** Minted only after this process has settled its actual successful HTTP response. */
+// Minted after settling a successful HTTP response.
 export interface NativeHttpBoundaryReceipt {
   readonly kind: 'tool-batch' | 'final';
   readonly carrier: PiInvocationCarrier;
@@ -232,7 +233,7 @@ export interface NativeHttpBoundaryReceipt {
   readonly usage?: Usage;
   readonly usageComplete: boolean;
 }
-/** IDs read from the executing native ToolApi, never from provider arguments. */
+// Read from executing native ToolApi, never from provider arguments.
 export interface NativeToolSourceFact {
   readonly toolTaskId: string;
   readonly assistantEntryId: string;
@@ -335,6 +336,7 @@ class NativeExternalInvocation {
   private interruptIssued = false;
   private imageSourceChecks = new Set<() => void>();
   private seen = new Set<string>();
+  private hasMutatingToolCall = false;
   private controller = new AbortController();
   private running?: Promise<void>;
   private rootInput: NativeExternalTurnInput;
@@ -402,11 +404,9 @@ class NativeExternalInvocation {
     return this.firstFailure === undefined ? undefined : { ...this.firstFailure };
   }
   private failureKind(error?: unknown): 'aborted' | 'error' {
-    // Caller Stop wins; internal abort must not turn a latched source error into cancellation.
+    // Waiter owns its own listener; retired streams must not kill live turns.
     if (this.input.signal.aborted) return 'aborted';
-    // A tool-bearing native stream has already ended while its CLI invocation
-    // waits on that batch. Its retired generation signal is not a caller Stop.
-    // Active native cancellation is handled by the stream-owned abort listener.
+    // Retired tool-bearing stream signal is not a caller Stop.
     return (
       this.firstFailure?.kind ??
       (this.controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')
@@ -526,7 +526,7 @@ class NativeExternalInvocation {
   async retireForSupplement(): Promise<void> {
     if (this.retiredForSupplement) return;
     this.markNativeBoundaryStopped(ACP_SUPPLEMENT_RETIRE_REASON);
-    // Retain the qualified source lease as the next physical factory's anchor until outer cleanup.
+    // Retain the qualified source lease until outer cleanup.
     await this.finishClose();
     this.retiredForSupplement = true;
   }
@@ -592,8 +592,7 @@ class NativeExternalInvocation {
     try {
       await this.proveToolConsent(call, spec, source);
     } catch (error) {
-      // A refused source/claim cannot become a recoverable tool error followed
-      // by another provider release. Keep any actual usage and original hold.
+      // Refused source/claim cannot downgrade to a recoverable tool error.
       if (!this.input.signal.aborted && !this.controller.signal.aborted) {
         this.firstFailure ??= {
           kind: this.failureKind(error),
@@ -657,7 +656,7 @@ class NativeExternalInvocation {
     );
     if (!sameArguments(normalized, call.args))
       throw new Error('cli-native-tool-occurrence-mismatch');
-    // Reserve this exact native effect before any asynchronous source/consent check.
+    // Reserve native effect before async source/consent checks.
     this.toolEffects.add(effectId);
     this.toolSources.set(batchId, call.sourceMessageId);
     if (
@@ -797,9 +796,7 @@ class NativeExternalInvocation {
     this.nativeMessages = messages;
     this.nativeOptions = options;
     this.services = services;
-    // A native task can be cancelled independently of the outer author turn
-    // (notably a stock CompactionTask). Its current stream owns this listener;
-    // a completed projection must not cancel a later native segment.
+    // Per-task abort listener owned strictly by the current stream.
     this.detachNativeSignal?.();
     if (options?.signal && options.signal !== this.input.signal) {
       const signal = options.signal;
@@ -875,8 +872,7 @@ class NativeExternalInvocation {
         .then((completion) => this.finishInvocation(completion))
         .catch((error) => this.finishFailedInvocation(error));
     } else if (this.httpCandidate) {
-      // Reserve this exact response before any asynchronous verification. Even
-      // a rejected caller cannot race or replay the successful response receipt.
+      // Reserve response before async verification to prevent replay races.
       const receipt = this.httpBoundary;
       this.httpBoundary = undefined;
       if (!receipt || !this.assertHttpSuccessor)
@@ -918,8 +914,7 @@ class NativeExternalInvocation {
           }
         });
     } else {
-      // This is a coordination boundary, not a new physical attempt. A withheld result
-      // may start another provider request as soon as it is sent, so requalify first.
+      // Coordination boundary: requalify before releasing any withheld result.
       await this.services!.assertExternalContinuation(
         carrier,
         this.originalCarrier!,
@@ -1038,8 +1033,7 @@ class NativeExternalInvocation {
       boundary: 'completed',
       usage: this.observedUsage,
     });
-    // Stock overflow appends an audit assistant. Never retain uncommitted
-    // provider text or its private summary as native history authority.
+    // Audit assistant only; never retain uncommitted provider text/summary.
     message.content = [];
     message.stopReason = 'error';
     message.errorMessage = `request_too_large: ${this.contextError.code}; native compaction required`;
@@ -1062,8 +1056,7 @@ class NativeExternalInvocation {
       this.firstFailure ||
       this.failure
     ) {
-      // A late return cannot turn an earlier nonterminal interruption into
-      // final usage/settlement. Its actual counters still belong in the ledger.
+      // Late return usage stays in ledger; never final settlement.
       if (completion.usage) this.observeUsage(completion.usage, 'interrupted-completion');
       throw (
         this.input.signal.reason ??
@@ -1072,8 +1065,7 @@ class NativeExternalInvocation {
         new Error('cli-provider-completion-not-current')
       );
     }
-    // A returned snapshot is incurred but provisional. Neither this field
-    // nor an asynchronous observation write may release the original hold.
+    // Returned snapshot is provisional; never releases original hold.
     const usageKnown =
       completion.usageComplete === true && completion.usage?.totalTokens !== undefined;
     this.completionUsageKnown = false;
@@ -1113,9 +1105,7 @@ class NativeExternalInvocation {
         throw new Error('cli-provider-completion-not-current');
     };
     assertLive();
-    // Drain provisional/identity writes before the final source audit. The
-    // final promotion and completion fact are one fenced SQL transaction;
-    // its assertLive is checked again inside that actual queued transaction.
+    // Drain writes before final audit; assertLive is re-checked in SQL tx.
     await this.identityWrites;
     await this.assertPreparedCurrent();
     assertLive();
@@ -1209,9 +1199,7 @@ class NativeExternalInvocation {
       };
       const execution = pending.replies.get(message.toolCallId);
       const receipt = finalized.find((value) => value.message.toolCallId === message.toolCallId);
-      // Harness validation errors skip the executor; only its committed error can fill that missing result.
-      // The native ToolTask finalizes output (limits, hooks and diagnostics)
-      // after execution. Compare with that exact committed result, not raw text.
+      // Validate tool receipt against the native finalized result.
       if (
         !receipt ||
         !sameArguments(message, receipt.message) ||
@@ -1238,8 +1226,7 @@ class NativeExternalInvocation {
     const declared = pending?.batch.toolCalls.find((entry) => entry.id === call.callId);
     if (!pending || !declared || declared.name !== call.toolName || spec.id !== call.toolName)
       throw new Error('cli-native-tool-occurrence-mismatch');
-    // Native validation legitimately coerces primitives and removes optional nulls.
-    // Reuse that exact validator/schema; raw committed arguments remain the batch anchor.
+    // Native validation coerces primitives and strips optional nulls.
     const prepared: unknown = validateToolArguments(
       {
         name: spec.id,
@@ -1398,7 +1385,18 @@ class NativeExternalInvocation {
                   this.validateComposedRelease(attemptId, prepared, phase),
                 )
               : undefined,
-          hasToolSideEffects: () => this.seen.size > 0,
+          hasToolSideEffects: () => this.hasMutatingToolCall,
+          options: {
+            onStreamReplacedNotice: (n) => {
+              if (
+                this.attemptId === attemptId &&
+                !this.contextError &&
+                !this.releasedNativeOutput &&
+                !this.pending
+              )
+                this.consumer?.emitter.resetForStreamReplacement(n);
+            },
+          },
           isAborted: () => this.controller.signal.aborted || this.rootInput.signal.aborted,
         });
       } catch (error) {
@@ -1647,6 +1645,7 @@ class NativeExternalInvocation {
     this.modelIdentityEvents.clear();
     this.reportedModelIds.clear();
     this.seen.clear();
+    this.hasMutatingToolCall = false;
     this.toolEffects.clear();
     this.toolSources.clear();
   }
@@ -1894,6 +1893,8 @@ class NativeExternalInvocation {
       };
     }
     this.seen.add(batch.id);
+    if (batch.toolCalls.some((c) => !isReadonlyToolCall(c.name, c.arguments)))
+      this.hasMutatingToolCall = true;
     if (batch.boundary === 'assistant-round')
       this.observeVisibleRound(`${this.invocationIndex}:${batch.id}`);
     if (this.controller.signal.aborted) throw this.controller.signal.reason;
@@ -1978,10 +1979,7 @@ class NativeExternalInvocation {
     consumer.emitter.finish(message);
     consumer.stream.end();
     this.consumer = undefined;
-    // pi-ai 1.3.0 durationMs & pi-durable 1.6.0 thinkingLevel：AssistantMessageEventStream
-    // 在 done 事件入队时盖 durationMs，pi-durable classify() 落库前补写 thinkingLevel
-    // （reasoning ?? 'off'）。冻结副本必须在 finish/end 之后并补齐 thinkingLevel——否则与
-    // 落库 assistant entry 的 canonical hash 恒差，assertNativeToolSourceInTx 恒拒。
+    // Match DB entry canonical hash (thinkingLevel/durationMs stamped at finish/classify).
     const persistedMessage: AssistantMessage =
       message.thinkingLevel !== undefined
         ? message

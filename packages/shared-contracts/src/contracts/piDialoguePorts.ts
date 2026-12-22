@@ -80,8 +80,7 @@ export const piNativeUserContentSchema = z.union([
 export type PiNativeUserContent = string | readonly (GenerationPart | PiNativeImageReferencePart)[];
 
 // ── 工具面（agent → shell 装配；执行回调反向注入）──
-
-/** native 工具声明：parametersJson 是 toolInputJsonSchema（zod4 原生 draft-7）产物（$schema 已剥）。 */
+/** native 工具声明：parametersJson 为 toolInputJsonSchema 产物。 */
 export interface PiNativeToolSpec {
   readonly id: string;
   readonly description: string;
@@ -137,8 +136,7 @@ export interface PiNativeToolExecutionResult {
 
 export type PiNativeToolExecute = (call: PiNativeToolCall) => Promise<PiNativeToolExecutionResult>;
 
-// ── 轮次事件（shell native raw/events → agent 业务投影；native 是唯一原文）──
-
+// ── 轮次事件（shell native raw/events → agent 业务投影）──
 export type PiNativeThinkingLevel = 'auto' | 'off' | 'low' | 'medium' | 'high' | 'max';
 export type PiNativeThinkingOverride = {
   readonly level: 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'max' | 'custom';
@@ -245,6 +243,21 @@ export type PiNativeTurnEvent =
       readonly attempt: number;
     }
   | { readonly kind: 'model_retry'; readonly retry: ModelRetryStatusEvent }
+  | {
+      readonly kind: 'stream_replaced';
+      readonly messageId: string;
+      readonly stage: 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
+      readonly reason: string;
+      readonly attempt: number;
+      readonly maxAttempts: number;
+    }
+  | {
+      readonly kind: 'turn_rollback';
+      readonly rollbackEntryIds: readonly string[];
+      readonly mode: 'full-readonly-turn' | 'post-write-tail';
+      readonly preservedWriteTools: readonly string[];
+      readonly nextStage: 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
+    }
   | { readonly kind: 'run_phase'; readonly phase: AgentRunPhaseEvent }
   | { readonly kind: 'usage'; readonly usage: PiNativeUsage }
   | {
@@ -285,8 +298,7 @@ export type PiNativeHistoryMessage =
     };
 
 // ── dialogue 轮次 ──
-
-/** Data locators for a new human answer; this reference never revives the old native tool grant. */
+/** Data locators for a new human answer (never revives the old native tool grant). */
 export interface PiNativeRecoveredAuthorQuestion {
   readonly readContext?: {
     readonly question: import('./read-context-question').ReadContextQuestionRef;
@@ -582,21 +594,7 @@ export interface PiNativeBridgeTurnInput {
   readonly requestId?: string;
 }
 
-// ── MR-3 D5：单发 helper 一次性 native 执行（T→N 消费面 cutover）──
-//
-// 语义（research/d5-normal-consumer-migration/interface-contract.md §3/§4，
-// 2026-10-06 root original-scope correction 后冻结）：
-// - 纯文本单次生成（无工具、单轮）——tools 恒 []、maxRounds 恒 1，零工具暴露。
-//   流式增量（onDelta）与 repair/多消息载荷（history）在共享 native 接纳/历史/恢复
-//   上承载，不留 legacy 旁路。
-// - conversation kind 'oneshot'，key `oneshot:${source}:${invocationKey}`，lane 'background'。
-// - D-PORT-02（修正语义）：requestId 由 host 从「source + invocationKey + attempt」确定性
-//   派生（跨进程稳定、与载荷无关）——同 id 同全规范载荷 = durable replay（零物理调用，
-//   内容自 native entry 回读）；同 id 异载荷（content/system/model/thinking/fallbacks/
-//   maxOutputTokens/origin/history 任一漂移）= typed conflict。两次刻意同 prompt 调用不得
-//   塌缩：调用方供给不同 invocationKey（新主体/修订）或递增 attempt。刻意 repair/升级 =
-//   同 conversation 内显式新子调用（同累计 parent 预算谱系），attempt 递增。
-// - native 失败 = typed error 上抛消费方既有错误面；不回落 legacy 重发（无双派发/影子付费）。
+// MR-3 D5: single-shot helper native execution (tools=[], maxRounds=1, durable replay).
 
 /** Assignment-scoped generation controls, frozen with the canonical native request. */
 export interface PiNativeGenerationControls {

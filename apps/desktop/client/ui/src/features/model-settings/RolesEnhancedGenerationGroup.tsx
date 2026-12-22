@@ -5,7 +5,9 @@ import {
   enhancedExecutionModeSchema,
   isCliProtocol,
   isEnhancedGenerationArmed,
+  resolveEffectiveTavernEscalationFallback,
   resolveEnhancedGenerationForTrack,
+  resolveTavernTrackConfig,
   sexContentLevelSchema,
   validateCustom,
   violenceContentLevelSchema,
@@ -42,18 +44,19 @@ import {
   SettingsGroup,
 } from '../../shared/components/settings/SettingsCard';
 import { useSettingsLeaveGuard } from '../../shared/components/settings/settingsLeaveGuard';
-import { readFile, writeFile } from '../../shared/api/filesystem';
 import {
   resolveProjectDistributionProfile,
   resolveProjectEnhancedPolicyTrack,
 } from '../../shared/components/enhanced';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
+import { isSameCanonicalProjectPath } from '../../shared/store/canonicalProjectPath';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { TavernDisclaimerDialog } from '../tavern-compat/TavernDisclaimerDialog';
 import { TavernEnhancedModeSlot } from '../tavern-compat/TavernEnhancedModeSlot';
+import { persistTavernScopedBindingPatch } from '../tavern-compat/tavernBindingOverrides';
+import { RefusalRetryLadderCard } from './RefusalRetryLadderCard';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
-import { getTourCopy } from '../tour/tourSteps';
 import {
   PROVIDER_TAG_LABEL_KEYS,
   SEX_CONTENT_LEVEL_LABEL_KEYS,
@@ -83,17 +86,6 @@ import {
 } from './rolesModel';
 import type { CliModelDiscoveries } from './useCliModelDiscovery';
 import type { RolesSave } from './useRolesSave';
-import {
-  DEFAULT_RUN_CEILING_TOKENS,
-  DEFAULT_RUN_PLAN_ID,
-  defaultRunBudgetDoc,
-  emptyBudgetDraft,
-  formatUsdMicros,
-  parseRunBudgetDocument,
-  runBudgetPlanFilePath,
-  type BudgetCapDraft,
-  type RunBudgetPlanDoc,
-} from './enhancedRunBudgetHelpers';
 
 /**
  * 0.5.0 M-P1-42：在 UI 表现层润色工程/军事黑话，避免向普通作者暴露「未武装」「TVD 裁判闭环」等术语，
@@ -139,15 +131,11 @@ export function RolesEnhancedGenerationGroup({
   const manualSwitchId = useId();
   const r18TagSwitchId = useId();
   const postTaggingSwitchId = useId();
-  const safetyFallbackSwitchId = useId();
   const directModelSelectId = useId();
   const evaluatorSelectId = useId();
   const classifierSelectId = useId();
   const taggedRetrySwitchId = useId();
   const tvdModeSelectId = useId();
-  const budgetEnableSwitchId = useId();
-  const budgetTokensInputId = useId();
-  const budgetUsdInputId = useId();
 
   const currentProject = useAppStore((s) => s.currentProject);
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
@@ -191,235 +179,6 @@ export function RolesEnhancedGenerationGroup({
       void useTavernCompatStore.getState().loadOverview(currentProjectPath);
     }
   }, [currentProjectPath, isSandboxShowcase, tavernOverviewLoaded]);
-
-  // 单次增强运行硬预算上限（<project>/.closure/run-budget-plans.json -> multiUnitLimits）
-  const [budgetDoc, setBudgetDoc] = useState<RunBudgetPlanDoc>(defaultRunBudgetDoc);
-  const [budgetSaved, setBudgetSaved] = useState<BudgetCapDraft>(emptyBudgetDraft);
-  const [budgetDraft, setBudgetDraft] = useState<BudgetCapDraft>(emptyBudgetDraft);
-  const [budgetLoading, setBudgetLoading] = useState(false);
-  const [budgetSaving, setBudgetSaving] = useState(false);
-  const [budgetFeedback, setBudgetFeedback] = useState<{
-    intent: 'success' | 'warning' | 'error';
-    text: string;
-  } | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    setBudgetFeedback(null);
-    if (!currentProjectPath) {
-      setBudgetDoc(defaultRunBudgetDoc());
-      setBudgetSaved(emptyBudgetDraft());
-      setBudgetDraft(emptyBudgetDraft());
-      setBudgetLoading(false);
-      return;
-    }
-    const planPath = runBudgetPlanFilePath(currentProjectPath);
-    setBudgetLoading(true);
-    void readFile(planPath)
-      .then((raw) => {
-        if (!active) return;
-        if (raw === null) {
-          setBudgetDoc(defaultRunBudgetDoc());
-          setBudgetSaved(emptyBudgetDraft());
-          setBudgetDraft(emptyBudgetDraft());
-          return;
-        }
-        const parsed = parseRunBudgetDocument(raw);
-        if (!parsed) {
-          setBudgetDoc(defaultRunBudgetDoc());
-          setBudgetSaved(emptyBudgetDraft());
-          setBudgetDraft(emptyBudgetDraft());
-          setBudgetFeedback({ intent: 'warning', text: t('modelRoles.enhancedBudgetLoadFailed') });
-          return;
-        }
-        setBudgetDoc(parsed.doc);
-        setBudgetSaved(parsed.draft);
-        setBudgetDraft(parsed.draft);
-      })
-      .catch(() => {
-        if (!active) return;
-        setBudgetDoc(defaultRunBudgetDoc());
-        setBudgetSaved(emptyBudgetDraft());
-        setBudgetDraft(emptyBudgetDraft());
-      })
-      .finally(() => {
-        if (active) setBudgetLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [currentProjectPath, t]);
-
-  const budgetDirty = Boolean(
-    currentProjectPath &&
-      !isSandboxShowcase &&
-      (budgetDraft.enabled !== budgetSaved.enabled ||
-        budgetDraft.tokensText.trim() !== budgetSaved.tokensText.trim() ||
-        budgetDraft.usdText.trim() !== budgetSaved.usdText.trim()),
-  );
-
-  const revertBudgetDraft = useCallback(() => {
-    setBudgetDraft(budgetSaved);
-    setBudgetFeedback(null);
-  }, [budgetSaved]);
-
-  const saveBudgetCap = useCallback(async () => {
-    if (!currentProjectPath || budgetSaving) return;
-    if (isSandboxShowcase) {
-      notifySandboxReadonly(resolvedLocale);
-      return;
-    }
-    setBudgetFeedback(null);
-    const planPath = runBudgetPlanFilePath(currentProjectPath);
-    const nextDoc: RunBudgetPlanDoc = structuredClone(budgetDoc);
-    const planId = nextDoc.defaultPlanId || DEFAULT_RUN_PLAN_ID;
-    const existingPlan = nextDoc.plans[planId] ?? { ceilingTokens: DEFAULT_RUN_CEILING_TOKENS };
-    const existingLimits = existingPlan.multiUnitLimits;
-
-    if (!budgetDraft.enabled) {
-      const cleanedPlan = { ...existingPlan };
-      delete cleanedPlan.multiUnitLimits;
-      nextDoc.plans[planId] = cleanedPlan;
-      setBudgetSaving(true);
-      try {
-        const ok = await writeFile(planPath, `${JSON.stringify(nextDoc, null, 2)}\n`);
-        if (!ok) {
-          setBudgetFeedback({ intent: 'error', text: t('modelRoles.enhancedBudgetSaveFailed') });
-          return;
-        }
-        const cleared: BudgetCapDraft = { enabled: false, tokensText: '', usdText: '' };
-        setBudgetDoc(nextDoc);
-        setBudgetSaved(cleared);
-        setBudgetDraft(cleared);
-        setBudgetFeedback({ intent: 'success', text: t('modelRoles.enhancedBudgetClearedNotice') });
-      } catch {
-        setBudgetFeedback({ intent: 'error', text: t('modelRoles.enhancedBudgetSaveFailed') });
-      } finally {
-        setBudgetSaving(false);
-      }
-      return;
-    }
-
-    const rawTokens = budgetDraft.tokensText.trim();
-    const rawUsd = budgetDraft.usdText.trim();
-    let tokens: number | undefined;
-    if (rawTokens !== '') {
-      if (!/^[1-9]\d*$/.test(rawTokens)) {
-        setBudgetFeedback({
-          intent: 'warning',
-          text: t('modelRoles.enhancedBudgetValidationTokensInvalid'),
-        });
-        return;
-      }
-      const parsedTokens = Number(rawTokens);
-      if (!Number.isSafeInteger(parsedTokens) || parsedTokens <= 0) {
-        setBudgetFeedback({
-          intent: 'warning',
-          text: t('modelRoles.enhancedBudgetValidationTokensInvalid'),
-        });
-        return;
-      }
-      tokens = parsedTokens;
-    }
-
-    let usdMicros: number | undefined;
-    if (rawUsd !== '') {
-      if (!/^(?:\d+(?:\.\d{1,6})?|\.\d{1,6})$/.test(rawUsd)) {
-        setBudgetFeedback({
-          intent: 'warning',
-          text: t('modelRoles.enhancedBudgetValidationUsdInvalid'),
-        });
-        return;
-      }
-      const parsedUsd = Number(rawUsd);
-      const micros = Math.round(parsedUsd * 1_000_000);
-      if (!Number.isFinite(parsedUsd) || !Number.isSafeInteger(micros) || micros <= 0) {
-        setBudgetFeedback({
-          intent: 'warning',
-          text: t('modelRoles.enhancedBudgetValidationUsdInvalid'),
-        });
-        return;
-      }
-      usdMicros = micros;
-    }
-
-    const preservedMoney: Record<string, number> = {};
-    if (existingLimits?.moneyMicros) {
-      for (const [currency, amount] of Object.entries(existingLimits.moneyMicros)) {
-        if (
-          currency !== 'USD' &&
-          typeof amount === 'number' &&
-          Number.isSafeInteger(amount) &&
-          amount >= 0
-        ) {
-          preservedMoney[currency] = amount;
-        }
-      }
-    }
-    if (usdMicros !== undefined) {
-      preservedMoney.USD = usdMicros;
-    }
-
-    const nextLimits: {
-      tokens?: number;
-      billableRequests?: number;
-      decisions?: number;
-      moneyMicros?: Record<string, number>;
-    } = {};
-    if (tokens !== undefined) nextLimits.tokens = tokens;
-    if (existingLimits?.billableRequests !== undefined)
-      nextLimits.billableRequests = existingLimits.billableRequests;
-    if (existingLimits?.decisions !== undefined) nextLimits.decisions = existingLimits.decisions;
-    if (Object.keys(preservedMoney).length > 0) nextLimits.moneyMicros = preservedMoney;
-
-    if (Object.keys(nextLimits).length === 0) {
-      setBudgetFeedback({
-        intent: 'warning',
-        text: t('modelRoles.enhancedBudgetValidationNeedOne'),
-      });
-      return;
-    }
-
-    const baseCeiling =
-      Number.isInteger(existingPlan.ceilingTokens) && existingPlan.ceilingTokens > 0
-        ? existingPlan.ceilingTokens
-        : DEFAULT_RUN_CEILING_TOKENS;
-    nextDoc.plans[planId] = {
-      ...existingPlan,
-      ceilingTokens: tokens !== undefined ? Math.max(baseCeiling, tokens) : baseCeiling,
-      multiUnitLimits: nextLimits,
-    };
-
-    setBudgetSaving(true);
-    try {
-      const ok = await writeFile(planPath, `${JSON.stringify(nextDoc, null, 2)}\n`);
-      if (!ok) {
-        setBudgetFeedback({ intent: 'error', text: t('modelRoles.enhancedBudgetSaveFailed') });
-        return;
-      }
-      const nextSaved: BudgetCapDraft = {
-        enabled: true,
-        tokensText: tokens !== undefined ? String(tokens) : '',
-        usdText: usdMicros !== undefined ? formatUsdMicros(usdMicros) : '',
-      };
-      setBudgetDoc(nextDoc);
-      setBudgetSaved(nextSaved);
-      setBudgetDraft(nextSaved);
-      setBudgetFeedback({ intent: 'success', text: t('modelRoles.enhancedBudgetSavedNotice') });
-    } catch {
-      setBudgetFeedback({ intent: 'error', text: t('modelRoles.enhancedBudgetSaveFailed') });
-    } finally {
-      setBudgetSaving(false);
-    }
-  }, [
-    budgetDoc,
-    budgetDraft,
-    budgetSaving,
-    currentProjectPath,
-    isSandboxShowcase,
-    resolvedLocale,
-    t,
-  ]);
 
   // 记忆用户在当前会话曾配过的列表/单模草稿，便于在模式间来回切换时不丢刚选好的模型。
   const rememberedDirectModelRef = useRef<EnhancedModelAssignment | null>(
@@ -543,7 +302,49 @@ export function RolesEnhancedGenerationGroup({
     setCustomDrafts({});
   }
 
+  const syncDisableTavernTrack = useCallback(
+    async (track: EnhancedPolicyTrack) => {
+      if (isSandboxShowcase) return;
+      const store = useTavernCompatStore.getState();
+      if (store.globalBinding && resolveTavernTrackConfig(store.globalBinding, track).enabled) {
+        await persistTavernScopedBindingPatch({
+          scope: 'global',
+          projectPath: currentProjectPath,
+          isSandboxShowcase,
+          track,
+          saveGlobalBinding: store.saveGlobalBinding,
+          saveProjectBinding: store.saveProjectBinding,
+          t,
+          buildTrackPatch: () => ({ enabled: false }),
+        });
+      }
+      const latestStore = useTavernCompatStore.getState();
+      const canDisableProjectOverride = Boolean(
+        currentProjectPath &&
+          latestStore.hasProjectOverride &&
+          isSameCanonicalProjectPath(latestStore.boundProjectPath, currentProjectPath) &&
+          latestStore.projectBinding &&
+          resolveTavernTrackConfig(latestStore.projectBinding, track).enabled &&
+          !(track === 'r18' && !projectPermitsR18),
+      );
+      if (canDisableProjectOverride) {
+        await persistTavernScopedBindingPatch({
+          scope: 'project',
+          projectPath: currentProjectPath,
+          isSandboxShowcase,
+          track,
+          saveGlobalBinding: latestStore.saveGlobalBinding,
+          saveProjectBinding: latestStore.saveProjectBinding,
+          t,
+          buildTrackPatch: () => ({ enabled: false }),
+        });
+      }
+    },
+    [currentProjectPath, isSandboxShowcase, projectPermitsR18, t],
+  );
+
   function resetToAllOff() {
+    const prevAllAgesMode = extractAllAgesTrackPolicy(draft).executionMode;
     const resetDraft = structuredClone(DEFAULT_ENHANCED_GENERATION_CONFIG);
     setDraft(resetDraft);
     setHasUnpersistedEdit(false);
@@ -553,6 +354,9 @@ export function RolesEnhancedGenerationGroup({
       JSON.stringify(latestConfigRef.current.enhancedGeneration) !== JSON.stringify(resetDraft)
     ) {
       enqueueSave(withEnhancedGeneration(latestConfigRef.current, resetDraft));
+    }
+    if (prevAllAgesMode === 'tavern-compat') {
+      void syncDisableTavernTrack('all_ages');
     }
   }
 
@@ -955,6 +759,9 @@ export function RolesEnhancedGenerationGroup({
       applyDraft(applyEnhancedTrackPatch(draft, selectedTrack, { executionMode: 'tavern-compat' }));
       return;
     }
+    if (executionMode === 'tavern-compat') {
+      void syncDisableTavernTrack(selectedTrack);
+    }
     if (parsed.data === 'tagged-direct') {
       const hasTaggedChannel = draft.taggedRetry.enabled || draft.tvdModel.mode !== 'original';
       const seededDirect =
@@ -1062,9 +869,8 @@ export function RolesEnhancedGenerationGroup({
     [modelConfig, draft, cliDiscoveries, bridgeAuthorized],
   );
 
-  const isLeaveDirty = hasUnpersistedEdit || budgetDirty;
   const leaveGuard = useMemo(() => {
-    if (!isLeaveDirty) return null;
+    if (!hasUnpersistedEdit) return null;
     return async () => {
       const ok = await useConfirmStore.getState().requestConfirm({
         title: t('modelRoles.enhancedLeaveDiscardTitle'),
@@ -1075,12 +881,11 @@ export function RolesEnhancedGenerationGroup({
       });
       if (ok) {
         discardUnpersistedDraft();
-        revertBudgetDraft();
       }
       return ok;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLeaveDirty, revertBudgetDraft, t]);
+  }, [hasUnpersistedEdit, t]);
   useSettingsLeaveGuard(leaveGuard);
 
   const jumpToModelTab = useCallback((tab: SettingsModelTab) => {
@@ -1415,6 +1220,7 @@ export function RolesEnhancedGenerationGroup({
               projectPath={currentProjectPath}
               isSandboxShowcase={isSandboxShowcase}
               modelConfig={modelConfig}
+              onRequestModuleUnlock={() => setTavernDisclaimerOpen(true)}
             />
           ) : null}
 
@@ -1436,17 +1242,26 @@ export function RolesEnhancedGenerationGroup({
             />
           ) : null}
 
-          <SettingsCard
-            icon={<FluentIcon name="shield" />}
-            header={t('modelRoles.safetyRefusalFallbackTitle')}
-            description={t('modelRoles.safetyRefusalFallbackDesc')}
-            labelFor={safetyFallbackSwitchId}
-            action={
-              <Switch
-                id={safetyFallbackSwitchId}
-                checked={activeTrackPolicy.safetyRefusalFallback}
-                onChange={(_, data) => updateActiveTrack({ safetyRefusalFallback: data.checked })}
-              />
+          <RefusalRetryLadderCard
+            t={t}
+            track={selectedTrack}
+            executionMode={executionMode}
+            safetyRefusalFallback={activeTrackPolicy.safetyRefusalFallback}
+            refusalSameModelRetries={activeTrackPolicy.refusalSameModelRetries}
+            effectiveEscalationFallback={resolveEffectiveTavernEscalationFallback(
+              selectedTrack === 'r18' ? r18Resolved : allAgesResolved,
+            )}
+            hasValidDirectTarget={readiness.hasValidDirectTarget}
+            isSandboxShowcase={isSandboxShowcase}
+            projectPermitsR18={projectPermitsR18}
+            onToggleSafetyFallback={(checked) =>
+              updateActiveTrack({ safetyRefusalFallback: checked })
+            }
+            onSameModelRetriesChange={(retries) =>
+              updateActiveTrack({ refusalSameModelRetries: retries })
+            }
+            onEscalationFallbackChange={(fallback) =>
+              updateActiveTrack({ tavernEscalationFallback: fallback })
             }
           />
 
@@ -1950,7 +1765,9 @@ export function RolesEnhancedGenerationGroup({
           );
           if (
             executionMode === 'tavern-compat' &&
-            (activeTrackPolicy.tavernEscalationFallback ?? 'none') === 'none'
+            resolveEffectiveTavernEscalationFallback(
+              selectedTrack === 'r18' ? r18Resolved : allAgesResolved,
+            ) === 'none'
           ) {
             return (
               <SettingsExpander
@@ -1968,172 +1785,6 @@ export function RolesEnhancedGenerationGroup({
         })()}
       </ContentTransition>
 
-      <h5 className="model-roles-subheading">{t('modelRoles.enhancedBudgetHeading')}</h5>
-
-      {!currentProjectPath ? (
-        <SettingsCard
-          data-testid="enhanced-run-budget-no-project"
-          icon={<FluentIcon name="dataUsage" />}
-          header={t('modelRoles.enhancedBudgetTitle')}
-          description={t('modelRoles.enhancedBudgetNoProjectHint')}
-        />
-      ) : (
-        <SettingsCard
-          data-testid="enhanced-run-budget-card"
-          icon={<FluentIcon name="dataUsage" />}
-          header={t('modelRoles.enhancedBudgetTitle')}
-          description={t('modelRoles.enhancedBudgetDesc')}
-          labelFor={budgetEnableSwitchId}
-          action={
-            <span
-              data-testid="enhanced-budget-switch-guard"
-              onClick={() => {
-                if (isSandboxShowcase) notifySandboxReadonly(resolvedLocale);
-              }}
-            >
-              <Switch
-                id={budgetEnableSwitchId}
-                data-testid="enhanced-budget-enable-switch"
-                disabled={budgetLoading || budgetSaving || isSandboxShowcase}
-                checked={budgetDraft.enabled}
-                onChange={(_, data) => {
-                  if (isSandboxShowcase) {
-                    notifySandboxReadonly(resolvedLocale);
-                    return;
-                  }
-                  setBudgetFeedback(null);
-                  setBudgetDraft((prev) => ({ ...prev, enabled: data.checked }));
-                }}
-              />
-            </span>
-          }
-        >
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-sm)',
-            }}
-          >
-            {isSandboxShowcase ? (
-              <MessageBar
-                layout="multiline"
-                intent="info"
-                data-testid="enhanced-budget-sandbox-readonly"
-              >
-                <MessageBarBody>
-                  {getTourCopy(resolvedLocale).sandboxReadonlyIntercept}
-                </MessageBarBody>
-              </MessageBar>
-            ) : null}
-
-            {budgetDraft.enabled ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 'var(--space-md)',
-                }}
-              >
-                <label
-                  htmlFor={budgetTokensInputId}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'var(--space-xs)',
-                    flex: '1 1 200px',
-                    fontSize: 'var(--fontSizeBase200, 12px)',
-                  }}
-                >
-                  <span>{t('modelRoles.enhancedBudgetTokensLabel')}</span>
-                  <Input
-                    id={budgetTokensInputId}
-                    data-testid="enhanced-budget-tokens-input"
-                    type="number"
-                    min={1}
-                    step={1}
-                    disabled={budgetLoading || budgetSaving || isSandboxShowcase}
-                    placeholder={t('modelRoles.enhancedBudgetTokensPlaceholder')}
-                    value={budgetDraft.tokensText}
-                    onChange={(_, data) => {
-                      if (isSandboxShowcase) {
-                        notifySandboxReadonly(resolvedLocale);
-                        return;
-                      }
-                      setBudgetFeedback(null);
-                      setBudgetDraft((prev) => ({ ...prev, tokensText: data.value }));
-                    }}
-                  />
-                </label>
-
-                <label
-                  htmlFor={budgetUsdInputId}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'var(--space-xs)',
-                    flex: '1 1 200px',
-                    fontSize: 'var(--fontSizeBase200, 12px)',
-                  }}
-                >
-                  <span>{t('modelRoles.enhancedBudgetUsdLabel')}</span>
-                  <Input
-                    id={budgetUsdInputId}
-                    data-testid="enhanced-budget-usd-input"
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    disabled={budgetLoading || budgetSaving || isSandboxShowcase}
-                    placeholder={t('modelRoles.enhancedBudgetUsdPlaceholder')}
-                    value={budgetDraft.usdText}
-                    onChange={(_, data) => {
-                      if (isSandboxShowcase) {
-                        notifySandboxReadonly(resolvedLocale);
-                        return;
-                      }
-                      setBudgetFeedback(null);
-                      setBudgetDraft((prev) => ({ ...prev, usdText: data.value }));
-                    }}
-                  />
-                </label>
-              </div>
-            ) : null}
-
-            {budgetFeedback ? (
-              <MessageBar layout="multiline" intent={budgetFeedback.intent} role="status">
-                <MessageBarBody>{budgetFeedback.text}</MessageBarBody>
-              </MessageBar>
-            ) : null}
-
-            {budgetDirty || budgetDraft.enabled ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
-                <Button
-                  type="button"
-                  size="small"
-                  appearance="primary"
-                  data-testid="enhanced-budget-save-btn"
-                  disabled={budgetLoading || budgetSaving || isSandboxShowcase || !budgetDirty}
-                  onClick={() => void saveBudgetCap()}
-                >
-                  {t('modelRoles.enhancedBudgetSaveAction')}
-                </Button>
-                {budgetDirty && !isSandboxShowcase ? (
-                  <Button
-                    type="button"
-                    size="small"
-                    appearance="subtle"
-                    data-testid="enhanced-budget-reset-btn"
-                    disabled={budgetSaving}
-                    onClick={revertBudgetDraft}
-                  >
-                    {t('modelRoles.enhancedBudgetResetAction')}
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        </SettingsCard>
-      )}
       <TavernDisclaimerDialog
         open={tavernDisclaimerOpen}
         scope="module_unlock"

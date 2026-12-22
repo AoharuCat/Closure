@@ -573,6 +573,7 @@ describe('tavern-compat shell UI & anti-cross-project-bleed store', () => {
     );
     useTavernCompatStore.setState({
       overviewLoaded: true,
+      moduleUnlocked: true,
       boundProjectPath: '/books/book-a',
       editingScope: 'project',
       hasProjectOverride: true,
@@ -590,7 +591,9 @@ describe('tavern-compat shell UI & anti-cross-project-bleed store', () => {
         isSandboxShowcase={false}
       />,
     );
-    await user.click(screen.getByTestId('tavern-track-all-ages-switch'));
+    await waitFor(() => {
+      expect(tavernSaveProjectBindingMock).toHaveBeenCalledTimes(1);
+    });
     // Switch to Book B before Book A save fails.
     useAppStore.setState({
       currentProject: makeProject('proj-b', '/books/book-b'),
@@ -749,9 +752,7 @@ describe('tavern-compat shell UI & anti-cross-project-bleed store', () => {
     );
 
     expect(screen.getByTestId('tavern-scope-project')).toBeDisabled();
-    const trackSwitch = screen.getByTestId('tavern-track-all-ages-switch');
-    expect(trackSwitch).not.toBeDisabled();
-    await user.click(trackSwitch);
+    expect(screen.queryByTestId('tavern-track-all-ages-switch')).toBeNull();
     await waitFor(() => {
       expect(tavernSaveProjectBindingMock).toHaveBeenCalledWith(
         expect.objectContaining({ scope: 'global' }),
@@ -1044,7 +1045,21 @@ describe('tavern-compat shell UI & anti-cross-project-bleed store', () => {
         isSandboxShowcase={false}
       />,
     );
-    await user.click(screen.getByTestId('tavern-track-all-ages-switch'));
+    // Mount auto-backfill when inheriting global (`hasProjectOverride: false`) writes ONLY global scope (never silently creates a project override).
+    await waitFor(() => {
+      expect(tavernSaveProjectBindingMock).toHaveBeenCalledTimes(1);
+    });
+    const backfillCall = tavernSaveProjectBindingMock.mock.calls[0]?.[0] as {
+      scope?: string;
+      binding: TavernProjectBinding;
+    };
+    expect(backfillCall.scope).toBe('global');
+    expect(backfillCall.binding.tracks?.allAges?.enabled).toBe(true);
+    expect(backfillCall.binding.tracks?.r18?.enabled).toBe(true);
+
+    // Explicit user edit in project scope creates the first project override and clears r18.enabled.
+    tavernSaveProjectBindingMock.mockClear();
+    await user.click(screen.getByTestId('tavern-activation-always_on'));
     await waitFor(() => {
       expect(tavernSaveProjectBindingMock).toHaveBeenCalledTimes(1);
     });

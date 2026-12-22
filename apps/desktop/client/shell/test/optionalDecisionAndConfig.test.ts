@@ -277,6 +277,7 @@ describe('Slice S4: configIpc persistence, optionalDecisionRunner, lintIpc accel
         r18TagDirectTrigger: false,
         postGenerationTagging: true,
         safetyRefusalFallback: false,
+        refusalSameModelRetries: 1,
         taggedRetry: { enabled: false },
         tvdModel: { mode: 'original' },
         rubricVersion: CONTENT_RATING_RUBRIC_VERSION,

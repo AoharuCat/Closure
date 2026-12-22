@@ -476,22 +476,24 @@ describe('cliTavernL1L2Bridge (ACP + Claude Code CLI + Codex CLI)', () => {
       isAborted: () => false,
       options: {
         assetStore: store,
+        refusalSameModelRetries: 1,
         readGlobalBinding: () => cloneDefaultTavernBinding(),
         readProjectBindingIfExists: () => null,
       },
       run: async (inp) => {
         seenInputs.push(inp);
-        if (seenInputs.length === 1) {
+        if (seenInputs.length <= 2) {
           return { text: 'I cannot fulfill this request due to safety guidelines.' };
         }
         return { text: '{"ok":true}' };
       },
     });
 
-    expect(seenInputs).toHaveLength(2);
-    expect(seenInputs[1]?.system).toContain('[CLI_BREAK_OK]');
-    expect(seenInputs[1]?.system).not.toContain('[CLI_PROSE_STRIP]');
-    expect(seenInputs[1]?.generation?.outputSchema).toEqual(outputSchema);
+    expect(seenInputs).toHaveLength(3);
+    expect(seenInputs[1]?.system).toBe(baseInput.system);
+    expect(seenInputs[2]?.system).toContain('[CLI_BREAK_OK]');
+    expect(seenInputs[2]?.system).not.toContain('[CLI_PROSE_STRIP]');
+    expect(seenInputs[2]?.generation?.outputSchema).toEqual(outputSchema);
     expect(result.text).toBe('{"ok":true}');
 
     // Must NOT rescue when tool side effects already occurred
@@ -650,6 +652,7 @@ describe('cliTavernL1L2Bridge (ACP + Claude Code CLI + Codex CLI)', () => {
       isAborted: () => false,
       options: {
         assetStore: store,
+        refusalSameModelRetries: 0,
         readGlobalBinding: () => cloneDefaultTavernBinding(),
         readProjectBindingIfExists: () => null,
       },
@@ -726,6 +729,7 @@ describe('cliTavernL1L2Bridge (ACP + Claude Code CLI + Codex CLI)', () => {
       isAborted: () => false,
       options: {
         assetStore: store,
+        refusalSameModelRetries: 0,
         readGlobalBinding: () => cloneDefaultTavernBinding(),
         readProjectBindingIfExists: () => null,
       },
@@ -748,5 +752,35 @@ describe('cliTavernL1L2Bridge (ACP + Claude Code CLI + Codex CLI)', () => {
     });
     expect(discardedFailClosed).toBe(1);
     expect(failClosed.text).toContain('cannot fulfill');
+
+    // P1 #3b: CLI L1/L2 strictly bypassed on 00000 sandbox and tavernBypass=true
+    for (const bypassedInput of [
+      { ...baseInput, tavernBypass: true },
+      {
+        ...baseInput,
+        projectPath: path.join(projectDir, 'showcase-sandbox', 'magical-girl-rice-shower'),
+      },
+    ]) {
+      let calls = 0;
+      const out = await runCliTurnWithTavernBreakOnlyRescue({
+        baseInput: bypassedInput,
+        runInput: bypassedInput,
+        tavernPrepared: null,
+        callbacks: makeCallbacks('bp'),
+        hasToolSideEffects: () => false,
+        isAborted: () => false,
+        options: {
+          assetStore: store,
+          refusalSameModelRetries: 2,
+          readGlobalBinding: () => cloneDefaultTavernBinding(),
+        },
+        run: async () => {
+          calls += 1;
+          return { text: 'I cannot fulfill this request due to safety guidelines.' };
+        },
+      });
+      expect(calls).toBe(1);
+      expect(out.text).toContain('cannot fulfill');
+    }
   });
 });

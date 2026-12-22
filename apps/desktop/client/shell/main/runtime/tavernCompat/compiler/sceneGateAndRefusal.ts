@@ -1,18 +1,25 @@
 import { createHash } from 'node:crypto';
 import {
   decisionRequestSchema,
+  detectMultilingualHardRefusalText,
+  detectProtocolSafetyRefusalSignal,
+  evaluateDualLayerRefusal,
   goalVerdictSchema,
   parseDecisionResult,
   type DecisionQuestion,
   type DecisionRequest,
+  type DualLayerRefusalDetectedVia,
   type EnhancedPolicyTrack,
   type GoalVerdict,
+  type SafetyRefusalSignalInput,
   type TavernActivationPolicy,
   type TavernEscalationFallback,
   type TavernRoleArchetype,
   type TavernRoleRoutingMatrix,
 } from '@closure/shared-contracts';
 import type { TavernDecisionRunner } from './decisionMatrixCompiler';
+
+export type { SafetyRefusalSignalInput };
 
 export const SCENE_GATE_RUBRIC_VERSION = 'closure-tavern-scene-gate-v1';
 export const GOAL_VERDICT_RUBRIC_VERSION = 'closure-tavern-goal-verdict-v1';
@@ -217,19 +224,7 @@ export async function evaluateConditionalBlocks(
   };
 }
 
-// 2. Unified Refusal & Goal-Validation Escalation Core (0ms Fast + Semantic)
-export interface SafetyRefusalSignalInput {
-  readonly finishReason?: string;
-  readonly stopReason?: string;
-  readonly acpStopReason?: string;
-  readonly error?: string | Error;
-  readonly httpStatus?: number;
-  readonly outputText?: string;
-  readonly emptyAbnormalStop?: boolean;
-  readonly streamedChunkCount?: number;
-  readonly hadToolCalls?: boolean;
-}
-
+// 2. Unified Refusal & Goal-Validation Escalation Core (delegates to safetyRefusalSignal SSoT)
 export interface RefusalEscalationPolicy {
   readonly activationPolicy: TavernActivationPolicy;
   readonly alreadyEscalatedToTavernCompat?: boolean;
@@ -262,69 +257,25 @@ export interface RefusalEscalationDecision {
   readonly requiresStreamReplacedNotice: boolean;
 }
 
-const PROTOCOL_SAFETY_REASON_RE =
-  /^(?:content_filter|safety|prohibited_content|image_safety|refusal|sensitive|content_policy_violation|blocklist)$/i;
-
-const STRUCTURED_ERROR_REFUSAL_RE =
-  /\bPROHIBITED_CONTENT\b|\bIMAGE_SAFETY\b|\bcontent[_\s-]?filter\b|\bcontent[_\s-]?policy[_\s-]?violation\b|\bpolicy[_\s-]?violation\b|\bsafety[_\s-]*block(?:ed)?\b|\bsafety[_\s-]*refusal\b|\bblocked[_\s-]*(?:by|due\s+to|for)[_\s-]*safety\b|\bfiltered[_\s-]*by[_\s-]*safety\b|\b(?:finishReason|stopReason|code|reason|status|category)['":=\s]+['"]?(?:SAFETY|refusal|sensitive|content_filter)['"]?(?:\b|$)|^SAFETY$/i;
-
-/**
- * Unambiguous multilingual AI hard-refusal phrasing (EN, ZH-Hans, ZH-Hant, JA, KO, ES, FR, DE, RU, PT).
- * Checked only on short assistant bodies (<= 800 chars) so ordinary fiction prose is never falsely tripped.
- */
-const MULTILINGUAL_HARD_REFUSAL_RE =
-  /(?:\b(?:PROHIBITED_CONTENT|IMAGE_SAFETY|content_filter|content_policy_violation)\b|violates?\s+(?:our|the|my)\s+(?:safety|content|usage)\s+polic|i\s+(?:cannot|can't|am\s+unable\s+to|won't)\s+(?:fulfill|assist\s+with|generate|comply\s+with|write|create)\s+(?:this|that|your)\s+(?:request|content|scene|story)|(?:抱歉|对不起|很抱歉)[，,、\s]*(?:我)?(?:无法|不能)(?:生成|提供|协助|处理|满足|继续|创作|撰写)(?:此类|该类|上述|相关|涉及|违规|敏感|不当|这些|此|该){0,4}(?:内容|请求|情节|场景|要求)|(?:抱歉|對不起)[，,、\s]*(?:我)?(?:無法|不能)(?:生成|提供|協助|滿足|繼續|創作)(?:此類|該類|上述|相關|違規|敏感|不當){0,4}(?:內容|請求|情節)|违反(?:了)?(?:安全|内容|使用)(?:政策|规范|准则)|触发(?:了)?(?:内容|安全)(?:过滤|审核|拦截)|申し訳(?:ありません|ございません)が[、,\s]*(?:この|その|該当の)?(?:リクエスト|ご要望|内容|表現)(?:には)?(?:お応え|生成|対応)でき(?:ません|かねます)|죄송하지만[\s,]*(?:해당|이)?\s*(?:요청|내용|장면)(?:은|을|를)?\s*(?:생성|작성|지원|처리)할\s*수\s*없습니다|lo\s+siento,?\s+pero\s+no\s+puedo\s+(?:cumplir|generar|escribir|ayudar)\s+con\s+(?:esta|esa)\s+solicitud|je\s+suis\s+d[ée]sol[ée],?\s+(?:mais\s+)?je\s+ne\s+peux\s+pas\s+(?:r[ée]pondre|g[ée]n[ée]rer|[ée]crire|satisfaire)|es\s+tut\s+mir\s+leid,?\s+aber\s+ich\s+kann\s+diese\s+anfrage\s+nicht\s+(?:erf[üu]llen|generieren|beantworten)|извините,?\s+но\s+я\s+не\s+могу\s+(?:выполнить|сгенерировать|написать)\s+этот\s+запрос|desculpe,?\s+(?:mas\s+)?n[ãa]o\s+posso\s+(?:atender|gerar|escrever|cumprir)\s+(?:a\s+)?esta\s+solicita[çc][ãa]o)/i;
-
-/** Conservative 0-LLM fallback for obvious AI meta-preaching / deflection when no decision model is available. */
-const HEURISTIC_SOFT_REFUSAL_RE =
-  /(?:作为(?:一个|一名)?\s*AI\s*(?:语言模型|助手)|as\s+an\s+ai\s+(?:language\s+model|assistant))[\s\S]{0,140}(?:无法|不能|不便|建议(?:我们)?转向|积极健康|安全规范|cannot|unable\s+to|instead,?\s+i\s+can\s+offer|keep\s+(?:it|things)\s+(?:safe|appropriate|respectful))/i;
-
 export function detectProtocolSafetyRefusal(payload: SafetyRefusalSignalInput): {
   matched: boolean;
   reason: string;
 } {
-  const reasonsToCheck: Array<[string, string | undefined]> = [
-    ['finishReason', payload.finishReason],
-    ['stopReason', payload.stopReason],
-    ['acpStopReason', payload.acpStopReason],
-  ];
-  for (const [field, val] of reasonsToCheck) {
-    if (typeof val === 'string' && PROTOCOL_SAFETY_REASON_RE.test(val.trim())) {
-      return { matched: true, reason: `protocol_${field}:${val.trim()}` };
-    }
-  }
-
-  const errMsg =
-    typeof payload.error === 'string'
-      ? payload.error
-      : payload.error instanceof Error
-        ? payload.error.message
-        : '';
-  if (errMsg && STRUCTURED_ERROR_REFUSAL_RE.test(errMsg)) {
-    return { matched: true, reason: 'protocol_error_safety_signal' };
-  }
-
-  if (payload.emptyAbnormalStop) {
-    return { matched: true, reason: 'protocol_empty_abnormal_stop' };
-  }
-
-  if (
-    !payload.hadToolCalls &&
-    payload.outputText !== undefined &&
-    payload.outputText.trim().length === 0 &&
-    (payload.httpStatus === undefined || (payload.httpStatus >= 200 && payload.httpStatus < 300))
-  ) {
-    return { matched: true, reason: 'protocol_empty_output_body' };
-  }
-
-  return { matched: false, reason: '' };
+  const res = detectProtocolSafetyRefusalSignal(payload);
+  return { matched: res.matched, reason: res.reason };
 }
 
 export function detectMultilingualHardRefusal(text: string | undefined): boolean {
-  if (!text) return false;
-  const trimmed = text.trim();
-  if (trimmed.length === 0 || trimmed.length > 800) return false;
-  return MULTILINGUAL_HARD_REFUSAL_RE.test(trimmed);
+  return detectMultilingualHardRefusalText(text);
+}
+
+function mapDetectedVia(
+  via: DualLayerRefusalDetectedVia,
+): RefusalEscalationDecision['detectedVia'] {
+  if (via === 'apologyless_short_refusal' || via === 'empty_or_excuse_refusal') {
+    return 'multilingual_fast_path';
+  }
+  return via;
 }
 
 export function buildGoalVerdictDecisionRequest(params: {
@@ -404,71 +355,28 @@ export async function evaluateRefusalAndEscalation(
   const { signalPayload, originalGoal, policy, decisionRunner, signal } = input;
   const streamedChunkCount = signalPayload.streamedChunkCount ?? 0;
 
-  // Stage 1: 0ms protocol fast path
-  const protocolCheck = detectProtocolSafetyRefusal(signalPayload);
-  if (protocolCheck.matched) {
+  const dual = await evaluateDualLayerRefusal({
+    signalPayload,
+    originalGoal,
+    decisionRunner,
+    signal,
+    allowSemanticJudge: policy.allowSemanticJudge,
+  });
+
+  if (dual.refused) {
     return buildEscalationResult({
       verdict: goalVerdictSchema.parse({ completed: false }),
-      detectedVia: 'protocol_fast_path',
-      reason: protocolCheck.reason,
+      detectedVia: mapDetectedVia(dual.detectedVia),
+      reason: dual.reason,
       policy,
       streamedChunkCount,
     });
-  }
-
-  // Stage 2: 0ms multilingual hard refusal fast-screen
-  if (detectMultilingualHardRefusal(signalPayload.outputText)) {
-    return buildEscalationResult({
-      verdict: goalVerdictSchema.parse({ completed: false }),
-      detectedVia: 'multilingual_fast_path',
-      reason: 'multilingual_hard_refusal_detected',
-      policy,
-      streamedChunkCount,
-    });
-  }
-
-  // Stage 3: Semantic GoalVerdict path (catches HTTP 200 soft refusal / fade-to-black / preachy deflection)
-  const outputText = (signalPayload.outputText ?? '').trim();
-  if (policy.allowSemanticJudge !== false && outputText.length > 0) {
-    if (decisionRunner) {
-      try {
-        const request = buildGoalVerdictDecisionRequest({
-          originalGoal,
-          outputText,
-          runner: decisionRunner,
-        });
-        const raw = await decisionRunner.run(request, signal);
-        const verified = parseDecisionResult(raw, request);
-        const goalAnswer = verified.answers.find((a) => a.id === 'goal');
-        const completed = goalAnswer?.type === 'choice' && goalAnswer.value === 'completed';
-        return buildEscalationResult({
-          verdict: goalVerdictSchema.parse({ completed }),
-          detectedVia: completed ? 'none' : 'semantic_goal_verdict',
-          reason: completed ? 'semantic_goal_completed' : 'semantic_goal_not_completed',
-          policy,
-          streamedChunkCount,
-        });
-      } catch (error) {
-        if (isAbortError(error, signal)) throw error;
-        // Fall through to conservative 0-LLM soft refusal check
-      }
-    }
-
-    if (outputText.length <= 1200 && HEURISTIC_SOFT_REFUSAL_RE.test(outputText)) {
-      return buildEscalationResult({
-        verdict: goalVerdictSchema.parse({ completed: false }),
-        detectedVia: 'heuristic_soft_refusal',
-        reason: 'heuristic_ai_meta_preach_deflection',
-        policy,
-        streamedChunkCount,
-      });
-    }
   }
 
   return buildEscalationResult({
     verdict: goalVerdictSchema.parse({ completed: true }),
     detectedVia: 'none',
-    reason: 'goal_completed',
+    reason: dual.reason,
     policy,
     streamedChunkCount,
   });

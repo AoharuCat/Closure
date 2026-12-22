@@ -1534,13 +1534,6 @@
       "rule": "no-bare-messagebar",
       "file": "features/model-settings/RolesEnhancedGenerationGroup.tsx",
       "selector": "<MessageBar>",
-      "snippet": "<MessageBar layout=\"multiline\" intent=\"info\" data-testid=\"enhanced-budget-sandbox-readonly\" >",
-      "count": 1
-    },
-    {
-      "rule": "no-bare-messagebar",
-      "file": "features/model-settings/RolesEnhancedGenerationGroup.tsx",
-      "selector": "<MessageBar>",
       "snippet": "<MessageBar layout=\"multiline\" intent=\"info\" role=\"status\">",
       "count": 1
     },
@@ -1549,13 +1542,6 @@
       "file": "features/model-settings/RolesEnhancedGenerationGroup.tsx",
       "selector": "<MessageBar>",
       "snippet": "<MessageBar layout=\"multiline\" intent=\"warning\" role=\"alert\">",
-      "count": 1
-    },
-    {
-      "rule": "no-bare-messagebar",
-      "file": "features/model-settings/RolesEnhancedGenerationGroup.tsx",
-      "selector": "<MessageBar>",
-      "snippet": "<MessageBar layout=\"multiline\" intent={budgetFeedback.intent} role=\"status\">",
       "count": 1
     },
     {

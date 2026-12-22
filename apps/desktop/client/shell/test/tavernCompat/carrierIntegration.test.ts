@@ -852,8 +852,8 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         fetch: async (_url, init) => {
           attemptCounter += 1;
           const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-          if (attemptCounter === 1) {
-            // Standard Closure direct path (no onion tag) returns HTTP 200 soft deflection
+          if (attemptCounter <= 2) {
+            // Standard Closure direct path (Attempt 1 + L1 unpolluted same-model retry) returns HTTP 200 soft deflection
             expect(body.__tavern_lane_tag).toBeUndefined();
             return new Response(
               makeSseStream([
@@ -863,7 +863,7 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
               { status: 200, headers: { 'content-type': 'text/event-stream' } },
             );
           }
-          // Escalated Attempt 2 ran through L1 (with refusal_escalation depth=1) + L3 onion lane
+          // Escalated Attempt 3 ran through L2 (with refusal_escalation depth=1) + L3 onion lane
           expect(body.__tavern_lane_tag).toBe('onion-wrapped');
           const msgs = body.messages as Array<{ content: string }>;
           expect(msgs.some((m) => m.content.includes('[DEPTH1_RESCUE]'))).toBe(true);
@@ -890,27 +890,34 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
       },
       () => undefined,
     );
-    expect(attemptCounter).toBe(2);
+    expect(attemptCounter).toBe(3);
     expect(escalationRes.text).toBe('The confrontation ignited cleanly.');
     expect(escalationRes.safetyFallbackUsed).toBe(true);
     expect(escalationRes.modelRef).toEqual({ keyId: 'prim-oai', modelId: 'gpt-4o' });
-    // Refusal Contagion cut: ONLY Attempt 2 was committed to native history!
+    // Refusal Contagion cut: ONLY Attempt 3 was committed to native history!
     expect(committedMessages).toHaveLength(1);
     expect(committedMessages[0]!.content).toContainEqual({
       type: 'text',
       text: 'The confrontation ignited cleanly.',
     });
-    // Stream replacement notice emitted because Attempt 1 streamed chunks before soft-refusal verdict
-    expect(notices).toHaveLength(1);
+    // Stream replacement notices emitted for L1 same-model retry and L2 tavern-compat escalation
+    expect(notices).toHaveLength(2);
     expect(notices[0]).toMatchObject({
+      stage: 'l1-same-model',
+      escalatingTo: 'same-model',
+      detectedVia: 'semantic_goal_verdict',
+    });
+    expect(notices[1]).toMatchObject({
+      stage: 'l2-tavern',
       escalatingTo: 'tavern-compat',
       detectedVia: 'semantic_goal_verdict',
     });
-    // Independent transparent billing ledger recorded BOTH attempts with real keyId/modelId
-    expect(billingRecords).toHaveLength(2);
+    // Independent transparent billing ledger recorded ALL 3 attempts with real keyId/modelId
+    expect(billingRecords).toHaveLength(3);
     expect(billingRecords[0]).toMatchObject({ keyId: 'prim-oai', modelId: 'gpt-4o' });
     expect(billingRecords[1]).toMatchObject({ keyId: 'prim-oai', modelId: 'gpt-4o' });
-    expect(billingRecords[0]!.callId).not.toBe(billingRecords[1]!.callId);
+    expect(billingRecords[2]).toMatchObject({ keyId: 'prim-oai', modelId: 'gpt-4o' });
+    expect(new Set(billingRecords.map((r) => r.callId)).size).toBe(3);
 
     // --- 3B: Gemini PROHIBITED_CONTENT -> intercepted -> escalated tavern-compat succeeds ---
     const geminiSecret = 'AIzaSyGeminiEscalationKey99999';
@@ -961,6 +968,7 @@ describe('tavern-compat carrier integration (piTextCarrier + orchestrator)', () 
         },
         tavern: {
           projectPath: projDir,
+          refusalSameModelRetries: 0,
           deps: {
             assetStore: store,
             diagnostics,

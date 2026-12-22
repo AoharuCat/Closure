@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
@@ -9,16 +9,14 @@ import {
   type TavernProjectBinding,
   type TavernTrackConfig,
 } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon, Select, Switch } from '../../shared/components/fluent';
+import { Button, FluentIcon } from '../../shared/components/fluent';
 import { AlertBanner, InlineNotice, StatusIndicator } from '../../shared/components/feedback';
-import {
-  resolveProjectDistributionProfile,
-  resolveProjectEnhancedPolicyTrack,
-} from '../../shared/components/enhanced';
+import { resolveProjectDistributionProfile } from '../../shared/components/enhanced';
 import { SegmentedControl, type SegmentedOption } from '../../shared/components/SegmentedControl';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
+import { isSameCanonicalProjectPath } from '../../shared/store/canonicalProjectPath';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 import { persistTavernScopedBindingPatch } from './tavernBindingOverrides';
@@ -42,23 +40,21 @@ export interface TavernEnhancedModeSlotProps {
   currentProjectTrack?: EnhancedPolicyTrack;
   isDualTrackProject?: boolean;
   projectPermitsR18?: boolean;
-  escalationFallback: TavernEscalationFallback;
-  onEscalationFallbackChange: (fallback: TavernEscalationFallback) => void;
+  escalationFallback?: TavernEscalationFallback;
+  onEscalationFallbackChange?: (fallback: TavernEscalationFallback) => void;
   projectPath: string | null;
   isSandboxShowcase: boolean;
   modelConfig?: ModelConfig | null;
+  onRequestModuleUnlock?: () => void;
 }
 
 export function TavernEnhancedModeSlot({
   selectedTrack,
-  currentProjectTrack,
-  isDualTrackProject,
   projectPermitsR18,
-  escalationFallback,
-  onEscalationFallbackChange,
   projectPath,
   isSandboxShowcase,
   modelConfig,
+  onRequestModuleUnlock,
 }: TavernEnhancedModeSlotProps) {
   const currentProject = useAppStore((s) => s.currentProject);
   const storeModelConfig = useAppStore((s) => s.modelConfig);
@@ -66,9 +62,6 @@ export function TavernEnhancedModeSlot({
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
   const { t } = useI18n(resolvedLocale);
-
-  const trackSwitchId = useId();
-  const fallbackSelectId = useId();
 
   const derivedProfile = useMemo(
     () =>
@@ -78,21 +71,12 @@ export function TavernEnhancedModeSlot({
       ),
     [currentProject, projectWritingRulesByPath],
   );
-  const derivedTrack = useMemo(
-    () =>
-      resolveProjectEnhancedPolicyTrack(
-        currentProject as Parameters<typeof resolveProjectEnhancedPolicyTrack>[0],
-        projectWritingRulesByPath,
-      ),
-    [currentProject, projectWritingRulesByPath],
-  );
-  const resolvedProjectTrack = currentProjectTrack ?? derivedTrack;
-  const resolvedDualTrack = isDualTrackProject ?? derivedProfile === 'dual_track_hybrid';
   const resolvedPermitsR18 =
     projectPermitsR18 ??
     (derivedProfile === 'adult_native_r18' || derivedProfile === 'dual_track_hybrid');
 
   const overviewLoaded = useTavernCompatStore((s) => s.overviewLoaded);
+  const moduleUnlocked = useTavernCompatStore((s) => s.moduleUnlocked);
   const presets = useTavernCompatStore((s) => s.presets);
   const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
@@ -117,12 +101,15 @@ export function TavernEnhancedModeSlot({
   }, [projectPath, projectOpenEpoch, isSandboxShowcase]);
 
   // Hydrate global overview + current project binding when not yet synced for this project.
+  const isBoundProjectMatch = Boolean(
+    projectPath && isSameCanonicalProjectPath(boundProjectPath, projectPath),
+  );
   useEffect(() => {
     if (isSandboxShowcase) return;
-    if (overviewLoaded && (!projectPath || boundProjectPath === projectPath)) return;
+    if (overviewLoaded && (!projectPath || isBoundProjectMatch)) return;
     void loadOverview(projectPath);
   }, [
-    boundProjectPath,
+    isBoundProjectMatch,
     isSandboxShowcase,
     loadOverview,
     overviewLoaded,
@@ -133,9 +120,9 @@ export function TavernEnhancedModeSlot({
   const effectiveScope: 'global' | 'project' = projectPath ? editingScope : 'global';
   const effectiveBinding: TavernProjectBinding = useMemo(() => {
     if (effectiveScope === 'global') return globalBinding ?? createDefaultTavernBinding();
-    if (projectPath && boundProjectPath === projectPath && projectBinding) return projectBinding;
+    if (isBoundProjectMatch && projectBinding) return projectBinding;
     return globalBinding ?? createDefaultTavernBinding();
-  }, [boundProjectPath, effectiveScope, globalBinding, projectBinding, projectPath]);
+  }, [effectiveScope, globalBinding, isBoundProjectMatch, projectBinding]);
 
   const trackConfig = useMemo<TavernTrackConfig>(
     () => resolveTavernTrackConfig(effectiveBinding, selectedTrack),
@@ -166,15 +153,35 @@ export function TavernEnhancedModeSlot({
       (!activeMatrix || activeMatrix.presetId !== trackConfig.activePresetId),
   );
 
+  const canAutoEnableTrack =
+    overviewLoaded &&
+    moduleUnlocked &&
+    !isSandboxShowcase &&
+    !r18BlockedForProject &&
+    (!projectPath || effectiveScope === 'global' || isBoundProjectMatch);
+
+  // Never silently create a project override file just from opening settings when inheriting global.
+  const autoEnableTargetScope: 'global' | 'project' =
+    effectiveScope === 'project' && hasProjectOverride && isBoundProjectMatch
+      ? 'project'
+      : 'global';
+
   const commitTrackPatch = useCallback(
-    async (patch: Partial<TavernTrackConfig>): Promise<boolean> => {
+    async (
+      patch: Partial<TavernTrackConfig>,
+      scopeOverride?: 'global' | 'project',
+    ): Promise<boolean> => {
       if (isSandboxShowcase) {
         notifySandboxReadonly(resolvedLocale);
         return false;
       }
       if (savingBinding || r18BlockedForProject) return false;
+      const nextPatch: Partial<TavernTrackConfig> =
+        canAutoEnableTrack && !trackConfig.enabled && !('enabled' in patch)
+          ? { enabled: true, ...patch }
+          : patch;
       return persistTavernScopedBindingPatch({
-        scope: effectiveScope,
+        scope: scopeOverride ?? effectiveScope,
         projectPath,
         isSandboxShowcase,
         track: selectedTrack,
@@ -182,10 +189,11 @@ export function TavernEnhancedModeSlot({
         saveProjectBinding,
         setSaving: setSavingBinding,
         t,
-        buildTrackPatch: () => patch,
+        buildTrackPatch: () => nextPatch,
       });
     },
     [
+      canAutoEnableTrack,
       effectiveScope,
       isSandboxShowcase,
       projectPath,
@@ -196,8 +204,30 @@ export function TavernEnhancedModeSlot({
       savingBinding,
       selectedTrack,
       t,
+      trackConfig.enabled,
     ],
   );
+
+  // Backfill `enabled: true` when this track is already in `tavern-compat` mode (idempotent per scope/track/epoch).
+  const autoEnableAttemptKey = `${autoEnableTargetScope}:${projectPath ?? 'global'}:${selectedTrack}:${projectOpenEpoch}`;
+  const autoEnableAttemptRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (trackConfig.enabled) {
+      autoEnableAttemptRef.current = null;
+      return;
+    }
+    if (!canAutoEnableTrack || savingBinding) return;
+    if (autoEnableAttemptRef.current === autoEnableAttemptKey) return;
+    autoEnableAttemptRef.current = autoEnableAttemptKey;
+    void commitTrackPatch({ enabled: true }, autoEnableTargetScope);
+  }, [
+    autoEnableAttemptKey,
+    autoEnableTargetScope,
+    canAutoEnableTrack,
+    commitTrackPatch,
+    savingBinding,
+    trackConfig.enabled,
+  ]);
 
   const activationOptions = useMemo<readonly SegmentedOption<TavernActivationPolicy>[]>(
     () =>
@@ -223,54 +253,14 @@ export function TavernEnhancedModeSlot({
     [isSandboxShowcase, r18BlockedForProject, resolvedLocale],
   );
 
-  const trackControlsDisabled = isSandboxShowcase || savingBinding || r18BlockedForProject;
+  const trackControlsDisabled =
+    isSandboxShowcase ||
+    savingBinding ||
+    r18BlockedForProject ||
+    (overviewLoaded && !moduleUnlocked);
   const effectiveModelConfig = modelConfig ?? storeModelConfig;
   const enabledScriptsCount = trackConfig.enabledScriptIds.length;
   const presetDisplayName = activePreset?.name ?? t('tavernCompat.mode.noPresetSelected');
-
-  const trackScopeBadge = useMemo(() => {
-    if (effectiveScope === 'global') {
-      return {
-        label: t('tavernCompat.scope.global'),
-        color: 'subtle' as const,
-        testId: 'tavern-track-global-badge',
-      };
-    }
-    if (!projectPath) return null;
-    if (selectedTrack === 'all_ages') {
-      if (resolvedDualTrack) {
-        return {
-          label: t('modelRoles.enhancedTrackCurrentMainlineBadge'),
-          color: 'brand' as const,
-          testId: 'tavern-track-current-project-badge',
-        };
-      }
-      if (resolvedProjectTrack === 'all_ages') {
-        return {
-          label: t('modelRoles.enhancedTrackCurrentProjectBadge'),
-          color: 'brand' as const,
-          testId: 'tavern-track-current-project-badge',
-        };
-      }
-      return null;
-    }
-    if (!resolvedPermitsR18) return null;
-    return {
-      label: resolvedDualTrack
-        ? t('modelRoles.enhancedTrackCurrentExtraBadge')
-        : t('modelRoles.enhancedTrackCurrentProjectBadge'),
-      color: 'brand' as const,
-      testId: 'tavern-track-current-project-badge',
-    };
-  }, [
-    effectiveScope,
-    projectPath,
-    resolvedDualTrack,
-    resolvedPermitsR18,
-    resolvedProjectTrack,
-    selectedTrack,
-    t,
-  ]);
 
   return (
     <div className="closure-stack" data-testid="tavern-enhanced-mode-slot">
@@ -302,6 +292,27 @@ export function TavernEnhancedModeSlot({
           {t('tavernCompat.mode.r18BlockedForAllAgesProject')}
         </InlineNotice>
       ) : null}
+      {!isSandboxShowcase && !r18BlockedForProject && overviewLoaded && !moduleUnlocked ? (
+        <InlineNotice
+          intent="warning"
+          iconName="shield"
+          compact
+          animated={false}
+          data-testid="tavern-module-locked-notice"
+          action={
+            onRequestModuleUnlock
+              ? {
+                  label: t('tavernCompat.disclaimer.confirmUnlock'),
+                  appearance: 'secondary',
+                  'data-testid': 'tavern-unlock-module-btn',
+                  onClick: onRequestModuleUnlock,
+                }
+              : undefined
+          }
+        >
+          {t('tavernCompat.disclaimer.moduleTitle')}
+        </InlineNotice>
+      ) : null}
 
       <SettingsCard
         icon={<FluentIcon name="flash" />}
@@ -322,105 +333,6 @@ export function TavernEnhancedModeSlot({
           }}
         />
       </SettingsCard>
-
-      {selectedTrack === 'all_ages' ? (
-        <SettingsCard
-          icon={<FluentIcon name="book" />}
-          header={
-            <span className="closure-row--tight">
-              <span>{t('tavernCompat.mode.trackAllAgesTitle')}</span>
-              {trackScopeBadge ? (
-                <Badge
-                  appearance="tint"
-                  color={trackScopeBadge.color}
-                  size="small"
-                  data-testid={trackScopeBadge.testId}
-                >
-                  {trackScopeBadge.label}
-                </Badge>
-              ) : null}
-            </span>
-          }
-          description={t('tavernCompat.mode.trackAllAgesDesc')}
-          labelFor={trackSwitchId}
-          disabled={trackControlsDisabled}
-          action={
-            <Switch
-              id={trackSwitchId}
-              checked={trackConfig.enabled}
-              disabled={trackControlsDisabled}
-              data-testid="tavern-track-all-ages-switch"
-              onChange={(_, data) => {
-                void commitTrackPatch({ enabled: data.checked });
-              }}
-            />
-          }
-        />
-      ) : (
-        <SettingsCard
-          icon={<FluentIcon name="shield" />}
-          header={
-            <span className="closure-row--tight">
-              <span>{t('tavernCompat.mode.trackR18Title')}</span>
-              {trackScopeBadge ? (
-                <Badge
-                  appearance="tint"
-                  color={trackScopeBadge.color}
-                  size="small"
-                  data-testid={trackScopeBadge.testId}
-                >
-                  {trackScopeBadge.label}
-                </Badge>
-              ) : null}
-            </span>
-          }
-          description={t('tavernCompat.mode.trackR18Desc')}
-          labelFor={trackSwitchId}
-          disabled={trackControlsDisabled}
-          action={
-            <Switch
-              id={trackSwitchId}
-              checked={trackConfig.enabled}
-              disabled={trackControlsDisabled}
-              data-testid="tavern-track-r18-switch"
-              onChange={(_, data) => {
-                void commitTrackPatch({ enabled: data.checked });
-              }}
-            />
-          }
-        >
-          <InlineNotice intent="neutral" iconName="shield" compact animated={false}>
-            {t('tavernCompat.mode.trackIsolationNotice')}
-          </InlineNotice>
-        </SettingsCard>
-      )}
-
-      <SettingsCard
-        icon={<FluentIcon name="refresh" />}
-        header={t('modelRoles.tavernFallbackTitle')}
-        description={t('modelRoles.tavernFallbackDesc')}
-        labelFor={fallbackSelectId}
-        disabled={isSandboxShowcase}
-        action={
-          <Select
-            id={fallbackSelectId}
-            value={escalationFallback}
-            disabled={isSandboxShowcase}
-            aria-label={t('modelRoles.tavernFallbackTitle')}
-            data-testid="tavern-escalation-fallback-select"
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val === 'none' || val === 'tagged-direct' || val === 'tvd') {
-                onEscalationFallbackChange(val);
-              }
-            }}
-          >
-            <option value="none">{t('modelRoles.tavernFallbackNone')}</option>
-            <option value="tagged-direct">{t('modelRoles.tavernFallbackTaggedDirect')}</option>
-            <option value="tvd">{t('modelRoles.tavernFallbackTvd')}</option>
-          </Select>
-        }
-      />
 
       <TavernInlineCustomPromptCard
         scope={effectiveScope}

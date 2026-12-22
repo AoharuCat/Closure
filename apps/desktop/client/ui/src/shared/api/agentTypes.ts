@@ -157,6 +157,23 @@ export type AgentChildStreamEvent = {
     | { type: 'model_retry'; data: ModelRetryStatusEvent };
 };
 
+export type RefusalLadderStage = 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
+
+export type AgentStreamReplacedData = {
+  messageId: string;
+  stage: RefusalLadderStage;
+  reason: string;
+  attempt: number;
+  maxAttempts: number;
+};
+
+export type AgentTurnRollbackData = {
+  rollbackEntryIds: readonly string[];
+  mode: 'full-readonly-turn' | 'post-write-tail';
+  preservedWriteTools: readonly string[];
+  nextStage: RefusalLadderStage;
+};
+
 export type AgentStreamEvent =
   | { type: 'chain-model-selected'; data: ChainModelSelectedData }
   | {
@@ -276,6 +293,8 @@ export type AgentStreamEvent =
       };
     }
   | { type: 'model_retry'; data: ModelRetryStatusEvent }
+  | { type: 'stream_replaced'; data: AgentStreamReplacedData }
+  | { type: 'turn_rollback'; data: AgentTurnRollbackData }
   | { type: 'run_phase'; data: AgentRunPhaseEvent }
   | { type: 'runtime_incident_card'; card: RuntimeIncidentCardPayload };
 

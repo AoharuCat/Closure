@@ -1049,6 +1049,7 @@ describe('Slice S2 — H2O-Lightning-4B localLlama resource service & IPC', () =
         violenceAuto: { enabled: false, threshold: 'V3' },
         postGenerationTagging: false,
         safetyRefusalFallback: false,
+        refusalSameModelRetries: 1,
         evaluator: { keyId: 'user-cloud-judge', modelId: 'cloud-judge-v1' },
         taggedRetry: { enabled: false },
         tvdModel: { mode: 'original' },

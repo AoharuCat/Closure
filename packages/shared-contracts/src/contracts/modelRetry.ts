@@ -21,6 +21,10 @@ export const MODEL_RETRY_REASON_CODES = [
   'network-timeout',
   'network-error',
   'transient-error',
+  'refusal-l1-same-model',
+  'refusal-l2-tavern-preset',
+  'refusal-l3-fallback-model',
+  'refusal-turn-rollback',
 ] as const;
 
 export type ModelRetryReasonCode = (typeof MODEL_RETRY_REASON_CODES)[number];

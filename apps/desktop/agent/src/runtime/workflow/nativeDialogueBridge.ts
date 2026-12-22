@@ -107,6 +107,28 @@ import type {
   SolverToolScope,
   WorkflowRuntimeContext,
 } from './types';
+function persistSessionTranscriptIfPresent(
+  session: Parameters<typeof isNativeEphemeralSession>[0],
+  warnMessage: string,
+): void {
+  if (isNativeEphemeralSession(session) || !session.projectPath) return;
+  const fp = path.join(
+    session.projectPath,
+    WORKSPACE_DIRECTORY_NAME,
+    'sessions',
+    `${session.id}.jsonl`,
+  );
+  if (!existsSync(fp)) return;
+  try {
+    overwriteMessagesFile(session.projectPath, session.id, session.messages);
+  } catch (err) {
+    logger.warn(
+      { sessionId: session.id, err: err instanceof Error ? err.message : String(err) },
+      warnMessage,
+    );
+  }
+}
+
 const READ_CONTEXT_GATE_REASON_RE =
   /^(?:read-context-unavailable(?::|$)|read-context-pov-restricted$|read-context-original-required$|read-context-source-changed$)/i;
 const EXECUTION_GRANT_GATE_REASON_RE =
@@ -1104,36 +1126,11 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       resolveVisibleTools,
       clearNonMethodologyActiveSkill() {
         activeOverlay = undefined;
-        if (clearActiveSkill(args.session, { onlyNonMethodology: true })) {
-          if (!isNativeEphemeralSession(args.session) && args.session.projectPath) {
-            const transcriptPath = path.join(
-              args.session.projectPath,
-              WORKSPACE_DIRECTORY_NAME,
-              'sessions',
-              `${args.session.id}.jsonl`,
-            );
-            if (existsSync(transcriptPath)) {
-              try {
-                overwriteMessagesFile(
-                  args.session.projectPath,
-                  args.session.id,
-                  args.session.messages,
-                );
-              } catch (clearPersistErr) {
-                logger.warn(
-                  {
-                    sessionId: args.session.id,
-                    err:
-                      clearPersistErr instanceof Error
-                        ? clearPersistErr.message
-                        : String(clearPersistErr),
-                  },
-                  'clearNonMethodologyActiveSkill: failed to persist activeSkillCleared tombstone',
-                );
-              }
-            }
-          }
-        }
+        if (!clearActiveSkill(args.session, { onlyNonMethodology: true })) return;
+        persistSessionTranscriptIfPresent(
+          args.session,
+          'clearNonMethodologyActiveSkill: failed to persist activeSkillCleared tombstone',
+        );
       },
       get presentedResult() {
         return presentedResult;
@@ -1299,10 +1296,7 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     const onEvent = (event: PiNativeTurnEvent): void => {
       // Late native facts remain in native accounting; cancellation cannot revive a business answer.
       if (args.abort.aborted) return;
-      if (event.kind === 'model_selected') {
-        args.onModelSelected?.({ ...event.modelRef });
-        return;
-      }
+      if (event.kind === 'model_selected') return args.onModelSelected?.({ ...event.modelRef });
       if (event.kind === 'assistant_start') {
         pendingPlaceholderBuffer = '';
         streamedAssistant = {
@@ -1380,9 +1374,9 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
                 generatedBy: {
                   keyId: event.modelRef.keyId,
                   modelId: event.modelRef.modelId,
-                  ...(event.modelIdentity === undefined
-                    ? {}
-                    : { reportedModelIds: event.modelIdentity.reportedModelIds }),
+                  ...(event.modelIdentity
+                    ? { reportedModelIds: event.modelIdentity.reportedModelIds }
+                    : {}),
                 },
               }
             : {}),
@@ -1435,41 +1429,43 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
               if (typeof rawArgs === 'string') {
                 try {
                   const parsed = JSON.parse(rawArgs) as { summary?: unknown };
-                  if (typeof parsed?.summary === 'string' && parsed.summary.trim().length > 0) {
+                  if (typeof parsed?.summary === 'string' && parsed.summary.trim().length > 0)
                     fallbackSummary = parsed.summary.trim();
-                  }
                 } catch {
-                  // Malformed JSON arguments cannot supply a summary.
+                  /* malformed JSON */
                 }
               }
             }
             if (fallbackSummary) {
               ownerAssistant.content = fallbackSummary;
               persistSession(args.session);
+              const {
+                id,
+                content,
+                toolCalls,
+                nativeEntryId,
+                generatedBy,
+                kind,
+                reasoning,
+                batchId,
+                batchKind,
+                usage,
+                timing,
+              } = ownerAssistant;
               args.sendEvent?.({
                 type: 'assistant',
                 data: {
-                  id: ownerAssistant.id,
-                  content: ownerAssistant.content,
-                  toolCalls: ownerAssistant.toolCalls,
-                  ...(ownerAssistant.nativeEntryId !== undefined
-                    ? { nativeEntryId: ownerAssistant.nativeEntryId }
-                    : {}),
-                  ...(ownerAssistant.generatedBy !== undefined
-                    ? { generatedBy: ownerAssistant.generatedBy }
-                    : {}),
-                  ...(ownerAssistant.kind ? { kind: ownerAssistant.kind } : {}),
-                  ...(ownerAssistant.reasoning !== undefined
-                    ? { reasoning: ownerAssistant.reasoning }
-                    : {}),
-                  ...(ownerAssistant.batchId !== undefined
-                    ? { batchId: ownerAssistant.batchId }
-                    : {}),
-                  ...(ownerAssistant.batchKind !== undefined
-                    ? { batchKind: ownerAssistant.batchKind }
-                    : {}),
-                  ...(ownerAssistant.usage !== undefined ? { usage: ownerAssistant.usage } : {}),
-                  ...(ownerAssistant.timing !== undefined ? { timing: ownerAssistant.timing } : {}),
+                  id,
+                  content,
+                  toolCalls,
+                  ...(nativeEntryId !== undefined ? { nativeEntryId } : {}),
+                  ...(generatedBy !== undefined ? { generatedBy } : {}),
+                  ...(kind ? { kind } : {}),
+                  ...(reasoning !== undefined ? { reasoning } : {}),
+                  ...(batchId !== undefined ? { batchId } : {}),
+                  ...(batchKind !== undefined ? { batchKind } : {}),
+                  ...(usage !== undefined ? { usage } : {}),
+                  ...(timing !== undefined ? { timing } : {}),
                 },
               });
             }
@@ -1485,6 +1481,37 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
       if (event.kind === 'model_fallback') {
         const { from, to, reason, attempt } = event;
         args.sendEvent?.({ type: 'model-fallback', data: { from, to, reason, attempt } });
+      } else if (event.kind === 'model_retry') {
+        args.sendEvent?.({ type: 'model_retry', data: event.retry });
+      } else if (event.kind === 'stream_replaced' || event.kind === 'turn_rollback') {
+        pendingPlaceholderBuffer = '';
+        streamedAssistant = undefined;
+        unpresentedAssistant = undefined;
+        if (event.kind === 'turn_rollback') {
+          const ids = new Set(event.rollbackEntryIds);
+          const hit = (m: SessionMessage) =>
+            (m.nativeEntryId !== undefined && ids.has(m.nativeEntryId)) ||
+            ids.has(m.id) ||
+            (m.id.startsWith('pi@') && ids.has(m.id.slice(3)));
+          for (let i = projected.length - 1; i >= 0; i -= 1) {
+            if (!hit(projected[i]!)) continue;
+            if (projected[i]!.role === 'assistant' && assistantRounds > 0) assistantRounds -= 1;
+            projected.splice(i, 1);
+          }
+          const prevLen = args.session.messages.length;
+          args.session.messages = args.session.messages.filter((m) => !hit(m));
+          if (args.session.messages.length !== prevLen) {
+            persistSessionTranscriptIfPresent(
+              args.session,
+              'turn_rollback: failed to persist trimmed transcript',
+            );
+          }
+          const { kind: _k, ...data } = event;
+          args.sendEvent?.({ type: 'turn_rollback', data });
+        } else {
+          const { kind: _k, ...data } = event;
+          args.sendEvent?.({ type: 'stream_replaced', data });
+        }
       } else if (event.kind === 'compaction') {
         if (event.compactedCount > 0 && clearColdStartSkillDedupOnCompaction(args.session))
           persistSession(args.session);
@@ -1522,19 +1549,29 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
           .reverse()
           .find((message) => message.role === 'assistant' && message.content.trim())?.content ||
         '';
+      const emitChildTerm = (
+        status: ExplicitChildTerminal['status'],
+        extra?: Partial<ExplicitChildTerminal>,
+      ) =>
+        args.onChildTerminal?.({
+          status,
+          content: partialContent(),
+          committedRounds: assistantRounds,
+          ...extra,
+        });
       let childResult: Awaited<ReturnType<NativeDialoguePorts['runNativeChild']>>;
       try {
         throwIfAborted(args.abort);
         const childInput: Parameters<NativeDialoguePorts['runNativeChild']>[0] = {
-          ...(externalMode === undefined ? {} : { externalMode }),
+          externalMode,
           childSessionId: args.childConversationId ?? args.sessionId,
           parentSessionId: args.origin?.sessionId ?? args.parentSessionId ?? args.sessionId,
-          ...(args.arcAudit ? { arcAudit: args.arcAudit } : {}),
-          ...(args.atlasSyncReview ? { atlasSyncReview: args.atlasSyncReview } : {}),
-          ...(args.operation ? { operation: args.operation } : {}),
-          ...(args.origin ? { origin: args.origin } : {}),
-          ...(args.discussionClaim ? { discussionClaim: args.discussionClaim } : {}),
-          ...(args.contextContinuation ? { contextContinuation: args.contextContinuation } : {}),
+          arcAudit: args.arcAudit,
+          atlasSyncReview: args.atlasSyncReview,
+          operation: args.operation,
+          origin: args.origin,
+          discussionClaim: args.discussionClaim,
+          contextContinuation: args.contextContinuation,
           projectPath: args.session.projectPath,
           role: args.role ?? 'subagent',
           systemPrompt,
@@ -1544,18 +1581,14 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
           toolCandidates,
           resolveTools,
           prepareSolverTools,
-          ...(args.modelRef !== undefined ? { modelRef: args.modelRef } : {}),
-          ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-          ...(thinkingOverride !== undefined ? { thinkingOverride } : {}),
+          modelRef: args.modelRef,
+          thinkingLevel,
+          thinkingOverride,
           permissionMode: args.session.permissionMode ?? 'discussion',
-          ...(args.sourceRevisions !== undefined ? { sourceRevisions: args.sourceRevisions } : {}),
-          ...(args.fallbacks !== undefined && args.fallbacks.length > 0
-            ? { fallbacks: args.fallbacks }
-            : {}),
-          ...(args.stopMarkers !== undefined && args.stopMarkers.length > 0
-            ? { stopMarkers: args.stopMarkers }
-            : {}),
-          ...(args.maxRounds !== undefined ? { maxRounds: args.maxRounds } : {}),
+          sourceRevisions: args.sourceRevisions,
+          fallbacks: args.fallbacks?.length ? args.fallbacks : undefined,
+          stopMarkers: args.stopMarkers?.length ? args.stopMarkers : undefined,
+          maxRounds: args.maxRounds,
           toolErrorPolicy: 'three-consecutive-all-error-rounds',
           abort: args.abort,
           onEvent,
@@ -1604,21 +1637,14 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
         });
         completeInputReport?.(childResult);
       } catch (error) {
-        args.onChildTerminal?.({
-          status: args.abort.aborted || isAbortError(error) ? 'aborted' : 'error',
-          content: partialContent(),
-          committedRounds: assistantRounds,
+        emitChildTerm(args.abort.aborted || isAbortError(error) ? 'aborted' : 'error', {
           error: error instanceof Error ? error.message : String(error),
         });
         if (args.abort.aborted || isAbortError(error)) publishAbortedPartial();
         throw error;
       }
       if (childResult.status === 'aborted' || args.abort.aborted) {
-        args.onChildTerminal?.({
-          status: 'aborted',
-          content: partialContent(),
-          committedRounds: assistantRounds,
-        });
+        emitChildTerm('aborted');
         publishAbortedPartial();
         throw new DOMException('native child run aborted', 'AbortError');
       }
@@ -1627,36 +1653,18 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
           childResult.error ===
           'unanswered: domain-wait: writer-tool-errors:three-consecutive-rounds'
         ) {
-          args.onChildTerminal?.({
-            status: 'stopped',
-            reason: 'tool-error-limit',
-            content: partialContent(),
-            committedRounds: assistantRounds,
-            error: childResult.error,
-          });
+          emitChildTerm('stopped', { reason: 'tool-error-limit', error: childResult.error });
           args.onToolErrorStop?.();
           return projected;
         }
-        // Historical terminals remain readable without replaying their claim.
         if (
           childResult.error.includes('turn-round-budget-exceeded:maxRounds=') ||
           childResult.error.includes('cli-native-visible-round-limit-exceeded')
         ) {
-          args.onChildTerminal?.({
-            status: 'stopped',
-            reason: 'max-rounds',
-            content: partialContent(),
-            committedRounds: assistantRounds,
-            error: childResult.error,
-          });
+          emitChildTerm('stopped', { reason: 'max-rounds', error: childResult.error });
           return projected;
         }
-        args.onChildTerminal?.({
-          status: 'error',
-          content: partialContent(),
-          committedRounds: assistantRounds,
-          error: childResult.error,
-        });
+        emitChildTerm('error', { error: childResult.error });
         throw new Error(childResult.error);
       }
       if (childResult.enhancedGoal) projectEnhancedAnswer();
@@ -1694,7 +1702,7 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
     try {
       const result = await ports.runNativeTurn(
         {
-          ...(externalMode === undefined ? {} : { externalMode }),
+          externalMode,
           sessionId: args.sessionId,
           projectPath: args.session.projectPath,
           userContent: args.userImages?.length
@@ -1710,40 +1718,26 @@ export function createNativeDialogueBridge(ctx: WorkflowRuntimeContext) {
               ]
             : args.userContent,
           requestId: args.requestId,
-          ...(args.followUpOfRequestId !== undefined
-            ? { followUpOfRequestId: args.followUpOfRequestId }
-            : {}),
-          ...(args.recoveredAuthorQuestion === undefined
-            ? {}
-            : { recoveredAuthorQuestion: args.recoveredAuthorQuestion }),
+          followUpOfRequestId: args.followUpOfRequestId,
+          recoveredAuthorQuestion: args.recoveredAuthorQuestion,
           systemPrompt,
           tools: resolveVisibleTools().map(projectToolSpecForNative),
           toolCandidates,
           resolveTools,
           prepareSolverTools,
-          ...(args.modelRef !== undefined ? { modelRef: args.modelRef } : {}),
-          ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-          ...(thinkingOverride !== undefined ? { thinkingOverride } : {}),
-          // 会话缺省档位兜底（session 现值优先——与既有装配点 'suggest' 缺省一致）。
+          modelRef: args.modelRef,
+          thinkingLevel,
+          thinkingOverride,
           permissionMode: args.session.permissionMode ?? 'discussion',
-          ...(args.sourceRevisions !== undefined ? { sourceRevisions: args.sourceRevisions } : {}),
-          ...(args.fallbacks !== undefined && args.fallbacks.length > 0
-            ? { fallbacks: args.fallbacks }
-            : {}),
-          ...(args.stopMarkers !== undefined && args.stopMarkers.length > 0
-            ? { stopMarkers: args.stopMarkers }
-            : {}),
-          ...(args.maxRounds !== undefined ? { maxRounds: args.maxRounds } : {}),
+          sourceRevisions: args.sourceRevisions,
+          fallbacks: args.fallbacks?.length ? args.fallbacks : undefined,
+          stopMarkers: args.stopMarkers?.length ? args.stopMarkers : undefined,
+          maxRounds: args.maxRounds,
           toolErrorPolicy: 'three-consecutive-all-error-rounds',
-          // §5e.4：ordinary originating parent 的 plan 引用（dialogue 轮）透传。
-          ...(args.runPlan !== undefined ? { runPlan: args.runPlan } : {}),
-          ...(args.operationCapture ? { operationCapture: args.operationCapture } : {}),
-          ...(args.childRoundTarget
-            ? {
-                childRoundTarget: args.childRoundTarget,
-                childRoundActionId: args.childRoundActionId,
-              }
-            : {}),
+          runPlan: args.runPlan,
+          operationCapture: args.operationCapture,
+          childRoundTarget: args.childRoundTarget,
+          childRoundActionId: args.childRoundActionId,
           abort: args.abort,
           onEvent,
         },

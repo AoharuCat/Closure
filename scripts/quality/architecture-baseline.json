@@ -129,7 +129,7 @@
       "symbol": "useRetryCountdownSeconds->window.setInterval",
       "anchor": "31fef217ea994cb4",
       "sample": "const timer = window.setInterval(() => {",
-      "line": 113,
+      "line": 130,
       "count": 1
     },
     {
@@ -2929,7 +2929,7 @@
       "symbol": "handleToolEvent->window.closureDesktop",
       "anchor": "30dce059469b6bdd",
       "sample": "typeof window.closureDesktop?.research?.authorSessionPending === 'function'",
-      "line": 1897,
+      "line": 1898,
       "count": 1
     },
     {
@@ -2939,7 +2939,7 @@
       "symbol": "initAgentEvents->window.closureDesktop",
       "anchor": "1243489b3eb38e9d",
       "sample": "? (window as unknown as { closureDesktop?: StreamEventApi }).closureDesktop",
-      "line": 569,
+      "line": 570,
       "count": 1
     },
     {
@@ -4046,10 +4046,10 @@
       "file": "apps/desktop/agent/src/runtime/workflow/nativeDialogueBridge.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2192 lines (limit 800)",
-      "line": 2192,
+      "sample": "2186 lines (limit 800)",
+      "line": 2186,
       "count": 1,
-      "maxLines": 2192
+      "maxLines": 2186
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/runtime/workflow/sessionStateNote.ts|<file-lines>|max-lines:800",
@@ -4189,10 +4189,10 @@
       "file": "apps/desktop/agent/src/types.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1340 lines (limit 800)",
-      "line": 1340,
+      "sample": "1332 lines (limit 800)",
+      "line": 1332,
       "count": 1,
-      "maxLines": 1340
+      "maxLines": 1332
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/agent/src/worldSim/actorAgendaDriver.ts|<file-lines>|max-lines:800",
@@ -5080,10 +5080,10 @@
       "file": "apps/desktop/client/shell/main/ipc/modelGatewayIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1132 lines (limit 800)",
-      "line": 1132,
+      "sample": "1115 lines (limit 800)",
+      "line": 1115,
       "count": 1,
-      "maxLines": 1132
+      "maxLines": 1115
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/pathGuard.ts|<file-lines>|max-lines:800",
@@ -5938,10 +5938,10 @@
       "file": "apps/desktop/client/shell/main/runtime/cliBridge/nativeExternalTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2982 lines (limit 800)",
-      "line": 2982,
+      "sample": "2980 lines (limit 800)",
+      "line": 2980,
       "count": 1,
-      "maxLines": 2982
+      "maxLines": 2980
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/cocreationKernelLedgerService.ts|<file-lines>|max-lines:800",
@@ -6180,10 +6180,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostCorePorts.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "5058 lines (limit 800)",
-      "line": 5058,
+      "sample": "5053 lines (limit 800)",
+      "line": 5053,
       "count": 1,
-      "maxLines": 5058
+      "maxLines": 5053
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostDomainAndEnhancedPorts.ts|<file-lines>|max-lines:800",
@@ -6202,10 +6202,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostEnhancedAndChapterSupport.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4747 lines (limit 800)",
-      "line": 4747,
+      "sample": "4746 lines (limit 800)",
+      "line": 4746,
       "count": 1,
-      "maxLines": 4747
+      "maxLines": 4746
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostFacadeAndMcp.ts|<file-lines>|max-lines:800",
@@ -6235,10 +6235,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostToolsAndProjection.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3571 lines (limit 800)",
-      "line": 3571,
+      "sample": "3570 lines (limit 800)",
+      "line": 3570,
       "count": 1,
-      "maxLines": 3571
+      "maxLines": 3570
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostTurnEngine.ts|<file-lines>|max-lines:800",
@@ -6246,10 +6246,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostTurnEngine.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3394 lines (limit 800)",
-      "line": 3394,
+      "sample": "3393 lines (limit 800)",
+      "line": 3393,
       "count": 1,
-      "maxLines": 3394
+      "maxLines": 3393
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/dialogueHost/hostWorkflowSupport.ts|<file-lines>|max-lines:800",
@@ -6334,10 +6334,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/modelsGateway.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1427 lines (limit 800)",
-      "line": 1427,
+      "sample": "1400 lines (limit 800)",
+      "line": 1400,
       "count": 1,
-      "maxLines": 1427
+      "maxLines": 1400
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeArcCompletion.ts|<file-lines>|max-lines:800",
@@ -7104,10 +7104,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/RolesEnhancedGenerationGroup.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2151 lines (limit 800)",
-      "line": 2151,
+      "sample": "1802 lines (limit 800)",
+      "line": 1802,
       "count": 1,
-      "maxLines": 2151
+      "maxLines": 1802
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/rolesModel.ts|<file-lines>|max-lines:800",
@@ -7115,10 +7115,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/rolesModel.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "968 lines (limit 800)",
-      "line": 968,
+      "sample": "954 lines (limit 800)",
+      "line": 954,
       "count": 1,
-      "maxLines": 968
+      "maxLines": 954
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/useModelLibrary.ts|<file-lines>|max-lines:800",
@@ -7687,10 +7687,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentEvents.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1906 lines (limit 800)",
-      "line": 1906,
+      "sample": "1904 lines (limit 800)",
+      "line": 1904,
       "count": 1,
-      "maxLines": 1906
+      "maxLines": 1904
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/agentSessionSlice.ts|<file-lines>|max-lines:800",
@@ -7720,10 +7720,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentStreamBuffer.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "886 lines (limit 800)",
-      "line": 886,
+      "sample": "875 lines (limit 800)",
+      "line": 875,
       "count": 1,
-      "maxLines": 886
+      "maxLines": 875
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/chainStreamBuffer.ts|<file-lines>|max-lines:800",
@@ -8149,10 +8149,10 @@
       "file": "packages/shared-contracts/src/contracts/piDialoguePorts.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2072 lines (limit 800)",
-      "line": 2072,
+      "sample": "2070 lines (limit 800)",
+      "line": 2070,
       "count": 1,
-      "maxLines": 2072
+      "maxLines": 2070
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/pre-write-valve.ts|<file-lines>|max-lines:800",
@@ -16222,7 +16222,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:generate-text)",
       "anchor": "e86e78e3954fc625",
       "sample": "registerGuardedIpc('model:generate-text', {",
-      "line": 168,
+      "line": 169,
       "count": 1
     },
     {
@@ -16232,7 +16232,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:rerank)",
       "anchor": "548c57b4e8a01438",
       "sample": "registerGuardedIpc('model:rerank', {",
-      "line": 177,
+      "line": 178,
       "count": 1
     },
     {

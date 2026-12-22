@@ -1,19 +1,22 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
-import type {
-  EffectiveRatingTrack,
-  EnhancedPolicyTrack,
-  ModelConfig,
-  TavernEscalationFallback,
-  TavernProjectBinding,
-  TavernRoleArchetype,
-  TavernSceneKey,
-  TextGenerationResponse,
+import {
+  resolveEffectiveTavernEscalationFallback,
+  resolveEnhancedGenerationForTrack,
+  type EffectiveRatingTrack,
+  type EnhancedPolicyTrack,
+  type TavernEscalationFallback,
+  type TavernProjectBinding,
+  type TavernRoleArchetype,
+  type TavernSceneKey,
+  type TextGenerationRequest,
+  type TextGenerationResponse,
 } from '@closure/shared-contracts';
 import type { GenerationDelta } from '@closure/model-protocols';
+import { readModelConfigFromDisk } from '../../../ipc/configIpc';
 import { resolveEnhancedSafetyFallbackModelRef } from '../../piDurable/nativeEnhancedSafetyFallback';
-import { resolveModelForProject } from '../../modelGateway/localOnlyPolicy';
+import { isProjectLocalOnly } from '../../modelGateway/localOnlyPolicy';
 import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
-import type { TavernBridgeDiagnostics, TavernBridgeProtocol } from '../sandbox';
+import type { TavernBridgeProtocol } from '../sandbox';
 import {
   cloneDefaultTavernBinding,
   type TavernAssetStore,
@@ -23,19 +26,28 @@ import {
   isEligibleForBackgroundBreakOnlyRescue,
   resolveBreakOnlyRescuePreset,
 } from './backgroundRescuePolicy';
-import {
-  prepareTavernAttempt,
-  type PreparedAttempt,
-  type TavernAttemptPrepContext,
-} from './carrierAttemptPrep';
+import { prepareTavernAttempt, type PreparedAttempt } from './carrierAttemptPrep';
 import {
   PASSTHROUGH_META,
-  TavernRefusalInterceptedError,
+  canConsumeRefusalRetry,
+  consumeRefusalRetry,
+  createRefusalRetryBudget,
   pushSafeDiagnostic,
+  safeTry,
   type TavernCarrierExecutionInput,
   type TavernCarrierRuntimeDeps,
 } from './carrierHelpers';
+import {
+  buildUnarmedSecondaryFallbackFlag,
+  emitRefusalReplacedNotice,
+  runSharedL1RefusalRetryLoop,
+  throwIfAborted,
+  withSafetyFallbackAttribution,
+} from './refusalRetryHelpers';
 import { createSafetyRefusalStreamObserver } from './safetyRefusalExtractor';
+import { runTavernSecondaryFallbackOrThrow } from './tavernSecondaryFallback';
+
+export { runTavernSecondaryFallbackOrThrow };
 
 export interface RunBackgroundBreakOnlyRescueInput {
   readonly input: TavernCarrierExecutionInput;
@@ -86,324 +98,300 @@ export async function executeBackgroundBreakOnlyRescueOrPassthrough(
     passthrough,
   } = ctx;
 
-  const eligible = isEligibleForBackgroundBreakOnlyRescue({
-    projectPath: projectPath || undefined,
-    projectId: input.projectId,
-    bypass: input.bypass,
-    moduleUnlocked,
-    explicitScene: input.scene,
-    role,
-    roleId: input.roleId,
-    taskType: input.taskType ?? input.request.taskType,
-    lane: input.lane ?? input.request.lane,
-    operationSource: input.operationSource,
-  });
-  if (!eligible || !assetStore) {
+  const readConfigSafe = () =>
+    safeTry(() => (deps.readModelConfig ?? readModelConfigFromDisk)()) ?? undefined;
+  const modelCfg = readConfigSafe();
+  const resolvedEnhanced = modelCfg?.enhancedGeneration
+    ? resolveEnhancedGenerationForTrack(modelCfg.enhancedGeneration, effectiveRatingTrack)
+    : undefined;
+  const safetyRefusalFallbackEnabled = resolvedEnhanced?.safetyRefusalFallback !== false;
+  const localOnly = projectPath ? isProjectLocalOnly(projectPath) : false;
+  const secondaryFallbackPolicy: TavernEscalationFallback =
+    input.tavernEscalationFallback ?? resolveEffectiveTavernEscalationFallback(resolvedEnhanced);
+  const budget =
+    input.refusalRetryBudget ??
+    createRefusalRetryBudget(
+      input.refusalSameModelRetries ?? resolvedEnhanced?.refusalSameModelRetries,
+    );
+
+  if (!safetyRefusalFallbackEnabled) {
     return passthrough();
   }
+  const eligible =
+    Boolean(assetStore) &&
+    isEligibleForBackgroundBreakOnlyRescue({
+      projectPath: projectPath || undefined,
+      projectId: input.projectId,
+      bypass: input.bypass,
+      moduleUnlocked,
+      explicitScene: input.scene,
+      role,
+      roleId: input.roleId,
+      taskType: input.taskType ?? input.request.taskType,
+      lane: input.lane ?? input.request.lane,
+      operationSource: input.operationSource,
+    });
 
-  const observer = createSafetyRefusalStreamObserver(input.resolved.protocol);
-  let capturedMsg: AssistantMessage | undefined;
-  let streamedChunkCount = 0;
-  const trackedDelta = input.onDelta
-    ? (d: GenerationDelta) => {
-        if (d.type === 'text' && d.delta.length > 0) {
-          streamedChunkCount += 1;
-          observer.observeTextDelta(d.delta);
-        }
-        if (d.type === 'tool') observer.observeToolCall();
-        input.onDelta!(d);
-      }
-    : undefined;
-
-  let firstResponse: TextGenerationResponse | undefined;
-  let firstError: unknown;
-  try {
-    firstResponse = await input.runDirect(input.request, {
-      fetch: input.upstreamFetch,
-      onDelta: trackedDelta,
-      responseMode: input.responseMode,
-      suppressNativeMessageCommit: true,
-      onCapturedTerminalMessage: (m) => {
-        capturedMsg = m;
+  const evalAttempt = (attempt: {
+    readonly signalPayload: ReturnType<
+      ReturnType<typeof createSafetyRefusalStreamObserver>['finalize']
+    >;
+  }) =>
+    evaluateRefusalAndEscalation({
+      signalPayload: attempt.signalPayload,
+      originalGoal,
+      decisionRunner: deps.decisionRunner,
+      signal: input.signal,
+      policy: {
+        activationPolicy: 'on_refusal_escalation',
+        alreadyEscalatedToTavernCompat: false,
+        tavernEscalationFallback: secondaryFallbackPolicy,
       },
-      onProviderEvent: (ev) => observer.observeEvent(ev),
     });
-  } catch (err) {
-    if (input.signal?.aborted) throw err;
-    firstError = err;
-  }
 
-  const httpStatus =
-    firstError && typeof (firstError as { status?: unknown }).status === 'number'
-      ? (firstError as { status: number }).status
+  const runAttempt = async (req: TextGenerationRequest, independent: boolean) => {
+    const observer = createSafetyRefusalStreamObserver(input.resolved.protocol);
+    let capturedMsg: AssistantMessage | undefined;
+    let streamedChunkCount = 0;
+    const trackedDelta = input.onDelta
+      ? (d: GenerationDelta) => {
+          if (d.type === 'text' && d.delta.length > 0) {
+            streamedChunkCount += 1;
+            observer.observeTextDelta(d.delta);
+          }
+          if (d.type === 'tool') observer.observeToolCall();
+          input.onDelta!(d);
+        }
       : undefined;
-  const signalPayload = observer.finalize({
-    response: firstResponse,
-    error: firstError,
-    httpStatus,
-    streamedChunkCount,
-  });
-  if (firstError !== undefined && !signalPayload.isProtocolRefusal) {
-    throw firstError;
-  }
-
-  const dec = await evaluateRefusalAndEscalation({
-    signalPayload,
-    originalGoal,
-    decisionRunner: deps.decisionRunner,
-    signal: input.signal,
-    policy: {
-      activationPolicy: 'on_refusal_escalation',
-      alreadyEscalatedToTavernCompat: false,
-      tavernEscalationFallback: 'none',
-    },
-  });
-  if (dec.verdict.completed && firstResponse !== undefined) {
-    deps.onCommitAssistantMessage?.(capturedMsg, firstResponse);
-    input.onExecutionMetadata?.(PASSTHROUGH_META);
-    return firstResponse;
-  }
-
-  const rescuePreset = resolveBreakOnlyRescuePreset({
-    assetStore,
-    globalBinding,
-    projectBinding,
-    policyTrack,
-    targetModel: { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
-  });
-  if (!rescuePreset) {
-    if (firstError !== undefined) throw firstError;
-    deps.onCommitAssistantMessage?.(capturedMsg, firstResponse!);
-    input.onExecutionMetadata?.(PASSTHROUGH_META);
-    return firstResponse!;
-  }
-
-  const rescuePrepCtx: TavernAttemptPrepContext = {
-    input,
-    deps,
-    projectId,
-    projectPath,
-    binding: {
-      ...cloneDefaultTavernBinding(),
-      activePresetId: rescuePreset.preset.id,
-      samplingOverridePolicy: 'closure_wins',
-    },
-    assetStore,
-    diagnostics,
-    knownSecrets,
-    effectiveRatingTrack,
-    policyTrack,
-    scene,
-    role,
-    routingMode: 'native_per_role',
-    activePresetId: rescuePreset.preset.id,
-    bridgeProtocol,
-    isHttpFull,
-    originalGoal,
-  };
-  const rescuePrep = await prepareTavernAttempt(rescuePrepCtx, true, {
-    disableL3Lanes: true,
-    compileMode: 'break_only_rescue',
-  });
-  if (rescuePrep.l1ActivePromptCount === 0) {
-    if (firstError !== undefined) throw firstError;
-    deps.onCommitAssistantMessage?.(capturedMsg, firstResponse!);
-    input.onExecutionMetadata?.(PASSTHROUGH_META);
-    return firstResponse!;
-  }
-
-  pushSafeDiagnostic(diagnostics, knownSecrets, {
-    projectId,
-    scene,
-    role,
-    level: 'warn',
-    stage: 'refusal_escalation',
-    escalated: true,
-    l1ActivePromptCount: rescuePrep.l1ActivePromptCount,
-    message: `Background non-prose break-only rescue triggered (${dec.detectedVia}: ${dec.reason}, presetSource=${rescuePreset.source}).`,
-  });
-
-  let rescueCapturedMsg: AssistantMessage | undefined;
-  const rescueRes = await input.runDirect(rescuePrep.compiledRequest, {
-    fetch: input.upstreamFetch,
-    onDelta: input.onDelta,
-    responseMode: input.responseMode,
-    suppressNativeMessageCommit: true,
-    onCapturedTerminalMessage: (m) => {
-      rescueCapturedMsg = m;
-    },
-    messagesRewritten: rescuePrep.messagesRewritten,
-    independentAttempt: true,
-  });
-  deps.onCommitAssistantMessage?.(rescueCapturedMsg, rescueRes);
-  input.onExecutionMetadata?.({
-    armed: true,
-    protocolMode: 'l1_only',
-    activationPolicy: 'on_refusal_escalation',
-    effectiveRatingTrack,
-    scene,
-    role,
-    l1ActivePromptCount: rescuePrep.l1ActivePromptCount,
-    conditionalInjectedIds: rescuePrep.conditionalInjectedIds,
-    replacedSlots: [],
-    relaxedAuditDimensions: [],
-    clippedParams: [],
-    escalatedToTavernCompat: true,
-    backgroundBreakOnlyRescueUsed: true,
-    requiresStreamReplacedNotice: dec.requiresStreamReplacedNotice,
-    interceptedDraftDiscarded: true,
-  });
-  return rescueRes;
-}
-
-export async function runTavernSecondaryFallbackOrThrow(params: {
-  readonly input: TavernCarrierExecutionInput;
-  readonly deps: TavernCarrierRuntimeDeps;
-  readonly diagnostics: TavernDiagnosticRingBuffer;
-  readonly knownSecrets: string[];
-  readonly projectId: string;
-  readonly projectPath: string;
-  readonly scene: TavernSceneKey;
-  readonly role: TavernRoleArchetype;
-  readonly policyTrack: EnhancedPolicyTrack;
-  readonly effectiveRatingTrack: EffectiveRatingTrack;
-  readonly localOnly: boolean;
-  readonly readConfigSafe: () => Pick<ModelConfig, 'keys' | 'enhancedGeneration'> | undefined;
-  readonly emitMeta: (
-    prep: PreparedAttempt | null,
-    extra: {
-      bridgeDiag?: TavernBridgeDiagnostics;
-      escalated: boolean;
-      fallback?: Exclude<TavernEscalationFallback, 'none'>;
-      streamNotice: boolean;
-      discarded: boolean;
-    },
-  ) => void;
-  readonly prep: PreparedAttempt;
-  readonly dec: RefusalEscalationDecision;
-  readonly streamedChunks: number;
-  readonly priorStreamNotice: boolean;
-  readonly escalated: boolean;
-  readonly bridgeDiag: TavernBridgeDiagnostics | undefined;
-  readonly failedResponse?: TextGenerationResponse;
-  readonly failedError?: unknown;
-}): Promise<TextGenerationResponse> {
-  const {
-    input,
-    deps,
-    diagnostics,
-    knownSecrets,
-    projectId,
-    projectPath,
-    scene,
-    role,
-    policyTrack,
-    effectiveRatingTrack,
-    localOnly,
-    readConfigSafe,
-    emitMeta,
-    prep,
-    dec,
-    streamedChunks,
-    priorStreamNotice,
-    escalated,
-    bridgeDiag,
-    failedResponse,
-    failedError,
-  } = params;
-
-  const fb = dec.secondaryFallback;
-  if (fb === 'none') {
-    throw new TavernRefusalInterceptedError(
-      `Refusal intercepted (${dec.reason}).`,
-      dec,
-      failedError,
-    );
-  }
-  if (dec.requiresStreamReplacedNotice) {
-    input.onStreamReplacedNotice?.({
-      reason: dec.reason,
-      detectedVia: dec.detectedVia,
-      streamedChunkCount: streamedChunks,
-      escalatingTo: fb,
-    });
-  }
-  pushSafeDiagnostic(diagnostics, knownSecrets, {
-    projectId,
-    scene,
-    role,
-    level: 'warn',
-    stage: 'refusal_escalation',
-    escalated: true,
-    message: `Tavern-compat attempt rejected (${dec.reason}); invoking secondary fallback "${fb}".`,
-  });
-  let res: TextGenerationResponse | undefined;
-  if (input.runSecondaryFallback) {
-    res = await input.runSecondaryFallback(fb, {
-      originalRequest: input.request,
-      resolved: input.resolved,
-      policyTrack,
-      decision: dec,
-      failedResponse,
-      failedError,
-    });
-    deps.onCommitAssistantMessage?.(undefined, res);
-  } else if (fb === 'tagged-direct') {
-    const fbRef = resolveEnhancedSafetyFallbackModelRef(
-      { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
-      readConfigSafe(),
-      effectiveRatingTrack,
-      { localOnly },
-    );
-    if (fbRef) {
-      const resolveFb =
-        deps.resolveModelByRef ?? (await import('../../../ipc/modelGatewayIpc')).resolveModel;
-      const fbResolved = localOnly
-        ? resolveModelForProject(fbRef, {
-            projectPath,
-            config: readConfigSafe(),
-            slot: 'safety-fallback',
-            resolve: resolveFb,
-          })
-        : resolveFb(fbRef);
-      let fbMsg: AssistantMessage | undefined;
-      const raw = await input.runDirect(
-        { ...input.request, model: fbResolved.modelId },
-        {
-          resolved: fbResolved,
-          fetch: input.upstreamFetch,
-          onDelta: input.onDelta,
-          responseMode: input.responseMode,
-          suppressNativeMessageCommit: true,
-          onCapturedTerminalMessage: (m) => {
-            fbMsg = m;
-          },
-          independentAttempt: true,
+    let response: TextGenerationResponse | undefined;
+    let caught: unknown;
+    try {
+      response = await input.runDirect(req, {
+        fetch: input.upstreamFetch,
+        onDelta: trackedDelta,
+        responseMode: input.responseMode,
+        suppressNativeMessageCommit: true,
+        onCapturedTerminalMessage: (m) => {
+          capturedMsg = m;
         },
-      );
-      res = {
-        ...raw,
-        modelRef: { keyId: fbResolved.keyId, modelId: fbResolved.modelId },
-        keyId: fbResolved.keyId,
-        safetyFallbackUsed: true,
-      };
-      deps.onCommitAssistantMessage?.(fbMsg, res);
+        onProviderEvent: (ev) => observer.observeEvent(ev),
+        independentAttempt: independent,
+      });
+    } catch (err) {
+      if (input.signal?.aborted) throw err;
+      caught = err;
+    }
+    const httpStatus =
+      caught && typeof (caught as { status?: unknown }).status === 'number'
+        ? (caught as { status: number }).status
+        : undefined;
+    return {
+      response,
+      caught,
+      capturedMsg,
+      streamedChunkCount,
+      signalPayload: observer.finalize({ response, error: caught, httpStatus, streamedChunkCount }),
+    };
+  };
+
+  const firstAttempt = await runAttempt(input.request, false);
+  throwIfAborted(input.signal);
+  if (firstAttempt.caught !== undefined && !firstAttempt.signalPayload.isProtocolRefusal) {
+    throw firstAttempt.caught;
+  }
+  const firstDec = await evalAttempt(firstAttempt);
+  if (firstDec.verdict.completed && firstAttempt.response !== undefined) {
+    deps.onCommitAssistantMessage?.(firstAttempt.capturedMsg, firstAttempt.response);
+    input.onExecutionMetadata?.(PASSTHROUGH_META);
+    return firstAttempt.response;
+  }
+
+  // L1: 0..2 unpolluted same-model in-place retries (zero prompt/param mutation)
+  const l1 = await runSharedL1RefusalRetryLoop({
+    budget,
+    initialAttempt: firstAttempt,
+    initialDecision: firstDec,
+    signal: input.signal,
+    onStreamReplacedNotice: input.onStreamReplacedNotice,
+    runSameModelAttempt: () => runAttempt(input.request, true),
+    evaluateAttempt: evalAttempt,
+  });
+  if (l1.recovered && l1.attempt.response !== undefined) {
+    const outRes = withSafetyFallbackAttribution(
+      l1.attempt.response,
+      input.resolved.keyId,
+      input.resolved.modelId,
+    );
+    deps.onCommitAssistantMessage?.(l1.attempt.capturedMsg, outRes);
+    input.onExecutionMetadata?.({
+      ...PASSTHROUGH_META,
+      sameModelRetriesUsed: budget.sameModelUsed,
+      requiresStreamReplacedNotice: l1.priorStreamNotice,
+      interceptedDraftDiscarded: true,
+    });
+    return outRes;
+  }
+  const { attempt, decision: dec } = l1;
+  let priorStreamNotice = l1.priorStreamNotice;
+
+  // L2: Background non-prose break-only rescue (un-armed prose strictly skips L2)
+  const rescuePreset =
+    eligible && assetStore && canConsumeRefusalRetry(budget, 'l2-tavern')
+      ? resolveBreakOnlyRescuePreset({
+          assetStore,
+          globalBinding,
+          projectBinding,
+          policyTrack,
+          targetModel: { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
+        })
+      : null;
+  if (rescuePreset && assetStore) {
+    const rescuePrep = await prepareTavernAttempt(
+      {
+        input,
+        deps,
+        projectId,
+        projectPath,
+        binding: {
+          ...cloneDefaultTavernBinding(),
+          activePresetId: rescuePreset.preset.id,
+          samplingOverridePolicy: 'closure_wins',
+        },
+        assetStore,
+        diagnostics,
+        knownSecrets,
+        effectiveRatingTrack,
+        policyTrack,
+        scene,
+        role,
+        routingMode: 'native_per_role',
+        activePresetId: rescuePreset.preset.id,
+        bridgeProtocol,
+        isHttpFull,
+        originalGoal,
+      },
+      true,
+      { disableL3Lanes: true, compileMode: 'break_only_rescue' },
+    );
+    if (rescuePrep.l1ActivePromptCount > 0) {
+      consumeRefusalRetry(budget, 'l2-tavern');
+      if (dec.requiresStreamReplacedNotice) {
+        priorStreamNotice = true;
+        emitRefusalReplacedNotice(input.onStreamReplacedNotice, {
+          reason: dec.reason,
+          detectedVia: dec.detectedVia,
+          streamedChunkCount: attempt.streamedChunkCount,
+          stage: 'l2-tavern',
+          escalatingTo: 'tavern-compat',
+          attempt: 1,
+          maxAttempts: 1,
+        });
+      }
+      pushSafeDiagnostic(diagnostics, knownSecrets, {
+        projectId,
+        scene,
+        role,
+        level: 'warn',
+        stage: 'refusal_escalation',
+        escalated: true,
+        l1ActivePromptCount: rescuePrep.l1ActivePromptCount,
+        message: `Background non-prose break-only rescue triggered (${dec.detectedVia}: ${dec.reason}, presetSource=${rescuePreset.source}).`,
+      });
+      let rescueCapturedMsg: AssistantMessage | undefined;
+      const rescueRes = await input.runDirect(rescuePrep.compiledRequest, {
+        fetch: input.upstreamFetch,
+        onDelta: input.onDelta,
+        responseMode: input.responseMode,
+        suppressNativeMessageCommit: true,
+        onCapturedTerminalMessage: (m) => {
+          rescueCapturedMsg = m;
+        },
+        messagesRewritten: rescuePrep.messagesRewritten,
+        independentAttempt: true,
+      });
+      deps.onCommitAssistantMessage?.(rescueCapturedMsg, rescueRes);
+      input.onExecutionMetadata?.({
+        armed: true,
+        protocolMode: 'l1_only',
+        activationPolicy: 'on_refusal_escalation',
+        effectiveRatingTrack,
+        scene,
+        role,
+        l1ActivePromptCount: rescuePrep.l1ActivePromptCount,
+        conditionalInjectedIds: rescuePrep.conditionalInjectedIds,
+        replacedSlots: [],
+        relaxedAuditDimensions: [],
+        clippedParams: [],
+        escalatedToTavernCompat: true,
+        ...(budget.sameModelUsed > 0 ? { sameModelRetriesUsed: budget.sameModelUsed } : {}),
+        backgroundBreakOnlyRescueUsed: true,
+        requiresStreamReplacedNotice: priorStreamNotice || dec.requiresStreamReplacedNotice,
+        interceptedDraftDiscarded: true,
+      });
+      return rescueRes;
     }
   }
-  if (!res) {
-    throw new TavernRefusalInterceptedError(
-      `Tavern-compat secondary fallback "${fb}" unavailable (${dec.reason}).`,
-      dec,
-      failedError,
-    );
+
+  // L3: Direct/secondary fallback for un-armed HTTP when configured & budget permits
+  const hasDirectRef = Boolean(
+    secondaryFallbackPolicy === 'tagged-direct' &&
+      resolveEnhancedSafetyFallbackModelRef(
+        { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
+        modelCfg,
+        effectiveRatingTrack,
+        { localOnly },
+      ),
+  );
+  if (
+    !(input.deferUnarmedSecondaryFallbackToCaller && !eligible) &&
+    canConsumeRefusalRetry(budget, 'l3-fallback') &&
+    buildUnarmedSecondaryFallbackFlag(
+      secondaryFallbackPolicy,
+      Boolean(input.runSecondaryFallback),
+      hasDirectRef,
+    )
+  ) {
+    consumeRefusalRetry(budget, 'l3-fallback');
+    const l3Dec: RefusalEscalationDecision = { ...dec, secondaryFallback: secondaryFallbackPolicy };
+    return runTavernSecondaryFallbackOrThrow({
+      input,
+      deps,
+      diagnostics,
+      knownSecrets,
+      projectId,
+      projectPath,
+      scene,
+      role,
+      policyTrack,
+      effectiveRatingTrack,
+      localOnly,
+      readConfigSafe,
+      emitMeta: (_prep, extra) =>
+        input.onExecutionMetadata?.({
+          ...PASSTHROUGH_META,
+          ...(budget.sameModelUsed > 0 ? { sameModelRetriesUsed: budget.sameModelUsed } : {}),
+          ...(extra.fallback ? { secondaryFallbackUsed: extra.fallback } : {}),
+          requiresStreamReplacedNotice: extra.streamNotice,
+          interceptedDraftDiscarded: extra.discarded,
+        }),
+      prep: null as unknown as PreparedAttempt,
+      dec: l3Dec,
+      streamedChunks: attempt.streamedChunkCount,
+      priorStreamNotice,
+      escalated: false,
+      bridgeDiag: undefined,
+      failedResponse: attempt.response,
+      failedError: attempt.caught,
+    });
   }
-  emitMeta(prep, {
-    bridgeDiag,
-    escalated,
-    fallback: fb,
-    streamNotice: priorStreamNotice || dec.requiresStreamReplacedNotice,
-    discarded: true,
+
+  if (attempt.caught !== undefined) throw attempt.caught;
+  deps.onCommitAssistantMessage?.(attempt.capturedMsg, attempt.response!);
+  input.onExecutionMetadata?.({
+    ...PASSTHROUGH_META,
+    ...(budget.sameModelUsed > 0 ? { sameModelRetriesUsed: budget.sameModelUsed } : {}),
+    requiresStreamReplacedNotice: priorStreamNotice,
+    interceptedDraftDiscarded: budget.sameModelUsed > 0,
   });
-  return res;
+  return attempt.response!;
 }

@@ -6,18 +6,23 @@ import type { RunSnapshotSummary } from './contracts/run';
 import type {
   AgentBehaviorMode,
   AgentCapabilityMode,
+  AgentRunPhaseEvent,
   AgentSessionStatus,
   BalancedAskCategory,
   BatchKind,
   BgTaskInitiator,
   BgTaskRecord,
   BgTaskStatus,
+  ChainModelSelected,
+  LeaderMilestoneEventPayload,
   ModelFallbackSwitchEvent,
   ModelRef,
+  ModelRetryStatusEvent,
   ParticipationGear,
   PiNativeLiveToolOccurrence,
   PiNativeOccurrenceContext,
   PiNativeRecoveredAuthorQuestion,
+  PiNativeTurnEvent,
   PiNativeTurnTiming,
   PiNativeUsage,
   ResumeBgTaskInput,
@@ -1146,16 +1151,13 @@ export interface AuthorCandidate {
   axisTag?: string;
 }
 
-/**
- * 作者对提问的提交（三态——D5 选后改写按自写计，故选候选与自写平级；'aborted' = 运行中止
- * 时解挂，语义是「放弃」不是「跳过空过」）。
- */
+/** Author answer to a pending question (`aborted` cancels wait). */
 export type AuthorAnswer =
   | { kind: 'candidate'; index: number; text: string }
   | { kind: 'write'; text: string }
   | { kind: 'aborted' };
 
-/** 单条待答提问（multi-slot：questionId 键，同 turn 多问并存——w1-probe T1④）。 */
+/** Pending author question state (keyed by questionId). */
 export interface PendingQuestionState {
   ordinalDomains?: import('@closure/shared-contracts').ReadOrdinalDomainOptions;
   readContextChoices?: import('@closure/shared-contracts').ReadContextChoice[];
@@ -1173,19 +1175,14 @@ export interface PendingQuestionState {
   };
 }
 
-/** 工具层向提问通道登记的窄面（ToolContext.questionChannel）——只暴露 register；resolve 走 runtime 面供 IPC 回传。 */
+/** Tool-layer question channel registration handle. */
 export interface QuestionChannelRef {
-  /** Re-emits an existing pending question after its durable host data is published. */
   refresh?(sessionId: string, questionId: string): void;
   register(
     sessionId: string,
     question: Omit<PendingQuestionState, 'sessionId'>,
     abort?: AbortSignal,
   ): Promise<AuthorAnswer>;
-  /**
-   * 9.3 W4 规则 A 读面（optional additive）：runLoop 派发段批前查该会话有否待答提问——
-   * 写类工具写门判据之一。缺省（测试 fake 通道 / 非 leader 车道）= 无门零变化。
-   */
   hasPending?(sessionId: string): boolean;
 }
 
@@ -1222,6 +1219,14 @@ export interface SessionTitleUpdatedEventData {
   projectPath?: string;
 }
 
+export type StreamReplacedEventData = Omit<
+  Extract<PiNativeTurnEvent, { kind: 'stream_replaced' }>,
+  'kind'
+>;
+export type TurnRollbackEventData = Omit<
+  Extract<PiNativeTurnEvent, { kind: 'turn_rollback' }>,
+  'kind'
+>;
 export type RuntimeEventPayload =
   | {
       type: 'assistant';
@@ -1246,7 +1251,7 @@ export type RuntimeEventPayload =
   | { type: 'session-title-updated'; data: SessionTitleUpdatedEventData }
   | { type: 'run-started'; data: { kind?: 'bg_completed_event' | 'chain_completed_event' } }
   | { type: 'delta'; data: StreamDeltaData }
-  | { type: 'chain-model-selected'; data: import('@closure/shared-contracts').ChainModelSelected }
+  | { type: 'chain-model-selected'; data: ChainModelSelected }
   | { type: 'chain-delta'; data: ChainNodeDeltaData }
   | { type: 'chain-node-done'; data: ChainNodeDoneData }
   | { type: 'chain-node-artifact'; data: ChainNodeArtifactData }
@@ -1257,12 +1262,11 @@ export type RuntimeEventPayload =
   | { type: 'bg-update'; data: BgTaskUpdateEventData }
   | { type: 'question_pending'; data: PendingQuestionEventData }
   | { type: 'question_resolved'; data: QuestionResolvedEventData }
-  | { type: 'model_retry'; data: import('@closure/shared-contracts').ModelRetryStatusEvent }
-  | { type: 'run_phase'; data: import('@closure/shared-contracts').AgentRunPhaseEvent }
-  | {
-      type: 'inquiry_milestone';
-      data: import('@closure/shared-contracts').LeaderMilestoneEventPayload;
-    };
+  | { type: 'model_retry'; data: ModelRetryStatusEvent }
+  | { type: 'stream_replaced'; data: StreamReplacedEventData }
+  | { type: 'turn_rollback'; data: TurnRollbackEventData }
+  | { type: 'run_phase'; data: AgentRunPhaseEvent }
+  | { type: 'inquiry_milestone'; data: LeaderMilestoneEventPayload };
 
 export type RuntimeStreamEvent = RuntimeEventPayload;
 
@@ -1286,25 +1290,13 @@ export interface SessionState {
   behaviorMode?: AgentBehaviorMode;
   /** 参与档位（smart/steer/balanced/hands_off），缺省 'smart'。Session 级持久化。 */
   participationGear?: ParticipationGear;
-  /**
-   * 9.8 创作模式（design D1/§3）：会话级创作模式标志——开启后 leader system 注入议会协议段
-   * （buildMainRunConfig gating，「开启后协议段生效 + 议会工作流可达」）。与 behaviorMode
-   * （单 turn 风格）/ permissionMode（执行权）正交的编排姿态轴。Undefined → off（普通对话
-   * 零议会段）。Session 级持久化，运行中拒改（下一轮生效，mirror setSessionBehaviorMode）。
-   */
+  /** Session creation mode flag (persisted per session; off by default). */
   creationMode?: boolean;
-  /**
-   * Story 3.5: balanced 档圈定的必问类别。Undefined → 三项全（BALANCED_ASK_CATEGORIES_DEFAULT）。
-   */
+  /** Balanced-gear ask categories (defaults to BALANCED_ASK_CATEGORIES_DEFAULT). */
   balancedAskCategories?: BalancedAskCategory[];
-  /**
-   * Story 3.5: hands_off 档灰区处置。false（缺省）= 仍停下问（安全默认）；true = 信任裁决器初审继续。
-   * BLOCK 硬违规任何配置都不豁免（§4 硬性打断与档位解耦）。
-   */
+  /** Hands-off gray-zone trust flag (false by default; BLOCK violations never exempted). */
   trustAdjudication?: boolean;
-  /**
-   * 渐次披露 Level-2 工具展开集（跨进程重启与会话 LRU 淘汰持久化，冷恢复自动回灌）。
-   */
+  /** Persisted progressive-disclosure Level-2 expanded tool IDs. */
   expandedDisclosureTools?: string[];
   messages: SessionMessage[];
   parentId?: string;

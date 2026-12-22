@@ -108,6 +108,7 @@ import type {
 } from '@closure/shared-contracts';
 import {
   chapterRuleOverridesSchema,
+  enhancedGenerationConfigSchema,
   projectDocumentSchema,
   type PersistedContentRatingTag,
 } from '@closure/shared-contracts';
@@ -217,6 +218,7 @@ import {
   type TurnOutcome,
 } from './typesAndGuards';
 import type { HostKernel } from './hostKernel';
+import { isSafetyRefusalAssistantMessage, isSafetyRefusalText } from './refusalTurnRollback';
 export function createHostEnhancedAndChapterSupport(deps: { kernel: HostKernel }) {
   const {
     actor,
@@ -331,38 +333,34 @@ export function createHostEnhancedAndChapterSupport(deps: { kernel: HostKernel }
     }
     return opening;
   };
-  const isNativeSafetyRefusalText = (text: string | undefined): boolean => {
-    if (!text) return false;
-    return /\btavern-refusal-intercepted\b|\bPROHIBITED_CONTENT\b|\bIMAGE_SAFETY\b|\bcontent_filter\b|\bcontent_policy_violation\b|\bsafety[_\s-]*block(?:ed)?\b|\bsafety[_\s-]*refusal\b|\bblocked[_\s-]*(?:by|due\s+to|for)[_\s-]*safety\b|\bfiltered[_\s-]*by[_\s-]*safety\b|\bfinish[_\s-]*reason['":=\s]*safety\b|\bstop[_\s-]*reason['":=\s]*safety\b|\b(?:finishReason|stopReason|code|reason|status|category)['":=\s]+['"]?SAFETY['"]?(?:\b|$)|^SAFETY$|(?:400|bad\s*request)[\s\S]{0,160}\bsafety\b|\bsafety\b[\s\S]{0,160}(?:400|blocked|refusal|prohibited|filter|violation)/i.test(
-      text,
-    );
-  };
-  const isNativeSafetyRefusalAssistantMessage = (
-    message: AssistantMessage | undefined,
-  ): boolean => {
-    if (!message || message.role !== 'assistant') return false;
-    const stop = String(message.stopReason ?? '');
-    if (/^(?:content_filter|safety|prohibited_content|image_safety)$/i.test(stop)) return true;
-    if (stop === 'error' && isNativeSafetyRefusalText(message.errorMessage)) return true;
-    const textParts = Array.isArray(message.content)
-      ? message.content
-          .filter((part) => part.type === 'text')
-          .map((part) => part.text)
-          .join('')
-          .trim()
-      : '';
-    const hasTools =
-      Array.isArray(message.content) && message.content.some((part) => part.type === 'toolCall');
-    if (
-      !textParts &&
-      !hasTools &&
-      (isNativeSafetyRefusalText(message.errorMessage) ||
-        isNativeSafetyRefusalText(
-          JSON.stringify((message as { diagnostics?: unknown }).diagnostics ?? []),
-        ))
-    )
-      return true;
-    return false;
+  const isNativeSafetyRefusalText = isSafetyRefusalText;
+  const isNativeSafetyRefusalAssistantMessage = isSafetyRefusalAssistantMessage;
+  const resolveRefusalRollbackPolicy = (
+    explicitFallback?: boolean,
+    explicitRetries?: number,
+    sessionId?: string,
+  ): { readonly enabled: boolean; readonly sameModelRetries: number } => {
+    if (isShowcaseSandboxTarget(projectPath)) return { enabled: false, sameModelRetries: 0 };
+    if (explicitFallback !== undefined)
+      return { enabled: explicitFallback, sameModelRetries: explicitRetries ?? 1 };
+    try {
+      const raw = readModelConfigFromDisk()?.enhancedGeneration;
+      const parsed = raw ? enhancedGenerationConfigSchema.safeParse(raw) : undefined;
+      if (parsed?.success) {
+        const { config: resolved } = resolveEnhancedConfigForSessionTrack(
+          projectPath,
+          parsed.data,
+          { sessionId },
+        );
+        return {
+          enabled: resolved.safetyRefusalFallback !== false,
+          sameModelRetries: explicitRetries ?? resolved.refusalSameModelRetries,
+        };
+      }
+    } catch {
+      /* default policy */
+    }
+    return { enabled: true, sameModelRetries: explicitRetries ?? 1 };
   };
   const isNativeSafetyRefusalOutcome = async (
     host: ProjectHostState,
@@ -4733,6 +4731,7 @@ export function createHostEnhancedAndChapterSupport(deps: { kernel: HostKernel }
     releaseEnhancedDialogue,
     researchReportInTx,
     resolveExplicitModelRetryInTx,
+    resolveRefusalRollbackPolicy,
     restoreEnhancedDialogue,
     restoreResearchReport,
     retainEnhancedActivity,

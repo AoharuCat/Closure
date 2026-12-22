@@ -33,6 +33,7 @@ import {
   decisionRoutingConfigSchema,
   enhancedGenerationConfigSchema,
   enhancedGenerationConfigIssues,
+  resolveEffectiveTavernEscalationFallback,
   resolveEnhancedGenerationForTrack,
 } from '@closure/shared-contracts';
 import { listNovelTextModelRefs } from '../../shared/model/novelModel';
@@ -216,33 +217,33 @@ export function formatEnhancedGenerationRejection(
 export function extractAllAgesTrackPolicy(
   config: EnhancedGenerationConfig,
 ): EnhancedAllAgesTrackPolicy {
-  const resolved = resolveEnhancedGenerationForTrack(config, 'all_ages');
+  const r = resolveEnhancedGenerationForTrack(config, 'all_ages');
+  const fb = r.tavernEscalationFallback;
   return {
-    manualEnabled: resolved.manualEnabled,
-    sexAuto: { ...resolved.sexAuto },
-    violenceAuto: { ...resolved.violenceAuto },
-    executionMode: resolved.executionMode,
-    postGenerationTagging: resolved.postGenerationTagging,
-    safetyRefusalFallback: resolved.safetyRefusalFallback,
-    ...(resolved.tavernEscalationFallback !== undefined
-      ? { tavernEscalationFallback: resolved.tavernEscalationFallback }
-      : {}),
+    manualEnabled: r.manualEnabled,
+    sexAuto: { ...r.sexAuto },
+    violenceAuto: { ...r.violenceAuto },
+    executionMode: r.executionMode,
+    postGenerationTagging: r.postGenerationTagging,
+    safetyRefusalFallback: r.safetyRefusalFallback,
+    refusalSameModelRetries: r.refusalSameModelRetries,
+    ...(fb !== undefined ? { tavernEscalationFallback: fb } : {}),
   };
 }
 
 export function extractR18TrackPolicy(config: EnhancedGenerationConfig): EnhancedR18TrackPolicy {
-  const resolved = resolveEnhancedGenerationForTrack(config, 'r18');
+  const r = resolveEnhancedGenerationForTrack(config, 'r18');
+  const fb = r.tavernEscalationFallback;
   return {
-    r18TagDirectTrigger: resolved.r18TagDirectTrigger,
-    manualEnabled: resolved.manualEnabled,
-    sexAuto: { ...resolved.sexAuto },
-    violenceAuto: { ...resolved.violenceAuto },
-    executionMode: resolved.executionMode,
-    postGenerationTagging: resolved.postGenerationTagging,
-    safetyRefusalFallback: resolved.safetyRefusalFallback,
-    ...(resolved.tavernEscalationFallback !== undefined
-      ? { tavernEscalationFallback: resolved.tavernEscalationFallback }
-      : {}),
+    r18TagDirectTrigger: r.r18TagDirectTrigger,
+    manualEnabled: r.manualEnabled,
+    sexAuto: { ...r.sexAuto },
+    violenceAuto: { ...r.violenceAuto },
+    executionMode: r.executionMode,
+    postGenerationTagging: r.postGenerationTagging,
+    safetyRefusalFallback: r.safetyRefusalFallback,
+    refusalSameModelRetries: r.refusalSameModelRetries,
+    ...(fb !== undefined ? { tavernEscalationFallback: fb } : {}),
   };
 }
 
@@ -251,53 +252,41 @@ export function applyEnhancedTrackPatch(
   track: EnhancedPolicyTrack,
   patch: Partial<EnhancedR18TrackPolicy>,
 ): EnhancedGenerationConfig {
-  const currentAllAges = extractAllAgesTrackPolicy(draft);
-  const currentR18 = extractR18TrackPolicy(draft);
-  const nextAllAgesFallback =
-    track === 'all_ages'
-      ? 'tavernEscalationFallback' in patch
-        ? patch.tavernEscalationFallback
-        : currentAllAges.tavernEscalationFallback
-      : currentAllAges.tavernEscalationFallback;
-  const nextR18Fallback =
-    track === 'r18'
-      ? 'tavernEscalationFallback' in patch
-        ? patch.tavernEscalationFallback
-        : currentR18.tavernEscalationFallback
-      : currentR18.tavernEscalationFallback;
+  const aa = extractAllAgesTrackPolicy(draft);
+  const r18 = extractR18TrackPolicy(draft);
+  const pickFb = (t: EnhancedPolicyTrack, cur: EnhancedAllAgesTrackPolicy) =>
+    track === t && 'tavernEscalationFallback' in patch
+      ? patch.tavernEscalationFallback
+      : cur.tavernEscalationFallback;
+  const nextAaFb = pickFb('all_ages', aa);
+  const nextR18Fb = pickFb('r18', r18);
   const nextAllAges: EnhancedAllAgesTrackPolicy =
     track === 'all_ages'
       ? {
-          manualEnabled: patch.manualEnabled ?? currentAllAges.manualEnabled,
-          sexAuto: patch.sexAuto ? { ...patch.sexAuto } : { ...currentAllAges.sexAuto },
-          violenceAuto: patch.violenceAuto
-            ? { ...patch.violenceAuto }
-            : { ...currentAllAges.violenceAuto },
-          executionMode: patch.executionMode ?? currentAllAges.executionMode,
-          postGenerationTagging:
-            patch.postGenerationTagging ?? currentAllAges.postGenerationTagging,
-          safetyRefusalFallback:
-            patch.safetyRefusalFallback ?? currentAllAges.safetyRefusalFallback,
-          ...(nextAllAgesFallback !== undefined
-            ? { tavernEscalationFallback: nextAllAgesFallback }
-            : {}),
+          manualEnabled: patch.manualEnabled ?? aa.manualEnabled,
+          sexAuto: patch.sexAuto ? { ...patch.sexAuto } : { ...aa.sexAuto },
+          violenceAuto: patch.violenceAuto ? { ...patch.violenceAuto } : { ...aa.violenceAuto },
+          executionMode: patch.executionMode ?? aa.executionMode,
+          postGenerationTagging: patch.postGenerationTagging ?? aa.postGenerationTagging,
+          safetyRefusalFallback: patch.safetyRefusalFallback ?? aa.safetyRefusalFallback,
+          refusalSameModelRetries: patch.refusalSameModelRetries ?? aa.refusalSameModelRetries,
+          ...(nextAaFb !== undefined ? { tavernEscalationFallback: nextAaFb } : {}),
         }
-      : currentAllAges;
+      : aa;
   const nextR18: EnhancedR18TrackPolicy =
     track === 'r18'
       ? {
-          r18TagDirectTrigger: patch.r18TagDirectTrigger ?? currentR18.r18TagDirectTrigger,
-          manualEnabled: patch.manualEnabled ?? currentR18.manualEnabled,
-          sexAuto: patch.sexAuto ? { ...patch.sexAuto } : { ...currentR18.sexAuto },
-          violenceAuto: patch.violenceAuto
-            ? { ...patch.violenceAuto }
-            : { ...currentR18.violenceAuto },
-          executionMode: patch.executionMode ?? currentR18.executionMode,
-          postGenerationTagging: patch.postGenerationTagging ?? currentR18.postGenerationTagging,
-          safetyRefusalFallback: patch.safetyRefusalFallback ?? currentR18.safetyRefusalFallback,
-          ...(nextR18Fallback !== undefined ? { tavernEscalationFallback: nextR18Fallback } : {}),
+          r18TagDirectTrigger: patch.r18TagDirectTrigger ?? r18.r18TagDirectTrigger,
+          manualEnabled: patch.manualEnabled ?? r18.manualEnabled,
+          sexAuto: patch.sexAuto ? { ...patch.sexAuto } : { ...r18.sexAuto },
+          violenceAuto: patch.violenceAuto ? { ...patch.violenceAuto } : { ...r18.violenceAuto },
+          executionMode: patch.executionMode ?? r18.executionMode,
+          postGenerationTagging: patch.postGenerationTagging ?? r18.postGenerationTagging,
+          safetyRefusalFallback: patch.safetyRefusalFallback ?? r18.safetyRefusalFallback,
+          refusalSameModelRetries: patch.refusalSameModelRetries ?? r18.refusalSameModelRetries,
+          ...(nextR18Fb !== undefined ? { tavernEscalationFallback: nextR18Fb } : {}),
         }
-      : currentR18;
+      : r18;
   const edited = track === 'all_ages' ? nextAllAges : nextR18;
   const nextDraft: EnhancedGenerationConfig = {
     ...draft,
@@ -308,6 +297,7 @@ export function applyEnhancedTrackPatch(
     r18TagDirectTrigger: nextR18.r18TagDirectTrigger,
     postGenerationTagging: edited.postGenerationTagging,
     safetyRefusalFallback: edited.safetyRefusalFallback,
+    refusalSameModelRetries: edited.refusalSameModelRetries,
     tracks: { allAges: nextAllAges, r18: nextR18 },
   };
   if (edited.tavernEscalationFallback !== undefined) {
@@ -393,26 +383,22 @@ export function evaluateEnhancedReadiness(
   const hasValidDirectTarget =
     hasValidDirectModel || hasValidTaggedRetry || hasValidTvdSpecific || hasValidTvdTagged;
 
-  const requiresDirectFor = (trackCfg: EnhancedGenerationConfig) => {
-    const mode = trackCfg.executionMode ?? 'tvd';
-    return (
-      mode === 'tagged-direct' ||
-      (mode === 'tavern-compat' && trackCfg.tavernEscalationFallback === 'tagged-direct')
-    );
+  const effFb = (tc: EnhancedGenerationConfig) => resolveEffectiveTavernEscalationFallback(tc);
+  const requiresDirectFor = (tc: EnhancedGenerationConfig) => {
+    const mode = tc.executionMode ?? 'tvd';
+    return mode === 'tagged-direct' || (mode === 'tavern-compat' && effFb(tc) === 'tagged-direct');
   };
-  const requiresEvaluatorFor = (trackCfg: EnhancedGenerationConfig) => {
-    const mode = trackCfg.executionMode ?? 'tvd';
-    return (
-      mode === 'tvd' || (mode === 'tavern-compat' && trackCfg.tavernEscalationFallback === 'tvd')
-    );
+  const requiresEvaluatorFor = (tc: EnhancedGenerationConfig) => {
+    const mode = tc.executionMode ?? 'tvd';
+    return mode === 'tvd' || (mode === 'tavern-compat' && effFb(tc) === 'tvd');
   };
   const hasAnyTextModel = textOptions.length > 0;
-  const executionTargetReadyFor = (trackCfg: EnhancedGenerationConfig) => {
-    const mode = trackCfg.executionMode ?? 'tvd';
+  const executionTargetReadyFor = (tc: EnhancedGenerationConfig) => {
+    const mode = tc.executionMode ?? 'tvd';
     if (mode === 'tavern-compat') {
-      if (trackCfg.tavernEscalationFallback === 'tagged-direct') return hasValidDirectTarget;
-      if (trackCfg.tavernEscalationFallback === 'tvd')
-        return hasValidEvaluator || hasValidDirectTarget;
+      const fb = effFb(tc);
+      if (fb === 'tagged-direct') return hasValidDirectTarget;
+      if (fb === 'tvd') return hasValidEvaluator || hasValidDirectTarget;
       return hasAnyTextModel;
     }
     return mode === 'tagged-direct'

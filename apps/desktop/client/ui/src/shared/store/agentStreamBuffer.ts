@@ -618,23 +618,7 @@ function childStartedPlaceholderId(childSessionId: string): string {
   return `${CHILD_START_ID_PREFIX}${childSessionId}`;
 }
 
-/**
- * dogfood 第二轮 findings #3：child started 事件（runLoop 启动前起点信号）到达时建 live 占位
- * ——派发到首批 LLM 输出之间（慢首字节端点可达分钟级）的组级「已派发、正在跑」信号。复用
- * createChildPlaceholder（本身幂等——重复 started / 切回重建均安全）+ 占 childSessionId 维度
- * 跟踪表（activeChildStreamByChildSession）。
- *
- * 衔接（废弃路径全覆盖）：
- * - 首批**真 delta** 到达时 bufferChildStreamDelta 的既有废弃规则（prevId 路径）自动删掉 started
- *   占位、无缝接真占位（streaming 语义连续，组不闪断）；
- * - 首批**终帧 assistant**（非流式车道无 delta）由 agentEvents 的 child assistant 分支调
- *   discardChildStartedPlaceholder 显式废弃（settleStreamPlaceholder 不知道 childSessionId，
- *   在分发层丢弃）；
- * - done/error 兜底 purgeSessionStreams 清残余（removeSessionStreamingPlaceholders 按
- *   streaming 标记全清——started 占位恒 streaming:true）。
- *
- * 仅活跃视图会话落 store（mirror bufferChildStreamDelta——后台会话不追，切回 fetch 对账）。
- */
+/** Builds a live placeholder on child `started` events; discarded on first delta/assistant or purge. */
 export function ensureChildStartedPlaceholder<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
@@ -651,12 +635,7 @@ export function ensureChildStartedPlaceholder<S extends StreamBufferState>(
   emitBufferSummaryChange();
 }
 
-/**
- * dogfood 第二轮 findings #3：started 占位的显式废弃（child assistant 终帧到达 = 首批输出已落地，
- * 起点信号使命完成——非流式车道无 delta 废弃路径，不弃则空占位带 caret 滞留到 done/error 兜底，
- * 成「永转假活」）。只清跟踪表仍指向合成 id 的项（真 delta 已接管跟踪时不碰）+ 只删 id 匹配且
- * streaming=true 的占位；占位不存在时零写（legacy 流量 no-op，非派发路径零变化）。
- */
+/** Discards the synthetic child `started` placeholder once real output lands. */
 export function discardChildStartedPlaceholder<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
@@ -711,11 +690,31 @@ function removeStreamingPlaceholder(
   writeState(store, { agentMessages: next });
 }
 
-/**
- * 终帧对账（dispatcher assistant 事件调用）：按 id 替换占位为终态消息（透传
- * reasoning/kind/toolCalls，streaming:false——AgentMessageItem renderedHtml 收敛），
- * 无占位则照旧 append（非流式路径零回归）。替换保留占位 createdAt（生成起点更准）。
- */
+/** Drops a refused streaming draft buffer & placeholder so retries never splice partial text. */
+export function clearStreamingPlaceholderBuffer<S extends StreamBufferState>(
+  store: StreamBufferStore<S>,
+  sessionId: string,
+  messageId?: string,
+): void {
+  const base = asBaseStore(store);
+  const targetId = messageId ?? activeStreamBySession.get(sessionId);
+  if (targetId !== undefined) {
+    streamBuffers.delete(targetId);
+    if (activeStreamBySession.get(sessionId) === targetId) activeStreamBySession.delete(sessionId);
+    removeStreamingPlaceholder(base, sessionId, targetId);
+  }
+  if (!messageId) {
+    for (const [mid, entry] of streamBuffers) {
+      if (entry.sessionId === sessionId) streamBuffers.delete(mid);
+    }
+    activeStreamBySession.delete(sessionId);
+    removeSessionStreamingPlaceholders(base, sessionId);
+  }
+  if (streamBuffers.size === 0) stopFlushTimer();
+  emitBufferSummaryChange();
+}
+
+/** 终帧对账：按 id 替换占位为终态消息（streaming:false），无占位则 append。 */
 export function settleStreamPlaceholder<S extends StreamBufferState>(
   store: StreamBufferStore<S>,
   sessionId: string,
@@ -725,18 +724,11 @@ export function settleStreamPlaceholder<S extends StreamBufferState>(
   streamBuffers.delete(terminal.id);
   const active = activeStreamBySession.get(sessionId);
   if (active === terminal.id) activeStreamBySession.delete(sessionId);
-  // CR-T1-014：废弃规则补口——同 session 的 assistant 终帧到达时，跟踪表仍指向**另一条**等终帧
-  // 占位 = 打回丢弃的废稿占位逃逸（打回后重试走非流式降级成功 → 无新 delta id，S2「新 messageId
-  // delta 废弃旧占位」规则不触发）——随终帧一并废弃（删缓冲 + 移除占位），不再滞留到 done/error
-  // purge。安全性：leader loop 每 turn generate 严格串行（上一 assistant 终帧落地后才开下一
-  // assistantId），终帧 ≠ 跟踪 id 只会出自打回丢弃路径。
   else if (active !== undefined) {
     streamBuffers.delete(active);
     activeStreamBySession.delete(sessionId);
     removeStreamingPlaceholder(base, sessionId, active);
   }
-  // dogfood T1 Stage 5：child 终帧同走本对账——child 维度跟踪表按 messageId 反查清理
-  //（childSessionId 不在参数面，遍历小表即可；leader/child messageId 互不冲突）。
   for (const [childSid, mid] of activeChildStreamByChildSession) {
     if (mid === terminal.id) {
       activeChildStreamByChildSession.delete(childSid);
@@ -745,15 +737,12 @@ export function settleStreamPlaceholder<S extends StreamBufferState>(
   }
   if (streamBuffers.size === 0) stopFlushTimer();
   emitBufferSummaryChange();
-
   const state = base.getState();
-  if (state.agentSessionId !== sessionId) return; // 后台终帧：占位不在视图（fetch 对账补）
+  if (state.agentSessionId !== sessionId) return;
   const index = state.agentMessages.findIndex((m) => m.id === terminal.id);
-  // 两分支同款归一：streaming 恒 false（append 分支也显式置位——消费点统一走 === true 判定）。
   const settled: AgentMessage = {
     ...terminal,
     streaming: false,
-    // 替换分支保留占位 createdAt（生成起点更准）；append 用事件侧 createdAt。
     ...(index !== -1 ? { createdAt: state.agentMessages[index].createdAt } : {}),
   };
   if (index === -1) {

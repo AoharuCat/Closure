@@ -249,7 +249,7 @@ describe('Wave 12 Enhanced Generation UI Group 2 (Settings, OpenRouter 3-bind, S
         screen.getByRole('switch', { name: tZh('modelRoles.postGenerationTaggingTitle') }),
       ).not.toBeChecked();
       expect(
-        screen.getByRole('switch', { name: tZh('modelRoles.safetyRefusalFallbackTitle') }),
+        screen.getByRole('switch', { name: tZh('modelRoles.refusalLadderTitle') }),
       ).toBeChecked();
       expect(
         screen.getByRole('switch', { name: tZh('modelRoles.enhancedManualTitle') }),
@@ -269,7 +269,7 @@ describe('Wave 12 Enhanced Generation UI Group 2 (Settings, OpenRouter 3-bind, S
         screen.getByRole('switch', { name: tZh('modelRoles.postGenerationTaggingTitle') }),
       ).toBeChecked();
       expect(
-        screen.getByRole('switch', { name: tZh('modelRoles.safetyRefusalFallbackTitle') }),
+        screen.getByRole('switch', { name: tZh('modelRoles.refusalLadderTitle') }),
       ).toBeChecked();
 
       // Switch R18 executionMode from default tavern-compat to tagged-direct -> leaves all_ages executionMode='tagged-direct' and postGenerationTagging=false intact!
@@ -299,138 +299,6 @@ describe('Wave 12 Enhanced Generation UI Group 2 (Settings, OpenRouter 3-bind, S
       expect(saves[1]!.enhancedGeneration?.tracks?.allAges?.postGenerationTagging).toBe(true);
       expect(saves[1]!.enhancedGeneration?.tracks?.allAges?.executionMode).toBe('tagged-direct');
       expect(saves[1]!.enhancedGeneration?.tracks?.r18?.executionMode).toBe('tagged-direct');
-    });
-
-    it('reads, validates, persists, and clears per-run multiUnitLimits in .closure/run-budget-plans.json', async () => {
-      const files = new Map<string, string>();
-      const projectPath = 'C:\\NovelWork\\DemoBook';
-      const planPath = `${projectPath}\\.closure\\run-budget-plans.json`;
-      files.set(
-        planPath,
-        JSON.stringify({
-          schema: 1,
-          defaultPlanId: 'ordinary-default-v1',
-          plans: {
-            'ordinary-default-v1': {
-              ceilingTokens: 8_000_000,
-              multiUnitLimits: {
-                tokens: 250_000,
-                moneyMicros: { USD: 1_500_000, EUR: 500_000 },
-              },
-            },
-            'custom-plan': { ceilingTokens: 1_000_000 },
-          },
-        }),
-      );
-      const readFileMock = vi.fn(async (p: string) => files.get(p) ?? null);
-      const writeFileMock = vi.fn(async (p: string, content: string) => {
-        files.set(p, content);
-        return true;
-      });
-      resetDesktopBridge({ readFile: readFileMock, writeFile: writeFileMock });
-      useAppStore.setState({
-        currentProject: { name: 'DemoBook', path: projectPath, type: 'novel' },
-      });
-
-      const save = vi.fn(async () => true);
-      render(<RolesEnhancedGenerationGroup t={tZh} modelConfig={makeModelConfig()} save={save} />);
-
-      const tokensInput = (await screen.findByTestId(
-        'enhanced-budget-tokens-input',
-      )) as HTMLInputElement;
-      const usdInput = screen.getByTestId('enhanced-budget-usd-input') as HTMLInputElement;
-      expect(tokensInput.value).toBe('250000');
-      expect(usdInput.value).toBe('1.5');
-
-      // Update tokens and USD decimal -> saves exact integer + moneyMicros.USD while preserving EUR & other plans.
-      fireEvent.change(tokensInput, { target: { value: '500000' } });
-      fireEvent.change(usdInput, { target: { value: '2.25' } });
-      fireEvent.click(screen.getByTestId('enhanced-budget-save-btn'));
-
-      await waitFor(() => expect(writeFileMock).toHaveBeenCalledTimes(1));
-      const writtenDoc = JSON.parse(files.get(planPath)!) as Record<string, unknown>;
-      expect(writtenDoc).toMatchObject({
-        schema: 1,
-        defaultPlanId: 'ordinary-default-v1',
-        plans: {
-          'ordinary-default-v1': {
-            ceilingTokens: 8_000_000,
-            multiUnitLimits: {
-              tokens: 500_000,
-              moneyMicros: { USD: 2_250_000, EUR: 500_000 },
-            },
-          },
-          'custom-plan': { ceilingTokens: 1_000_000 },
-        },
-      });
-
-      // Toggle off -> saves and completely omits multiUnitLimits (never writes {}).
-      fireEvent.click(screen.getByTestId('enhanced-budget-enable-switch'));
-      fireEvent.click(screen.getByTestId('enhanced-budget-save-btn'));
-      await waitFor(() => expect(writeFileMock).toHaveBeenCalledTimes(2));
-      const clearedDoc = JSON.parse(files.get(planPath)!) as {
-        plans: Record<string, Record<string, unknown>>;
-      };
-      expect('multiUnitLimits' in clearedDoc.plans['ordinary-default-v1']!).toBe(false);
-    });
-
-    it('blocks per-run budget cap writes and notifies sandbox readonly when currentProject is the showcase sandbox', async () => {
-      const projectPath = 'C:\\ShowcaseSandbox\\RiceShower';
-      const planPath = `${projectPath}\\.closure\\run-budget-plans.json`;
-      const readFileMock = vi.fn(async (p: string) =>
-        p === planPath
-          ? JSON.stringify({
-              schema: 1,
-              defaultPlanId: 'ordinary-default-v1',
-              plans: {
-                'ordinary-default-v1': {
-                  ceilingTokens: 8_000_000,
-                  multiUnitLimits: {
-                    tokens: 250_000,
-                    moneyMicros: { USD: 1_500_000 },
-                  },
-                },
-              },
-            })
-          : null,
-      );
-      const writeFileMock = vi.fn(async () => true);
-      resetDesktopBridge({ readFile: readFileMock, writeFile: writeFileMock });
-
-      const showToastSpy = vi.spyOn(useToastStore.getState(), 'showToast');
-      useAppStore.setState({
-        currentProject: {
-          projectId: '00000',
-          name: '魔法少女米浴',
-          path: projectPath,
-          type: 'novel',
-          isSandboxShowcase: true,
-        },
-      });
-
-      const save = vi.fn(async () => true);
-      render(<RolesEnhancedGenerationGroup t={tZh} modelConfig={makeModelConfig()} save={save} />);
-
-      const tokensInput = (await screen.findByTestId(
-        'enhanced-budget-tokens-input',
-      )) as HTMLInputElement;
-      const usdInput = screen.getByTestId('enhanced-budget-usd-input') as HTMLInputElement;
-      const enableSwitch = screen.getByTestId('enhanced-budget-enable-switch') as HTMLInputElement;
-      const saveBtn = screen.getByTestId('enhanced-budget-save-btn') as HTMLButtonElement;
-
-      // Values remain readable while write controls are disabled and readonly notice is shown.
-      expect(tokensInput.value).toBe('250000');
-      expect(usdInput.value).toBe('1.5');
-      expect(screen.getByTestId('enhanced-budget-sandbox-readonly')).toBeTruthy();
-      expect(enableSwitch.disabled).toBe(true);
-      expect(tokensInput.disabled).toBe(true);
-      expect(usdInput.disabled).toBe(true);
-      expect(saveBtn.disabled).toBe(true);
-
-      // Clicking the sandbox-guarded switch wrapper triggers notifySandboxReadonly and never writes to disk.
-      fireEvent.click(screen.getByTestId('enhanced-budget-switch-guard'));
-      expect(showToastSpy).toHaveBeenCalledWith(expect.stringContaining('只读示范沙盒'), 'info');
-      expect(writeFileMock).not.toHaveBeenCalled();
     });
 
     it('registers useSettingsLeaveGuard when enhanced draft is unpersisted and confirms before leaving', async () => {

@@ -1,7 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  FLAGSHIP_LOCKED_STAGES,
   MANAGED_LOCAL_DECISION_KEY_ID,
   MANAGED_OPENROUTER_DECISION_KEY_ID,
   OPENROUTER_DECISIONS_DEFAULT_ENDPOINT,
@@ -836,22 +835,8 @@ describe('Slice S5 — Decision Settings & Roles UI', () => {
     fireEvent.click(retrievalSwitch);
     await waitFor(() => expect(currentConfig.decisionRouting?.retrievalTriage.enabled).toBe(false));
 
-    // Tier 3: All 5 flagship redline items rendered as read-only locked badges with zero controls inside.
-    const redlineSection = container.querySelector(
-      '.decision-routing-tier--redline',
-    ) as HTMLElement;
-    expect(redlineSection).toBeTruthy();
-    expect(within(redlineSection).getByText('文学审读（Reader-Audit）')).toBeTruthy();
-    expect(within(redlineSection).getByText('章节导演规划（Director）')).toBeTruthy();
-    expect(within(redlineSection).getByText('正文创作（Writer-Draft）')).toBeTruthy();
-    expect(within(redlineSection).getByText('TVD 破局求解（TVD Solver）')).toBeTruthy();
-    expect(within(redlineSection).getByText('深度企划推演（Deep Inquiry / R4）')).toBeTruthy();
-    expect(within(redlineSection).getAllByText('旗舰模型锁定 · 绝不降级')).toHaveLength(5);
-
-    for (const stage of FLAGSHIP_LOCKED_STAGES) {
-      expect(redlineSection.querySelector(`[data-flagship-locked="${stage}"]`)).toBeTruthy();
-    }
-    expect(redlineSection.querySelectorAll('select, input, button')).toHaveLength(0);
+    // Redundant Tier 3 flagship redline read-only section is removed.
+    expect(container.querySelector('.decision-routing-tier--redline')).toBeNull();
   });
 
   it('renders zero raw i18n keys in both languages', async () => {

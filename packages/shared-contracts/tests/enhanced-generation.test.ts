@@ -8,10 +8,12 @@ import {
   enhancedGenerationConfigSchema,
   evaluateEnhancedGenerationTrigger,
   goalVerdictSchema,
+  resolveEffectiveTavernEscalationFallback,
   resolveEnhancedGenerationForTrack,
   toEnhancedPolicyTrack,
   tvdModelSelectionSchema,
 } from '../src/contracts/enhancedGeneration';
+import { MODEL_RETRY_REASON_CODES } from '../src/contracts/modelRetry';
 import {
   contentRatingObservationSchema,
   isCurrentContentRating,
@@ -230,6 +232,7 @@ describe('enhanced generation configuration contracts', () => {
       sexAuto: { enabled: false, threshold: 'S4' },
       violenceAuto: { enabled: false, threshold: 'V3' },
       executionMode: 'tagged-direct',
+      refusalSameModelRetries: 1,
       postGenerationTagging: false,
       safetyRefusalFallback: true,
     });
@@ -239,6 +242,7 @@ describe('enhanced generation configuration contracts', () => {
       sexAuto: { enabled: false, threshold: 'S4' },
       violenceAuto: { enabled: false, threshold: 'V3' },
       executionMode: 'tavern-compat',
+      refusalSameModelRetries: 1,
       postGenerationTagging: true,
       safetyRefusalFallback: true,
     });
@@ -383,6 +387,49 @@ describe('enhanced generation configuration contracts', () => {
     expect(enhancedGenerationConfigIssues(allAgesTvdArmedNoEval, keys)).toContain(
       'evaluator: required while enhanced generation is armed',
     );
+
+    // Refusal ladder contracts: refusalSameModelRetries clamping, track passthrough, and L3 SSoT default
+    expect(resolveEnhancedGenerationForTrack(dual, 'all_ages').refusalSameModelRetries).toBe(1);
+    const customRetries = enhancedGenerationConfigSchema.parse({
+      directModel: { keyId: 'unc', modelId: 'hermes-3' },
+      tracks: {
+        allAges: { ...DEFAULT_ALL_AGES_TRACK_POLICY, refusalSameModelRetries: 0 },
+        r18: { ...DEFAULT_R18_TRACK_POLICY, refusalSameModelRetries: 2 },
+      },
+    });
+    expect(
+      resolveEnhancedGenerationForTrack(customRetries, 'all_ages').refusalSameModelRetries,
+    ).toBe(0);
+    expect(resolveEnhancedGenerationForTrack(customRetries, 'r18').refusalSameModelRetries).toBe(2);
+    expect(enhancedGenerationConfigSchema.safeParse({ refusalSameModelRetries: 3 }).success).toBe(
+      false,
+    );
+    expect(
+      resolveEffectiveTavernEscalationFallback(
+        enhancedGenerationConfigSchema.parse({
+          directModel: { keyId: 'unc', modelId: 'hermes-3' },
+        }),
+      ),
+    ).toBe('tagged-direct');
+    expect(
+      resolveEffectiveTavernEscalationFallback(
+        enhancedGenerationConfigSchema.parse({
+          evaluator: { keyId: 'dec', modelId: 'eval-1' },
+        }),
+      ),
+    ).toBe('none');
+    expect(
+      resolveEffectiveTavernEscalationFallback(
+        enhancedGenerationConfigSchema.parse({
+          tavernEscalationFallback: 'none',
+          directModel: { keyId: 'unc', modelId: 'hermes-3' },
+        }),
+      ),
+    ).toBe('none');
+    expect(MODEL_RETRY_REASON_CODES).toContain('refusal-l1-same-model');
+    expect(MODEL_RETRY_REASON_CODES).toContain('refusal-l2-tavern-preset');
+    expect(MODEL_RETRY_REASON_CODES).toContain('refusal-l3-fallback-model');
+    expect(MODEL_RETRY_REASON_CODES).toContain('refusal-turn-rollback');
   });
 });
 

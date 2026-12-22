@@ -58,71 +58,18 @@ import {
   NativeChatgptPlanAttemptError,
 } from './chatgptPlanCarrier';
 
-// ── MR-3 D2：生产 pi-ai provider 适配层（dialogue/child/card 唯一模型面）──
-//
-// 本模块把 pi-durable Harness 的模型调用（generation/summary/retry/deferred poll，经
-// D1 wrapModelsForAdmission 的 D-PORT-01 准入后）桥接到 shell 既有 ModelGateway
-// （handleGenerateTextStream/handleGenerateText）。凭据/密钥/协议实现全部留在 shell
-// gateway：provider 的 auth.resolve 恒报 configured（真实凭据由 gateway 的 resolveModel
-// 在请求侧解析），pi-ai 层不接触任何 apiKey（module-boundaries：agent/renderer 永不收
-// DB 或秘密；本文件也只在 shell main 内消费）。
-//
-// 每个业务 keyId 注册一个 pi-ai Provider（provider.id = keyId；Model.provider = keyId）
-// ——pi-durable generation 以 `models.getModel(ref.provider, ref.modelId)` 查找，会话
-// agent 的 ModelRef 与目录条目一一对应。后台车道（child/card）注册 `${keyId}::bg` 孪生
-// provider：同一 keyId 的第二目录，在 gateway 调用前剥后缀，让请求走 `background`
-// lane（240s 首事件窗 + 一次有界非流回退——既有 child 语义，dogfood R2 #7）；否则并发
-// child 的长思考首事件会被 dialogue 60s 红线误杀。lane 是构造期属性（per model-ref），
-// 不从消息内容/全局状态猜（D-PORT-01 禁猜身份原则的 lane 同款适用）。
-//
-// 已知 D2 边界（记录到 delivery，D3 全文本 consumer 迁移收口）：
-// - ledger 逐请求标注（sessionKey/taskType/sessionId）没有 native per-request 通道，
-//   落 NULL（既有 schema 对未标注 caller 的容忍态）；计费事实本身由 gateway callId
-//   台账完整落账，不缺行。
-// - fallback 信号经 AssistantMessage.diagnostics 附着在终帧上（`closure.fallback`），
-//   由 dialogueHost 从 message_end 事件按会话精确投影 model_fallback——provider 共享
-//   于并发会话，不能在 onFallback 回调里直接归因。
-// - wire 仅有聚合 reasoning/reasoningSignature 单槽：多 thinking 块且签名互异时
-//   不伪造合并签名（省略 → 协议层按既有规则跳过 thinking 回放，fail-honest）。
-
-/** 后台孪生 provider 后缀（dialogueHost 剥离后转发 gateway）。 */
+// MR-3 D2: pi-ai provider adapter bridging Harness to shell ModelGateway.
+// Credentials stay strictly inside shell gateway; ::bg twin uses background lane.
+// Diagnostics attach `closure.fallback` / `closure.usage-unknown` / `closure.stream-replaced`.
 export { PI_BACKGROUND_PROVIDER_SUFFIX, realKeyIdOf } from './providerIdentity';
-
-/** assignment-scoped fallback 后缀（`::fb<8hex>`；D2-I02 per-turn fallback 冻结）。 */
 export const PI_FALLBACK_PROVIDER_SUFFIX = '::fb';
-
-/**
- * MR-3 D5（root 修正 A5）：assignment-scoped 输出上限后缀（`::cap<8hex>`）。调用方
- * 输出 token 上限作为 assignment 一部分冻结进 provider 身份——同 keyId 不同上限不
- * 共享 provider（authority 行/目录条目按各自上限闭环）；物理派发读取
- * providerOutputCaps 里自己的 cap 上 wire。
- */
 export const PI_OUTPUT_CAP_PROVIDER_SUFFIX = '::cap';
-
-/** diagnostics 里 fallback 事件的 type 标（dialogueHost 投影 model_fallback 的锚）。 */
 export const PI_FALLBACK_DIAGNOSTIC_TYPE = 'closure.fallback';
 
-/**
- * diagnostics 里 wire usage 未知事件的 type 标（MR-6 R1 Contract B：研究预算镜 /
- * attempt 台账据此把缺失 wire usage 记 unknown，不把零投影当已知账）。
- */
+/** Diagnostics marker for unknown wire usage facts. */
 export const PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE = 'closure.usage-unknown';
 
-/**
- * 业务 keyId（剥全部 assignment 后缀 ::bg / ::fb<8hex> / ::cap<8hex> 后）。后缀按
- * resolveAssignmentProviderId 的叠序出现（bg → fb → cap，任意组合），故循环剥到
- * 不再匹配——单后缀历史输入的结果不变；组合后缀（如 `<key>::bg::cap<hex>`）此前
- * 会残留 `::bg`（D5 §5e.3 hard-limits 注册键 miss 的实源），现返回裸 keyId。
- */
-
-/**
- * D2-I02：per-turn assignment provider 身份。同 keyId+lane 的不同 fallback 链得到
- * 不同 provider id——共享 laneFallbacks 的 last-writer-wins 泄漏（同项目并发会话互
- * 换链）由此消除：每条链的物理请求派发读取自己的冻结链。无链 = 基础 provider。
- * MR-3 D5（root 修正 A5）：调用方输出 token 上限同样冻结进身份（`::cap<8hex>`
- * 追加后缀）——不同上限的 assignment 各持各的 provider，物理派发按
- * providerOutputCaps 上 wire，不被共享目录 maxTokens 顶替。
- */
+/** Per-turn assignment provider identity (`::bg` / `::fb<hash>` / `::cap<hash>`). */
 export function resolveAssignmentProviderId(
   keyId: string,
   background: boolean,
@@ -644,12 +591,15 @@ function buildPayload(
   };
 }
 
-// ── 事件流发射（pi AssistantMessageEvent 协议）──
-//
-// 流式：onDelta 通道（text/reasoning/tool）→ text_delta/thinking_delta/toolcall_delta，
-// 通道切换即闭旧块开新块；终帧 done 携带按响应重建的权威 AssistantMessage。非流式
-// （responseMode:'json' / streamingDisabled 由 gateway 内部处理，此处不重复判定）：
-// handleGenerateText 完整响应一次映射，发射等价事件序列（单发 delta），协议不变。
+// Stream event emission (pi AssistantMessageEvent protocol).
+export const PI_STREAM_REPLACED_DIAGNOSTIC_TYPE = 'closure.stream-replaced';
+
+export interface StreamReplacementNotice {
+  readonly stage?: 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
+  readonly reason?: string;
+  readonly attempt?: number;
+  readonly maxAttempts?: number;
+}
 
 interface StreamEmitter {
   /** 生长中的 partial（pi 约定：provider 可持续变异同一对象，消费者同步拷贝）。 */
@@ -658,6 +608,7 @@ interface StreamEmitter {
   emitThinkingDelta(delta: string): void;
   emitTextDelta(delta: string): void;
   emitToolDelta(name: string | undefined, delta: string): void;
+  resetForStreamReplacement(notice?: StreamReplacementNotice): void;
   finish(message: AssistantMessage): void;
   fail(
     reason: 'error' | 'aborted',
@@ -763,6 +714,24 @@ export function createEmitter(out: AssistantMessageEventStream, model: AnyModel)
       block.__argsBuffer = (block.__argsBuffer ?? '') + delta;
       out.push({ type: 'toolcall_delta', contentIndex: openIndex, delta, partial });
     },
+    resetForStreamReplacement(notice?: StreamReplacementNotice) {
+      closeOpenBlock();
+      partial.content = [];
+      partial.stopReason = 'pending';
+      partial.timestamp = Date.now();
+      if (notice) {
+        partial.diagnostics = [
+          ...(partial.diagnostics ?? []),
+          {
+            type: PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
+            timestamp: partial.timestamp,
+            details: { ...notice },
+          },
+        ];
+      }
+      started = true;
+      out.push({ type: 'start', partial });
+    },
     finish(message: AssistantMessage) {
       ensureStarted();
       closeOpenBlock();
@@ -859,47 +828,18 @@ export interface GatewayModelsHandle {
     onUsage: (usage: GenerationUsage) => void,
   ): Promise<{ message: AssistantMessage; usage?: GenerationUsage }>;
 
-  /** 幂等注册一个模型目录条目（含其 provider；::bg/::fb 派生 id 按需）。 */
   ensureModel(spec: GatewayModelSpec): void;
-  /**
-   * D5 run-budget（§5e.3）：登记 (keyId, modelId) 的 VALIDATED 硬限额并重建受影响
-   * provider 的目录条目（条目经 `closureHardLimits` 携带；host Models wrapper 读它
-   * 写 carrier.modelHardLimits）。main-process trusted 注册面——无 IPC/renderer 写
-   * 路径；测试 fixture、root 已批 provider-contract 导入与 §5f.1 普通生产配置消费点
-   * （modelHardLimitsConfig.ts，`<project>/.orison/model-hard-limits.json`）是既有
-   * 消费点。`modelId='*'` = key 级共享声明（该 key 全部 modelId 的缺省——精确
-   * (keyId, modelId) 登记优先于通配）。clear（undefined）撤销登记。
-   */
   setModelHardLimits(
     keyId: string,
     modelId: string,
     hardLimits: GatewayModelHardLimits | undefined,
   ): void;
-  /**
-   * D2-I02：把某 assignment provider（resolveAssignmentProviderId 产物）的 fallback
-   * 链冻结到该 provider 自己的名下——同项目并发 conversation 的不同链不再经共享
-   * laneFallbacks 互踩（每条物理请求按自己 provider 的链派发）。lane 级
-   * setLaneFallbacks 保留为无 assignment provider 的兼容/测试路径。
-   */
   setProviderFallbacks(
     providerId: string,
     fallbacks: readonly GenerateFallbackEntry[] | undefined,
   ): void;
-  /**
-   * MR-3 D5（root 修正 A5）：把某 assignment provider（resolveAssignmentProviderId
-   * `::cap` 产物）的调用方输出 token 上限冻结到该 provider 名下——物理派发把它上
-   * provider wire（buildPayload 与 streamOptions.maxTokens 取较紧值），不被共享
-   * 目录 maxTokens（catalog 65_536）静默顶替。缺省无 cap = 既有现状。
-   */
   setProviderOutputCap(providerId: string, cap: number | undefined): void;
   setProviderGeneration(providerId: string, generation: PiNativeGenerationControls): void;
-  /**
-   * 更新某车道的 fallback 链（兼容路径：无 assignment provider 的调用方）。
-   *
-   * native options 无 per-request 通道（settings.stream 静态；invocationMetadata 只承
-   * 载 carrier）。生产 dialogue/child/card 车道已按 D2-I02 迁到 per-assignment
-   * provider（setProviderFallbacks）；本方法仅供受控测试/未迁移 caller。
-   */
   setLaneFallbacks(
     lane: 'dialogue' | 'background',
     fallbacks: readonly GenerateFallbackEntry[] | undefined,
@@ -1239,6 +1179,11 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
             ? { preparation, imageSourceChecks: new Set<() => void>() }
             : {}),
         };
+        const onStreamReplaced = (notice: StreamReplacementNotice) => {
+          nativeMessage = undefined;
+          emitter.resetForStreamReplacement(notice);
+        };
+        const tavernNotice = { onStreamReplacedNotice: onStreamReplaced };
         const response =
           plan !== undefined
             ? await generateNativeChatgptPlanAttempt(payload.request, native, emitGatewayDelta, {
@@ -1255,13 +1200,20 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
                   native,
                 })
               : responseMode === 'json'
-                ? await handleGenerateText(payload, streamOptions?.signal, onFallback, native)
+                ? await handleGenerateText(
+                    payload,
+                    streamOptions?.signal,
+                    onFallback,
+                    native,
+                    tavernNotice,
+                  )
                 : await handleGenerateTextStream(
                     payload,
                     streamOptions?.signal,
                     emitGatewayDelta,
                     onFallback,
                     native,
+                    tavernNotice,
                   );
         const message = coerceAssistantToolCallArguments(
           nativeMessage ?? assistantMessageOf(ctx.model, response, streamOptions?.reasoning),
@@ -1369,6 +1321,17 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
         },
         ...(preparation ? { preparation, imageSourceChecks: new Set<() => void>() } : {}),
       };
+      const streamReplacedDiagnostics: AssistantMessageDiagnostic[] = [];
+      const tavernNotice = {
+        onStreamReplacedNotice: (notice: StreamReplacementNotice) => {
+          nativeMessage = undefined;
+          streamReplacedDiagnostics.push({
+            type: PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
+            timestamp: Date.now(),
+            details: { ...notice },
+          });
+        },
+      };
       const responseMode = spec.generation?.responseMode ?? 'stream';
       const response = gatewayDispatch
         ? await gatewayDispatch({
@@ -1382,19 +1345,29 @@ export function createGatewayModels(options: GatewayModelsOptions = {}): Gateway
             native,
           })
         : responseMode === 'json'
-          ? await handleGenerateText(payload, streamOptions?.signal, undefined, native)
+          ? await handleGenerateText(
+              payload,
+              streamOptions?.signal,
+              undefined,
+              native,
+              tavernNotice,
+            )
           : await handleGenerateTextStream(
               payload,
               streamOptions?.signal,
               onDelta,
               undefined,
               native,
+              tavernNotice,
             );
+      const message = coerceAssistantToolCallArguments(
+        nativeMessage ?? assistantMessageOf(model, response, streamOptions?.reasoning),
+        payload.request.tools,
+      );
+      if (streamReplacedDiagnostics.length > 0)
+        message.diagnostics = [...(message.diagnostics ?? []), ...streamReplacedDiagnostics];
       return {
-        message: coerceAssistantToolCallArguments(
-          nativeMessage ?? assistantMessageOf(model, response, streamOptions?.reasoning),
-          payload.request.tools,
-        ),
+        message,
         ...(response.usage ? { usage: response.usage } : {}),
       };
     },

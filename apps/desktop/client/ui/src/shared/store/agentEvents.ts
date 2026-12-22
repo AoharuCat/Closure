@@ -43,6 +43,7 @@ import {
   recordCalibratedTurnSpeed,
   settleStreamPlaceholder,
 } from './agentStreamBuffer';
+import { handleRefusalStreamEvent } from './agentRefusalEvents';
 import {
   applyChainDelta,
   applyChainModelFallback,
@@ -1113,8 +1114,11 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       handleToolEvent(store, sid, isActiveView, event);
       return;
     }
+    case 'stream_replaced':
+    case 'turn_rollback':
+      handleRefusalStreamEvent(store, sid, isActiveView, event);
+      return;
     case 'confirm_required': {
-      // Retired legacy approval event: abort without staging or approving.
       const diagnostic = translate(
         state.resolvedLocale ?? 'zh-CN',
         'workbench.legacyApprovalStopped',
@@ -1132,7 +1136,6 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
       useToastStore.getState().showToast(diagnostic, 'warning', 7000);
       void (async () => {
         const stopped = await abortAgentRun(sid);
-        // A new run or a terminal event wins over this old cancellation reply.
         if (
           !stopped ||
           isSessionDeleted(sid) ||
@@ -1140,16 +1143,14 @@ export function handleAgentStreamEvent<S extends AgentDispatchState>(
         )
           return;
         store.getState().setAgentRunState(sid, { phase: 'idle', activity: undefined });
-        const current = store.getState();
+        const cur = store.getState();
         if (
-          current.agentSessionId === sid &&
-          sameProjectPath(current.currentProject?.path, event.projectPath ?? getSessionProject(sid))
+          cur.agentSessionId === sid &&
+          sameProjectPath(cur.currentProject?.path, event.projectPath ?? getSessionProject(sid))
         ) {
           writeState(store, { activeSessionRunning: false });
         }
-      })().catch(() => {
-        /* The diagnostic and active run remain visible when cancellation is unconfirmed. */
-      });
+      })().catch(() => {});
       return;
     }
     case 'question_pending': {
@@ -1898,8 +1899,5 @@ function handleToolEvent<S extends AgentDispatchState>(
   ) {
     void store.getState().restoreNativeAuthorProposals?.(sid);
   }
-
-  // Legacy review, field-patch and text-diff metadata stays on the factual tool
-  // message. It is not promoted into executable pending state. Native drafts are
-  // written by the host and read through its draft API, never synthesized here.
+  // Legacy review/patch metadata stays factual; native drafts are read via host API.
 }

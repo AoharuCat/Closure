@@ -38,6 +38,7 @@ import type {
   TavernCarrierCallOptions,
   TavernStreamReplacedNotice,
 } from '../runtime/tavernCompat/carrier';
+import { notifyStreamReplacedRetryEvent } from '../runtime/tavernCompat/carrier/refusalRetryHelpers';
 import type { TavernDecisionRunner } from '../runtime/tavernCompat/compiler';
 import {
   createDefaultTavernDecisionRunner,
@@ -183,19 +184,8 @@ export function registerModelGatewayIpc() {
     },
   });
 }
-/**
- * dogfood R2 CR-34（#50 关严）：非流式 background 车道的硬总时长上限（ms）。流式路径
- * 自己的回落已有界（model-protocols 的 BACKGROUND_FALLBACK_TOTAL_TIMEOUT_MS），但无
- * onDelta 的 background 调用走 generateText——该路径除 maxTokens 护栏外没有任何时长
- * 界，死端点上会无限挂。同额 600s 在 IPC 缝镜像；model-protocols 那侧若动，此处同步。
- */
+// Non-streaming background ceiling (mirrors model-protocols BACKGROUND_FALLBACK_TOTAL_TIMEOUT_MS).
 const BACKGROUND_NONSTREAM_CEILING_MS = 600_000;
-/**
- * Compose `outer` with a hard `ms` ceiling（CR-34）——model-protocols 私有
- * signalWithTimeout 的镜像。刻意用手工 controller + setTimeout（而非 AbortSignal.timeout
- * + AbortSignal.any）：测试可用 fake timers 驱动上限；timer unref 保证不挂事件循环。
- * 调用方取消原样穿透（adopt outer.reason）；上限到点以 TimeoutError DOMException 中止。
- */
 function signalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSignal {
   const controller = new AbortController();
   const fire = () => {
@@ -224,12 +214,6 @@ function signalWithCeiling(outer: AbortSignal | undefined, ms: number): AbortSig
   );
   return controller.signal;
 }
-/**
- * dogfood R2 CR-35：`request.lane` 穿 IPC 信任边界（agent 缝以 `as any` 直通渲染端/
- * agent 侧 body），运行时会到枚举外值（陈旧/typo）。原实现里枚举外值会静默落 interactive
- * 语义（60s 首事件窗硬杀本应后台跑的任务）——这里 safeParse 归一：合法值直通、缺席保持
- * 缺席（= interactive 默认）、其余回落 undefined 并一次性 warn（可查但不刷屏）。
- */
 let invalidLaneWarned = false;
 function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
   const parsed = generationLaneSchema.optional().safeParse(raw);
@@ -246,19 +230,7 @@ function normalizeRequestLane(raw: unknown): GenerationLane | undefined {
 export function _resetLaneWarnForTest(): void {
   invalidLaneWarned = false;
 }
-// ── 09-12 子2 fallback chains（design §4）：网关层回退环 ──
-
-/**
- * ONE model switch on a fallback chain, surfaced to the runtime (agent assembly
- * points turn this into the additive 'model-fallback' event / child event) and
- * always mirrored by a gateway logger.warn — shell direct-call faces pass no
- * onFallback and rely on the log line.
- *
- * CR-15（09-12 子2 CR 批）：形态单源 = shared-contracts `ModelFallbackSwitchEvent`
- *（contracts/generation.ts）——agent 侧 `ModelFallbackSwitch` / `ModelFallbackEventData`
- * 与 agentIpc 缝同引该契约类型，结构复制归一；UI 侧 agent.ts 的 inline 副本归后续批统
- * 一（形态结构相同，消费零迁移）。
- */
+// Gateway fallback loop: one model switch event (shape SSoT: shared-contracts ModelFallbackSwitchEvent).
 export type FallbackSwitchEvent = ModelFallbackSwitchEvent;
 /**
  * CR-12（09-12 子2 CR 批）：切换公告单点——恒定 logger.warn（shell 直调面无 onFallback，
@@ -415,15 +387,7 @@ function emitGatewayStreamReplacedNotice(
   } catch {
     // Headless unit test without BrowserWindow ignores push event.
   }
-  notifyModelRetryEvent({
-    attempt: 1,
-    maxRetries: 3,
-    delayMs: 0,
-    nextRetryAt: Date.now(),
-    reasonCode: 'silent-stream-drop',
-    modelId: notice.escalatingTo,
-    protocol: 'tavern-compat',
-  });
+  notifyStreamReplacedRetryEvent(notice, 'tavern-compat');
 }
 const NON_PROSE_TASK_TYPE_RE =
   /(?:extract|review|audit|json|schema|classify|summarize|summary|compress|title|tag|score|eval|lint|check)/i;
@@ -522,6 +486,9 @@ function buildGatewayTavernOptions(params: {
   };
   return {
     ...explicit,
+    ...(native?.preparation !== undefined && explicit?.tavernEscalationFallback === undefined
+      ? { deferUnarmedSecondaryFallbackToCaller: true }
+      : {}),
     ...(projectPath ? { projectPath } : {}),
     ...(targetChapterId ? { targetChapterId } : {}),
     sceneContext: { ...(userInput ? { userInput } : {}), ...explicit?.sceneContext },
@@ -833,7 +800,10 @@ async function runFallbackLoop(
               keyId: resolved.keyId,
               modelId: resolved.modelId,
             });
-          if (tavernArmed || tavern?.onStreamReplacedNotice) {
+          if (
+            classification.kind === 'refusal' &&
+            (tavernArmed || tavern?.onStreamReplacedNotice)
+          ) {
             emitGatewayStreamReplacedNotice(
               projectPath,
               {
@@ -841,9 +811,22 @@ async function runFallbackLoop(
                 detectedVia: 'protocol_fast_path',
                 streamedChunkCount,
                 escalatingTo: tavernArmed ? 'tagged-direct' : 'tvd',
+                stage: 'l3-fallback',
+                attempt: 1,
+                maxAttempts: 1,
               },
               tavern?.onStreamReplacedNotice,
             );
+          } else if (classification.kind === 'interrupted') {
+            notifyModelRetryEvent({
+              attempt: 1,
+              maxRetries: 1,
+              delayMs: 0,
+              nextRetryAt: Date.now(),
+              reasonCode: 'silent-stream-drop',
+              modelId: resolved.modelId,
+              protocol: resolved.protocol,
+            });
           }
         }
         // C3.2 W1 + Wave 18A：eligible 失败回写熔断（closed 计数 / half-open 单探针失败重开并释锁）——

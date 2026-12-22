@@ -9,10 +9,19 @@ import {
 
 export type RetryTranslator = (key: string, vars?: Record<string, string | number>) => string;
 
-const RETRY_REASON_KEY_MAP: Record<
-  ModelRetryReasonCode | 'location-unsupported' | 'stream-idle-timeout',
-  string
-> = {
+type ExtendedRetryReasonCode =
+  | ModelRetryReasonCode
+  | 'location-unsupported'
+  | 'stream-idle-timeout';
+
+const REFUSAL_RETRY_CODES = new Set<string>([
+  'refusal-l1-same-model',
+  'refusal-l2-tavern-preset',
+  'refusal-l3-fallback-model',
+  'refusal-turn-rollback',
+]);
+
+const RETRY_REASON_KEY_MAP: Record<ExtendedRetryReasonCode, string> = {
   'acp-empty-turn': 'agent.modelRetry.reason_acpEmptyTurn',
   'acp-network': 'agent.modelRetry.reason_acpNetwork',
   'acp-overloaded': 'agent.modelRetry.reason_acpOverloaded',
@@ -26,6 +35,10 @@ const RETRY_REASON_KEY_MAP: Record<
   'network-timeout': 'agent.modelRetry.reason_networkTimeout',
   'network-error': 'agent.modelRetry.reason_networkError',
   'transient-error': 'agent.modelRetry.reason_transientError',
+  'refusal-l1-same-model': 'agent.modelRetry.reason_refusalL1SameModel',
+  'refusal-l2-tavern-preset': 'agent.modelRetry.reason_refusalL2TavernPreset',
+  'refusal-l3-fallback-model': 'agent.modelRetry.reason_refusalL3FallbackModel',
+  'refusal-turn-rollback': 'agent.modelRetry.reason_refusalTurnRollback',
 };
 
 const TERMINAL_ERROR_KEY_MAP: Record<
@@ -45,6 +58,10 @@ const TERMINAL_ERROR_KEY_MAP: Record<
   'network-timeout': 'agent.modelRetry.terminal_networkTimeout',
   'network-error': 'agent.modelRetry.terminal_networkError',
   'transient-error': 'agent.modelRetry.terminal_transientError',
+  'refusal-l1-same-model': 'agent.modelRetry.terminal_refusalL1SameModel',
+  'refusal-l2-tavern-preset': 'agent.modelRetry.terminal_refusalL2TavernPreset',
+  'refusal-l3-fallback-model': 'agent.modelRetry.terminal_refusalL3FallbackModel',
+  'refusal-turn-rollback': 'agent.modelRetry.terminal_refusalTurnRollback',
   'auth-error': 'agent.modelRetry.terminal_authError',
   'client-error': 'agent.modelRetry.terminal_clientError',
   'quota-exhausted': 'agent.modelRetry.terminal_quotaExhausted',
@@ -130,6 +147,33 @@ export function formatModelRetryStatusMessage(
   t: RetryTranslator,
 ): string {
   const reason = formatModelRetryReason(retry.reasonCode, t);
+  if (retry.reasonCode === 'refusal-turn-rollback') {
+    const tools = retry.detail?.trim();
+    return tools
+      ? t('agent.modelRetry.refusalRollbackPreserved', {
+          tools,
+          attempt: retry.attempt,
+          max: retry.maxRetries,
+        })
+      : t('agent.modelRetry.refusalRollbackClean', {
+          attempt: retry.attempt,
+          max: retry.maxRetries,
+        });
+  }
+  if (REFUSAL_RETRY_CODES.has(retry.reasonCode)) {
+    return retry.delayMs === 0 || remainingSeconds <= 0
+      ? t('agent.modelRetry.refusalRetryingNow', {
+          reason,
+          attempt: retry.attempt,
+          max: retry.maxRetries,
+        })
+      : t('agent.modelRetry.refusalRetryingWithCountdown', {
+          reason,
+          attempt: retry.attempt,
+          max: retry.maxRetries,
+          seconds: remainingSeconds,
+        });
+  }
   if (retry.delayMs === 0 || remainingSeconds <= 0) {
     return t('agent.modelRetry.retryingNow', {
       reason,

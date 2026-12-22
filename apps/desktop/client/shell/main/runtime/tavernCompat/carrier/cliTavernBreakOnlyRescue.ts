@@ -1,6 +1,5 @@
 import {
   doesEffectiveRatingTrackAllowAdult,
-  type CliGenerationMessage,
   type CliPreparedTurn,
   type CliProviderAdapter,
   type CliTurnCallbacks,
@@ -10,8 +9,8 @@ import {
 } from '@closure/shared-contracts';
 import { resolveProjectEffectiveRatingTrack } from '../../../ipc/showcaseExecutionPolicy';
 import { reprepareOwnedCliTurn } from '../../cliBridge/providerRegistry';
-import { evaluateRefusalAndEscalation } from '../compiler';
-import { compileTavernPrompt, type ChatHistoryMessageInput } from '../l1';
+import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
+import { compileTavernPrompt } from '../l1';
 import {
   getDefaultTavernAssetStore,
   readGlobalTavernBinding,
@@ -21,7 +20,20 @@ import {
   isEligibleForBackgroundBreakOnlyRescue,
   resolveBreakOnlyRescuePreset,
 } from './backgroundRescuePolicy';
-import { msgText, safeTry, sanitizeCompiledMessagesForAgy } from './carrierHelpers';
+import {
+  canConsumeRefusalRetry,
+  consumeRefusalRetry,
+  createRefusalRetryBudget,
+  msgText,
+  safeTry,
+  sanitizeCompiledMessagesForAgy,
+} from './carrierHelpers';
+import {
+  appendSystemBlock,
+  buildCliChatHistory,
+  emitRefusalReplacedNotice,
+  isCliTavernBypassed,
+} from './refusalRetryHelpers';
 import type {
   CliTavernTurnInput,
   PrepareCliTavernTurnOptions,
@@ -35,26 +47,7 @@ export interface PreparedCliBreakOnlyRescueTurn {
   readonly l1ActivePromptCount: number;
 }
 
-const appendSystemBlock = (base: string, addition?: string): string =>
-  addition?.trim() ? (base.trim() ? `${base}\n\n${addition.trim()}` : addition.trim()) : base;
-
-const buildCliChatHistory = (
-  messages: readonly CliGenerationMessage[],
-): ChatHistoryMessageInput[] =>
-  messages
-    .filter((m) => m.role !== 'system')
-    .map((m) => ({
-      role: m.role,
-      content: msgText(m.content),
-      ...(m.role === 'assistant' && m.toolCalls?.length ? { tool_calls: m.toolCalls } : {}),
-      ...(m.role === 'tool' ? { tool_call_id: m.toolCallId } : {}),
-    }));
-
-/**
- * Prepares a single break-only system injection turn for CLI/ACP background non-prose tasks
- * after an initial safety refusal. Preserves `outputSchema` untouched and performs zero
- * `USER_INPUT`/`AI_OUTPUT` regex rewrites.
- */
+/** Prepares a break-only system injection turn for CLI/ACP background non-prose tasks after refusal. */
 export function prepareCliTavernBreakOnlyRescueTurn(
   input: CliTavernTurnInput,
   options?: PrepareCliTavernTurnOptions,
@@ -243,6 +236,10 @@ export async function executeManagedCliTurnWithTavern(params: {
     readonly runInput: CliTurnInput;
     readonly prepared: PreparedCliTavernTurn | null;
   };
+  readonly applyTavernEscalation?: (input: CliTavernTurnInput) => {
+    readonly runInput: CliTurnInput;
+    readonly prepared: PreparedCliTavernTurn | null;
+  };
   readonly adapter: Pick<CliProviderAdapter, 'protocol' | 'prepareTurn' | 'runTurn'>;
   readonly getPrepared: () => CliPreparedTurn | undefined;
   readonly setPrepared: (next: CliPreparedTurn | undefined) => void;
@@ -256,6 +253,7 @@ export async function executeManagedCliTurnWithTavern(params: {
   ) => (() => void) | undefined;
   readonly hasToolSideEffects: () => boolean;
   readonly isAborted: () => boolean;
+  readonly options?: PrepareCliTavernTurnOptions;
 }): Promise<CliTurnCompletion> {
   const { runInput, prepared: tavernPrepared } = params.applyTavern(params.baseInput);
   const initialPrepared = params.getPrepared();
@@ -276,6 +274,10 @@ export async function executeManagedCliTurnWithTavern(params: {
       run,
       hasToolSideEffects: params.hasToolSideEffects,
       isAborted: params.isAborted,
+      options: params.options,
+      ...(params.applyTavernEscalation
+        ? { prepareEscalatedTavernInput: (inp) => params.applyTavernEscalation!(inp) }
+        : {}),
       prepareRescueRunner: (rescueInput) =>
         reprepareCliTurnLeaseForBreakOnlyRescue({
           rescueInput,
@@ -320,6 +322,10 @@ export async function runCliTurnWithTavernBreakOnlyRescue(params: {
   readonly prepareRescueRunner?: (
     rescueInput: CliTurnInput,
   ) => Promise<CliPreparedRescueLease | null>;
+  readonly prepareEscalatedTavernInput?: (
+    baseInput: CliTavernTurnInput,
+    options?: PrepareCliTavernTurnOptions,
+  ) => { readonly runInput: CliTurnInput; readonly prepared: PreparedCliTavernTurn | null } | null;
   readonly hasToolSideEffects: () => boolean;
   readonly isAborted: () => boolean;
   readonly options?: PrepareCliTavernTurnOptions;
@@ -331,6 +337,7 @@ export async function runCliTurnWithTavernBreakOnlyRescue(params: {
     callbacks,
     run,
     prepareRescueRunner,
+    prepareEscalatedTavernInput,
     hasToolSideEffects,
     isAborted,
     options,
@@ -338,36 +345,22 @@ export async function runCliTurnWithTavernBreakOnlyRescue(params: {
   const lastUser = [...(baseInput.messages ?? [])].reverse().find((m) => m.role === 'user');
   const originalGoal =
     baseInput.sceneContext?.userInput ?? (lastUser ? msgText(lastUser.content) : '');
+  const budget =
+    options?.refusalRetryBudget ??
+    baseInput.refusalRetryBudget ??
+    createRefusalRetryBudget(options?.refusalSameModelRetries ?? baseInput.refusalSameModelRetries);
+  const safetyFallbackEnabled =
+    options?.safetyRefusalFallback !== false && !isCliTavernBypassed(baseInput);
 
-  const executeRescueOnce = async (
-    rescueInput: CliTurnInput,
-  ): Promise<CliTurnCompletion | null> => {
-    callbacks.onAttemptDiscarded?.();
-    if (prepareRescueRunner) {
-      const lease = await prepareRescueRunner(rescueInput);
-      if (!lease) return null;
-      return await lease.run(rescueInput, lease.callbacks ?? callbacks);
-    }
-    return await run(rescueInput, callbacks);
-  };
+  const applyOut = (raw: CliTurnCompletion, prep: PreparedCliTavernTurn | null) =>
+    prep && !hasToolSideEffects() && runInput.generation?.outputSchema === undefined && raw.text
+      ? (() => {
+          const nextText = prep.applyOutputRegex(raw.text);
+          return nextText === raw.text ? raw : { ...raw, text: nextText };
+        })()
+      : raw;
 
-  try {
-    const rawCompletion = await run(runInput, callbacks);
-    const completion =
-      tavernPrepared &&
-      !hasToolSideEffects() &&
-      runInput.generation?.outputSchema === undefined &&
-      rawCompletion.text
-        ? (() => {
-            const nextText = tavernPrepared.applyOutputRegex(rawCompletion.text);
-            return nextText === rawCompletion.text
-              ? rawCompletion
-              : { ...rawCompletion, text: nextText };
-          })()
-        : rawCompletion;
-    if (tavernPrepared !== null || hasToolSideEffects() || isAborted()) {
-      return completion;
-    }
+  const evalCompletionRefusal = async (completion: CliTurnCompletion) => {
     const rawStopReason =
       'stopReason' in completion &&
       typeof (completion as { stopReason?: unknown }).stopReason === 'string'
@@ -378,38 +371,129 @@ export async function runCliTurnWithTavernBreakOnlyRescue(params: {
       response: { text: completion.text },
       ...(rawStopReason ? { rawFinishReason: rawStopReason, acpStopReason: rawStopReason } : {}),
     });
-    const decision = await evaluateRefusalAndEscalation({
+    return evaluateRefusalAndEscalation({
       signalPayload,
       originalGoal,
       signal: baseInput.signal,
       policy: {
         activationPolicy: 'on_refusal_escalation',
-        alreadyEscalatedToTavernCompat: false,
+        alreadyEscalatedToTavernCompat: tavernPrepared !== null,
         tavernEscalationFallback: 'none',
       },
     });
-    if (decision.verdict.completed) {
-      return completion;
+  };
+
+  const relaunch = async (nextInput: CliTurnInput): Promise<CliTurnCompletion | null> => {
+    if (isAborted()) return null;
+    callbacks.onAttemptDiscarded?.();
+    if (prepareRescueRunner) {
+      const lease = await prepareRescueRunner(nextInput);
+      if (!lease) return null;
+      return await lease.run(nextInput, lease.callbacks ?? callbacks);
     }
-    const rescue = prepareCliTavernBreakOnlyRescueTurn(baseInput, options);
-    if (!rescue) return completion;
-    const rescued = await executeRescueOnce(rescue.runInput);
-    return rescued ?? completion;
-  } catch (err) {
-    if (tavernPrepared !== null || hasToolSideEffects() || isAborted()) {
-      throw err;
-    }
-    const signalPayload = extractSafetyRefusalFromResponse({
-      protocol: baseInput.protocol,
-      error: err,
+    return await run(nextInput, callbacks);
+  };
+
+  const emitNotice = (
+    reason: string,
+    detectedVia: RefusalEscalationDecision['detectedVia'],
+    stage: 'l1-same-model' | 'l2-tavern',
+    attempt: number,
+    maxAttempts: number,
+  ) =>
+    emitRefusalReplacedNotice(options?.onStreamReplacedNotice, {
+      reason,
+      detectedVia,
+      streamedChunkCount: 0,
+      stage,
+      escalatingTo: stage === 'l1-same-model' ? 'same-model' : 'tavern-compat',
+      attempt,
+      maxAttempts,
     });
-    if (!signalPayload.isProtocolRefusal) {
-      throw err;
+
+  const tryL2Escalation = async (
+    reason: string,
+    detectedVia: RefusalEscalationDecision['detectedVia'],
+  ): Promise<{ completion: CliTurnCompletion | null; attempted: boolean }> => {
+    if (isAborted() || hasToolSideEffects() || !canConsumeRefusalRetry(budget, 'l2-tavern')) {
+      return { completion: null, attempted: false };
     }
-    const rescue = prepareCliTavernBreakOnlyRescueTurn(baseInput, options);
-    if (!rescue) throw err;
-    const rescued = await executeRescueOnce(rescue.runInput);
-    if (rescued === null) throw err;
-    return rescued;
+    if (tavernPrepared === null) {
+      const rescue = prepareCliTavernBreakOnlyRescueTurn(baseInput, options);
+      if (!rescue) return { completion: null, attempted: false };
+      consumeRefusalRetry(budget, 'l2-tavern');
+      emitNotice(reason, detectedVia, 'l2-tavern', 1, 1);
+      return { completion: await relaunch(rescue.runInput), attempted: true };
+    }
+    if (!prepareEscalatedTavernInput) return { completion: null, attempted: false };
+    const esc = prepareEscalatedTavernInput(baseInput, options);
+    if (!esc?.prepared) return { completion: null, attempted: false };
+    consumeRefusalRetry(budget, 'l2-tavern');
+    emitNotice(reason, detectedVia, 'l2-tavern', 1, 1);
+    const raw = await relaunch(esc.runInput);
+    return { completion: raw ? applyOut(raw, esc.prepared) : null, attempted: true };
+  };
+
+  let lastCompletion: CliTurnCompletion | undefined;
+  let lastError: unknown;
+  let lastReason = 'safety_refusal';
+  let lastDetectedVia: RefusalEscalationDecision['detectedVia'] = 'protocol_fast_path';
+
+  const runInitialOrL1 = async (isInitial: boolean): Promise<boolean> => {
+    try {
+      const raw = isInitial ? await run(runInput, callbacks) : await relaunch(runInput);
+      if (raw === null) return true; // Fail-Closed lease unavailable: keep prior result/error
+      const completion = applyOut(raw, tavernPrepared);
+      lastCompletion = completion;
+      lastError = undefined;
+      if (hasToolSideEffects() || isAborted() || !safetyFallbackEnabled) return true;
+      const decision = await evalCompletionRefusal(completion);
+      if (decision.verdict.completed) return true;
+      lastReason = decision.reason;
+      lastDetectedVia = decision.detectedVia;
+      return false;
+    } catch (err) {
+      if (hasToolSideEffects() || isAborted() || !safetyFallbackEnabled) throw err;
+      const signalPayload = extractSafetyRefusalFromResponse({
+        protocol: baseInput.protocol,
+        error: err,
+      });
+      if (!signalPayload.isProtocolRefusal) throw err;
+      lastError = err;
+      lastCompletion = undefined;
+      lastReason = signalPayload.refusalCode ?? 'protocol_error_safety_signal';
+      lastDetectedVia = 'protocol_fast_path';
+      return false;
+    }
+  };
+
+  if (await runInitialOrL1(true)) {
+    if (lastCompletion !== undefined) return lastCompletion;
+    throw lastError;
   }
+
+  // L1: 0..2 unpolluted same-model retries (legal lease re-preparation)
+  while (canConsumeRefusalRetry(budget, 'l1-same-model')) {
+    if (isAborted() || hasToolSideEffects()) break;
+    consumeRefusalRetry(budget, 'l1-same-model');
+    emitNotice(
+      lastReason,
+      lastDetectedVia,
+      'l1-same-model',
+      budget.sameModelUsed,
+      budget.sameModelMax,
+    );
+    if (await runInitialOrL1(false)) {
+      if (lastCompletion !== undefined) return lastCompletion;
+      throw lastError;
+    }
+  }
+
+  // L2: Background break-only rescue (un-armed) or Tavern refusal_escalation (armed prose)
+  const l2 = await tryL2Escalation(lastReason, lastDetectedVia);
+  if (l2.attempted && l2.completion !== null) {
+    return l2.completion;
+  }
+  if (lastCompletion !== undefined) return lastCompletion;
+  throw lastError;
 }

@@ -137,7 +137,11 @@ import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
 import { mapThinkingLevel, resolveEffectiveTurnThinking } from './turnThinkingControl';
-import { wrapPreWriteBackupExecutor } from './preWriteCheckpoint';
+import {
+  wrapPreWriteBackupExecutor,
+  wrapTurnMutationWatermarkExecutor,
+} from './preWriteCheckpoint';
+import { REFUSAL_ROLLBACK_OMIT_KIND } from './refusalTurnRollback';
 import { isClosurePiRuntimeAdapterClosed } from '../factory';
 import { finishWorkbenchCheckpointSafely, isHostShutdownCause } from '../workbenchCheckpoints';
 import { resolveLiveWorkbenchPermissionMode } from './hostRuntimeHelpers';
@@ -231,11 +235,7 @@ export function createHostTurnEngine(deps: {
       jsonCompletionAllowance?: PiNativeOneShotInput['jsonCompletionAllowance'];
       markdownOutputAllocation?: PiNativeOneShotInput['markdownOutputAllocation'];
       externalMode?: 'text-only' | 'closure-tools';
-      /**
-       * D5 run-budget：本轮 resolved 冻结块——赋格一部分（root 合同：canonical
-       * payload/binding 比较含 budget reference/version/unit/ceiling/bound policy；
-       * 同 requestId 异预算 = assignment conflict，changed cap 不能 reseed）。
-       */
+      /** D5 run-budget: frozen resolved block (assignment part; changed cap cannot reseed). */
       runBudget?: PiRunBudgetBindingBlock | undefined;
     },
     legacyAccounting = false,
@@ -629,12 +629,7 @@ export function createHostTurnEngine(deps: {
     });
   };
 
-  /**
-   * Append-only ContextEdit omitting trailing zero-output `unanswered` `pi.user` entries
-   * left by aborted/failed pre-output turns (e.g. ACP model-selection failures).
-   * Preserves immutable audit entries & submissions untouched while keeping model/LCM/ACP
-   * context clean so retries do not stack consecutive duplicate user turns.
-   */
+  /** Append-only ContextEdit omitting trailing zero-output unanswered pi.user entries. */
   const omitTrailingUnansweredUserInputs = async (
     host: ProjectHostState,
     conversation: Conversation,
@@ -670,7 +665,12 @@ export function createHostTurnEngine(deps: {
     for (let i = view.entries.length - 1; i >= 0; i -= 1) {
       const entry = view.entries[i]!;
       const contributed = view.contributions[i] ?? [];
-      if (entry.kind === 'pi.system' || entry.kind === 'closure.aborted-input-omit') continue;
+      if (
+        entry.kind === 'pi.system' ||
+        entry.kind === 'closure.aborted-input-omit' ||
+        entry.kind === REFUSAL_ROLLBACK_OMIT_KIND
+      )
+        continue;
       if (entry.kind === 'pi.assistant') {
         if (contributed.length > 0) break;
         const message = entry.model?.[0] as AssistantMessage | undefined;
@@ -782,12 +782,7 @@ export function createHostTurnEngine(deps: {
       /** MR-3 D3-B01：本轮轮数上限（缺省无——本提交不设宿主轮上限）。 */
       maxRounds: number | undefined;
       toolErrorPolicy?: PiNativeTurnInput['toolErrorPolicy'];
-      /**
-       * MR-3 D5（root 修正 A5）：调用方输出 token 上限。进入 canonical assignment
-       * （漂移 = conflict）并经 `::cap<8hex>` assignment provider 后缀 +
-       * gateway setProviderOutputCap 上 provider wire——不被 catalog 65_536 静默顶替。
-       * 缺省 undefined = 无调用方上限（既有车道现状零变化）。
-       */
+      /** MR-3 D5: per-call output token cap (enters canonical assignment + provider wire). */
       maxOutputTokens?: number | undefined;
       /** Minted only by main's operationCalls; an HTTP tuning default is not a CLI hard control. */
       apiOnlyOutputCap?: true;
@@ -2574,13 +2569,17 @@ export function createHostTurnEngine(deps: {
               throw new Error('native-enhanced-solver-descendant-origin-required');
             enhancedSolverVisibility.set(conversationId, solverVisibility);
           }
-          const guardedToolExec = wrapPreWriteBackupExecutor({
-            projectPath,
-            permissionMode: input.permissionMode,
-            resolvePermissionMode: () =>
-              resolveLiveWorkbenchPermissionMode(host, conversationId, input.permissionMode),
-            executeTool: input.executeTool,
-          });
+          const guardedToolExec = wrapTurnMutationWatermarkExecutor(
+            host,
+            conversationId,
+            wrapPreWriteBackupExecutor({
+              projectPath,
+              permissionMode: input.permissionMode,
+              resolvePermissionMode: () =>
+                resolveLiveWorkbenchPermissionMode(host, conversationId, input.permissionMode),
+              executeTool: input.executeTool,
+            }),
+          );
           host.rawToolExecute.set(conversationId, input.executeTool);
           host.toolExecute.set(
             conversationId,

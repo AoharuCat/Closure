@@ -179,11 +179,14 @@ import {
 import { getAgentSession, resolveActiveSkillLayers } from '@closure/desktop-agent';
 import { isGoogleNativeModel } from '@closure/desktop-agent';
 import * as localOnlyAdapters from '../../modelGateway/localOnlyAdapters';
+import { notifyModelRetryEvent } from '../../../model/modelRetryContext';
 import type { HostKernel } from './hostKernel';
 import type { HostEnhancedAndChapterSupport } from './hostEnhancedAndChapterSupport';
 import type { HostToolsAndProjection } from './hostToolsAndProjection';
 import type { HostTurnEngine } from './hostTurnEngine';
 import type { HostWorkflowSupport } from './hostWorkflowSupport';
+import { readFilteredNativeHistoryPage, runTurnWithRefusalRollback } from './preWriteCheckpoint';
+import { filterRefusalRollbackEntries } from './refusalTurnRollback';
 const NATIVE_METHODOLOGY_KEEPALIVE_HEADER = '[Active Methodology Keep-Alive]';
 const NATIVE_METHODOLOGY_KEEPALIVE_MARKER = '[active-methodology-keepalive]';
 const NATIVE_METHODOLOGY_KEEPALIVE_RE =
@@ -228,32 +231,22 @@ function parseKeepAliveMarkerFromText(
       skill.kind !== 'methodology' ||
       typeof skill.name !== 'string' ||
       !skill.name.trim()
-    ) {
+    )
       return undefined;
-    }
     return {
       name: skill.name.trim(),
-      ...(typeof skill.produces === 'string' && skill.produces.trim()
-        ? { produces: skill.produces.trim() }
-        : {}),
-      ...(Array.isArray(skill.allowedTools)
-        ? {
-            allowedTools: skill.allowedTools.filter(
-              (item): item is string => typeof item === 'string',
-            ),
-          }
-        : {}),
+      produces:
+        typeof skill.produces === 'string' && skill.produces.trim()
+          ? skill.produces.trim()
+          : undefined,
+      allowedTools: Array.isArray(skill.allowedTools)
+        ? skill.allowedTools.filter((item): item is string => typeof item === 'string')
+        : undefined,
     };
   } catch {
     return undefined;
   }
 }
-/**
- * #691 Blocker-2: Delegate directly to `@closure/desktop-agent`'s single-source
- * `resolveActiveSkillLayers(session.messages)` so PiDurable keep-alive stays 100% aligned
- * with `exitedKind: 'overlay'`, real user turn boundaries, persisted `activeSkillCleared`,
- * and in-memory WeakMap tombstones (zero divergent parallel scanner).
- */
 function readBusinessSessionActiveMethodology(businessSessionId: string): {
   readonly hasMessages: boolean;
   readonly methodology?: {
@@ -269,9 +262,7 @@ function readBusinessSessionActiveMethodology(businessSessionId: string): {
   } catch {
     return { hasMessages: false };
   }
-  if (!session || !Array.isArray(session.messages) || session.messages.length === 0) {
-    return { hasMessages: false };
-  }
+  if (!session?.messages?.length) return { hasMessages: false };
   const layer = resolveActiveSkillLayers(session.messages).methodology;
   if (!layer || typeof layer.skill.name !== 'string' || !layer.skill.name.trim()) {
     return { hasMessages: true, methodology: undefined };
@@ -409,12 +400,7 @@ function buildNativeCompactionMethodologyInstructions(
   rawInstructions: string | undefined,
   active: NativeActiveMethodologySnapshot,
 ): string {
-  const keepDirective =
-    `【必须保留活跃方法论状态】当前会话正处于方法论「${active.name}」的活跃提问与产出回路中` +
-    `${active.produces ? `（produces: ${active.produces}）` : ''}。` +
-    `压缩摘要必须明确保留：1）活跃方法论名称「${active.name}」及其核心提问/落盘规则；` +
-    `2）已完成与待完成的作者问答（ask_author）结论；` +
-    `3）作者尚未调用 end_methodology 退出该方法论。严禁复活已结束或已清理的临时单轮叠加层技能。`;
+  const keepDirective = `【必须保留活跃方法论状态】当前会话正处于方法论「${active.name}」的活跃提问与产出回路中${active.produces ? `（produces: ${active.produces}）` : ''}。压缩摘要必须明确保留：1）活跃方法论名称「${active.name}」及其核心提问/落盘规则；2）已完成与待完成的作者问答（ask_author）结论；3）作者尚未调用 end_methodology 退出该方法论。严禁复活已结束或已清理的临时单轮叠加层技能。`;
   return rawInstructions?.trim() ? `${rawInstructions.trim()}\n\n${keepDirective}` : keepDirective;
 }
 
@@ -424,15 +410,11 @@ function formatNativeMethodologyKeepAliveSystemBlock(
   const lines: string[] = [
     NATIVE_METHODOLOGY_KEEPALIVE_HEADER,
     `当前活跃方法论：「${active.name}」${active.produces ? `（produces: ${active.produces}）` : ''}`,
-  ];
-  if (active.allowedTools && active.allowedTools.length > 0) {
-    lines.push(`允许工具白名单：${active.allowedTools.join(', ')}`);
-  }
-  lines.push(
+    ...(active.allowedTools?.length ? [`允许工具白名单：${active.allowedTools.join(', ')}`] : []),
     '本会话的活跃方法论因上下文压缩或历史工具输出折叠已从近期对话窗口移出，特此在系统指令层保活：',
     '- 在作者明确结束或调用 `end_methodology` 退出前，继续遵守本方法论的提问引导（先 `ask_author` 后落盘）与目标边界。',
     '- 严禁借上下文压缩跳过问答流程或遗忘本方法论规则。',
-  );
+  ];
   const rawPayload = active.payloadText?.trim();
   if (rawPayload) {
     const excerpt =
@@ -523,6 +505,7 @@ export function createHostCorePorts(deps: {
     releaseEnhancedDialogue,
     researchReportInTx,
     resolveExplicitModelRetryInTx,
+    resolveRefusalRollbackPolicy,
     retiredModelRetryCaptures,
     safetyRefusalFallbackConversations,
     selectedRoleCall,
@@ -1404,28 +1387,40 @@ export function createHostCorePorts(deps: {
           }
           cursor = { after: parsed.after };
         }
-        const page = await conversation.entries({}, limit, cursor, host.context);
-        if (input.abort?.aborted) return { status: 'aborted' };
+        const visibility = await (
+          await enhancedConversationService(host)
+        ).readConversationVisibility(witness.conversationId);
+        const filtered = await readFilteredNativeHistoryPage({
+          host,
+          conversation,
+          conversationId: witness.conversationId,
+          limit,
+          initialCursor: cursor,
+          abort: input.abort,
+          filterVisibility: (chronological) =>
+            filterNativeEnhancedConversationHistory(chronological, visibility),
+          filterOmitted: (entries, omittedIds) => filterRefusalRollbackEntries(entries, omittedIds),
+        });
+        if (filtered.aborted) return { status: 'aborted' };
         await host.runtime.adapter.transactionSyncQueued((tx) =>
           assertSessionWitness(host, tx, input.sessionId, witness),
         );
+        const visibleHistory = filtered.entries;
         return {
           status: 'ok',
           sessionId: input.sessionId,
           conversationId: witness.conversationId,
-          entries: filterNativeEnhancedConversationHistory(
-            [...page.items].reverse(),
-            await (await enhancedConversationService(host)).readConversationVisibility(
-              witness.conversationId,
-            ),
-          ).map((entry) => ({ entryId: String(entry.id), raw: { ...structuredClone(entry) } })),
-          ...(page.next === undefined
+          entries: visibleHistory.map((entry) => ({
+            entryId: String(entry.id),
+            raw: { ...structuredClone(entry) },
+          })),
+          ...(filtered.next === undefined
             ? {}
             : {
                 nextCursor: Buffer.from(
                   JSON.stringify({
                     conversationId: witness.conversationId,
-                    after: page.next.after,
+                    after: filtered.next.after,
                   }),
                 ).toString('base64url'),
               }),
@@ -2145,17 +2140,13 @@ export function createHostCorePorts(deps: {
           operation: enhancedRef.operation,
         });
       }
-      if (
+      const hasEnhancedFallbackArmed = Boolean(
         enhancedRef &&
-        enhancedCapture?.config.safetyRefusalFallback &&
-        !needsInteractiveParentTurn &&
-        !(preflightHook?.shouldEnterEnhanced() ?? false)
-      ) {
-        safetyRefusalFallbackConversations.add(convKey);
-      }
-      // P0-5 + #650: Keep active underlying methodology alive across PiDurable `pi.compaction`
-      // and LCM `trim-tool-results` / summary folding by appending a bounded system keep-alive block
-      // (which `workbenchLcmMessages` unconditionally preserves in `systems`).
+          enhancedCapture?.config.safetyRefusalFallback &&
+          !needsInteractiveParentTurn &&
+          !(preflightHook?.shouldEnterEnhanced() ?? false),
+      );
+      if (hasEnhancedFallbackArmed) safetyRefusalFallbackConversations.add(convKey);
       let effectiveSystemPrompt = input.systemPrompt;
       const activeMethodologyKeepAlive = await resolveNativeActiveMethodologyKeepAlive(
         host,
@@ -2170,10 +2161,9 @@ export function createHostCorePorts(deps: {
         if (!needsKeepAlive && activeMethodologyKeepAlive.entryId !== undefined) {
           try {
             const nativeView = await conversation.context(host.context);
-            const presentInNativeView = nativeView.entries.some(
-              (entry) => Number(entry.id) === activeMethodologyKeepAlive.entryId,
-            );
-            if (!presentInNativeView) {
+            if (
+              !nativeView.entries.some((e) => Number(e.id) === activeMethodologyKeepAlive.entryId)
+            ) {
               needsKeepAlive = true;
             } else if (host.runtime.lcm) {
               const providerId = resolveAssignmentProviderId(
@@ -2196,15 +2186,16 @@ export function createHostCorePorts(deps: {
                 overflowStrategy: 'trim-tool-results',
               });
               const targetId = String(activeMethodologyKeepAlive.entryId);
-              const folded = lcmView.toolResultsFolded?.includes(targetId) === true;
-              const missingFromTail =
-                lcmView.summary !== null && !lcmView.tail.some((item) => item.entryId === targetId);
-              if (folded || missingFromTail) {
+              if (
+                lcmView.toolResultsFolded?.includes(targetId) === true ||
+                (lcmView.summary !== null &&
+                  !lcmView.tail.some((item) => item.entryId === targetId))
+              ) {
                 needsKeepAlive = true;
               }
             }
           } catch {
-            // Best-effort LCM / native-view inspection; never disrupt turn execution.
+            /* best-effort LCM inspection */
           }
         }
         if (needsKeepAlive) {
@@ -2218,44 +2209,57 @@ export function createHostCorePorts(deps: {
       }
       let finalStatus: TurnOutcome['status'] = 'error';
       try {
-        const outcome = await (async () => {
-          try {
-            return await executeTurn(host, {
+        const outcome = await runTurnWithRefusalRollback({
+          host,
+          conversation,
+          conversationId: convKey,
+          baseRequestId: input.requestId,
+          abort: input.abort,
+          now,
+          onEvent: input.onEvent,
+          notifyRetry: (retry) => notifyModelRetryEvent(retry),
+          policy: resolveRefusalRollbackPolicy(
+            enhancedCapture?.config.safetyRefusalFallback,
+            enhancedCapture?.config.refusalSameModelRetries,
+            input.sessionId,
+          ),
+          isHostClosingOrClosed: () => deps.turnEngine.isHostClosingOrClosed(host),
+          isEnhancedPrivateStaging: () => enhancedConversationIntakes.has(convKey),
+          hasEnhancedFallbackArmed,
+          safetyRefusalFallbackConversations,
+          isNativeSafetyRefusalOutcome,
+          finishTurn: (reqId, st) => finishNativeTurn(host, convKey, reqId, st),
+          executeAttempt: ({ requestId: attemptReqId, attemptIndex, postWriteAnchor }) =>
+            executeTurn(host, {
               conversation,
               lane: 'dialogue',
               modelRef: input.modelRef!,
-              systemPrompt: effectiveSystemPrompt,
+              systemPrompt: postWriteAnchor
+                ? `${effectiveSystemPrompt ?? ''}${postWriteAnchor.systemPromptSuffix}`
+                : effectiveSystemPrompt,
               thinkingLevel: input.thinkingLevel,
-              ...(input.thinkingOverride === undefined
-                ? {}
-                : { thinkingOverride: input.thinkingOverride }),
+              thinkingOverride: input.thinkingOverride,
               tools: input.tools,
-              ...(input.toolCandidates === undefined
-                ? {}
-                : { toolCandidates: input.toolCandidates }),
-              ...(input.resolveTools === undefined ? {} : { resolveTools: input.resolveTools }),
+              toolCandidates: input.toolCandidates,
+              resolveTools: input.resolveTools,
               permissionMode: input.permissionMode,
               role: input.role,
               media: input.media,
-              requestId: input.requestId,
-              ...(input.followUpOfRequestId === undefined
-                ? {}
-                : { followUpOfRequestId: input.followUpOfRequestId }),
-              content: nativeUserContent(input.userContent, input.sessionId),
-              ...(input.recoveredAuthorQuestion === undefined
-                ? {}
-                : { recoveredAuthorQuestion: input.recoveredAuthorQuestion }),
-              history: input.history,
+              requestId: attemptReqId,
+              followUpOfRequestId: attemptIndex === 0 ? input.followUpOfRequestId : undefined,
+              content: postWriteAnchor
+                ? postWriteAnchor.continuationContent
+                : nativeUserContent(input.userContent, input.sessionId),
+              recoveredAuthorQuestion:
+                attemptIndex === 0 ? input.recoveredAuthorQuestion : undefined,
+              history: attemptIndex === 0 ? input.history : undefined,
               sourceRevisions: input.sourceRevisions,
               fallbacks: input.fallbacks,
               stopMarkers: input.stopMarkers,
               maxRounds: input.maxRounds,
-              ...(operationBudget === undefined
-                ? {}
-                : { operationBudget, generation, maxOutputTokens: cap }),
-              ...(ordinarySource === undefined
-                ? {}
-                : {
+              ...(operationBudget ? { operationBudget, generation, maxOutputTokens: cap } : {}),
+              ...(ordinarySource
+                ? {
                     validateSource: ordinarySource.validateSource,
                     onOperationBound: async () => {
                       ordinarySource!.bindOperation({
@@ -2264,26 +2268,22 @@ export function createHostCorePorts(deps: {
                         originalRequestId: input.followUpOfRequestId ?? input.requestId,
                       });
                     },
-                  }),
-              ...(input.toolErrorPolicy === undefined
-                ? {}
-                : { toolErrorPolicy: input.toolErrorPolicy }),
+                  }
+                : {}),
+              toolErrorPolicy: input.toolErrorPolicy,
               parentConversationId: branchParent,
-              // §5e.4：ordinary originating parent 的 plan 引用透传（trusted host store
-              // 解析 cap；dialogue 轮是 parentless 侧——attached 成员不在此面声明）。
-              ...(input.runPlan !== undefined ? { runPlan: input.runPlan } : {}),
+              runPlan: input.runPlan,
               abort: input.abort,
               onEvent: input.onEvent,
               executeTool,
               externalSessionId: input.sessionId,
-              ...(input.externalMode === undefined ? {} : { externalMode: input.externalMode }),
-            });
-          } finally {
-            safetyRefusalFallbackConversations.delete(convKey);
-            enhancedPreflightChecks.delete(convKey);
-            enhancedPreflightConversations.delete(convKey);
-          }
-        })();
+              externalMode: input.externalMode,
+            }),
+        }).finally(() => {
+          safetyRefusalFallbackConversations.delete(convKey);
+          enhancedPreflightChecks.delete(convKey);
+          enhancedPreflightConversations.delete(convKey);
+        });
         finalStatus = outcome.status;
         if (
           enhancedRef &&
@@ -2294,28 +2294,17 @@ export function createHostCorePorts(deps: {
             outcome.error?.startsWith('unanswered:')
           )
         ) {
-          if (needsInteractiveParentTurn) {
-            const published = await releaseEnhancedDialogue(
-              host,
-              enhancedRef,
-              'chat',
-              input.abort,
-              {
-                executeTool,
-                resolveTools:
-                  input.resolveTools ??
-                  (async () => {
-                    if ((input.toolCandidates ?? input.tools).length)
-                      throw new Error('native-enhanced-live-tool-resolver-required');
-                    return [];
-                  }),
-                ...(input.prepareSolverTools
-                  ? { prepareSolverTools: input.prepareSolverTools }
-                  : {}),
-                onEvent: input.onEvent,
-              },
-              outcome,
-            );
+          const enhancedResolveTools =
+            input.resolveTools ??
+            (async () => {
+              if ((input.toolCandidates ?? input.tools).length)
+                throw new Error('native-enhanced-live-tool-resolver-required');
+              return [];
+            });
+          const emitEnhancedPublished = (published: {
+            answerEntryId: string;
+            message: import('@earendil-works/pi-ai').AssistantMessage;
+          }) => {
             finalStatus = 'completed';
             const { message } = published;
             input.onEvent({
@@ -2331,10 +2320,28 @@ export function createHostCorePorts(deps: {
               stopReason: message.stopReason,
             } as PiNativeTurnEvent);
             return {
-              status: 'completed',
+              status: 'completed' as const,
               answerEntryId: published.answerEntryId,
               enhancedGoal: enhancedRef,
             };
+          };
+          if (needsInteractiveParentTurn) {
+            const published = await releaseEnhancedDialogue(
+              host,
+              enhancedRef,
+              'chat',
+              input.abort,
+              {
+                executeTool,
+                resolveTools: enhancedResolveTools,
+                ...(input.prepareSolverTools
+                  ? { prepareSolverTools: input.prepareSolverTools }
+                  : {}),
+                onEvent: input.onEvent,
+              },
+              outcome,
+            );
+            return emitEnhancedPublished(published);
           }
           let shouldEnterEnhancedGoal = preflightHook?.shouldEnterEnhanced() ?? false;
           let forceEffective = preflightHook?.forceEffective() ?? false;
@@ -2362,13 +2369,7 @@ export function createHostCorePorts(deps: {
               input.abort,
               {
                 executeTool,
-                resolveTools:
-                  input.resolveTools ??
-                  (async () => {
-                    if ((input.toolCandidates ?? input.tools).length)
-                      throw new Error('native-enhanced-live-tool-resolver-required');
-                    return [];
-                  }),
+                resolveTools: enhancedResolveTools,
                 ...(input.prepareSolverTools
                   ? { prepareSolverTools: input.prepareSolverTools }
                   : {}),
@@ -2377,25 +2378,7 @@ export function createHostCorePorts(deps: {
               undefined,
               { forceEffective },
             );
-            finalStatus = 'completed';
-            const { message } = published;
-            input.onEvent({
-              kind: 'assistant',
-              messageId: `pi@${published.answerEntryId}`,
-              nativeEntryId: published.answerEntryId,
-              turnRequestId: input.followUpOfRequestId ?? input.requestId,
-              text: message.content
-                .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-                .join(''),
-              toolCalls: [],
-              modelRef: projectionModelRef(message.provider, message.model),
-              stopReason: message.stopReason,
-            } as PiNativeTurnEvent);
-            return {
-              status: 'completed',
-              answerEntryId: published.answerEntryId,
-              enhancedGoal: enhancedRef,
-            };
+            return emitEnhancedPublished(published);
           }
         }
         if (outcome.status === 'completed')
@@ -2405,9 +2388,9 @@ export function createHostCorePorts(deps: {
       } finally {
         preflightHook?.cleanup();
         safetyRefusalFallbackConversations.delete(convKey);
+        const pendingReqId = deferredTurnFinishes.get(convKey);
         if (enhancedRef) {
           enhancedConversationIntakes.delete(convKey);
-          const pendingReqId = deferredTurnFinishes.get(convKey);
           if (input.abort.aborted || deps.turnEngine.isHostClosingOrClosed(host)) {
             deferredTurnFinishes.delete(convKey);
             await finishNativeTurn(
@@ -2435,6 +2418,18 @@ export function createHostCorePorts(deps: {
               );
             }
           }
+        } else if (pendingReqId !== undefined) {
+          deferredTurnFinishes.delete(convKey);
+          await finishNativeTurn(
+            host,
+            convKey,
+            pendingReqId,
+            finalStatus === 'aborted'
+              ? 'aborted'
+              : finalStatus === 'completed'
+                ? 'completed'
+                : 'error',
+          );
         }
       }
     },

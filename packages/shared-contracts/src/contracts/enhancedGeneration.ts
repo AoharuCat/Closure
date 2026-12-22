@@ -69,6 +69,7 @@ export const enhancedAllAgesTrackPolicySchema = z.strictObject({
     .default({ enabled: false, threshold: 'V3' }),
   executionMode: enhancedExecutionModeSchema.default('tagged-direct'),
   tavernEscalationFallback: tavernEscalationFallbackSchema.optional(),
+  refusalSameModelRetries: z.number().int().min(0).max(2).default(1),
   postGenerationTagging: z.boolean().default(false),
   safetyRefusalFallback: z.boolean().default(true),
 });
@@ -93,6 +94,7 @@ export const enhancedR18TrackPolicySchema = z.strictObject({
     .default({ enabled: false, threshold: 'V3' }),
   executionMode: enhancedExecutionModeSchema.default('tavern-compat'),
   tavernEscalationFallback: tavernEscalationFallbackSchema.optional(),
+  refusalSameModelRetries: z.number().int().min(0).max(2).default(1),
   postGenerationTagging: z.boolean().default(true),
   safetyRefusalFallback: z.boolean().default(true),
 });
@@ -123,6 +125,7 @@ export const enhancedGenerationConfigSchema = z.strictObject({
     .default({ enabled: false, threshold: 'V3' }),
   executionMode: enhancedExecutionModeSchema.default('tagged-direct'),
   tavernEscalationFallback: tavernEscalationFallbackSchema.optional(),
+  refusalSameModelRetries: z.number().int().min(0).max(2).default(1),
   directModel: enhancedModelAssignmentSchema.optional(),
   r18TagDirectTrigger: z.boolean().default(true),
   postGenerationTagging: z.boolean().default(true),
@@ -205,6 +208,8 @@ export function resolveEnhancedGenerationForTrack(
         ...(explicit.tavernEscalationFallback !== undefined
           ? { tavernEscalationFallback: explicit.tavernEscalationFallback }
           : {}),
+        refusalSameModelRetries:
+          explicit.refusalSameModelRetries ?? DEFAULT_ALL_AGES_TRACK_POLICY.refusalSameModelRetries,
         r18TagDirectTrigger: false,
         postGenerationTagging:
           explicit.postGenerationTagging ?? DEFAULT_ALL_AGES_TRACK_POLICY.postGenerationTagging,
@@ -219,6 +224,7 @@ export function resolveEnhancedGenerationForTrack(
         sexAuto: { ...DEFAULT_ALL_AGES_TRACK_POLICY.sexAuto },
         violenceAuto: { ...DEFAULT_ALL_AGES_TRACK_POLICY.violenceAuto },
         executionMode: DEFAULT_ALL_AGES_TRACK_POLICY.executionMode,
+        refusalSameModelRetries: DEFAULT_ALL_AGES_TRACK_POLICY.refusalSameModelRetries,
         r18TagDirectTrigger: false,
         postGenerationTagging: DEFAULT_ALL_AGES_TRACK_POLICY.postGenerationTagging,
         safetyRefusalFallback: DEFAULT_ALL_AGES_TRACK_POLICY.safetyRefusalFallback,
@@ -234,6 +240,8 @@ export function resolveEnhancedGenerationForTrack(
       ...(config.tavernEscalationFallback !== undefined
         ? { tavernEscalationFallback: config.tavernEscalationFallback }
         : {}),
+      refusalSameModelRetries:
+        config.refusalSameModelRetries ?? DEFAULT_ALL_AGES_TRACK_POLICY.refusalSameModelRetries,
       r18TagDirectTrigger: false,
       postGenerationTagging: legacyArmed ? Boolean(config.postGenerationTagging) : false,
       safetyRefusalFallback:
@@ -252,6 +260,8 @@ export function resolveEnhancedGenerationForTrack(
       ...(explicitR18.tavernEscalationFallback !== undefined
         ? { tavernEscalationFallback: explicitR18.tavernEscalationFallback }
         : {}),
+      refusalSameModelRetries:
+        explicitR18.refusalSameModelRetries ?? DEFAULT_R18_TRACK_POLICY.refusalSameModelRetries,
       r18TagDirectTrigger:
         explicitR18.r18TagDirectTrigger ?? DEFAULT_R18_TRACK_POLICY.r18TagDirectTrigger,
       postGenerationTagging:
@@ -267,6 +277,7 @@ export function resolveEnhancedGenerationForTrack(
       sexAuto: { ...DEFAULT_R18_TRACK_POLICY.sexAuto },
       violenceAuto: { ...DEFAULT_R18_TRACK_POLICY.violenceAuto },
       executionMode: DEFAULT_R18_TRACK_POLICY.executionMode,
+      refusalSameModelRetries: DEFAULT_R18_TRACK_POLICY.refusalSameModelRetries,
       r18TagDirectTrigger: DEFAULT_R18_TRACK_POLICY.r18TagDirectTrigger,
       postGenerationTagging: DEFAULT_R18_TRACK_POLICY.postGenerationTagging,
       safetyRefusalFallback: DEFAULT_R18_TRACK_POLICY.safetyRefusalFallback,
@@ -281,6 +292,8 @@ export function resolveEnhancedGenerationForTrack(
     ...(config.tavernEscalationFallback !== undefined
       ? { tavernEscalationFallback: config.tavernEscalationFallback }
       : {}),
+    refusalSameModelRetries:
+      config.refusalSameModelRetries ?? DEFAULT_R18_TRACK_POLICY.refusalSameModelRetries,
     r18TagDirectTrigger: config.r18TagDirectTrigger ?? DEFAULT_R18_TRACK_POLICY.r18TagDirectTrigger,
     postGenerationTagging:
       config.postGenerationTagging ?? DEFAULT_R18_TRACK_POLICY.postGenerationTagging,
@@ -302,6 +315,23 @@ export type EnhancedGenerationStage = z.infer<typeof enhancedGenerationStageSche
 /** Processing state, technical failures and low confidence are not third goal verdicts. */
 export const goalVerdictSchema = z.strictObject({ completed: z.boolean() });
 export type GoalVerdict = z.infer<typeof goalVerdictSchema>;
+
+/**
+ * Single source of truth for resolving L3 fallback when `tavernEscalationFallback` is unset:
+ * explicit wins; else `'tagged-direct'` iff `directModel`/`taggedRetry` is set (never auto `'tvd'`).
+ */
+export function resolveEffectiveTavernEscalationFallback(
+  config:
+    | Pick<EnhancedGenerationConfig, 'tavernEscalationFallback' | 'directModel' | 'taggedRetry'>
+    | undefined,
+): TavernEscalationFallback {
+  if (!config) return 'none';
+  if (config.tavernEscalationFallback !== undefined) return config.tavernEscalationFallback;
+  const hasDirect = Boolean(
+    config.directModel || (config.taggedRetry?.enabled && config.taggedRetry.models.length > 0),
+  );
+  return hasDirect ? 'tagged-direct' : 'none';
+}
 
 export function isEnhancedGenerationArmed(config: EnhancedGenerationConfig | undefined): boolean {
   return (

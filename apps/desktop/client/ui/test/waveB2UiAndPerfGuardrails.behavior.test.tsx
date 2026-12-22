@@ -119,7 +119,34 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     delete document.documentElement.dataset.motion;
   });
 
-  it('enforces execution mode card DOM order [tagged-direct, tavern-compat, tvd] and strict single-track switches', () => {
+  it('enforces execution mode card DOM order [tagged-direct, tavern-compat, tvd], removes redundant track switches, and auto-syncs track enabled', async () => {
+    const saveMock = vi.fn(async (req: { binding: TavernProjectBinding }) => ({
+      ok: true as const,
+      binding: req.binding,
+    }));
+    vi.stubGlobal('closureDesktop', {
+      settings: {
+        tavernQuery: vi.fn(async (req: TavernQueryRequest): Promise<TavernQueryResult> => {
+          if (req.kind === 'overview') {
+            return {
+              kind: 'overview',
+              moduleUnlocked: true,
+              presets: [],
+              scripts: [],
+              regexSets: [],
+              binding: createDefaultTavernBinding(),
+            };
+          }
+          if (req.kind === 'project_binding') {
+            return { kind: 'project_binding', binding: createDefaultTavernBinding() };
+          }
+          return { kind: 'diagnostics', entries: [] };
+        }),
+        tavernSaveProjectBinding: saveMock,
+      },
+      fs: { readFile: vi.fn(async () => null) },
+    });
+
     useTavernCompatStore.setState({
       overviewLoaded: true,
       moduleUnlocked: true,
@@ -155,21 +182,130 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     ).map((el) => el.value);
     expect(radios).toEqual(['tagged-direct', 'tavern-compat', 'tvd']);
 
-    // All-ages tab: ONLY all-ages switch exists in DOM, never R18 switch
-    expect(screen.getByTestId('tavern-track-all-ages-switch')).toBeInTheDocument();
+    // Conflicting secondary track switches are gone on both tracks.
+    expect(screen.queryByTestId('tavern-track-all-ages-switch')).toBeNull();
     expect(screen.queryByTestId('tavern-track-r18-switch')).toBeNull();
 
-    // R18 tab: ONLY R18 switch exists in DOM, never all-ages switch
-    fireEvent.click(screen.getByTestId('enhanced-track-tab-r18'));
-    expect(screen.getByTestId('tavern-track-r18-switch')).toBeInTheDocument();
-    expect(screen.queryByTestId('tavern-track-all-ages-switch')).toBeNull();
+    // Legacy `tavern-compat` with `enabled: false` auto-backfills `enabled: true` for current track only.
+    await waitFor(() => {
+      expect(saveMock).toHaveBeenCalledTimes(1);
+    });
+    expect(saveMock.mock.calls[0]?.[0]?.binding.tracks?.allAges?.enabled).toBe(true);
+    expect(saveMock.mock.calls[0]?.[0]?.binding.tracks?.r18?.enabled).toBe(false);
+
+    // Switching all-ages away from `tavern-compat` disables BOTH global and project override layers without touching r18.
+    const bothTracksOn = patchTavernBindingForTrack(
+      patchTavernBindingForTrack(createDefaultTavernBinding(), 'all_ages', { enabled: true }),
+      'r18',
+      { enabled: true },
+    );
+    useTavernCompatStore.setState({
+      globalBinding: bothTracksOn,
+      projectBinding: bothTracksOn,
+      hasProjectOverride: true,
+      editingScope: 'global',
+    });
+    saveMock.mockClear();
+    fireEvent.click(screen.getByRole('radio', { name: /无审查\/低审查模型直出/ }));
+    await waitFor(() => {
+      expect(saveMock).toHaveBeenCalledTimes(2);
+    });
+    const calls = saveMock.mock.calls.map(
+      (c) => c[0] as { scope?: string; binding: TavernProjectBinding },
+    );
+    expect(calls[0]?.scope).toBe('global');
+    expect(calls[0]?.binding.tracks?.allAges?.enabled).toBe(false);
+    expect(calls[0]?.binding.tracks?.r18?.enabled).toBe(true);
+    expect(calls[1]?.scope).toBe('project');
+    expect(calls[1]?.binding.tracks?.allAges?.enabled).toBe(false);
+    expect(calls[1]?.binding.tracks?.r18?.enabled).toBe(true);
   });
 
-  it('renders accurate project profile badges and enforces pure all-ages protection in R18 tab', () => {
+  it('never creates a project override when leaving tavern-compat without one, and renders unlock notice with no project open', async () => {
+    const saveMock = vi.fn(async (req: { scope?: string; binding: TavernProjectBinding }) => ({
+      ok: true as const,
+      binding: req.binding,
+    }));
+    vi.stubGlobal('closureDesktop', {
+      settings: {
+        tavernQuery: vi.fn(async () => ({ kind: 'diagnostics', entries: [] })),
+        tavernSaveProjectBinding: saveMock,
+      },
+      fs: { readFile: vi.fn(async () => null) },
+    });
+
+    // 1. Project inheriting global (`hasProjectOverride: false`) leaving tavern-compat writes ONLY global.
+    const globalAllAgesOn = patchTavernBindingForTrack(createDefaultTavernBinding(), 'all_ages', {
+      enabled: true,
+    });
     useTavernCompatStore.setState({
       overviewLoaded: true,
       moduleUnlocked: true,
       boundProjectPath: PROJECT_PATH,
+      globalBinding: globalAllAgesOn,
+      projectBinding: globalAllAgesOn,
+      hasProjectOverride: false,
+      editingScope: 'project',
+    });
+    const config = makeModelConfig({
+      tracks: {
+        allAges: {
+          ...structuredClone(DEFAULT_ALL_AGES_TRACK_POLICY),
+          executionMode: 'tavern-compat',
+        },
+        r18: structuredClone(DEFAULT_R18_TRACK_POLICY),
+      },
+    });
+    const inheritedView = wrapUi(
+      <RolesEnhancedGenerationGroup t={tZh} modelConfig={config} save={vi.fn(async () => true)} />,
+    );
+    fireEvent.click(screen.getByRole('radio', { name: /无审查\/低审查模型直出/ }));
+    await waitFor(() => {
+      expect(saveMock).toHaveBeenCalledTimes(1);
+    });
+    expect(saveMock.mock.calls[0]?.[0]?.scope).toBe('global');
+    expect(saveMock.mock.calls[0]?.[0]?.binding.tracks?.allAges?.enabled).toBe(false);
+    inheritedView.unmount();
+
+    // 2. No open project (`!projectPath`) + locked disclaimer (`!moduleUnlocked`) still renders unlock notice & button.
+    saveMock.mockClear();
+    useAppStore.setState({ currentProject: null, projectWritingRulesByPath: {} });
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: false,
+      boundProjectPath: null,
+      projectBinding: null,
+      hasProjectOverride: false,
+      editingScope: 'global',
+      globalBinding: createDefaultTavernBinding(),
+    });
+    wrapUi(
+      <RolesEnhancedGenerationGroup t={tZh} modelConfig={config} save={vi.fn(async () => true)} />,
+    );
+    expect(screen.getByTestId('tavern-no-project-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-module-locked-notice')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-unlock-module-btn')).toBeInTheDocument();
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it('renders accurate project profile badges and enforces pure all-ages protection in R18 tab', async () => {
+    const saveMock = vi.fn(async (req: { binding: TavernProjectBinding }) => ({
+      ok: true as const,
+      binding: req.binding,
+    }));
+    vi.stubGlobal('closureDesktop', {
+      settings: {
+        tavernQuery: vi.fn(async () => ({ kind: 'diagnostics', entries: [] })),
+        tavernSaveProjectBinding: saveMock,
+      },
+      fs: { readFile: vi.fn(async () => null) },
+    });
+
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      boundProjectPath: PROJECT_PATH,
+      editingScope: 'project',
       projectBinding: createDefaultTavernBinding(),
     });
 
@@ -191,12 +327,12 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     );
     expect(screen.queryByTestId('enhanced-track-tab-r18-project-badge')).toBeNull();
 
-    // Switch to R18 tab (default executionMode = 'tavern-compat') -> blocked notice, disabled switch, NO current-project badge
+    // Switch to R18 tab (default executionMode = 'tavern-compat') -> blocked notice, disabled controls, NO auto-enable write
     fireEvent.click(screen.getByTestId('enhanced-track-tab-r18'));
     expect(screen.getByTestId('tavern-r18-blocked-all-ages-notice')).toBeInTheDocument();
-    expect(screen.getByTestId('tavern-track-r18-switch')).toBeDisabled();
+    expect(screen.getByTestId('tavern-activation-always_on')).toBeDisabled();
     expect(screen.getByTestId('tavern-open-workbench-btn')).toBeDisabled();
-    expect(screen.queryByTestId('tavern-track-current-project-badge')).toBeNull();
+    expect(saveMock).not.toHaveBeenCalled();
     first.unmount();
 
     // 2. Dual-track (`dual_track_hybrid`)
@@ -226,11 +362,11 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     expect(screen.getAllByTestId('enhanced-track-tab-r18-project-badge')[0]).toHaveTextContent(
       '当前·番外',
     );
-    expect(screen.getByTestId('tavern-track-current-project-badge')).toHaveTextContent('当前·正文');
     fireEvent.click(screen.getByTestId('enhanced-track-tab-r18'));
     expect(screen.queryByTestId('tavern-r18-blocked-all-ages-notice')).toBeNull();
-    expect(screen.getByTestId('tavern-track-r18-switch')).not.toBeDisabled();
-    expect(screen.getByTestId('tavern-track-current-project-badge')).toHaveTextContent('当前·番外');
+    await waitFor(() => {
+      expect(screen.getByTestId('tavern-activation-always_on')).not.toBeDisabled();
+    });
     second.unmount();
 
     // 3. Pure R18 (`adult_native_r18`)
@@ -250,8 +386,9 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     expect(screen.getAllByTestId('enhanced-track-tab-r18-project-badge')[0]).toHaveTextContent(
       '当前作品',
     );
-    expect(screen.getByTestId('tavern-track-r18-switch')).not.toBeDisabled();
-    expect(screen.getByTestId('tavern-track-current-project-badge')).toHaveTextContent('当前作品');
+    await waitFor(() => {
+      expect(screen.getByTestId('tavern-activation-always_on')).not.toBeDisabled();
+    });
   });
 
   it('isolates TavernWorkbenchDialog edits on r18 track without mutating allAges track', async () => {
@@ -430,6 +567,11 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     expect(workspaceCss).not.toContain('body:has([role="dialog"]');
     expect(workspaceCss).toContain('body.closure-has-modal');
 
+    const overridesSrc = fs.readFileSync(
+      path.join(UI_SRC_ROOT, 'features/tavern-compat/tavernBindingOverrides.ts'),
+      'utf8',
+    );
+    expect(overridesSrc).toContain('patchTavernBindingForTrack');
     const trackedWriteFiles = [
       'features/tavern-compat/TavernEnhancedModeSlot.tsx',
       'features/tavern-compat/TavernWorkbenchDialog.tsx',
@@ -443,9 +585,11 @@ describe('Wave B2: Anti-Fragmentation, Per-Track Isolation & Perf Guardrails', (
     ];
     for (const rel of trackedWriteFiles) {
       const src = fs.readFileSync(path.join(UI_SRC_ROOT, rel), 'utf8');
-      expect(src, `${rel} must persist via patchTavernBindingForTrack`).toContain(
-        'patchTavernBindingForTrack',
-      );
+      expect(
+        src.includes('patchTavernBindingForTrack') ||
+          src.includes('persistTavernScopedBindingPatch'),
+        `${rel} must persist via patchTavernBindingForTrack or persistTavernScopedBindingPatch`,
+      ).toBe(true);
       expect(
         src,
         `${rel} must not spread raw base binding with top-level activePresetId`,

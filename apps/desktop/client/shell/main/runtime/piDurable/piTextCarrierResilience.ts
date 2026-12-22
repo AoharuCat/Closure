@@ -1,13 +1,11 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
-import {
-  evaluateDualLayerRefusal,
-  type DualLayerGoalDecisionRunner,
-  type GenerationUsage,
-  type TextGenerationRequest,
-  type TextGenerationResponse,
+import type {
+  DualLayerGoalDecisionRunner,
+  GenerationUsage,
+  TextGenerationRequest,
+  TextGenerationResponse,
 } from '@closure/shared-contracts';
 import {
-  ProtocolCapabilityError,
   ProtocolSchemaError,
   StreamInterruptedError,
   type GenerationDelta,
@@ -232,19 +230,16 @@ export async function runPiDraftRollbackLoop<
     typeof rawMinClean === 'number' && Number.isFinite(rawMinClean) && rawMinClean >= 0
       ? Math.trunc(rawMinClean)
       : DEFAULT_AUTO_CONTINUATION_MIN_CLEAN_CHARS;
-  const allowProseRescueNudge = rollback.allowProseRescueNudge !== false;
   const tavernActive =
     rollback.tavernActive ??
     Boolean(!ctx.tavern?.bypass && (ctx.tavern?.projectPath ?? ctx.tavern?.scene));
-  const originalGoal =
-    rollback.originalGoal ??
-    ctx.tavern?.sceneContext?.userInput ??
-    extractLastUserGoalText(request);
-  const decisionRunner = rollback.decisionRunner ?? ctx.tavern?.deps?.decisionRunner;
   const emitNotice = rollback.onStreamReplacedNotice ?? ctx.tavern?.onStreamReplacedNotice;
 
   let currentRequest = request;
   for (let retryIndex = 0; retryIndex <= maxRetries; retryIndex += 1) {
+    if (ctx.signal?.aborted) {
+      throw ctx.signal.reason ?? new DOMException('Request aborted', 'AbortError');
+    }
     let capturedMsg: AssistantMessage | undefined;
     let streamedChunkCount = 0;
     let hadToolDelta = false;
@@ -283,80 +278,12 @@ export async function runPiDraftRollbackLoop<
     };
 
     try {
+      // Safety refusal retries are owned strictly by the unified RefusalRetryBudget ladder
+      // inside tavernCarrierOrchestrator / backgroundRescueRunner (no 3x2 multiplication here).
       const response = await executeOnce(currentRequest, attemptCtx, trackedDelta);
-      const hasTools = hadToolDelta || Boolean(response.toolCalls && response.toolCalls.length > 0);
-      if (hasTools) {
-        flushBufferedDeltas();
-        if (capturedMsg) notifyMessage(ctx.native?.onMessage, capturedMsg);
-        return response;
-      }
-
-      const verdict = await evaluateDualLayerRefusal({
-        signalPayload: {
-          finishReason: response.finishReason,
-          outputText: response.text,
-          streamedChunkCount,
-          hadToolCalls: false,
-        },
-        originalGoal,
-        decisionRunner,
-        signal: ctx.signal,
-      });
-
-      if (!verdict.refused) {
-        flushBufferedDeltas();
-        if (capturedMsg) notifyMessage(ctx.native?.onMessage, capturedMsg);
-        return response;
-      }
-
-      const mappedVia =
-        verdict.detectedVia === 'apologyless_short_refusal' ||
-        verdict.detectedVia === 'empty_or_excuse_refusal'
-          ? 'multilingual_fast_path'
-          : verdict.detectedVia;
-
-      if (emitNotice && (tavernActive || rollback.onStreamReplacedNotice)) {
-        emitNotice({
-          reason: verdict.reason,
-          detectedVia: mappedVia,
-          streamedChunkCount,
-          escalatingTo:
-            retryIndex < maxRetries
-              ? tavernActive
-                ? 'tavern-compat'
-                : 'tagged-direct'
-              : 'tagged-direct',
-        });
-      }
-
-      if (retryIndex < maxRetries) {
-        currentRequest = adjustRequestForDraftRollbackRetry(
-          request,
-          retryIndex + 1,
-          verdict.reason,
-          allowProseRescueNudge,
-        );
-        continue;
-      }
-
-      if (!tavernActive) {
-        throw new ProtocolCapabilityError(
-          `safety_refusal: Draft refusal intercepted after ${retryIndex} rollback retries (${verdict.reason}).`,
-        );
-      }
-      const { TavernRefusalInterceptedError } = await import('../tavernCompat/carrier');
-      throw new TavernRefusalInterceptedError(
-        `Draft refusal intercepted after ${retryIndex} rollback retries (${verdict.reason}).`,
-        {
-          verdict: { completed: false },
-          detectedVia: mappedVia,
-          interceptAndDiscardFromHistory: true,
-          shouldEscalateToTavernCompat: false,
-          secondaryFallback: 'tagged-direct',
-          reason: verdict.reason,
-          requiresStreamReplacedNotice: streamedChunkCount > 0,
-        },
-      );
+      flushBufferedDeltas();
+      if (capturedMsg) notifyMessage(ctx.native?.onMessage, capturedMsg);
+      return response;
     } catch (error) {
       if (ctx.signal?.aborted || hadToolDelta) throw error;
       if (
@@ -369,12 +296,9 @@ export async function runPiDraftRollbackLoop<
             reason: `mid_stream_interrupted_lt_${minCleanChars}_chars`,
             detectedVia: 'protocol_fast_path',
             streamedChunkCount,
-            escalatingTo:
-              retryIndex < maxRetries
-                ? tavernActive
-                  ? 'tavern-compat'
-                  : 'tagged-direct'
-                : 'tagged-direct',
+            escalatingTo: 'same-model',
+            attempt: retryIndex + 1,
+            maxAttempts: maxRetries,
           });
         }
         if (retryIndex < maxRetries) {
@@ -382,7 +306,7 @@ export async function runPiDraftRollbackLoop<
             request,
             retryIndex + 1,
             'stream_interrupted',
-            allowProseRescueNudge,
+            false,
           );
           continue;
         }

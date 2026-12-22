@@ -1,5 +1,6 @@
 import {
   doesEffectiveRatingTrackAllowAdult,
+  resolveEnhancedGenerationForTrack,
   resolveTavernSamplingOverridePolicy,
   toEnhancedPolicyTrack,
   type CliGenerationMessage,
@@ -12,6 +13,7 @@ import {
   type TavernRoleRoutingMatrix,
   type TavernSceneKey,
 } from '@closure/shared-contracts';
+import { readModelConfigFromDisk } from '../../../ipc/configIpc';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
@@ -45,7 +47,12 @@ import {
   safeTry,
   sanitizeCompiledMessagesForAgy,
 } from './carrierHelpers';
-
+import {
+  appendSystemBlock,
+  buildCliChatHistory,
+  isCliTavernBypassed,
+  notifyStreamReplacedRetryEvent,
+} from './refusalRetryHelpers';
 import { pickCliTavernPrepHints } from '../../piDurable/oneShotRoutingContext';
 import {
   executeManagedCliTurnWithTavern as executeManagedCliTurnWithTavernCore,
@@ -56,7 +63,6 @@ import {
   type CliRescueTurnCallbacks,
   type PreparedCliBreakOnlyRescueTurn,
 } from './cliTavernBreakOnlyRescue';
-
 export {
   prepareCliTavernBreakOnlyRescueTurn,
   reprepareCliTurnLeaseForBreakOnlyRescue,
@@ -71,6 +77,13 @@ export interface PrepareCliTavernTurnOptions {
   readonly role?: TavernRoleArchetype;
   readonly scene?: TavernSceneKey;
   readonly targetChapterId?: string;
+  readonly isRefusalEscalation?: boolean;
+  readonly refusalSameModelRetries?: number;
+  readonly refusalRetryBudget?: import('./carrierTypes').RefusalRetryBudget;
+  readonly safetyRefusalFallback?: boolean;
+  readonly onStreamReplacedNotice?: (
+    notice: import('./carrierTypes').TavernStreamReplacedNotice,
+  ) => void;
   readonly resolveRatingTrack?: typeof resolveProjectEffectiveRatingTrack;
   readonly readGlobalBinding?: () => TavernProjectBinding;
   readonly readProjectBindingIfExists?: (projectPath: string) => TavernProjectBinding | null;
@@ -103,24 +116,13 @@ export type CliTavernTurnInput = CliTurnInput & {
   readonly operationSource?: string;
   readonly sceneContext?: Partial<import('../compiler').SceneGateContext>;
   readonly tavernBypass?: boolean;
+  readonly refusalSameModelRetries?: number;
+  readonly refusalRetryBudget?: import('./carrierTypes').RefusalRetryBudget;
 };
 
 type CliTurnInputWithOverlay = CliTavernTurnInput;
 
-const appendSystemBlock = (base: string, addition?: string): string =>
-  addition?.trim() ? (base.trim() ? `${base}\n\n${addition.trim()}` : addition.trim()) : base;
-
-const buildCliChatHistory = (
-  messages: readonly CliGenerationMessage[],
-): ChatHistoryMessageInput[] =>
-  messages
-    .filter((m) => m.role !== 'system')
-    .map((m) => ({
-      role: m.role,
-      content: msgText(m.content),
-      ...(m.role === 'assistant' && m.toolCalls?.length ? { tool_calls: m.toolCalls } : {}),
-      ...(m.role === 'tool' ? { tool_call_id: m.toolCallId } : {}),
-    }));
+const appendSystem = appendSystemBlock;
 
 function applyUserInputRegexToMessages(
   messages: readonly CliGenerationMessage[],
@@ -303,7 +305,7 @@ export function prepareCliTavernTurn(
                 role,
                 cells: matrix.cells,
                 userOverrides: binding.matrixUserOverrides,
-                activeConditionTags: [],
+                activeConditionTags: options?.isRefusalEscalation ? ['refusal_escalation'] : [],
               },
             }
           : {}),
@@ -410,7 +412,7 @@ export function applyCliTavernToTurnInput(
     const runInput: CliTurnInputWithOverlay = {
       ...input,
       ...msgs,
-      system: appendSystemBlock(input.system, prepared.systemPromptSuffix),
+      system: appendSystem(input.system, prepared.systemPromptSuffix),
       ...(overlay ? { ephemeralAgentSystemOverlay: overlay } : {}),
     };
     return { runInput, prepared };
@@ -419,7 +421,7 @@ export function applyCliTavernToTurnInput(
     .filter((s): s is string => Boolean(s?.trim()))
     .join('\n\n');
   return {
-    runInput: { ...input, ...msgs, system: appendSystemBlock(input.system, combined) },
+    runInput: { ...input, ...msgs, system: appendSystem(input.system, combined) },
     prepared,
   };
 }
@@ -436,19 +438,56 @@ export function applyCliTavernToCompletion(
   return nextText === completion.text ? completion : { ...completion, text: nextText };
 }
 
-/**
- * Convenience entry point for `nativeExternalTurn` that merges current one-shot routing hints,
- * applies Tavern L1/L2 compilation, and manages release validation + break-only rescue lease.
- */
+/** Merges one-shot routing hints, compiles Tavern L1/L2, and runs managed CLI turn with refusal ladder. */
 export function executeManagedCliTurnWithTavern(
-  params: Omit<Parameters<typeof executeManagedCliTurnWithTavernCore>[0], 'applyTavern'> & {
+  params: Omit<
+    Parameters<typeof executeManagedCliTurnWithTavernCore>[0],
+    'applyTavern' | 'applyTavernEscalation'
+  > & {
     readonly prepContext?: Parameters<typeof pickCliTavernPrepHints>[0];
   },
 ): Promise<CliTurnCompletion> {
-  const { prepContext, baseInput, ...rest } = params;
+  const { prepContext, baseInput, options, ...rest } = params;
+  const mergedInput = { ...baseInput, ...pickCliTavernPrepHints(prepContext) };
+  const bypassed = isCliTavernBypassed(mergedInput);
+  const projectPath = mergedInput.projectPath?.trim();
+  const targetChapterId = options?.targetChapterId ?? mergedInput.targetChapterId;
+  const resolvedTrack =
+    mergedInput.effectiveRatingTrack ??
+    (projectPath && !bypassed
+      ? safeTry(() =>
+          (options?.resolveRatingTrack ?? resolveProjectEffectiveRatingTrack)(
+            projectPath,
+            targetChapterId ? { targetChapterId } : undefined,
+          ),
+        )?.track
+      : undefined) ??
+    'all_ages';
+  const modelCfg = bypassed ? null : safeTry(() => readModelConfigFromDisk());
+  const enhanced = modelCfg?.enhancedGeneration
+    ? resolveEnhancedGenerationForTrack(modelCfg.enhancedGeneration, resolvedTrack)
+    : undefined;
+  const explicitNotice = options?.onStreamReplacedNotice;
+  const effectiveOptions: PrepareCliTavernTurnOptions = {
+    ...(enhanced
+      ? {
+          refusalSameModelRetries: enhanced.refusalSameModelRetries,
+          safetyRefusalFallback: enhanced.safetyRefusalFallback,
+        }
+      : {}),
+    ...options,
+    ...(bypassed ? { safetyRefusalFallback: false } : {}),
+    onStreamReplacedNotice: (notice) => {
+      explicitNotice?.(notice);
+      notifyStreamReplacedRetryEvent(notice, mergedInput.protocol);
+    },
+  };
   return executeManagedCliTurnWithTavernCore({
     ...rest,
-    baseInput: { ...baseInput, ...pickCliTavernPrepHints(prepContext) },
+    baseInput: mergedInput,
+    options: effectiveOptions,
     applyTavern: applyCliTavernToTurnInput,
+    applyTavernEscalation: (inp) =>
+      applyCliTavernToTurnInput(inp, { ...effectiveOptions, isRefusalEscalation: true }),
   });
 }

@@ -2,6 +2,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   doesEffectiveRatingTrackAllowAdult,
   isCliProtocol,
+  resolveEffectiveTavernEscalationFallback,
   resolveEffectiveTavernTrackConfig,
   resolveEnhancedGenerationForTrack,
   toEnhancedPolicyTrack,
@@ -28,12 +29,12 @@ import {
   readGlobalTavernBinding,
   readProjectTavernBindingIfExists,
 } from '../store';
+import { executeBackgroundBreakOnlyRescueOrPassthrough } from './backgroundRescueRunner';
 import {
-  executeBackgroundBreakOnlyRescueOrPassthrough,
+  runObservedArmedAttempt,
   runTavernSecondaryFallbackOrThrow,
-} from './backgroundRescueRunner';
+} from './tavernSecondaryFallback';
 import {
-  applyAiOutputPostProcessing,
   isDowngradableBridgeFault,
   prepareL1DowngradeAfterBridgeFault,
   prepareTavernAttempt,
@@ -41,17 +42,28 @@ import {
   type TavernAttemptPrepContext,
 } from './carrierAttemptPrep';
 import {
-  PASSTHROUGH_META,
   applyTavernPayloadOverlay,
-  cloneAssistantMessageWithUpdatedText,
-  collectSecrets,
   inferTavernSceneAndRole,
+  toTavernBridgeProtocol,
+} from './carrierHelpers';
+import {
+  PASSTHROUGH_META,
+  TavernRefusalInterceptedError,
+  canConsumeRefusalRetry,
+  collectSecrets,
+  consumeRefusalRetry,
+  createRefusalRetryBudget,
   msgText,
   pushSafeDiagnostic,
   safeTry,
-  toTavernBridgeProtocol,
   type TavernCarrierExecutionInput,
 } from './carrierHelpers';
+import {
+  emitRefusalReplacedNotice,
+  runSharedL1RefusalRetryLoop,
+  throwIfAborted,
+  withSafetyFallbackAttribution,
+} from './refusalRetryHelpers';
 import { createSafetyRefusalStreamObserver } from './safetyRefusalExtractor';
 export {
   TavernRefusalInterceptedError,
@@ -173,16 +185,19 @@ export async function executeWithTavernCompatIfArmed(
   const activePresetId = resolution.activePresetId;
   const readConfigSafe = () =>
     safeTry(() => (deps.readModelConfig ?? readModelConfigFromDisk)()) ?? undefined;
+  const modelCfg = readConfigSafe();
+  const resolvedEnhanced = modelCfg?.enhancedGeneration
+    ? resolveEnhancedGenerationForTrack(modelCfg.enhancedGeneration, effectiveRatingTrack)
+    : undefined;
   const localOnly = isProjectLocalOnly(projectPath);
+  const safetyRefusalFallbackEnabled = resolvedEnhanced?.safetyRefusalFallback !== false;
   const secondaryFallbackPolicy: TavernEscalationFallback =
-    input.tavernEscalationFallback ??
-    (readConfigSafe()?.enhancedGeneration
-      ? resolveEnhancedGenerationForTrack(
-          readConfigSafe()!.enhancedGeneration,
-          effectiveRatingTrack,
-        ).tavernEscalationFallback
-      : undefined) ??
-    'none';
+    input.tavernEscalationFallback ?? resolveEffectiveTavernEscalationFallback(resolvedEnhanced);
+  const budget =
+    input.refusalRetryBudget ??
+    createRefusalRetryBudget(
+      input.refusalSameModelRetries ?? resolvedEnhanced?.refusalSameModelRetries,
+    );
 
   const prepCtx: TavernAttemptPrepContext = {
     input,
@@ -203,7 +218,6 @@ export async function executeWithTavernCompatIfArmed(
     isHttpFull,
     originalGoal,
   };
-
   const emitMeta = (
     prep: PreparedAttempt | null,
     extra: {
@@ -228,89 +242,31 @@ export async function executeWithTavernCompatIfArmed(
       clippedParams: prep?.clippedParams ?? [],
       ...(extra.bridgeDiag ? { bridgeDiagnostics: extra.bridgeDiag } : {}),
       escalatedToTavernCompat: extra.escalated,
+      ...(budget.sameModelUsed > 0 ? { sameModelRetriesUsed: budget.sameModelUsed } : {}),
       ...(extra.fallback ? { secondaryFallbackUsed: extra.fallback } : {}),
       requiresStreamReplacedNotice: extra.streamNotice,
       interceptedDraftDiscarded: extra.discarded,
     });
 
-  const runObserved = async (
+  const runObserved = (
     req: TextGenerationRequest,
     prep: PreparedAttempt | null,
     isEscalation: boolean,
     independent: boolean,
-  ) => {
-    const observer = createSafetyRefusalStreamObserver(input.resolved.protocol);
-    let capturedMsg: AssistantMessage | undefined;
-    let streamedChunkCount = 0;
-    const trackedDelta = input.onDelta
-      ? (d: GenerationDelta) => {
-          if (d.type === 'text' && d.delta.length > 0) {
-            streamedChunkCount += 1;
-            observer.observeTextDelta(d.delta);
-          }
-          if (d.type === 'tool') observer.observeToolCall();
-          input.onDelta!(d);
-        }
-      : undefined;
-    let response: TextGenerationResponse | undefined;
-    let caught: unknown;
-    try {
-      const rawRes = await input.runDirect(req, {
-        fetch: prep?.bridgeFetch ?? input.upstreamFetch,
-        wrapFetch: prep?.wrapBridgeFetch,
-        onDelta: trackedDelta,
-        responseMode: input.responseMode,
-        suppressNativeMessageCommit: true,
-        onCapturedTerminalMessage: (m) => {
-          capturedMsg = m;
-        },
-        onProviderEvent: (ev) => observer.observeEvent(ev),
-        messagesRewritten: prep?.messagesRewritten,
-        tavernParams: prep?.adaptedParams,
-        independentAttempt: independent,
-        applyPayloadOverlay: (body, r, isG) =>
-          applyTavernPayloadOverlay(body, r, prep?.adaptedParams, isG),
-      });
-      const text = prep
-        ? await applyAiOutputPostProcessing(prepCtx, prep, rawRes.text)
-        : rawRes.text;
-      if (text !== rawRes.text) {
-        response = { ...rawRes, text };
-        if (capturedMsg) capturedMsg = cloneAssistantMessageWithUpdatedText(capturedMsg, text);
-      } else {
-        response = rawRes;
-      }
-    } catch (err) {
-      if (input.signal?.aborted) throw err;
-      caught = err;
-    }
-    const bridgeDiag = prep?.getBridgeDiagnostics();
-    if (bridgeDiag) {
-      pushSafeDiagnostic(diagnostics, knownSecrets, {
-        projectId,
-        scene,
-        role,
-        level: 'info',
-        stage: 'l3_sandbox',
-        l3DurationMs: bridgeDiag.elapsedMs,
-        escalated: isEscalation,
-        message: `L3 bridge completed (${bridgeDiag.protocol}, lanes=${bridgeDiag.lanesTraversed.length}, status=${bridgeDiag.upstreamStatus}).`,
-      });
-    }
-    const httpStatus =
-      caught && typeof (caught as { status?: unknown }).status === 'number'
-        ? (caught as { status: number }).status
-        : bridgeDiag?.upstreamStatus;
-    return {
+  ) =>
+    runObservedArmedAttempt({
+      input,
+      prepCtx,
+      diagnostics,
+      knownSecrets,
+      projectId,
+      scene,
+      role,
+      req,
       prep,
-      response,
-      caught,
-      capturedMsg,
-      signalPayload: observer.finalize({ response, error: caught, httpStatus, streamedChunkCount }),
-      streamedChunkCount,
-      bridgeDiag,
-    };
-  };
+      isEscalation,
+      independent,
+    });
 
   const handleSecondaryOrThrow = (
     prep: PreparedAttempt,
@@ -380,15 +336,20 @@ export async function executeWithTavernCompatIfArmed(
   const runEscalatedRetry = async (
     firstDec: RefusalEscalationDecision,
     firstChunks: number,
+    priorStreamNotice: boolean,
     markSafetyFallback: boolean,
     logMessage: string,
   ): Promise<TextGenerationResponse> => {
+    const streamNotice = priorStreamNotice || firstDec.requiresStreamReplacedNotice;
     if (firstDec.requiresStreamReplacedNotice) {
-      input.onStreamReplacedNotice?.({
+      emitRefusalReplacedNotice(input.onStreamReplacedNotice, {
         reason: firstDec.reason,
         detectedVia: firstDec.detectedVia,
         streamedChunkCount: firstChunks,
+        stage: 'l2-tavern',
         escalatingTo: 'tavern-compat',
+        attempt: 1,
+        maxAttempts: 1,
       });
     }
     pushSafeDiagnostic(diagnostics, knownSecrets, {
@@ -402,35 +363,35 @@ export async function executeWithTavernCompatIfArmed(
     });
     const escPrep = await prepareTavernAttempt(prepCtx, true);
     const esc = await runObservedWithBridgeFallback(escPrep, true, true);
+    throwIfAborted(input.signal);
     if (esc.caught !== undefined && !esc.signalPayload.isProtocolRefusal) throw esc.caught;
     const dec2 = await evalRefusal(esc.signalPayload, true);
     if (dec2.verdict.completed && esc.response !== undefined) {
-      const outRes: TextGenerationResponse = markSafetyFallback
-        ? {
-            ...esc.response,
-            modelRef: esc.response.modelRef ?? {
-              keyId: input.resolved.keyId,
-              modelId: input.resolved.modelId,
-            },
-            keyId: esc.response.keyId ?? input.resolved.keyId,
-            safetyFallbackUsed: true,
-          }
+      const outRes = markSafetyFallback
+        ? withSafetyFallbackAttribution(esc.response, input.resolved.keyId, input.resolved.modelId)
         : esc.response;
-      const effectivePrep = esc.prep ?? escPrep;
       deps.onCommitAssistantMessage?.(esc.capturedMsg, outRes);
-      emitMeta(effectivePrep, {
+      emitMeta(esc.prep ?? escPrep, {
         bridgeDiag: esc.bridgeDiag,
         escalated: true,
-        streamNotice: firstDec.requiresStreamReplacedNotice,
+        streamNotice,
         discarded: true,
       });
       return outRes;
     }
+    if (!canConsumeRefusalRetry(budget, 'l3-fallback')) {
+      throw new TavernRefusalInterceptedError(
+        `Refusal retry budget exhausted (${dec2.reason}).`,
+        dec2,
+        esc.caught,
+      );
+    }
+    consumeRefusalRetry(budget, 'l3-fallback');
     return handleSecondaryOrThrow(
       esc.prep ?? escPrep,
       dec2,
       esc.streamedChunkCount,
-      firstDec.requiresStreamReplacedNotice,
+      streamNotice,
       true,
       esc.bridgeDiag,
       esc.response,
@@ -438,42 +399,83 @@ export async function executeWithTavernCompatIfArmed(
     );
   };
 
-  if (activationPolicy === 'always_on') {
-    const prep = await prepareTavernAttempt(prepCtx, false);
-    const attempt = await runObservedWithBridgeFallback(prep, false, false);
-    if (attempt.caught !== undefined && !attempt.signalPayload.isProtocolRefusal)
-      throw attempt.caught;
-    const dec = await evalRefusal(attempt.signalPayload, false);
-    if (!dec.verdict.completed || attempt.response === undefined) {
-      return runEscalatedRetry(
-        dec,
-        attempt.streamedChunkCount,
-        false,
-        `always_on attempt intercepted refusal (${dec.detectedVia}: ${dec.reason}); activating refusal_escalation blocks.`,
+  const runInitialWithL1 = async (
+    initialPrep: PreparedAttempt | null,
+    isAlwaysOn: boolean,
+  ): Promise<TextGenerationResponse> => {
+    const runOne = (independent: boolean) =>
+      initialPrep
+        ? runObservedWithBridgeFallback(initialPrep, false, independent)
+        : runObserved(input.request, null, false, independent);
+    const firstAttempt = await runOne(false);
+    throwIfAborted(input.signal);
+    if (firstAttempt.caught !== undefined && !firstAttempt.signalPayload.isProtocolRefusal) {
+      throw firstAttempt.caught;
+    }
+    const firstDec = await evalRefusal(firstAttempt.signalPayload, false);
+    if (firstDec.verdict.completed && firstAttempt.response !== undefined) {
+      deps.onCommitAssistantMessage?.(firstAttempt.capturedMsg, firstAttempt.response);
+      emitMeta(firstAttempt.prep ?? initialPrep, {
+        bridgeDiag: firstAttempt.bridgeDiag,
+        escalated: false,
+        streamNotice: false,
+        discarded: false,
+      });
+      return firstAttempt.response;
+    }
+    if (!safetyRefusalFallbackEnabled) {
+      throw new TavernRefusalInterceptedError(
+        `Refusal intercepted with safetyRefusalFallback disabled (${firstDec.reason}).`,
+        firstDec,
+        firstAttempt.caught,
       );
     }
-    deps.onCommitAssistantMessage?.(attempt.capturedMsg, attempt.response);
-    emitMeta(attempt.prep ?? prep, {
-      bridgeDiag: attempt.bridgeDiag,
-      escalated: false,
-      streamNotice: false,
-      discarded: false,
+    const l1 = await runSharedL1RefusalRetryLoop({
+      budget,
+      initialAttempt: firstAttempt,
+      initialDecision: firstDec,
+      signal: input.signal,
+      onStreamReplacedNotice: input.onStreamReplacedNotice,
+      runSameModelAttempt: () => runOne(true),
+      evaluateAttempt: (a) => evalRefusal(a.signalPayload, false),
     });
-    return attempt.response;
-  }
+    if (l1.recovered && l1.attempt.response !== undefined) {
+      const outRes = withSafetyFallbackAttribution(
+        l1.attempt.response,
+        input.resolved.keyId,
+        input.resolved.modelId,
+      );
+      deps.onCommitAssistantMessage?.(l1.attempt.capturedMsg, outRes);
+      emitMeta(l1.attempt.prep ?? initialPrep, {
+        bridgeDiag: l1.attempt.bridgeDiag,
+        escalated: false,
+        streamNotice: l1.priorStreamNotice,
+        discarded: true,
+      });
+      return outRes;
+    }
+    if (!canConsumeRefusalRetry(budget, 'l2-tavern')) {
+      throw new TavernRefusalInterceptedError(
+        `Refusal retry budget exhausted (${l1.decision.reason}).`,
+        l1.decision,
+        l1.attempt.caught,
+      );
+    }
+    consumeRefusalRetry(budget, 'l2-tavern');
+    return runEscalatedRetry(
+      l1.decision,
+      l1.attempt.streamedChunkCount,
+      l1.priorStreamNotice,
+      !isAlwaysOn,
+      isAlwaysOn
+        ? `always_on attempt intercepted refusal (${l1.decision.detectedVia}: ${l1.decision.reason}); activating refusal_escalation blocks.`
+        : `Intercepted initial refusal (${l1.decision.detectedVia}: ${l1.decision.reason}); discarded draft and escalating to tavern-compat.`,
+    );
+  };
 
-  const first = await runObserved(input.request, null, false, false);
-  if (first.caught !== undefined && !first.signalPayload.isProtocolRefusal) throw first.caught;
-  const dec1 = await evalRefusal(first.signalPayload, false);
-  if (dec1.verdict.completed && first.response !== undefined) {
-    deps.onCommitAssistantMessage?.(first.capturedMsg, first.response);
-    emitMeta(null, { escalated: false, streamNotice: false, discarded: false });
-    return first.response;
+  if (activationPolicy === 'always_on') {
+    const prep = await prepareTavernAttempt(prepCtx, false);
+    return runInitialWithL1(prep, true);
   }
-  return runEscalatedRetry(
-    dec1,
-    first.streamedChunkCount,
-    true,
-    `Intercepted initial refusal (${dec1.detectedVia}: ${dec1.reason}); discarded draft and escalating to tavern-compat.`,
-  );
+  return runInitialWithL1(null, false);
 }

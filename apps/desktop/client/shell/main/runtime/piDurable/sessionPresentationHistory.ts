@@ -8,6 +8,10 @@ import type {
   PiNativeSessionHistoryResult,
 } from '@closure/shared-contracts';
 import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../ipc/pathGuard';
+import {
+  collectRefusalRollbackOmittedIdsFromRows,
+  REFUSAL_ROLLBACK_OMIT_KIND,
+} from './dialogueHost/refusalTurnRollback';
 
 type RecordValue = Record<string, unknown>;
 const object = (value: unknown): value is RecordValue =>
@@ -76,6 +80,7 @@ export async function readSessionPresentationHistory(
       upper = numericId(cursor.after) - 1;
     }
     const entries: { entryId: string; raw: RecordValue }[] = [];
+    const omittedEntryIds = new Set<string>();
     let current = Number(conversationId);
     const visited = new Set<number>();
     // Match the pinned Durable storage's fork-aware newest-first inclusive parent cutoff.
@@ -90,28 +95,44 @@ export async function readSessionPresentationHistory(
       const conversation = record(row.record);
       if (numericId(conversation.id) !== current)
         throw new Error('native-presentation-record-invalid');
-      const rows = db
+      const omitRows = db
         .prepare(
-          'SELECT id,record FROM entries WHERE conversation_id = ? AND id <= ? ORDER BY id DESC LIMIT ?',
+          "SELECT record FROM entries WHERE conversation_id = ? AND json_extract(record, '$.kind') = ?",
         )
-        .all(current, upper, limit + 1 - entries.length) as { id: number; record: string }[];
-      for (const entry of rows) {
-        const raw = record(entry.record);
-        if (numericId(raw.id) !== entry.id || numericId(raw.conversationId) !== current)
-          throw new Error('native-presentation-record-invalid');
-        if (raw.byTaskId !== undefined) {
-          const taskId = numericId(raw.byTaskId);
-          const taskRow = db.prepare('SELECT record FROM tasks WHERE id = ?').get(taskId) as
-            | { record: string }
-            | undefined;
-          if (taskRow) {
-            const task = record(taskRow.record);
-            if (numericId(task.id) !== taskId || numericId(task.conversationId) !== current)
-              throw new Error('native-presentation-task-invalid');
-            raw.presentationTask = task;
+        .all(current, REFUSAL_ROLLBACK_OMIT_KIND) as { record: string }[];
+      collectRefusalRollbackOmittedIdsFromRows(omitRows, omittedEntryIds);
+      let batchUpper = upper;
+      while (entries.length <= limit) {
+        const batchSize = limit + 1 - entries.length;
+        const rows = db
+          .prepare(
+            'SELECT id,record FROM entries WHERE conversation_id = ? AND id <= ? ORDER BY id DESC LIMIT ?',
+          )
+          .all(current, batchUpper, batchSize) as { id: number; record: string }[];
+        if (rows.length === 0) break;
+        for (const entry of rows) {
+          const raw = record(entry.record);
+          if (numericId(raw.id) !== entry.id || numericId(raw.conversationId) !== current)
+            throw new Error('native-presentation-record-invalid');
+          if (raw.kind === REFUSAL_ROLLBACK_OMIT_KIND || omittedEntryIds.has(String(entry.id)))
+            continue;
+          if (raw.byTaskId !== undefined) {
+            const taskId = numericId(raw.byTaskId);
+            const taskRow = db.prepare('SELECT record FROM tasks WHERE id = ?').get(taskId) as
+              | { record: string }
+              | undefined;
+            if (taskRow) {
+              const task = record(taskRow.record);
+              if (numericId(task.id) !== taskId || numericId(task.conversationId) !== current)
+                throw new Error('native-presentation-task-invalid');
+              raw.presentationTask = task;
+            }
           }
+          entries.push({ entryId: String(entry.id), raw });
         }
-        entries.push({ entryId: String(entry.id), raw });
+        if (rows.length < batchSize) break;
+        batchUpper = rows[rows.length - 1].id - 1;
+        if (batchUpper < 1) break;
       }
       if (entries.length > limit || conversation.parent === undefined) break;
       if (!object(conversation.parent)) throw new Error('native-presentation-ancestry-invalid');

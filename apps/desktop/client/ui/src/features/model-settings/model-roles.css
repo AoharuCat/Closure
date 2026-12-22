@@ -217,8 +217,7 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 }
 
 .model-roles-hint,
-.enhanced-execution-mode-card__desc,
-.decision-redline-item__desc {
+.enhanced-execution-mode-card__desc {
   font-size: var(--fontSizeBase200, 12px);
   line-height: var(--lineHeightBase200, 16px);
   color: var(--on-surface-variant);
@@ -636,13 +635,9 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
 .decision-routing-tier--optional {
   border-left: 3px solid var(--colorBrandStroke1, var(--accent-strong));
 }
-.decision-routing-tier--redline {
-  border-left: 3px solid var(--colorPaletteRedBorderActive, var(--danger));
-}
 
 .decision-routing-tier__header,
-.decision-tier-item__main,
-.decision-redline-list {
+.decision-tier-item__main {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
@@ -690,8 +685,7 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   background: var(--settings-surface);
 }
 
-.decision-tier-item__title,
-.decision-redline-item__title {
+.decision-tier-item__title {
   font-size: var(--fontSizeBase300, 14px);
   font-weight: 600;
   color: var(--on-surface);
@@ -704,26 +698,73 @@ html[data-motion="reduced"] .model-roles-preset-chevron {
   color: var(--on-surface);
 }
 
-.decision-redline-item {
+.refusal-ladder {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-xs) var(--space-md);
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.refusal-ladder__step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
   padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--settings-card-stroke);
   border-radius: var(--radius-2xs);
   background: var(--settings-surface);
 }
 
-.decision-redline-item__text {
+.refusal-ladder__step-head {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
 }
 
-.decision-redline-item__badge.decision-redline-item__badge {
-  flex: 0 0 auto;
+.refusal-ladder__step-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.refusal-ladder__tier-badge.refusal-ladder__tier-badge,
+.refusal-ladder__status-badge.refusal-ladder__status-badge {
+  font-size: 11px;
+  line-height: 16px;
+  flex-shrink: 0;
+}
+
+.refusal-ladder__status-badge.refusal-ladder__status-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.refusal-ladder__step-title {
+  font-size: var(--fontSizeBase300, 14px);
+  line-height: var(--lineHeightBase300, 20px);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.refusal-ladder__step-desc {
+  margin: 0;
+  font-size: var(--fontSizeBase200, 12px);
+  line-height: var(--lineHeightBase200, 16px);
+  color: var(--on-surface-variant);
+}
+
+.refusal-ladder__select.refusal-ladder__select {
+  width: clamp(200px, 34cqi, 280px);
+  max-width: 100%;
+  min-width: 0;
+}
+
+@container settings-page (max-width: 680px) {
+  .refusal-ladder__select.refusal-ladder__select {
+    width: 100%;
+  }
 }

@@ -21,7 +21,7 @@ const SHELL_DIR = path.resolve(path.dirname(__filename), '../..', 'apps/desktop/
 const requireFromShell = createRequire(path.join(SHELL_DIR, 'package.json'));
 const getElectronExe = () => requireFromShell('electron');
 const MAIN_ENTRY = path.join(SHELL_DIR, 'dist/main/index.cjs');
-const ALL_PAGES = 'overview,decon,craft,materials,writing-rules,settings'.split(',');
+const ALL_PAGES = 'overview,decon,craft,materials,writing-rules,settings,model-roles'.split(',');
 const ALL_THEMES = ['light', 'dark'];
 const [TOTAL_MS, STEP_MS] = [120_000, 15_000];
 const [PROJECT_ID, SOURCE_PATH] = ['00001', 'materials/golden-sample.txt'];
@@ -647,6 +647,26 @@ async function navigatePage(cdp, page) {
   } else if (page === 'settings') {
     await click('.icon-rail-bottom button.icon-rail-btn');
     await wait('[role="dialog"]');
+  } else if (page === 'model-roles') {
+    if (!(await cdp.eval('Boolean(document.querySelector(\'[role="dialog"]\'))'))) {
+      await click('.icon-rail-bottom button.icon-rail-btn');
+      await wait('[role="dialog"]');
+    }
+    await wait('.settings-dialog-nav-item');
+    const clicked = await cdp.eval(
+      `(() => { const b = [...document.querySelectorAll('.settings-dialog-nav-item')].find((el) => /模型分工|Model roles/i.test((el.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`,
+    );
+    if (!clicked) throw new Error('Missing model-roles nav item in SettingsDialog');
+    await wait('[data-testid="model-roles-subtab-enhanced"]');
+    await click('[data-testid="model-roles-subtab-enhanced"]');
+    await wait('[data-testid="refusal-retry-ladder-card"]');
+    await cdp.eval(
+      `document.querySelector('[data-testid="refusal-retry-ladder-card"]')?.scrollIntoView({ block: 'center', behavior: 'instant' })`,
+    );
+    await sleep(250);
+    return await cdp.eval(
+      `(() => { const dlg = document.querySelector('[role="dialog"]') || document.body; const txt = dlg.innerText || ''; return { refusalRetryLadderCard: Boolean(document.querySelector('[data-testid="refusal-retry-ladder-card"]')), tavernTrackAllAgesSwitch: Boolean(document.querySelector('[data-testid="tavern-track-all-ages-switch"]')), tavernTrackR18Switch: Boolean(document.querySelector('[data-testid="tavern-track-r18-switch"]')), hardBudgetCapText: txt.includes('启用单次运行硬预算上限'), flagshipRedlineText: txt.includes('旗舰模型文学质量红线') }; })()`,
+    );
   }
 }
 
@@ -674,6 +694,7 @@ export function runSelfTest() {
     [['decon', 'craft'], ['light'], 1440, 900],
   );
   assert.equal(parseArgs(['--', '--self-test']).selfTest, true);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'model-roles']).pages, ['model-roles']);
   assert.throws(() => parseViewport('bad'));
   assert.throws(() => parseArgs([]));
   assert.throws(() => parseArgs(['--out', './t', '--pages', 'invalid']));
@@ -769,12 +790,21 @@ async function runLive(opts) {
         await openWorkspace(cdp, projectDir, now, false);
       }
       for (const page of opts.pages) {
-        await navigatePage(cdp, page);
+        const domFacts = await navigatePage(cdp, page);
         await sleep(320);
         const audit = await cdp.eval(DOM_AUDIT_EXPR);
         const snap = await cdp.screenshot(path.join(opts.outDir, `${page}-${theme}.png`));
-        shots.push({ page, theme, file: snap.file, bytes: snap.bytes, ...audit });
-        if (page === 'settings') {
+        shots.push({
+          page,
+          theme,
+          file: snap.file,
+          bytes: snap.bytes,
+          ...audit,
+          ...(domFacts ? { domFacts } : {}),
+        });
+        if (domFacts)
+          console.error(`[cdp-visual-harness] ${page}/${theme} domFacts=${j(domFacts)}`);
+        if (page === 'settings' || page === 'model-roles') {
           await cdp.pressEscape();
           await sleep(220);
         }
@@ -819,6 +849,8 @@ async function main() {
   const opts = parseArgs();
   if (opts.selfTest) return console.log(j({ mode: 'self-test', ...runSelfTest() }, null, 2));
   const summary = await runLive(opts);
+  fs.mkdirSync(opts.outDir, { recursive: true });
+  fs.writeFileSync(path.join(opts.outDir, 'manifest.json'), j(summary, null, 2), 'utf8');
   console.log(j(summary, null, 2));
   if (!summary.ok) process.exitCode = 1;
 }

@@ -1159,7 +1159,8 @@ describe('Slice S3: preflight enhanced routing, cross-turn persistent tagging & 
     );
     expect(classifierCalls).toBe(2);
     expect(evaluatorCalls).toBe(0);
-    expect(primaryAttempts).toBe(2);
+    // 1 ordinary + 1 initial refused + 1 unpolluted L1 same-model retry (default refusalSameModelRetries=1)
+    expect(primaryAttempts).toBe(3);
     expect(directAttempts).toBe(1);
     expect(readGoals()).toMatchObject([
       {

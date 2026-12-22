@@ -1,11 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   DEFAULT_DECISION_ROUTING_CONFIG,
-  FLAGSHIP_LOCKED_STAGES,
   HARD_REQUIRED_DECISION_STAGES,
   OPTIONAL_FALLBACK_DECISION_STAGES,
   type DecisionRoutingConfig,
-  type FlagshipLockedStage,
   type HardRequiredDecisionStage,
   type ModelConfig,
   type ModelRef,
@@ -54,25 +52,6 @@ const OPTIONAL_STAGE_ICONS: Record<OptionalFallbackDecisionStage, FluentIconName
   worldGrounding: 'book',
   visionTriage: 'image',
 };
-
-const ORDERED_FLAGSHIP_STAGES = [
-  'reader-audit',
-  'director',
-  'writer-draft',
-  'tvd-solver',
-  'activity-r4',
-] as const satisfies readonly FlagshipLockedStage[];
-
-// Compile-time check ensuring ORDERED_FLAGSHIP_STAGES covers every FlagshipLockedStage.
-const _flagshipCoverageCheck: Record<FlagshipLockedStage, true> = {
-  'reader-audit': true,
-  director: true,
-  'writer-draft': true,
-  'tvd-solver': true,
-  'activity-r4': true,
-};
-void _flagshipCoverageCheck;
-void FLAGSHIP_LOCKED_STAGES;
 
 export function RolesDecisionRoutingGroup({
   t,
@@ -444,53 +423,6 @@ export function RolesDecisionRoutingGroup({
             />
           );
         })}
-      </section>
-
-      {/* ── 第三层：旗舰模型文学质量红线（只读锁定徽章） ── */}
-      <section
-        className="decision-routing-tier decision-routing-tier--redline"
-        aria-label={t('modelRoles.decisionRedlineTierTitle')}
-      >
-        <div className="decision-routing-tier__header">
-          <div className="decision-routing-tier__title-row">
-            <FluentIcon name="pin" className="decision-routing-tier__icon" />
-            <h5 className="decision-routing-tier__title">
-              {t('modelRoles.decisionRedlineTierTitle')}
-            </h5>
-            <Badge appearance="tint" color="danger" size="small">
-              {t('modelRoles.decisionRedlineTierBadge')}
-            </Badge>
-          </div>
-          <p className="decision-routing-tier__desc">{t('modelRoles.decisionRedlineTierDesc')}</p>
-        </div>
-
-        <div className="decision-redline-list" role="list">
-          {ORDERED_FLAGSHIP_STAGES.map((stage) => (
-            <div
-              key={stage}
-              role="listitem"
-              className="decision-redline-item"
-              data-flagship-locked={stage}
-            >
-              <div className="decision-redline-item__text">
-                <span className="decision-redline-item__title">
-                  {t(`modelRoles.flagshipRedline.${stage}.title`)}
-                </span>
-                <span className="decision-redline-item__desc">
-                  {t(`modelRoles.flagshipRedline.${stage}.desc`)}
-                </span>
-              </div>
-              <Badge
-                className="decision-redline-item__badge"
-                appearance="tint"
-                color="danger"
-                size="small"
-              >
-                {t('modelRoles.decisionFlagshipLockedBadge')}
-              </Badge>
-            </div>
-          ))}
-        </div>
       </section>
     </SettingsGroup>
   );

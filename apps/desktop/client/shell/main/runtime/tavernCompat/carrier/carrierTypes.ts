@@ -30,11 +30,68 @@ import type { TavernAssetStore, TavernDiagnosticRingBuffer } from '../store';
 
 export const DEFAULT_CLOSURE_PROMPT_VERSION = 'closure-prompts-v1';
 
+export type RefusalRetryStage = 'l1-same-model' | 'l2-tavern' | 'l3-fallback';
+
+/**
+ * Shared per-turn refusal retry budget across HTTP/CLI/rollback.
+ * Hard total cap = `sameModelMax + 2` (always <= 4 retries / <= 5 total attempts).
+ */
+export interface RefusalRetryBudget {
+  readonly sameModelMax: number;
+  sameModelUsed: number;
+  readonly tavernEscalationMax: 1;
+  tavernEscalationUsed: number;
+  readonly secondaryFallbackMax: 1;
+  secondaryFallbackUsed: number;
+  readonly totalCap: number;
+  totalUsed: number;
+}
+
+export function createRefusalRetryBudget(refusalSameModelRetries?: number): RefusalRetryBudget {
+  const raw =
+    typeof refusalSameModelRetries === 'number' && Number.isFinite(refusalSameModelRetries)
+      ? Math.trunc(refusalSameModelRetries)
+      : 1;
+  const sameModelMax = Math.max(0, Math.min(2, raw));
+  return {
+    sameModelMax,
+    sameModelUsed: 0,
+    tavernEscalationMax: 1,
+    tavernEscalationUsed: 0,
+    secondaryFallbackMax: 1,
+    secondaryFallbackUsed: 0,
+    totalCap: sameModelMax + 2,
+    totalUsed: 0,
+  };
+}
+
+export function canConsumeRefusalRetry(
+  budget: RefusalRetryBudget,
+  stage: RefusalRetryStage,
+): boolean {
+  if (budget.totalUsed >= budget.totalCap) return false;
+  if (stage === 'l1-same-model') return budget.sameModelUsed < budget.sameModelMax;
+  if (stage === 'l2-tavern') return budget.tavernEscalationUsed < budget.tavernEscalationMax;
+  return budget.secondaryFallbackUsed < budget.secondaryFallbackMax;
+}
+
+export function consumeRefusalRetry(budget: RefusalRetryBudget, stage: RefusalRetryStage): boolean {
+  if (!canConsumeRefusalRetry(budget, stage)) return false;
+  budget.totalUsed += 1;
+  if (stage === 'l1-same-model') budget.sameModelUsed += 1;
+  else if (stage === 'l2-tavern') budget.tavernEscalationUsed += 1;
+  else budget.secondaryFallbackUsed += 1;
+  return true;
+}
+
 export interface TavernStreamReplacedNotice {
   readonly reason: string;
   readonly detectedVia: RefusalEscalationDecision['detectedVia'];
   readonly streamedChunkCount: number;
-  readonly escalatingTo: 'tavern-compat' | 'tagged-direct' | 'tvd';
+  readonly escalatingTo: 'same-model' | 'tavern-compat' | 'tagged-direct' | 'tvd';
+  readonly stage?: RefusalRetryStage;
+  readonly attempt?: number;
+  readonly maxAttempts?: number;
 }
 
 export interface TavernCarrierExecutionMetadata {
@@ -51,6 +108,7 @@ export interface TavernCarrierExecutionMetadata {
   readonly clippedParams: readonly ClippedParamDiagnostic[];
   readonly bridgeDiagnostics?: TavernBridgeDiagnostics;
   readonly escalatedToTavernCompat: boolean;
+  readonly sameModelRetriesUsed?: number;
   readonly backgroundBreakOnlyRescueUsed?: boolean;
   readonly secondaryFallbackUsed?: Exclude<TavernEscalationFallback, 'none'>;
   readonly requiresStreamReplacedNotice: boolean;
@@ -96,6 +154,9 @@ export interface TavernCarrierCallOptions {
   readonly operationSource?: string;
   readonly sceneContext?: Partial<SceneGateContext>;
   readonly tavernEscalationFallback?: TavernEscalationFallback;
+  readonly deferUnarmedSecondaryFallbackToCaller?: boolean;
+  readonly refusalSameModelRetries?: number;
+  readonly refusalRetryBudget?: RefusalRetryBudget;
   readonly onStreamReplacedNotice?: (notice: TavernStreamReplacedNotice) => void;
   readonly onExecutionMetadata?: (meta: TavernCarrierExecutionMetadata) => void;
   readonly runSecondaryFallback?: (
