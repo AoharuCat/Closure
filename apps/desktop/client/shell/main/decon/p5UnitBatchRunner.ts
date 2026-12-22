@@ -173,6 +173,7 @@ export async function runP5ReportBatch<TStats>(
     unitOf: (item) => item.unit,
     labelOf: (item) => item.unitLabel,
     nowIso: input.nowIso,
+    notify: input.notify,
     getCost: () => sharedCost,
     estUnitTokens: (item) => estimateDeconCallTokens(input.system, item.user, input.maxTokens),
     executeAttempt: async (item) => {

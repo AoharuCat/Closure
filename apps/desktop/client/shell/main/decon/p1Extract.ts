@@ -548,7 +548,6 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP1bResult(stop, stats);
     const unit = String(chapter.index);
-    deps.notify?.({ jobId, status: 'running', pass: 'p1b', unit });
     const existing = getDeconChapterFacts(job.materialRef, job.derivedHash, chapter.index);
     const state = getDeconPassState(jobId, 'p1b', unit);
     if (
@@ -597,6 +596,7 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
     unitOf: (item) => item.unit,
     labelOf: (item) => `p1b ${chLabel(item.chapter.index)}提取`,
     nowIso,
+    notify: deps.notify,
     getCost: () => sharedCost,
     estUnitTokens: (item) =>
       estimateDeconCallTokens(

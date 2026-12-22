@@ -4662,10 +4662,10 @@
       "file": "apps/desktop/client/shell/main/decon/p5Output.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1860 lines (limit 800)",
-      "line": 1860,
+      "sample": "1858 lines (limit 800)",
+      "line": 1858,
       "count": 1,
-      "maxLines": 1860
+      "maxLines": 1858
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p6Craft.ts|<file-lines>|max-lines:800",

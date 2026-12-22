@@ -1,4 +1,10 @@
-import type { DeconCost, DeconJob, DeconUnitErrorKind } from '@closure/shared-contracts';
+import type {
+  DeconCost,
+  DeconJob,
+  DeconProgressEvent,
+  DeconUnitErrorKind,
+} from '@closure/shared-contracts';
+import { getDb, isDbOpen } from '../db';
 import {
   DeconBudgetReservationGate,
   resolveEffectiveDeconConcurrency,
@@ -201,12 +207,44 @@ export interface RunDeconPassUnitsOptions<TItem, TResult> {
   onSkip?: (item: TItem, classified: DeconClassifiedError, index: number) => void;
   onCapped?: (item: TItem, note: string, index: number) => void;
   onRateLimit?: (newLimit: number) => void;
+  notify?: (event: DeconProgressEvent) => void;
+}
+
+/** Atomically pre-seed pending pass_state rows without overwriting existing progress rows. */
+export function seedPendingDeconPassUnits(
+  jobId: string,
+  pass: string,
+  units: readonly string[],
+  updatedAt: string,
+): void {
+  if (!isDbOpen() || units.length === 0) return;
+  const db = getDb();
+  if (!db.prepare('SELECT 1 FROM closure_decon_job WHERE job_id=?').get(jobId)) return;
+  const stmt = db.prepare(
+    `INSERT OR IGNORE INTO closure_decon_pass_state
+       (job_id, pass, unit, status, output_ref, output_hash, error_kind, error_note, updated_at)
+     VALUES (?,?,?,'pending',NULL,NULL,NULL,NULL,?)`,
+  );
+  db.transaction(() => {
+    const seen = new Set<string>();
+    for (const unit of units) {
+      if (!unit || seen.has(unit)) continue;
+      seen.add(unit);
+      stmt.run(jobId, pass, unit, updatedAt);
+    }
+  })();
 }
 
 /** Resolve pass concurrency and run items through windowed pool + error isolation + avalanche guard. */
 export async function runDeconPassUnits<TItem, TResult>(
   options: RunDeconPassUnitsOptions<TItem, TResult>,
 ): Promise<DeconPassBatchOutcome> {
+  seedPendingDeconPassUnits(
+    options.jobId,
+    options.pass,
+    options.items.map(options.unitOf),
+    options.nowIso(),
+  );
   const breaker = createDeconAvalancheBreaker();
   const initialCost = options.getCost?.() ?? options.job.cost;
   const remainingBudgetTokens =
@@ -253,6 +291,12 @@ export async function runDeconPassUnits<TItem, TResult>(
       return { kind: 'capped' as const, note: `${prefix}预算超限（${reserved.note}）` };
     }
     try {
+      options.notify?.({
+        jobId: options.jobId,
+        status: 'running',
+        pass: options.pass,
+        unit: options.unitOf(item),
+      });
       return await runDeconUnitWithRetry<TResult>({
         signal: ctx.signal,
         checkBoundary,
@@ -275,6 +319,7 @@ export async function runDeconPassUnits<TItem, TResult>(
     const unit = options.unitOf(item);
     if (outcome.kind === 'ok') {
       await options.commitOk(item, outcome.value, index);
+      options.notify?.({ jobId: options.jobId, status: 'running', pass: options.pass, unit });
       breaker.recordSuccess();
       return null;
     }
@@ -287,6 +332,7 @@ export async function runDeconPassUnits<TItem, TResult>(
         outcome.classified.sanitizedNote,
         options.nowIso(),
       );
+      options.notify?.({ jobId: options.jobId, status: 'running', pass: options.pass, unit });
       skippedErrors += 1;
       options.onSkip?.(item, outcome.classified, index);
       const snap = breaker.recordSkippedError(outcome.classified.kind);

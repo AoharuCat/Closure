@@ -941,7 +941,7 @@ maybe('runDeconP2（db 编排）', () => {
     // world 域已落库 done；其余五域未开跑（域边界感知停——pause 后不再烧 token）。
     expect(getDeconPassState(jobId, 'p2', 'world')?.status).toBe('done');
     for (const domain of ['rule', 'character', 'tone', 'timeline', 'relationship'] as const) {
-      expect(getDeconPassState(jobId, 'p2', domain)).toBeNull();
+      expect(getDeconPassState(jobId, 'p2', domain)?.status).toBe('pending');
     }
     const callsWhenPaused = stats.calls.length;
 
@@ -1467,6 +1467,6 @@ maybe('runDeconP2（db 编排）', () => {
     });
     expect(res.status).toBe('paused');
     expect(getDeconJob(jobId)?.status).toBe('paused');
-    expect(getDeconPassState(jobId, 'p2', 'character')).toBeNull();
+    expect(getDeconPassState(jobId, 'p2', 'character')?.status).toBe('pending');
   });
 });

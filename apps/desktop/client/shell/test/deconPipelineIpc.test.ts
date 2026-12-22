@@ -1304,7 +1304,9 @@ maybe('decon IPC 全链（P0→P2）', () => {
     const chapterEvents = progressEvents.filter(
       (e) => e.status === 'running' && e.pass === 'p1b' && e.unit !== null,
     );
-    expect(chapterEvents.map((e) => e.unit)).toEqual(['0', '1', '2']); // 逐章 running（CR-8）
+    expect([...new Set(chapterEvents.map((e) => e.unit))].sort()).toEqual(['0', '1', '2']);
+    expect(chapterEvents.every((e) => e.passTotal === 3)).toBe(true);
+    expect(chapterEvents.at(-1)?.passDone).toBe(3);
     for (const event of progressEvents) {
       expect(event.elapsedMs).toBeGreaterThanOrEqual(0); // 全事件带 elapsedMs（stamped）
     }

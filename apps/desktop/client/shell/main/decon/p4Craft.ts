@@ -932,7 +932,6 @@ export async function runDeconP4Craft(
         const stop = checkDeconRunBoundary(jobId);
         if (stop !== null) return boundaryToP4Result(stop, stats);
         const unit = plan.unit;
-        deps.notify?.({ jobId, status: 'running', pass, unit });
         stats.units += 1;
         const state = getDeconPassState(jobId, pass, unit);
         const product = getDeconProduct(jobId, pass, unit);
@@ -1051,6 +1050,7 @@ export async function runDeconP4Craft(
         unitOf: (item) => item.unit,
         labelOf: (item) => `${pass} ${item.unit} 问题单`,
         nowIso,
+        notify: deps.notify,
         getCost: () => sharedCost,
         estUnitTokens: (item) =>
           item.prompts.reduce(

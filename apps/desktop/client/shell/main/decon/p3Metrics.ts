@@ -51,9 +51,9 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
+import { seedPendingDeconPassUnits } from './deconPassUnitRunner';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { hashDeconProductOutput } from './p3Label';
-
 // P3b 纯代码算数（unit='arcs' 弧切分定稿 + unit='stats' 统计族；零 LLM；done+hash 断点 skip）。
 
 // ── 常量 ──
@@ -604,7 +604,7 @@ export async function runDeconP3b(jobId: string, deps: DeconP3bDeps = {}): Promi
     factsRows: factsByChapter.size,
   };
 
-  // ── unit='arcs'：弧切分定稿 ──
+  seedPendingDeconPassUnits(jobId, 'p3b', ['arcs', 'stats'], nowIso());
   const stopArcs = checkDeconRunBoundary(jobId);
   if (stopArcs !== null) return boundaryToP3bResult(stopArcs, stats);
   deps.notify?.({ jobId, status: 'running', pass: 'p3b', unit: 'arcs' });

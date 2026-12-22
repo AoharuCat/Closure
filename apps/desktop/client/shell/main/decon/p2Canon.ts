@@ -56,6 +56,7 @@ import {
   type DeconGenerateSlot,
   type DeconGenerateText,
 } from './deconLlmCore';
+import { seedPendingDeconPassUnits } from './deconPassUnitRunner';
 import {
   decideDeconPassReentry,
   extractMaterialId,
@@ -1369,15 +1370,13 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
     ...(deps.notify !== undefined ? { notify: deps.notify } : {}),
   };
 
+  seedPendingDeconPassUnits(jobId, 'p2', DECON_CANON_DOMAINS, nowIso());
   for (const domain of DECON_CANON_DOMAINS) {
     const stop = checkDeconRunBoundary(jobId);
-    if (stop !== null) {
-      if (stop.status === 'paused') return { status: 'paused', stats };
-      if (stop.status === 'cancelled') return { status: 'cancelled', stats };
-      return { status: stop.status, message: stop.message, stats };
-    }
-
-    // 断点重入（per-domain——done+hash 一致 skip 不重付 LLM）。
+    if (stop !== null)
+      return stop.status === 'paused' || stop.status === 'cancelled'
+        ? { status: stop.status, stats }
+        : { status: stop.status, message: stop.message, stats };
     const existingEntries = listDeconCanonEntries(jobId, domain);
     const state = getDeconPassState(jobId, 'p2', domain);
     const decision = decideDeconPassReentry(state, hashDeconCanonOutput(existingEntries));
@@ -1387,6 +1386,7 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
       stats.entries += existingEntries.length;
       continue;
     }
+    deps.notify?.({ jobId, status: 'running', pass: 'p2', unit: domain });
 
     const outcome: DeconP2DomainOutcome =
       domain === 'character'

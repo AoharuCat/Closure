@@ -55,11 +55,13 @@ import {
   getDeconJob,
   getDeconPassState,
   listDeconChapterFacts,
+  listDeconPassStates,
   upsertDeconDictionary,
   upsertDeconJob,
 } from '../main/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob, startDeconJob, transitionDeconJob } from '../main/decon/deconJob';
+import { runDeconPassUnits, seedPendingDeconPassUnits } from '../main/decon/deconPassUnitRunner';
 import { estimateDeconCallTokens } from '../main/decon/deconRun';
 import {
   DECON_P1B_FACTS_MAX_TOKENS,
@@ -1145,5 +1147,130 @@ maybe('runDeconP1b（db 编排）', () => {
     expect(finalCost?.calls).toBe(flat.length);
     expect(finalCost?.byPass.p1b?.calls).toBe(flat.length);
     expect(finalCost?.nativeAccounting).toEqual(makeAccounting(flat.length * 100));
+  });
+
+  it('预写 pending 分母恒定（20 单元）：暂停续跑保留 done，notify 逐章推进且不提前刷到末章', async () => {
+    seedDict();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+
+    const units = Array.from({ length: 20 }, (_, i) => String(i));
+    const observedSnapshots: Array<{ unit: string | null; total: number; done: number }> = [];
+    const job = getDeconJob(jobId)!;
+    const recordNotify = (event: { unit?: string | null }) => {
+      const rows = listDeconPassStates(jobId).filter((r) => r.pass === 'p1b');
+      observedSnapshots.push({
+        unit: event.unit ?? null,
+        total: rows.length,
+        done: rows.filter((r) => r.status === 'done').length,
+      });
+    };
+
+    const run1 = await runDeconPassUnits({
+      jobId,
+      job,
+      pass: 'p1b',
+      slot: 'extraction',
+      items: units,
+      unitOf: (u) => u,
+      nowIso: () => NOW.toISOString(),
+      notify: recordNotify,
+      executeAttempt: async (u) => {
+        if (u === '2') transitionDeconJob(jobId, 'pause');
+        return { ok: true, value: u };
+      },
+      commitOk: (u) => {
+        getDb()
+          .prepare(
+            "UPDATE closure_decon_pass_state SET status='done', updated_at=? WHERE job_id=? AND pass='p1b' AND unit=?",
+          )
+          .run(NOW.toISOString(), jobId, u);
+      },
+    });
+    expect(run1.stoppedByBoundary?.status).toBe('paused');
+    expect(observedSnapshots.length).toBeGreaterThan(0);
+    expect(observedSnapshots[0]).toEqual({ unit: '0', total: 20, done: 0 });
+    expect(observedSnapshots.every((s) => s.total === 20)).toBe(true);
+    expect(observedSnapshots.some((s) => s.unit === '19')).toBe(false);
+    expect(
+      listDeconPassStates(jobId).filter((r) => r.pass === 'p1b' && r.status === 'done'),
+    ).toHaveLength(3);
+    expect(
+      listDeconPassStates(jobId).filter((r) => r.pass === 'p1b' && r.status === 'pending'),
+    ).toHaveLength(17);
+
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+    const remaining = listDeconPassStates(jobId)
+      .filter((r) => r.pass === 'p1b' && r.status !== 'done')
+      .map((r) => r.unit);
+    expect(remaining).toHaveLength(17);
+    const run2 = await runDeconPassUnits({
+      jobId,
+      job: getDeconJob(jobId)!,
+      pass: 'p1b',
+      slot: 'extraction',
+      items: remaining,
+      unitOf: (u) => u,
+      nowIso: () => NOW.toISOString(),
+      notify: recordNotify,
+      executeAttempt: async (u) => ({ ok: true, value: u }),
+      commitOk: (u) => {
+        getDb()
+          .prepare(
+            "UPDATE closure_decon_pass_state SET status='done', updated_at=? WHERE job_id=? AND pass='p1b' AND unit=?",
+          )
+          .run(NOW.toISOString(), jobId, u);
+      },
+    });
+    expect(run2.completedCount).toBe(17);
+    expect(observedSnapshots.every((s) => s.total === 20)).toBe(true);
+    expect(observedSnapshots.at(-1)?.done).toBe(20);
+  });
+
+  it('p1b 真实管线 notify 不在预收集循环提前定格到末章且分母恒等于待拆章数', async () => {
+    seedDict();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+
+    const flat = flatCalls();
+    const seen: Array<{ unit: string | null; total: number; done: number }> = [];
+    let callIdx = 0;
+    const res = await runDeconP1b(jobId, {
+      generateText: async () => {
+        const { ci, seg } = flat[callIdx]!;
+        callIdx += 1;
+        return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
+      },
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+      notify: (e) => {
+        const rows = listDeconPassStates(jobId).filter((r) => r.pass === 'p1b');
+        seen.push({
+          unit: e.unit ?? null,
+          total: rows.length,
+          done: rows.filter((r) => r.status === 'done').length,
+        });
+      },
+    });
+    expect(res.status).toBe('done');
+    expect(seen[0]).toEqual({ unit: '0', total: 3, done: 0 });
+    expect(seen.every((s) => s.total === 3)).toBe(true);
+    expect(seen.map((s) => s.done)).toEqual([0, 1, 1, 2, 2, 3]);
+    expect(seen.map((s) => s.unit)).toEqual(['0', '0', '1', '1', '2', '2']);
+    expect(() =>
+      seedPendingDeconPassUnits('missing-job', 'p1b', ['0'], NOW.toISOString()),
+    ).not.toThrow();
   });
 });

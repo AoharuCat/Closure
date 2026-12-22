@@ -1662,7 +1662,6 @@ export async function runDeconP5ChapterReview(
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP5Result(stop, stats);
     const unit = `ch:${chapter.index}`;
-    deps.notify?.({ jobId, status: 'running', pass: 'p5:chapter_review', unit });
     if (decideDeconReportReentry(jobId, 'p5:chapter_review', unit, 'chapter_review') === 'skip') {
       stats.skipped += 1;
       continue;
@@ -1754,7 +1753,6 @@ export async function runDeconP5SceneAnnotation(
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP5Result(stop, stats);
     const unit = `scene:${rank}`;
-    deps.notify?.({ jobId, status: 'running', pass: 'p5:scene_annotation', unit });
     if (
       decideDeconReportReentry(jobId, 'p5:scene_annotation', unit, 'scene_annotation') === 'skip'
     ) {

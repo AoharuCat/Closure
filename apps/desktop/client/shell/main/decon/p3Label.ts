@@ -502,7 +502,6 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP3aResult(stop, stats);
     const unit = String(chapter.index);
-    deps.notify?.({ jobId, status: 'running', pass: 'p3a', unit });
     const state = getDeconPassState(jobId, 'p3a', unit);
     const product = getDeconProduct(jobId, 'p3a', unit);
     if (
@@ -546,6 +545,7 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
     unitOf: (item) => item.unit,
     labelOf: (item) => `p3a ${chLabel(item.chapter.index)}打标`,
     nowIso,
+    notify: deps.notify,
     getCost: () => sharedCost,
     estUnitTokens: (item) =>
       estimateDeconCallTokens(
