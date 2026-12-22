@@ -1,10 +1,13 @@
-/** 新建拆解向导（Fluent Dialog 模态覆盖层：选材 → 档位/维度 → 预算/预估 → 启动）。 */
+/** 新建拆解向导（Fluent Dialog 模态覆盖层：选材 → 范围/维度 → 模型与预算 → 预估启动）。 */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DECON_DIMENSIONS,
+  DECON_DEFAULT_CONCURRENCY,
   DECON_STYLE_EXEMPLARS_DIM,
+  DEFAULT_DECON_SCOPE,
+  type DeconScopeConfig,
   type DeconTier,
   type MaterialSummary,
+  type ModelRef,
 } from '@closure/shared-contracts';
 import {
   Button,
@@ -15,37 +18,24 @@ import {
   DialogSurface,
   DialogTitle,
   FluentIcon,
-  Input,
-  Select,
   useId,
 } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
-import { InlineNotice } from '../../shared/components/feedback';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { listMaterials } from '../../shared/api/materials';
 import {
-  deconDimensionGranularityKey,
-  deconDimensionLabelKey,
   deconDimensionSelectionIsValid,
-  deconDimensionsForTier,
   deconDeepPrefilledDimensions,
   deconEligibleMaterials,
-  deconEstimateNoteKey,
   deconEstimateRows,
-  deconPassLabel,
-  isDeconFallbackChapterMaterial,
   parseDeconBudgetInput,
 } from './deconView';
-import {
-  DeconCoarseDimPreview,
-  DeconModeSelector,
-  type DeconWizardMode,
-} from './DeconModeSelector';
-
-const DECON_TIERS: ReadonlyArray<DeconTier> = ['coarse', 'fine', 'deep'];
+import type { DeconWizardMode } from './DeconModeSelector';
+import { estimateDeconScopeHit } from './DeconScopeSelector';
+import { DeconWizardEstimateStep, DeconWizardFormSteps } from './DeconWizardSteps';
 
 export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
@@ -53,6 +43,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const currentProject = useAppStore((s) => s.currentProject);
   const createDeconJob = useAppStore((s) => s.createDeconJob);
   const startDeconJob = useAppStore((s) => s.startDeconJob);
+  const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const materialIntent = useAppStore((s) => s.deconMaterialIntent);
   const consumeDeconMaterialIntent = useAppStore((s) => s.consumeDeconMaterialIntent);
   const clearDeconMaterialIntent = useAppStore((s) => s.clearDeconMaterialIntent);
@@ -60,11 +51,13 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const titleId = useId('decon-wizard-title');
   const motion = useDialogMotion(true);
 
-  // ── 表单态 ──
   const [materialId, setMaterialId] = useState('');
   const [wizardMode, setWizardMode] = useState<DeconWizardMode>('style_only');
   const [tier, setTier] = useState<DeconTier>('coarse');
   const [dims, setDims] = useState<string[]>([]);
+  const [scope, setScope] = useState<DeconScopeConfig>(DEFAULT_DECON_SCOPE);
+  const [concurrency, setConcurrency] = useState<number>(DECON_DEFAULT_CONCURRENCY);
+  const [extractionOverride, setExtractionOverride] = useState<ModelRef | undefined>(undefined);
   const [reviewGates, setReviewGates] = useState(true);
   const [budgetInput, setBudgetInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,7 +71,6 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     rows: ReturnType<typeof deconEstimateRows>;
   } | null>(null);
 
-  // ── 材料池（两车道合并 by id——F-12 过滤归 deconView 纯函数）──
   const [pool, setPool] = useState<MaterialSummary[] | null>(null);
   const projectId = currentProject?.projectId ?? null;
   useEffect(() => {
@@ -105,7 +97,6 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const { eligible, excluded } = useMemo(() => deconEligibleMaterials(pool ?? []), [pool]);
   const selectedMaterial = eligible.find((m) => m.materialId === materialId);
 
-  // ── F8 预填意图消费（一次性）──
   useEffect(() => {
     if (pool === null || materialIntent === null) return;
     const projectMatches =
@@ -118,12 +109,12 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     consumeDeconMaterialIntent();
   }, [pool, materialIntent, projectId, eligible, consumeDeconMaterialIntent]);
 
-  // ── F8 项目切换 belt：作废向导本地已选材料 + 清未消费意图 ──
   const prevProjectIdRef = useRef(projectId);
   useEffect(() => {
     if (prevProjectIdRef.current === projectId) return;
     prevProjectIdRef.current = projectId;
     setMaterialId('');
+    setScope(DEFAULT_DECON_SCOPE);
     clearDeconMaterialIntent();
   }, [projectId, clearDeconMaterialIntent]);
 
@@ -133,19 +124,26 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     setDims(next === 'deep' ? deconDeepPrefilledDimensions() : []);
   };
 
-  const isStyleOnly = wizardMode === 'style_only';
-  const visibleDims = deconDimensionsForTier(tier);
-  const dimsValid = isStyleOnly ? true : deconDimensionSelectionIsValid(tier, dims);
-  const craftCount = dims.filter((d) => d !== 'style').length;
-  const craftDimCatalog = useMemo(() => DECON_DIMENSIONS.filter((d) => d.id !== 'style'), []);
-
   const toggleDim = (id: string) => {
     setDims((current) =>
       current.includes(id) ? current.filter((d) => d !== id) : [...current, id],
     );
   };
 
-  const canCreate = !busy && materialId !== '' && dimsValid && created === null;
+  const isStyleOnly = wizardMode === 'style_only';
+  const dimsValid = isStyleOnly ? true : deconDimensionSelectionIsValid(tier, dims);
+  const scopeError = estimateDeconScopeHit(
+    scope,
+    selectedMaterial?.chapterCount ?? 0,
+    selectedMaterial?.charCount ?? 0,
+  ).errorKey;
+  const canCreate =
+    !busy && materialId !== '' && dimsValid && scopeError === null && created === null;
+
+  const handleOpenModelSettings = () => {
+    onClose();
+    openSettingsSection('model');
+  };
 
   const handleCreate = async () => {
     if (!canCreate) return;
@@ -165,6 +163,11 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
         tier: isStyleOnly ? 'coarse' : tier,
         dimensions: isStyleOnly ? [DECON_STYLE_EXEMPLARS_DIM] : dims,
         reviewCheckpoints: isStyleOnly ? false : reviewGates,
+        scope,
+        concurrency,
+        ...(extractionOverride !== undefined
+          ? { modelOverrides: { extraction: extractionOverride } }
+          : {}),
         ...(budget !== null ? { budget: { totalTokens: Math.round(budget) } } : {}),
       });
       if (!result.ok) {
@@ -239,227 +242,41 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
 
           <DialogContent className="decon-wizard-content">
             {created === null ? (
-              <>
-                {/* ── 第 1 步：选择材料 ── */}
-                <section className="decon-wizard-section">
-                  <div className="decon-stephead" data-decon-step="material">
-                    <span className="decon-step-badge">1</span>
-                    <span>{t('decon.wizard.stepMaterial')}</span>
-                  </div>
-                  <label className="materials-form-field">
-                    <span className="materials-form-label">{t('decon.wizard.material')}</span>
-                    <Select
-                      className="materials-form-select"
-                      value={materialId}
-                      onChange={(e) => setMaterialId(e.target.value)}
-                      data-decon-field="material"
-                    >
-                      <option value="">
-                        {pool === null
-                          ? t('decon.list.loading')
-                          : t('decon.wizard.materialPlaceholder')}
-                      </option>
-                      {eligible.map((m) => (
-                        <option key={m.materialId} value={m.materialId}>
-                          {t('decon.wizard.materialOption', {
-                            name: m.name,
-                            chapters: m.chapterCount,
-                          })}
-                        </option>
-                      ))}
-                    </Select>
-                  </label>
-                  {selectedMaterial && isDeconFallbackChapterMaterial(selectedMaterial) && (
-                    <InlineNotice
-                      intent="warning"
-                      compact
-                      data-testid="decon-fallback-chapters-notice"
-                    >
-                      {t('decon.wizard.fallbackChaptersNotice')}
-                    </InlineNotice>
-                  )}
-                  {pool !== null && eligible.length === 0 && (
-                    <div
-                      className="materials-empty decon-wizard-note"
-                      data-decon-material-empty="true"
-                    >
-                      {t('decon.wizard.materialEmpty')}
-                    </div>
-                  )}
-                  {excluded.length > 0 && (
-                    <div
-                      className="materials-form-loading decon-wizard-note"
-                      data-decon-material-excluded={excluded.length}
-                    >
-                      {t('decon.wizard.materialExcludedHint', { count: excluded.length })}
-                    </div>
-                  )}
-                </section>
-
-                {/* ── 第 2 步：目标与维度 ── */}
-                <section className="decon-wizard-section">
-                  <div className="decon-stephead" data-decon-step="goal">
-                    <span className="decon-step-badge">2</span>
-                    <span>{t('decon.wizard.stepGoal')}</span>
-                  </div>
-                  <DeconModeSelector mode={wizardMode} onChange={setWizardMode} t={t} />
-                  {!isStyleOnly && (
-                    <>
-                      <span className="materials-form-label">{t('decon.wizard.tier')}</span>
-                      <div className="decon-tiercards">
-                        {DECON_TIERS.map((id) => (
-                          <button
-                            key={id}
-                            type="button"
-                            aria-pressed={tier === id}
-                            className={`decon-tiercard${tier === id ? ' is-active' : ''}`}
-                            onClick={() => switchTier(id)}
-                            data-decon-tier={id}
-                          >
-                            <span className="decon-tiercard-name">{t(`decon.tier.${id}`)}</span>
-                            <span className="decon-tiercard-hint">{t(`decon.tier.${id}Hint`)}</span>
-                          </button>
-                        ))}
-                      </div>
-
-                      <span className="materials-form-label decon-wizard-sublabel">
-                        {t('decon.wizard.dimensions')}
-                      </span>
-                      <div className="decon-dimgrid" data-decon-dim-tier={tier}>
-                        {visibleDims.map((dim) => (
-                          <button
-                            key={dim.id}
-                            type="button"
-                            aria-pressed={dims.includes(dim.id)}
-                            className={`materials-crafttag decon-dimchip${dims.includes(dim.id) ? ' is-active' : ''}`}
-                            onClick={() => toggleDim(dim.id)}
-                            title={t(deconDimensionGranularityKey(dim.id))}
-                            data-decon-dim={dim.id}
-                          >
-                            {t(deconDimensionLabelKey(dim.id))}
-                          </button>
-                        ))}
-                      </div>
-                      <div
-                        className="materials-form-loading decon-wizard-note"
-                        data-decon-dim-hint={tier}
-                      >
-                        {tier === 'coarse'
-                          ? t('decon.wizard.dimCoarseHint')
-                          : tier === 'deep'
-                            ? t('decon.wizard.dimDeepHint')
-                            : t('decon.wizard.dimFineCount', { count: craftCount })}
-                      </div>
-                      {tier === 'coarse' && (
-                        <DeconCoarseDimPreview
-                          open={dimPreviewOpen}
-                          catalog={craftDimCatalog}
-                          onToggle={() => setDimPreviewOpen((v) => !v)}
-                          t={t}
-                        />
-                      )}
-                      {!dimsValid && (
-                        <div className="materials-form-error" data-decon-dim-invalid="true">
-                          {t('decon.wizard.invalidDims')}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </section>
-
-                {/* ── 第 3 步：预算与确认 ── */}
-                <section className="decon-wizard-section">
-                  <div className="decon-stephead" data-decon-step="budget">
-                    <span className="decon-step-badge">3</span>
-                    <span>{t('decon.wizard.stepBudget')}</span>
-                  </div>
-                  <div
-                    className="materials-form-loading decon-wizard-note"
-                    data-decon-model-note="true"
-                  >
-                    {t('decon.wizard.modelNote')}
-                  </div>
-                  {!isStyleOnly && (
-                    <div className="materials-form-field">
-                      <span className="materials-form-label">{t('decon.wizard.reviewGates')}</span>
-                      <div>
-                        <button
-                          type="button"
-                          aria-pressed={reviewGates}
-                          className={`materials-crafttag decon-dimchip${reviewGates ? ' is-active' : ''}`}
-                          onClick={() => setReviewGates((v) => !v)}
-                          data-decon-field="review-gates"
-                          data-decon-review-gates={reviewGates ? 'on' : 'off'}
-                        >
-                          {reviewGates ? t('decon.wizard.gatesOn') : t('decon.wizard.gatesOff')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <label className="materials-form-field">
-                    <span className="materials-form-label">{t('decon.wizard.budget')}</span>
-                    <Input
-                      type="number"
-                      className="decon-budget-input"
-                      placeholder={t('decon.wizard.budgetPlaceholder')}
-                      value={budgetInput}
-                      onChange={(_e, data) => setBudgetInput(data.value)}
-                      input={{ 'data-decon-field': 'budget' } as Record<string, string>}
-                    />
-                  </label>
-                </section>
-              </>
+              <DeconWizardFormSteps
+                pool={pool}
+                eligible={eligible}
+                excluded={excluded}
+                materialId={materialId}
+                selectedMaterial={selectedMaterial}
+                onSelectMaterial={setMaterialId}
+                wizardMode={wizardMode}
+                onWizardModeChange={setWizardMode}
+                tier={tier}
+                onSwitchTier={switchTier}
+                dims={dims}
+                onToggleDim={toggleDim}
+                dimsValid={dimsValid}
+                dimPreviewOpen={dimPreviewOpen}
+                onToggleDimPreview={() => setDimPreviewOpen((v) => !v)}
+                scope={scope}
+                onScopeChange={setScope}
+                concurrency={concurrency}
+                onConcurrencyChange={setConcurrency}
+                extractionOverride={extractionOverride}
+                onExtractionOverrideChange={setExtractionOverride}
+                onOpenModelSettings={handleOpenModelSettings}
+                reviewGates={reviewGates}
+                onToggleReviewGates={() => setReviewGates((v) => !v)}
+                budgetInput={budgetInput}
+                onBudgetInputChange={setBudgetInput}
+                t={t}
+              />
             ) : (
-              <section className="decon-wizard-section">
-                <div className="craft-grouphead">
-                  <FluentIcon name="dataUsage" className="craft-grouphead-icon" />
-                  <span className="craft-grouphead-name">{t('decon.wizard.estimateTitle')}</span>
-                </div>
-                <div className="decon-estimate" data-decon-estimate="true">
-                  <div className="decon-estimate-note" data-decon-estimate-basis="true">
-                    {t('decon.wizard.estimateBasis')}
-                  </div>
-                  {created.rows.map((row) => {
-                    const label = deconPassLabel(row.pass);
-                    const passText = [t(label.stemKey), ...label.suffixKeys.map((k) => t(k))].join(
-                      '·',
-                    );
-                    return (
-                      <div
-                        key={row.pass}
-                        className="decon-estimate-row"
-                        data-decon-estimate-pass={row.pass}
-                      >
-                        <div className="decon-estimate-line">
-                          <span className="decon-estimate-pass">{passText}</span>
-                          <span className="decon-estimate-tokens">
-                            {row.tokens.toLocaleString()}
-                          </span>
-                          {row.inherited && (
-                            <span className="materials-badge decon-status-badge decon-status-badge--done materials-badge--ok">
-                              {t('decon.wizard.estimateInherited')}
-                            </span>
-                          )}
-                        </div>
-                        <div className="decon-estimate-note" data-decon-estimate-note={row.pass}>
-                          {t(deconEstimateNoteKey(row.pass))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <div
-                    className="decon-estimate-row decon-estimate-row--total"
-                    data-decon-estimate-total={created.totalTokens}
-                  >
-                    <span className="decon-estimate-pass">
-                      {t('decon.wizard.estimateTotal', {
-                        tokens: created.totalTokens.toLocaleString(),
-                      })}
-                    </span>
-                  </div>
-                </div>
-              </section>
+              <DeconWizardEstimateStep
+                rows={created.rows}
+                totalTokens={created.totalTokens}
+                t={t}
+              />
             )}
           </DialogContent>
 

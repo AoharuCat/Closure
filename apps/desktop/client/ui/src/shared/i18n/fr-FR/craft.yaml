@@ -476,6 +476,15 @@ craft:
 
 # ── materials ──
 materials:
+  replaceSource:
+    action: "Mettre à jour la source"
+    confirmTitle: "Remplacer la source et conserver l’analyse ?"
+    confirmMessage: "La source de « {name} » sera remplacée en conservant les analyses existantes afin de ne traiter ensuite que les chapitres ajoutés ou modifiés."
+    confirmLabel: "Choisir un fichier"
+    succeeded: "Source de « {name} » mise à jour"
+    failed: "Échec de la mise à jour : {message}"
+    deconInflight: "Ce document est en cours d’analyse. Attendez ou mettez en pause avant de le remplacer."
+    pickerUnavailable: "La sélection de fichier est indisponible dans cet environnement."
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

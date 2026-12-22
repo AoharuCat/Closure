@@ -10,13 +10,18 @@ import type {
   DeconFacts,
   DeconJob,
   DeconJobStatus,
+  DeconModelOverrides,
   DeconP1Inheritance,
   DeconPassState,
+  DeconScopeConfig,
+  DeconScopeInput,
   DeconTier,
+  Material,
 } from '@closure/shared-contracts';
 import {
-  DECON_PASS_UNIT_ALL,
+  deconConcurrencySchema,
   deconMaterialRef,
+  deconModelOverridesSchema,
   isDeconStyleOnlyDimensions,
 } from '@closure/shared-contracts';
 import { getProjectById } from '../db/projectRepository';
@@ -28,20 +33,18 @@ import {
 import {
   deleteDeconIllegalAllFailedPassStates,
   findInflightDeconJobByMaterial,
-  getDeconDictionary,
   getDeconJob,
-  listDeconChapterFacts,
-  listDeconEntities,
   resetDeconRerunState,
   updateDeconJobBudget,
   updateDeconJobStatus,
   upsertDeconJob,
-  upsertDeconPassState,
 } from '../db/closure-decon';
 import { getDb } from '../db/index';
 import { getLogger } from '../logger';
 import { isDeconPipelineInflight } from './deconInflight';
 import { validateDeconDimensions } from './deconBudget';
+import { normalizeAndPinDeconScope } from './deconScope';
+import { applyScopedDeconP1Inheritance, tryCarryoverDeconFacts } from './deconJobSupport';
 
 // ── E10.3a W2：拆解 job 状态机 + 断点重入底座 ──
 
@@ -226,29 +229,23 @@ export function hashDeconCanonOutput(entries: readonly DeconCanonEntry[]): strin
 
 export type DeconPassReentryDecision = 'skip' | 'rerun' | 'capped-hold';
 
-/**
- * pass×unit 断点重入判定（台账式幂等）：
- * - 无状态行（首次）→ rerun。
- * - `done` + output_hash 与产物现值一致 → **skip**（不重付 LLM——AC8 断点生效的判定面）。
- * - `done` + 产物现值漂移（hash 不一致/产物缺失）→ rerun（stale 产物不静默沿用）。
- * - `capped` → **capped-hold**（保留挂起态等预算调整后续跑——不静默截断）。
- * - pending/running（崩溃残留）/failed → rerun（幂等重入重做该 unit）。
- */
+/** pass×unit 断点重入判定：done(hash 一致) 与 skipped_error 返回 skip；capped 返回 capped-hold；其余 rerun。 */
 export function decideDeconPassReentry(
   state: DeconPassState | null,
   currentOutputHash: string | null,
 ): DeconPassReentryDecision {
   if (state === null) return 'rerun';
   if (state.status === 'capped') return 'capped-hold';
+  if (state.status === 'skipped_error') return 'skip';
   if (state.status === 'done') {
     return currentOutputHash !== null && state.outputHash === currentOutputHash ? 'skip' : 'rerun';
   }
   return 'rerun';
 }
 
-// ── 编排面（db 读写）──
 export interface DeconJobDeps {
   readCurrentFingerprints?: (materialId: string) => DeconFingerprintPair | null;
+  readDerivedText?: (material: Material) => string | null;
   now?: () => Date;
   readonly?: boolean;
 }
@@ -256,10 +253,11 @@ export interface DeconJobDeps {
 const STALE_NOTE = '材料双指纹失配（原件或派生 .md 已变更）——锚点整体漂移，须确认重跑';
 
 export type DeconJobCreateResult =
-  | { ok: true; job: DeconJob; inheritedP1: DeconP1Inheritance }
+  | { ok: true; job: DeconJob; inheritedP1: DeconP1Inheritance; p1bCachedCount?: number }
   | {
       ok: false;
       error:
+        | 'invalid-input'
         | 'material-not-found'
         | 'material-not-ready'
         | 'derived-unreadable'
@@ -269,8 +267,13 @@ export type DeconJobCreateResult =
       message: string;
     };
 
+const P1_INHERIT_HOOKS = {
+  hashDictionary: hashDeconDictionaryOutput,
+  hashFacts: hashDeconFactsOutput,
+  hashEntities: hashDeconEntitiesOutput,
+};
+
 function emptyCost(): DeconCost {
-  // estimated: true——空 cost 无 usage 真值，预估对照面按近似起步（首笔 usage 后刷新）。
   return { totalTokens: 0, calls: 0, byPass: {}, estimated: true };
 }
 
@@ -278,27 +281,16 @@ function newJobId(): string {
   return `decon-${randomBytes(6).toString('hex')}`;
 }
 
-function passState(
-  jobId: string,
-  pass: string,
-  unit: string,
-  outputRef: string,
-  outputHash: string,
-  updatedAt: string,
-): DeconPassState {
-  return { jobId, pass, unit, status: 'done', outputRef, outputHash, updatedAt };
-}
-
-/**
- * 创建拆解会话（P0 落库）：
- * 1. 材料就绪门（F-12）：仅 status='ready' 且 ≥1 章可拆——low-confidence/零章材料拒绝并提示
- *    先重摄取或校对（单伪章拆书无意义）。
- * 2. 在途守卫（F-11）：同材料 pending/running/paused/capped job 存在 → 拒绝并返回在途 job id。
- * 3. 双指纹快照（F-02）：现值落 job 行（stale 门控基准）。
- * 4. P1 材料级继承（F-07）：同指纹三表产物存在 → 预标对应 pass_state done（AC12 零重算机制面）。
- */
 export function createDeconJob(
-  input: { materialId: string; tier: DeconTier; dimensions?: string[]; budget?: DeconBudget },
+  input: {
+    materialId: string;
+    tier: DeconTier;
+    dimensions?: string[];
+    budget?: DeconBudget;
+    scope?: DeconScopeInput | DeconScopeConfig;
+    concurrency?: number;
+    modelOverrides?: DeconModelOverrides;
+  },
   deps: DeconJobDeps = {},
 ): DeconJobCreateResult {
   const now = (deps.now ?? (() => new Date()))().toISOString();
@@ -306,6 +298,21 @@ export function createDeconJob(
   const effectiveTier: DeconTier = isDeconStyleOnlyDimensions(dimensions) ? 'coarse' : input.tier;
   const dimError = validateDeconDimensions(effectiveTier, dimensions);
   if (dimError !== null) return { ok: false, error: 'invalid-dimensions', message: dimError };
+
+  let validatedConcurrency: number | undefined;
+  if (input.concurrency !== undefined) {
+    const parsedConc = deconConcurrencySchema.safeParse(input.concurrency);
+    if (!parsedConc.success)
+      return { ok: false, error: 'invalid-input', message: '并发度须为 1..6 的整数' };
+    validatedConcurrency = parsedConc.data;
+  }
+  let validatedOverrides: DeconModelOverrides | undefined;
+  if (input.modelOverrides !== undefined) {
+    const parsedOv = deconModelOverridesSchema.safeParse(input.modelOverrides);
+    if (!parsedOv.success)
+      return { ok: false, error: 'invalid-input', message: '任务级模型覆写格式无效' };
+    if (parsedOv.data.extraction !== undefined) validatedOverrides = parsedOv.data;
+  }
 
   const material = getMaterialRow(input.materialId);
   if (material === null) {
@@ -322,6 +329,12 @@ export function createDeconJob(
       message: `材料 ${material.name} 状态 ${material.status}、章数 ${material.chapters.length}——low-confidence/零章材料不可拆解，请先重摄取或人工校对章界`,
     };
   }
+
+  const pinnedScopeResult = normalizeAndPinDeconScope(input.scope, material.chapters);
+  if (!pinnedScopeResult.ok) {
+    return { ok: false, error: 'invalid-input', message: pinnedScopeResult.message };
+  }
+  const pinnedScope = pinnedScopeResult.scope;
 
   const inflight = findInflightDeconJobByMaterial(input.materialId);
   if (inflight !== null) {
@@ -344,11 +357,16 @@ export function createDeconJob(
   }
 
   const materialRef = deconMaterialRef(material);
+  tryCarryoverDeconFacts(material, materialRef, fingerprints.derivedHash, deps.readDerivedText);
+
   const job: DeconJob = {
     jobId: newJobId(),
     materialRef,
     tier: effectiveTier,
     dimensions,
+    ...(input.scope !== undefined ? { scope: pinnedScope } : {}),
+    ...(validatedConcurrency !== undefined ? { concurrency: validatedConcurrency } : {}),
+    ...(validatedOverrides !== undefined ? { modelOverrides: validatedOverrides } : {}),
     status: 'pending',
     budget: input.budget ?? { totalTokens: null, perPass: {} },
     cost: emptyCost(),
@@ -360,54 +378,17 @@ export function createDeconJob(
   };
   upsertDeconJob(job);
 
-  // P1 继承（F-07）：同指纹三表产物 → 预标 pass done。**per-pass 旗标**（CR-17：部分继承合法
-  // ——仅词典在时 p1b 不打折；p1b 旗标 = facts 章齐全才算继承，部分章继承不折扣预估——保守）。
-  const inheritedP1: DeconP1Inheritance = { p1a: false, p1b: false, p1c: false };
-  const dictionary = getDeconDictionary(materialRef, fingerprints.derivedHash);
-  if (dictionary !== null) {
-    upsertDeconPassState(
-      passState(
-        job.jobId,
-        'p1a',
-        DECON_PASS_UNIT_ALL,
-        'dictionary:all',
-        hashDeconDictionaryOutput(dictionary),
-        now,
-      ),
-    );
-    inheritedP1.p1a = true;
-  }
-  const factsRows = listDeconChapterFacts(materialRef, fingerprints.derivedHash);
-  for (const row of factsRows) {
-    upsertDeconPassState(
-      passState(
-        job.jobId,
-        'p1b',
-        String(row.chapterIndex),
-        `facts:${row.chapterIndex}`,
-        hashDeconFactsOutput(row.facts),
-        now,
-      ),
-    );
-  }
-  if (factsRows.length >= material.chapters.length && material.chapters.length > 0)
-    inheritedP1.p1b = true;
-  const entities = listDeconEntities(materialRef, fingerprints.derivedHash);
-  if (entities.length > 0) {
-    upsertDeconPassState(
-      passState(
-        job.jobId,
-        'p1c',
-        DECON_PASS_UNIT_ALL,
-        'entity:all',
-        hashDeconEntitiesOutput(entities),
-        now,
-      ),
-    );
-    inheritedP1.p1c = true;
-  }
+  const { inheritedP1, p1bCachedCount } = applyScopedDeconP1Inheritance({
+    jobId: job.jobId,
+    material,
+    materialRef,
+    derivedHash: fingerprints.derivedHash,
+    scope: pinnedScope,
+    now,
+    hooks: P1_INHERIT_HOOKS,
+  });
 
-  return { ok: true, job, inheritedP1 };
+  return { ok: true, job, inheritedP1, p1bCachedCount };
 }
 
 export type DeconJobStartResult =
@@ -596,14 +577,6 @@ export type DeconConfirmRerunResult =
       message: string;
     };
 
-/**
- * stale 确认重跑（F-02 的用户确认面）：刷新双指纹为**现值** + status → pending（startDeconJob
- * 再启动）。**CR-5 + E10.3b M2**：同时复位 p2+ 的 pass_state 行 + canon 行 + **B 两产物表**
- * （product/report——旧指纹 findings/报告不滞留 UI）+ 闸门行 approved → pending（不清则旧
- * canon hash 照样匹配 → 六域 skip → 旧材料锚点的 canon 终态 done 脏路径；材料级 P1 行由新
- * derived_hash 键控自然重算——resetDeconRerunState 单事务；off 闸门常设配置保留）。材料已删
- * → material-not-found（该 job 只剩 delete 出路）。
- */
 export function confirmDeconRerun(jobId: string, deps: DeconJobDeps = {}): DeconConfirmRerunResult {
   const now = (deps.now ?? (() => new Date()))().toISOString();
   const job = getDeconJob(jobId);
@@ -617,8 +590,9 @@ export function confirmDeconRerun(jobId: string, deps: DeconJobDeps = {}): Decon
       message: `状态 ${job.status} 不允许确认重跑（仅 stale 态）`,
     };
   }
+  const materialId = extractMaterialId(job.materialRef);
   const readFingerprints = deps.readCurrentFingerprints ?? readDeconCurrentFingerprints;
-  const current = readFingerprints(extractMaterialId(job.materialRef));
+  const current = readFingerprints(materialId);
   if (current === null) {
     return {
       ok: false,
@@ -637,6 +611,26 @@ export function confirmDeconRerun(jobId: string, deps: DeconJobDeps = {}): Decon
   };
   upsertDeconJob(refreshed);
   resetDeconRerunState(jobId, now);
+  const material = getMaterialRow(materialId);
+  if (material !== null) {
+    tryCarryoverDeconFacts(
+      material,
+      job.materialRef,
+      current.derivedHash,
+      deps.readDerivedText,
+      job.derivedHash,
+    );
+    applyScopedDeconP1Inheritance({
+      jobId,
+      material,
+      materialRef: job.materialRef,
+      derivedHash: current.derivedHash,
+      scope: job.scope ?? { mode: 'full' },
+      now,
+      hooks: P1_INHERIT_HOOKS,
+      factsOnly: true,
+    });
+  }
   return { ok: true, job: refreshed };
 }
 

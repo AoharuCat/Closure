@@ -53,6 +53,7 @@ import {
   deleteDeconProductsByMaterial,
   getDeconJob,
   getDeconPassState,
+  getDeconProduct,
   listDeconEntities,
   upsertDeconChapterFacts,
   upsertDeconJob,
@@ -63,6 +64,7 @@ import { estimateDeconCallTokens } from '../main/decon/deconRun';
 import {
   DECON_P1C_ADJUDICATE_MAX_TOKENS,
   DECON_P1C_ADJUDICATE_SYSTEM_PROMPT,
+  buildDeconAdjudicationUserPrompt,
   buildDeconEntityObservations,
   clusterDeconAliasCandidates,
   isDeconEditDistanceAtMostOne,
@@ -658,5 +660,55 @@ maybe('runDeconP1c（db 编排）', () => {
       now: () => NOW,
     });
     expect(result.status).toBe('paused'); // 非 running 门拒绝（paused 须先 start/resume；job 行保持 paused 不误翻）
+  });
+
+  it('别名裁决 Prompt 压缩（>12 章）且附 A/B 同章共现次数', () => {
+    const obsA: DeconEntityObservation = {
+      name: '林远',
+      chapters: new Map(Array.from({ length: 20 }, (_, i) => [i + 1, i === 5 ? 9 : 1])),
+      typeVotes: { person: 28 },
+    };
+    const obsB: DeconEntityObservation = {
+      name: '林远山',
+      chapters: new Map([1, 2, 6, 20].map((ch) => [ch, 1])),
+      typeVotes: { person: 4 },
+    };
+    const prompt = buildDeconAdjudicationUserPrompt(
+      [{ pairId: '0', a: '林远', b: '林远山' }],
+      [obsA, obsB],
+    );
+    expect(prompt).toContain('共 20 章（首章 1 ~ 末章 20；高频代表章：');
+    expect(prompt).toContain('共现 4 章');
+  });
+
+  it('局部范围 P1c 写 job 级 product（p1c/entities），绝不污染材料级 closure_decon_entity', async () => {
+    deleteDeconProductsByMaterial(MAT_ID);
+    upsertMaterialRow(mkMaterial());
+    seedFacts();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', scope: { mode: 'head', count: 2 } },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+    const result = await runDeconP1c(jobId, {
+      generateText: async () => ({ text: '[]' }),
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(result.status).toBe('done');
+    expect(listDeconEntities(MAT_REF, DERIVED_HASH)).toHaveLength(0);
+    const scoped = getDeconProduct(jobId, 'p1c', 'entities');
+    expect(scoped).not.toBeNull();
+    const scopedEntities = (scoped?.payload as { entities: Array<{ canonicalName: string }> })
+      .entities;
+    expect(scopedEntities.some((e) => e.canonicalName === '李逍遥')).toBe(true);
+    expect(scopedEntities.some((e) => e.canonicalName === '老道人')).toBe(false);
+    expect(getDeconPassState(jobId, 'p1c', 'all')).toMatchObject({
+      status: 'done',
+      outputRef: 'product:p1c:entities',
+    });
   });
 });

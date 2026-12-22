@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_TAVERN_PROJECT_BINDING,
@@ -39,6 +39,7 @@ export function cloneDefaultTavernBinding(): TavernProjectBinding {
     sceneOverrides: { ...DEFAULT_TAVERN_PROJECT_BINDING.sceneOverrides },
     matrixUserOverrides: [...DEFAULT_TAVERN_PROJECT_BINDING.matrixUserOverrides],
     derivedLeaderExcerpts: [...DEFAULT_TAVERN_PROJECT_BINDING.derivedLeaderExcerpts],
+    modelOverrides: [...DEFAULT_TAVERN_PROJECT_BINDING.modelOverrides],
   };
 }
 
@@ -52,38 +53,47 @@ export function resolveProjectTavernBindingPath(projectPath: string): string {
 
 /**
  * Pure-read loader for `<project>/.closure/tavern-binding.json`.
- * Zero filesystem side effects; `00000` showcase sandbox hard short-circuits to all-disabled default.
+ * Returns `null` when no project override file exists (or on invalid/sandbox target),
+ * distinguishing "inherits global binding" from an explicit project override.
  */
-export function readProjectTavernBinding(projectPath: string): TavernProjectBinding {
+export function readProjectTavernBindingIfExists(projectPath: string): TavernProjectBinding | null {
   if (typeof projectPath !== 'string' || projectPath.trim().length === 0) {
-    return cloneDefaultTavernBinding();
+    return null;
   }
   const resolvedRoot = path.resolve(projectPath);
   if (isShowcaseSandboxTarget({ projectPath: resolvedRoot, projectDir: resolvedRoot })) {
-    return cloneDefaultTavernBinding();
+    return null;
   }
 
   let bindingPath: string;
   try {
     bindingPath = resolveProjectTavernBindingPath(resolvedRoot);
   } catch {
-    return cloneDefaultTavernBinding();
+    return null;
   }
 
   if (!existsSync(bindingPath)) {
-    return cloneDefaultTavernBinding();
+    return null;
   }
 
   try {
     const raw = readFileSync(bindingPath, 'utf-8');
     const parsed = tavernProjectBindingSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) {
-      return cloneDefaultTavernBinding();
+      return null;
     }
     return parsed.data;
   } catch {
-    return cloneDefaultTavernBinding();
+    return null;
   }
+}
+
+/**
+ * Pure-read loader for `<project>/.closure/tavern-binding.json`.
+ * Zero filesystem side effects; `00000` showcase sandbox hard short-circuits to all-disabled default.
+ */
+export function readProjectTavernBinding(projectPath: string): TavernProjectBinding {
+  return readProjectTavernBindingIfExists(projectPath) ?? cloneDefaultTavernBinding();
 }
 
 /**
@@ -124,5 +134,40 @@ export async function writeProjectTavernBinding(
     registerSelfWrite(bindingPath);
     atomicWriteFileSync(bindingPath, `${JSON.stringify(stamped, null, 2)}\n`, 'utf-8');
     return stamped;
+  });
+}
+
+/**
+ * Removes `<project>/.closure/tavern-binding.json` so the project returns to inheriting
+ * the global Tavern binding. Enforces `assertNotShowcaseSandboxWrite`, `withProjectLock`,
+ * and `registerSelfWrite`.
+ */
+export async function deleteProjectTavernBinding(
+  projectPath: string,
+  options: WriteProjectTavernBindingOptions = {},
+): Promise<{ readonly removed: boolean }> {
+  const resolvedRoot = path.resolve(projectPath);
+  assertNotShowcaseSandboxWrite({ projectPath: resolvedRoot, projectDir: resolvedRoot });
+
+  const bindingPath = resolveProjectTavernBindingPath(resolvedRoot);
+  const [{ withProjectLock }, { registerSelfWrite }] = await Promise.all([
+    options.withLock
+      ? Promise.resolve({ withProjectLock: undefined })
+      : import('../../../fs/projectWriteLock'),
+    import('../../../fs/projectWatcher'),
+  ]);
+  const lockRunner =
+    options.withLock ??
+    (<T>(dir: string, op: () => Promise<T> | T) =>
+      withProjectLock!(dir, op, { allowReentrant: true }));
+
+  return lockRunner(resolvedRoot, () => {
+    assertNotShowcaseSandboxWrite({ projectPath: resolvedRoot, projectDir: resolvedRoot });
+    if (!existsSync(bindingPath)) {
+      return { removed: false };
+    }
+    registerSelfWrite(bindingPath);
+    unlinkSync(bindingPath);
+    return { removed: true };
   });
 }

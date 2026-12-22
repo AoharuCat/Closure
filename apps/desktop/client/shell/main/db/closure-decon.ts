@@ -14,6 +14,8 @@ import {
   deconPassStateSchema,
   deconProductRowSchema,
   deconReportRowSchema,
+  deconScopedDictionaryPayloadSchema,
+  deconScopedEntitiesPayloadSchema,
   deconStatsPayloadSchema,
   deconStylePayloadSchema,
   deconReviewRowSchema,
@@ -43,35 +45,26 @@ import {
   replaceDeconCanonEntries,
   resolveDeconJobScopeMap,
 } from './closure-canon';
-
-// ── E10.3a（task 09-05）W1：拆解管线表族 repository（job/断点 + 材料级事实层三表）──
-//
-// 一表一文件惯例（spec db-repository）：纯函数 + getDb() 单例 + snake_case 列 ↔ camelCase
-// record 集中映射。本文件管八表：closure_decon_job / closure_decon_pass_state /
-// closure_decon_facts / closure_decon_entity / closure_decon_dictionary（canon 归
-// closure-canon.ts）+ child B 三表 closure_decon_product / closure_decon_report /
-// closure_decon_review（E10.3b W1——job 键控非材料级，级联随 job/材料走）。同步函数保持
-// 同步（事务边界纪律）。
-//
-// 🔑 事实层三表材料级键控（F-07）：键 = (material_ref, derived_hash)——非 job 私有，跨 job
-// 复用（同指纹新 job 继承 P1 产物零重算）；job 删除**不**清三表，材料删除（级联四清）才清。
-//
-// 🔴 级联四清（F-02，W6 接 materials:delete）：deleteDeconProductsByMaterial 按 materialId
-// 尾缀匹配（material_ref 恒以 `mat-<12hex>` 16 字符结尾——生产写点值域单源在
-// shared-contracts deconMaterialRef；**勿按 schema DEFAULT 或 LIKE 通配猜**，substr 精确比对）。
-//
-// expected_downstream_consumers:
-// - W2 decon/deconJob.ts（状态机 + inflight 守卫 + 断点重入 + 双指纹 stale）。
-// - W3-W5 P1a/P1b/P1c/P2 管线（产物落库 + pass_state 同事务写）。
-// - child B W2-W5 管线（P3a/P3b/P4/P5 产物落 product/report + 闸门行读写——E10.3b）。
-// - W6 deconIpc（通道族取数 + products/reports/approve-review/export-style 消费面）+
-//   materials:delete 级联扩展。
+export {
+  carryoverDeconChapterFacts,
+  computeChapterContentHash,
+  listSkippedDeconPassStates,
+  markDeconPassStateForceSkipped,
+  resetSkippedDeconPassStates,
+  shiftAndVerifyDeconSpan,
+  type DeconCarryoverChapter,
+  type DeconCarryoverInput,
+  type DeconCarryoverResult,
+} from './closureDeconCarryover';
 
 interface DeconJobSqlRow {
   job_id: string;
   material_ref: string;
   tier: string;
   dimensions_json: string;
+  scope_json?: string | null;
+  concurrency?: number | null;
+  model_overrides_json?: string | null;
   status: string;
   budget_json: string;
   cost_json: string;
@@ -85,7 +78,7 @@ interface DeconJobSqlRow {
 function parseJsonSafe(
   raw: string,
   jobId: string,
-  column: 'budget_json' | 'cost_json',
+  column: 'budget_json' | 'cost_json' | 'scope_json' | 'model_overrides_json',
 ): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -125,12 +118,19 @@ function rowToJob(r: DeconJobSqlRow): DeconJob | null {
     );
     return null;
   }
+  const scope = r.scope_json ? parseJsonSafe(r.scope_json, r.job_id, 'scope_json') : undefined;
+  const modelOverrides = r.model_overrides_json
+    ? parseJsonSafe(r.model_overrides_json, r.job_id, 'model_overrides_json')
+    : undefined;
   try {
     return deconJobSchema.parse({
       jobId: r.job_id,
       materialRef: r.material_ref,
       tier: r.tier,
       dimensions,
+      ...(scope !== undefined && scope !== null ? { scope } : {}),
+      ...(typeof r.concurrency === 'number' ? { concurrency: r.concurrency } : {}),
+      ...(modelOverrides !== undefined && modelOverrides !== null ? { modelOverrides } : {}),
       status: r.status,
       budget,
       cost,
@@ -149,31 +149,29 @@ function rowToJob(r: DeconJobSqlRow): DeconJob | null {
   }
 }
 
-/** job upsert（冲突键 jobId——全量行替换，无部分更新漂移面；调用方控制 createdAt/updatedAt 可测）。 */
 export function upsertDeconJob(job: DeconJob): void {
   getDb()
     .prepare(
       `INSERT INTO closure_decon_job
-         (job_id, material_ref, tier, dimensions_json, status, budget_json, cost_json,
-          material_content_hash, derived_hash, error, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+         (job_id, material_ref, tier, dimensions_json, scope_json, concurrency, model_overrides_json,
+          status, budget_json, cost_json, material_content_hash, derived_hash, error, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(job_id) DO UPDATE SET
-         material_ref=excluded.material_ref,
-         tier=excluded.tier,
-         dimensions_json=excluded.dimensions_json,
-         status=excluded.status,
-         budget_json=excluded.budget_json,
-         cost_json=excluded.cost_json,
-         material_content_hash=excluded.material_content_hash,
-         derived_hash=excluded.derived_hash,
-         error=excluded.error,
-         updated_at=excluded.updated_at`,
+         material_ref=excluded.material_ref, tier=excluded.tier, dimensions_json=excluded.dimensions_json,
+         scope_json=excluded.scope_json, concurrency=excluded.concurrency,
+         model_overrides_json=excluded.model_overrides_json, status=excluded.status,
+         budget_json=excluded.budget_json, cost_json=excluded.cost_json,
+         material_content_hash=excluded.material_content_hash, derived_hash=excluded.derived_hash,
+         error=excluded.error, updated_at=excluded.updated_at`,
     )
     .run(
       job.jobId,
       job.materialRef,
       job.tier,
       JSON.stringify(job.dimensions),
+      job.scope !== undefined ? JSON.stringify(job.scope) : null,
+      job.concurrency ?? null,
+      job.modelOverrides !== undefined ? JSON.stringify(job.modelOverrides) : null,
       job.status,
       budgetToJson(job),
       costToJson(job),
@@ -278,6 +276,8 @@ interface DeconPassStateSqlRow {
   status: string;
   output_ref: string | null;
   output_hash: string | null;
+  error_kind?: string | null;
+  error_note?: string | null;
   updated_at: string;
 }
 
@@ -290,6 +290,8 @@ function rowToPassState(r: DeconPassStateSqlRow): DeconPassState | null {
       status: r.status,
       outputRef: r.output_ref,
       outputHash: r.output_hash,
+      ...(r.error_kind !== undefined && r.error_kind !== null ? { errorKind: r.error_kind } : {}),
+      ...(r.error_note !== undefined && r.error_note !== null ? { errorNote: r.error_note } : {}),
       updatedAt: r.updated_at,
     });
   } catch (err) {
@@ -301,18 +303,15 @@ function rowToPassState(r: DeconPassStateSqlRow): DeconPassState | null {
   }
 }
 
-/** pass_state upsert（UNIQUE(job_id,pass,unit) 冲突全量替换——重跑/续跑同面）。 */
 export function upsertDeconPassState(state: DeconPassState): void {
   getDb()
     .prepare(
       `INSERT INTO closure_decon_pass_state
-         (job_id, pass, unit, status, output_ref, output_hash, updated_at)
-       VALUES (?,?,?,?,?,?,?)
+         (job_id, pass, unit, status, output_ref, output_hash, error_kind, error_note, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?)
        ON CONFLICT(job_id, pass, unit) DO UPDATE SET
-         status=excluded.status,
-         output_ref=excluded.output_ref,
-         output_hash=excluded.output_hash,
-         updated_at=excluded.updated_at`,
+         status=excluded.status, output_ref=excluded.output_ref, output_hash=excluded.output_hash,
+         error_kind=excluded.error_kind, error_note=excluded.error_note, updated_at=excluded.updated_at`,
     )
     .run(
       state.jobId,
@@ -321,6 +320,8 @@ export function upsertDeconPassState(state: DeconPassState): void {
       state.status,
       state.outputRef,
       state.outputHash,
+      state.errorKind ?? null,
+      state.errorNote ?? null,
       state.updatedAt,
     );
 }
@@ -348,16 +349,7 @@ export function listDeconPassStates(jobId: string): DeconPassState[] {
   });
 }
 
-/**
- * F16 清理侧：DELETE 本 job 的 `(pass,'all','failed')` **非法形态** pass_state 行（材料级
- * 前置失败留下的化石——写侧已改 transition-only 不再新产；本函数在 startDeconJob retry 续跑
- * 时收口历史遗留 + retry 前的失败残行，防 UI 聚合把它计入分母/误报红点）。返回删除行数。
- *
- * 非法 pass 清单**单源** = shared-contracts `DECON_ILLEGAL_ALL_UNIT_PASSES`（显式茎 +
- * `'p4:*'` 前缀约定，经 `DECON_LEGAL_ALL_UNIT_PASSES` 扣除 p4:style——其唯一合法 unit 是
- * 'all'，绝不误删；与 ui summarizeDeconPassStates 过滤共用同源）。新增逐 unit pass 只改
- * 契约常量，两侧自动同步。
- */
+/** 清理多 unit pass 的非法 `(pass,'all','failed')` 残留行。 */
 const ILLEGAL_ALL_EXPLICIT_PASSES = DECON_ILLEGAL_ALL_UNIT_PASSES.filter((p) => !p.endsWith('*'));
 const ILLEGAL_ALL_PASS_PREFIXES = DECON_ILLEGAL_ALL_UNIT_PASSES.filter((p) => p.endsWith('*')).map(
   (p) => p.slice(0, -1),
@@ -420,16 +412,26 @@ function rowToFacts(r: DeconFactsSqlRow): DeconChapterFacts | null {
   }
 }
 
-/** 逐章 facts upsert（同指纹同章重跑全量替换——P1 幂等面）。 */
-export function upsertDeconChapterFacts(row: DeconChapterFacts): void {
+/** 逐章 facts upsert（同指纹同章重跑全量替换；可选附 chapter_content_hash 供跨版本结转）。 */
+export function upsertDeconChapterFacts(
+  row: DeconChapterFacts,
+  chapterContentHash?: string | null,
+): void {
   getDb()
     .prepare(
-      `INSERT INTO closure_decon_facts (material_ref, derived_hash, chapter_index, facts_json)
-       VALUES (?,?,?,?)
+      `INSERT INTO closure_decon_facts (material_ref, derived_hash, chapter_index, facts_json, chapter_content_hash)
+       VALUES (?,?,?,?,?)
        ON CONFLICT(material_ref, derived_hash, chapter_index) DO UPDATE SET
-         facts_json=excluded.facts_json`,
+         facts_json=excluded.facts_json,
+         chapter_content_hash=COALESCE(excluded.chapter_content_hash, closure_decon_facts.chapter_content_hash)`,
     )
-    .run(row.materialRef, row.derivedHash, row.chapterIndex, JSON.stringify(row.facts));
+    .run(
+      row.materialRef,
+      row.derivedHash,
+      row.chapterIndex,
+      JSON.stringify(row.facts),
+      chapterContentHash ?? null,
+    );
 }
 
 /** 取单章 facts（child B 计量/手艺消费 + 继承校验面）。 */
@@ -632,21 +634,13 @@ interface DeconProductSqlRow {
   updated_at: string;
 }
 
-/**
- * product 行 payload 形状分派（写侧 zod 门的 schema 单源——spec long-running-pipeline
- * 「断点产物完整性」Pattern）：未登记形状的 pass×unit **一律拒收**（禁裸放——写侧放过坏
- * 形状 = 读侧投影静默丢 → hash 永不匹配 → 该 unit 每次重入重烧 LLM 且表面 done）。已登记：
- * p3a → labels（**unit 须纯章号** `^[0-9]+$`——CR-19）/ p3b:'arcs' → 弧切分 + 审计 /
- * p3b:'stats' → 统计族（E10.3b W2——p3b 只认 'arcs'|'stats' 两 unit 词形）/ p4:&lt;dim&gt;
- * （非 style）→ findings（**unit 须 ch:N|arc:N|all**——CR-19）/ **p4:style → 14 节风格
- * payload（unit 须 'all'）**（E10.3b W3b 转正——语义键对齐 agent style-card.ts，纯代码三节
- * refine 必出）。错形 unit（如 p3a 行 'all'/'ch:3'、p4:style 行 'ch:3'）在 schemaFor 分派
- * 即拒——unit 键读者（Number(unit) 章号解析等）不再吃 NaN/漏行。
- */
+/** product 行 payload 形状分派（写侧 zod 门，未登记 pass×unit 一律拒收）。 */
 const DECON_P3A_UNIT_PATTERN = /^[0-9]+$/;
 const DECON_P4_UNIT_PATTERN = /^(ch:[0-9]+|arc:[0-9]+|all)$/;
 
 function deconProductPayloadSchemaFor(pass: string, unit: string) {
+  if (pass === 'p1a') return unit === 'dictionary' ? deconScopedDictionaryPayloadSchema : null;
+  if (pass === 'p1c') return unit === 'entities' ? deconScopedEntitiesPayloadSchema : null;
   if (pass === 'p3a') return DECON_P3A_UNIT_PATTERN.test(unit) ? deconChapterLabelsSchema : null;
   if (pass === 'p3b') {
     if (unit === 'arcs') return deconArcsPayloadSchema;

@@ -243,6 +243,7 @@ describe('Tavern sovereignty artifact injection', () => {
       matrixUserOverrides: [],
       sceneOverrides: {},
       derivedLeaderExcerpts: [],
+      modelOverrides: [],
     };
     const mockPreset = {
       id: 'preset-style-1',

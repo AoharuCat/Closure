@@ -111,11 +111,7 @@ import {
 } from './nativeExternalTurnLifecycleHelpers';
 export { assertCliInvocationCapabilities };
 import { canAdmitCompactionSummaryAttempt } from './antigravityAcpHangGuards';
-import {
-  applyCliTavernToCompletion,
-  applyCliTavernToTurnInput,
-} from '../tavernCompat/carrier/cliTavernL1L2Bridge';
-import { pickCliTavernPrepHints } from '../piDurable/oneShotRoutingContext';
+import { executeManagedCliTurnWithTavern } from '../tavernCompat/carrier/cliTavernL1L2Bridge';
 export type {
   NativeExternalContextBoundary,
   NativeExternalPartial,
@@ -1305,7 +1301,6 @@ class NativeExternalInvocation {
     for (;;) {
       const attemptId = this.attemptId!;
       const index = this.invocationIndex;
-      let releaseValidation: (() => void) | undefined;
       try {
         if (this.httpCandidate) {
           await this.dispatchHttpRound(this.originalCarrier!);
@@ -1318,88 +1313,93 @@ class NativeExternalInvocation {
         await this.qualifyConsent();
         await this.assertPreparedCurrent();
         this.physical?.assertAvailable();
-        const runTarget = this.prepared ?? this.adapter;
-        const run =
-          'run' in runTarget ? runTarget.run.bind(runTarget) : runTarget.runTurn.bind(runTarget);
-        const { runInput, prepared: tavernPrepared } = applyCliTavernToTurnInput({
-          ...this.input,
-          protocol: this.adapter.protocol,
-          system,
-          messages: history,
-          signal: this.controller.signal,
-          budget: this.rootInput.budget,
-          ...pickCliTavernPrepHints(currentNativePreparationContext()),
-          nativeReference: {
-            conversationId: String(carrier.conversationId),
-            taskId: String(carrier.task),
-            attemptId,
-            originalRequestId: this.rootInput.requestId,
-            ...(carrier.cutoff === undefined ? {} : { entryId: String(carrier.cutoff) }),
-          },
-        });
-        const callbacks: CliTurnCallbacks = wireExternalTurnRuntimeCallbacks(
-          {
-            onModelIdentity: (identity, id) =>
-              this.attemptId !== attemptId
-                ? this.observeRetiredIdentity(attemptId, identity, id)
-                : this.observeModelIdentity(identity, id),
-            onDelta: (field, text) =>
-              this.attemptId !== attemptId
-                ? this.fail(new Error('cli-native-retired-provider-output'))
-                : this.emitDelta(field, text),
-            onAttemptDiscarded: () =>
-              void discardNativeConsumerDraft(
-                this.consumer,
-                this.attemptId === attemptId &&
-                  !this.contextError &&
-                  !this.releasedNativeOutput &&
-                  !this.seen.size &&
-                  !this.pending,
-                createEmitter,
-                () => this.updatePartialTarget(),
-              ),
-            onUsage: (usage, id) =>
-              this.attemptId !== attemptId
-                ? this.observeRetiredUsage(attemptId, usage)
-                : this.observeUsage(usage, id),
-            onVisibleRound: (id) => this.observeVisibleRound(`${index}:${id}`),
-            onInputMediaAccess: async () => {
-              const phase = currentNativeReleasePhase();
-              this.assertMediaReleaseAvailable(attemptId, phase);
-              await this.services!.assertExternalContinuation(
-                this.latestCarrier!,
-                this.originalCarrier!,
-                attemptId,
-              );
-              if (this.capabilities?.dynamicTools === 'rebuild' && this.input.executionSource)
-                await assertCliExecutionFiles(this.input.executionSource, this.controller.signal);
-              await this.assertPreparedCurrent();
-              await this.qualifyConsent();
-              for (const check of this.imageSourceChecks) check();
-              this.assertMediaReleaseAvailable(attemptId, phase);
-            },
-            onAssistant: (batch) =>
-              this.attemptId === attemptId
-                ? this.receiveBatch(batch)
-                : Promise.reject(new Error('cli-native-retired-provider-tool-refused')),
-          },
-          String(carrier.conversationId),
-          this.runtimeObservers,
-        );
-        if (this.prepared && isNativeReleaseConsent(this.qualifyConsent)) {
-          const prepared = this.prepared;
-          releaseValidation = registerNativeReleaseValidation(
-            prepared,
-            runInput,
-            callbacks,
-            (phase) => this.validateComposedRelease(attemptId, prepared, phase),
-          );
-        }
         this.cliPhysicalStarted = true;
         this.attemptStartedAtMs = Date.now();
-        return applyCliTavernToCompletion(await run(runInput, callbacks), tavernPrepared, {
-          hadToolCalls: this.seen.size > 0,
-          hasOutputSchema: runInput.generation?.outputSchema !== undefined,
+        return await executeManagedCliTurnWithTavern({
+          baseInput: {
+            ...this.input,
+            protocol: this.adapter.protocol,
+            system,
+            messages: history,
+            signal: this.controller.signal,
+            budget: this.rootInput.budget,
+            nativeReference: {
+              conversationId: String(carrier.conversationId),
+              taskId: String(carrier.task),
+              attemptId,
+              originalRequestId: this.rootInput.requestId,
+              ...(carrier.cutoff === undefined ? {} : { entryId: String(carrier.cutoff) }),
+            },
+          },
+          prepContext: currentNativePreparationContext(),
+          adapter: this.adapter,
+          getPrepared: () => this.prepared,
+          setPrepared: (next) => {
+            this.prepared = next;
+          },
+          assertPreparedCurrent: () => this.assertPreparedCurrent(),
+          modelVision: this.mediaModel?.vision,
+          buildCallbacks: () =>
+            wireExternalTurnRuntimeCallbacks(
+              {
+                onModelIdentity: (identity, id) =>
+                  this.attemptId !== attemptId
+                    ? this.observeRetiredIdentity(attemptId, identity, id)
+                    : this.observeModelIdentity(identity, id),
+                onDelta: (field, text) =>
+                  this.attemptId !== attemptId
+                    ? this.fail(new Error('cli-native-retired-provider-output'))
+                    : this.emitDelta(field, text),
+                onAttemptDiscarded: () =>
+                  void discardNativeConsumerDraft(
+                    this.consumer,
+                    this.attemptId === attemptId &&
+                      !this.contextError &&
+                      !this.releasedNativeOutput &&
+                      !this.seen.size &&
+                      !this.pending,
+                    createEmitter,
+                    () => this.updatePartialTarget(),
+                  ),
+                onUsage: (usage, id) =>
+                  this.attemptId !== attemptId
+                    ? this.observeRetiredUsage(attemptId, usage)
+                    : this.observeUsage(usage, id),
+                onVisibleRound: (id) => this.observeVisibleRound(`${index}:${id}`),
+                onInputMediaAccess: async () => {
+                  const phase = currentNativeReleasePhase();
+                  this.assertMediaReleaseAvailable(attemptId, phase);
+                  await this.services!.assertExternalContinuation(
+                    this.latestCarrier!,
+                    this.originalCarrier!,
+                    attemptId,
+                  );
+                  if (this.capabilities?.dynamicTools === 'rebuild' && this.input.executionSource)
+                    await assertCliExecutionFiles(
+                      this.input.executionSource,
+                      this.controller.signal,
+                    );
+                  await this.assertPreparedCurrent();
+                  await this.qualifyConsent();
+                  for (const check of this.imageSourceChecks) check();
+                  this.assertMediaReleaseAvailable(attemptId, phase);
+                },
+                onAssistant: (batch) =>
+                  this.attemptId === attemptId
+                    ? this.receiveBatch(batch)
+                    : Promise.reject(new Error('cli-native-retired-provider-tool-refused')),
+              },
+              String(carrier.conversationId),
+              this.runtimeObservers,
+            ),
+          registerReleaseValidation: (prepared, inp, cbs) =>
+            isNativeReleaseConsent(this.qualifyConsent)
+              ? registerNativeReleaseValidation(prepared, inp, cbs, (phase) =>
+                  this.validateComposedRelease(attemptId, prepared, phase),
+                )
+              : undefined,
+          hasToolSideEffects: () => this.seen.size > 0,
+          isAborted: () => this.controller.signal.aborted || this.rootInput.signal.aborted,
         });
       } catch (error) {
         if (
@@ -1512,8 +1512,6 @@ class NativeExternalInvocation {
           history = await this.prepareCliHistory(fallbackProjected.history, this.originalCarrier!);
         }
         this.fallbacks.onSelected?.(candidate);
-      } finally {
-        releaseValidation?.();
       }
     }
   }

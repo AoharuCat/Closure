@@ -85,6 +85,7 @@ export function prepareDeconNativeOperation(
     source: 'decon',
     invocationKey: `decon:${job.jobId}:${job.materialContentHash}:${job.derivedHash}`,
     allowCreate,
+    ...(job.modelOverrides?.extraction ? { modelOverrides: job.modelOverrides } : {}),
     ...(retryUnits?.length
       ? {
           authorRetry: captureNativeModelRetry({

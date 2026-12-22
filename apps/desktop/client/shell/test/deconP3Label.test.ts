@@ -521,7 +521,10 @@ maybe('runDeconP3a（db 编排）', () => {
 
   it('断点续跑：章 1 失败挂起 → 重跑章 0 零重调（mock 计数）→ 全章 done；再跑全 skip 零调用', async () => {
     seedDict();
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -532,7 +535,7 @@ maybe('runDeconP3a（db 编排）', () => {
     const failing = async (): Promise<{ text: string }> => {
       const { ci, seg } = flat[run1]!;
       run1 += 1;
-      if (run1 === 2) throw new Error('LLM 炸了'); // 章 1 的首次调用失败
+      if (run1 === 2) throw new Error('HTTP 401 invalid_api_key'); // 章 1 致命配置失败立即中止
       return { text: labelsJsonFor(ci, seg) };
     };
     const first = await runDeconP3a(jobId, {
@@ -702,7 +705,10 @@ maybe('runDeconP3a（db 编排）', () => {
   });
 
   it('中断韧性：章 1 调用期间 pause 翻态 → 本章完成落库后优雅停 → resume 续跑尾章', async () => {
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -877,7 +883,7 @@ maybe('runDeconP3a（db 编排）', () => {
     };
     let calls = 0;
     const gen = async (): Promise<{ text: string }> => {
-      const seg = segs[calls]!;
+      const seg = segs[calls % segs.length]!;
       calls += 1;
       return { text: capJson(seg) };
     };
@@ -886,13 +892,47 @@ maybe('runDeconP3a（db 编排）', () => {
       readDerivedText: () => longDerived,
       now: () => NOW,
     });
-    expect(result.status).toBe('failed');
-    if (result.status === 'failed') {
-      expect(result.message).toContain('合并后共 400 条');
-      expect(result.message).toContain('超过上限 300');
-    }
-    expect(calls).toBe(2); // 两段都烧完才在合并面拦截（合并帽语义——非段内提前拦）
-    expect(getDeconPassState(jobId, 'p3a', '0')?.status).toBe('failed');
+    expect(result.status).toBe('done');
+    expect(calls).toBe(4); // 首次合并超限 + 纠偏重试 1 次仍超限 -> 隔离
+    expect(getDeconPassState(jobId, 'p3a', '0')).toMatchObject({
+      status: 'skipped_error',
+      errorKind: 'parse_or_schema',
+    });
+    expect(getDeconPassState(jobId, 'p3a', '0')?.errorNote).toContain('合并后共 400 条');
     expect(listDeconProducts(jobId, 'p3a')).toHaveLength(0); // 超帽章零落库
+  });
+
+  it('单章 content_filter 零盲目重试隔离跳过，其余章正常落库且并发记账守恒', async () => {
+    seedDict();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 3 },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+    const flat = flatCalls();
+    const hitUnits: string[] = [];
+    const gen = async (input: { requestKey?: string }): Promise<{ text: string }> => {
+      const unit = input.requestKey?.split(':')[1] ?? '';
+      hitUnits.push(unit);
+      if (unit === '1') throw new Error('content_filter');
+      const found = flat.find((f) => String(f.ci) === unit)!;
+      return { text: labelsJsonFor(found.ci, found.seg) };
+    };
+    const res = await runDeconP3a(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res.status).toBe('done');
+    expect(hitUnits.filter((u) => u === '1')).toHaveLength(1);
+    expect(getDeconPassState(jobId, 'p3a', '1')).toMatchObject({
+      status: 'skipped_error',
+      errorKind: 'content_filter',
+    });
+    expect(listDeconProducts(jobId, 'p3a')).toHaveLength(2);
+    expect(getDeconJob(jobId)?.cost.byPass.p3a?.calls).toBe(2);
   });
 });

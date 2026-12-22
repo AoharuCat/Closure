@@ -42,9 +42,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
   resolveSummaryModel: () => null,
-  resolveModel: () => {
+  resolveModel: vi.fn(() => {
     throw new Error('resolveModel should not be called');
-  },
+  }),
 }));
 vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
@@ -60,20 +60,34 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
+  carryoverDeconChapterFacts,
+  computeChapterContentHash,
   deleteDeconProductsByMaterial,
   getDeconDictionary,
   getDeconJob,
+  getDeconPassState,
   getDeconProduct,
   listDeconChapterFacts,
   listDeconEntities,
   listDeconPassStates,
   listDeconProducts,
   listDeconReviews,
+  upsertDeconChapterFacts,
   upsertDeconJob,
+  upsertDeconPassState,
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconReview,
 } from '../main/db/closure-decon';
+import { ensureDeconSchemaMigrations } from '../main/db/closureDeconMigrations';
+import {
+  captureNativeOperation,
+  readNativeOperationCapture,
+} from '../main/runtime/piDurable/nativeOperation';
+import { resolveModel } from '../main/ipc/modelGatewayIpc';
+import { resolveTaskModel } from '@closure/desktop-agent';
+import { prepareDeconNativeOperation } from '../main/decon/deconNativeOperation';
+import { installDeconLlmCore } from '../main/decon/deconLlmCore';
 // namespace 面：CR-12 用 vi.spyOn 模拟闸门行初始化中途失败（mirror closureChainIpc 对
 // projectWriteLock 的 spyOn 先例——Vite transform 下具名导入经同一模块对象路由，spy 可拦截）。
 import * as closureDeconDb from '../main/db/closure-decon';
@@ -1798,3 +1812,512 @@ describe('buildDeconPhaseSteps（phases 动态化矩阵）', () => {
     ]);
   });
 });
+
+maybe(
+  '拆书核心底座高风险不变量（CHECK 重建迁移 / 连载哈希结转 / scope+retry+forceSkip / extraction 模型覆写）',
+  () => {
+    beforeAll(async () => {
+      await clean();
+      getDb();
+      globalOwner = await bindTestGlobalMaterialOwner(TEST_HOME);
+    });
+
+    afterAll(async () => {
+      await clean();
+    });
+
+    beforeEach(() => {
+      const db = getDb();
+      for (const t of [
+        'closure_decon_pass_state',
+        'closure_decon_job',
+        'closure_decon_facts',
+        'closure_decon_entity',
+        'closure_decon_dictionary',
+        'closure_canon_entry',
+        'closure_decon_product',
+        'closure_decon_report',
+        'closure_decon_review',
+        'closure_material',
+      ]) {
+        db.prepare(`DELETE FROM ${t}`).run();
+      }
+      upsertMaterialRow(mkMaterial());
+    });
+
+    it('closure_decon_pass_state 旧表 CHECK 约束事务重建迁移：保留既有行且支持 skipped_error 与幂等重入', () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Database = require('better-sqlite3');
+      const mem = new Database(':memory:');
+      try {
+        mem.exec(`
+        CREATE TABLE closure_decon_job (
+          job_id TEXT PRIMARY KEY, material_ref TEXT NOT NULL, tier TEXT NOT NULL,
+          dimensions_json TEXT NOT NULL, status TEXT NOT NULL, budget_json TEXT NOT NULL,
+          cost_json TEXT NOT NULL, material_content_hash TEXT NOT NULL, derived_hash TEXT NOT NULL,
+          error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE closure_decon_facts (
+          material_ref TEXT NOT NULL, derived_hash TEXT NOT NULL, chapter_index INTEGER NOT NULL,
+          facts_json TEXT NOT NULL, PRIMARY KEY (material_ref, derived_hash, chapter_index)
+        );
+        CREATE TABLE closure_decon_pass_state (
+          job_id TEXT NOT NULL, pass TEXT NOT NULL, unit TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('pending','running','done','failed','capped')),
+          output_ref TEXT, output_hash TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+          PRIMARY KEY (job_id, pass, unit)
+        );
+      `);
+        mem
+          .prepare(
+            "INSERT INTO closure_decon_pass_state (job_id, pass, unit, status, output_ref, output_hash) VALUES ('decon-111111111111','p1b','0','done','facts:0',?)",
+          )
+          .run(DERIVED_HASH);
+        expect(() =>
+          mem
+            .prepare(
+              "INSERT INTO closure_decon_pass_state (job_id, pass, unit, status) VALUES ('decon-111111111111','p1b','1','skipped_error')",
+            )
+            .run(),
+        ).toThrow();
+
+        ensureDeconSchemaMigrations(mem);
+        ensureDeconSchemaMigrations(mem); // 幂等
+
+        mem
+          .prepare(
+            "INSERT INTO closure_decon_pass_state (job_id, pass, unit, status, error_kind, error_note) VALUES ('decon-111111111111','p1b','1','skipped_error','content_filter','safe-note')",
+          )
+          .run();
+        const rows = mem
+          .prepare(
+            'SELECT unit, status, error_kind, error_note FROM closure_decon_pass_state ORDER BY unit ASC',
+          )
+          .all() as Array<{
+          unit: string;
+          status: string;
+          error_kind: string | null;
+          error_note: string | null;
+        }>;
+        expect(rows).toEqual([
+          { unit: '0', status: 'done', error_kind: null, error_note: null },
+          {
+            unit: '1',
+            status: 'skipped_error',
+            error_kind: 'content_filter',
+            error_note: 'safe-note',
+          },
+        ]);
+        const jobCols = (
+          mem.pragma('table_info(closure_decon_job)') as Array<{ name: string }>
+        ).map((c) => c.name);
+        expect(jobCols).toEqual(
+          expect.arrayContaining(['scope_json', 'concurrency', 'model_overrides_json']),
+        );
+        const factCols = (
+          mem.pragma('table_info(closure_decon_facts)') as Array<{ name: string }>
+        ).map((c) => c.name);
+        expect(factCols).toContain('chapter_content_hash');
+      } finally {
+        mem.close();
+      }
+    });
+
+    it('连载更新 chapter_content_hash 跨 derived_hash 结转：偏移平移 + 锚点复核通过结转、坏锚安全跳过', () => {
+      const ch0 = FIXTURE.chapters[0]!;
+      const ch1 = FIXTURE.chapters[1]!;
+      const matRef = `global:${MAT_ID}`;
+      const ch0Hash = computeChapterContentHash(DERIVED.slice(ch0.charStart, ch0.charEnd));
+      const ch1Hash = computeChapterContentHash(DERIVED.slice(ch1.charStart, ch1.charEnd));
+      const ch0Blocks = BLOCKS.map((b, idx) => ({ b, idx })).filter(
+        ({ b }) => b.end > ch0.charStart && b.start < ch0.charEnd,
+      );
+      const ch1Blocks = BLOCKS.map((b, idx) => ({ b, idx })).filter(
+        ({ b }) => b.end > ch1.charStart && b.start < ch1.charEnd,
+      );
+      upsertDeconChapterFacts(
+        {
+          materialRef: matRef,
+          derivedHash: DERIVED_HASH,
+          chapterIndex: 0,
+          facts: {
+            synopsis: '第1章摘要',
+            entities: [
+              {
+                name: '李逍遥',
+                type: 'person',
+                span: {
+                  chapterIndex: 0,
+                  charStart: ch0Blocks[0]!.b.start,
+                  charEnd: ch0Blocks[0]!.b.end,
+                  paraStart: ch0Blocks[0]!.idx,
+                  paraEnd: ch0Blocks[0]!.idx + 1,
+                },
+              },
+            ],
+            events: [],
+            relationshipEdges: [],
+            foreshadowPlanted: [],
+            infoGap: [],
+          },
+        },
+        ch0Hash,
+      );
+      // 写入坏锚（超出边界）验证安全跳过
+      upsertDeconChapterFacts(
+        {
+          materialRef: matRef,
+          derivedHash: DERIVED_HASH,
+          chapterIndex: 1,
+          facts: {
+            synopsis: '坏锚章',
+            entities: [
+              {
+                name: '古碑',
+                type: 'item',
+                span: {
+                  chapterIndex: 1,
+                  charStart: ch1Blocks[0]!.b.start + 3,
+                  charEnd: ch1Blocks[0]!.b.end,
+                  paraStart: ch1Blocks[0]!.idx,
+                  paraEnd: ch1Blocks[0]!.idx + 1,
+                },
+              },
+            ],
+            events: [],
+            relationshipEdges: [],
+            foreshadowPlanted: [],
+            infoGap: [],
+          },
+        },
+        ch1Hash,
+      );
+
+      // 模拟前置新增序章 + 末尾追加第 4 章导致偏移整体平移
+      const extended = composeFixture([
+        '序章：风雨欲来。\n\n山雨欲来风满楼。',
+        CH0,
+        CH1,
+        CH2,
+        '第5段新增连载章。',
+      ]);
+      const extBlocks = splitParagraphBlocks(extended.derived);
+      const newHash = sha(extended.derived);
+
+      const res = carryoverDeconChapterFacts({
+        materialRef: matRef,
+        newDerivedHash: newHash,
+        newDerived: extended.derived,
+        newChapters: extended.chapters,
+        newBlocks: extBlocks,
+        oldDerived: DERIVED,
+        oldChapters: FIXTURE.chapters,
+        oldBlocks: BLOCKS,
+      });
+      expect(res.carriedChapters).toEqual([1]); // 原 ch0 平移为新 ch1
+      expect(res.skippedChapters).toEqual([2]); // 原 ch1 坏锚安全跳过
+      const carried = listDeconChapterFacts(matRef, newHash);
+      expect(carried).toHaveLength(1);
+      expect(carried[0]!.chapterIndex).toBe(1);
+      expect(carried[0]!.facts.entities[0]!.span.chapterIndex).toBe(1);
+      expect(
+        extended.derived.slice(
+          carried[0]!.facts.entities[0]!.span.charStart,
+          carried[0]!.facts.entities[0]!.span.charEnd,
+        ),
+      ).toBe(DERIVED.slice(ch0Blocks[0]!.b.start, ch0Blocks[0]!.b.end));
+
+      // 不传 oldChapters/oldDerived（模拟重摄取覆盖旧派生文件）+ 显式 oldDerivedHash 仍能自动推导前插平移偏移并结转
+      const newHashInferred = sha(`${extended.derived}\n`);
+      const inferred = carryoverDeconChapterFacts({
+        materialRef: matRef,
+        newDerivedHash: newHashInferred,
+        newDerived: extended.derived,
+        newChapters: extended.chapters,
+        newBlocks: extBlocks,
+        oldDerivedHash: DERIVED_HASH,
+      });
+      expect(inferred.carriedChapters).toEqual([1]);
+      expect(inferred.skippedChapters).toEqual([2]);
+      const carriedInferred = listDeconChapterFacts(matRef, newHashInferred);
+      expect(carriedInferred).toHaveLength(1);
+      expect(
+        extended.derived.slice(
+          carriedInferred[0]!.facts.entities[0]!.span.charStart,
+          carriedInferred[0]!.facts.entities[0]!.span.charEnd,
+        ),
+      ).toBe(DERIVED.slice(ch0Blocks[0]!.b.start, ch0Blocks[0]!.b.end));
+    });
+
+    it('getDecon 读局部范围有效词典/实体，且 stale/done 调 forceSkipUnit 零脏写', async () => {
+      let currentDerivedHash = DERIVED_HASH;
+      const handlers: DeconIpcHandlers = createDeconIpcHandlers({
+        now: () => NOW,
+        readCurrentFingerprints: () => ({
+          materialContentHash: CONTENT_HASH,
+          derivedHash: currentDerivedHash,
+        }),
+        readMaterialDerivedText: () => DERIVED,
+        runPipeline: async () => ({ status: 'done' }),
+        event: mainFrame().event,
+      });
+
+      const created = await handlers.createDecon({
+        materialId: MAT_ID,
+        tier: 'coarse',
+        scope: { mode: 'head', count: 2 },
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      const jobId = created.job.jobId;
+
+      // 仅写 job 级 closure_decon_product（不写材料级 dictionary/entity）→ getDecon 仍须读到局部范围词典与实体
+      expect(
+        upsertDeconProduct({
+          jobId,
+          pass: 'p1a',
+          unit: 'dictionary',
+          payload: {
+            materialRef: created.job.materialRef,
+            derivedHash: DERIVED_HASH,
+            entries: [{ name: '李逍遥', type: 'person', confidence: 0.92 }],
+          },
+          updatedAt: NOW.toISOString(),
+        }),
+      ).toBe(true);
+      expect(
+        upsertDeconProduct({
+          jobId,
+          pass: 'p1c',
+          unit: 'entities',
+          payload: {
+            entities: [
+              {
+                materialRef: created.job.materialRef,
+                derivedHash: DERIVED_HASH,
+                canonicalName: '李逍遥',
+                type: 'person',
+                aliases: ['逍遥'],
+                mentions: [{ chapterIndex: 0, count: 2 }],
+                audit: {},
+              },
+            ],
+          },
+          updatedAt: NOW.toISOString(),
+        }),
+      ).toBe(true);
+
+      const detail = await handlers.getDecon({ jobId });
+      expect(detail?.fresh).toBe(true);
+      expect(detail?.dictionary?.entries.map((e) => e.name)).toEqual(['李逍遥']);
+      expect(detail?.entities.map((e) => e.canonicalName)).toEqual(['李逍遥']);
+
+      // done 状态严禁执行 forceSkipUnit，零脏写 pass_state
+      upsertDeconJob({ ...created.job, status: 'done' });
+      const doneForce = await handlers.startDecon({
+        jobId,
+        forceSkipUnit: { pass: 'p1b', unit: '0', note: '不应写入' },
+      });
+      expect(doneForce.ok).toBe(false);
+      if (!doneForce.ok) expect(doneForce.error).toBe('invalid-state');
+      expect(getDeconPassState(jobId, 'p1b', '0')).toBeNull();
+
+      // 双指纹失配（stale）下调 forceSkipUnit 必须前置拒收且零脏写 pass_state
+      upsertDeconJob({ ...created.job, status: 'failed' });
+      currentDerivedHash = sha(`${DERIVED}\nchanged`);
+      const staleForce = await handlers.startDecon({
+        jobId,
+        forceSkipUnit: { pass: 'p1b', unit: '0', note: 'stale不应写入' },
+      });
+      expect(staleForce.ok).toBe(false);
+      if (!staleForce.ok) expect(staleForce.error).toBe('stale-fingerprints');
+      expect(getDeconPassState(jobId, 'p1b', '0')).toBeNull();
+      expect(getDeconJob(jobId)?.status).toBe('stale');
+    });
+
+    it('decon:create 持久化 scope/concurrency/modelOverrides，decon:start 支持 retrySkippedUnits 与 forceSkipUnit 并守双轨隔离', async () => {
+      const capturedCalls: Array<{
+        jobId: string;
+        retryUnits?: readonly { pass: string; unit: string }[];
+      }> = [];
+      const handlers: DeconIpcHandlers = createDeconIpcHandlers({
+        now: () => NOW,
+        readCurrentFingerprints: () => ({
+          materialContentHash: CONTENT_HASH,
+          derivedHash: DERIVED_HASH,
+        }),
+        readMaterialDerivedText: () => DERIVED,
+        runPipeline: async (jobId, _newRev, retryUnits) => {
+          capturedCalls.push({ jobId, retryUnits });
+          return { status: 'done' };
+        },
+        event: mainFrame().event,
+      });
+
+      const created = await handlers.createDecon({
+        materialId: MAT_ID,
+        tier: 'coarse',
+        scope: { mode: 'head', count: 2 },
+        concurrency: 4,
+        modelOverrides: { extraction: { keyId: 'cheap-key', modelId: 'fast-mini' } },
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      expect(created.job.scope).toEqual({ mode: 'head', count: 2 });
+      expect(created.job.concurrency).toBe(4);
+      expect(created.job.modelOverrides).toEqual({
+        extraction: { keyId: 'cheap-key', modelId: 'fast-mini' },
+      });
+
+      // 验证 prepareDeconNativeOperation 将 job.modelOverrides 透传给 createOperation
+      const createOpSpy = vi.fn(() => ({
+        generateText: vi.fn(),
+        assertCurrent: vi.fn(),
+        cancel: vi.fn(),
+      }));
+      installDeconLlmCore({ generateText: vi.fn(), createOperation: createOpSpy });
+      try {
+        prepareDeconNativeOperation(created.job, true);
+        expect(createOpSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            modelOverrides: { extraction: { keyId: 'cheap-key', modelId: 'fast-mini' } },
+          }),
+        );
+      } finally {
+        __clearDeconLlmCoreForTest();
+      }
+
+      // 模拟任务已 done 但第 1 章为 skipped_error → retrySkippedUnits='all' 复位并触发续跑
+      upsertDeconJob({ ...created.job, status: 'done' });
+      upsertDeconPassState({
+        jobId: created.job.jobId,
+        pass: 'p1b',
+        unit: '1',
+        status: 'skipped_error',
+        outputRef: null,
+        outputHash: null,
+        errorKind: 'content_filter',
+        errorNote: '内容安全审核拦截，已自动隔离跳过',
+        updatedAt: NOW.toISOString(),
+      });
+
+      const retried = await handlers.startDecon({
+        jobId: created.job.jobId,
+        retrySkippedUnits: 'all',
+      });
+      expect(retried.ok).toBe(true);
+      if (!retried.ok) return;
+      expect(retried.noop).toBe(false);
+      expect(getDeconPassState(created.job.jobId, 'p1b', '1')?.status).toBe('pending');
+      expect(capturedCalls.at(-1)?.retryUnits).toEqual([{ pass: 'p1b', unit: '1' }]);
+
+      // 模拟任务 failed 在某章 → forceSkipUnit 标记 skipped_error 并续跑
+      upsertDeconJob({ ...created.job, status: 'failed', error: '单章解析失败' });
+      upsertDeconPassState({
+        jobId: created.job.jobId,
+        pass: 'p1b',
+        unit: '0',
+        status: 'failed',
+        outputRef: null,
+        outputHash: null,
+        updatedAt: NOW.toISOString(),
+      });
+      const forced = await handlers.startDecon({
+        jobId: created.job.jobId,
+        forceSkipUnit: { pass: 'p1b', unit: '0', note: '作者手动跳过' },
+      });
+      expect(forced.ok).toBe(true);
+      expect(getDeconPassState(created.job.jobId, 'p1b', '0')?.status).toBe('skipped_error');
+      expect(getDeconPassState(created.job.jobId, 'p1b', '0')?.errorNote).toBe('作者手动跳过');
+
+      // 全龄上下文拒绝访问 adult_only 拆书任务的 startDecon（双轨 Fail-Closed）
+      const adultMat: Material = {
+        ...mkMaterial(),
+        materialId: 'mat-abcdef000001',
+        provenance: { ...mkMaterial().provenance, sourcePath: 'adult-novel.txt' },
+        ratingScope: 'adult_only',
+      };
+      upsertMaterialRow(adultMat);
+      const adultJob = {
+        ...created.job,
+        jobId: 'decon-abcdef000001',
+        materialRef: `global:${adultMat.materialId}`,
+        status: 'paused' as const,
+      };
+      upsertDeconJob(adultJob);
+      const denied = await handlers.startDecon({
+        jobId: adultJob.jobId,
+        retrySkippedUnits: 'all',
+      });
+      expect(denied.ok).toBe(false);
+    });
+
+    it('captureNativeOperation：explicitModelRef 仅冻结进 extraction 槽且非法 keyId Fail-Closed 拒绝', () => {
+      const mockResolveModel = vi.mocked(resolveModel);
+      const mockResolveTaskModel = vi.mocked(resolveTaskModel);
+      mockResolveTaskModel.mockImplementation((slot) =>
+        slot === 'review-judge'
+          ? { keyId: 'global-review', modelId: 'judge-model' }
+          : { keyId: 'global-extract', modelId: 'default-extract' },
+      );
+      mockResolveModel.mockImplementation((ref) => {
+        if (ref.keyId === 'bad-key') throw new Error('unknown keyId: bad-key');
+        return {
+          keyId: ref.keyId,
+          modelId: ref.modelId,
+          protocol: 'openai-compatible',
+          apiKey: 'test-key',
+          baseUrl: 'https://api.example.com/v1',
+        } as ReturnType<typeof resolveModel>;
+      });
+
+      const plan = { ceilingTokens: 1_000_000 };
+      try {
+        const capturedToken = captureNativeOperation(
+          {
+            projectPath: TEST_HOME,
+            runPlan: { planId: 'plan-test' },
+            roles: {
+              extraction: {
+                slot: 'extraction',
+                explicitModelRef: { keyId: 'override-key', modelId: 'mini-fast' },
+              },
+              'review-judge': { slot: 'review-judge' },
+            },
+          },
+          () => plan,
+        );
+        const captured = readNativeOperationCapture(capturedToken, TEST_HOME);
+        expect(captured.roles.extraction?.modelRef).toEqual({
+          keyId: 'override-key',
+          modelId: 'mini-fast',
+        });
+        expect(captured.roles['review-judge']?.modelRef).toEqual({
+          keyId: 'global-review',
+          modelId: 'judge-model',
+        });
+
+        expect(() =>
+          captureNativeOperation(
+            {
+              projectPath: TEST_HOME,
+              runPlan: { planId: 'plan-test' },
+              roles: {
+                extraction: {
+                  slot: 'extraction',
+                  explicitModelRef: { keyId: 'bad-key', modelId: 'ghost' },
+                },
+              },
+            },
+            () => plan,
+          ),
+        ).toThrow('unknown keyId');
+      } finally {
+        mockResolveModel.mockImplementation(() => {
+          throw new Error('resolveModel should not be called');
+        });
+        mockResolveTaskModel.mockReset();
+      }
+    });
+  },
+);

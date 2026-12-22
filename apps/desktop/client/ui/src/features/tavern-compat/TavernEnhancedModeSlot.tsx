@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
-  patchTavernBindingForTrack,
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
+  type ModelConfig,
   type TavernActivationPolicy,
   type TavernEscalationFallback,
+  type TavernModelPresetRule,
   type TavernProjectBinding,
   type TavernTrackConfig,
 } from '@closure/shared-contracts';
@@ -20,7 +21,8 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
-import { persistTavernProjectBindingPatch } from './tavernBindingOverrides';
+import { persistTavernScopedBindingPatch } from './tavernBindingOverrides';
+import { TavernBindingScopeBar } from './TavernBindingScopeBar';
 import {
   createDefaultTavernBinding,
   TAVERN_ACTIVATION_POLICIES,
@@ -28,12 +30,10 @@ import {
 } from './tavernCompatConstants';
 import { getTavernActivationPolicyLabel } from './tavernCompatI18n';
 import { TavernInlineCustomPromptCard } from './TavernInlineCustomPromptCard';
+import { TavernModelOverrideRulesCard } from './TavernModelOverrideRulesCard';
 
 const LazyTavernWorkbenchDialog = lazy(async () => {
-  const [, mod] = await Promise.all([
-    import('./tavern-compat.css'),
-    import('./TavernWorkbenchDialog'),
-  ]);
+  const mod = await import('./TavernWorkbenchDialog');
   return { default: mod.TavernWorkbenchDialog };
 });
 
@@ -46,13 +46,9 @@ export interface TavernEnhancedModeSlotProps {
   onEscalationFallbackChange: (fallback: TavernEscalationFallback) => void;
   projectPath: string | null;
   isSandboxShowcase: boolean;
+  modelConfig?: ModelConfig | null;
 }
 
-/**
- * Tavern compatibility settings slot rendered under `RolesEnhancedGenerationGroup`
- * when `executionMode === 'tavern-compat'`.
- * Lazily loads `TavernWorkbenchDialog` + `tavern-compat.css` only on explicit click (0 B boot delta).
- */
 export function TavernEnhancedModeSlot({
   selectedTrack,
   currentProjectTrack,
@@ -62,8 +58,10 @@ export function TavernEnhancedModeSlot({
   onEscalationFallbackChange,
   projectPath,
   isSandboxShowcase,
+  modelConfig,
 }: TavernEnhancedModeSlotProps) {
   const currentProject = useAppStore((s) => s.currentProject);
+  const storeModelConfig = useAppStore((s) => s.modelConfig);
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
@@ -96,12 +94,17 @@ export function TavernEnhancedModeSlot({
 
   const overviewLoaded = useTavernCompatStore((s) => s.overviewLoaded);
   const presets = useTavernCompatStore((s) => s.presets);
+  const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
+  const hasProjectOverride = useTavernCompatStore((s) => s.hasProjectOverride);
+  const editingScope = useTavernCompatStore((s) => s.editingScope);
   const boundProjectPath = useTavernCompatStore((s) => s.boundProjectPath);
   const activeMatrix = useTavernCompatStore((s) => s.activeMatrix);
   const faultByScriptId = useTavernCompatStore((s) => s.faultByScriptId);
   const loadOverview = useTavernCompatStore((s) => s.loadOverview);
+  const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
+  const setEditingScope = useTavernCompatStore((s) => s.setEditingScope);
 
   const [workbenchMounted, setWorkbenchMounted] = useState(false);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
@@ -127,16 +130,20 @@ export function TavernEnhancedModeSlot({
     projectOpenEpoch,
   ]);
 
+  const effectiveScope: 'global' | 'project' = projectPath ? editingScope : 'global';
   const effectiveBinding: TavernProjectBinding = useMemo(() => {
-    if (projectPath && boundProjectPath === projectPath && projectBinding) {
-      return projectBinding;
-    }
-    return createDefaultTavernBinding();
-  }, [boundProjectPath, projectBinding, projectPath]);
+    if (effectiveScope === 'global') return globalBinding ?? createDefaultTavernBinding();
+    if (projectPath && boundProjectPath === projectPath && projectBinding) return projectBinding;
+    return globalBinding ?? createDefaultTavernBinding();
+  }, [boundProjectPath, effectiveScope, globalBinding, projectBinding, projectPath]);
 
   const trackConfig = useMemo<TavernTrackConfig>(
     () => resolveTavernTrackConfig(effectiveBinding, selectedTrack),
     [effectiveBinding, selectedTrack],
+  );
+  const globalTrackRules = useMemo<readonly TavernModelPresetRule[]>(
+    () => resolveTavernTrackConfig(globalBinding, selectedTrack).modelOverrides,
+    [globalBinding, selectedTrack],
   );
 
   const activePreset = useMemo(
@@ -145,38 +152,46 @@ export function TavernEnhancedModeSlot({
   );
 
   const r18BlockedForProject =
-    selectedTrack === 'r18' && Boolean(projectPath) && !isSandboxShowcase && !resolvedPermitsR18;
+    effectiveScope === 'project' &&
+    selectedTrack === 'r18' &&
+    Boolean(projectPath) &&
+    !isSandboxShowcase &&
+    !resolvedPermitsR18;
 
   const hasFault = Object.keys(faultByScriptId).length > 0;
   const needsMatrixCompile = Boolean(
-    projectPath &&
-      !isSandboxShowcase &&
+    !isSandboxShowcase &&
       !r18BlockedForProject &&
       trackConfig.activePresetId &&
       (!activeMatrix || activeMatrix.presetId !== trackConfig.activePresetId),
   );
 
   const commitTrackPatch = useCallback(
-    async (patch: Partial<TavernTrackConfig>) => {
+    async (patch: Partial<TavernTrackConfig>): Promise<boolean> => {
       if (isSandboxShowcase) {
         notifySandboxReadonly(resolvedLocale);
-        return;
+        return false;
       }
-      if (!projectPath || savingBinding || r18BlockedForProject) return;
-      await persistTavernProjectBindingPatch({
+      if (savingBinding || r18BlockedForProject) return false;
+      return persistTavernScopedBindingPatch({
+        scope: effectiveScope,
         projectPath,
         isSandboxShowcase,
+        track: selectedTrack,
+        saveGlobalBinding,
         saveProjectBinding,
         setSaving: setSavingBinding,
         t,
-        buildNext: (previous) => patchTavernBindingForTrack(previous, selectedTrack, patch),
+        buildTrackPatch: () => patch,
       });
     },
     [
+      effectiveScope,
       isSandboxShowcase,
       projectPath,
       r18BlockedForProject,
       resolvedLocale,
+      saveGlobalBinding,
       saveProjectBinding,
       savingBinding,
       selectedTrack,
@@ -208,24 +223,54 @@ export function TavernEnhancedModeSlot({
     [isSandboxShowcase, r18BlockedForProject, resolvedLocale],
   );
 
-  const projectControlsDisabled = !projectPath || isSandboxShowcase || savingBinding;
-  const trackControlsDisabled = projectControlsDisabled || r18BlockedForProject;
+  const trackControlsDisabled = isSandboxShowcase || savingBinding || r18BlockedForProject;
+  const effectiveModelConfig = modelConfig ?? storeModelConfig;
   const enabledScriptsCount = trackConfig.enabledScriptIds.length;
   const presetDisplayName = activePreset?.name ?? t('tavernCompat.mode.noPresetSelected');
 
-  const currentProjectBadgeText = useMemo(() => {
+  const trackScopeBadge = useMemo(() => {
+    if (effectiveScope === 'global') {
+      return {
+        label: t('tavernCompat.scope.global'),
+        color: 'subtle' as const,
+        testId: 'tavern-track-global-badge',
+      };
+    }
     if (!projectPath) return null;
     if (selectedTrack === 'all_ages') {
-      if (resolvedDualTrack) return t('modelRoles.enhancedTrackCurrentMainlineBadge');
-      if (resolvedProjectTrack === 'all_ages')
-        return t('modelRoles.enhancedTrackCurrentProjectBadge');
+      if (resolvedDualTrack) {
+        return {
+          label: t('modelRoles.enhancedTrackCurrentMainlineBadge'),
+          color: 'brand' as const,
+          testId: 'tavern-track-current-project-badge',
+        };
+      }
+      if (resolvedProjectTrack === 'all_ages') {
+        return {
+          label: t('modelRoles.enhancedTrackCurrentProjectBadge'),
+          color: 'brand' as const,
+          testId: 'tavern-track-current-project-badge',
+        };
+      }
       return null;
     }
     if (!resolvedPermitsR18) return null;
-    return resolvedDualTrack
-      ? t('modelRoles.enhancedTrackCurrentExtraBadge')
-      : t('modelRoles.enhancedTrackCurrentProjectBadge');
-  }, [projectPath, resolvedDualTrack, resolvedPermitsR18, resolvedProjectTrack, selectedTrack, t]);
+    return {
+      label: resolvedDualTrack
+        ? t('modelRoles.enhancedTrackCurrentExtraBadge')
+        : t('modelRoles.enhancedTrackCurrentProjectBadge'),
+      color: 'brand' as const,
+      testId: 'tavern-track-current-project-badge',
+    };
+  }, [
+    effectiveScope,
+    projectPath,
+    resolvedDualTrack,
+    resolvedPermitsR18,
+    resolvedProjectTrack,
+    selectedTrack,
+    t,
+  ]);
 
   return (
     <div className="closure-stack" data-testid="tavern-enhanced-mode-slot">
@@ -233,11 +278,20 @@ export function TavernEnhancedModeSlot({
         <AlertBanner intent="warning" compact data-testid="tavern-showcase-disabled-banner">
           {t('tavernCompat.mode.showcaseLockedBanner')}
         </AlertBanner>
-      ) : !projectPath ? (
+      ) : (
+        <TavernBindingScopeBar
+          scope={effectiveScope}
+          onScopeChange={setEditingScope}
+          projectPath={projectPath}
+          hasProjectOverride={hasProjectOverride}
+          isSandboxShowcase={isSandboxShowcase}
+        />
+      )}
+      {!isSandboxShowcase && !projectPath ? (
         <InlineNotice intent="info" iconName="info" compact data-testid="tavern-no-project-notice">
           {t('tavernCompat.mode.noProjectNotice')}
         </InlineNotice>
-      ) : r18BlockedForProject ? (
+      ) : !isSandboxShowcase && r18BlockedForProject ? (
         <InlineNotice
           intent="info"
           iconName="shield"
@@ -275,14 +329,14 @@ export function TavernEnhancedModeSlot({
           header={
             <span className="closure-row--tight">
               <span>{t('tavernCompat.mode.trackAllAgesTitle')}</span>
-              {currentProjectBadgeText ? (
+              {trackScopeBadge ? (
                 <Badge
                   appearance="tint"
-                  color="brand"
+                  color={trackScopeBadge.color}
                   size="small"
-                  data-testid="tavern-track-current-project-badge"
+                  data-testid={trackScopeBadge.testId}
                 >
-                  {currentProjectBadgeText}
+                  {trackScopeBadge.label}
                 </Badge>
               ) : null}
             </span>
@@ -308,14 +362,14 @@ export function TavernEnhancedModeSlot({
           header={
             <span className="closure-row--tight">
               <span>{t('tavernCompat.mode.trackR18Title')}</span>
-              {currentProjectBadgeText ? (
+              {trackScopeBadge ? (
                 <Badge
                   appearance="tint"
-                  color="brand"
+                  color={trackScopeBadge.color}
                   size="small"
-                  data-testid="tavern-track-current-project-badge"
+                  data-testid={trackScopeBadge.testId}
                 >
-                  {currentProjectBadgeText}
+                  {trackScopeBadge.label}
                 </Badge>
               ) : null}
             </span>
@@ -369,10 +423,22 @@ export function TavernEnhancedModeSlot({
       />
 
       <TavernInlineCustomPromptCard
+        scope={effectiveScope}
         projectPath={projectPath}
         track={selectedTrack}
         isSandboxShowcase={isSandboxShowcase}
         readOnlyLocked={r18BlockedForProject}
+      />
+
+      <TavernModelOverrideRulesCard
+        scope={effectiveScope}
+        track={selectedTrack}
+        rules={trackConfig.modelOverrides}
+        globalRules={globalTrackRules}
+        presets={presets}
+        modelConfig={effectiveModelConfig}
+        disabled={trackControlsDisabled}
+        onSaveRules={(nextRules) => commitTrackPatch({ modelOverrides: nextRules })}
       />
 
       <SettingsCard

@@ -60,8 +60,13 @@ export const MATERIAL_MEDIUM_OPTIONS = [
   'video',
 ] as const;
 
+const MEDIUM_ALIAS: Readonly<Record<string, string>> = {
+  novel: 'novel_text',
+};
+
 export function mediumLabel(medium: string, t: (k: string) => string): string {
-  const key = `materials.medium.${medium}`;
+  const normalized = MEDIUM_ALIAS[medium] ?? medium;
+  const key = `materials.medium.${normalized}`;
   const label = t(key);
   return label === key ? medium : label; // 开放词表：未知值原样（不谎报成「其他」）
 }
@@ -72,6 +77,8 @@ export interface MaterialRowProps {
   expanded: boolean;
   onToggleProvenance: () => void;
   onReingest: () => void;
+  onReplaceSource?: () => void;
+  replaceDisabled?: boolean;
   onDelete: () => void;
   onOpenDerived: () => void;
   onReveal: () => void;
@@ -94,6 +101,8 @@ export function MaterialRow({
   expanded,
   onToggleProvenance,
   onReingest,
+  onReplaceSource,
+  replaceDisabled = false,
   onDelete,
   onOpenDerived,
   onReveal,
@@ -412,6 +421,16 @@ export function MaterialRow({
               >
                 {t('materials.action.reingest')}
               </MenuItem>
+              {onReplaceSource && (
+                <MenuItem
+                  icon={<FluentIcon name="upload" />}
+                  disabled={busy || writesDisabled || deletePending || replaceDisabled}
+                  data-materials-replace-source="true"
+                  onClick={onReplaceSource}
+                >
+                  {t('materials.replaceSource.action')}
+                </MenuItem>
+              )}
               <MenuItem
                 icon={<FluentIcon name="book" />}
                 disabled={busy || writesDisabled || !deconEligible}

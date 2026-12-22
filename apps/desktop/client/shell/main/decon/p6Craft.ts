@@ -79,37 +79,14 @@ import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '.
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { isQuoteInSpan, type DeconParaRange } from './p1Extract';
 import { hashDeconProductOutput } from './p3Label';
+import {
+  enrichRensheCraftCardTags,
+  loadDeconEntityRefsForAnonymization,
+  sanitizeRensheCraftTextWithEntityGuard,
+} from './deconCharacterDesignBridge';
 
-// ── E10.3b（task 09-05）W5：P6 craft 落卡（child B design §5——10.2 管线 additive 扩展）──
-//
-// 拆书手艺发现直落全局手艺库：product 表全部 `p4:<dim>`（非 style）findings 中 craftHint≠null
-// 者 → 逐候选 LLM 约束式归类+浓缩（13 大类受控注入 formatCraftCardCategories() + condensed
-// 四件套 + active 词目清单内选/提案）→ **dedup 三档分流**（embedClaimCondensed〔deps 注入
-// embed 缝，mirror repository DI〕→ knnClaimSimilarities + 批内向量比对——≥DEDUP_AUTO 挂既有
-// 卡候选 / 中档进 merge-review 人审裁并 / <DEDUP_REVIEW 新建卡；无 embed 模型 → 全部新建 +
-// 诚实 note）→ **分批落库（CR-6）**：候选按 DECON_P6_BATCH_SIZE 逐批独立事务落（pending 词目
-// + 卡/讲法/review 行 + 批内向量），无候选数硬上限——批失败只挂该批（计数继续下一批，已落批
-// 保留）；边界停走回写 pass_state pending（CR-22）+ 已落 teachingId 幂等面续跑零重付。
-//
-// - **slot = extraction（温 0）**——归类+浓缩是判别面（与 P1a 候选分类同族），非创作。
-// - **teaching 构造**：quote=evidence[0].quote（锚定单源）、anchor=对应 span（deconSpan 与
-//   craftTeachingAnchor 同基同形——A 已统一，零转换）、originKind='decon_instance'、bookTitle=
-//   材料登记名、evidence={anchors（呼应证据锚点族）, level（≥2 锚=strong）, derivedHash（派生
-//   指纹——校对后锚点漂移的查询侧提示面）}；**teachingId 复用 teachingIdFor(materialId,
-//   materialContentHash, quote)**（确定性派生——appendCraftTeaching 幂等键命中 no-op 零重复）。
-// - **锚点终验**（P6 侧最后一道，无锚即丢）：落卡前纯代码验证 evidence 锚点 span 存在于原文
-//   （P1c 幻觉过滤同机制复用——paraRange→span 边界 + isQuoteInSpan 引文匹配）；evidence[0]
-//   不过验 → 整条候选丢（主锚 broken），其余证据逐条过滤进 evidence.anchors。
-// - **状态恒 pending_review**（R3 红线全量人过，禁自动 verify）；风格维不落 craft 卡（p4:style
-//   排除在候选源外）。
-// - 断点/capped/边界/cost/notify 全链 mirror p3Label；重跑幂等（候选集 hash + teachingId 双保险）。
-//
-// 范式判据（parent design §9 P6 行）：归类候选/浓缩 = LLM 约束式缝；落卡事务 / 幂等 / 去重
-// 相似度算数 / 三档分流 / 锚点终验 = 纯代码。
-//
-// expected_downstream_consumers:
-// - deconIpc phases（design §9 序尾——手艺维非空时挂 p6 步；运行面候选判定在本 runner）。
-// - W6 拆书页 craft 条目跳转（10.2 人审页消费——卡上 originKind/bookTitle 来源徽章）。
+// ── P6 craft 落卡：p4:<dim>（排除 style）craftHint 候选 → LLM 归类浓缩 → dedup 三档 → 分批事务落库 ──
+// 锚点终验后状态恒 pending_review；teachingId 幂等键防重；p6 人设卡落库前去专名并清洗受控标签。
 
 // ── 常量（推测值起步——dogfood 首本标定）──
 
@@ -842,6 +819,11 @@ export async function runDeconP6(jobId: string, deps: DeconP6Deps = {}): Promise
     }
   };
   let cost = job.cost;
+  let entityRefsLazy: ReturnType<typeof loadDeconEntityRefsForAnonymization> | undefined;
+  const getEntityRefs = () => {
+    entityRefsLazy ??= loadDeconEntityRefsForAnonymization(job);
+    return entityRefsLazy;
+  };
 
   let batches = 0;
   try {
@@ -945,6 +927,24 @@ export async function runDeconP6(jobId: string, deps: DeconP6Deps = {}): Promise
             'decon p6: claim condense failed - dropping candidate (pass continues)',
           );
           continue;
+        }
+        if (candidate.dimensionId === 'renshe') {
+          const refs = getEntityRefs();
+          const scrub = (text: string) => sanitizeRensheCraftTextWithEntityGuard(text, refs).text;
+          outcome = {
+            ...outcome,
+            claim: {
+              condensed: scrub(outcome.claim.condensed),
+              points: outcome.claim.points.map(scrub),
+              scenarios: outcome.claim.scenarios.map(scrub),
+              counterexamples: outcome.claim.counterexamples.map(scrub),
+            },
+            tags: enrichRensheCraftCardTags({
+              dimensionId: candidate.dimensionId,
+              tags: [...(candidate.craftHint.tags ?? []), ...outcome.tags],
+              textHint: material.provenance.description ?? undefined,
+            }),
+          };
         }
         // 词目解析落位（CR-14：清单外 termId 不再拒收——每批现查复用库内词目 / 降级 pending 提报）。
         const resolved = resolveDeconP6TermSelection(outcome.term, candidate.craftHint.termHint);

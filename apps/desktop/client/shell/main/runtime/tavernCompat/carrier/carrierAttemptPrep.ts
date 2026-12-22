@@ -29,6 +29,7 @@ import {
   type ChatHistoryMessageInput,
   type ClippedParamDiagnostic,
   type CompiledPromptMessage,
+  type PromptCompileMode,
   type TavernTargetProtocol,
 } from '../l1';
 import {
@@ -38,6 +39,7 @@ import {
   type TavernBridgeProtocol,
 } from '../sandbox';
 import type { TavernAssetStore, TavernDiagnosticRingBuffer } from '../store';
+import { compileBreakOnlyHttpSystemPrefix } from './backgroundRescuePolicy';
 import { createTavernBridgeFetchWrapper } from './carrierBridgeFetch';
 import {
   DEFAULT_CLOSURE_PROMPT_VERSION,
@@ -100,17 +102,24 @@ const diagBase = (ctx: TavernAttemptPrepContext) => ({
 export async function prepareTavernAttempt(
   ctx: TavernAttemptPrepContext,
   isRefusalEscalation: boolean,
-  prepOptions?: { readonly disableL3Lanes?: boolean },
+  prepOptions?: {
+    readonly disableL3Lanes?: boolean;
+    readonly compileMode?: PromptCompileMode;
+  },
 ): Promise<PreparedAttempt> {
   const { input, binding, assetStore, diagnostics, knownSecrets } = ctx;
+  const compileMode: PromptCompileMode = prepOptions?.compileMode ?? 'standard';
+  const isBreakOnlyRescue = compileMode === 'break_only_rescue';
+  const disableL3Lanes = isBreakOnlyRescue || Boolean(prepOptions?.disableL3Lanes);
   const preset = ctx.activePresetId
     ? safeTry(() => assetStore.getPreset(ctx.activePresetId!))
     : null;
-  const regexScripts = collectRegexScripts(assetStore, binding, preset);
+  const regexScripts = isBreakOnlyRescue ? [] : collectRegexScripts(assetStore, binding, preset);
   let matrix: TavernRoleRoutingMatrix | null = null;
-  let activeConditionTags: string[] = isRefusalEscalation ? ['refusal_escalation'] : [];
+  let activeConditionTags: string[] =
+    isBreakOnlyRescue || isRefusalEscalation ? ['refusal_escalation'] : [];
 
-  if (preset && ctx.routingMode === 'native_per_role') {
+  if (preset && (ctx.routingMode === 'native_per_role' || isBreakOnlyRescue)) {
     const rules = readWritingRulesDigest(ctx.projectPath);
     const cacheKey = computeMatrixCacheKey({
       presetSha256: preset.sha256,
@@ -134,28 +143,31 @@ export async function prepareTavernAttempt(
         })
       ).baseMatrix;
     }
-    matrix = projectMatrixForSovereigntyAndOverrides({
-      preset,
-      matrix,
-      binding,
-      routingMode: ctx.routingMode,
-    }).matrix;
-    const gate = await evaluateConditionalBlocks({
-      matrix,
-      role: ctx.role,
-      decisionRunner: ctx.deps.decisionRunner,
-      signal: input.signal,
-      sceneContext: {
-        ...input.sceneContext,
-        userInput: input.sceneContext?.userInput ?? ctx.originalGoal,
-        ratingTrack: ctx.policyTrack,
-        isRefusalEscalation,
-      },
-    });
-    activeConditionTags = [...new Set([...activeConditionTags, ...gate.matchedTags])];
+    if (!isBreakOnlyRescue) {
+      matrix = projectMatrixForSovereigntyAndOverrides({
+        preset,
+        matrix,
+        binding,
+        routingMode: ctx.routingMode,
+      }).matrix;
+      const gate = await evaluateConditionalBlocks({
+        matrix,
+        role: ctx.role,
+        decisionRunner: ctx.deps.decisionRunner,
+        signal: input.signal,
+        sceneContext: {
+          ...input.sceneContext,
+          userInput: input.sceneContext?.userInput ?? ctx.originalGoal,
+          ratingTrack: ctx.policyTrack,
+          isRefusalEscalation,
+        },
+      });
+      activeConditionTags = [...new Set([...activeConditionTags, ...gate.matchedTags])];
+    }
   }
 
   let compiledMessages: CompiledPromptMessage[] | undefined;
+  let breakOnlySystemPrefix: string | undefined;
   let l1ActivePromptCount = 0;
   let strippedRpCount = 0;
   let conditionalInjectedIds: string[] = [];
@@ -164,14 +176,30 @@ export async function prepareTavernAttempt(
   let adaptedParams: AdaptedModelParams | undefined;
   let clippedParams: ClippedParamDiagnostic[] = [];
   let closureWinsIgnoredKeys: string[] = [];
-  const samplingPolicy = resolveTavernSamplingOverridePolicy(binding.samplingOverridePolicy);
+  const samplingPolicy = isBreakOnlyRescue
+    ? 'closure_wins'
+    : resolveTavernSamplingOverridePolicy(binding.samplingOverridePolicy);
   const targetProtocol: TavernTargetProtocol = isCliProtocol(input.resolved.protocol)
     ? 'cli'
     : input.resolved.protocol === 'openai-chatgpt'
       ? 'openai-chatgpt'
       : (ctx.bridgeProtocol ?? 'openai');
 
-  if (preset) {
+  if (preset && isBreakOnlyRescue) {
+    const breakOnly = compileBreakOnlyHttpSystemPrefix({
+      preset,
+      matrix,
+      role: ctx.role,
+      activeConditionTags,
+      binding,
+      isAgyCliProtocol: input.resolved.protocol === 'antigravity-cli',
+    });
+    breakOnlySystemPrefix = breakOnly.prefix;
+    l1ActivePromptCount = breakOnly.l1ActivePromptCount;
+    strippedRpCount = breakOnly.strippedRpCount;
+    conditionalInjectedIds = breakOnly.conditionalInjectedIds;
+    closureWinsIgnoredKeys = collectPresetRuntimeParamKeys(preset.sampling);
+  } else if (preset) {
     const sysChunks = input.request.messages
       .filter((m) => m.role === 'system')
       .map((m) => msgText(m.content));
@@ -184,6 +212,7 @@ export async function prepareTavernAttempt(
         ...(m.role === 'tool' ? { tool_call_id: m.toolCallId } : {}),
       }));
     const compiled = compileTavernPrompt(preset, {
+      compileMode,
       markers: {
         ...(sysChunks.length ? { worldInfoBefore: sysChunks.join('\n\n') } : {}),
         chatHistory,
@@ -228,7 +257,11 @@ export async function prepareTavernAttempt(
       clippedParams = adapted.clippedParams;
       adaptedParams = targetProtocol === 'cli' ? undefined : adapted;
     }
-  } else if (binding.inlineCustomPrompt?.enabled && binding.inlineCustomPrompt.content.trim()) {
+  } else if (
+    !isBreakOnlyRescue &&
+    binding.inlineCustomPrompt?.enabled &&
+    binding.inlineCustomPrompt.content.trim()
+  ) {
     const inlineMsg: CompiledPromptMessage = {
       role: binding.inlineCustomPrompt.role ?? 'system',
       content: binding.inlineCustomPrompt.content.trim(),
@@ -284,7 +317,7 @@ export async function prepareTavernAttempt(
   }
 
   let lanes: readonly TavernBridgeLaneAdapter[] = [];
-  if (ctx.isHttpFull && !prepOptions?.disableL3Lanes) {
+  if (ctx.isHttpFull && !disableL3Lanes) {
     lanes = await resolveActiveLanes(
       ctx.projectId,
       ctx.projectPath,
@@ -324,9 +357,16 @@ export async function prepareTavernAttempt(
       : (adaptedMax ?? input.request.maxTokens);
   const compiledRequest: TextGenerationRequest = {
     ...input.request,
-    ...(compiledMessages
-      ? { messages: compiledToGenerationMessages(compiledMessages, input.request.messages) }
-      : {}),
+    ...(breakOnlySystemPrefix
+      ? {
+          messages: [
+            { role: 'system' as const, content: breakOnlySystemPrefix },
+            ...input.request.messages,
+          ],
+        }
+      : compiledMessages
+        ? { messages: compiledToGenerationMessages(compiledMessages, input.request.messages) }
+        : {}),
     ...(clampedMax !== undefined ? { maxTokens: clampedMax } : {}),
     ...(staticPersonaOverlay && input.resolved.protocol === 'antigravity-cli'
       ? ({ ephemeralAgentSystemOverlay: staticPersonaOverlay } as Partial<TextGenerationRequest>)
@@ -360,7 +400,7 @@ export async function prepareTavernAttempt(
 
   return {
     compiledRequest,
-    messagesRewritten: Boolean(compiledMessages),
+    messagesRewritten: Boolean(breakOnlySystemPrefix || compiledMessages),
     adaptedParams,
     lanes,
     regexScripts,

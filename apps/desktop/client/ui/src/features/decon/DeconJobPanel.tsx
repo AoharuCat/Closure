@@ -1,5 +1,5 @@
-import { DeconCostSummary } from './DeconCostSummary';
 /** 拆解会话面板（右列详情 PanelShell）。 */
+import { DeconCostSummary } from './DeconCostSummary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isDeconStyleOnlyJob,
@@ -27,8 +27,6 @@ import { normalizePath } from '../../shared/utils/paths';
 import { readFile } from '../../shared/api/filesystem';
 import { listCraftCards } from '../../shared/api/craft';
 import { copyMaterialPath, getMaterialDetail } from '../../shared/api/materials';
-import { presetHubApi } from '../../shared/api/presetHubApi';
-import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
 import {
   deconBannerKind,
   deconChapterUnitLabel,
@@ -40,7 +38,6 @@ import {
   deconResumeNextChapter,
   deconStatusBadgeClass,
   deconStatusKey,
-  deconTierLabelKey,
   deconUnitLabel,
   isDeconCanonPayloadLike,
   isDeconFindingsLike,
@@ -49,14 +46,16 @@ import {
   summarizeDeconPassStates,
   type DeconUnitLabel,
 } from './deconView';
+import { DeconJobHeaderActions } from './DeconJobHeaderActions';
 import {
-  DeconJobHeaderActions,
   DeconProgressCard,
   DeconReviewGateCard,
   DeconStatusBanner,
   type DeconCraftFindingGroup,
 } from './DeconGateAndProgressView';
+import { saveDeconPresetPack } from './deconPresetPackHelper';
 import { DeconOutputReaderView } from './DeconOutputReaderView';
+import { DeconSkippedUnitsCard } from './DeconSkippedUnitsCard';
 
 const EMPTY_REPORT_CACHE: Record<string, DeconReportRow> = {};
 
@@ -89,6 +88,8 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const loadDeconReportMetas = useAppStore((s) => s.loadDeconReportMetas);
   const progressMap = useAppStore((s) => s.deconProgress);
   const startDeconJob = useAppStore((s) => s.startDeconJob);
+  const retrySkippedDeconUnits = useAppStore((s) => s.retrySkippedDeconUnits);
+  const forceSkipDeconUnit = useAppStore((s) => s.forceSkipDeconUnit);
   const pauseDeconJob = useAppStore((s) => s.pauseDeconJob);
   const cancelDeconJob = useAppStore((s) => s.cancelDeconJob);
   const deleteDeconJob = useAppStore((s) => s.deleteDeconJob);
@@ -213,12 +214,11 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     setActionBusy(true);
     try {
       const result = await fn();
-      if (!result.ok) {
+      if (!result.ok)
         showToast(
           t('decon.toast.transitionFailed', { message: result.message ?? result.error ?? '' }),
           'error',
         );
-      }
     } catch (err) {
       showToast(
         t('decon.toast.transitionFailed', {
@@ -233,35 +233,35 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
 
   const handleDelete = async () => {
     if (job === null) return;
-    const confirmed = await useConfirmStore.getState().requestConfirm({
+    const ok = await useConfirmStore.getState().requestConfirm({
       title: t('decon.deleteConfirmTitle'),
       message: t('decon.deleteConfirmMessage'),
       confirmLabel: t('decon.deleteConfirmLabel'),
       variant: 'danger',
     });
-    if (!confirmed) return;
+    if (!ok) return;
     await runTransition(async () => {
       const result = await deleteDeconJob(job.jobId);
-      if (result.ok) showToast(t('decon.toast.deleted'), 'success');
-      else
-        showToast(
-          t('decon.toast.deleteFailed', { message: result.message ?? result.error }),
-          'error',
-        );
+      showToast(
+        result.ok
+          ? t('decon.toast.deleted')
+          : t('decon.toast.deleteFailed', { message: result.message ?? result.error }),
+        result.ok ? 'success' : 'error',
+      );
       return result;
     });
   };
-
   const handleApprove = async (checkpoint: DeconReviewCheckpoint) => {
     if (job === null || actionBusy) return;
     setActionBusy(true);
     try {
       const result = await approveDeconReview(job.jobId, checkpoint);
-      if (result.ok) {
-        showToast(t('decon.toast.gateApproved'), 'success');
-      } else {
-        showToast(t('decon.toast.gateApproveFailed', { message: result.message }), 'error');
-      }
+      showToast(
+        result.ok
+          ? t('decon.toast.gateApproved')
+          : t('decon.toast.gateApproveFailed', { message: result.message }),
+        result.ok ? 'success' : 'error',
+      );
     } catch (err) {
       showToast(
         t('decon.toast.gateApproveFailed', {
@@ -273,7 +273,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
       setActionBusy(false);
     }
   };
-
   const handleResumeWithBudget = async () => {
     if (job === null) return;
     const parsed = Number(budgetInput.trim());
@@ -281,17 +280,17 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     setBudgetOpen(false);
     await runTransition(() => startDeconJob(job.jobId, { totalTokens: Math.round(parsed) }));
   };
-
   const handleConfirmRerun = async () => {
     if (job === null) return;
     setActionBusy(true);
     try {
       const result = await confirmRerunDecon(job.jobId);
-      if (result.ok) {
-        showToast(t('decon.toast.confirmRerunStarted'), 'success');
-      } else {
-        showToast(t('decon.toast.confirmRerunFailed', { message: result.message }), 'error');
-      }
+      showToast(
+        result.ok
+          ? t('decon.toast.confirmRerunStarted')
+          : t('decon.toast.confirmRerunFailed', { message: result.message }),
+        result.ok ? 'success' : 'error',
+      );
     } catch (err) {
       showToast(
         t('decon.toast.confirmRerunFailed', {
@@ -304,6 +303,26 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     }
   };
 
+  const failedUnit = useMemo(() => {
+    if (job?.status !== 'failed' || activeDetail === null) return null;
+    return activeDetail.passStates.find((s) => s.status === 'failed' && s.unit !== 'all') ?? null;
+  }, [job?.status, activeDetail]);
+  const handleRetrySkipped = (units: Array<{ pass: string; unit: string }> | 'all') => {
+    if (!job) return;
+    void runTransition(() => retrySkippedDeconUnits(job.jobId, units));
+  };
+  const handleForceSkip = async () => {
+    if (!job || !failedUnit) return;
+    const confirmed = await useConfirmStore.getState().requestConfirm({
+      title: t('decon.quarantine.forceSkipConfirmTitle'),
+      message: t('decon.quarantine.forceSkipConfirmMessage', { unit: unitText(failedUnit.unit) }),
+      confirmLabel: t('decon.quarantine.forceSkipConfirmLabel'),
+    });
+    if (!confirmed) return;
+    await runTransition(() =>
+      forceSkipDeconUnit(job.jobId, { pass: failedUnit.pass, unit: failedUnit.unit }),
+    );
+  };
   const handleStart = async () => {
     if (job === null) return;
     await runTransition(async () => {
@@ -362,68 +381,18 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     if (job === null || activeDetail === null || savingPack) return;
     setSavingPack(true);
     try {
-      const styleRows = await fetchDeconProducts(job.jobId, { pass: 'p4:style' }).catch(() => []);
-      const styleRow = styleRows.find((r) => r.unit === 'all');
-      const styleSections =
-        styleRow !== undefined && isDeconStylePayloadLike(styleRow.payload)
-          ? styleRow.payload.sections
-          : null;
-      const styleStatsRow = styleRows.find((r) => r.unit === 'stats');
-      const styleStats =
-        styleStatsRow !== undefined && isDeconStyleStatsLike(styleStatsRow.payload)
-          ? styleStatsRow.payload
-          : null;
-
-      const safeBookName = materialName || job.jobId;
-      const tierLabel = t(deconTierLabelKey(job.tier));
-      const dims = Array.isArray(job.dimensions) ? job.dimensions : [];
-      const canonEntries = activeDetail.canon ?? [];
-      const canonByDomain: Record<string, number> = {};
-      for (const entry of canonEntries) {
-        canonByDomain[entry.domain] = (canonByDomain[entry.domain] ?? 0) + 1;
-      }
-      const allowAdult = resolveUiAllowAdult(currentProject, projectWritingRulesByPath);
-      const packName = t('decon.output.savePackDefaultName', { name: safeBookName });
-      const description = t('decon.output.savePackDesc', {
-        name: safeBookName,
-        tier: tierLabel,
-        dims: dims.length,
-        canon: canonEntries.length,
+      await saveDeconPresetPack({
+        job,
+        activeDetail,
+        materialName,
+        craftCount,
+        reportMetas,
+        currentProject,
+        projectWritingRulesByPath,
+        fetchDeconProducts,
+        showToast,
+        t,
       });
-      const res = await presetHubApi.savePack({
-        kind: 'decon_bundle',
-        name: packName,
-        description,
-        genreTags: [],
-        ratingScope: allowAdult ? 'adult_only' : 'general',
-        sourceProjectName: currentProject?.name ?? safeBookName,
-        payload: {
-          bundleOrigin: 'decon_bundle',
-          deconJobId: job.jobId,
-          materialRef: job.materialRef,
-          materialName: safeBookName,
-          tier: job.tier,
-          dimensions: dims,
-          canonCount: canonEntries.length,
-          canonByDomain,
-          craftCardCount: craftCount ?? 0,
-          reportKinds: [...new Set((reportMetas ?? []).map((m) => m.kind))],
-          styleSections,
-          styleStats,
-        },
-      });
-      if (res.ok) {
-        showToast(t('decon.output.savePackDone', { name: res.pack?.name ?? packName }), 'success');
-      } else {
-        showToast(t('decon.output.savePackFailed', { message: res.error ?? '' }), 'error');
-      }
-    } catch (err) {
-      showToast(
-        t('decon.output.savePackFailed', {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        'error',
-      );
     } finally {
       setSavingPack(false);
     }
@@ -697,6 +666,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
             job={job}
             actionBusy={actionBusy}
             resumeNextChapter={resumeNextChapter}
+            onForceSkipFailed={failedUnit ? () => void handleForceSkip() : undefined}
             chapterText={chapterText}
             onPause={() => {
               if (job) void runTransition(() => pauseDeconJob(job.jobId));
@@ -792,6 +762,14 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               />
             )}
 
+            <DeconSkippedUnitsCard
+              passStates={activeDetail.passStates}
+              chapterLabels={chapterLabels}
+              actionBusy={actionBusy}
+              onRetryAll={() => handleRetrySkipped('all')}
+              onRetryUnit={(unit) => handleRetrySkipped([unit])}
+              t={t}
+            />
             <DeconProgressCard
               job={job}
               passSummaries={passSummaries}

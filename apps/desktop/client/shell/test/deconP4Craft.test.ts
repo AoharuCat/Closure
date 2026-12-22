@@ -1215,4 +1215,36 @@ maybe('runDeconP4Craft（db 编排）', () => {
     expect(payload.findings[0]!.elaboration).toContain('[角色A]');
     expect(payload.findings[0]!.evidence[0]!.quote.length).toBeGreaterThan(0);
   });
+
+  it('单章 content_filter 自动隔离为 skipped_error，其余章正常落库', async () => {
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'fine', concurrency: 3, dimensions: ['huoke'] },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    seedUpstream(jobId);
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+
+    const hitUnits: string[] = [];
+    const gen: DeconGenerateText = async (input) => {
+      const unit = input.requestKey?.split(':')[3] ?? '';
+      hitUnits.push(unit);
+      if (unit === '1') throw new Error('content_filter blocked');
+      return { text: findingsJson([]) };
+    };
+    const result = await runDeconP4Craft(
+      jobId,
+      { generateText: gen, readDerivedText: () => DERIVED, now: () => NOW },
+      'huoke',
+    );
+    expect(result.status).toBe('done');
+    expect(hitUnits.filter((u) => u === '1')).toHaveLength(1);
+    expect(getDeconPassState(jobId, 'p4:huoke', 'ch:1')).toMatchObject({
+      status: 'skipped_error',
+      errorKind: 'content_filter',
+    });
+    expect(getDeconPassState(jobId, 'p4:huoke', 'ch:0')?.status).toBe('done');
+  });
 });

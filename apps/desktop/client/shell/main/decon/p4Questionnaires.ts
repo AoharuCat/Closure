@@ -1,4 +1,6 @@
 import {
+  CHARACTER_ARC_TYPES,
+  CHARACTER_DESIGN_SCHOOL_IDS,
   DECON_DIMENSIONS,
   DECON_EMOTIONAL_BEATS,
   DECON_HOOK_TYPES,
@@ -9,33 +11,8 @@ import {
   type DeconDimensionId,
 } from '@closure/shared-contracts';
 
-// ── E10.3b（task 09-05）W3a：P4 手艺层问题单（纯函数 prompt 构建器——B 的文学内容面）──
-//
-// 零 db / 零 LLM / 零 fs——本文件只有字符串与拼装函数；runner（p4Craft.ts）归 W3b。
-//
-// - **问题权威**：本 task design.md §3.1（维度目录 13 项 × 粒度面）+ §3.2（问题单协议四条）
-//   + parent design §6.0 矩阵逐行；提问族 = parent research 三 digest。
-// - **词汇权威**：钩子 11 型 / 转折 9 型 / 情绪 7 拍 / 四相位 / 信息差 6 型 **从 W1 契约常量
-//   取词形（不复制）**；其余词汇轴为本文件单源，词形经《写作思维原理》原文核对不臆造——
-//   欲望 9 型（txt:135-147）/ 剧情线 5 族子型（txt:902-933、1084-1088）/ 功能人物 8 类
-//   （txt:263-272）/ 人物分级（txt:442-451）/ 信息展现 5 法（txt:785-813）/ 视角 6 型
-//   （txt:298-331）/ 世界 8 件套（txt:426-435、1112）/ 整体结构三式（txt:76-104）/
-//   线路组织 3 法（txt:934-958）/ 人设 3 思路（txt:598-611）/ 阻碍 8 类（txt:188-201）/
-//   六步法（txt:110）。换地图前兆三件来自 wuhang digest（商业实践参照）。
-// - **网文语境红线**（feedback-webnovel-framing-no-classical）：全部 prompt 文本平实网文语言；
-//   零古典书名零人名、零反向禁令、零学院名号——时间/场景等概念一律操作化白话提问
-//   （test 有 grep 守卫钉死）。
-// - **弧级证据纪律**：弧级输入是概要 + 统计 + 聚合（非全文），findings 证据只能落在带段落号
-//   的原文（抽样段 / 清单附的逐字引文）——概要与统计数字不是原文不能当证据（写进弧级输出
-//   契约，防无锚结论混进弧级 findings）。
-//
-// expected_downstream_consumers:
-// - W3b p4Craft.ts（runner）：按 DECON_P4_GRANULARITY 循环 dim × unit，system prompt 用
-//   buildDeconP4SystemPrompt。user prompt 分节名对齐（软契约）：本章正文（【P段落号】标记）/
-//   本章事实提取 / 本章打标 / 弧内各章概要 / 弧计量统计 / 本弧事实聚合 / 同类场景聚类。
-// - W4 p5Output.ts（P5 book_reading）：buildDeconP4BookQuestionnaire 的书级问题单注入
-//   （维 1/3/5），DECON_P4_STANCE_PROMPT 前置共用（design §3.2——立场段 P4/P5 共用）。
-// - W3b p4Style.ts：style 维**不走本文件**（风格维特化独立模块）。
+// ── P4 手艺层问题单（纯函数 prompt 构建器：零 db / 零 LLM / 零 fs）──
+// 词汇轴与《写作思维原理》词形对齐；全部 prompt 保持平实网文语言与原文锚点纪律。
 
 // ── 词表（受控注入面——mirror closure-craft-card.formatCraftCardCategories 格式）──
 
@@ -607,6 +584,7 @@ function buildArcQuestionnaire(dim: DeconCraftDimensionId): string {
           formatDeconVocabTable('功能人物 8 类', DECON_FUNCTIONAL_CHARACTERS),
           formatDeconVocabTable('人物分级', DECON_CHARACTER_TIERS),
           formatDeconVocabTable('人设 3 思路', DECON_PERSONA_APPROACHES),
+          `受控标签（仅限以下枚举，勿自造变体）：流派=${CHARACTER_DESIGN_SCHOOL_IDS.map((id) => `school:${id}`).join('|')}；弧型=${CHARACTER_ARC_TYPES.map((id) => `arc:${id}`).join('|')}。`,
         ],
       });
     case 'shijieguan':

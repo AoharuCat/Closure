@@ -11,6 +11,7 @@ vi.mock('../../main/fs/projectWatcher', () => ({
 import {
   DEFAULT_TAVERN_PROJECT_BINDING,
   TAVERN_COMPAT_IPC_CHANNELS,
+  patchTavernBindingForTrack,
   type TavernCompatPushEvent,
   type TavernProjectBinding,
   type TavernSandboxPanelBounds,
@@ -32,12 +33,14 @@ import {
 import {
   MAX_SCRIPT_STORAGE_KEYS,
   MAX_SCRIPT_STORAGE_VALUE_BYTES,
+  _setGlobalTavernBindingPathForTest,
   applySandboxedStorageMutation,
   assertSafeTavernId,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
   deriveSafeTavernProjectId,
   readProjectTavernBinding,
+  readProjectTavernBindingIfExists,
   writeProjectTavernBinding,
 } from '../../main/runtime/tavernCompat/store';
 import { TavernDomainAllowlistGuard } from '../../main/runtime/tavernCompat/sandbox';
@@ -930,5 +933,192 @@ describe('tavern-compat storage & guarded IPC', () => {
     expect(projectIpcSrc).toContain('notifyTavernActiveProjectChanged');
     await notifyTavernActiveProjectChanged(showcaseDir, '00000');
     expect(destroyAllCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('supports global binding query/save, resetToGlobal, projectless matrix compile, and 00000 global write denial with zero new channels', async () => {
+    const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'closure-tavern-global-ipc-'));
+    const globalPath = path.join(tmpRoot, 'tavern-global-binding.json');
+    const storeDir = path.join(tmpRoot, 'store');
+    const projDir = path.join(tmpRoot, 'book-a');
+    const showcaseDir = path.join(tmpRoot, 'showcase-sandbox', 'magical-girl-rice-shower');
+    mkdirSync(projDir, { recursive: true });
+    mkdirSync(showcaseDir, { recursive: true });
+    writeFileSync(path.join(projDir, 'project.yaml'), 'meta:\n  title: Book A\n', 'utf-8');
+    writeFileSync(
+      path.join(showcaseDir, 'project.yaml'),
+      'meta:\n  id: "00000"\n  title: Sandbox\n',
+      'utf-8',
+    );
+
+    _setGlobalTavernBindingPathForTest(globalPath);
+    allowPath(projDir);
+    allowPath(showcaseDir);
+    const store = createTavernAssetStore({ baseDir: storeDir });
+    const fake = makeFakeIpc();
+    registerShowcaseSenderProjectResolver((senderId) =>
+      senderId === 501 ? projDir : senderId === 502 ? showcaseDir : undefined,
+    );
+    let handle: TavernCompatRuntimeHandle | null = null;
+    try {
+      handle = registerTavernCompatIpc({
+        assetStore: store,
+        diagnostics: createDiagnosticRingBuffer(),
+        ipc: fake.ipc as never,
+        withLock: async (_d, op) => op(),
+        registerLifecycleHook: false,
+      });
+      // Strictly 0 new IPC channels (7 guarded invoke channels)
+      expect(handle.channels).toHaveLength(7);
+
+      const call = async (ch: string, ev: unknown, req: unknown) => {
+        const fn = fake.handlers.get(ch);
+        if (!fn) throw new Error(`Missing handler ${ch}`);
+        return fn(ev, req);
+      };
+      const evProj = makeMainEvent(501);
+      const evShowcase = makeMainEvent(502);
+      const evNoProject = makeMainEvent(503);
+
+      // Unlock module + import preset
+      await call(TAVERN_COMPAT_IPC_CHANNELS.mutateAsset, evNoProject, {
+        action: 'accept_disclaimer',
+        scope: 'module_unlock',
+        targetId: 'tavern-compat-module',
+        disclaimerVersion: '1.0',
+      });
+      const imported = (await call(TAVERN_COMPAT_IPC_CHANNELS.mutateAsset, evNoProject, {
+        action: 'import_preset',
+        rawJson: SAMPLE_PRESET_JSON,
+        originalFilename: 'global-sample.json',
+        scriptDisclaimerAccepted: true,
+        disclaimerVersion: '1.0',
+      })) as { ok: true; preset: { id: string } };
+      expect(imported.ok).toBe(true);
+
+      // Save global binding without any open project (supports both allAges and r18 slots)
+      const globalBinding = patchTavernBindingForTrack(
+        patchTavernBindingForTrack(DEFAULT_TAVERN_PROJECT_BINDING, 'all_ages', {
+          enabled: true,
+          activePresetId: imported.preset.id,
+          modelOverrides: [{ id: 'g1', keyId: 'k1', modelId: 'm1', presetId: null, enabled: true }],
+        }),
+        'r18',
+        { enabled: true, activePresetId: imported.preset.id },
+      );
+      const saveGlobalRes = (await call(TAVERN_COMPAT_IPC_CHANNELS.saveBinding, evNoProject, {
+        scope: 'global',
+        binding: globalBinding,
+      })) as { ok: true; scope: string; hasProjectOverride: boolean };
+      expect(saveGlobalRes).toMatchObject({ ok: true, scope: 'global', hasProjectOverride: false });
+
+      // 00000 sandbox MUST reject global save-binding
+      await expect(
+        call(TAVERN_COMPAT_IPC_CHANNELS.saveBinding, evShowcase, {
+          scope: 'global',
+          binding: globalBinding,
+        }),
+      ).rejects.toThrow(SHOWCASE_SANDBOX_READONLY_ERROR);
+
+      // Query global_binding & project overview (inheriting global) & 00000 overview (all disabled)
+      const globalQuery = (await call(TAVERN_COMPAT_IPC_CHANNELS.query, evNoProject, {
+        kind: 'global_binding',
+      })) as { kind: 'global_binding'; binding: TavernProjectBinding };
+      expect(globalQuery.binding.enabledTracks).toEqual({ allAges: true, r18: true });
+
+      const projOverview = (await call(TAVERN_COMPAT_IPC_CHANNELS.query, evProj, {
+        kind: 'overview',
+        projectPath: projDir,
+      })) as {
+        kind: 'overview';
+        binding: TavernProjectBinding | null;
+        globalBinding?: TavernProjectBinding;
+        hasProjectOverride?: boolean;
+      };
+      expect(projOverview.hasProjectOverride).toBe(false);
+      expect(projOverview.globalBinding?.enabledTracks).toEqual({ allAges: true, r18: true });
+      // All-ages project fallback view MUST strip inherited global r18 track to prevent INVALID_BINDING on first override save
+      expect(projOverview.binding?.enabledTracks).toEqual({ allAges: true, r18: false });
+      expect(projOverview.binding?.tracks?.r18?.enabled).toBe(false);
+
+      const firstAllAgesOverride = patchTavernBindingForTrack(projOverview.binding!, 'all_ages', {
+        enabled: true,
+        activePresetId: imported.preset.id,
+      });
+      const saveFirstOverride = (await call(TAVERN_COMPAT_IPC_CHANNELS.saveBinding, evProj, {
+        scope: 'project',
+        projectPath: projDir,
+        binding: firstAllAgesOverride,
+      })) as { ok: true; scope: string; hasProjectOverride: boolean };
+      expect(saveFirstOverride).toMatchObject({
+        ok: true,
+        scope: 'project',
+        hasProjectOverride: true,
+      });
+
+      const resetBack = (await call(TAVERN_COMPAT_IPC_CHANNELS.saveBinding, evProj, {
+        scope: 'project',
+        projectPath: projDir,
+        resetToGlobal: true,
+      })) as { ok: true; binding: TavernProjectBinding; hasProjectOverride: boolean };
+      expect(resetBack.hasProjectOverride).toBe(false);
+      expect(resetBack.binding.enabledTracks).toEqual({ allAges: true, r18: false });
+
+      const showcaseOverview = (await call(TAVERN_COMPAT_IPC_CHANNELS.query, evShowcase, {
+        kind: 'overview',
+        projectPath: showcaseDir,
+      })) as {
+        kind: 'overview';
+        binding: TavernProjectBinding | null;
+        globalBinding?: TavernProjectBinding;
+        hasProjectOverride?: boolean;
+      };
+      expect(showcaseOverview.binding?.enabledTracks).toEqual({ allAges: false, r18: false });
+      expect(showcaseOverview.globalBinding?.enabledTracks).toEqual({ allAges: false, r18: false });
+
+      // Compile & query routing_matrix without projectPath
+      const compiled = (await call(TAVERN_COMPAT_IPC_CHANNELS.compileMatrix, evNoProject, {
+        presetId: imported.preset.id,
+        preferHeuristicOnly: true,
+      })) as { ok: true; matrix: { presetId: string } };
+      expect(compiled.ok).toBe(true);
+      const queriedMatrix = (await call(TAVERN_COMPAT_IPC_CHANNELS.query, evNoProject, {
+        kind: 'routing_matrix',
+        presetId: imported.preset.id,
+      })) as { kind: 'routing_matrix'; matrix: { presetId: string } | null };
+      expect(queriedMatrix.matrix?.presetId).toBe(imported.preset.id);
+
+      // Save project override -> hasProjectOverride=true -> resetToGlobal -> deletes file
+      const projOverride = patchTavernBindingForTrack(DEFAULT_TAVERN_PROJECT_BINDING, 'all_ages', {
+        enabled: false,
+      });
+      const saveProjRes = (await call(TAVERN_COMPAT_IPC_CHANNELS.saveBinding, evProj, {
+        scope: 'project',
+        projectPath: projDir,
+        binding: projOverride,
+      })) as { ok: true; scope: string; hasProjectOverride: boolean };
+      expect(saveProjRes).toMatchObject({ ok: true, scope: 'project', hasProjectOverride: true });
+      expect(readProjectTavernBindingIfExists(projDir)).not.toBeNull();
+
+      const resetRes = (await call(TAVERN_COMPAT_IPC_CHANNELS.saveBinding, evProj, {
+        scope: 'project',
+        projectPath: projDir,
+        resetToGlobal: true,
+      })) as {
+        ok: true;
+        scope: string;
+        hasProjectOverride: boolean;
+        binding: TavernProjectBinding;
+      };
+      expect(resetRes).toMatchObject({ ok: true, scope: 'project', hasProjectOverride: false });
+      expect(resetRes.binding.enabledTracks).toEqual({ allAges: true, r18: false });
+      expect(readProjectTavernBindingIfExists(projDir)).toBeNull();
+    } finally {
+      handle?.dispose();
+      registerShowcaseSenderProjectResolver(null);
+      revokePath(projDir);
+      revokePath(showcaseDir);
+      _setGlobalTavernBindingPathForTest(null);
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });

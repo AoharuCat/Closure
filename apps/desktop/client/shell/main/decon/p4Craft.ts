@@ -24,7 +24,6 @@ import {
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
-  getDeconDictionary,
   getDeconPassState,
   getDeconProduct,
   listDeconChapterFacts,
@@ -39,16 +38,19 @@ import {
 } from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
+  applyDeconCostUpdate,
   capDeconUnit,
   checkDeconRunBoundary,
+  estimateDeconCallTokens,
   failDeconUnit,
   loadExtractableMaterial,
   loadRunningDeconJob,
   readDeconDerivedTextFor,
-  runDeconLlmCall,
   sha256DeconContent,
+  writeDeconCost,
   writeDeconPassState,
   type DeconBoundaryStop,
+  type DeconCostUpdatePayload,
 } from './deconRun';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
@@ -58,7 +60,6 @@ import {
 } from '../db/chapterHeadings';
 import {
   anonymizeDeconCraftText,
-  buildDeconStaticPrefixPrompt,
   getDeconLlmCore,
   parseJsonObjectSlice,
   verifyDeconExampleQuotes,
@@ -68,10 +69,12 @@ import {
 import {
   DECON_ACP_CHUNK_MAX_UTF8_BYTES,
   isDeconSlotAntigravityAcp,
-  runDeconP4AdaptiveBisect,
-  shouldTriggerDeconAdaptiveSplit,
   splitDeconArcGroupsByUtf8Bytes,
 } from './deconAcpBudget';
+import { resolveJobTargetChapters } from './deconScope';
+import { getEffectiveDeconDictionary } from './p1ScopedStore';
+import { runDeconPassUnits } from './deconPassUnitRunner';
+import { runP4CraftUnit } from './p4CraftUnit';
 import { DECON_HUOKE_CHAPTER_WINDOW } from './deconBudget';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { buildDeconAnchor, isQuoteInSpan, type DeconParaRange } from './p1Extract';
@@ -799,9 +802,10 @@ export async function runDeconP4Craft(
     transitionDeconJob(jobId, 'stale', DECON_STALE_NOTE);
     return { status: 'stale', message: DECON_STALE_NOTE };
   }
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
   const blocks = splitParagraphBlocks(derived);
-  const ranges = mapChaptersToBlockRanges(blocks, material.chapters);
-  const rangeByChapter = new Map(material.chapters.map((c, i) => [c.index, ranges[i] ?? null]));
+  const ranges = mapChaptersToBlockRanges(blocks, targetChapters);
+  const rangeByChapter = new Map(targetChapters.map((c, i) => [c.index, ranges[i] ?? null]));
   if (blocks.length === 0) {
     const message = '材料无有效段落（派生 .md 全空白）——不可分析';
     transitionDeconJob(jobId, 'fail', message);
@@ -809,12 +813,13 @@ export async function runDeconP4Craft(
   }
 
   // C5：chapterIndex → 真实章标行映射（弧信息头/出场退场/聚类/概要块的章号展示——F19）。
-  const headings = buildDeconChapterHeadings(derived, material.chapters);
+  const headings = buildDeconChapterHeadings(derived, targetChapters);
   const chShort = (chapterIndex: number): string =>
     deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
   const chFull = (chapterIndex: number): string =>
     deconChapterFullLabel(headings.get(chapterIndex), chapterIndex);
 
+  const targetChapterSet = new Set(targetChapters.map((c) => c.index));
   // 惰性资源面（CR-10）：facts / labels / arcs / stats 只在首个消费 unit 前加载。
   let generate: DeconGenerateText | undefined;
   let factsLazy: ReadonlyMap<number, DeconFacts> | undefined;
@@ -822,7 +827,7 @@ export async function runDeconP4Craft(
     if (factsLazy === undefined) {
       const map = new Map<number, DeconFacts>();
       for (const row of listDeconChapterFacts(job.materialRef, job.derivedHash))
-        map.set(row.chapterIndex, row.facts);
+        if (targetChapterSet.has(row.chapterIndex)) map.set(row.chapterIndex, row.facts);
       factsLazy = map;
     }
     return factsLazy;
@@ -845,7 +850,7 @@ export async function runDeconP4Craft(
         const k = toKind(type);
         if (k && name.trim().length >= 2 && !byName.has(name)) byName.set(name, { name, kind: k });
       };
-      const dict = getDeconDictionary(job.materialRef, job.derivedHash);
+      const dict = getEffectiveDeconDictionary(jobId, job);
       if (dict) for (const e of dict.entries) add(e.name, e.type);
       for (const f of requireFacts().values()) for (const e of f.entities) add(e.name, e.type);
       anonymizeEntitiesLazy = [...byName.values()];
@@ -886,21 +891,28 @@ export async function runDeconP4Craft(
   };
 
   const stats: DeconP4CraftStats = { ...emptyStats(), dimensions: dimensions.length };
-  let cost = job.cost;
+  let sharedCost = job.cost;
+  const applyCostUpdate = (passName: string, update: DeconCostUpdatePayload) => {
+    const next = applyDeconCostUpdate(sharedCost, passName, update);
+    if (next !== sharedCost) {
+      sharedCost = next;
+      writeDeconCost(jobId, job, sharedCost, nowIso());
+    }
+  };
 
   for (const dim of dimensions) {
     const pass = `p4:${dim}`;
     for (const face of DECON_P4_GRANULARITY[dim]!) {
       const systemPrompt = buildDeconP4SystemPrompt({ dimensionId: dim, granularity: face });
-
-      // unit 集（章级 = 章号子集〔huoke 开篇窗口〕；弧级 = p3b 弧切分序）。
       type UnitPlan = { unit: string; chapterIndex: number } | { unit: string; arc: DeconArc };
       const unitPlans: UnitPlan[] = [];
       if (face === 'chapter') {
-        const wanted = new Set(deconP4ChapterUnits(dim, material.chapters.length));
-        for (const chapter of material.chapters) {
-          if (wanted.has(chapter.index))
-            unitPlans.push({ unit: `ch:${chapter.index}`, chapterIndex: chapter.index });
+        const picked =
+          dim === 'huoke'
+            ? targetChapters.slice(0, Math.min(DECON_HUOKE_CHAPTER_WINDOW, targetChapters.length))
+            : targetChapters;
+        for (const chapter of picked) {
+          unitPlans.push({ unit: `ch:${chapter.index}`, chapterIndex: chapter.index });
         }
       } else {
         const arcs = requireArcs();
@@ -912,55 +924,44 @@ export async function runDeconP4Craft(
         for (const arc of arcs) unitPlans.push({ unit: `arc:${arc.index}`, arc });
       }
 
+      interface P4WorkItem {
+        unit: string;
+        prompts: string[];
+        promptWindows: DeconP4AnchorWindow[][];
+      }
+      const workItems: P4WorkItem[] = [];
       for (const plan of unitPlans) {
-        // 中断韧性（CR-7）：unit 边界如实判别 pause/cancel/外部翻态。
         const stop = checkDeconRunBoundary(jobId);
         if (stop !== null) return boundaryToP4Result(stop, stats);
-
         const unit = plan.unit;
         deps.notify?.({ jobId, status: 'running', pass, unit });
         stats.units += 1;
-
         const state = getDeconPassState(jobId, pass, unit);
         const product = getDeconProduct(jobId, pass, unit);
-        const decision = decideDeconPassReentry(
-          state,
-          product === null ? null : hashDeconProductOutput(product.payload),
-        );
-        if (decision === 'skip') {
+        if (
+          decideDeconPassReentry(
+            state,
+            product === null ? null : hashDeconProductOutput(product.payload),
+          ) === 'skip'
+        ) {
           stats.skipped += 1;
           continue;
         }
-
-        const failUnit = (
-          message: string,
-        ): { status: 'failed'; message: string; stats: DeconP4CraftStats } => {
-          failDeconUnit(jobId, pass, unit, message, nowIso());
-          return { status: 'failed', message, stats };
-        };
-
         if (generate === undefined) {
           generate = deps.generateText ?? getDeconLlmCore()?.generateText;
           if (generate === undefined) {
-            return failUnit('拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试');
+            const message = '拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试';
+            failDeconUnit(jobId, pass, unit, message, nowIso());
+            return { status: 'failed', message, stats };
           }
         }
-
-        // 输入装配（一次或分组多次 LLM 调用；**核验窗口按组随行**——CR-15：组 k 的 findings
-        // 只对组 k 的窗口集核验，跨组窗口不进组核验池）。空章跳过在 state 写 running 之前
-        // （CR-15——跳过章不落 running 残留行 / 不落 product 行）。
         let prompts: string[] = [];
         let promptWindows: DeconP4AnchorWindow[][] = [];
         if ('chapterIndex' in plan) {
-          const chapter = material.chapters.find((c) => c.index === plan.chapterIndex)!;
+          const chapter = targetChapters.find((c) => c.index === plan.chapterIndex)!;
           const range = rangeByChapter.get(chapter.index) ?? null;
           if (!range) {
-            // CR-15 同款：纯标记/空白章跳过 + 计数，不 fail 整 pass。
             stats.emptyUnits += 1;
-            getLogger().warn(
-              { jobId, dimension: dim, chapterIndex: plan.chapterIndex },
-              'decon p4: chapter has no analyzable blocks (marker-only or blank) - skipped without failing the pass',
-            );
             continue;
           }
           const built = buildDeconP4ChapterUserPrompt({
@@ -977,7 +978,7 @@ export async function runDeconP4Craft(
         } else {
           const arc = plan.arc;
           const facts = requireFacts();
-          const arcChapters = material.chapters.filter(
+          const arcChapters = targetChapters.filter(
             (c) => c.index >= arc.fromChapter && c.index <= arc.toChapter,
           );
           const chapterBlocks = arcChapters.map((c) =>
@@ -998,7 +999,7 @@ export async function runDeconP4Craft(
                 )
               : [];
           const sampleBlocks =
-            dim === 'wenbi' ? deconP4ArcSampleBlocks(arc, material.chapters, blocks) : [];
+            dim === 'wenbi' ? deconP4ArcSampleBlocks(arc, targetChapters, blocks) : [];
           const arcSpatialLadder =
             dim === 'jiegou' || dim === 'shijieguan' ? computeSpatialLadderMetrics(facts) : null;
           const makeArcPrompt = (selectedBlocks: readonly DeconP4ArcChapterBlock[]) =>
@@ -1033,184 +1034,99 @@ export async function runDeconP4Craft(
             promptWindows.push([...built.windows]);
           }
         }
-
-        // 空弧守卫：弧内零可锚窗口时跳过并计数，不 fail 整 pass。
         if (promptWindows.length > 0 && promptWindows.every((ws) => ws.length === 0)) {
           stats.emptyArcUnits += 1;
-          getLogger().warn(
-            { jobId, pass, unit },
-            'decon p4: arc has no anchorable windows (no facts/sample blocks) - skipped without failing the pass',
-          );
           continue;
         }
+        workItems.push({ unit, prompts, promptWindows });
+      }
+      if (workItems.length === 0) continue;
 
-        writeDeconPassState(jobId, pass, unit, 'running', null, nowIso());
-
-        const partEntries: Array<{
-          output: DeconP4FindingsResponse;
-          windows: DeconP4AnchorWindow[];
-        }> = [];
-        for (let gi = 0; gi < prompts.length; gi++) {
-          const user = prompts[gi]!;
-          const prefixPrompt = buildDeconStaticPrefixPrompt({
-            subRole: 'craft-analyst',
-            extraRubric: systemPrompt,
-            selection: {
-              start: 0,
-              end: user.length,
-              sourceLength: user.length,
-              part: user,
-              depth: 0,
-            },
-          });
-          const call = await runDeconLlmCall({
+      const anonymizeEntities = requireAnonymizeEntities();
+      const outcome = await runDeconPassUnits({
+        jobId,
+        job,
+        pass,
+        slot: 'review-judge',
+        isAcp: isDeconSlotAntigravityAcp('review-judge', deps.acpByteBudget),
+        items: workItems,
+        unitOf: (item) => item.unit,
+        labelOf: (item) => `${pass} ${item.unit} 问题单`,
+        nowIso,
+        getCost: () => sharedCost,
+        estUnitTokens: (item) =>
+          item.prompts.reduce(
+            (sum, p) =>
+              sum + estimateDeconCallTokens(systemPrompt, p, DECON_P4_FINDINGS_MAX_TOKENS),
+            0,
+          ),
+        executeAttempt: async (item, _idx, _attempt, { corrective }) => {
+          writeDeconPassState(jobId, pass, item.unit, 'running', null, nowIso());
+          return runP4CraftUnit({
             jobId,
-            pass,
-            unit,
-            slot: 'review-judge',
-            system: prefixPrompt.staticPrefix,
-            user,
-            maxTokens: DECON_P4_FINDINGS_MAX_TOKENS,
-            budget: job.budget,
-            cost,
             job,
-            generate,
-            notify: deps.notify,
-            nowIso,
-            label: `${pass} ${unit} 问题单`,
-          });
-          let groupTexts: string[];
-          if (!call.ok) {
-            if (call.kind === 'budget-capped') {
-              capDeconUnit(jobId, pass, unit, call.note, nowIso());
-              return { status: 'capped', message: call.note, stats };
-            }
-            if (shouldTriggerDeconAdaptiveSplit(call)) {
-              const bisect = await runDeconP4AdaptiveBisect({
-                source: user,
-                systemPrompt,
-                acpMode: isDeconSlotAntigravityAcp('review-judge', deps.acpByteBudget),
-                invokeSub: async (system, subUser) => {
-                  const sub = await runDeconLlmCall({
-                    jobId,
-                    pass,
-                    unit,
-                    slot: 'review-judge',
-                    system,
-                    user: subUser,
-                    maxTokens: DECON_P4_FINDINGS_MAX_TOKENS,
-                    budget: job.budget,
-                    cost,
-                    job,
-                    generate: generate!,
-                    notify: deps.notify,
-                    nowIso,
-                    label: `${pass} ${unit} 自适应二分`,
-                  });
-                  if (sub.ok) cost = sub.cost;
-                  return sub;
-                },
-              });
-              if (!bisect.ok) {
-                if (bisect.cappedNote !== null) {
-                  capDeconUnit(jobId, pass, unit, bisect.cappedNote, nowIso());
-                  return { status: 'capped', message: bisect.cappedNote, stats };
-                }
-                const detail = bisect.errorMessage ? `（二分回退：${bisect.errorMessage}）` : '';
-                return failUnit(`${call.note}${detail}——已挂起（不落半程产物）`);
-              }
-              groupTexts = bisect.texts;
-            } else {
-              return failUnit(call.note);
-            }
-          } else {
-            cost = call.cost;
-            groupTexts = [call.text];
-          }
-          for (const text of groupTexts) {
-            const parsed = parseDeconFindingsResponse(text);
-            if (parsed === null)
-              return failUnit(
-                `${pass} ${unit} 问题单输出不可解析为 JSON 对象——整体拒收（不硬给 findings）`,
-              );
-            stats.droppedMalformed += parsed.droppedMalformed;
-            if (parsed.itemCount > DECON_P4_MAX_FINDINGS_PER_UNIT) {
-              return failUnit(
-                `${pass} ${unit} findings 条数 ${parsed.itemCount} 超过上限 ${DECON_P4_MAX_FINDINGS_PER_UNIT}——为避免静默截断已挂起（材料或输出契约异常，请人工检查）`,
-              );
-            }
-            partEntries.push({ output: parsed.output, windows: promptWindows[gi]! });
-          }
-        }
-        const mergedCount = partEntries.reduce((sum, p) => sum + p.output.findings.length, 0);
-        if (mergedCount > DECON_P4_MAX_FINDINGS_PER_UNIT) {
-          return failUnit(
-            `${pass} ${unit} 分组 findings 合计 ${mergedCount} 条超过上限 ${DECON_P4_MAX_FINDINGS_PER_UNIT}——为避免静默截断已挂起`,
-          );
-        }
-        const anonymizeEntities = requireAnonymizeEntities();
-        const mergedFindings: DeconFindings['findings'] = [];
-        const synthesisParts: string[] = [];
-        let droppedFindings = 0;
-        let droppedEvidence = 0;
-        for (const entry of partEntries) {
-          const verified = verifyDeconFindings(
-            entry.output,
-            entry.windows,
+            pass,
+            unit: item.unit,
+            systemPrompt,
+            prompts: item.prompts,
+            promptWindows: item.promptWindows,
             blocks,
             derived,
             anonymizeEntities,
-          );
-          mergedFindings.push(...verified.findings);
-          droppedFindings += verified.droppedFindings;
-          droppedEvidence += verified.droppedEvidence;
-          if (entry.output.synthesis.length > 0) synthesisParts.push(entry.output.synthesis);
-        }
-        stats.droppedNoAnchorFindings += droppedFindings;
-        stats.droppedEvidence += droppedEvidence;
-        if (droppedFindings > 0) {
-          getLogger().warn(
-            { jobId, pass, unit, dropped: droppedFindings, droppedEvidence },
-            'decon p4: findings dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
-          );
-        }
-        const candidate: DeconFindings = {
-          findings: mergedFindings,
-          synthesis: synthesisParts.join('\n\n'),
-        };
-        if (!deconFindingsSchema.safeParse(candidate).success) {
-          return failUnit(
-            `${pass} ${unit} findings 未过契约校验（内部错误——核验与契约漂移，请报告）`,
-          );
-        }
-        const outputHash = hashDeconProductOutput(candidate);
-
-        const wrote = getDb().transaction(() => {
-          const ok = upsertDeconProduct({
-            jobId,
-            pass,
-            unit,
-            payload: candidate,
-            updatedAt: nowIso(),
+            generate: generate!,
+            getCost: () => sharedCost,
+            onCostUpdate: (update) => applyCostUpdate(pass, update),
+            notify: deps.notify,
+            nowIso,
+            acpByteBudget: deps.acpByteBudget,
+            corrective,
+            maxTokens: DECON_P4_FINDINGS_MAX_TOKENS,
+            maxFindingsPerUnit: DECON_P4_MAX_FINDINGS_PER_UNIT,
+            parseFindings: parseDeconFindingsResponse,
+            verifyFindings: verifyDeconFindings,
           });
-          if (ok) {
-            writeDeconPassState(
+        },
+        commitOk: (item, value) => {
+          const outputHash = hashDeconProductOutput(value.findings);
+          const wrote = getDb().transaction(() => {
+            const ok = upsertDeconProduct({
               jobId,
               pass,
-              unit,
-              'done',
-              { outputRef: `product:${pass}:${unit}`, outputHash },
-              nowIso(),
-            );
-          }
-          return ok;
-        })();
-        if (!wrote) {
-          return failUnit(
-            `${pass} ${unit} findings 落库被写侧门拒收（内部错误——payload 与契约漂移，请报告）`,
-          );
-        }
-        stats.analyzed += 1;
+              unit: item.unit,
+              payload: value.findings,
+              updatedAt: nowIso(),
+            });
+            if (ok) {
+              writeDeconPassState(
+                jobId,
+                pass,
+                item.unit,
+                'done',
+                { outputRef: `product:${pass}:${item.unit}`, outputHash },
+                nowIso(),
+              );
+            }
+            return ok;
+          })();
+          if (!wrote) throw new Error(`${pass} ${item.unit} findings 落库被写侧门拒收`);
+          stats.droppedNoAnchorFindings += value.droppedNoAnchorFindings;
+          stats.droppedEvidence += value.droppedEvidence;
+          stats.droppedMalformed += value.droppedMalformed;
+          stats.analyzed += 1;
+        },
+        onCapped: (item, note) => capDeconUnit(jobId, pass, item.unit, note, nowIso()),
+      });
+
+      if (outcome.cappedMessage !== null) {
+        return { status: 'capped', message: outcome.cappedMessage, stats };
+      }
+      if (outcome.avalancheReason !== null) return { status: 'paused', stats };
+      if (outcome.stoppedByBoundary !== null)
+        return boundaryToP4Result(outcome.stoppedByBoundary, stats);
+      if (outcome.fatalMessage !== null) {
+        const failKey = workItems[outcome.completedCount]?.unit ?? workItems.at(-1)!.unit;
+        failDeconUnit(jobId, pass, failKey, outcome.fatalMessage, nowIso());
+        return { status: 'failed', message: outcome.fatalMessage, stats };
       }
     }
   }

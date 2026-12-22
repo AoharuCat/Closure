@@ -13,7 +13,7 @@
     "no-raw-alert-container": 67,
     "no-raw-status-container": 165,
     "no-duplicate-status-keyframes": 8,
-    "no-raw-action-button": 201,
+    "no-raw-action-button": 198,
     "pill-radius-ratchet": 46,
     "no-raw-ui-emoji": 0
   },
@@ -2298,27 +2298,6 @@
       "file": "features/cocreation/TurnReverseUndoAction.tsx",
       "selector": "<button>",
       "snippet": "<button type=\"button\" className=\"agent-msg-meta-btn\" disabled={busy || disabled} data-testid={`turn-reverse-undo-btn-${turnId}`} title={t('c",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/decon/DeconNewJobWizard.tsx",
-      "selector": "<button>",
-      "snippet": "<button key={dim.id} type=\"button\" aria-pressed={dims.includes(dim.id)} className={`materials-crafttag decon-dimchip${dims.includes(dim.id) ",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/decon/DeconNewJobWizard.tsx",
-      "selector": "<button>",
-      "snippet": "<button key={id} type=\"button\" aria-pressed={tier === id} className={`decon-tiercard${tier === id ? ' is-active' : ''}`} onClick={() => swit",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-action-button",
-      "file": "features/decon/DeconNewJobWizard.tsx",
-      "selector": "<button>",
-      "snippet": "<button type=\"button\" aria-pressed={reviewGates} className={`materials-crafttag decon-dimchip${reviewGates ? ' is-active' : ''}`} onClick={(",
       "count": 1
     },
     {

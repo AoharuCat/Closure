@@ -1,7 +1,5 @@
 import {
   doesEffectiveRatingTrackAllowAdult,
-  isAnyTavernTrackEnabled,
-  resolveTavernBindingForTrack,
   resolveTavernSamplingOverridePolicy,
   toEnhancedPolicyTrack,
   type CliGenerationMessage,
@@ -12,6 +10,7 @@ import {
   type TavernRegexScript,
   type TavernRoleArchetype,
   type TavernRoleRoutingMatrix,
+  type TavernSceneKey,
 } from '@closure/shared-contracts';
 import {
   isShowcaseSandboxTarget,
@@ -35,7 +34,7 @@ import {
 } from '../l1';
 import {
   getDefaultTavernAssetStore,
-  readProjectTavernBinding,
+  readEffectiveTavernBindingForTrack,
   type TavernAssetStore,
 } from '../store';
 import {
@@ -47,11 +46,34 @@ import {
   sanitizeCompiledMessagesForAgy,
 } from './carrierHelpers';
 
+import { pickCliTavernPrepHints } from '../../piDurable/oneShotRoutingContext';
+import {
+  executeManagedCliTurnWithTavern as executeManagedCliTurnWithTavernCore,
+  prepareCliTavernBreakOnlyRescueTurn,
+  reprepareCliTurnLeaseForBreakOnlyRescue,
+  runCliTurnWithTavernBreakOnlyRescue,
+  type CliPreparedRescueLease,
+  type CliRescueTurnCallbacks,
+  type PreparedCliBreakOnlyRescueTurn,
+} from './cliTavernBreakOnlyRescue';
+
+export {
+  prepareCliTavernBreakOnlyRescueTurn,
+  reprepareCliTurnLeaseForBreakOnlyRescue,
+  runCliTurnWithTavernBreakOnlyRescue,
+  type CliPreparedRescueLease,
+  type CliRescueTurnCallbacks,
+  type PreparedCliBreakOnlyRescueTurn,
+};
+
 export interface PrepareCliTavernTurnOptions {
   readonly assetStore?: TavernAssetStore;
   readonly role?: TavernRoleArchetype;
+  readonly scene?: TavernSceneKey;
   readonly targetChapterId?: string;
   readonly resolveRatingTrack?: typeof resolveProjectEffectiveRatingTrack;
+  readonly readGlobalBinding?: () => TavernProjectBinding;
+  readonly readProjectBindingIfExists?: (projectPath: string) => TavernProjectBinding | null;
 }
 
 export interface PreparedCliTavernTurn {
@@ -78,6 +100,7 @@ export type CliTavernTurnInput = CliTurnInput & {
   readonly targetChapterId?: string;
   readonly effectiveRatingTrack?: import('@closure/shared-contracts').EffectiveRatingTrack;
   readonly roleId?: string;
+  readonly operationSource?: string;
   readonly sceneContext?: Partial<import('../compiler').SceneGateContext>;
   readonly tavernBypass?: boolean;
 };
@@ -191,10 +214,11 @@ export function prepareCliTavernTurn(
   if (isShowcaseSandboxTarget({ projectPath, projectDir: projectPath })) return null;
 
   const targetChapterId = options?.targetChapterId ?? input.targetChapterId;
+  const scene: TavernSceneKey =
+    options?.scene ?? (input.mode === 'text-only' ? 'chapter_draft' : 'leader_chat');
   let binding: TavernProjectBinding;
+  let activePresetId: string | null = null;
   try {
-    const rawBinding = readProjectTavernBinding(projectPath);
-    if (!isAnyTavernTrackEnabled(rawBinding)) return null;
     const trackDecision = (options?.resolveRatingTrack ?? resolveProjectEffectiveRatingTrack)(
       projectPath,
       targetChapterId ? { targetChapterId } : undefined,
@@ -202,9 +226,20 @@ export function prepareCliTavernTurn(
     const allowAdult =
       trackDecision.allowAdult && doesEffectiveRatingTrackAllowAdult(trackDecision.track);
     const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
-    binding = resolveTavernBindingForTrack(rawBinding, policyTrack);
-    const trackEnabled = allowAdult ? binding.enabledTracks.r18 : binding.enabledTracks.allAges;
-    if (!trackEnabled || toEnhancedPolicyTrack(trackDecision.track) !== policyTrack) return null;
+    if (toEnhancedPolicyTrack(trackDecision.track) !== policyTrack) return null;
+    const resolution = readEffectiveTavernBindingForTrack({
+      projectPath,
+      policyTrack,
+      scene,
+      targetModel: { keyId: input.keyId, modelId: input.modelId },
+      ...(options?.readGlobalBinding ? { readGlobalBinding: options.readGlobalBinding } : {}),
+      ...(options?.readProjectBindingIfExists
+        ? { readProjectBindingIfExists: options.readProjectBindingIfExists }
+        : {}),
+    });
+    if (!resolution.enabled || resolution.sceneDisabled) return null;
+    binding = resolution.effectiveBinding;
+    activePresetId = resolution.activePresetId;
   } catch {
     return null;
   }
@@ -212,8 +247,8 @@ export function prepareCliTavernTurn(
   const assetStore = safeTry(() => options?.assetStore ?? getDefaultTavernAssetStore());
   const storeUnlocked = Boolean(assetStore && safeTry(() => assetStore.isModuleUnlocked()));
   const preset =
-    storeUnlocked && assetStore && binding.activePresetId
-      ? safeTry(() => assetStore.getPreset(binding.activePresetId!))
+    storeUnlocked && assetStore && activePresetId
+      ? safeTry(() => assetStore.getPreset(activePresetId!))
       : null;
   const hasInlineCustom = Boolean(
     binding.inlineCustomPrompt?.enabled && binding.inlineCustomPrompt.content.trim().length > 0,
@@ -399,4 +434,21 @@ export function applyCliTavernToCompletion(
     return completion;
   const nextText = prepared.applyOutputRegex(completion.text);
   return nextText === completion.text ? completion : { ...completion, text: nextText };
+}
+
+/**
+ * Convenience entry point for `nativeExternalTurn` that merges current one-shot routing hints,
+ * applies Tavern L1/L2 compilation, and manages release validation + break-only rescue lease.
+ */
+export function executeManagedCliTurnWithTavern(
+  params: Omit<Parameters<typeof executeManagedCliTurnWithTavernCore>[0], 'applyTavern'> & {
+    readonly prepContext?: Parameters<typeof pickCliTavernPrepHints>[0];
+  },
+): Promise<CliTurnCompletion> {
+  const { prepContext, baseInput, ...rest } = params;
+  return executeManagedCliTurnWithTavernCore({
+    ...rest,
+    baseInput: { ...baseInput, ...pickCliTavernPrepHints(prepContext) },
+    applyTavern: applyCliTavernToTurnInput,
+  });
 }

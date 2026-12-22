@@ -87,6 +87,7 @@ export * from './contracts/local-model';
 export * from './contracts/enhancedGeneration';
 export * from './contracts/tavernNovelizerConstants';
 export * from './contracts/tavernTrackBindingHelpers';
+export * from './contracts/tavernBindingResolver';
 export type * from './contracts/tavernCompat';
 export * from './contracts/contentRating';
 export * from './contracts/effective-rating-track';

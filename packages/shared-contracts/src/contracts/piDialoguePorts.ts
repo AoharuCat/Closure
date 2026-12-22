@@ -764,13 +764,13 @@ export interface PiNativeChapterCheckpointClaim {
   /** Same captured absolute CLI deadline, never a fresh timeout. Main/agent only. */
   readonly abort: AbortSignal;
 }
-/** Internal HTTP tuning, applied only after the host resolves the selected protocol. */
 export interface PiNativeApiDefaults {
   readonly maxOutputTokens?: number;
   readonly generation?: Omit<PiNativeGenerationControls, 'thinking'>;
 }
 export interface PiNativeOperationRoleConfig {
   readonly slot: TaskModelSlot | 'vision-read' | 'configured-default';
+  readonly explicitModelRef?: ModelRef;
   readonly maxOutputTokens?: number;
   readonly generation?: Omit<PiNativeGenerationControls, 'thinking'>;
   readonly apiDefaults?: PiNativeApiDefaults;

@@ -432,7 +432,10 @@ maybe('runDeconP1b（db 编排）', () => {
 
   it('happy path：全章跑通 + 词典/滑窗注入 + 六段锚定落库 + 同事务 done', async () => {
     seedDict();
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -540,7 +543,10 @@ maybe('runDeconP1b（db 编排）', () => {
 
   it('断点续跑：章 1 失败挂起 → 重跑章 0 零重调（mock 计数）→ 全章 done', async () => {
     seedDict();
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -551,7 +557,7 @@ maybe('runDeconP1b（db 编排）', () => {
     const failing = async (): Promise<{ text: string }> => {
       const { ci, seg } = flat[run1]!;
       run1 += 1;
-      if (run1 === 2) throw new Error('LLM 炸了'); // 章 1 的首次调用失败
+      if (run1 === 2) throw new Error('HTTP 401 invalid_api_key'); // 章 1 致命配置失败立即中止
       return { text: factsJsonFor(DERIVED, BLOCKS, ci, seg) };
     };
     const first = await runDeconP1b(jobId, {
@@ -835,7 +841,10 @@ maybe('runDeconP1b（db 编排）', () => {
 
   it('中断韧性：LLM 调用中途 pause 翻态 → 当前章完成落库后优雅停 → resume 续跑尾章', async () => {
     seedDict();
-    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 1 },
+      jobDeps(),
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     const jobId = created.job.jobId;
@@ -998,5 +1007,143 @@ maybe('runDeconP1b（db 编排）', () => {
     expect(res2.status).toBe('capped');
     expect(getDeconJob(jobId2)?.status).toBe('capped');
     expect(getDeconPassState(jobId2, 'p1b', '0')?.status).toBe('capped');
+  });
+
+  it('单章 content_filter 零盲目重试自动隔离为 skipped_error，后续章继续落盘且写入 chapter_content_hash', async () => {
+    seedDict();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 3 },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+
+    const flat = flatCalls();
+    const callsByUnit: string[] = [];
+    const gen = async (input: { requestKey?: string }): Promise<{ text: string }> => {
+      const unit = input.requestKey?.split(':')[1] ?? '';
+      callsByUnit.push(unit);
+      if (unit === '1') throw new Error('content_filter blocked');
+      const found = flat.find((f) => String(f.ci) === unit)!;
+      return { text: factsJsonFor(DERIVED, BLOCKS, found.ci, found.seg) };
+    };
+    const result = await runDeconP1b(jobId, {
+      generateText: gen,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(result.status).toBe('done');
+    if (result.status === 'done') expect(result.stats.extracted).toBe(2);
+    expect(callsByUnit.filter((u) => u === '1')).toHaveLength(1);
+    expect(getDeconPassState(jobId, 'p1b', '1')).toMatchObject({
+      status: 'skipped_error',
+      errorKind: 'content_filter',
+    });
+    const hashRow = getDb()
+      .prepare(
+        'SELECT chapter_content_hash FROM closure_decon_facts WHERE material_ref=? AND chapter_index=0',
+      )
+      .get(MAT_REF) as { chapter_content_hash: string | null } | undefined;
+    expect(hashRow?.chapter_content_hash).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+
+  it('content_filter 空正文零重试隔离为 skipped_error，401 致命错误立即中止整任务', async () => {
+    seedDict();
+    const created1 = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 2 },
+      jobDeps(),
+    );
+    expect(created1.ok).toBe(true);
+    if (!created1.ok) return;
+    const jobId1 = created1.job.jobId;
+    expect(startDeconJob(jobId1, jobDeps()).ok).toBe(true);
+    const flat = flatCalls();
+    const seen1: string[] = [];
+    const res1 = await runDeconP1b(jobId1, {
+      generateText: async (input: { requestKey?: string }) => {
+        const unit = input.requestKey?.split(':')[1] ?? '';
+        seen1.push(unit);
+        if (unit === '1') return { text: '', finishReason: 'content_filter' as const };
+        const found = flat.find((f) => String(f.ci) === unit)!;
+        return { text: factsJsonFor(DERIVED, BLOCKS, found.ci, found.seg) };
+      },
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res1.status).toBe('done');
+    expect(seen1.filter((u) => u === '1')).toHaveLength(1);
+    expect(getDeconPassState(jobId1, 'p1b', '1')).toMatchObject({
+      status: 'skipped_error',
+      errorKind: 'content_filter',
+    });
+    expect(transitionDeconJob(jobId1, 'cancel').ok).toBe(true);
+
+    const created2 = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 2 },
+      jobDeps(),
+    );
+    expect(created2.ok).toBe(true);
+    if (!created2.ok) return;
+    const jobId2 = created2.job.jobId;
+    expect(startDeconJob(jobId2, jobDeps()).ok).toBe(true);
+    const res2 = await runDeconP1b(jobId2, {
+      generateText: async () => {
+        const err = Object.assign(new Error('Unauthorized invalid_api_key'), { status: 401 });
+        throw err;
+      },
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res2.status).toBe('failed');
+    expect(getDeconJob(jobId2)?.status).toBe('failed');
+  });
+
+  it('并发回写 nativeCost 不双倍累加且保留 nativeAccounting', async () => {
+    seedDict();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 3 },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+    const flat = flatCalls();
+    let seq = 0;
+    const makeAccounting = (tokens: number) => ({
+      complete: true as const,
+      knownSettledTokens: tokens,
+      heldTokens: 0,
+      hasUnknown: false,
+      hasViolation: false,
+      nativeOperations: [],
+    });
+    const res = await runDeconP1b(jobId, {
+      generateText: async (input: { requestKey?: string }) => {
+        seq += 1;
+        const unit = input.requestKey?.split(':')[1] ?? '';
+        const found = flat.find((f) => String(f.ci) === unit)!;
+        return {
+          text: factsJsonFor(DERIVED, BLOCKS, found.ci, found.seg),
+          nativeCost: {
+            totalTokens: seq * 100,
+            calls: seq,
+            byPass: { p1b: { tokens: seq * 100, calls: seq } },
+            estimated: false,
+            nativeAccounting: makeAccounting(seq * 100),
+          },
+        };
+      },
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res.status).toBe('done');
+    const finalCost = getDeconJob(jobId)?.cost;
+    expect(finalCost?.totalTokens).toBe(flat.length * 100);
+    expect(finalCost?.calls).toBe(flat.length);
+    expect(finalCost?.byPass.p1b?.calls).toBe(flat.length);
+    expect(finalCost?.nativeAccounting).toEqual(makeAccounting(flat.length * 100));
   });
 });

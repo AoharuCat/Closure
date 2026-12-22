@@ -476,6 +476,15 @@ craft:
 
 # ── materials ──
 materials:
+  replaceSource:
+    action: "Обновить исходник"
+    confirmTitle: "Обновить исходный файл и сохранить разбор?"
+    confirmMessage: "Исходник «{name}» будет заменён, а готовые записи разбора сохранятся для доразбора только новых или изменённых глав."
+    confirmLabel: "Выбрать файл"
+    succeeded: "Исходный файл для «{name}» обновлён"
+    failed: "Не удалось обновить исходник: {message}"
+    deconInflight: "Материал сейчас разбирается. Дождитесь завершения или поставьте на паузу."
+    pickerUnavailable: "Выбор файла недоступен в этой среде."
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

@@ -47,9 +47,11 @@ import {
   TavernMatrixTable,
 } from './TavernMatrixTable';
 import { TavernNovelizePromptDrawer } from './TavernNovelizePromptDrawer';
+import { sanitizeProjectBindingForR18Policy } from './tavernBindingOverrides';
 import { removePromptContentOverride, upsertPromptContentOverride } from './tavernNovelizerHelpers';
 
 export interface TavernRoutingMatrixTabProps {
+  scope?: 'global' | 'project';
   projectPath: string | null;
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
@@ -58,6 +60,7 @@ export interface TavernRoutingMatrixTabProps {
 }
 
 export function TavernRoutingMatrixTab({
+  scope,
   projectPath,
   track = 'all_ages',
   isSandboxShowcase,
@@ -67,6 +70,7 @@ export function TavernRoutingMatrixTab({
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
 
+  const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
   const decisionModelAvailable = useTavernCompatStore((s) => s.decisionModelAvailable);
   const activeMatrix = useTavernCompatStore((s) => s.activeMatrix);
@@ -74,6 +78,7 @@ export function TavernRoutingMatrixTab({
   const compileProgress = useTavernCompatStore((s) => s.compileProgress);
   const loadRoutingMatrix = useTavernCompatStore((s) => s.loadRoutingMatrix);
   const compileRoutingMatrix = useTavernCompatStore((s) => s.compileRoutingMatrix);
+  const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
 
   const [preset, setPreset] = useState<TavernPresetAsset | null>(null);
@@ -81,11 +86,13 @@ export function TavernRoutingMatrixTab({
   const [actionFilter, setActionFilter] = useState('all');
   const [conflictFilter, setConflictFilter] = useState('all');
   const [novelizerPromptId, setNovelizerPromptId] = useState<string | null>(null);
+  const effectiveScope: 'global' | 'project' = projectPath ? (scope ?? 'project') : 'global';
+  const activeRawBinding = effectiveScope === 'global' ? globalBinding : projectBinding;
   const effectiveBinding = useMemo(
-    () => resolveTavernBindingForTrack(projectBinding, track),
-    [projectBinding, track],
+    () => resolveTavernBindingForTrack(activeRawBinding, track),
+    [activeRawBinding, track],
   );
-  const isReadOnly = !projectPath || isSandboxShowcase;
+  const isReadOnly = isSandboxShowcase;
 
   useEffect(() => {
     setNovelizerPromptId(null);
@@ -103,8 +110,10 @@ export function TavernRoutingMatrixTab({
   }, [activePresetId]);
 
   useEffect(() => {
-    if (!isReadOnly && activePresetId) void loadRoutingMatrix(projectPath!, activePresetId);
-  }, [activePresetId, isReadOnly, loadRoutingMatrix, projectPath]);
+    if (!isReadOnly && activePresetId) {
+      void loadRoutingMatrix(effectiveScope === 'global' ? undefined : projectPath, activePresetId);
+    }
+  }, [activePresetId, effectiveScope, isReadOnly, loadRoutingMatrix, projectPath]);
 
   const updateBinding = useCallback(
     async (
@@ -112,15 +121,23 @@ export function TavernRoutingMatrixTab({
         | Partial<TavernTrackConfig>
         | ((latest: TavernProjectBinding) => Partial<TavernTrackConfig>),
     ) => {
-      if (isReadOnly || !projectPath) return false;
+      if (isReadOnly) return false;
+      const store = useTavernCompatStore.getState();
       const latestRaw =
-        useTavernCompatStore.getState().projectBinding ?? createDefaultTavernBinding();
+        (effectiveScope === 'global' ? store.globalBinding : store.projectBinding) ??
+        createDefaultTavernBinding();
       const latestTrackBinding = resolveTavernBindingForTrack(latestRaw, track);
       const patch =
         typeof patchOrUpdater === 'function' ? patchOrUpdater(latestTrackBinding) : patchOrUpdater;
       const nextBinding = patchTavernBindingForTrack(latestRaw, track, patch);
       try {
-        const res = await saveProjectBinding(projectPath, nextBinding);
+        const res =
+          effectiveScope === 'global' || !projectPath
+            ? await saveGlobalBinding(nextBinding)
+            : await saveProjectBinding(
+                projectPath,
+                sanitizeProjectBindingForR18Policy(projectPath, nextBinding),
+              );
         if (!res.ok) {
           showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
           return false;
@@ -134,14 +151,14 @@ export function TavernRoutingMatrixTab({
         return false;
       }
     },
-    [isReadOnly, projectPath, saveProjectBinding, t, track],
+    [effectiveScope, isReadOnly, projectPath, saveGlobalBinding, saveProjectBinding, t, track],
   );
 
   const handleCompile = useCallback(
     async (preferHeuristicOnly: boolean) => {
-      if (isReadOnly || !projectPath || !activePresetId) return;
+      if (isReadOnly || !activePresetId) return;
       const res = await compileRoutingMatrix({
-        projectPath,
+        ...(effectiveScope === 'project' && projectPath ? { projectPath } : {}),
         presetId: activePresetId,
         forceRecompile: true,
         preferHeuristicOnly,
@@ -150,7 +167,7 @@ export function TavernRoutingMatrixTab({
         showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
       }
     },
-    [activePresetId, compileRoutingMatrix, isReadOnly, projectPath, t],
+    [activePresetId, compileRoutingMatrix, effectiveScope, isReadOnly, projectPath, t],
   );
 
   const handleSaveOverride = useCallback(
@@ -185,7 +202,7 @@ export function TavernRoutingMatrixTab({
 
   const handleDeriveExcerpt = useCallback(
     async (promptId: string) => {
-      if (isReadOnly || !projectPath || !activePresetId) return;
+      if (isReadOnly || !activePresetId) return;
       const prompt = preset?.prompts.find((p) => p.identifier === promptId);
       const promptName = prompt?.name || promptId;
       const nextExcerpt = buildDerivedLeaderExcerpt(
@@ -204,7 +221,7 @@ export function TavernRoutingMatrixTab({
         });
       }
     },
-    [activePresetId, isReadOnly, preset?.prompts, projectPath, t, updateBinding],
+    [activePresetId, isReadOnly, preset?.prompts, t, updateBinding],
   );
 
   const handleApplyPromptOverride = useCallback(
@@ -317,7 +334,7 @@ export function TavernRoutingMatrixTab({
               aria-label={t('tavernCompat.matrix.sovereigntyLabel')}
               options={sovereigntyOptions}
               value={effectiveBinding.styleSovereignty}
-              disabled={!projectPath || isSandboxShowcase}
+              disabled={isSandboxShowcase}
               onChange={(mode: TavernStyleSovereignty) =>
                 void updateBinding({ styleSovereignty: mode })
               }
@@ -328,7 +345,7 @@ export function TavernRoutingMatrixTab({
               aria-label={t('tavernCompat.matrix.routingModeLabel')}
               options={routingModeOptions}
               value={effectiveBinding.routingMode}
-              disabled={!projectPath || isSandboxShowcase}
+              disabled={isSandboxShowcase}
               onChange={(mode: TavernRoutingMode) => void updateBinding({ routingMode: mode })}
             />
           </div>
@@ -337,7 +354,7 @@ export function TavernRoutingMatrixTab({
               appearance="primary"
               size="small"
               icon={<FluentIcon name="refresh" />}
-              disabled={!projectPath || !activePresetId || isSandboxShowcase || matrixLoading}
+              disabled={!activePresetId || isSandboxShowcase || matrixLoading}
               onClick={() => void handleCompile(false)}
               data-testid="tavern-matrix-recompile-btn"
             >
@@ -347,7 +364,7 @@ export function TavernRoutingMatrixTab({
               appearance="secondary"
               size="small"
               icon={<FluentIcon name="flash" />}
-              disabled={!projectPath || !activePresetId || isSandboxShowcase || matrixLoading}
+              disabled={!activePresetId || isSandboxShowcase || matrixLoading}
               onClick={() => void handleCompile(true)}
               data-testid="tavern-matrix-heuristic-btn"
             >
@@ -406,7 +423,7 @@ export function TavernRoutingMatrixTab({
           <div className="tavern-toolbar__group">
             <Switch
               checked={effectiveBinding.autoStripRpInNovel !== false}
-              disabled={!projectPath || isSandboxShowcase}
+              disabled={isSandboxShowcase}
               label={t('tavernCompat.matrix.autoStripRpLabel')}
               onChange={(_, data) => void updateBinding({ autoStripRpInNovel: data.checked })}
               data-testid="tavern-auto-strip-rp-switch"
@@ -428,7 +445,7 @@ export function TavernRoutingMatrixTab({
               : t('tavernCompat.matrix.noMatrixDesc')
           }
           primaryAction={
-            projectPath && activePresetId && !isSandboxShowcase
+            activePresetId && !isSandboxShowcase
               ? {
                   label: t('tavernCompat.matrix.recompileBtn'),
                   icon: <FluentIcon name="refresh" />,
@@ -442,7 +459,7 @@ export function TavernRoutingMatrixTab({
           rows={filteredRows}
           overrideMap={overrideMap}
           promptOverrides={effectiveBinding.promptContentOverrides}
-          disabled={!projectPath || isSandboxShowcase}
+          disabled={isSandboxShowcase}
           onDeriveExcerpt={handleDeriveExcerpt}
           onSaveOverride={handleSaveOverride}
           onResetDefault={handleResetDefault}

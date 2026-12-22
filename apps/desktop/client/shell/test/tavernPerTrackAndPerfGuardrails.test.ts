@@ -38,9 +38,13 @@ import { executeWithTavernCompatIfArmed } from '../main/runtime/tavernCompat/car
 import { computeSha256Hex } from '../main/runtime/tavernCompat/l1';
 import { TavernDomainAllowlistGuard } from '../main/runtime/tavernCompat/sandbox';
 import {
+  _setGlobalTavernBindingPathForTest,
   cloneDefaultTavernBinding,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
+  readEffectiveTavernBindingForTrack,
+  readProjectTavernBindingIfExists,
+  writeGlobalTavernBinding,
 } from '../main/runtime/tavernCompat/store';
 import { executeTavernSaveBinding } from '../main/runtime/tavernCompat/store/ipcQueryAndAllowlist';
 import { executeTavernSandboxPanel } from '../main/runtime/tavernCompat/store/ipcSandboxActions';
@@ -54,6 +58,7 @@ const makeTempDir = (prefix: string) => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  _setGlobalTavernBindingPathForTest(null);
   invalidateModelConfigCache();
   invalidateCliDiscoveryCache();
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
@@ -375,17 +380,35 @@ describe('Wave B1: static anti-fragmentation & P0 performance guardrails', () =>
     const bindingReaders: string[] = [];
     for (const file of files) {
       const rel = path.relative(root, file).replace(/\\/g, '/');
-      if (rel === 'store/projectBindingStore.ts' || rel.endsWith('index.ts')) continue;
+      if (
+        rel === 'store/projectBindingStore.ts' ||
+        rel === 'store/globalBindingStore.ts' ||
+        rel.endsWith('index.ts')
+      ) {
+        continue;
+      }
       const src = readFileSync(file, 'utf8');
-      if (!/\breadProjectTavernBinding\b/.test(src)) continue;
+      if (
+        !/\b(?:readProjectTavernBinding|readProjectTavernBindingIfExists|readGlobalTavernBinding|readEffectiveTavernBindingForTrack)\b/.test(
+          src,
+        )
+      ) {
+        continue;
+      }
       bindingReaders.push(rel);
       expect(
-        src.includes('resolveTavernBindingForTrack') || src.includes('resolveTavernTrackConfig'),
-        `${rel} calls readProjectTavernBinding without resolveTavernBindingForTrack/resolveTavernTrackConfig`,
+        src.includes('resolveTavernBindingForTrack') ||
+          src.includes('resolveTavernTrackConfig') ||
+          src.includes('resolveEffectiveTavernTrackConfig') ||
+          src.includes('readEffectiveTavernBindingForTrack') ||
+          src.includes('resolveBreakOnlyRescuePreset'),
+        `${rel} reads Tavern binding without per-track projection helper`,
       ).toBe(true);
       expect(
-        /\brawBinding\.(?:activePresetId|enabledScriptIds|inlineCustomPrompt)\b/.test(src),
-        `${rel} must never read raw unprojected fields from rawBinding`,
+        /\b(?:rawBinding|globalBinding|projectBinding)\.(?:activePresetId|enabledScriptIds|inlineCustomPrompt|modelOverrides)\b/.test(
+          src,
+        ),
+        `${rel} must never read raw unprojected fields from raw/global/project binding`,
       ).toBe(false);
     }
     expect(bindingReaders.length).toBeGreaterThanOrEqual(5);
@@ -398,6 +421,134 @@ describe('Wave B1: static anti-fragmentation & P0 performance guardrails', () =>
       const src = readFileSync(path.join(root, rel), 'utf8');
       expect(src, `${rel} must forward targetChapterId`).toContain('targetChapterId');
     }
+  });
+
+  it('supports global primary inheritance, project override, resetToGlobal deletion, and 00000 sandbox isolation', async () => {
+    const store = createTavernAssetStore({ baseDir: makeTempDir('closure-global-store-') });
+    unlockModule(store);
+    const globalPath = path.join(makeTempDir('closure-global-cfg-'), 'tavern-global-binding.json');
+    _setGlobalTavernBindingPathForTest(globalPath);
+
+    const globalBinding = patchTavernBindingForTrack(
+      patchTavernBindingForTrack(cloneDefaultTavernBinding(), 'all_ages', {
+        enabled: true,
+        activePresetId: 'preset-global-all',
+        modelOverrides: [
+          { id: 'g-m1', keyId: 'k1', modelId: 'm1', presetId: 'preset-global-m1', enabled: true },
+        ],
+      }),
+      'r18',
+      { enabled: true, activePresetId: 'preset-global-r18' },
+    );
+
+    const savedGlobal = await executeTavernSaveBinding(
+      {
+        store,
+        allowlistGuard: new TavernDomainAllowlistGuard(),
+        getSandboxController: () => null,
+        allowAdult: false,
+      },
+      { scope: 'global', binding: globalBinding },
+    );
+    expect(savedGlobal.ok).toBe(true);
+    if (savedGlobal.ok) {
+      expect(savedGlobal.scope).toBe('global');
+      expect(savedGlobal.hasProjectOverride).toBe(false);
+    }
+
+    const projDir = makeTempDir('closure-global-inherit-proj-');
+    // Project without override inherits global binding on its track (zero cross-track leak)
+    const inherited = readEffectiveTavernBindingForTrack({
+      projectPath: projDir,
+      policyTrack: 'all_ages',
+      scene: 'chapter_draft',
+      targetModel: { keyId: 'k1', modelId: 'm1' },
+    });
+    expect(inherited.enabled).toBe(true);
+    expect(inherited.hasProjectOverride).toBe(false);
+    expect(inherited.activePresetId).toBe('preset-global-m1');
+    expect(inherited.effectiveBinding.enabledTracks).toEqual({ allAges: true, r18: false });
+
+    // 00000 showcase sandbox short-circuits to all-disabled default and NEVER inherits global
+    const sandboxRes = readEffectiveTavernBindingForTrack({
+      projectId: '00000',
+      projectPath: path.join(projDir, 'showcase-sandbox', '00000'),
+      policyTrack: 'all_ages',
+      scene: 'chapter_draft',
+      targetModel: { keyId: 'k1', modelId: 'm1' },
+    });
+    expect(sandboxRes.enabled).toBe(false);
+    expect(sandboxRes.activePresetId).toBeNull();
+
+    // Project override takes effect, and resetToGlobal deletes .closure/tavern-binding.json
+    const projOverride = patchTavernBindingForTrack(cloneDefaultTavernBinding(), 'all_ages', {
+      enabled: true,
+      activePresetId: 'preset-project-default',
+    });
+    const savedProj = await executeTavernSaveBinding(
+      {
+        store,
+        allowlistGuard: new TavernDomainAllowlistGuard(),
+        getSandboxController: () => null,
+        allowAdult: false,
+        ratingTrack: 'all_ages',
+        withLock: async (_d, op) => op(),
+      },
+      { scope: 'project', projectPath: projDir, binding: projOverride },
+    );
+    expect(savedProj.ok).toBe(true);
+    expect(readProjectTavernBindingIfExists(projDir)).not.toBeNull();
+    expect(
+      readEffectiveTavernBindingForTrack({
+        projectPath: projDir,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k-other', modelId: 'm-other' },
+      }).activePresetId,
+    ).toBe('preset-project-default');
+
+    // Global modelOverrides STILL beats project track default
+    expect(
+      readEffectiveTavernBindingForTrack({
+        projectPath: projDir,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k1', modelId: 'm1' },
+      }).activePresetId,
+    ).toBe('preset-global-m1');
+
+    const resetRes = await executeTavernSaveBinding(
+      {
+        store,
+        allowlistGuard: new TavernDomainAllowlistGuard(),
+        getSandboxController: () => null,
+        allowAdult: false,
+        ratingTrack: 'all_ages',
+        withLock: async (_d, op) => op(),
+      },
+      { scope: 'project', projectPath: projDir, resetToGlobal: true },
+    );
+    expect(resetRes.ok).toBe(true);
+    if (resetRes.ok) expect(resetRes.hasProjectOverride).toBe(false);
+    expect(readProjectTavernBindingIfExists(projDir)).toBeNull();
+    expect(
+      readEffectiveTavernBindingForTrack({
+        projectPath: projDir,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k-other', modelId: 'm-other' },
+      }),
+    ).toMatchObject({ hasProjectOverride: false, activePresetId: 'preset-global-all' });
+
+    // Direct writeGlobalTavernBinding round-trip check
+    await writeGlobalTavernBinding(cloneDefaultTavernBinding());
+    expect(
+      readEffectiveTavernBindingForTrack({
+        projectPath: projDir,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+      }).enabled,
+    ).toBe(false);
   });
 
   it('perf guardrail (a): readRedactedModelConfigFromDisk performs ZERO decryptSecret calls and hits cache', () => {

@@ -477,6 +477,15 @@ craft:
 # ── materials ──
 # Materials page (Story 10.1 Wave D) i18n — full German vocabulary.
 materials:
+  replaceSource:
+    action: "Quelldatei aktualisieren"
+    confirmTitle: "Quelldatei ersetzen und Analyse behalten?"
+    confirmMessage: "Die Quelldatei von „{name}“ wird ersetzt; bestehende Analysen bleiben erhalten, sodass nur neue oder geänderte Kapitel nachanalysiert werden."
+    confirmLabel: "Neue Datei wählen"
+    succeeded: "Quelldatei für „{name}“ aktualisiert"
+    failed: "Aktualisierung fehlgeschlagen: {message}"
+    deconInflight: "Dieses Material wird gerade analysiert. Bitte vor dem Ersetzen warten oder pausieren."
+    pickerUnavailable: "Die Dateiauswahl ist in dieser Umgebung nicht verfügbar."
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

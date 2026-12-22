@@ -744,7 +744,7 @@ localModelProgress:
 tavernCompat:
   searchKeywords: "酒館 SillyTavern TavernHelper ST 預設 正則 外掛 腳本 隔離沙盒 白名單 衝突矩陣 相容"
   mode:
-    noProjectNotice: "請先開啟一個小說專案以設定本專案的酒館相容綁定與分軌開關；您仍可提前開啟工作台管理全域匯入庫。"
+    noProjectNotice: "目前未開啟小說專案：以下設定與工作台操作將直接儲存為全域預設，所有未單獨覆寫的專案自動繼承。"
     showcaseLockedBanner: "目前為 00000 示範書唯讀沙盒：酒館相容綁定、開關與沙盒啟動已永久停用，不會產生任何寫入。"
     activationTitle: "觸發策略"
     activationPolicies:
@@ -766,6 +766,38 @@ tavernCompat:
     enabledScriptsSummary: "已啟用腳本：{count} 個"
     matrixUncompiledHint: "分工路由矩陣尚未編譯，請至工作台「分工路由與衝突矩陣」點擊一鍵編譯。"
     openWorkbench: "開啟酒館相容工作台"
+  scope:
+    label: "酒館設定作用域"
+    global: "全域預設"
+    project: "目前專案覆寫"
+    noProjectHint: "開啟任意小說專案後可為該專案單獨覆寫"
+    inheritingNotice: "目前專案繼承全域設定；改動下方任意項目將自動轉為專案獨立覆寫。"
+    overrideBadge: "專案獨立覆寫"
+    resetToGlobal: "恢復繼承全域"
+    resetConfirmTitle: "恢復繼承全域設定"
+    resetConfirmDesc: "確定清除目前專案的獨立酒館覆寫並恢復繼承全域預設設定嗎？"
+    resetDone: "已恢復繼承全域酒館設定"
+  modelOverrides:
+    title: "通路 / 模型預設覆蓋規則"
+    desc: "為指定通路或模型單獨綁定預設，或明確停用預設（同軌獨立生效）"
+    addRule: "新增規則"
+    empty: "尚未新增通路或模型覆蓋規則。"
+    matchScopeLabel: "比對範圍"
+    scopeKeyModel: "通路 + 模型"
+    scopeModelOnly: "僅模型"
+    scopeKeyOnly: "僅通路"
+    channelLabel: "通路"
+    channelAny: "任意通路"
+    modelLabel: "模型"
+    modelAny: "任意模型"
+    presetLabel: "目標預設"
+    presetDisable: "不使用預設（停用）"
+    inheritedFromGlobal: "來自全域"
+    duplicateError: "已存在相同通路與模型範圍的規則，請直接編輯原規則。"
+    targetRequiredError: "請至少填寫或選擇目前比對範圍所需的通路或模型。"
+    priorityFootnote: "優先順序：專案場景 > 專案規則 > 全域規則 > 專案預設 > 全域預設；同層內「通路+模型 > 僅模型 > 僅通路」。"
+    backgroundRescueNotice: "背景分析、拆書與審校若遇誤攔截，將自動採用僅破限重試，不影響正文文風與全年齡隔離。"
+    saveRule: "儲存規則"
   disclaimer:
     moduleTitle: "啟用酒館預設與外掛相容須知"
     scriptTitle: "匯入第三方腳本安全確認"
@@ -784,10 +816,8 @@ tavernCompat:
     cancel: "取消"
   workbench:
     title: "酒館相容工作台"
-    projectBadge: "專案：{project}"
     trackBadgeAllAges: "全年齡 / 公開正文軌"
     trackBadgeR18: "R18 / 解限番外軌"
-    globalLibraryOnly: "全域匯入庫（唯讀專案態）"
     activePresetLabel: "使用中預設"
     noActivePreset: "無使用中預設"
     tabPresets: "預設編排與參數"
@@ -974,6 +1004,7 @@ tavernCompat:
   inlinePrompt:
     cardTitle: 輕量自訂提示詞
     cardDesc: 專案級簡短手寫規則或指令，預設留空不注入
+    cardDescGlobal: 全域預設簡短手寫規則或指令，預設留空不注入
     enableLabel: 啟用輕量自訂提示詞
     statusActive: 已啟用（{chars} 字元）
     statusBlank: 未啟用 / 留空

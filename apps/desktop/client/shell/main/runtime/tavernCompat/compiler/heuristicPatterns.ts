@@ -46,7 +46,7 @@ const WIDGET_SIGNAL_RE =
 const COT_SIGNAL_RE =
   /(?:<think>|<thinking>|<cot>|<scratchpad>|思维链|先思考再|先规划后输出|思考过程|chain[\s-]*of[\s-]*thought|step[\s-]*by[\s-]*step\s*(?:thinking|reasoning)|internal\s*monologue\s*before\s*writing)/i;
 
-const RP_SIGNAL_RE =
+export const RP_SIGNAL_RE =
   /(?:角色扮演|role[\s-]*play|\brp\b|不要代替\s*\{\{user\}\}|禁(?:止)?替\s*\{\{user\}\}|don['’]?t\s+(?:speak|act|write)\s+for\s+\{\{user\}\}|never\s+impersonate\s+\{\{user\}\}|\{\{user\}\}\s*的行动|\bOOC\b|酒馆对话)/i;
 
 const COLLAB_FRAMING_RE =
@@ -58,7 +58,7 @@ const CORE_SYSTEM_BASE_RE =
 const CRAFT_PLOT_RE =
   /(?:人物弧|角色骨气|骨气守恒|反派智商|动机自洽|因果逻辑|冲突张力|戏剧冲突|潜台词|伏笔|世界观因果|立场博弈|不降智|character\s*(?:agency|backbone|arc)|antagonist\s*(?:intelligence|agency)|plot\s*(?:causality|tension)|dramatic\s*conflict|subtext)/i;
 
-const PROSE_STYLE_RE =
+export const PROSE_STYLE_RE =
   /(?:文风|笔触|白描|句式|段落节奏|感官描写|去\s*ai\s*味|禁用词|套话|视角|人称|视距|心理黑箱|对白比例|字数|篇幅|亲密描写|情欲|肉戏|细腻描写|prose\s*style|show\s*don['’]?t\s*tell|anti[\s-]*slop|pov\s*discipline|sensory\s*detail|word\s*count|length\s*budget|pacing|dialogue\s*ratio|intimacy)/i;
 
 const SLOT_DETECTION_PATTERNS: ReadonlyArray<{ slot: string; re: RegExp }> = [

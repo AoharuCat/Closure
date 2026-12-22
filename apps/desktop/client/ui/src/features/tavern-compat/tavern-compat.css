@@ -2,6 +2,12 @@
  * Strictly Fluent v9 / Closure semantic tokens only: 0 raw colors, 0 bare z-index,
  * 0 backdrop-filter, 0 custom @keyframes, 0 pill overrides on Fluent controls. */
 
+/* Restore modal smoke backdrop when the workbench opens over SettingsDialog. */
+.fui-DialogSurface__backdrop:has(+ .fui-DialogSurface.tavern-workbench-dialog) {
+  background-color: var(--colorBackgroundOverlay, var(--overlay-backdrop));
+  pointer-events: auto;
+}
+
 .fui-DialogSurface.closure-app-dialog.tavern-workbench-dialog {
   --closure-app-dialog-width: min(1160px, calc(100vw - 32px));
   --closure-app-dialog-max-height: min(840px, calc(100dvh - 32px));
@@ -45,9 +51,6 @@
   gap: var(--space-xs);
   min-width: 0;
   flex: 0 1 auto;
-}
-.tavern-workbench-project-chip {
-  max-width: 180px;
 }
 .tavern-workbench-preset-select.tavern-workbench-preset-select {
   width: clamp(160px, 20vw, 240px);
@@ -177,10 +180,21 @@
 }
 
 /* Tab 1: Preset Prompt List, Drawer & Sampling */
-.tavern-preset-list-shell,
+.tavern-preset-list-shell {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 420px;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusLarge, 6px);
+  background: var(--colorNeutralBackground1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
 .tavern-diag-list-shell {
   flex: 1 0 auto;
-  min-height: 240px;
+  min-height: 200px;
   max-height: 460px;
   min-width: 0;
   border: 1px solid var(--border-subtle);
@@ -911,4 +925,164 @@
 }
 html[data-motion="reduced"] .tavern-preset-row {
   transition: none;
+}
+
+/* Scope Bar & Channel/Model Override Rules */
+.tavern-scope-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.tavern-scope-bar--compact {
+  flex-shrink: 0;
+}
+.tavern-scope-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.tavern-scope-bar__status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.tavern-toolbar .closure-segmented--compact .closure-segmented__option[aria-checked="true"] {
+  background: var(--colorNeutralBackground1, var(--surface-container-lowest));
+  border-color: var(--colorNeutralStroke1, var(--border-subtle));
+  color: var(--on-surface);
+  font-weight: 600;
+  box-shadow: var(--elevation-2);
+}
+.tavern-toolbar
+  .closure-segmented--compact
+  .closure-segmented__option[aria-checked="true"]:hover:not(:disabled) {
+  background: var(--colorNeutralBackground1Hover, var(--colorNeutralBackground1));
+  color: var(--on-surface);
+}
+.tavern-toolbar
+  .closure-segmented--compact.closure-segmented--animated
+  .closure-segmented__option[aria-checked="true"],
+.tavern-toolbar
+  .closure-segmented--compact.closure-segmented--animated
+  .closure-segmented__option[aria-checked="true"]:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.tavern-toolbar .closure-segmented--compact .closure-segmented__indicator {
+  background: var(--colorNeutralBackground1, var(--surface-container-lowest));
+  border-color: var(--colorNeutralStroke1, var(--border-subtle));
+  box-shadow: var(--elevation-2);
+}
+.tavern-toolbar
+  .closure-segmented--compact.closure-segmented--animated
+  .closure-segmented__option[aria-checked="true"]:hover:not(:disabled)
+  .closure-segmented__indicator {
+  background: var(--colorNeutralBackground1Hover, var(--colorNeutralBackground1));
+  border-color: var(--colorNeutralStroke1Hover, var(--colorNeutralStroke1, var(--border-subtle)));
+}
+
+.tavern-override-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium, 4px);
+  background: var(--surface-container-low, var(--colorNeutralBackground2));
+  min-width: 0;
+}
+.tavern-override-form__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: end;
+  gap: var(--space-xs) var(--space-sm);
+  min-width: 0;
+}
+.tavern-override-form__grid .fui-Select,
+.tavern-override-form__grid .fui-Combobox {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+.tavern-override-form__grid .fui-Select > select {
+  height: 32px;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+.tavern-override-form__grid .fui-Combobox > input {
+  min-height: 30px;
+}
+.tavern-override-form__actions {
+  justify-content: flex-end;
+}
+.tavern-override-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium, 4px);
+  background: var(--colorNeutralBackground1);
+  overflow: hidden;
+}
+.tavern-override-list--inherited {
+  background: var(--surface-container-low, var(--colorNeutralBackground2));
+}
+.tavern-override-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+.tavern-override-row:last-child {
+  border-bottom: 0;
+}
+.tavern-override-row--inherited {
+  background: var(--surface-container-low, var(--colorNeutralBackground2));
+}
+.tavern-override-row__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tavern-override-row__target {
+  font-size: var(--fontSizeBase200, 12px);
+  font-weight: 500;
+  color: var(--on-surface);
+  max-width: 260px;
+}
+.tavern-override-row__preset {
+  font-size: var(--fontSizeBase200, 12px);
+  color: var(--on-surface-variant);
+  max-width: 200px;
+}
+.tavern-override-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  flex-shrink: 0;
+}
+.tavern-override-empty {
+  font-size: var(--fontSizeBase200, 12px);
+  color: var(--on-surface-variant);
+  padding: var(--space-xs) 0;
+}
+.tavern-override-footnote {
+  margin: 0;
+  font-size: var(--fontSizeBase200, 12px);
+  color: var(--on-surface-variant);
+  line-height: 1.45;
 }

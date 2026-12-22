@@ -352,6 +352,7 @@ import type {
   DeconJobStatus,
   DeconListPlotRulerSourcesInput,
   DeconListPlotRulerSourcesResult,
+  DeconModelOverrides,
   DeconP1Inheritance,
   DeconPassState,
   DeconProductRow,
@@ -360,6 +361,8 @@ import type {
   DeconReportRow,
   DeconReviewCheckpoint,
   DeconReviewRow,
+  DeconScopeConfig,
+  DeconScopeInput,
   DeconTier,
 } from './contracts/closure-decon';
 import type { AssetCard } from './contracts/creative-fields';
@@ -2032,7 +2035,7 @@ export type MaterialReingestResult =
   | { ok: true; outcome: 'registered' | 'reused' | 'orphaned'; materialId: string }
   | {
       ok: false;
-      error: 'not-found' | 'unregistered' | 'invalid-input' | 'operation-failed';
+      error: 'not-found' | 'unregistered' | 'invalid-input' | 'decon-inflight' | 'operation-failed';
       message?: string;
     };
 
@@ -2513,24 +2516,16 @@ export interface DeconBudgetInput {
   perPass?: Record<string, number>;
 }
 
-/** `decon:create` 入参（P0 会话建立——材料 × 档位 × 维度子集 + 可选预算）。 */
+/** `decon:create` 入参。 */
 export interface DeconCreateInput {
   materialId: string;
   tier: DeconTier;
-  /**
-   * 维度子集（成员枚举权威 = `DECON_DIMENSIONS` 13 项目录〔12 手艺维 + 风格维 style〕，
-   * parent design §6.0 矩阵）。档位约束（**拍板②实况**——与 shell `validateDeconDimensions`
-   * 单源同义，CR-27 注释同步）：coarse → dims ⊆ {style}（风格维粗拆档也允许勾选，可省）；
-   * fine → 手艺维 1-3 个 + style 可选不计入；deep → 全 12 手艺维必含 + style 可选。
-   */
   dimensions?: string[];
   budget?: DeconBudgetInput;
-  /**
-   * 人审闸门开关（E10.3b 拍板①——默认开）：缺省/true → 三 checkpoint 行 status='pending'
-   * （到点暂停等确认）；false → status='off'（配置即行零改 A job 表）。additive 字段——
-   * 旧调用方不传 = 默认开。
-   */
   reviewCheckpoints?: boolean;
+  scope?: DeconScopeInput | DeconScopeConfig;
+  concurrency?: number;
+  modelOverrides?: DeconModelOverrides;
 }
 
 /** 成本预估回执（启动前呈现面——estimateDeconCost 纯函数计算，P1 已有产物时打折 F-07）。 */
@@ -2557,10 +2552,12 @@ export type DeconCreateResult =
       message: string;
     };
 
-/** `decon:start` 入参（capped-hold 重入的调预算面：budget 在 start 前生效）。 */
+/** `decon:start` 入参（支持调预算、定点重试跳过单元或强制跳过失败单元）。 */
 export interface DeconStartInput {
   jobId: string;
   budget?: DeconBudgetInput;
+  retrySkippedUnits?: Array<{ pass: string; unit: string }> | 'all';
+  forceSkipUnit?: { pass: string; unit: string; note?: string };
 }
 
 /** `decon:start` 结果（noop = 已 running/已 done——在途管线/既有结果是权威，不重跑）。 */

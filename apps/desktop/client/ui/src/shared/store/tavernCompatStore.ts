@@ -26,6 +26,7 @@ import {
   tavernCompileMatrix,
   tavernQueryAllowlist,
   tavernQueryDiagnostics,
+  tavernQueryGlobalBinding,
   tavernQueryOverview,
   tavernQueryProjectBinding,
   tavernQueryRoutingMatrix,
@@ -38,28 +39,17 @@ import { useAppStore } from './appStore';
 import { deriveTavernProjectIdFromPath, matchesTavernEventProjectId } from './tavernProjectKey';
 import { TAVERN_DIAGNOSTIC_RING_LIMIT } from '../../features/tavern-compat/tavernCompatConstants';
 
+import {
+  applyTavernPushEvent,
+  type TavernAllowlistPrompt,
+  type TavernCompileProgress,
+} from './tavernCompatPushEvent';
+
 export { deriveTavernProjectIdFromPath, matchesTavernEventProjectId };
-
-export interface TavernCompileProgress {
-  presetId: string;
-  completed: number;
-  total: number;
-  currentPromptName?: string;
-  backend: 'decision_model' | 'heuristic_fallback';
-}
-
-export interface TavernAllowlistPrompt {
-  requestId: string;
-  projectId: string;
-  scriptId: string;
-  scriptName: string;
-  hostname: string;
-  path: string;
-  method: string;
-}
+export type { TavernAllowlistPrompt, TavernCompileProgress };
 
 export interface TavernCompatState {
-  // Global library cache (cross-project)
+  // Global library cache & primary default binding (cross-project)
   overviewLoaded: boolean;
   overviewLoading: boolean;
   moduleUnlocked: boolean;
@@ -67,11 +57,14 @@ export interface TavernCompatState {
   presets: TavernAssetSummary[];
   scripts: TavernAssetSummary[];
   regexSets: TavernAssetSummary[];
+  globalBinding: TavernProjectBinding | null;
   lastError: string | null;
 
   // Project-scoped state (cleared on every project switch / close / showcase entry)
   boundProjectPath: string | null;
   projectBinding: TavernProjectBinding | null;
+  hasProjectOverride: boolean;
+  editingScope: 'global' | 'project';
   bindingLoading: boolean;
   activeMatrix: TavernRoleRoutingMatrix | null;
   matrixLoading: boolean;
@@ -84,14 +77,19 @@ export interface TavernCompatState {
   openSandboxPanelScriptId: string | null;
 
   // Actions
-  loadOverview: (projectPath?: string | null) => Promise<void>;
+  loadOverview: (projectPath?: string | null, scope?: 'global' | 'project') => Promise<void>;
+  loadGlobalBinding: () => Promise<TavernProjectBinding | null>;
   loadProjectBinding: (projectPath: string) => Promise<TavernProjectBinding | null>;
+  saveGlobalBinding: (binding: TavernProjectBinding) => Promise<TavernSaveBindingResult>;
   saveProjectBinding: (
     projectPath: string,
     binding: TavernProjectBinding,
   ) => Promise<TavernSaveBindingResult>;
+  resetProjectToGlobal: (projectPath: string) => Promise<TavernSaveBindingResult>;
+  setEditingScope: (scope: 'global' | 'project') => void;
+  setGlobalBindingLocal: (binding: TavernProjectBinding | null) => void;
   loadRoutingMatrix: (
-    projectPath: string,
+    projectPath: string | null | undefined,
     presetId: string,
   ) => Promise<TavernRoleRoutingMatrix | null>;
   compileRoutingMatrix: (req: TavernCompileMatrixRequest) => Promise<TavernCompileMatrixResult>;
@@ -117,6 +115,8 @@ export interface TavernCompatState {
 const EMPTY_PROJECT_SCOPED_STATE = {
   boundProjectPath: null as string | null,
   projectBinding: null as TavernProjectBinding | null,
+  hasProjectOverride: false,
+  editingScope: 'global' as 'global' | 'project',
   bindingLoading: false,
   activeMatrix: null as TavernRoleRoutingMatrix | null,
   matrixLoading: false,
@@ -130,6 +130,7 @@ const EMPTY_PROJECT_SCOPED_STATE = {
 };
 
 let globalOverviewSeq = 0;
+let scopeTouchedForEpoch = -1;
 let inFlightBinding: {
   path: string;
   openEpoch: number;
@@ -163,17 +164,18 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
   presets: [],
   scripts: [],
   regexSets: [],
+  globalBinding: null,
   lastError: null,
   ...EMPTY_PROJECT_SCOPED_STATE,
 
-  loadOverview: async (projectPath) => {
+  loadOverview: async (projectPath, scope) => {
     const reqSeq = ++globalOverviewSeq;
     const effectivePath = projectPath ?? useAppStore.getState().currentProject?.path ?? undefined;
     const token = projectGuard.begin('overview');
     const openEpoch = useAppStore.getState().projectOpenEpoch;
     set({ overviewLoading: true, lastError: null });
     try {
-      const overview = await tavernQueryOverview(effectivePath);
+      const overview = await tavernQueryOverview(effectivePath, scope);
       if (reqSeq !== globalOverviewSeq) return;
       if (!overview) {
         set({ overviewLoading: false });
@@ -181,6 +183,17 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
       }
       const sameProjectScope =
         Boolean(effectivePath) && isScopeValid(token, openEpoch, effectivePath);
+      const nextHasOverride =
+        typeof overview.hasProjectOverride === 'boolean'
+          ? overview.hasProjectOverride
+          : Boolean(effectivePath && overview.binding);
+      const nextGlobalBinding =
+        overview.globalBinding !== undefined
+          ? overview.globalBinding
+          : !effectivePath
+            ? overview.binding
+            : get().globalBinding;
+      const shouldAutoPickScope = scopeTouchedForEpoch !== openEpoch;
       set({
         overviewLoaded: true,
         overviewLoading: false,
@@ -192,14 +205,32 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
         presets: overview.presets,
         scripts: overview.scripts,
         regexSets: overview.regexSets,
+        ...(nextGlobalBinding !== undefined ? { globalBinding: nextGlobalBinding } : {}),
         ...(sameProjectScope
-          ? { boundProjectPath: effectivePath ?? null, projectBinding: overview.binding }
-          : {}),
+          ? {
+              boundProjectPath: effectivePath ?? null,
+              projectBinding: overview.binding,
+              hasProjectOverride: nextHasOverride,
+              ...(shouldAutoPickScope
+                ? { editingScope: scope ?? (nextHasOverride ? 'project' : 'global') }
+                : {}),
+            }
+          : !effectivePath
+            ? { editingScope: 'global' }
+            : {}),
       });
     } catch (err) {
       if (reqSeq !== globalOverviewSeq) return;
       set({ overviewLoading: false, lastError: err instanceof Error ? err.message : String(err) });
     }
+  },
+
+  loadGlobalBinding: async () => {
+    const reqSeq = globalOverviewSeq;
+    const binding = await tavernQueryGlobalBinding();
+    if (reqSeq !== globalOverviewSeq || !binding) return binding;
+    set({ globalBinding: binding });
+    return binding;
   },
 
   loadProjectBinding: async (projectPath) => {
@@ -233,25 +264,86 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
     return promise;
   },
 
+  saveGlobalBinding: async (binding) => {
+    const result = await tavernSaveProjectBinding({ scope: 'global', binding });
+    if (result.ok) {
+      globalOverviewSeq += 1;
+      const syncProject = Boolean(get().boundProjectPath && !get().hasProjectOverride);
+      set({
+        globalBinding: result.binding,
+        ...(syncProject ? { projectBinding: result.binding } : {}),
+        overviewLoading: false,
+        lastError: null,
+      });
+    } else {
+      set({ lastError: result.error });
+    }
+    return result;
+  },
+
   saveProjectBinding: async (projectPath, binding) => {
     const token = projectGuard.begin('binding-save');
     const openEpoch = useAppStore.getState().projectOpenEpoch;
-    const result = await tavernSaveProjectBinding({ projectPath, binding });
+    const result = await tavernSaveProjectBinding({ scope: 'project', projectPath, binding });
     if (
       result.ok &&
       token.isSameScope() &&
       useAppStore.getState().projectOpenEpoch === openEpoch &&
       matchesCurrentProject(projectPath)
     ) {
-      set({ boundProjectPath: projectPath, projectBinding: result.binding, lastError: null });
+      scopeTouchedForEpoch = openEpoch;
+      set({
+        boundProjectPath: projectPath,
+        projectBinding: result.binding,
+        hasProjectOverride: result.hasProjectOverride ?? true,
+        editingScope: 'project',
+        lastError: null,
+      });
     } else if (!result.ok && token.isSameScope()) {
       set({ lastError: result.error });
     }
     return result;
   },
 
+  resetProjectToGlobal: async (projectPath) => {
+    const token = projectGuard.begin('binding-reset');
+    const openEpoch = useAppStore.getState().projectOpenEpoch;
+    const result = await tavernSaveProjectBinding({
+      scope: 'project',
+      projectPath,
+      resetToGlobal: true,
+    });
+    if (
+      result.ok &&
+      token.isSameScope() &&
+      useAppStore.getState().projectOpenEpoch === openEpoch &&
+      matchesCurrentProject(projectPath)
+    ) {
+      scopeTouchedForEpoch = openEpoch;
+      set({
+        boundProjectPath: projectPath,
+        projectBinding: result.binding,
+        hasProjectOverride: false,
+        editingScope: 'global',
+        lastError: null,
+      });
+      void get().loadGlobalBinding();
+    } else if (!result.ok && token.isSameScope()) {
+      set({ lastError: result.error });
+    }
+    return result;
+  },
+
+  setEditingScope: (scope) => {
+    const hasProject = Boolean(useAppStore.getState().currentProject?.path);
+    scopeTouchedForEpoch = useAppStore.getState().projectOpenEpoch;
+    set({ editingScope: hasProject ? scope : 'global' });
+  },
+
+  setGlobalBindingLocal: (binding) => set({ globalBinding: binding }),
+
   loadRoutingMatrix: async (projectPath, presetId) => {
-    if (!projectPath || !presetId) return null;
+    if (!presetId) return null;
     const token = projectGuard.begin('matrix');
     const openEpoch = useAppStore.getState().projectOpenEpoch;
     set({ matrixLoading: true });
@@ -337,92 +429,12 @@ export const useTavernCompatStore = create<TavernCompatState>((set, get) => ({
     })),
 
   applyPushEvent: (event) => {
-    switch (event.type) {
-      case 'matrix_compile_progress': {
-        const curProject = useAppStore.getState().currentProject;
-        const activePresetId = get().projectBinding?.activePresetId ?? null;
-        if (!curProject || !activePresetId || event.presetId !== activePresetId) {
-          return;
-        }
-        if (event.total > 0 && event.completed >= event.total) {
-          set({ compileProgress: null });
-        } else {
-          set({
-            compileProgress: {
-              presetId: event.presetId,
-              completed: event.completed,
-              total: event.total,
-              ...(event.currentPromptName ? { currentPromptName: event.currentPromptName } : {}),
-              backend: event.backend,
-            },
-          });
-        }
-        return;
-      }
-      case 'script_buttons_changed': {
-        if (!matchesTavernEventProjectId(event.projectId)) return;
-        const visibleButtons = event.buttons.filter((b) => b.visible !== false);
-        set((state) => {
-          const existing = state.activeScriptButtons.find((g) => g.scriptId === event.scriptId);
-          const knownScriptName =
-            existing?.scriptName ??
-            state.scripts.find((s) => s.id === event.scriptId)?.name ??
-            event.scriptId;
-          const rest = state.activeScriptButtons.filter((g) => g.scriptId !== event.scriptId);
-          if (visibleButtons.length === 0) {
-            return { activeScriptButtons: rest };
-          }
-          return {
-            activeScriptButtons: [
-              ...rest,
-              { scriptId: event.scriptId, scriptName: knownScriptName, buttons: visibleButtons },
-            ],
-          };
-        });
-        return;
-      }
-      case 'allowlist_request': {
-        if (!matchesTavernEventProjectId(event.projectId)) return;
-        get().enqueueAllowlistRequest({
-          requestId: event.requestId,
-          projectId: event.projectId,
-          scriptId: event.scriptId,
-          scriptName: event.scriptName,
-          hostname: event.hostname,
-          path: event.path,
-          method: event.method,
-        });
-        return;
-      }
-      case 'diagnostic': {
-        if (event.entry.projectId && !matchesTavernEventProjectId(event.entry.projectId)) return;
-        set((state) => {
-          if (state.diagnostics.some((d) => d.id === event.entry.id)) return state;
-          const next = [...state.diagnostics, event.entry];
-          return {
-            diagnostics:
-              next.length > TAVERN_DIAGNOSTIC_RING_LIMIT
-                ? next.slice(next.length - TAVERN_DIAGNOSTIC_RING_LIMIT)
-                : next,
-          };
-        });
-        return;
-      }
-      case 'sandbox_lane_fault': {
-        if (!matchesTavernEventProjectId(event.projectId)) return;
-        set((state) => ({
-          faultByScriptId: { ...state.faultByScriptId, [event.scriptId]: event.reason },
-        }));
-        return;
-      }
-      case 'sandbox_toast':
-        // Presented by `useTavernCompatEventBridge` via `showAppToast`.
-        return;
-    }
+    applyTavernPushEvent(event, get, set);
   },
 
   resetProjectScopedState: () => {
     inFlightBinding = null;
+    scopeTouchedForEpoch = -1;
     set({ ...EMPTY_PROJECT_SCOPED_STATE });
   },
 }));
@@ -437,6 +449,7 @@ const projectGuard = createProjectEpochGuard({
 /** Test helper: resets global + project-scoped tavernCompat state and invalidates in-flight reads. */
 export function __resetTavernCompatStoreForTest(): void {
   globalOverviewSeq += 1;
+  scopeTouchedForEpoch = -1;
   inFlightBinding = null;
   projectGuard.invalidate();
   useTavernCompatStore.setState({
@@ -447,6 +460,7 @@ export function __resetTavernCompatStoreForTest(): void {
     presets: [],
     scripts: [],
     regexSets: [],
+    globalBinding: null,
     lastError: null,
     ...EMPTY_PROJECT_SCOPED_STATE,
   });

@@ -321,7 +321,10 @@ html[data-motion="reduced"]
 }
 
 .icon-rail:not(.icon-rail--labelled) .icon-rail-btn:is(:hover, :focus-visible) {
-  width: var(--nav-reveal-width);
+  width: max-content;
+  min-width: 36px;
+  max-width: var(--nav-reveal-width);
+  padding-inline-end: var(--space-sm);
   border-radius: var(--radius-md);
   background:
     linear-gradient(var(--sidebar-item-hover), var(--sidebar-item-hover)),

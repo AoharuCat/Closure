@@ -8,6 +8,7 @@ import {
 } from '@closure/shared-contracts';
 import type { TranslateVars } from '../../shared/i18n/useI18n';
 import { showAppToast } from '../../shared/components/shells';
+import { resolveProjectDistributionProfile } from '../../shared/components/enhanced';
 import { useAppStore } from '../../shared/store/appStore';
 import { isSameCanonicalProjectPath } from '../../shared/store/canonicalProjectPath';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
@@ -35,6 +36,30 @@ export interface PersistBindingPatchOptions {
   t: (key: string, vars?: TranslateVars) => string;
 }
 
+/** Returns whether `projectPath` permits enabling the R18 track based on current app metadata. */
+export function doesProjectPermitR18(projectPath: string): boolean {
+  const { currentProject, projectWritingRulesByPath } = useAppStore.getState();
+  if (!currentProject || !isSameCanonicalProjectPath(currentProject.path, projectPath)) {
+    return false;
+  }
+  const profile = resolveProjectDistributionProfile(
+    currentProject as Parameters<typeof resolveProjectDistributionProfile>[0],
+    projectWritingRulesByPath,
+  );
+  return profile === 'adult_native_r18' || profile === 'dual_track_hybrid';
+}
+
+/** Ensures project-scope saves never carry an inherited `r18.enabled = true` on all-ages projects. */
+export function sanitizeProjectBindingForR18Policy(
+  projectPath: string,
+  binding: TavernProjectBinding,
+): TavernProjectBinding {
+  if (doesProjectPermitR18(projectPath)) return binding;
+  const r18Cfg = resolveTavernTrackConfig(binding, 'r18');
+  if (!r18Cfg.enabled && !binding.enabledTracks?.r18) return binding;
+  return patchTavernBindingForTrack(binding, 'r18', { enabled: false });
+}
+
 /**
  * Optimistically applies a project-level Tavern binding update and rolls back if IPC fails
  * while the same project epoch remains open.
@@ -49,7 +74,7 @@ export async function persistTavernProjectBindingPatch({
 }: PersistBindingPatchOptions): Promise<boolean> {
   if (!projectPath || isSandboxShowcase) return false;
   const previous = useTavernCompatStore.getState().projectBinding ?? createDefaultTavernBinding();
-  const next = buildNext(previous);
+  const next = sanitizeProjectBindingForR18Policy(projectPath, buildNext(previous));
   const capturedEpoch = useAppStore.getState().projectOpenEpoch;
   setSaving?.(true);
   useTavernCompatStore.getState().setProjectBindingLocal(projectPath, next);
@@ -119,6 +144,77 @@ export async function persistTavernTrackBindingPatch({
         buildTrackPatch(resolveTavernTrackConfig(previous, track)),
       ),
   });
+}
+
+export interface PersistScopedBindingPatchOptions {
+  scope: 'global' | 'project';
+  projectPath: string | null;
+  isSandboxShowcase: boolean;
+  track: EnhancedPolicyTrack;
+  buildTrackPatch: (previousTrack: TavernTrackConfig) => Partial<TavernTrackConfig>;
+  saveGlobalBinding: (binding: TavernProjectBinding) => Promise<TavernSaveResult>;
+  saveProjectBinding: (
+    projectPath: string,
+    binding: TavernProjectBinding,
+  ) => Promise<TavernSaveResult>;
+  setSaving?: (saving: boolean) => void;
+  t: (key: string, vars?: TranslateVars) => string;
+}
+
+/**
+ * Optimistically persists a single-track update against either the global primary binding
+ * or the active project's override file, rolling back cleanly on failure.
+ */
+export async function persistTavernScopedBindingPatch({
+  scope,
+  projectPath,
+  isSandboxShowcase,
+  track,
+  buildTrackPatch,
+  saveGlobalBinding,
+  saveProjectBinding,
+  setSaving,
+  t,
+}: PersistScopedBindingPatchOptions): Promise<boolean> {
+  if (isSandboxShowcase) return false;
+  if (scope === 'project' && projectPath) {
+    return persistTavernTrackBindingPatch({
+      projectPath,
+      isSandboxShowcase,
+      track,
+      buildTrackPatch,
+      saveProjectBinding,
+      setSaving,
+      t,
+    });
+  }
+  const store = useTavernCompatStore.getState();
+  const previous = store.globalBinding ?? createDefaultTavernBinding();
+  const next = patchTavernBindingForTrack(
+    previous,
+    track,
+    buildTrackPatch(resolveTavernTrackConfig(previous, track)),
+  );
+  setSaving?.(true);
+  store.setGlobalBindingLocal(next);
+  try {
+    const res = await saveGlobalBinding(next);
+    if (!res.ok) {
+      useTavernCompatStore.getState().setGlobalBindingLocal(previous);
+      showAppToast({ level: 'error', message: getTavernErrorMessage(t, res.code, res.error) });
+      return false;
+    }
+    return true;
+  } catch (err) {
+    useTavernCompatStore.getState().setGlobalBindingLocal(previous);
+    showAppToast({
+      level: 'error',
+      message: getTavernErrorMessage(t, null, err instanceof Error ? err.message : String(err)),
+    });
+    return false;
+  } finally {
+    setSaving?.(false);
+  }
 }
 
 export function applyPromptEnabledOverrides(

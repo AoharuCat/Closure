@@ -1149,6 +1149,297 @@
   font-weight: 600;
 }
 
+.decon-tiercard.fui-Button {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  height: auto;
+  font-weight: 400;
+}
+
+.decon-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-container-lowest);
+}
+
+.decon-scope-head,
+.decon-model-slots-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.decon-scope-summary {
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+
+.decon-scope-controls,
+.decon-scope-presets,
+.decon-scope-range-row,
+.decon-scope-concurrency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.decon-scope-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.decon-scope-field-label,
+.decon-scope-hint,
+.decon-scope-range-sep {
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+
+.decon-scope-num-input.fui-Input {
+  width: 5.5rem;
+  min-height: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-container-low);
+}
+
+.decon-scope-num-input.fui-Input .fui-Input__input {
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.decon-scope-num-input.fui-Input::after {
+  display: none;
+}
+
+.decon-scope-advanced-header,
+.decon-skipped-collapsible-header,
+.decon-soul-lens-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--space-2xs) var(--space-xs);
+  border: none;
+  border-radius: var(--radius-2xs);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.decon-scope-advanced-header:hover,
+.decon-skipped-collapsible-header:hover,
+.decon-soul-lens-header:hover {
+  background: var(--hover-overlay);
+  color: var(--on-surface);
+}
+
+.decon-scope-advanced-body,
+.decon-skipped-collapsible-body,
+.decon-soul-lens-body {
+  padding: var(--space-xs);
+}
+
+.decon-model-slots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.decon-model-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: var(--space-xs);
+}
+
+.decon-model-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-container-lowest);
+  min-width: 0;
+}
+
+.decon-model-slot-hint {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+}
+
+.decon-model-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+}
+
+.decon-model-slot-name {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.decon-model-slot-share {
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.decon-model-slot-value {
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decon-model-slot-select {
+  margin-top: var(--space-3xs);
+}
+
+.decon-skipped-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.decon-skipped-card .closure-alert-banner.fui-MessageBar {
+  grid-template-rows: auto;
+  align-items: center;
+}
+
+.decon-skipped-card .closure-alert-banner__actions.fui-MessageBarActions {
+  grid-column: 3;
+  grid-row: 1;
+  margin-top: 0;
+  align-self: center;
+}
+
+.decon-skipped-badge--warning.fui-Badge {
+  color: color-mix(in srgb, var(--warning) 85%, var(--on-surface));
+  background: var(--warning-bg);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+.decon-skipped-badge--danger.fui-Badge {
+  color: var(--error);
+  background: var(--error-bg);
+  border: 1px solid color-mix(in srgb, var(--error) 32%, transparent);
+}
+
+.decon-skipped-sep {
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+
+.decon-skipped-collapsible {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-container-low);
+}
+
+.decon-skipped-list,
+.decon-skipped-vlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.decon-skipped-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-lowest);
+  min-width: 0;
+}
+
+.decon-skipped-row-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  min-width: 0;
+  flex: 1;
+}
+
+.decon-skipped-unit-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.decon-skipped-pass-label,
+.decon-skipped-note {
+  font-size: var(--text-xs);
+  color: var(--on-surface-variant);
+}
+
+.decon-skipped-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 24ch;
+}
+
+.decon-skipped-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+}
+
+.decon-soul-lens {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-2xs);
+  background: var(--surface-container-low);
+}
+
+.decon-soul-lens-title {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.decon-soul-lens-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.decon-soul-lens-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+}
+
+.decon-soul-lens-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-3xs);
+}
+
 @container decon-page (max-width: 720px) {
   .decon-layout {
     grid-template-columns: minmax(0, 1fr);

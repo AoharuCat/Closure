@@ -682,12 +682,12 @@ export async function generatePiTextAttempt(
       attemptCtx.tavern,
       attemptCtx.native?.preparation,
     );
-    if (!tavernHints.bypass && tavernHints.projectPath) {
+    if (!tavernHints.bypass) {
       const { executeWithTavernCompatIfArmed } = await import('../tavernCompat/carrier');
       return executeWithTavernCompatIfArmed({
         ...attemptCtx.tavern,
         ...tavernHints,
-        projectPath: tavernHints.projectPath,
+        ...(tavernHints.projectPath ? { projectPath: tavernHints.projectPath } : {}),
         resolved,
         request: attemptRequest,
         onDelta: attemptOnDelta,

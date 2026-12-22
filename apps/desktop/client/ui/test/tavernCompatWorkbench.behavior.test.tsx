@@ -784,4 +784,118 @@ describe('TavernWorkbenchDialog & 4-tab workbench behaviors', () => {
       'Free-text explanation from decision model.',
     );
   });
+
+  it('persists active preset selection to global scope in workbench when no project is open', async () => {
+    useAppStore.setState({ currentProject: null, projectOpenEpoch: 99 });
+    let savedGlobalBinding: TavernProjectBinding = {
+      ...createDefaultTavernBinding(),
+      activePresetId: null,
+    };
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      globalBinding: savedGlobalBinding,
+      editingScope: 'global',
+      presets: [
+        {
+          id: currentPreset.id,
+          name: currentPreset.name,
+          sha256: currentPreset.sha256,
+          importedAt: currentPreset.importedAt,
+          itemCount: currentPreset.prompts.length,
+        },
+      ],
+    });
+    mockTavernQuery.mockImplementation(async (req: { kind: string }) => {
+      if (req.kind === 'overview') {
+        return {
+          kind: 'overview',
+          moduleUnlocked: true,
+          presets: [
+            {
+              id: currentPreset.id,
+              name: currentPreset.name,
+              sha256: currentPreset.sha256,
+              importedAt: currentPreset.importedAt,
+              itemCount: currentPreset.prompts.length,
+            },
+          ],
+          scripts: [],
+          regexSets: [],
+          binding: null,
+          globalBinding: savedGlobalBinding,
+          hasProjectOverride: false,
+        };
+      }
+      if (req.kind === 'preset_detail') {
+        return { kind: 'preset_detail', preset: currentPreset };
+      }
+      return { kind: 'routing_matrix', matrix: null };
+    });
+    mockTavernSaveProjectBinding.mockImplementation(
+      async (req: { binding: TavernProjectBinding; scope?: string }) => {
+        if ((req.scope ?? 'global') === 'global') savedGlobalBinding = req.binding;
+        return {
+          ok: true,
+          binding: req.binding,
+          scope: req.scope ?? 'global',
+        };
+      },
+    );
+
+    renderWithProviders(
+      <TavernWorkbenchDialog
+        open
+        onClose={() => {}}
+        projectPath={null}
+        isSandboxShowcase={false}
+        initialTab="presets"
+      />,
+    );
+
+    expect(screen.getByTestId('tavern-binding-scope-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-scope-project')).toBeDisabled();
+
+    const presetSelect = screen.getByLabelText('活动预设');
+    fireEvent.change(presetSelect, { target: { value: 'preset-1' } });
+    await waitFor(() => {
+      expect(mockTavernSaveProjectBinding).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope: 'global',
+        }),
+      );
+    });
+
+    // Scripts tab: toggle enabled saves to global scope even with no open project.
+    useTavernCompatStore.setState({
+      scripts: [
+        {
+          id: 'script-1',
+          name: 'Stream Unpacker',
+          sha256: SHA_B,
+          importedAt: '2026-12-05T08:00:00Z',
+          itemCount: 1,
+        },
+      ],
+    });
+    fireEvent.click(screen.getByTestId('tavern-tab-scripts'));
+    const scriptSwitch = await screen.findByTestId('tavern-script-toggle-script-1');
+    expect(scriptSwitch).not.toBeDisabled();
+    mockTavernSaveProjectBinding.mockClear();
+    fireEvent.click(scriptSwitch);
+    await waitFor(() => {
+      expect(mockTavernSaveProjectBinding).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope: 'global',
+        }),
+      );
+    });
+
+    // Matrix tab: autoStripRp switch & compile buttons remain enabled in global mode.
+    fireEvent.click(screen.getByTestId('tavern-tab-matrix'));
+    expect(await screen.findByTestId('tavern-auto-strip-rp-switch')).not.toBeDisabled();
+    await waitFor(() => {
+      expect(screen.getByTestId('tavern-matrix-recompile-btn')).not.toBeDisabled();
+    });
+  });
 });

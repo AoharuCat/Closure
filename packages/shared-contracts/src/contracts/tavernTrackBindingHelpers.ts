@@ -7,6 +7,7 @@ import type { EnhancedPolicyTrack } from './enhancedGeneration';
 import type {
   TavernDerivedLeaderExcerpt,
   TavernMatrixUserOverride,
+  TavernModelPresetRule,
   TavernProjectBinding,
   TavernSceneKey,
   TavernSceneOverride,
@@ -44,6 +45,13 @@ function cloneDerivedLeaderExcerpts(
   return items.map((item) => ({ ...item }));
 }
 
+function cloneModelOverrides(
+  items: readonly TavernModelPresetRule[] | undefined,
+): TavernModelPresetRule[] {
+  if (!items) return [];
+  return items.map((item) => ({ ...item }));
+}
+
 function clonePromptContentOverrides(
   overrides: Record<string, TavernPromptContentOverride> | undefined,
 ): Record<string, TavernPromptContentOverride> | undefined {
@@ -71,6 +79,10 @@ function cloneTrackConfig(source: TrackLikeSource, enabledOverride?: boolean): T
     sceneOverrides: cloneSceneOverrides(source.sceneOverrides),
     matrixUserOverrides: cloneMatrixUserOverrides(source.matrixUserOverrides),
     derivedLeaderExcerpts: cloneDerivedLeaderExcerpts(source.derivedLeaderExcerpts),
+    modelOverrides: cloneModelOverrides(source.modelOverrides),
+    ...(source.presetInheritance !== undefined
+      ? { presetInheritance: source.presetInheritance }
+      : {}),
     ...(source.inlineCustomPrompt !== undefined
       ? { inlineCustomPrompt: { ...source.inlineCustomPrompt } }
       : {}),
@@ -128,6 +140,7 @@ export function createDefaultTavernTrackConfig(): TavernTrackConfig {
     sceneOverrides: {},
     matrixUserOverrides: [],
     derivedLeaderExcerpts: [],
+    modelOverrides: [],
   };
 }
 
@@ -210,6 +223,7 @@ export function patchTavernBindingForTrack(
     sceneOverrides: {},
     matrixUserOverrides: [],
     derivedLeaderExcerpts: [],
+    modelOverrides: [],
     tracks: {
       allAges: nextAllAges,
       r18: nextR18,

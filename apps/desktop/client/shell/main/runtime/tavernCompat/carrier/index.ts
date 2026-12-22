@@ -12,6 +12,17 @@ export {
 } from './safetyRefusalExtractor';
 
 export {
+  ALLOWED_BACKGROUND_OPERATION_SOURCES,
+  isEligibleForBackgroundBreakOnlyRescue,
+  presetHasBreakOnlyBlocks,
+  resolveBreakOnlyRescuePreset,
+  type BackgroundRescueEligibilityInput,
+  type BreakOnlyPresetSource,
+  type ResolveBreakOnlyRescuePresetInput,
+  type ResolvedBreakOnlyRescuePreset,
+} from './backgroundRescuePolicy';
+
+export {
   applyTavernPayloadOverlay,
   executeWithTavernCompatIfArmed,
   inferTavernSceneAndRole,

@@ -5,4 +5,5 @@
  */
 export * from './tavernCompatCore';
 export * from './tavernTrackBindingHelpers';
+export * from './tavernBindingResolver';
 export * from './tavernCompatIpcDtos';

@@ -2,14 +2,14 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1615,
+  "totalViolations": 1614,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
     "no-bare-renderer-localstorage": 0,
     "no-cross-package-relative-escape": 7,
     "no-renderer-forbidden-import": 0,
-    "no-god-file-over-800-lines": 430,
+    "no-god-file-over-800-lines": 429,
     "no-db-layer-inversion": 73,
     "no-main-process-import-cycle": 287,
     "no-renderer-server-contract-import": 0,
@@ -4431,10 +4431,10 @@
       "file": "apps/desktop/client/shell/main/db/closure-decon.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1158 lines (limit 800)",
-      "line": 1158,
+      "sample": "1152 lines (limit 800)",
+      "line": 1152,
       "count": 1,
-      "maxLines": 1158
+      "maxLines": 1152
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/closureCraftCardRepository.ts|<file-lines>|max-lines:800",
@@ -4508,10 +4508,10 @@
       "file": "apps/desktop/client/shell/main/db/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1993 lines (limit 800)",
-      "line": 1993,
+      "sample": "1982 lines (limit 800)",
+      "line": 1982,
       "count": 1,
-      "maxLines": 1993
+      "maxLines": 1982
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/db/materialIndexer.ts|<file-lines>|max-lines:800",
@@ -4613,26 +4613,15 @@
       "maxLines": 2568
     },
     {
-      "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p1Extract.ts|<file-lines>|max-lines:800",
-      "rule": "no-god-file-over-800-lines",
-      "file": "apps/desktop/client/shell/main/decon/p1Extract.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:800",
-      "sample": "850 lines (limit 800)",
-      "line": 850,
-      "count": 1,
-      "maxLines": 850
-    },
-    {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p2Canon.ts|<file-lines>|max-lines:800",
       "rule": "no-god-file-over-800-lines",
       "file": "apps/desktop/client/shell/main/decon/p2Canon.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1460 lines (limit 800)",
-      "line": 1460,
+      "sample": "1441 lines (limit 800)",
+      "line": 1441,
       "count": 1,
-      "maxLines": 1460
+      "maxLines": 1441
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p3Metrics.ts|<file-lines>|max-lines:800",
@@ -4640,10 +4629,10 @@
       "file": "apps/desktop/client/shell/main/decon/p3Metrics.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1949 lines (limit 800)",
-      "line": 1949,
+      "sample": "1927 lines (limit 800)",
+      "line": 1927,
       "count": 1,
-      "maxLines": 1949
+      "maxLines": 1927
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p4Craft.ts|<file-lines>|max-lines:800",
@@ -4651,10 +4640,10 @@
       "file": "apps/desktop/client/shell/main/decon/p4Craft.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1411 lines (limit 800)",
-      "line": 1411,
+      "sample": "1327 lines (limit 800)",
+      "line": 1327,
       "count": 1,
-      "maxLines": 1411
+      "maxLines": 1327
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p4Questionnaires.ts|<file-lines>|max-lines:800",
@@ -4662,10 +4651,10 @@
       "file": "apps/desktop/client/shell/main/decon/p4Questionnaires.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "830 lines (limit 800)",
-      "line": 830,
+      "sample": "808 lines (limit 800)",
+      "line": 808,
       "count": 1,
-      "maxLines": 830
+      "maxLines": 808
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p5Output.ts|<file-lines>|max-lines:800",
@@ -4673,10 +4662,10 @@
       "file": "apps/desktop/client/shell/main/decon/p5Output.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1907 lines (limit 800)",
-      "line": 1907,
+      "sample": "1860 lines (limit 800)",
+      "line": 1860,
       "count": 1,
-      "maxLines": 1907
+      "maxLines": 1860
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p6Craft.ts|<file-lines>|max-lines:800",
@@ -5014,10 +5003,10 @@
       "file": "apps/desktop/client/shell/main/ipc/deconIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2172 lines (limit 800)",
-      "line": 2172,
+      "sample": "2119 lines (limit 800)",
+      "line": 2119,
       "count": 1,
-      "maxLines": 2172
+      "maxLines": 2119
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/deepInquiryIpc.ts|<file-lines>|max-lines:800",
@@ -5080,10 +5069,10 @@
       "file": "apps/desktop/client/shell/main/ipc/materialIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2602 lines (limit 800)",
-      "line": 2602,
+      "sample": "2566 lines (limit 800)",
+      "line": 2566,
       "count": 1,
-      "maxLines": 2602
+      "maxLines": 2566
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/modelGatewayIpc.ts|<file-lines>|max-lines:800",
@@ -5091,10 +5080,10 @@
       "file": "apps/desktop/client/shell/main/ipc/modelGatewayIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1151 lines (limit 800)",
-      "line": 1151,
+      "sample": "1132 lines (limit 800)",
+      "line": 1132,
       "count": 1,
-      "maxLines": 1151
+      "maxLines": 1132
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/pathGuard.ts|<file-lines>|max-lines:800",
@@ -5949,10 +5938,10 @@
       "file": "apps/desktop/client/shell/main/runtime/cliBridge/nativeExternalTurn.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2984 lines (limit 800)",
-      "line": 2984,
+      "sample": "2982 lines (limit 800)",
+      "line": 2982,
       "count": 1,
-      "maxLines": 2984
+      "maxLines": 2982
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/cocreationKernelLedgerService.ts|<file-lines>|max-lines:800",
@@ -6059,10 +6048,10 @@
       "file": "apps/desktop/client/shell/main/runtime/deepInquiry/novelContextTools.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4589 lines (limit 800)",
-      "line": 4589,
+      "sample": "4587 lines (limit 800)",
+      "line": 4587,
       "count": 1,
-      "maxLines": 4589
+      "maxLines": 4587
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/deepInquiry/pageIndexTools.ts|<file-lines>|max-lines:800",
@@ -6400,10 +6389,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/nativeOperation.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1266 lines (limit 800)",
-      "line": 1266,
+      "sample": "1265 lines (limit 800)",
+      "line": 1265,
       "count": 1,
-      "maxLines": 1266
+      "maxLines": 1265
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/nativeOperationTool.ts|<file-lines>|max-lines:800",
@@ -6873,10 +6862,10 @@
       "file": "apps/desktop/client/ui/src/features/decon/DeconJobPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "859 lines (limit 800)",
-      "line": 859,
+      "sample": "837 lines (limit 800)",
+      "line": 837,
       "count": 1,
-      "maxLines": 859
+      "maxLines": 837
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/deep-creative/v2/ContradictionTriageSection.tsx|<file-lines>|max-lines:800",
@@ -7082,10 +7071,10 @@
       "file": "apps/desktop/client/ui/src/features/materials/MaterialsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1283 lines (limit 800)",
-      "line": 1283,
+      "sample": "1273 lines (limit 800)",
+      "line": 1273,
       "count": 1,
-      "maxLines": 1283
+      "maxLines": 1273
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/EmbeddingSettingsSection.tsx|<file-lines>|max-lines:800",
@@ -8061,10 +8050,10 @@
       "file": "packages/shared-contracts/src/contracts/closure-decon.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1238 lines (limit 800)",
-      "line": 1238,
+      "sample": "1228 lines (limit 800)",
+      "line": 1228,
       "count": 1,
-      "maxLines": 1238
+      "maxLines": 1228
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/completeness-candidates.ts|<file-lines>|max-lines:800",
@@ -8303,10 +8292,10 @@
       "file": "packages/shared-contracts/src/ipc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3385 lines (limit 800)",
-      "line": 3385,
+      "sample": "3382 lines (limit 800)",
+      "line": 3382,
       "count": 1,
-      "maxLines": 3385
+      "maxLines": 3382
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/ipc/desktopApi.ts|<file-lines>|max-lines:800",
@@ -12053,10 +12042,10 @@
       "file": "apps/desktop/client/shell/main/decon/deconJob.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "675 lines (limit 500)",
-      "line": 675,
+      "sample": "669 lines (limit 500)",
+      "line": 669,
       "count": 1,
-      "maxLines": 675
+      "maxLines": 669
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/deconRun.ts|<file-lines>|max-lines:500",
@@ -12064,10 +12053,10 @@
       "file": "apps/desktop/client/shell/main/decon/deconRun.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "595 lines (limit 500)",
-      "line": 595,
+      "sample": "583 lines (limit 500)",
+      "line": 583,
       "count": 1,
-      "maxLines": 595
+      "maxLines": 583
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/p1Aggregate.ts|<file-lines>|max-lines:500",
@@ -12075,10 +12064,10 @@
       "file": "apps/desktop/client/shell/main/decon/p1Aggregate.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "779 lines (limit 500)",
-      "line": 779,
+      "sample": "762 lines (limit 500)",
+      "line": 762,
       "count": 1,
-      "maxLines": 779
+      "maxLines": 762
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/p1Dictionary.ts|<file-lines>|max-lines:500",
@@ -12086,10 +12075,21 @@
       "file": "apps/desktop/client/shell/main/decon/p1Dictionary.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "788 lines (limit 500)",
-      "line": 788,
+      "sample": "780 lines (limit 500)",
+      "line": 780,
       "count": 1,
-      "maxLines": 788
+      "maxLines": 780
+    },
+    {
+      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/p1Extract.ts|<file-lines>|max-lines:500",
+      "rule": "no-new-file-over-500-lines",
+      "file": "apps/desktop/client/shell/main/decon/p1Extract.ts",
+      "symbol": "<file-lines>",
+      "anchor": "max-lines:500",
+      "sample": "707 lines (limit 500)",
+      "line": 707,
+      "count": 1,
+      "maxLines": 707
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/p3Label.ts|<file-lines>|max-lines:500",
@@ -12097,10 +12097,10 @@
       "file": "apps/desktop/client/shell/main/decon/p3Label.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "722 lines (limit 500)",
-      "line": 722,
+      "sample": "645 lines (limit 500)",
+      "line": 645,
       "count": 1,
-      "maxLines": 722
+      "maxLines": 645
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/p4Style.ts|<file-lines>|max-lines:500",
@@ -12108,10 +12108,10 @@
       "file": "apps/desktop/client/shell/main/decon/p4Style.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "654 lines (limit 500)",
-      "line": 654,
+      "sample": "578 lines (limit 500)",
+      "line": 578,
       "count": 1,
-      "maxLines": 654
+      "maxLines": 578
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/foreshadow/foreshadowLedgerService.ts|<file-lines>|max-lines:500",
@@ -13863,26 +13863,15 @@
       "maxLines": 517
     },
     {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/decon/DeconGateAndProgressView.tsx|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/decon/DeconGateAndProgressView.tsx",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "518 lines (limit 500)",
-      "line": 518,
-      "count": 1,
-      "maxLines": 518
-    },
-    {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/decon/deconView.ts|<file-lines>|max-lines:500",
       "rule": "no-new-file-over-500-lines",
       "file": "apps/desktop/client/ui/src/features/decon/deconView.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "514 lines (limit 500)",
-      "line": 514,
+      "sample": "506 lines (limit 500)",
+      "line": 506,
       "count": 1,
-      "maxLines": 514
+      "maxLines": 506
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/deep-creative/AuthorApplicationSection.tsx|<file-lines>|max-lines:500",
@@ -14847,10 +14836,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/deconSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "670 lines (limit 500)",
-      "line": 670,
+      "sample": "668 lines (limit 500)",
+      "line": 668,
       "count": 1,
-      "maxLines": 670
+      "maxLines": 668
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/deepInquiryRunActions.ts|<file-lines>|max-lines:500",
@@ -15953,7 +15942,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:approve-review)",
       "anchor": "e23c8d4ce5ff4705",
       "sample": "registerGuardedIpc('decon:approve-review', {",
-      "line": 2126,
+      "line": 2073,
       "count": 1
     },
     {
@@ -15963,7 +15952,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:cancel)",
       "anchor": "1d226950c61d12e7",
       "sample": "registerGuardedIpc('decon:cancel', {",
-      "line": 2102,
+      "line": 2049,
       "count": 1
     },
     {
@@ -15973,7 +15962,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:confirm-rerun)",
       "anchor": "089365a23eeb8391",
       "sample": "registerGuardedIpc('decon:confirm-rerun', {",
-      "line": 2135,
+      "line": 2082,
       "count": 1
     },
     {
@@ -15983,7 +15972,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:create)",
       "anchor": "3b7470cb84152dc5",
       "sample": "registerGuardedIpc('decon:create', {",
-      "line": 2077,
+      "line": 2024,
       "count": 1
     },
     {
@@ -15993,7 +15982,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:delete)",
       "anchor": "fbd2a66d351d001d",
       "sample": "registerGuardedIpc('decon:delete', {",
-      "line": 2110,
+      "line": 2057,
       "count": 1
     },
     {
@@ -16003,7 +15992,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:export-plot-ruler)",
       "anchor": "0b5cdf8dacd6b8dd",
       "sample": "registerGuardedIpc('decon:export-plot-ruler', {",
-      "line": 2163,
+      "line": 2110,
       "count": 1
     },
     {
@@ -16013,7 +16002,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:export-style)",
       "anchor": "16c7620f284bec7f",
       "sample": "registerGuardedIpc('decon:export-style', {",
-      "line": 2151,
+      "line": 2098,
       "count": 1
     },
     {
@@ -16023,7 +16012,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:get)",
       "anchor": "cd1c9d59cac48232",
       "sample": "registerGuardedIpc('decon:get', {",
-      "line": 2118,
+      "line": 2065,
       "count": 1
     },
     {
@@ -16033,7 +16022,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:list-plot-ruler-sources)",
       "anchor": "2a9a07130672b951",
       "sample": "registerGuardedIpc('decon:list-plot-ruler-sources', {",
-      "line": 2159,
+      "line": 2106,
       "count": 1
     },
     {
@@ -16043,7 +16032,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:list)",
       "anchor": "9be2a187e388398f",
       "sample": "registerGuardedIpc('decon:list', {",
-      "line": 2122,
+      "line": 2069,
       "count": 1
     },
     {
@@ -16053,7 +16042,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:pause)",
       "anchor": "47f559323e84e7f5",
       "sample": "registerGuardedIpc('decon:pause', {",
-      "line": 2094,
+      "line": 2041,
       "count": 1
     },
     {
@@ -16063,7 +16052,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:products)",
       "anchor": "dc45cf2b58f10efc",
       "sample": "registerGuardedIpc('decon:products', {",
-      "line": 2143,
+      "line": 2090,
       "count": 1
     },
     {
@@ -16073,7 +16062,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:reports)",
       "anchor": "db7c643b482001c4",
       "sample": "registerGuardedIpc('decon:reports', {",
-      "line": 2147,
+      "line": 2094,
       "count": 1
     },
     {
@@ -16083,7 +16072,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:start)",
       "anchor": "3d4a84f2b4d9d0ba",
       "sample": "registerGuardedIpc('decon:start', {",
-      "line": 2086,
+      "line": 2033,
       "count": 1
     },
     {
@@ -16123,7 +16112,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:delete)",
       "anchor": "65378c7179c8cfd9",
       "sample": "registerGuardedIpc('materials:delete', {",
-      "line": 2558,
+      "line": 2522,
       "count": 1
     },
     {
@@ -16133,7 +16122,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:get)",
       "anchor": "468dba33917c8e49",
       "sample": "registerGuardedIpc('materials:get', {",
-      "line": 2553,
+      "line": 2517,
       "count": 1
     },
     {
@@ -16143,7 +16132,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:global-library-status)",
       "anchor": "2b6f37613ed72791",
       "sample": "registerGuardedIpc('materials:global-library-status', {",
-      "line": 2538,
+      "line": 2502,
       "count": 1
     },
     {
@@ -16153,7 +16142,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:import-online)",
       "anchor": "9843fad8c9af7df1",
       "sample": "registerGuardedIpc('materials:import-online', {",
-      "line": 2590,
+      "line": 2554,
       "count": 1
     },
     {
@@ -16163,7 +16152,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:import)",
       "anchor": "d23ba4cfcef0dbba",
       "sample": "registerGuardedIpc('materials:import', {",
-      "line": 2571,
+      "line": 2535,
       "count": 1
     },
     {
@@ -16173,7 +16162,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:initialize-global-library)",
       "anchor": "e695f3698a98c5c3",
       "sample": "registerGuardedIpc('materials:initialize-global-library', {",
-      "line": 2543,
+      "line": 2507,
       "count": 1
     },
     {
@@ -16183,7 +16172,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:list)",
       "anchor": "ae58b4123e842363",
       "sample": "registerGuardedIpc('materials:list', {",
-      "line": 2548,
+      "line": 2512,
       "count": 1
     },
     {
@@ -16193,7 +16182,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:reingest)",
       "anchor": "b17a928ca2477837",
       "sample": "registerGuardedIpc('materials:reingest', {",
-      "line": 2564,
+      "line": 2528,
       "count": 1
     },
     {
@@ -16203,7 +16192,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:search-online)",
       "anchor": "54c65a0bd420a59b",
       "sample": "registerGuardedIpc('materials:search-online', {",
-      "line": 2596,
+      "line": 2560,
       "count": 1
     },
     {
@@ -16213,7 +16202,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:update-name)",
       "anchor": "98ea50748b6ed7fd",
       "sample": "registerGuardedIpc('materials:update-name', {",
-      "line": 2584,
+      "line": 2548,
       "count": 1
     },
     {
@@ -16223,7 +16212,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:update-provenance)",
       "anchor": "273d547472c93b38",
       "sample": "registerGuardedIpc('materials:update-provenance', {",
-      "line": 2578,
+      "line": 2542,
       "count": 1
     },
     {
@@ -16233,7 +16222,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:generate-text)",
       "anchor": "e86e78e3954fc625",
       "sample": "registerGuardedIpc('model:generate-text', {",
-      "line": 173,
+      "line": 168,
       "count": 1
     },
     {
@@ -16243,7 +16232,7 @@
       "symbol": "registerModelGatewayIpc->registerGuardedIpc(model:rerank)",
       "anchor": "548c57b4e8a01438",
       "sample": "registerGuardedIpc('model:rerank', {",
-      "line": 182,
+      "line": 177,
       "count": 1
     },
     {

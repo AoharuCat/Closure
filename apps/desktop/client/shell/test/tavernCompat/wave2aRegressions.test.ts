@@ -571,6 +571,7 @@ describe('TavernCompat Wave 2A · Bridge, Sandbox Tier-0, Google/Anthropic & Orc
       sceneOverrides: {},
       matrixUserOverrides: [],
       derivedLeaderExcerpts: [],
+      modelOverrides: [],
       inlineCustomPrompt: { enabled: true, content: 'Custom base.' },
     };
     const resolved: ResolvedModel = {

@@ -42,8 +42,6 @@ import type {
 import {
   DECON_REPORT_KINDS,
   DECON_REVIEW_CHECKPOINTS,
-  DECON_TIERS,
-  deconBudgetSchema,
   deconChapterLabelsSchema,
   deconExportPlotRulerInputSchema,
   deconListPlotRulerSourcesInputSchema,
@@ -55,20 +53,14 @@ import {
   detectConservativeRatingScope,
   isDeconStyleOnlyDimensions,
 } from '@closure/shared-contracts';
-import type {
-  DeconCreateInput,
-  DeconCreateResult,
-  DeconStartResult,
-} from '@closure/shared-contracts';
+import type { DeconCreateResult, DeconStartResult } from '@closure/shared-contracts';
 import { assignmentThinkingControl } from '@closure/desktop-agent';
 import {
   deleteDeconJobCascade,
-  getDeconDictionary,
   getDeconJob,
   getDeconProduct,
   getDeconReport,
   getDeconReview,
-  listDeconEntities,
   listDeconJobs,
   listDeconJobsByMaterial,
   listDeconPassStates,
@@ -123,6 +115,7 @@ import {
 import { runDeconP1a } from '../decon/p1Dictionary';
 import { runDeconP1b } from '../decon/p1Extract';
 import { runDeconP1c } from '../decon/p1Aggregate';
+import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from '../decon/p1ScopedStore';
 import { runDeconP2 } from '../decon/p2Canon';
 import { runDeconP3a } from '../decon/p3Label';
 import {
@@ -149,6 +142,13 @@ import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { sendDeconProgress } from './deconNotify';
 import { readTaskModelSlots } from './configIpc';
 import { assertSafePath, assertWithinProject } from './pathGuard';
+import {
+  coerceDeconBudget,
+  coerceDeconCreateInput,
+  coerceDeconStartExtras,
+  prepareDeconStartMutations,
+  resolveScopedEstimateStats,
+} from './deconIpcCoerce';
 
 // E10.3a/b 拆解管线 IPC（create/start/pause/cancel/delete/get/list/approve-review/confirm-rerun/
 // products/reports/export-style/list-plot-ruler-sources/export-plot-ruler）与主进程双轨/跨项目隔离。
@@ -164,73 +164,6 @@ function coerceJobId(rawInput: unknown): string | undefined {
   if (rawInput === null || typeof rawInput !== 'object') return undefined;
   const jobId = (rawInput as Record<string, unknown>).jobId;
   return typeof jobId === 'string' && jobId.length > 0 ? jobId : undefined;
-}
-
-function coerceBudget(raw: unknown): { ok: true; budget: DeconBudget } | { ok: false } {
-  if (raw === null || typeof raw !== 'object') return { ok: false };
-  const input = raw as Record<string, unknown>;
-  const candidate = {
-    totalTokens: input.totalTokens === null ? null : input.totalTokens,
-    ...(typeof input.perPass === 'object' && input.perPass !== null
-      ? { perPass: input.perPass }
-      : {}),
-  };
-  const parsed = deconBudgetSchema.safeParse(candidate);
-  return parsed.success ? { ok: true, budget: parsed.data } : { ok: false };
-}
-
-function coerceCreateInput(
-  rawInput: unknown,
-):
-  | { ok: true; input: Omit<DeconCreateInput, 'budget'>; budget?: DeconBudget }
-  | { ok: false; message: string } {
-  if (rawInput === null || typeof rawInput !== 'object')
-    return { ok: false, message: 'decon:create 需要 {materialId, tier}' };
-  const raw = rawInput as Record<string, unknown>;
-  if (typeof raw.materialId !== 'string' || raw.materialId.length === 0) {
-    return { ok: false, message: 'decon:create 需要 materialId' };
-  }
-  if (typeof raw.tier !== 'string' || !(DECON_TIERS as readonly string[]).includes(raw.tier)) {
-    return { ok: false, message: `decon:create tier 须为 ${DECON_TIERS.join('|')} 之一` };
-  }
-  let dimensions: string[] | undefined;
-  if (raw.dimensions !== undefined && raw.dimensions !== null) {
-    if (
-      !Array.isArray(raw.dimensions) ||
-      raw.dimensions.some((d) => typeof d !== 'string' || d.length === 0)
-    ) {
-      return { ok: false, message: 'decon:create dimensions 须为非空字符串数组' };
-    }
-    dimensions = raw.dimensions as string[];
-  }
-  let reviewCheckpoints: boolean | undefined;
-  if (raw.reviewCheckpoints !== undefined && raw.reviewCheckpoints !== null) {
-    if (typeof raw.reviewCheckpoints !== 'boolean') {
-      return { ok: false, message: 'decon:create reviewCheckpoints 须为布尔（缺省 = 闸门默认开）' };
-    }
-    reviewCheckpoints = raw.reviewCheckpoints;
-  }
-  let budget: DeconBudget | undefined;
-  if (raw.budget !== undefined && raw.budget !== null) {
-    const coerced = coerceBudget(raw.budget);
-    if (!coerced.ok)
-      return {
-        ok: false,
-        message:
-          'decon:create budget 形态坏（totalTokens 须为正整数或 null；perPass 须为正整数表）',
-      };
-    budget = coerced.budget;
-  }
-  return {
-    ok: true,
-    input: {
-      materialId: raw.materialId,
-      tier: raw.tier as DeconCreateInput['tier'],
-      dimensions,
-      ...(reviewCheckpoints !== undefined ? { reviewCheckpoints } : {}),
-    },
-    budget,
-  };
 }
 
 // ── entities mentions 截断投影（CR-9——首 N + 末 N 章 + 总数）──
@@ -275,7 +208,7 @@ function projectDeconEntityForIpc(entity: DeconEntityRow): DeconEntityIpc {
   };
 }
 
-type DeconEntityRow = ReturnType<typeof listDeconEntities>[number];
+type DeconEntityRow = ReturnType<typeof listEffectiveDeconEntities>[number];
 
 // ── 管线编排（design §9 phases 序列——job 驱动动态构建 + 三闸门插点；A 四 runner 竞态骨架不动）──
 
@@ -647,7 +580,7 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
   return {
     /** `decon:create`——建立拆解会话、初始化人审闸门行（失败回滚 job）并返回成本预估。 */
     async createDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconCreateResult> {
-      const coerced = coerceCreateInput(rawInput);
+      const coerced = coerceDeconCreateInput(rawInput);
       if (!coerced.ok) return { ok: false, error: 'invalid-input', message: coerced.message };
       const input = coerced.input;
       const ctx = resolveDeconAuthoritativeContext(event ?? deps.event, rawInput);
@@ -669,6 +602,9 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
           tier: input.tier,
           ...(input.dimensions !== undefined ? { dimensions: input.dimensions } : {}),
           ...(coerced.budget !== undefined ? { budget: coerced.budget } : {}),
+          ...(input.scope !== undefined ? { scope: input.scope } : {}),
+          ...(input.concurrency !== undefined ? { concurrency: input.concurrency } : {}),
+          ...(input.modelOverrides !== undefined ? { modelOverrides: input.modelOverrides } : {}),
         },
         jobDeps,
       );
@@ -712,15 +648,15 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         return { ok: false, error: 'operation-failed', message };
       }
       const material = getMaterialRow(input.materialId);
-      const stats = {
-        chapterCount: material?.chapters.length ?? 0,
-        charCount: material?.quality.charCount ?? 0,
-      };
+      const scopedStats = resolveScopedEstimateStats(material, created.job, created.p1bCachedCount);
       const estimate = estimateDeconCost({
         tier: created.job.tier,
         dimensions: created.job.dimensions,
-        stats,
+        stats: { chapterCount: scopedStats.chapterCount, charCount: scopedStats.charCount },
         p1Reusable: created.inheritedP1,
+        ...(scopedStats.p1bUncachedChapters !== undefined
+          ? { p1bUncachedChapters: scopedStats.p1bUncachedChapters }
+          : {}),
         thinkingBySlot: resolveDeconThinkingFactors(),
       });
       const estimateIpc: DeconEstimateIpc = {
@@ -746,7 +682,7 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
           ? (rawInput as Record<string, unknown>).budget
           : undefined;
       if (rawBudget !== undefined && rawBudget !== null) {
-        const coerced = coerceBudget(rawBudget);
+        const coerced = coerceDeconBudget(rawBudget);
         if (!coerced.ok) {
           return {
             ok: false,
@@ -757,6 +693,9 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         }
         budget = coerced.budget;
       }
+      const startExtras = coerceDeconStartExtras(rawInput);
+      if (!startExtras.ok)
+        return { ok: false, error: 'invalid-input', message: startExtras.message };
       const auth = resolveAuthorizedDeconMutationJob(jobId, event ?? deps.event, rawInput);
       if (!auth.ok) {
         return {
@@ -765,12 +704,22 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
           message: auth.message,
         };
       }
-      const prior = auth.job;
-      const retryUnits = ['failed', 'capped', 'paused', 'running'].includes(prior.status)
-        ? listDeconPassStates(jobId)
-            .filter((row) => ['failed', 'capped', 'running'].includes(row.status))
-            .map(({ pass, unit }) => ({ pass, unit }))
-        : [];
+      const prep = prepareDeconStartMutations(
+        auth.job,
+        startExtras.extras,
+        now().toISOString(),
+        isDeconPipelineInflight(jobId),
+        jobDeps.readCurrentFingerprints,
+      );
+      if (!prep.ok) {
+        return {
+          ok: false,
+          error: prep.error,
+          ...(prep.job !== undefined ? { job: prep.job } : {}),
+          message: prep.message,
+        };
+      }
+      const retryUnits = prep.retryUnits;
       const started = startDeconJob(jobId, jobDeps, budget);
       if (!started.ok) {
         return {
@@ -962,9 +911,7 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
           reportCounts: {},
         };
       }
-      const entities = listDeconEntities(job.materialRef, job.derivedHash).map(
-        projectDeconEntityForIpc,
-      );
+      const entities = listEffectiveDeconEntities(jobId, liveJob).map(projectDeconEntityForIpc);
       const reportCounts: Record<string, number> = {};
       for (const meta of listDeconReportMetas(jobId))
         reportCounts[meta.kind] = (reportCounts[meta.kind] ?? 0) + 1;
@@ -974,7 +921,7 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         chapterLabels,
         fresh: true,
         canon: listDeconCanonEntries(jobId),
-        dictionary: getDeconDictionary(job.materialRef, job.derivedHash),
+        dictionary: getEffectiveDeconDictionary(jobId, liveJob),
         entities,
         reviews,
         reportCounts,

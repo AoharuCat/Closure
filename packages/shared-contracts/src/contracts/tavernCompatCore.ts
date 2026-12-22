@@ -14,7 +14,13 @@ import {
   tavernSamplingOverridePolicySchema,
 } from './tavernNovelizer';
 
+import {
+  tavernModelOverridesSchema,
+  tavernPresetInheritanceSchema,
+} from './tavernModelOverrideSchemas';
+
 export * from './tavernNovelizer';
+export * from './tavernModelOverrideSchemas';
 
 /**
  * SillyTavern / TavernHelper Compatibility Kernel Core Contracts (RFC v1.4).
@@ -442,6 +448,10 @@ const tavernTrackMutableFields = {
   /** Soft-sanitize known AGY refusal-triggering markers on compiled copy (default true). */
   agySanitizeJailbreakMarkers: z.boolean().optional(),
   samplingOverridePolicy: tavernSamplingOverridePolicySchema.optional(),
+  /** Channel/model preset override rules scoped to this track (unique `(keyId ?? '*')::(modelId ?? '*')`). */
+  modelOverrides: tavernModelOverridesSchema,
+  /** Optional inheritance behavior when project track leaves `activePresetId` null. */
+  presetInheritance: tavernPresetInheritanceSchema.optional(),
 };
 
 export const tavernTrackConfigSchema = z.strictObject({
@@ -483,4 +493,5 @@ export const DEFAULT_TAVERN_PROJECT_BINDING: Readonly<TavernProjectBinding> = Ob
   sceneOverrides: {},
   matrixUserOverrides: [],
   derivedLeaderExcerpts: [],
+  modelOverrides: [],
 });

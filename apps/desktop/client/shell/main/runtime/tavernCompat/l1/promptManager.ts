@@ -34,7 +34,9 @@ import {
 } from './promptPostProcessor';
 import {
   buildRoleDecisionMap,
+  extractBreakOnlyRescueBlockContent,
   resolveLiveRoleDecisionForEntry,
+  type PromptCompileMode,
   type RoleRoutingFilterInput,
 } from './promptRoleFilter';
 import type { RegexDiagnostic } from './regexEngine';
@@ -50,7 +52,7 @@ export type {
   KvCacheSplitHint,
   PromptCacheZone,
 } from './promptPostProcessor';
-export type { RoleRoutingFilterInput } from './promptRoleFilter';
+export type { PromptCompileMode, RoleRoutingFilterInput } from './promptRoleFilter';
 
 export interface PromptCompileOptions {
   preferredCharacterIds?: readonly number[];
@@ -73,6 +75,8 @@ export interface PromptCompileOptions {
   isRoleplayScene?: boolean;
   /** Project-local macro variable overrides covering `setvar`/`getvar`/`xbgetvar`/`getglobalvar`. */
   macroVarOverrides?: Readonly<Record<string, string>>;
+  /** Compilation mode: `'standard'` (default) or `'break_only_rescue'` (strips all prose/RP/widget/craft blocks). */
+  compileMode?: PromptCompileMode;
   /** Optional project-local lightweight handwritten prompt spliced into L1 output. */
   inlineCustomPrompt?: {
     readonly enabled: boolean;
@@ -153,18 +157,33 @@ export function compileTavernPrompt(
     undefined,
     options.macroVarOverrides ? { overrides: options.macroVarOverrides } : undefined,
   );
+  const isBreakOnlyRescue = options.compileMode === 'break_only_rescue';
   const macroDiagnostics: MacroDiagnostic[] = [];
   const regexDiagnostics: RegexDiagnostic[] = [];
-  const regexScripts = options.regexScripts ?? preset.embeddedRegexScripts ?? [];
-  const applyPromptRegex = options.applyPromptRegex !== false && regexScripts.length > 0;
-  const promptOverrides = options.promptEnabledOverrides;
-  const contentOverrides = options.promptContentOverrides;
-  const shouldAutoStripRp = options.autoStripRpInNovel !== false && !options.isRoleplayScene;
+  const regexScripts = isBreakOnlyRescue
+    ? []
+    : (options.regexScripts ?? preset.embeddedRegexScripts ?? []);
+  const applyPromptRegex =
+    !isBreakOnlyRescue && options.applyPromptRegex !== false && regexScripts.length > 0;
+  const promptOverrides = isBreakOnlyRescue ? undefined : options.promptEnabledOverrides;
+  const contentOverrides = isBreakOnlyRescue ? undefined : options.promptContentOverrides;
+  const shouldAutoStripRp =
+    isBreakOnlyRescue || (options.autoStripRpInNovel !== false && !options.isRoleplayScene);
   let strippedRpCount = 0;
 
   const { characterId, items } = resolvePromptOrder(preset, options.preferredCharacterIds);
-  const roleDecisionMap = buildRoleDecisionMap(options.roleRouting);
-  const activeConditionSet = new Set(options.roleRouting?.activeConditionTags ?? []);
+  const roleDecisionMap = isBreakOnlyRescue ? null : buildRoleDecisionMap(options.roleRouting);
+  const breakOnlyCellMap =
+    isBreakOnlyRescue && options.roleRouting
+      ? new Map(
+          options.roleRouting.cells
+            .filter((cell) => cell.role === options.roleRouting!.role)
+            .map((cell) => [cell.promptId, cell] as const),
+        )
+      : null;
+  const activeConditionSet = new Set(
+    isBreakOnlyRescue ? ['refusal_escalation'] : (options.roleRouting?.activeConditionTags ?? []),
+  );
 
   const enabledPromptIds: string[] = [];
   const skippedPromptIds: string[] = [];
@@ -205,28 +224,32 @@ export function compileTavernPrompt(
         ? entry.content
         : '';
     let promotedConditionalDepth1 = false;
-    const decision = resolveLiveRoleDecisionForEntry(
-      entry,
-      roleDecisionMap?.get(entry.identifier),
-      options.roleRouting,
-      promptOverrides,
-    );
-    if (decision) {
-      if (decision.action === 'skip') {
-        // Preserve macro variable side-effects (`setvar`/`addvar`/`incvar`/`decvar`/`setglobalvar`)
-        // even when a prompt's text output is skipped by role routing.
-        if (VARIABLE_MUTATING_MACRO_RE.test(rawContent)) {
-          const sideEffectRes = evaluateMacros(rawContent, derivedMacroCtx, macroScope);
-          macroDiagnostics.push(...sideEffectRes.diagnostics);
-        }
+    if (isBreakOnlyRescue) {
+      const breakOnly = extractBreakOnlyRescueBlockContent(
+        entry,
+        rawContent,
+        breakOnlyCellMap?.get(entry.identifier),
+      );
+      if (!breakOnly.allowed) {
         skippedPromptIds.push(entry.identifier);
         continue;
       }
-      if (decision.action === 'add_conditional') {
-        const hit =
-          activeConditionSet.has('*') ||
-          decision.conditionTags.some((t) => activeConditionSet.has(t));
-        if (!hit) {
+      rawContent = breakOnly.content;
+      if (breakOnly.isConditionalRefusal) {
+        conditionalInjectedIds.push(entry.identifier);
+        promotedConditionalDepth1 = true;
+      }
+    } else {
+      const decision = resolveLiveRoleDecisionForEntry(
+        entry,
+        roleDecisionMap?.get(entry.identifier),
+        options.roleRouting,
+        promptOverrides,
+      );
+      if (decision) {
+        if (decision.action === 'skip') {
+          // Preserve macro variable side-effects (`setvar`/`addvar`/`incvar`/`decvar`/`setglobalvar`)
+          // even when a prompt's text output is skipped by role routing.
           if (VARIABLE_MUTATING_MACRO_RE.test(rawContent)) {
             const sideEffectRes = evaluateMacros(rawContent, derivedMacroCtx, macroScope);
             macroDiagnostics.push(...sideEffectRes.diagnostics);
@@ -234,10 +257,23 @@ export function compileTavernPrompt(
           skippedPromptIds.push(entry.identifier);
           continue;
         }
-        conditionalInjectedIds.push(entry.identifier);
-        promotedConditionalDepth1 = true;
-      } else if (decision.action === 'replace' && contentOverride?.mode !== 'closure_first') {
-        for (const slot of decision.replacesSlots) replacedSlotsSet.add(slot);
+        if (decision.action === 'add_conditional') {
+          const hit =
+            activeConditionSet.has('*') ||
+            decision.conditionTags.some((t) => activeConditionSet.has(t));
+          if (!hit) {
+            if (VARIABLE_MUTATING_MACRO_RE.test(rawContent)) {
+              const sideEffectRes = evaluateMacros(rawContent, derivedMacroCtx, macroScope);
+              macroDiagnostics.push(...sideEffectRes.diagnostics);
+            }
+            skippedPromptIds.push(entry.identifier);
+            continue;
+          }
+          conditionalInjectedIds.push(entry.identifier);
+          promotedConditionalDepth1 = true;
+        } else if (decision.action === 'replace' && contentOverride?.mode !== 'closure_first') {
+          for (const slot of decision.replacesSlots) replacedSlotsSet.add(slot);
+        }
       }
     }
 
@@ -295,7 +331,11 @@ export function compileTavernPrompt(
   };
 
   const assembled: CompiledPromptMessage[] = [];
-  if (options.inlineCustomPrompt?.enabled && options.inlineCustomPrompt.content.trim().length > 0) {
+  if (
+    !isBreakOnlyRescue &&
+    options.inlineCustomPrompt?.enabled &&
+    options.inlineCustomPrompt.content.trim().length > 0
+  ) {
     const inlineEval = evaluateMacros(
       options.inlineCustomPrompt.content,
       derivedMacroCtx,
@@ -348,15 +388,18 @@ export function compileTavernPrompt(
       ? resolveCompiledMessageOutlets(assembled, options.outlets)
       : assembled;
 
-  const shouldSquash =
-    options.squashSystemMessages ?? Boolean(preset.sampling.squash_system_messages);
+  const shouldSquash = isBreakOnlyRescue
+    ? false
+    : (options.squashSystemMessages ?? Boolean(preset.sampling.squash_system_messages));
   const afterSquash = shouldSquash
     ? squashConsecutiveSystemMessages(resolvedAssembled)
     : resolvedAssembled;
   const finalMessages = applyPostProcessing(
     afterSquash,
-    options.postProcessing ?? preset.sampling.custom_prompt_post_processing,
-    preset.sampling.new_chat_prompt,
+    isBreakOnlyRescue
+      ? 'none'
+      : (options.postProcessing ?? preset.sampling.custom_prompt_post_processing),
+    isBreakOnlyRescue ? '' : preset.sampling.new_chat_prompt,
   );
 
   return {

@@ -5,6 +5,7 @@ import {
   resolveTaskModel,
 } from '@closure/desktop-agent';
 import {
+  modelRefSchema,
   taskModelSlotSchema,
   textGenerationRequestSchema,
   isCliProtocol,
@@ -65,7 +66,6 @@ export const VISION_ROLE_REVISION = 'closure.vision-role';
 export const OPERATION_CALL_KEY_REVISION = 'closure.operation-call-key';
 export const OPERATION_LINEAGE_REVISION = 'closure.operation-lineage';
 export const MAX_OPERATION_ROLES = 64;
-/** Bounded read-only tool IDs admitted inside M2 read-only child tool loops (never write/mutation/chain/dispatch tools). */
 export const M2_READONLY_TOOL_IDS = Object.freeze([
   ...UNIFIED_RETRIEVAL_TOOL_IDS,
   'chapter_read',
@@ -111,7 +111,6 @@ export const M2_READONLY_TOOL_IDS = Object.freeze([
   'analyze_image',
 ] as const);
 const M2_READONLY_TOOL_ID_SET: ReadonlySet<string> = new Set<string>(M2_READONLY_TOOL_IDS);
-/** Roles that must remain strictly one-shot and never enter multi-turn child tool loops. */
 export const M2_STRICT_ONESHOT_ROLE_IDS = Object.freeze([
   'extraction',
   'world-extract',
@@ -356,13 +355,10 @@ const captures = new WeakMap<PiNativeOperationCapture, NativeOperationCapture>()
 const visionIntakes = new WeakMap<object, NativeConfiguredRole | null>();
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
-// Historical labels are carrier metadata only; native workbench evidence still owns execution.
 const isPermissionMode = (value: unknown): value is string =>
   typeof value === 'string' &&
   (workbenchStateSchema.safeParse(value).success ||
     ['readonly', 'suggest', 'auto'].includes(value));
-
-/** Reads the dedicated vision setting at intake; local-only blocks degrade to no vision. */
 export function captureNativeVisionRole(projectPath?: string): NativeConfiguredRole | undefined {
   const vision = adapters.unlessLocalOnlyBlocked(() => captureVisionRoleWithModel(projectPath));
   if (vision === undefined) return undefined;
@@ -401,7 +397,6 @@ export function nativeVisionIntake(input: object): NativeConfiguredRole | undefi
   captureNativeVisionIntake(input);
   return visionIntakes.get(input) ?? undefined;
 }
-
 export function captureNativeOperation(
   input: {
     projectPath: string;
@@ -461,13 +456,17 @@ export function captureNativeOperation(
       selection = vision.selection;
       resolved = vision.resolved;
     } else {
+      const explicitRef = definition.explicitModelRef;
+      if (explicitRef !== undefined && !modelRefSchema.safeParse(explicitRef).success)
+        throw new Error('native-operation-role-invalid');
       const assignment =
-        definition.slot === 'configured-default'
+        explicitRef ??
+        (definition.slot === 'configured-default'
           ? undefined
           : (resolveTaskModel(taskModelSlotSchema.parse(definition.slot)) ??
             (definition.slot === 'writer-selfcheck'
               ? resolveTaskModel('writer-draft')
-              : undefined));
+              : undefined)));
       resolved = adapters.roleModelFor(
         assignment,
         input.projectPath,

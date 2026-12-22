@@ -55,6 +55,17 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
+import {
+  DECON_P2_CORE_PORTRAIT_LIMIT,
+  partitionCoreAndMinorCharacters,
+  resolveDeconP2TierQuotas,
+  selectDecileBalancedScoredIndices,
+  splitTimelineEventsIntoBatches,
+} from '../main/decon/p2TierScaling';
+import {
+  buildCharacterCanonEntries,
+  runCoreCharacterPortraits,
+} from '../main/decon/p2PortraitRunner';
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
@@ -1308,5 +1319,154 @@ maybe('runDeconP2（db 编排）', () => {
     expect(result.stats.audit?.ghostPairEdgesDropped).toBe(1);
     const relations = listDeconCanonEntries(jobId, 'relationship');
     expect(relations.map((r) => r.name)).toEqual(['李逍遥 × 赵灵儿']); // ghost pair 不产出（旧实现产「李逍遥 × 路人甲」孤儿行）
+  });
+
+  it('人物画像 Top-60 分层：核心进详绘，其余标 portraitTier: minor 且不误标 portraitDegraded', () => {
+    const chars = Array.from({ length: 65 }, (_, i) => ({
+      canonical: `角${String(i).padStart(2, '0')}`,
+      aliases: [],
+      anchors: [{ chapterIndex: 0, charStart: 0, charEnd: 10, paraStart: 0, paraEnd: 1 }],
+      mentionChapters: i < 60 ? [0, 1, 2] : [0],
+      mentionEntries: 65 - i,
+      relationships: i < 10 ? [{ with: '角00', kind: '友' }] : [],
+      quotes: [],
+    }));
+    const { core, minor } = partitionCoreAndMinorCharacters(chars, DECON_P2_CORE_PORTRAIT_LIMIT);
+    expect(core).toHaveLength(60);
+    expect(minor).toHaveLength(5);
+    const entries = buildCharacterCanonEntries({
+      jobId: 'decon-000000000001',
+      anchored: chars,
+      portraits: new Map(),
+      degradedNames: new Set(minor.map((m) => m.canonical)),
+      minorNames: new Set(minor.map((m) => m.canonical)),
+      provenance: { source: 'decon', materialId: MAT_ID, bookTitle: 'test' },
+      capMentionChapters: (c) => ({ chapters: [...c], total: c.length }),
+    });
+    const minorEntry = entries.find((e) => e.name === minor[0]!.canonical)!;
+    expect(minorEntry.payload).toMatchObject({ portraitTier: 'minor' });
+    expect(minorEntry.payload.portraitDegraded).toBeUndefined();
+  });
+
+  it('三档弹性扩容配额 + 十分位均衡召回 + 时间线双批切分', () => {
+    expect(resolveDeconP2TierQuotas(200_000)).toMatchObject({
+      tier: 'short',
+      recallMaxParagraphs: 40,
+      maxEntriesPerDomain: 30,
+      timelineMaxEvents: 200,
+      timelineBatches: 1,
+    });
+    expect(resolveDeconP2TierQuotas(800_000)).toMatchObject({
+      tier: 'medium',
+      recallMaxParagraphs: 70,
+      maxEntriesPerDomain: 45,
+      timelineMaxEvents: 320,
+      timelineBatches: 1,
+    });
+    expect(resolveDeconP2TierQuotas(2_000_000)).toMatchObject({
+      tier: 'large',
+      recallMaxParagraphs: 100,
+      recallDisplayChars: 450,
+      useDecileRecall: true,
+      maxEntriesPerDomain: 60,
+      timelineMaxEvents: 400,
+      timelineBatches: 2,
+    });
+    const scored = Array.from({ length: 1000 }, (_, i) => ({ i, score: i < 200 ? 100 : 1 }));
+    const balanced = selectDecileBalancedScoredIndices(scored, 1000, 100, 10);
+    expect(balanced).toHaveLength(100);
+    expect(balanced.some((i) => i >= 900)).toBe(true);
+    const batches = splitTimelineEventsIntoBatches(
+      Array.from({ length: 400 }, (_, i) => i),
+      2,
+    );
+    expect(batches).toHaveLength(2);
+    expect(batches[0]).toHaveLength(200);
+    expect(batches[1]).toHaveLength(200);
+  });
+
+  it('runCoreCharacterPortraits 遇 401 致命错误或预算 capped 立即停止且不降级为代码档案', async () => {
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', concurrency: 2 },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const job = created.job;
+    expect(startDeconJob(job.jobId, jobDeps()).ok).toBe(true);
+    const runningJob = getDeconJob(job.jobId)!;
+    const anchored = Array.from({ length: 12 }, (_, i) => ({
+      canonical: `人${i}`,
+      aliases: [],
+      anchors: [{ chapterIndex: 0, charStart: 0, charEnd: 10, paraStart: 0, paraEnd: 1 }],
+      mentionChapters: [0],
+      mentionEntries: 1,
+      relationships: [],
+      quotes: [],
+    }));
+    const fatalRes = await runCoreCharacterPortraits({
+      jobId: job.jobId,
+      job: runningJob,
+      generate: async () => {
+        throw Object.assign(new Error('Unauthorized invalid_api_key'), { status: 401 });
+      },
+      nowIso: () => NOW.toISOString(),
+      anchored,
+      batchSize: 4,
+      maxTokens: 1024,
+      systemPrompt: 'sys',
+      buildUserPrompt: () => 'usr',
+      parseResponse: () => new Map(),
+      getCost: () => runningJob.cost,
+      onCost: () => {},
+      onDegradedCount: () => {},
+    });
+    expect(fatalRes.ok).toBe(false);
+    if (!fatalRes.ok) expect(fatalRes.kind).toBe('failed');
+
+    const cappedCalls = vi.fn(async () => ({ text: '{}' }));
+    const cappedRes = await runCoreCharacterPortraits({
+      jobId: job.jobId,
+      job: { ...runningJob, budget: { totalTokens: 10, perPass: {} } },
+      generate: cappedCalls,
+      nowIso: () => NOW.toISOString(),
+      anchored,
+      batchSize: 4,
+      maxTokens: 1024,
+      systemPrompt: 'sys',
+      buildUserPrompt: () => 'usr',
+      parseResponse: () => new Map(),
+      getCost: () => runningJob.cost,
+      onCost: () => {},
+      onDegradedCount: () => {},
+    });
+    expect(cappedRes.ok).toBe(false);
+    if (!cappedRes.ok) expect(cappedRes.kind).toBe('capped');
+    expect(cappedCalls).toHaveBeenCalledTimes(0);
+  });
+
+  it('P2 画像中途 pause：原样透传 status=paused 且不落 failed pass_state', async () => {
+    const created = createDeconJob({ materialId: MAT_ID, tier: 'coarse' }, jobDeps());
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+
+    const stats = { calls: [] as { slot: string; system: string }[] };
+    const base = mkP2Generate('flashback', stats);
+    const pauseDuringCharacterPortrait: DeconGenerateText = async (input) => {
+      if ((input.system ?? '').includes('角色档案整理器')) {
+        expect(transitionDeconJob(jobId, 'pause').ok).toBe(true);
+      }
+      return base(input);
+    };
+    const res = await runDeconP2(jobId, {
+      generateText: pauseDuringCharacterPortrait,
+      readDerivedText: () => DERIVED,
+      now: () => NOW,
+    });
+    expect(res.status).toBe('paused');
+    expect(getDeconJob(jobId)?.status).toBe('paused');
+    expect(getDeconPassState(jobId, 'p2', 'character')).toBeNull();
   });
 });

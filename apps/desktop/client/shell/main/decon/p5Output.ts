@@ -7,7 +7,6 @@ import {
   utf8ByteLength,
   type DeconArc,
   type DeconChapterLabels,
-  type DeconCost,
   type DeconFacts,
   type DeconFindings,
   type DeconJob,
@@ -48,7 +47,6 @@ import {
   loadExtractableMaterial,
   loadRunningDeconJob,
   readDeconDerivedTextFor,
-  runDeconLlmCall,
   sha256DeconContent,
   writeDeconPassState,
   type DeconBoundaryStop,
@@ -69,11 +67,26 @@ import {
   formatSpatialLadderSummary,
   type SpatialLadderMetrics,
 } from './p3Metrics';
+import { resolveJobTargetChapters } from './deconScope';
+import {
+  callDeconP5Generate,
+  runP5ReportBatch,
+  type DeconP5CallOutcome,
+  type P5ReportWorkItem,
+} from './p5UnitBatchRunner';
+import {
+  DECON_P5_GROUP_CHAR_LIMIT,
+  DECON_P5_SYNTH_DRAFT_MAX_BYTES_NON_ACP,
+  buildHighlightCountMap,
+  countDeconSkippedErrorUnits,
+  formatDeconSkippedReportPrefix,
+  renderDeconHeadingTableForScale,
+  splitDeconP5GroupsDynamic,
+} from './p5PromptBudget';
 import {
   SPATIAL_LADDER_CRAFT_TYPE,
   buildSpatialLadderCraftCardDocument,
   persistSpatialLadderCraftCard,
-  splitDeconArcGroups,
 } from './p4Craft';
 import {
   DECON_P4_STANCE_PROMPT,
@@ -806,9 +819,12 @@ export interface DeconP5BookGroupPromptInput {
   stats: DeconStatsPayload | null;
   /** 章标对照（R1/F19）。 */
   chapterHeadings: ReadonlyMap<number, DeconChapterHeadingInfo>;
+  allArcs?: readonly DeconArc[];
+  orderedChapterIndexes?: readonly number[];
+  highlightCountByChapter?: ReadonlyMap<number, number>;
 }
 
-/** 大书分组草稿 user prompt（材料信息 + 章标对照表 + 本组弧级概要 + 统计——书级问题单住汇总调用）。 */
+/** 大书分组草稿 user prompt（超 120 章仅注入弧级目录 + 本组章节标题表）。 */
 export function buildDeconBookGroupUserPrompt(input: DeconP5BookGroupPromptInput): string {
   const parts: string[] = [];
   parts.push(
@@ -817,7 +833,16 @@ export function buildDeconBookGroupUserPrompt(input: DeconP5BookGroupPromptInput
       `分组说明：全书篇幅过大，已按剧情段分 ${input.groupTotal} 组分析——本组为第 ${input.groupIndex} 组，只覆盖输入给出的以下剧情段；跨组结论如有出入，保留分歧如实写。`,
     ].join('\n'),
   );
-  parts.push(renderDeconChapterHeadingTable(input.chapterHeadings));
+  parts.push(
+    renderDeconHeadingTableForScale({
+      headings: input.chapterHeadings,
+      orderedChapterIndexes: input.orderedChapterIndexes ?? [...input.chapterHeadings.keys()],
+      arcs: input.allArcs ?? input.arcs,
+      mode: 'group',
+      groupArcs: input.arcs,
+      highlightCountByChapter: input.highlightCountByChapter,
+    }),
+  );
   parts.push(
     [
       '【本组弧级概要（两级摘要——各章概要按剧情段分组）】',
@@ -842,13 +867,24 @@ export interface DeconP5BookSynthesisPromptInput {
   chapterHeadings: ReadonlyMap<number, DeconChapterHeadingInfo>;
   /** 可选：P3 纯代码「地图层级与换图跨度梯」统计。 */
   spatialLadder?: SpatialLadderMetrics | null;
+  arcs?: readonly DeconArc[];
+  orderedChapterIndexes?: readonly number[];
+  highlightCountByChapter?: ReadonlyMap<number, number>;
 }
 
-/** 大书汇总合成 user prompt（材料信息 + 章标对照表 + 统计 + 各组草稿 + 维 1/3/5 书级问题单末置）。 */
+/** 大书汇总合成 user prompt（超 120 章仅注入弧级目录 + 全书关键地标章表）。 */
 export function buildDeconBookSynthesisUserPrompt(input: DeconP5BookSynthesisPromptInput): string {
   const parts: string[] = [];
   parts.push(bookMaterialInfoLines(input).join('\n'));
-  parts.push(renderDeconChapterHeadingTable(input.chapterHeadings));
+  parts.push(
+    renderDeconHeadingTableForScale({
+      headings: input.chapterHeadings,
+      orderedChapterIndexes: input.orderedChapterIndexes ?? [...input.chapterHeadings.keys()],
+      arcs: input.arcs ?? [],
+      mode: 'synthesis',
+      highlightCountByChapter: input.highlightCountByChapter,
+    }),
+  );
   if (input.stats !== null)
     parts.push(renderDeconStatsForPrompt(input.stats, input.chapterHeadings));
   if (input.spatialLadder && input.spatialLadder.totalUniquePlaces > 0) {
@@ -1121,7 +1157,10 @@ function loadDeconChapterFindingsByUnit(
 }
 
 /** p3b 弧切分读回（缺席/坏行 → 单伪弧容错——两级摘要书级面照常装配）。 */
-function loadDeconArcs(jobId: string, material: Material): DeconArc[] {
+function loadDeconArcs(
+  jobId: string,
+  targetChapters: readonly Material['chapters'][number][],
+): DeconArc[] {
   const row = getDeconProduct(jobId, 'p3b', 'arcs');
   if (row !== null) {
     const parsed = deconArcsPayloadSchema.safeParse(row.payload);
@@ -1131,15 +1170,15 @@ function loadDeconArcs(jobId: string, material: Material): DeconArc[] {
       'decon p5: p3b arcs product malformed - falling back to single pseudo arc',
     );
   }
-  const first = material.chapters[0]!.index;
-  const last = material.chapters[material.chapters.length - 1]!.index;
+  const first = targetChapters[0]!.index;
+  const last = targetChapters[targetChapters.length - 1]!.index;
   return [
     {
       index: 0,
       title: null,
       fromChapter: first,
       toChapter: last,
-      chapterCount: material.chapters.length,
+      chapterCount: targetChapters.length,
       charCount: 0,
       origin: 'single',
     },
@@ -1158,60 +1197,7 @@ function loadDeconStats(jobId: string): DeconStatsPayload | null {
   return parsed.data;
 }
 
-// ── LLM 调用脚手架（三 kind 共用：预算门前置 → 调用 → cost 单源回写 → finishReason 权威停因）──
-
-type DeconP5CallOutcome =
-  | { ok: true; text: string }
-  | { ok: false; kind: 'capped' | 'failed'; message: string };
-
-/** 单次 P5 报告生成调用（委托 `runDeconLlmCall` 共享脚手架并映射 capped/failed 语义）。 */
-async function callDeconP5Generate(args: {
-  markdownOutputAllocation?: import('@closure/shared-contracts').PiNativeMarkdownOutputAllocation;
-  generate: DeconGenerateText;
-  jobId: string;
-  job: DeconJob;
-  costRef: { cost: DeconCost };
-  pass: string;
-  unit: string;
-  system: string;
-  user: string;
-  maxTokens: number;
-  unitLabel: string;
-  nowIso: () => string;
-  /** 逐 attempt note 事件注入（升帽重试相位可见——R2；缺省不发）。 */
-  notify?: (event: DeconProgressEvent) => void;
-}): Promise<DeconP5CallOutcome> {
-  const call = await runDeconLlmCall({
-    jobId: args.jobId,
-    pass: args.pass,
-    unit: args.unit,
-    slot: 'writer-draft',
-    ...(args.markdownOutputAllocation === undefined
-      ? {}
-      : { markdownOutputAllocation: args.markdownOutputAllocation }),
-    system: args.system,
-    user: args.user,
-    maxTokens: args.maxTokens,
-    budget: args.job.budget,
-    cost: args.costRef.cost,
-    job: args.job,
-    generate: args.generate,
-    ...(args.notify !== undefined ? { notify: args.notify } : {}),
-    nowIso: args.nowIso,
-    label: args.unitLabel,
-  });
-  args.costRef.cost = call.cost;
-  if (call.ok) return { ok: true, text: call.text };
-  if (call.kind === 'budget-capped') return { ok: false, kind: 'capped', message: call.note };
-  if (call.kind === 'length') {
-    return {
-      ok: false,
-      kind: 'capped',
-      message: `${call.note}——已挂起（不落半程报告），调整预算后续跑`,
-    };
-  }
-  return { ok: false, kind: 'failed', message: call.note }; // error / empty
-}
+// ── 报告落库（sanitize → report + pass_state done 同事务）──
 
 /**
  * 报告落库（sanitize → report + pass_state done **同事务**——崩溃不留半状态）：contentMd
@@ -1381,34 +1367,35 @@ export async function runDeconP5BookReading(
   const prep = await prepareDeconP5(jobId, deps, 'p5:book_reading');
   if (!prep.ok) return prep.result;
   const { job, material } = prep;
-  // 章标真值（R1/F19——prompt 对照表 / 弧概要渲染 / 引用回查三方共用的单源映射）。
-  const chapterHeadings = buildChapterHeadings(prep.derived, material.chapters);
-
-  const stats = emptyStats(material.chapters.length);
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const orderedChapterIndexes = targetChapters.map((c) => c.index);
+  const highlightCountByChapter = buildHighlightCountMap(loadDeconLabelsByChapter(jobId));
+  const chapterHeadings = buildChapterHeadings(prep.derived, targetChapters);
+  const stats = emptyStats(targetChapters.length);
   const stop = checkDeconRunBoundary(jobId);
   if (stop !== null) return boundaryToP5Result(stop, stats);
   const unit = 'all';
   deps.notify?.({ jobId, status: 'running', pass: 'p5:book_reading', unit });
-
-  const decision = decideDeconReportReentry(jobId, 'p5:book_reading', unit, 'book_reading');
-  if (decision === 'skip') {
+  if (decideDeconReportReentry(jobId, 'p5:book_reading', unit, 'book_reading') === 'skip') {
     stats.skipped = 1;
     return { status: 'done', stats };
   }
-
-  // 输入装配（两级摘要书级面——弧级聚合非全书原文）。
-  const factsByChapter = loadDeconFactsByChapter(job.materialRef, job.derivedHash);
+  const targetIndexSet = new Set(orderedChapterIndexes);
+  const allFactsByChapter = loadDeconFactsByChapter(job.materialRef, job.derivedHash);
+  const factsByChapter = new Map<number, DeconFacts>();
   const synopsesByChapter = new Map<number, string>();
-  for (const [ci, facts] of factsByChapter) {
+  for (const [ci, facts] of allFactsByChapter) {
+    if (!targetIndexSet.has(ci)) continue;
+    factsByChapter.set(ci, facts);
     synopsesByChapter.set(ci, facts.synopsis);
   }
   const spatialLadder = computeSpatialLadderMetrics(factsByChapter);
   const activeSpatialLadder = spatialLadder.totalUniquePlaces > 0 ? spatialLadder : null;
-  const arcs = loadDeconArcs(jobId, material);
+  const arcs = loadDeconArcs(jobId, targetChapters);
   const statsPayload = loadDeconStats(jobId);
   const user = buildDeconBookReadingUserPrompt({
     bookTitle: material.name,
-    chapterCount: material.chapters.length,
+    chapterCount: targetChapters.length,
     charCount: material.quality.charCount,
     arcs,
     synopsesByChapter,
@@ -1426,11 +1413,7 @@ export async function runDeconP5BookReading(
 
   writeDeconPassState(jobId, 'p5:book_reading', unit, 'running', null, nowIso());
   const costRef = { cost: job.cost };
-  const cappedOrFail = (outcome: {
-    ok: false;
-    kind: 'capped' | 'failed';
-    message: string;
-  }): DeconP5Result => {
+  const cappedOrFail = (outcome: Extract<DeconP5CallOutcome, { ok: false }>): DeconP5Result => {
     if (outcome.kind === 'capped') {
       capDeconUnit(jobId, 'p5:book_reading', unit, outcome.message, nowIso());
       return { status: 'capped', message: outcome.message, stats };
@@ -1483,7 +1466,7 @@ export async function runDeconP5BookReading(
     ) =>
       buildDeconBookGroupUserPrompt({
         bookTitle: material.name,
-        chapterCount: material.chapters.length,
+        chapterCount: targetChapters.length,
         charCount: material.quality.charCount,
         arcs: groupArcs,
         groupIndex,
@@ -1491,6 +1474,9 @@ export async function runDeconP5BookReading(
         synopsesByChapter,
         stats: statsPayload,
         chapterHeadings,
+        allArcs: arcs,
+        orderedChapterIndexes,
+        highlightCountByChapter,
       });
     const groups = useUtf8Groups
       ? splitDeconArcGroupsByUtf8Bytes(
@@ -1505,17 +1491,23 @@ export async function runDeconP5BookReading(
               1_024,
           ),
         )
-      : splitDeconArcGroups(
+      : splitDeconP5GroupsDynamic(
           deconBookArcContributions(arcs, synopsesByChapter, chapterHeadings),
-          DECON_P5_BOOK_INPUT_CHAR_LIMIT,
+          Math.min(DECON_P5_GROUP_CHAR_LIMIT, DECON_P5_BOOK_INPUT_CHAR_LIMIT),
         );
     if (groups.length === 0) {
       const message = `书级读法输入装配超限（${user.length} 字符 / ${utf8ByteLength(user)} B）且无弧级概要可分组（零 facts/零弧）——已诚实挂起（不静默截断）`;
       failDeconUnit(jobId, 'p5:book_reading', unit, message, nowIso());
       return { status: 'failed', message, stats };
     }
-    const callP5 = (system: string, prompt: string, unitLabel: string) =>
-      callDeconP5Generate({
+    const callP5 = async (
+      system: string,
+      prompt: string,
+      unitLabel: string,
+    ): Promise<
+      { ok: true; text: string } | { ok: false; kind: 'capped' | 'failed'; message: string }
+    > => {
+      const res = await callDeconP5Generate({
         generate,
         jobId,
         job,
@@ -1530,6 +1522,9 @@ export async function runDeconP5BookReading(
         nowIso,
         notify: deps.notify,
       });
+      if (res.ok) return { ok: true, text: res.text };
+      return { ok: false, kind: res.kind === 'capped' ? 'capped' : 'failed', message: res.message };
+    };
     const synthCall = await runDeconP5GroupedDraftsAndSynth({
       initialGroups: groups.map((g) => g.map((i) => arcs[i]!)),
       splitSingleItem: (arc) => {
@@ -1540,7 +1535,9 @@ export async function runDeconP5BookReading(
           { ...arc, fromChapter: mid + 1, chapterCount: arc.toChapter - mid },
         ];
       },
-      maxSynthBytes: acpMode ? DECON_ACP_P5_SYNTH_MAX_UTF8_BYTES : undefined,
+      maxSynthBytes: acpMode
+        ? DECON_ACP_P5_SYNTH_MAX_UTF8_BYTES
+        : DECON_P5_SYNTH_DRAFT_MAX_BYTES_NON_ACP,
       systemPromptBytes: utf8ByteLength(DECON_P5_BOOK_SYSTEM_PROMPT),
       batchMergeSystemPromptBytes: utf8ByteLength(DECON_P5_BOOK_GROUP_SYSTEM_PROMPT),
       buildGroupUser: buildGroupPrompt,
@@ -1553,18 +1550,21 @@ export async function runDeconP5BookReading(
       buildSynthUser: (batchDrafts) =>
         buildDeconBookSynthesisUserPrompt({
           bookTitle: material.name,
-          chapterCount: material.chapters.length,
+          chapterCount: targetChapters.length,
           charCount: material.quality.charCount,
           stats: statsPayload,
           groupDrafts: batchDrafts,
           chapterHeadings,
+          arcs,
+          orderedChapterIndexes,
+          highlightCountByChapter,
           ...(activeSpatialLadder ? { spatialLadder: activeSpatialLadder } : {}),
         }),
       buildBatchMergeUser: (batchDrafts, round, batchIndex, batchCount) =>
         [
           ...bookMaterialInfoLines({
             bookTitle: material.name,
-            chapterCount: material.chapters.length,
+            chapterCount: targetChapters.length,
             charCount: material.quality.charCount,
           }),
           `分批归并轮次：第 ${round} 轮（第 ${batchIndex}/${batchCount} 批），请无损压缩合并下列分组草稿并保留关键证据锚点、真实章标与跨组分歧。`,
@@ -1585,7 +1585,12 @@ export async function runDeconP5BookReading(
   // R1/F19 章引用回查（单缝——全量/分组/汇总三路 finalText 唯一出口，commit 之前）：
   // 「第N章」类引用对照真实章标核验，错位只标注不改写——(a) 可定位错位章进 anchors；
   // (b) contentMd 末尾附「章引用校验」注记段；无错位零改动。
-  const refCheck = checkDeconChapterReferences(finalText, material.chapters, chapterHeadings);
+  const skippedPrefix = formatDeconSkippedReportPrefix(countDeconSkippedErrorUnits(jobId));
+  const refCheck = checkDeconChapterReferences(
+    skippedPrefix + finalText,
+    targetChapters,
+    chapterHeadings,
+  );
   const commit = commitDeconP5Report({
     jobId,
     pass: 'p5:book_reading',
@@ -1645,39 +1650,30 @@ export async function runDeconP5ChapterReview(
   const prep = await prepareDeconP5(jobId, deps, 'p5:chapter_review');
   if (!prep.ok) return prep.result;
   const { job, material } = prep;
-  const chapterHeadings = buildChapterHeadings(prep.derived, material.chapters);
-
-  const stats = emptyStats(material.chapters.length);
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const chapterHeadings = buildChapterHeadings(prep.derived, targetChapters);
+  const stats = emptyStats(targetChapters.length);
   const factsByChapter = loadDeconFactsByChapter(job.materialRef, job.derivedHash);
   const labelsByChapter = loadDeconLabelsByChapter(jobId);
   const findingsByUnit = loadDeconChapterFindingsByUnit(jobId);
   let generate: DeconGenerateText | undefined;
-  const costRef = { cost: job.cost };
-
-  for (const chapter of material.chapters) {
+  const workItems: P5ReportWorkItem[] = [];
+  for (const chapter of targetChapters) {
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP5Result(stop, stats);
     const unit = `ch:${chapter.index}`;
     deps.notify?.({ jobId, status: 'running', pass: 'p5:chapter_review', unit });
-
-    const decision = decideDeconReportReentry(jobId, 'p5:chapter_review', unit, 'chapter_review');
-    if (decision === 'skip') {
+    if (decideDeconReportReentry(jobId, 'p5:chapter_review', unit, 'chapter_review') === 'skip') {
       stats.skipped += 1;
       continue;
     }
-
     const facts = factsByChapter.get(chapter.index) ?? null;
     const labels = labelsByChapter.get(chapter.index) ?? null;
     const findings = findingsByUnit.get(unit) ?? [];
     if (facts === null && labels === null && findings.length === 0) {
       stats.skippedNoInput += 1;
-      getLogger().warn(
-        { jobId, chapterIndex: chapter.index },
-        'decon p5: chapter review skipped for zero input (no facts/labels/findings) - not failing the pass',
-      );
       continue;
     }
-
     if (generate === undefined) {
       generate = deps.generateText ?? getDeconLlmCore()?.generateText;
       if (generate === undefined) {
@@ -1686,55 +1682,40 @@ export async function runDeconP5ChapterReview(
         return { status: 'failed', message, stats };
       }
     }
-
-    // R1/F19：章定位标签 = 真实章标行原词（章号从章标行解析，零序号算术）。
-    const chapterLabel = chapterHeadings.get(chapter.index)?.label ?? `材料章 ${chapter.index}`;
-    writeDeconPassState(jobId, 'p5:chapter_review', unit, 'running', null, nowIso());
-    const user = buildDeconChapterReviewUserPrompt({
-      bookTitle: material.name,
-      chapterIndex: chapter.index,
-      chapterLabel,
-      facts,
-      labels,
-      findings,
-    });
-    const call = await callDeconP5Generate({
-      generate,
-      jobId,
-      job,
-      costRef,
-      pass: 'p5:chapter_review',
+    const label = chapterHeadings.get(chapter.index)?.label ?? `材料章 ${chapter.index}`;
+    workItems.push({
       unit,
-      system: DECON_P5_CHAPTER_SYSTEM_PROMPT,
-      user,
-      maxTokens: DECON_P5_CHAPTER_REVIEW_MAX_TOKENS,
-      unitLabel: `章评（${chapterLabel}）`,
-      nowIso,
-      notify: deps.notify,
-    });
-    if (!call.ok) {
-      if (call.kind === 'capped') {
-        capDeconUnit(jobId, 'p5:chapter_review', unit, call.message, nowIso());
-        return { status: 'capped', message: call.message, stats };
-      }
-      failDeconUnit(jobId, 'p5:chapter_review', unit, call.message, nowIso());
-      return { status: 'failed', message: call.message, stats };
-    }
-    const commit = commitDeconP5Report({
-      jobId,
-      pass: 'p5:chapter_review',
-      kind: 'chapter_review',
-      unit,
-      contentMd: call.text,
+      label,
       anchors: [],
-      dimension: null,
-      stats,
-      unitLabel: `章评（${chapterLabel}）`,
-      nowIso,
+      unitLabel: `章评（${label}）`,
+      user: buildDeconChapterReviewUserPrompt({
+        bookTitle: material.name,
+        chapterIndex: chapter.index,
+        chapterLabel: label,
+        facts,
+        labels,
+        findings,
+      }),
     });
-    if (!commit.ok) return commit.result;
   }
-  return { status: 'done', stats };
+  if (workItems.length === 0) return { status: 'done', stats };
+  return runP5ReportBatch({
+    jobId,
+    job,
+    pass: 'p5:chapter_review',
+    kind: 'chapter_review',
+    system: DECON_P5_CHAPTER_SYSTEM_PROMPT,
+    maxTokens: DECON_P5_CHAPTER_REVIEW_MAX_TOKENS,
+    items: workItems,
+    stats,
+    generate: generate!,
+    nowIso,
+    notify: deps.notify,
+    acpByteBudget: deps.acpByteBudget,
+    callGenerate: callDeconP5Generate,
+    commitReport: commitDeconP5Report,
+    mapBoundary: boundaryToP5Result,
+  });
 }
 
 // ── runner 3/3：scene_annotation（deep，unit='scene:N'）──
@@ -1754,41 +1735,33 @@ export async function runDeconP5SceneAnnotation(
   const prep = await prepareDeconP5(jobId, deps, 'p5:scene_annotation');
   if (!prep.ok) return prep.result;
   const { job, material, derived, blocks } = prep;
-  const chapterHeadings = buildChapterHeadings(derived, material.chapters);
-
-  const stats = emptyStats(material.chapters.length);
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const chapterHeadings = buildChapterHeadings(derived, targetChapters);
+  const stats = emptyStats(targetChapters.length);
   const factsByChapter = loadDeconFactsByChapter(job.materialRef, job.derivedHash);
   const labelsByChapter = loadDeconLabelsByChapter(jobId);
-  const chapterChars = chapterCharCounts(blocks, material.chapters);
   const candidates = selectDeconSceneCandidates(
-    material.chapters,
-    chapterChars,
+    targetChapters,
+    chapterCharCounts(blocks, targetChapters),
     labelsByChapter,
     factsByChapter,
   );
   stats.sceneCandidates = candidates.length;
   let generate: DeconGenerateText | undefined;
-  const costRef = { cost: job.cost };
-
-  for (let rank = 0; rank < candidates.length; rank++) {
+  const workItems: P5ReportWorkItem[] = [];
+  for (let rank = 0; rank < candidates.length; rank += 1) {
     const chapterIndex = candidates[rank]!;
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP5Result(stop, stats);
     const unit = `scene:${rank}`;
     deps.notify?.({ jobId, status: 'running', pass: 'p5:scene_annotation', unit });
-
-    const decision = decideDeconReportReentry(
-      jobId,
-      'p5:scene_annotation',
-      unit,
-      'scene_annotation',
-    );
-    if (decision === 'skip') {
+    if (
+      decideDeconReportReentry(jobId, 'p5:scene_annotation', unit, 'scene_annotation') === 'skip'
+    ) {
       stats.skipped += 1;
       continue;
     }
-
-    const chapter = material.chapters.find((c) => c.index === chapterIndex);
+    const chapter = targetChapters.find((c) => c.index === chapterIndex);
     const window =
       chapter === undefined
         ? null
@@ -1800,13 +1773,8 @@ export async function runDeconP5SceneAnnotation(
           );
     if (chapter === undefined || window === null) {
       stats.skippedNoInput += 1;
-      getLogger().warn(
-        { jobId, chapterIndex },
-        'decon p5: scene candidate has no intersecting blocks - skipped without failing the pass',
-      );
       continue;
     }
-
     if (generate === undefined) {
       generate = deps.generateText ?? getDeconLlmCore()?.generateText;
       if (generate === undefined) {
@@ -1815,59 +1783,44 @@ export async function runDeconP5SceneAnnotation(
         return { status: 'failed', message, stats };
       }
     }
-
-    // R1/F19：章定位 = 真实章标行原词（零序号算术）；rank 是候选选定序自枚举（0 起 → 呈现 +1）。
-    const chapterLabel = chapterHeadings.get(chapterIndex)?.label ?? `材料章 ${chapterIndex}`;
-    writeDeconPassState(jobId, 'p5:scene_annotation', unit, 'running', null, nowIso());
+    const label = chapterHeadings.get(chapterIndex)?.label ?? `材料章 ${chapterIndex}`;
     const labels = labelsByChapter.get(chapterIndex);
-    const user = buildDeconSceneAnnotationUserPrompt({
-      bookTitle: material.name,
-      sceneRank: rank,
-      sceneTotal: candidates.length,
-      chapterIndex,
-      chapterLabel,
-      derived,
-      blocks,
-      window,
-      labels: labels === undefined ? null : labelsWithinWindow(labels, window),
-    });
-    const call = await callDeconP5Generate({
-      generate,
-      jobId,
-      job,
-      costRef,
-      pass: 'p5:scene_annotation',
+    workItems.push({
       unit,
-      system: DECON_P5_SCENE_SYSTEM_PROMPT,
-      user,
-      maxTokens: DECON_P5_SCENE_ANNOTATION_MAX_TOKENS,
-      unitLabel: `细批第 ${rank + 1} 场（${chapterLabel}）`,
-      nowIso,
-      notify: deps.notify,
-    });
-    if (!call.ok) {
-      if (call.kind === 'capped') {
-        capDeconUnit(jobId, 'p5:scene_annotation', unit, call.message, nowIso());
-        return { status: 'capped', message: call.message, stats };
-      }
-      failDeconUnit(jobId, 'p5:scene_annotation', unit, call.message, nowIso());
-      return { status: 'failed', message: call.message, stats };
-    }
-    const commit = commitDeconP5Report({
-      jobId,
-      pass: 'p5:scene_annotation',
-      kind: 'scene_annotation',
-      unit,
-      contentMd: call.text,
+      label,
       anchors: [window.span],
-      dimension: null,
-      stats,
-      unitLabel: `细批第 ${rank + 1} 场（${chapterLabel}）`,
-      nowIso,
+      unitLabel: `细批第 ${rank + 1} 场（${label}）`,
+      user: buildDeconSceneAnnotationUserPrompt({
+        bookTitle: material.name,
+        sceneRank: rank,
+        sceneTotal: candidates.length,
+        chapterIndex,
+        chapterLabel: label,
+        derived,
+        blocks,
+        window,
+        labels: labels === undefined ? null : labelsWithinWindow(labels, window),
+      }),
     });
-    if (!commit.ok) return commit.result;
   }
-  return { status: 'done', stats };
+  if (workItems.length === 0) return { status: 'done', stats };
+  return runP5ReportBatch({
+    jobId,
+    job,
+    pass: 'p5:scene_annotation',
+    kind: 'scene_annotation',
+    system: DECON_P5_SCENE_SYSTEM_PROMPT,
+    maxTokens: DECON_P5_SCENE_ANNOTATION_MAX_TOKENS,
+    items: workItems,
+    stats,
+    generate: generate!,
+    nowIso,
+    notify: deps.notify,
+    acpByteBudget: deps.acpByteBudget,
+    callGenerate: callDeconP5Generate,
+    commitReport: commitDeconP5Report,
+    mapBoundary: boundaryToP5Result,
+  });
 }
 
 // ── 伞面（tier 门——design §9 序：book_reading〔coarse+〕→ chapter_review〔fine+〕→ scene_annotation〔deep〕）──

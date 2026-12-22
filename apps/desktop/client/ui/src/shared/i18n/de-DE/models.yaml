@@ -759,7 +759,7 @@ localModelProgress:
 tavernCompat:
   searchKeywords: "Tavern SillyTavern TavernHelper ST Preset Regex Plugin Skript Sandbox Freigabeliste Matrix Kompatibilität"
   mode:
-    noProjectNotice: "Öffne zuerst ein Romanprojekt, um Projektbindungen und Spur-Schalter festzulegen; die globale Bibliothek kannst du jederzeit in der Werkbank verwalten."
+    noProjectNotice: "Kein Romanprojekt geöffnet: Änderungen hier und in der Werkbank werden direkt als globale Standardwerte gespeichert und von Projekten ohne Überschreibung geerbt."
     showcaseLockedBanner: "Schreibgeschützte 00000-Demosandbox: Tavern-Bindungen, Schalter und Sandbox-Starts sind dauerhaft gesperrt (null Schreibvorgänge)."
     activationTitle: "Auslöserichtlinie"
     activationPolicies:
@@ -781,6 +781,38 @@ tavernCompat:
     enabledScriptsSummary: "Aktive Skripte: {count}"
     matrixUncompiledHint: "Die Rollenmatrix wurde noch nicht kompiliert. Öffne den Tab „Rollenmatrix“ in der Werkbank."
     openWorkbench: "Tavern-Werkbank öffnen"
+  scope:
+    label: "Tavern-Konfigurationsbereich"
+    global: "Globaler Standard"
+    project: "Projektüberschreibung"
+    noProjectHint: "Öffne ein Romanprojekt, um es separat zu überschreiben"
+    inheritingNotice: "Dieses Projekt erbt die globalen Standards; jede Änderung unten erstellt automatisch eine eigene Projektüberschreibung."
+    overrideBadge: "Projektüberschreibung"
+    resetToGlobal: "Global erben"
+    resetConfirmTitle: "Auf globale Standards zurücksetzen"
+    resetConfirmDesc: "Möchtest du die eigene Tavern-Überschreibung dieses Projekts entfernen und wieder globale Standards erben?"
+    resetDone: "Auf globale Tavern-Standards zurückgesetzt"
+  modelOverrides:
+    title: "Kanal-/Modell-Preset-Regeln"
+    desc: "Weise bestimmten Kanälen oder Modellen eigene Presets zu oder deaktiviere Presets gezielt (je Spur isoliert)"
+    addRule: "Regel hinzufügen"
+    empty: "Noch keine Kanal- oder Modellregeln vorhanden."
+    matchScopeLabel: "Abgleichbereich"
+    scopeKeyModel: "Kanal + Modell"
+    scopeModelOnly: "Nur Modell"
+    scopeKeyOnly: "Nur Kanal"
+    channelLabel: "Kanal"
+    channelAny: "Beliebiger Kanal"
+    modelLabel: "Modell"
+    modelAny: "Beliebiges Modell"
+    presetLabel: "Ziel-Preset"
+    presetDisable: "Kein Preset (deaktivieren)"
+    inheritedFromGlobal: "Global"
+    duplicateError: "Für diesen Kanal-/Modellbereich existiert bereits eine Regel. Bearbeite sie stattdessen."
+    targetRequiredError: "Bitte wähle oder gib den für diesen Bereich erforderlichen Kanal bzw. das Modell an."
+    priorityFootnote: "Priorität: Projektszene > Projektregeln > globale Regeln > Projektstandard > globaler Standard (innerhalb einer Ebene: Kanal+Modell > Modell > Kanal)."
+    backgroundRescueNotice: "Wird eine Hintergrundanalyse, Buchzerlegung oder Prüfung fälschlich blockiert, erfolgt genau ein Retry ohne Stilanteile; Romanstil und Altersfreigabe bleiben getrennt."
+    saveRule: "Regel speichern"
   disclaimer:
     moduleTitle: "Hinweise zur Tavern-Kompatibilität"
     scriptTitle: "Sicherheitsbestätigung für Drittanbieter-Skript"
@@ -799,10 +831,8 @@ tavernCompat:
     cancel: "Abbrechen"
   workbench:
     title: "Tavern-Kompatibilitätswerkbank"
-    projectBadge: "Projekt: {project}"
     trackBadgeAllAges: "Alle Altersstufen / Haupttext-Spur"
     trackBadgeR18: "R18 / Freigeschaltete-Extras-Spur"
-    globalLibraryOnly: "Globale Bibliothek (kein Projekt offen)"
     activePresetLabel: "Aktives Preset"
     noActivePreset: "Kein aktives Preset"
     tabPresets: "Presets & Parameter"
@@ -989,6 +1019,7 @@ tavernCompat:
   inlinePrompt:
     cardTitle: Leichter eigener Prompt
     cardDesc: Kurze projektbezogene Regeln; standardmäßig leer und nicht injiziert
+    cardDescGlobal: Kurze globale Standardregeln; standardmäßig leer und nicht injiziert
     enableLabel: Leichten eigenen Prompt aktivieren
     statusActive: Aktiv ({chars} Zeichen)
     statusBlank: Aus / Leer

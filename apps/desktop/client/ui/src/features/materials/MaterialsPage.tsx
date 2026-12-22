@@ -1,5 +1,5 @@
 /** Materials management page (project & global library lanes, batch import, provenance & preview). */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LOCAL_VIDEO_MAX_FILE_BYTES,
   type CraftDistillSkipReason,
@@ -25,7 +25,7 @@ import {
   PanelShell,
   PanelToolbar,
 } from '../../shared/components/panel';
-import { AnimatedMetric, ContentTransition, StaggerGroup } from '../../shared/components/motion';
+import { ContentTransition, StaggerGroup } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -50,6 +50,9 @@ import {
   revealInFolder,
 } from '../../shared/api/materials';
 import type { MaterialsImportBatchInput } from '../../shared/store/materialsSlice';
+import { isShowcaseSandboxProjectLike } from '../../shared/store/deepInquiryRunActions';
+import { renderMaterialMetricText } from './materialMetricText';
+import { runMaterialSourceReplace } from './materialSourceReplaceFlow';
 import { MaterialRow, mediumLabel } from './MaterialRow';
 import { MaterialParserPanel } from './MaterialParserPanel';
 import { useGlobalMaterialLibrary } from './useGlobalMaterialLibrary';
@@ -120,6 +123,7 @@ export function MaterialsPage() {
   const [onlineImportOpen, setOnlineImportOpen] = useState(false);
   const library = useGlobalMaterialLibrary(t, onlineImportOpen);
   const globalWritesBlocked = materialsScope === 'global' && !library.ready;
+  const isSandbox = isShowcaseSandboxProjectLike(currentProject);
   const refreshMaterials = () => {
     void loadMaterialsList(true);
     void library.refresh();
@@ -323,14 +327,12 @@ export function MaterialsPage() {
     setActionBusyId(row.materialId);
     try {
       const result = await reingestMaterialById(row.materialId);
-      if (result.ok) {
-        showToast(t('materials.toast.reingested', { name: row.name }), 'success');
-      } else {
-        showToast(
-          t('materials.toast.reingestFailed', { message: result.message ?? result.error }),
-          'error',
-        );
-      }
+      showToast(
+        result.ok
+          ? t('materials.toast.reingested', { name: row.name })
+          : t('materials.toast.reingestFailed', { message: result.message ?? result.error }),
+        result.ok ? 'success' : 'error',
+      );
     } catch (err) {
       showToast(
         t('materials.toast.reingestFailed', {
@@ -610,30 +612,8 @@ export function MaterialsPage() {
     (activeDetailScope === 'project' &&
       resolveUiAllowAdult(currentProject, projectWritingRulesByPath));
 
-  const renderMetricText = (key: string, metrics: Record<string, number>) => {
-    const tokens: Record<string, string> = {};
-    for (const k of Object.keys(metrics)) tokens[k] = `__M_${k}__`;
-    const raw = t(key, tokens);
-    const parts: Array<string | ReactNode> = [raw];
-    for (const [k, val] of Object.entries(metrics)) {
-      const marker = tokens[k];
-      for (let i = 0; i < parts.length; i += 1) {
-        const segment = parts[i];
-        if (typeof segment !== 'string') continue;
-        const idx = segment.indexOf(marker);
-        if (idx < 0) continue;
-        parts.splice(
-          i,
-          1,
-          segment.slice(0, idx),
-          <AnimatedMetric key={`${k}-${i}`} value={val} format={{ useGrouping: false }} />,
-          segment.slice(idx + marker.length),
-        );
-        break;
-      }
-    }
-    return parts;
-  };
+  const renderMetricText = (key: string, metrics: Record<string, number>) =>
+    renderMaterialMetricText(t, key, metrics);
 
   const renderMaterialItem = (row: MaterialSummary) => (
     <div role="listitem" key={row.materialId}>
@@ -647,6 +627,16 @@ export function MaterialsPage() {
         onToggleProvenance={() => handleToggleProvenance(row)}
         onReingest={() => {
           void handleReingest(row);
+        }}
+        replaceDisabled={isSandbox}
+        onReplaceSource={() => {
+          void runMaterialSourceReplace({
+            row,
+            onBusyChange: setActionBusyId,
+            onRefresh: refreshMaterials,
+            showToast,
+            t,
+          });
         }}
         onDelete={() => {
           void handleDelete(row);

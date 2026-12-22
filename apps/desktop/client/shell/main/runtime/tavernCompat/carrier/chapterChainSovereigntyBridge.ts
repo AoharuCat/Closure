@@ -7,9 +7,9 @@ import {
 } from '@closure/desktop-agent';
 import {
   doesEffectiveRatingTrackAllowAdult,
-  isAnyTavernTrackEnabled,
-  resolveTavernBindingForTrack,
   type EnhancedPolicyTrack,
+  type TavernProjectBinding,
+  type TavernTargetModelRef,
 } from '@closure/shared-contracts';
 import {
   isShowcaseSandboxTarget,
@@ -18,7 +18,7 @@ import {
 import { resolveChapterChainSovereigntySlots } from '../compiler';
 import {
   getDefaultTavernAssetStore,
-  readProjectTavernBinding,
+  readEffectiveTavernBindingForTrack,
   type TavernAssetStore,
 } from '../store';
 import { readWritingRulesDigest } from '../store/runtimeSupport';
@@ -30,7 +30,9 @@ export function resolveTavernSovereigntyForChapterChain(
   options?: {
     readonly targetChapterId?: string;
     readonly scene?: 'chapter_draft' | 'chapter_revision';
-    readonly readBinding?: typeof readProjectTavernBinding;
+    readonly targetModel?: TavernTargetModelRef;
+    readonly readBinding?: (projectPath: string) => TavernProjectBinding | null;
+    readonly readGlobalBinding?: () => TavernProjectBinding;
     readonly resolveRatingTrack?: typeof resolveProjectEffectiveRatingTrack;
     readonly assetStore?: Pick<
       TavernAssetStore,
@@ -43,13 +45,6 @@ export function resolveTavernSovereigntyForChapterChain(
 } | null {
   const trimmedPath = typeof projectPath === 'string' ? projectPath.trim() : '';
   if (!trimmedPath || isShowcaseSandboxTarget(trimmedPath)) return null;
-  let rawBinding: ReturnType<typeof readProjectTavernBinding>;
-  try {
-    rawBinding = (options?.readBinding ?? readProjectTavernBinding)(trimmedPath);
-  } catch {
-    return null;
-  }
-  if (!isAnyTavernTrackEnabled(rawBinding)) return null;
 
   const trackDecision = (options?.resolveRatingTrack ?? resolveProjectEffectiveRatingTrack)(
     trimmedPath,
@@ -58,12 +53,23 @@ export function resolveTavernSovereigntyForChapterChain(
   const allowAdult =
     trackDecision.allowAdult && doesEffectiveRatingTrackAllowAdult(trackDecision.track);
   const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
-  const binding = resolveTavernBindingForTrack(rawBinding, policyTrack);
-  if (!(allowAdult ? binding.enabledTracks.r18 : binding.enabledTracks.allAges)) return null;
-
   const scene = options?.scene ?? 'chapter_draft';
-  const sceneOverride = binding.sceneOverrides?.[scene];
-  if (sceneOverride?.enabled === false) return null;
+
+  let resolution: ReturnType<typeof readEffectiveTavernBindingForTrack>;
+  try {
+    resolution = readEffectiveTavernBindingForTrack({
+      projectPath: trimmedPath,
+      policyTrack,
+      scene,
+      targetModel: options?.targetModel,
+      ...(options?.readGlobalBinding ? { readGlobalBinding: options.readGlobalBinding } : {}),
+      ...(options?.readBinding ? { readProjectBindingIfExists: options.readBinding } : {}),
+    });
+  } catch {
+    return null;
+  }
+  if (!resolution.enabled || resolution.sceneDisabled) return null;
+  const binding = resolution.effectiveBinding;
 
   let store = options?.assetStore;
   if (!store) {
@@ -76,8 +82,7 @@ export function resolveTavernSovereigntyForChapterChain(
   if (!store.isModuleUnlocked()) return null;
 
   const styleSovereignty = binding.styleSovereignty;
-  const activePresetId =
-    sceneOverride?.presetId !== undefined ? sceneOverride.presetId : binding.activePresetId;
+  const activePresetId = resolution.activePresetId;
   const preset = activePresetId
     ? (() => {
         try {

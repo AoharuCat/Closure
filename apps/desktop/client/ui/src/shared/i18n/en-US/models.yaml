@@ -761,7 +761,7 @@ localModelProgress:
 tavernCompat:
   searchKeywords: "tavern SillyTavern TavernHelper ST preset regex plugin script sandbox allowlist routing matrix compatibility"
   mode:
-    noProjectNotice: "Open a novel project first to configure project-level Tavern bindings and per-track switches; you can still open the workbench to manage your global import library."
+    noProjectNotice: "No novel project is open: changes below and in the workbench save directly to Global Defaults, inherited by every project without an override."
     showcaseLockedBanner: "Read-only 00000 showcase sandbox: Tavern bindings, switches, and sandbox launches are permanently disabled with zero disk writes."
     activationTitle: "Activation policy"
     activationPolicies:
@@ -783,6 +783,38 @@ tavernCompat:
     enabledScriptsSummary: "Enabled scripts: {count}"
     matrixUncompiledHint: "Role routing matrix is not compiled yet. Open the Routing Matrix tab in the workbench to compile."
     openWorkbench: "Open Tavern Workbench"
+  scope:
+    label: "Tavern configuration scope"
+    global: "Global defaults"
+    project: "Project override"
+    noProjectHint: "Open a novel project to create a project-specific override"
+    inheritingNotice: "This project currently inherits global defaults; changing any setting below converts it into an independent project override."
+    overrideBadge: "Project override"
+    resetToGlobal: "Reset to global"
+    resetConfirmTitle: "Reset to global defaults"
+    resetConfirmDesc: "Clear this project's Tavern override and inherit global defaults again?"
+    resetDone: "Reverted to global Tavern defaults"
+  modelOverrides:
+    title: "Channel / model preset rules"
+    desc: "Assign a specific preset or disable presets for particular channels or models (isolated per track)"
+    addRule: "Add rule"
+    empty: "No channel or model override rules yet."
+    matchScopeLabel: "Match scope"
+    scopeKeyModel: "Channel + model"
+    scopeModelOnly: "Model only"
+    scopeKeyOnly: "Channel only"
+    channelLabel: "Channel"
+    channelAny: "Any channel"
+    modelLabel: "Model"
+    modelAny: "Any model"
+    presetLabel: "Target preset"
+    presetDisable: "No preset (disable)"
+    inheritedFromGlobal: "From global"
+    duplicateError: "A rule for this channel/model scope already exists. Edit the existing rule instead."
+    targetRequiredError: "Select or enter the channel and/or model required by the chosen scope."
+    priorityFootnote: "Precedence: project scene > project rules > global rules > project default > global default (within a layer: channel+model > model > channel)."
+    backgroundRescueNotice: "If background analysis, book breakdown, or review hits a false-positive block, it retries once with safety-lift framing only without affecting prose style or all-ages isolation."
+    saveRule: "Save rule"
   disclaimer:
     moduleTitle: "Before enabling Tavern compatibility"
     scriptTitle: "Confirm third-party script import"
@@ -801,10 +833,8 @@ tavernCompat:
     cancel: "Cancel"
   workbench:
     title: "Tavern Compatibility Workbench"
-    projectBadge: "Project: {project}"
     trackBadgeAllAges: "All-ages / Mainline track"
     trackBadgeR18: "R18 / Unlocked extras track"
-    globalLibraryOnly: "Global library (no open project)"
     activePresetLabel: "Active preset"
     noActivePreset: "No active preset"
     tabPresets: "Presets & Params"
@@ -991,6 +1021,7 @@ tavernCompat:
   inlinePrompt:
     cardTitle: Lightweight Custom Prompt
     cardDesc: Short project-level handwritten rules or instructions; blank and uninjected by default
+    cardDescGlobal: Short global default handwritten rules or instructions; blank and uninjected by default
     enableLabel: Enable lightweight custom prompt
     statusActive: Enabled ({chars} chars)
     statusBlank: Disabled / Blank

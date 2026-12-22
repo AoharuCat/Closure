@@ -1414,4 +1414,70 @@ maybe('级联三处——job 级删除 / stale 重跑复位（E10.3b W1）', () 
     expect(byCheckpoint.get('craft')).toBe('off'); // off 常设
     deleteDeconJobCascade(jobId);
   });
+
+  it('局部范围 p1a(dictionary) / p1c(entities) 落 job 级 closure_decon_product 校验与往返', () => {
+    const jobId = 'decon-0b0b0b0b0b0b';
+    upsertDeconJob(mkJobRow(jobId));
+
+    const dictPayload = {
+      materialRef: MAT_REF,
+      derivedHash: DERIVED_HASH,
+      entries: [{ name: '李逍遥', type: 'person', confidence: 0.9 }],
+    };
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p1a',
+        unit: 'dictionary',
+        payload: dictPayload,
+        updatedAt: B_NOW,
+      }),
+    ).toBe(true);
+    expect(getDeconProduct(jobId, 'p1a', 'dictionary')?.payload).toEqual(dictPayload);
+
+    const entitiesPayload = {
+      entities: [
+        {
+          materialRef: MAT_REF,
+          derivedHash: DERIVED_HASH,
+          canonicalName: '李逍遥',
+          type: 'person',
+          aliases: ['逍遥'],
+          mentions: [{ chapterIndex: 0, count: 2 }],
+          audit: {},
+        },
+      ],
+    };
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p1c',
+        unit: 'entities',
+        payload: entitiesPayload,
+        updatedAt: B_NOW,
+      }),
+    ).toBe(true);
+    expect(getDeconProduct(jobId, 'p1c', 'entities')?.payload).toEqual(entitiesPayload);
+
+    // 错形 unit 或坏 payload 仍被写侧 zod 门严格拒收
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p1a',
+        unit: 'all',
+        payload: dictPayload,
+        updatedAt: B_NOW,
+      }),
+    ).toBe(false);
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p1c',
+        unit: 'entities',
+        payload: { bad: true },
+        updatedAt: B_NOW,
+      }),
+    ).toBe(false);
+    deleteDeconJobCascade(jobId);
+  });
 });

@@ -34,6 +34,7 @@ export * from './contracts/agyQuotaSaver';
 export * from './contracts/creativePreferencesConstants';
 export * from './contracts/tavernNovelizerConstants';
 export * from './contracts/tavernTrackBindingHelpers';
+export * from './contracts/tavernBindingResolver';
 export * from './contracts/sessionTrackScope';
 export * from './model-registry';
 export * from './model-thinking-profiles';

@@ -27,10 +27,20 @@ import { listDeconCanonEntries } from '../db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
 import {
-  findIntersectingBlockRange,
-  mapChaptersToBlockRanges,
-  type BlockRange,
-} from '../ipc/toolHandlers/materialParagraphMap';
+  DECON_P4_STYLE_MAX_BUCKETS,
+  DECON_P4_STYLE_SAMPLES_TOTAL_CAP,
+  DECON_P4_STYLE_SAMPLE_CHAR_CAP,
+  collectDeconStyleSamples,
+  longestBlockInChapter,
+  type DeconStyleSample,
+} from './p4StyleSampling';
+export {
+  DECON_P4_STYLE_MAX_BUCKETS,
+  DECON_P4_STYLE_SAMPLES_TOTAL_CAP,
+  DECON_P4_STYLE_SAMPLE_CHAR_CAP,
+  collectDeconStyleSamples,
+  type DeconStyleSample,
+};
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -53,6 +63,7 @@ import {
 } from '../db/chapterHeadings';
 import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
+import { resolveJobTargetChapters } from './deconScope';
 import { hashDeconProductOutput } from './p3Label';
 import {
   EXEMPLAR_WINDOW_MIN_CHARS,
@@ -63,8 +74,6 @@ import type { DeconStyleSectionKey } from '@closure/shared-contracts';
 
 // E10.3b W3b: P4 style pass (`p4:style`, `unit='all'`), full 14-section & `style_only` modes.
 export const DECON_P4_STYLE_MAX_TOKENS = 10_240;
-export const DECON_P4_STYLE_SAMPLE_CHAR_CAP = 1_200;
-export const DECON_P4_STYLE_SAMPLES_TOTAL_CAP = 15_000;
 export const DECON_P4_STYLE_EXCERPT_MIN_CHARS = 800;
 export const DECON_P4_STYLE_EXCERPT_MAX_CHARS = 2_000;
 
@@ -99,92 +108,6 @@ export function renderDeconStyleStats(stats: DeconStatsPayload['styleStats']): s
     fmtDist('段落长度', stats.paragraphChars),
     `- 对话行占比：${(stats.dialogueLineRatio * 100).toFixed(1)}%`,
   ].join('\n');
-}
-export interface DeconStyleSample {
-  label: string;
-  text: string;
-}
-function longestBlockInChapter(
-  chapter: { charStart: number; charEnd: number },
-  blocks: readonly MaterialParagraphBlock[],
-  range: BlockRange | null = findIntersectingBlockRange(blocks, chapter.charStart, chapter.charEnd),
-): number {
-  if (!range) return -1;
-  let best = -1;
-  let bestLen = -1;
-  for (let i = range.first; i <= range.last; i++) {
-    const b = blocks[i]!;
-    if (b.end > chapter.charStart && b.start < chapter.charEnd && b.end - b.start > bestLen) {
-      bestLen = b.end - b.start;
-      best = i;
-    }
-  }
-  return best;
-}
-
-/** 风格抽样段（每弧首/中/尾 + 高潮段对照）。 */
-export function collectDeconStyleSamples(
-  derived: string,
-  blocks: readonly MaterialParagraphBlock[],
-  chapters: ReadonlyArray<{ index: number; charStart: number; charEnd: number }>,
-  arcs: readonly DeconArc[],
-  labelsByChapter: ReadonlyMap<number, DeconChapterLabels>,
-  chapterLabel: (chapterIndex: number) => string,
-): { samples: DeconStyleSample[]; droppedForCap: number } {
-  const scope: ReadonlyArray<Pick<DeconArc, 'fromChapter' | 'toChapter'>> =
-    arcs.length > 0
-      ? arcs
-      : [{ fromChapter: chapters[0]?.index ?? 0, toChapter: chapters.at(-1)?.index ?? 0 }];
-  const picked: DeconStyleSample[] = [];
-  let droppedForCap = 0;
-  let total = 0;
-  const push = (label: string, text: string): void => {
-    const clipped = text.slice(0, DECON_P4_STYLE_SAMPLE_CHAR_CAP);
-    if (total + clipped.length > DECON_P4_STYLE_SAMPLES_TOTAL_CAP) {
-      droppedForCap += 1; // 超总上限弃段计数留痕（不静默）
-      return;
-    }
-    total += clipped.length;
-    picked.push({ label, text: clipped });
-  };
-  const ranges = mapChaptersToBlockRanges(blocks, chapters);
-  const rangeByCh = new Map(chapters.map((c, i) => [c.index, ranges[i] ?? null]));
-  for (const arc of scope) {
-    const inArc = chapters.filter((c) => c.index >= arc.fromChapter && c.index <= arc.toChapter);
-    if (inArc.length === 0) continue;
-    const picks = [inArc[0]!, inArc[Math.floor((inArc.length - 1) / 2)]!, inArc[inArc.length - 1]!];
-    const seen = new Set<number>();
-    for (const ch of picks) {
-      if (seen.has(ch.index)) continue;
-      seen.add(ch.index);
-      const bi = longestBlockInChapter(ch, blocks, rangeByCh.get(ch.index) ?? null);
-      if (bi < 0) continue;
-      push(
-        `弧 ${arc.fromChapter}-${arc.toChapter} 章 · ${chapterLabel(ch.index)}（${ch === inArc[0] ? '弧首' : ch === inArc.at(-1) ? '弧尾' : '弧中'}）`,
-        derived.slice(blocks[bi]!.start, blocks[bi]!.end),
-      );
-    }
-  }
-  // 高潮对照段：爽点段数峰值章（峰值须非零）。
-  let climaxChapter = -1;
-  let climaxCount = -1;
-  for (const [chapterIndex, labels] of labelsByChapter) {
-    if (labels.highlightSpans.length > climaxCount) {
-      climaxCount = labels.highlightSpans.length;
-      climaxChapter = chapterIndex;
-    }
-  }
-  if (climaxChapter >= 0 && climaxCount > 0) {
-    const spans = labelsByChapter.get(climaxChapter)!.highlightSpans;
-    const longest = spans.reduce((a, b) =>
-      b.charEnd - b.charStart > a.charEnd - a.charStart ? b : a,
-    );
-    push(
-      `高潮对照 · ${chapterLabel(climaxChapter)}（爽点段峰值章）`,
-      derived.slice(longest.charStart, longest.charEnd),
-    );
-  }
-  return { samples: picked, droppedForCap };
 }
 
 // ── ⑬ 节选（纯代码选段——800-2000 字连续原文）──
@@ -452,8 +375,9 @@ export async function runDeconP4Style(
     return failUnit('材料无有效段落（派生 .md 全空白）——不可分析');
   }
 
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
   // C5：chapterIndex → 真实章标行映射（抽样段标签章号——F19）。
-  const headings = buildDeconChapterHeadings(derived, material.chapters);
+  const headings = buildDeconChapterHeadings(derived, targetChapters);
   const chShort = (chapterIndex: number): string =>
     deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
 
@@ -479,7 +403,7 @@ export async function runDeconP4Style(
   const collected = collectDeconStyleSamples(
     derived,
     blocks,
-    material.chapters,
+    targetChapters,
     arcs,
     labelsByChapter,
     chShort,
@@ -588,7 +512,7 @@ export async function runDeconP4Style(
       return failUnit('风格分析输出不可解析为可用节 JSON——整体拒收（不硬给风格卡）');
     stats.llmSections = Object.keys(parsedSections.sections).length;
     stats.droppedSections = parsedSections.dropped;
-    const excerpt = selectDeconStyleExcerpt(derived, blocks, material.chapters, labelsByChapter);
+    const excerpt = selectDeconStyleExcerpt(derived, blocks, targetChapters, labelsByChapter);
     if (excerpt === null)
       return failUnit('节选选段失败（材料无可用原文段）——风格卡无 few-shot 范本，不产空壳卡');
     stats.excerptChars = excerpt.text.length;

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
-  isAnyTavernTrackEnabled,
-  resolveTavernBindingForTrack,
+  createDefaultTavernTrackConfig,
+  patchTavernBindingForTrack,
+  resolveEffectiveTavernTrackConfig,
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
   type TavernCompatPushEvent,
@@ -12,13 +13,10 @@ import {
   type TavernQueryResult,
   type TavernResolveAllowlistRequest,
   type TavernResolveAllowlistResult,
-  type TavernSaveBindingRequest,
-  type TavernSaveBindingResult,
 } from '@closure/shared-contracts';
 import { resolveProjectEffectiveRatingTrack } from '../../../ipc/showcaseExecutionPolicy';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
-  compilePresetHeuristicBaselineMatrix,
   compileRoleRoutingMatrix,
   computeMatrixCacheKey,
   type TavernDecisionRunner,
@@ -31,12 +29,8 @@ import {
 } from '../sandbox';
 import type { TavernAssetStore } from './assetStore';
 import type { TavernDiagnosticRingBuffer } from './diagnosticRingBuffer';
-import {
-  cloneDefaultTavernBinding,
-  readProjectTavernBinding,
-  writeProjectTavernBinding,
-  type WriteProjectTavernBindingOptions,
-} from './projectBindingStore';
+import { readEffectiveTavernBindingForTrack, readGlobalTavernBinding } from './globalBindingStore';
+import { cloneDefaultTavernBinding, readProjectTavernBindingIfExists } from './projectBindingStore';
 import {
   type TavernSandboxController,
   collectDeclaredScriptButtons,
@@ -47,35 +41,69 @@ import {
 } from './runtimeSupport';
 import { deriveSafeTavernProjectId } from './storageGuards';
 
+export { executeTavernSaveBinding, type ExecuteTavernSaveBindingDeps } from './ipcSaveBinding';
 export { executeTavernSandboxPanel, executeTavernTriggerButton } from './ipcSandboxActions';
 
 const SAFE_HOSTNAME_CHARS_RE = /^[A-Za-z0-9.\-:\[\]]+$/;
 
 function resolveBindingForQueryTrack(
-  projectPath: string,
-  rawBinding: TavernProjectBinding,
+  projectPath: string | undefined,
   preferredPresetId?: string,
 ): TavernProjectBinding {
-  if (preferredPresetId && rawBinding.tracks) {
-    const r18Cfg = resolveTavernTrackConfig(rawBinding, 'r18');
-    const allAgesCfg = resolveTavernTrackConfig(rawBinding, 'all_ages');
-    if (
-      r18Cfg.activePresetId === preferredPresetId &&
-      allAgesCfg.activePresetId !== preferredPresetId
-    ) {
-      return resolveTavernBindingForTrack(rawBinding, 'r18');
+  const trimmedPath =
+    typeof projectPath === 'string' && projectPath.trim() ? projectPath.trim() : undefined;
+  const globalBinding = readGlobalTavernBinding();
+  const projectBinding = trimmedPath ? readProjectTavernBindingIfExists(trimmedPath) : null;
+  const candidate = projectBinding ?? globalBinding;
+
+  if (preferredPresetId && candidate.tracks) {
+    const r18Cfg = resolveTavernTrackConfig(candidate, 'r18');
+    const allAgesCfg = resolveTavernTrackConfig(candidate, 'all_ages');
+    const r18Matches =
+      r18Cfg.activePresetId === preferredPresetId ||
+      r18Cfg.modelOverrides.some((r) => r.presetId === preferredPresetId);
+    const allAgesMatches =
+      allAgesCfg.activePresetId === preferredPresetId ||
+      allAgesCfg.modelOverrides.some((r) => r.presetId === preferredPresetId);
+    if (r18Matches && !allAgesMatches) {
+      return resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'r18',
+        scene: 'leader_chat',
+      }).effectiveBinding;
     }
-    if (
-      allAgesCfg.activePresetId === preferredPresetId &&
-      r18Cfg.activePresetId !== preferredPresetId
-    ) {
-      return resolveTavernBindingForTrack(rawBinding, 'all_ages');
+    if (allAgesMatches && !r18Matches) {
+      return resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'leader_chat',
+      }).effectiveBinding;
     }
   }
-  const allowAdult =
-    safeCall(() => resolveProjectEffectiveRatingTrack(projectPath).allowAdult) ?? false;
+  const allowAdult = trimmedPath
+    ? (safeCall(() => resolveProjectEffectiveRatingTrack(trimmedPath).allowAdult) ?? false)
+    : false;
   const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
-  return resolveTavernBindingForTrack(rawBinding, policyTrack);
+  return resolveEffectiveTavernTrackConfig({
+    globalBinding,
+    projectBinding,
+    policyTrack,
+    scene: 'leader_chat',
+  }).effectiveBinding;
+}
+
+function sanitizeFallbackBindingForProject(
+  projectPath: string,
+  binding: TavernProjectBinding,
+): TavernProjectBinding {
+  const trackDecision = safeCall(() => resolveProjectEffectiveRatingTrack(projectPath));
+  const permitsR18 = Boolean(
+    trackDecision && (trackDecision.allowAdult || trackDecision.track === 'dual_track_public'),
+  );
+  if (permitsR18) return binding;
+  return patchTavernBindingForTrack(binding, 'r18', createDefaultTavernTrackConfig());
 }
 
 export function executeTavernQuery(
@@ -94,33 +122,59 @@ export function executeTavernQuery(
   const resolvePid = (projectPath: string): string => deriveSafeTavernProjectId(projectPath);
 
   switch (req.kind) {
-    case 'overview':
+    case 'overview': {
+      const globalBinding = isShowcaseSandbox
+        ? cloneDefaultTavernBinding()
+        : readGlobalTavernBinding();
+      const projectOverride =
+        req.projectPath && !isShowcaseSandbox
+          ? readProjectTavernBindingIfExists(req.projectPath)
+          : null;
+      const hasProjectOverride = projectOverride !== null;
+      const binding =
+        req.scope === 'global'
+          ? globalBinding
+          : req.projectPath
+            ? isShowcaseSandbox
+              ? cloneDefaultTavernBinding()
+              : (projectOverride ??
+                sanitizeFallbackBindingForProject(req.projectPath, globalBinding))
+            : null;
       return {
         kind: 'overview',
         moduleUnlocked: store.isModuleUnlocked(),
         presets: store.listPresets(),
         scripts: store.listScripts(),
         regexSets: store.listRegexSets(),
-        binding: req.projectPath
-          ? isShowcaseSandbox
-            ? cloneDefaultTavernBinding()
-            : readProjectTavernBinding(req.projectPath)
-          : null,
+        binding,
+        globalBinding,
+        hasProjectOverride,
         decisionModelAvailable: Boolean(safeCall(() => deps.getDecisionRunner?.())),
       };
+    }
     case 'preset_detail':
       return { kind: 'preset_detail', preset: safeCall(() => store.getPreset(req.presetId)) };
     case 'script_detail':
       return { kind: 'script_detail', script: safeCall(() => store.getScript(req.scriptId)) };
     case 'regex_detail':
       return { kind: 'regex_detail', regexSet: safeCall(() => store.getRegexSet(req.regexSetId)) };
-    case 'project_binding':
+    case 'global_binding':
+      return {
+        kind: 'global_binding',
+        binding: isShowcaseSandbox ? cloneDefaultTavernBinding() : readGlobalTavernBinding(),
+      };
+    case 'project_binding': {
+      if (isShowcaseSandbox) {
+        return { kind: 'project_binding', binding: cloneDefaultTavernBinding() };
+      }
+      const projectOverride = readProjectTavernBindingIfExists(req.projectPath);
       return {
         kind: 'project_binding',
-        binding: isShowcaseSandbox
-          ? cloneDefaultTavernBinding()
-          : readProjectTavernBinding(req.projectPath),
+        binding:
+          projectOverride ??
+          sanitizeFallbackBindingForProject(req.projectPath, readGlobalTavernBinding()),
       };
+    }
     case 'routing_matrix': {
       if (isShowcaseSandbox) return { kind: 'routing_matrix', matrix: null };
       const preset = safeCall(() => store.getPreset(req.presetId));
@@ -136,11 +190,7 @@ export function executeTavernQuery(
       const latest = exact ?? store.findLatestRoutingMatrixForPreset(preset.id);
       const baseline = latest && latest.presetSha256 === preset.sha256 ? latest : null;
       if (!baseline) return { kind: 'routing_matrix', matrix: null };
-      const projected = resolveBindingForQueryTrack(
-        req.projectPath,
-        readProjectTavernBinding(req.projectPath),
-        preset.id,
-      );
+      const projected = resolveBindingForQueryTrack(req.projectPath, preset.id);
       return {
         kind: 'routing_matrix',
         matrix: overlayMatrixUserOverrides(baseline, projected.matrixUserOverrides),
@@ -167,18 +217,19 @@ export function executeTavernQuery(
       const runtimeGroups = getSandboxController()?.listActiveButtons?.(
         resolvePid(req.projectPath),
       );
+      const allowAdult =
+        safeCall(() => resolveProjectEffectiveRatingTrack(req.projectPath).allowAdult) ?? false;
+      const effectiveBinding = readEffectiveTavernBindingForTrack({
+        projectPath: req.projectPath,
+        policyTrack: allowAdult ? 'r18' : 'all_ages',
+        scene: 'leader_chat',
+      }).effectiveBinding;
       return {
         kind: 'script_buttons',
         groups:
           runtimeGroups && runtimeGroups.length > 0
             ? runtimeGroups
-            : collectDeclaredScriptButtons(
-                store,
-                resolveBindingForQueryTrack(
-                  req.projectPath,
-                  readProjectTavernBinding(req.projectPath),
-                ),
-              ),
+            : collectDeclaredScriptButtons(store, effectiveBinding),
       };
     }
   }
@@ -271,114 +322,6 @@ export function executeTavernResolveAllowlist(
   };
 }
 
-export async function executeTavernSaveBinding(
-  deps: {
-    readonly store: TavernAssetStore;
-    readonly allowlistGuard: TavernDomainAllowlistGuard;
-    readonly getSandboxController: () => TavernSandboxController | null;
-    readonly withLock?: WriteProjectTavernBindingOptions['withLock'];
-    readonly closurePromptVersion?: string;
-    readonly allowAdult: boolean;
-    readonly ratingTrack?: string;
-  },
-  req: TavernSaveBindingRequest,
-): Promise<TavernSaveBindingResult> {
-  const { store, allowlistGuard, getSandboxController } = deps;
-  const allAgesCfg = resolveTavernTrackConfig(req.binding, 'all_ages');
-  const r18Cfg = resolveTavernTrackConfig(req.binding, 'r18');
-  if ((allAgesCfg.enabled || r18Cfg.enabled) && !store.isModuleUnlocked()) {
-    return {
-      ok: false,
-      code: 'DISCLAIMER_REQUIRED',
-      error: 'Module unlock disclaimer must be accepted before enabling tavern-compat.',
-    };
-  }
-  const projectPermitsR18 = deps.allowAdult || deps.ratingTrack === 'dual_track_public';
-  if (r18Cfg.enabled && !projectPermitsR18) {
-    return {
-      ok: false,
-      code: 'INVALID_BINDING',
-      error: 'R18 tavern-compat track cannot be enabled on an all-ages project.',
-    };
-  }
-  const allEnabledScriptIds = [
-    ...new Set([...allAgesCfg.enabledScriptIds, ...r18Cfg.enabledScriptIds]),
-  ];
-  for (const scriptId of allEnabledScriptIds) {
-    const script = safeCall(() => store.getScript(scriptId));
-    if (!script) {
-      return {
-        ok: false,
-        code: 'INVALID_BINDING',
-        error: `Enabled script "${scriptId}" does not exist.`,
-      };
-    }
-    if (!store.hasScriptDisclaimer({ scriptId: script.id, sha256: script.sha256 })) {
-      return {
-        ok: false,
-        code: 'DISCLAIMER_REQUIRED',
-        error: `Script "${script.name}" requires sha256 disclaimer confirmation.`,
-      };
-    }
-  }
-  try {
-    const bindingToSave: TavernProjectBinding =
-      req.binding.tracks !== undefined
-        ? {
-            ...req.binding,
-            enabledTracks: { allAges: allAgesCfg.enabled, r18: r18Cfg.enabled },
-          }
-        : req.binding;
-    const saved = await writeProjectTavernBinding(
-      req.projectPath,
-      bindingToSave,
-      deps.withLock ? { withLock: deps.withLock } : undefined,
-    );
-    if (!isAnyTavernTrackEnabled(saved)) {
-      const projectId = deriveSafeTavernProjectId(req.projectPath);
-      await Promise.resolve(getSandboxController()?.destroyProject(projectId)).catch(
-        () => undefined,
-      );
-      allowlistGuard.cancelPendingForProject(projectId);
-    }
-    // Auto-cache a millisecond 0-LLM heuristic baseline matrix for each bound track preset.
-    const boundPresetIds = [
-      ...new Set(
-        [allAgesCfg.activePresetId, r18Cfg.activePresetId].filter((id): id is string =>
-          Boolean(id),
-        ),
-      ),
-    ];
-    for (const presetId of boundPresetIds) {
-      safeCall(() => {
-        const preset = store.getPreset(presetId);
-        if (!preset) return;
-        const closurePromptVersion = deps.closurePromptVersion ?? 'closure-prompts-v1';
-        const rules = readWritingRulesDigest(req.projectPath);
-        const cacheKey = computeMatrixCacheKey({
-          presetSha256: preset.sha256,
-          writingRulesSha256: rules.sha256,
-          closurePromptVersion,
-          rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
-        });
-        const existing =
-          store.getRoutingMatrix(cacheKey) ?? store.findLatestRoutingMatrixForPreset(preset.id);
-        if (existing && existing.presetSha256 === preset.sha256) return;
-        const baseline = compilePresetHeuristicBaselineMatrix({
-          preset,
-          writingRulesSha256: rules.sha256,
-          closurePromptVersion,
-          rubricVersion: MATRIX_COMPILER_RUBRIC_VERSION,
-        });
-        store.saveRoutingMatrix(baseline);
-      });
-    }
-    return { ok: true, binding: saved };
-  } catch (err) {
-    return { ok: false, code: 'IO_ERROR', error: errMsg(err) };
-  }
-}
-
 export async function executeTavernCompileMatrix(
   deps: {
     readonly store: TavernAssetStore;
@@ -396,11 +339,7 @@ export async function executeTavernCompileMatrix(
   }
   try {
     const rules = readWritingRulesDigest(req.projectPath);
-    const binding = resolveBindingForQueryTrack(
-      req.projectPath,
-      readProjectTavernBinding(req.projectPath),
-      preset.id,
-    );
+    const binding = resolveBindingForQueryTrack(req.projectPath, preset.id);
     const cacheKey = computeMatrixCacheKey({
       presetSha256: preset.sha256,
       writingRulesSha256: rules.sha256,
@@ -427,7 +366,7 @@ export async function executeTavernCompileMatrix(
     const entry = diagnostics.push({
       id: `diag_${randomUUID()}`,
       timestamp: new Date().toISOString(),
-      projectId: deriveSafeTavernProjectId(req.projectPath),
+      ...(req.projectPath ? { projectId: deriveSafeTavernProjectId(req.projectPath) } : {}),
       level: 'info',
       stage: 'matrix_compile',
       message: `Compiled routing matrix (${matrix.compilerBackend}, cached=${String(output.cached)}, recompiled=${output.recompiledCount})`,

@@ -144,14 +144,11 @@ export function estimateDeconArcCount(stats: DeconMaterialStats): number {
 /** 三档预估输入。`p1Reusable` = P1 三 pass **各自**继承旗标（CR-17：仅词典在时 p1b 不打折——逐 pass 折算非全有全无）。 */
 export interface DeconEstimateInput {
   tier: DeconTier;
-  /** 维度子集（成员权威 DECON_DIMENSIONS——style 可与手艺维并选，拍板②；此处只按成员分派计）。 */
   dimensions: readonly string[];
   stats: DeconMaterialStats;
   p1Reusable: DeconP1Inheritance;
-  /**
-   * 思考系数表（C6——thinking 开启 slot 对相关 pass 乘 DECON_THINKING_TOKEN_FACTOR 级系数；
-   * 缺省/空 = 零思考假设即旧行为）。纯输入零 IO——档位解析归 deconIpc.createDecon。
-   */
+  /** Optional exact count of uncached target chapters for P1b partial-reuse discounting. */
+  p1bUncachedChapters?: number;
   thinkingBySlot?: Partial<Record<DeconEstimateThinkingSlot, number>>;
 }
 
@@ -204,9 +201,16 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
 
   if (!input.p1Reusable.p1a) byPass.p1a = DECON_P1A_FIXED_TOKENS;
   if (!input.p1Reusable.p1b) {
-    byPass.p1b = Math.round(
-      chapters * (DECON_P1B_CHAPTER_BASE_TOKENS + DECON_P1B_CONTEXT_TOKENS + chapterTextTokens),
-    );
+    const p1bChapters =
+      input.p1bUncachedChapters !== undefined
+        ? Math.max(0, Math.min(chapters, input.p1bUncachedChapters))
+        : chapters;
+    if (p1bChapters > 0) {
+      byPass.p1b = Math.round(
+        p1bChapters *
+          (DECON_P1B_CHAPTER_BASE_TOKENS + DECON_P1B_CONTEXT_TOKENS + chapterTextTokens),
+      );
+    }
   }
   if (!input.p1Reusable.p1c) byPass.p1c = DECON_P1C_FIXED_TOKENS;
   // F-07：各 pass 旗标独立打折（继承同指纹产物的 pass 不入账——零重付；CR-17 部分继承不再
@@ -351,6 +355,70 @@ export function wouldExceedDeconBudget(
  * tokens/calls 恒非负整数。`estimated`（CR-13）：本笔是否字符近似折算（provider 无 usage）
  * ——sticky OR（一笔近似即整表 estimated=true，诚实标注预估对照面）。
  */
+export interface DeconCallCostDelta {
+  tokens: number;
+  calls: number;
+  estimated: boolean;
+}
+
+export interface DeconCostUpdatePayload {
+  nativeCost?: DeconCost;
+  callCostDelta?: DeconCallCostDelta;
+}
+
+/**
+ * Single-source cost merge for concurrent unit commits:
+ * monotonically merges `nativeCost` (preserving `nativeAccounting`, never double-adding as delta),
+ * or accumulates `callCostDelta` onto `sharedCost`.
+ */
+export function applyDeconCostUpdate(
+  sharedCost: DeconCost,
+  pass: string,
+  update: DeconCostUpdatePayload,
+): DeconCost {
+  if (update.nativeCost !== undefined) {
+    const next = update.nativeCost;
+    const byPass: DeconCost['byPass'] = {};
+    for (const key of new Set([...Object.keys(sharedCost.byPass), ...Object.keys(next.byPass)])) {
+      const a = sharedCost.byPass[key];
+      const b = next.byPass[key];
+      byPass[key] = {
+        tokens: Math.max(a?.tokens ?? 0, b?.tokens ?? 0),
+        calls: Math.max(a?.calls ?? 0, b?.calls ?? 0),
+      };
+    }
+    const useNextAccounting =
+      next.nativeAccounting !== undefined &&
+      (sharedCost.nativeAccounting === undefined ||
+        next.totalTokens >= sharedCost.totalTokens ||
+        next.calls >= sharedCost.calls);
+    const nativeAccounting = useNextAccounting
+      ? next.nativeAccounting
+      : sharedCost.nativeAccounting;
+    return {
+      totalTokens: Math.max(sharedCost.totalTokens, next.totalTokens),
+      calls: Math.max(sharedCost.calls, next.calls),
+      byPass,
+      estimated: next.estimated,
+      ...(nativeAccounting !== undefined ? { nativeAccounting } : {}),
+    };
+  }
+  const delta = update.callCostDelta;
+  if (delta !== undefined && (delta.tokens > 0 || delta.calls > 0)) {
+    const merged = accumulateDeconCost(
+      sharedCost,
+      pass,
+      delta.tokens,
+      delta.calls,
+      delta.estimated,
+    );
+    return sharedCost.nativeAccounting !== undefined
+      ? { ...merged, nativeAccounting: sharedCost.nativeAccounting }
+      : merged;
+  }
+  return sharedCost;
+}
+
 export function accumulateDeconCost(
   cost: DeconCost,
   pass: string,

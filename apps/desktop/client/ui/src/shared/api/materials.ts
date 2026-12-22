@@ -84,8 +84,16 @@ export const getMaterialDetail = (
   getMaterialRaw({ materialId }) as Promise<MaterialDetailWithTranscriptMapping | null>;
 export const deleteMaterial = (materialId: string): Promise<MaterialDeleteResult> =>
   deleteMaterialRaw({ materialId });
-export const reingestMaterial = (materialId: string): Promise<MaterialReingestResult> =>
-  reingestMaterialRaw({ materialId });
+export type MaterialSourceReplacement = {
+  grantToken?: string;
+  bufferBase64?: string;
+  fileName?: string;
+};
+export const reingestMaterial = (
+  materialId: string,
+  replacement?: MaterialSourceReplacement,
+): Promise<MaterialReingestResult> =>
+  reingestMaterialRaw(replacement ? { materialId, replacement } : { materialId });
 export const importMaterials = bindDesktop('assets', 'importMaterials', UNAVAILABLE) as unknown as (
   input: MaterialsImportRequestInput,
 ) => Promise<MaterialsImportResult>;

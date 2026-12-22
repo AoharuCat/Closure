@@ -52,6 +52,7 @@ import {
 import { searchCraft } from '../../db/closureCraftRetrieval';
 import { queryApprovedCraftTerms } from '../../db/closureCraftTermRepository';
 import { queryDeconReportSummaries } from '../../db/closure-decon';
+import { formatDeconCanonSearchLines } from './deconCanonSearchSummary';
 import { getProject } from '../../db/projectRepository';
 import { getDb, isDbOpen } from '../../db';
 import { listLatestArcSummaries } from '../../db/arcSummaryRepository';
@@ -2096,10 +2097,7 @@ function readOptionalStringList(bag: Record<string, unknown>, key: string): stri
   return out.length > 0 ? out : undefined;
 }
 
-/**
- * Executes a strictly bounded, read-only unified retrieval tool inside DeepInquiry
- * under temporal H-gate, NWM POV, dual-track canon isolation, and adult-rating isolation.
- */
+/** Executes a bounded, read-only unified retrieval tool under H-gate, POV, and dual-track isolation. */
 export async function executeDeepInquiryReadonlyRetrievalTool(
   req: DeepInquiryReadonlyToolRequest,
 ): Promise<DeepInquiryReadonlyToolResult> {
@@ -3956,8 +3954,17 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
         lines.push(`- **[decon:${rep.kind}/${rep.unit}]** ${rep.summary}`);
         itemsCount += 1;
       }
+      for (const line of formatDeconCanonSearchLines({
+        allowedProjectId,
+        query: query || undefined,
+        allowAdult,
+        limit,
+      })) {
+        lines.push(line);
+        itemsCount += 1;
+      }
     } catch {
-      // Uninitialized decon table degrades cleanly.
+      /* Uninitialized decon tables degrade cleanly. */
     }
   }
 
@@ -4015,12 +4022,7 @@ export interface DeepInquiryUnifiedRetrievalBundleResult {
 const STRATEGIC_ATLAS_QUERY_RE =
   /(路线|行军|路径|通行|耗时|距离|包围|追击|追逃|截断|封锁|要道|关卡|咽喉|桥梁|战略|军事|战役|调兵|补给|伏击|突围|route|march|chokepoint|siege|envelop|supply|pursuit)/i;
 
-/**
- * Runs a full read-only bundle of admitted DeepInquiry retrieval tools under the
- * caller's temporal/POV `NativeReadContext`, including automatic Atlas strategic
- * topology analysis (`chokepoints`, `route_sim`, `envelopment_radar`) whenever
- * `maps/atlas.json` exists!
- */
+/** Runs a read-only bundle of DeepInquiry retrieval tools including Atlas topology when present. */
 export async function queryDeepInquiryUnifiedRetrievalBundle(
   input: DeepInquiryUnifiedRetrievalBundleInput,
 ): Promise<DeepInquiryUnifiedRetrievalBundleResult> {
@@ -4299,11 +4301,7 @@ function compactSingleLine(text: string, maxChars = 200): string {
   return clean.length > maxChars ? `${clean.slice(0, maxChars - 1)}…` : clean;
 }
 
-/**
- * Summarizes DeepInquiry runs, pending author questions/decisions, key applied
- * insights, and active co-reading sessions for M1 LiveStoryRadar without
- * creating a SQLite store if none exists on disk.
- */
+/** Summarizes DeepInquiry runs, pending decisions, insights, and co-reading sessions for radar. */
 const DEEP_INQUIRY_RADAR_ADULT_PRUNE = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
 export function summarizeDeepInquiryForRadar(

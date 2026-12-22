@@ -5,13 +5,9 @@ import type {
   Material,
 } from '@closure/shared-contracts';
 import { DECON_PASS_UNIT_ALL, deconDictionaryEntrySchema } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import {
-  getDeconDictionary,
-  getDeconPassState,
-  upsertDeconDictionary,
-  upsertDeconPassState,
-} from '../db/closure-decon';
+import { isFullBookScope, resolveJobTargetChapters } from './deconScope';
+import { getScopedDeconDictionary, saveDeconDictionaryArtifact } from './p1ScopedStore';
+import { getDeconDictionary, getDeconPassState, upsertDeconPassState } from '../db/closure-decon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
 import {
@@ -39,23 +35,7 @@ import {
   transitionDeconJob,
 } from './deconJob';
 
-// ── E10.3a（task 09-05）W3：P1a 实体词典预扫描（parent design §3——8.7 mention 同族不同源）──
-//
-// 拆外部书无自家 asset_cards 词表——**词典从材料自身长出**（parent design §3）：
-//   1. 纯代码候选（三通道）：字级 2-4 gram 频次（内联停用词表）/ 命名模式正则族（「名叫/叫做/
-//      绰号/道号/人称/自称」+ 排行形人名）/ 对话归属（中文引号前后言语动词邻接主语）。
-//   2. 候选行约束式 LLM 分类（spec core/creative-vs-mechanical.md Pattern 直接 mirror）：
-//      **只许从候选行选/标类，禁自创新名**——集外名 = 幻觉 → 整体拒收（重试一次，仍坏诚实挂起）。
-//      五类（person/place/item/organization/concept）+ 置信（排序信号非门禁，E10.2b 拍板）。
-//   3. 词典落 closure_decon_dictionary（材料级键控 F-07）+ pass_state 同事务写 done+output_hash。
-//
-// 范式判据（parent design §9 P1a 行）：候选生成纯代码；LLM 只做候选分类（extraction 温 0）。
-// 幻觉过滤（本名与别名均不见于原文剔除）在 P1c 聚合后做（W5）——P1a 的约束式缝在构造上
-// 先防一层（候选外名字进不了词典）。
-//
-// expected_downstream_consumers:
-// - W4 p1Extract（词典注入逐章 prompt 压幻觉——getDeconDictionary 读侧）。
-// - W2 createDeconJob 的 P1 继承面（同指纹词典行 → p1a 预标 done）。
+// P1a 实体词典预扫描（纯代码三通道候选 + 约束式 LLM 分类；全书落材料级，局部范围落 job 级 product）。
 
 // ── 常量（阈值推测值起步——dogfood 首本标定，mirror 10.2 常量纪律）──
 
@@ -568,14 +548,29 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
     return { status: 'stale', message: DECON_STALE_NOTE };
   }
 
-  // 断点重入（done+hash 一致 skip；capped-hold 落到下方预算门再试）。
-  const existingDict = getDeconDictionary(job.materialRef, job.derivedHash);
+  // 断点重入与全书词典继承：局部范围可继承同指纹全书词典；否则读取本 job 级 scoped product。
+  const materialDict = getDeconDictionary(job.materialRef, job.derivedHash);
+  const fullScope = isFullBookScope(job.scope);
+  const existingDict = fullScope
+    ? materialDict
+    : (materialDict ?? getScopedDeconDictionary(jobId, job));
   const state = getDeconPassState(jobId, 'p1a', DECON_PASS_UNIT_ALL);
   const decision = decideDeconPassReentry(
     state,
     existingDict === null ? null : hashDeconDictionaryOutput(existingDict),
   );
-  if (decision === 'skip' && existingDict !== null) {
+  if ((decision === 'skip' || (!fullScope && materialDict !== null)) && existingDict !== null) {
+    if (decision !== 'skip' && materialDict !== null) {
+      upsertDeconPassState({
+        jobId,
+        pass: 'p1a',
+        unit: DECON_PASS_UNIT_ALL,
+        status: 'done',
+        outputRef: 'dictionary:all',
+        outputHash: hashDeconDictionaryOutput(materialDict),
+        updatedAt: nowIso(),
+      });
+    }
     return {
       status: 'done',
       skipped: true,
@@ -595,7 +590,14 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
     return { status: 'failed', message };
   }
 
-  const build = buildDeconNameCandidates(derived, deps.maxCandidates ?? DECON_P1A_CANDIDATE_BUDGET);
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const scanText = fullScope
+    ? derived
+    : targetChapters.map((ch) => derived.slice(ch.charStart, ch.charEnd)).join('\n');
+  const build = buildDeconNameCandidates(
+    scanText,
+    deps.maxCandidates ?? DECON_P1A_CANDIDATE_BUDGET,
+  );
   const candidates = build.candidates;
 
   // 零候选：合法诚实负判——落空词典 + done（P1b 照跑，实体按章新面提取，P1c 聚合兜底）。
@@ -620,8 +622,7 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
 
   writeDeconPassState(jobId, 'p1a', DECON_PASS_UNIT_ALL, 'running', null, nowIso());
 
-  // 约束式分类（CR-12 分批串行——每批 ≤DECON_P1A_CLASSIFY_BATCH_SIZE；批内重试一次：集外名/
-  // 坏形状整体拒收后带纠偏提示再试，仍坏诚实挂起）。
+  // 约束式分类：分批串行，批内纠偏重试一次。
   const candidateNames = new Set(candidates.map((c) => c.name));
   const entries: DeconDictionaryEntry[] = [];
   let attempts = 0;
@@ -688,8 +689,7 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
         }
         continue;
       }
-      // 实际记账（调用已发生——provider usage 真值优先 CR-13）并落 job 行（writeDeconCost 单源：
-      // 行已删抛 DeconJobGoneError 静默中止，不 `?? job` 复活）。
+      // 实际记账（provider usage 优先）并落 job 行。
       if (nativeCost !== undefined) cost = nativeCost;
       else {
         const actual = resolveDeconActualTokens(DECON_P1A_SYSTEM_PROMPT, user, text, usage);
@@ -756,7 +756,6 @@ export async function runDeconP1a(jobId: string, deps: DeconP1aDeps = {}): Promi
   );
 }
 
-/** 词典落库（产物 + pass_state done 同事务——W2「产物写入与状态写入同事务」纪律）。 */
 function landDictionary(
   jobId: string,
   job: DeconJob,
@@ -765,18 +764,11 @@ function landDictionary(
   nowIso: string,
 ): DeconP1aResult {
   const outputHash = hashDeconDictionaryOutput(dictionary);
-  getDb().transaction(() => {
-    upsertDeconDictionary(dictionary);
-    upsertDeconPassState({
-      jobId,
-      pass: 'p1a',
-      unit: DECON_PASS_UNIT_ALL,
-      status: 'done',
-      outputRef: 'dictionary:all',
-      outputHash,
-      updatedAt: nowIso,
-    });
-  })();
+  if (!saveDeconDictionaryArtifact(jobId, job, dictionary, outputHash, nowIso)) {
+    const message = '局部词典产物落库被写侧门拒收';
+    failDeconUnit(jobId, 'p1a', DECON_PASS_UNIT_ALL, message, nowIso);
+    return { status: 'failed', message };
+  }
   if (stats.truncatedCandidates > 0) {
     getLogger().warn(
       { jobId, truncated: stats.truncatedCandidates },

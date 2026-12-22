@@ -24,6 +24,7 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { createDefaultTavernBinding, TAVERN_DISCLAIMER_VERSION } from './tavernCompatConstants';
+import { sanitizeProjectBindingForR18Policy } from './tavernBindingOverrides';
 import { getTavernErrorMessage, getTavernPluginTierLabel } from './tavernCompatI18n';
 import { arrayMove, useTavernListDragReorder } from './useTavernListDragReorder';
 import { TavernDisclaimerDialog } from './TavernDisclaimerDialog';
@@ -32,6 +33,7 @@ import { TavernAllowlistSection } from './TavernAllowlistSection';
 import { TavernRegexSection } from './TavernRegexSection';
 
 export interface TavernScriptsAndRegexTabProps {
+  scope?: 'global' | 'project';
   projectPath: string | null;
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
@@ -64,6 +66,7 @@ function tierBadgeProps(tier: TavernPluginTier): {
 }
 
 export function TavernScriptsAndRegexTab({
+  scope,
   projectPath,
   track = 'all_ages',
   isSandboxShowcase,
@@ -75,20 +78,24 @@ export function TavernScriptsAndRegexTab({
   const { t } = useI18n(locale);
 
   const scripts = useTavernCompatStore((s) => s.scripts);
+  const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
   const allowlistEntries = useTavernCompatStore((s) => s.allowlistEntries);
   const faultByScriptId = useTavernCompatStore((s) => s.faultByScriptId);
   const loadOverview = useTavernCompatStore((s) => s.loadOverview);
   const loadAllowlist = useTavernCompatStore((s) => s.loadAllowlist);
+  const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
 
   const [pendingImport, setPendingImport] = useState<PendingScriptImport | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const effectiveScope: 'global' | 'project' = projectPath ? (scope ?? 'project') : 'global';
+  const activeRawBinding = effectiveScope === 'global' ? globalBinding : projectBinding;
   const effectiveBinding = useMemo(
-    () => resolveTavernBindingForTrack(projectBinding, track),
-    [projectBinding, track],
+    () => resolveTavernBindingForTrack(activeRawBinding, track),
+    [activeRawBinding, track],
   );
 
   useEffect(() => {
@@ -111,13 +118,19 @@ export function TavernScriptsAndRegexTab({
 
   const updateBinding = useCallback(
     async (patch: Partial<TavernTrackConfig>) => {
-      if (!projectPath || isSandboxShowcase) return false;
+      if (isSandboxShowcase) return false;
+      const store = useTavernCompatStore.getState();
       const latestRaw =
-        useTavernCompatStore.getState().projectBinding ?? createDefaultTavernBinding();
-      const res = await saveProjectBinding(
-        projectPath,
-        patchTavernBindingForTrack(latestRaw, track, patch),
-      );
+        (effectiveScope === 'global' ? store.globalBinding : store.projectBinding) ??
+        createDefaultTavernBinding();
+      const nextBinding = patchTavernBindingForTrack(latestRaw, track, patch);
+      const res =
+        effectiveScope === 'global' || !projectPath
+          ? await saveGlobalBinding(nextBinding)
+          : await saveProjectBinding(
+              projectPath,
+              sanitizeProjectBindingForR18Policy(projectPath, nextBinding),
+            );
       if (!res.ok) {
         showAppToast({
           level: 'error',
@@ -127,29 +140,31 @@ export function TavernScriptsAndRegexTab({
       }
       return true;
     },
-    [isSandboxShowcase, projectPath, saveProjectBinding, t, track],
+    [
+      effectiveScope,
+      isSandboxShowcase,
+      projectPath,
+      saveGlobalBinding,
+      saveProjectBinding,
+      t,
+      track,
+    ],
   );
 
   const handleReorderScripts = useCallback(
     (fromIndex: number, toIndex: number) => {
-      if (!projectPath || isSandboxShowcase) return;
+      if (isSandboxShowcase) return;
       const moved = arrayMove(orderedScripts, fromIndex, toIndex);
       const enabledSet = new Set(effectiveBinding.enabledScriptIds);
       const nextEnabledIds = moved.map((item) => item.id).filter((id) => enabledSet.has(id));
       void updateBinding({ enabledScriptIds: nextEnabledIds });
     },
-    [
-      effectiveBinding.enabledScriptIds,
-      isSandboxShowcase,
-      orderedScripts,
-      projectPath,
-      updateBinding,
-    ],
+    [effectiveBinding.enabledScriptIds, isSandboxShowcase, orderedScripts, updateBinding],
   );
 
   const drag = useTavernListDragReorder({
     itemCount: orderedScripts.length,
-    disabled: !projectPath || isSandboxShowcase || busy,
+    disabled: isSandboxShowcase || busy,
     onReorder: handleReorderScripts,
   });
 
@@ -338,7 +353,7 @@ export function TavernScriptsAndRegexTab({
                         </Tooltip>
                         <Switch
                           checked={isEnabled}
-                          disabled={!projectPath || isSandboxShowcase || busy}
+                          disabled={isSandboxShowcase || busy}
                           aria-label={script.name}
                           onChange={(_, data) => handleToggleScriptEnabled(script.id, data.checked)}
                           data-testid={`tavern-script-toggle-${script.id}`}
@@ -371,7 +386,7 @@ export function TavernScriptsAndRegexTab({
                       <div className="closure-row--tight">
                         <Switch
                           checked={isIsolated}
-                          disabled={!projectPath || isSandboxShowcase || !isEnabled || busy}
+                          disabled={isSandboxShowcase || !isEnabled || busy}
                           aria-label={t('tavernCompat.scripts.isolatedLaneLabel')}
                           onChange={(_, data) => handleToggleIsolatedLane(script.id, data.checked)}
                           data-testid={`tavern-script-isolated-${script.id}`}

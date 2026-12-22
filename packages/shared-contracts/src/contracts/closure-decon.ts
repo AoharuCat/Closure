@@ -7,45 +7,38 @@ export {
   isDeconStyleOnlyDimensions,
   isDeconStyleOnlyJob,
 } from './style-exemplars-constants';
-//
-// 红线：无锚即丢（复用 craftTeachingAnchorSchema）、双指纹 stale 门控、事实层材料级键控、纯代码只管状态/预算/锚定。
-//
-// expected_downstream_consumers:
-// - W2 shell 断点底座（decon/deconJob.ts 状态机 + decon/deconBudget.ts 预算/预估）。
-// - W3-W5 P1a/P1b/P1c/P2 管线（LLM 输出 parse + 产物落库）。
-// - child B P3-P6（计量打标/手艺层/报告/craft 落卡——pass 枚举已含 p3a/p3b/p4:/p5:/p6）。
-// - child B 三表（E10.3b W1：维度目录/打标正典枚举/findings 契约 + product/report/review 行
-//   schema——W2-W5 管线落库 + 拆书页 UI/人审闸门消费）。
-// - W6 deconIpc（七通道载荷：create/start/pause/cancel/delete/get/list）+ materials:delete
-//   级联四清（按 materialId 清本表族）。
-
-// ── 拆解会话（closure_decon_job 表行）──
-
-/**
- * 拆解档位（成本结构，parent design §5）。
- *
- * - `coarse` 粗拆：P1+P2+P3+书级结构读法（canon + 骨架）。
- * - `fine` 细拆：粗拆 + 手艺层选定维度子集（1-3 个）。
- * - `deep` 深度：全书全维度 + 名场面细批。
- */
+export {
+  DECON_DEFAULT_CONCURRENCY,
+  DECON_HEAD_MAX_CHAPTERS,
+  DECON_MAX_CONCURRENCY,
+  DECON_MIN_CONCURRENCY,
+  DECON_SAMPLE_STRATEGIES,
+  DECON_SCOPE_MODES,
+  DECON_UNIT_ERROR_KINDS,
+  DEFAULT_DECON_SCOPE,
+  deconConcurrencySchema,
+  deconModelOverridesSchema,
+  deconScopeSchema,
+  deconUnitErrorKindSchema,
+  type DeconModelOverrides,
+  type DeconSampleStrategy,
+  type DeconScopeConfig,
+  type DeconScopeInput,
+  type DeconScopeMode,
+  type DeconUnitErrorKind,
+} from './deconScope';
+import {
+  deconConcurrencySchema,
+  deconModelOverridesSchema,
+  deconScopeSchema,
+  deconUnitErrorKindSchema,
+} from './deconScope';
+/** 拆解档位：coarse 粗拆 / fine 细拆 / deep 深度。 */
 export const DECON_TIERS = ['coarse', 'fine', 'deep'] as const;
 export type DeconTier = (typeof DECON_TIERS)[number];
 export const deconTierSchema = z.enum(DECON_TIERS);
 
-/**
- * job 状态机（W2 deconJob 转移矩阵的枚举面）。
- *
- * - `pending`：P0 落库态（create 后、start 前）。
- * - `running`：在途（pass 相位见 closure_decon_pass_state）。
- * - `paused`：用户暂停（优雅中断——state 行保留，resume 续跑）。
- * - `done`：全部 pass 完成（done 后 start = 幂等 no-op，F-11）。
- * - `failed`：失败（error 列记因；start 可 retry）。
- * - `capped`：预算超限诚实挂起（llmCapped 家族纪律——不静默截断；调预算后续跑）。
- * - `stale`：双指纹失配（F-02——材料校对/重摄取后，用户确认重跑）。
- * - `cancelled`：用户取消（终态；重拆走新 job）。
- *
- * 在途守卫口径（F-11 同材料唯一在途 job）：pending/running/paused/capped 四态算在途。
- */
+/** job 状态机枚举（pending/running/paused/capped 四态为在途）。 */
 export const DECON_JOB_STATUSES = [
   'pending',
   'running',
@@ -168,23 +161,20 @@ export interface DeconP1Inheritance {
   p1c: boolean;
 }
 
-/**
- * 拆解会话行（closure_decon_job）。一材料 × 一档位 = 一 job；同材料在途 job 唯一（F-11）。
- * done 后 start = 幂等 no-op（返回既有结果不重跑）；双指纹失配 → stale。
- */
+/** 拆解会话行（closure_decon_job）。 */
 export const deconJobSchema = z.object({
   jobId: z.string().regex(/^decon-[0-9a-f]{12}$/),
   materialRef: deconMaterialRefSchema,
   tier: deconTierSchema,
-  /** 维度子集（目的先行——12 维目录枚举权威在 parent design §6.0 矩阵，child B 落 UI；A 只存不判）。 */
   dimensions: z.array(z.string().min(1)),
+  scope: deconScopeSchema.optional(),
+  concurrency: deconConcurrencySchema.optional(),
+  modelOverrides: deconModelOverridesSchema.optional(),
   status: deconJobStatusSchema,
   budget: deconBudgetSchema,
   cost: deconCostSchema,
-  /** 🔑 双指纹（F-02）：create 时快照——重入/读取时对 closure_material 现值 + 派生 .md 现值校验。 */
   materialContentHash: z.string().regex(HASH_PATTERN),
   derivedHash: z.string().regex(HASH_PATTERN),
-  /** failed/capped 的诚实挂起 note（mirror closure_craft_distill.error；其余态 null）。 */
   error: z.string().nullable(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -249,19 +239,16 @@ export function isIllegalDeconAllUnitPass(pass: string): boolean {
   );
 }
 
-/**
- * pass×unit 断点行。**断点续跑语义（W2 deconJob）**：重入时 done 且 output_hash 与产物
- * 现值一致 → 跳过（不重付 LLM）；capped → 保留挂起态等预算调整后续跑（不静默截断）。
- */
+/** pass×unit 断点行。 */
 export const deconPassStateSchema = z.object({
   jobId: z.string().regex(/^decon-[0-9a-f]{12}$/),
   pass: deconPassSchema,
   unit: z.string().min(1),
-  status: z.enum(['pending', 'running', 'done', 'failed', 'capped']),
-  /** 产物行稳定引用（表+键，如 `facts:3` / `canon:world` / `dictionary:all`——W3+ 生产写点定义）。 */
+  status: z.enum(['pending', 'running', 'done', 'failed', 'capped', 'skipped_error']),
   outputRef: z.string().nullable(),
-  /** 产物内容 hash（重入校验防 stale 产物被静默沿用）。 */
   outputHash: z.string().regex(HASH_PATTERN).nullable(),
+  errorKind: deconUnitErrorKindSchema.nullable().optional(),
+  errorNote: z.string().nullable().optional(),
   updatedAt: z.string().min(1),
 });
 
@@ -1022,20 +1009,23 @@ export type DeconStylePayload = z.infer<typeof deconStylePayloadSchema>;
 
 // ── child B 三表行（closure_decon_product / closure_decon_report / closure_decon_review）──
 
-/**
- * product 行 unit 词形（与 DECON_PASS_UNIT 注释同源钉死）：p3a=章号 / p3b='arcs'|'stats' /
- * p4=ch:N|arc:N|all（style）/ p6 不落 product 行。
- */
-export const DECON_PRODUCT_UNIT_PATTERN = /^(all|arcs|stats|[0-9]+|ch:[0-9]+|arc:[0-9]+)$/;
+/** product 行 unit 词形：p1a='dictionary' / p1c='entities' / p3a=章号 / p3b='arcs'|'stats' / p4=ch:N|arc:N|all。 */
+export const DECON_PRODUCT_UNIT_PATTERN =
+  /^(all|arcs|stats|dictionary|entities|[0-9]+|ch:[0-9]+|arc:[0-9]+)$/;
 
-/**
- * product 行（closure_decon_product——通用 pass 产物：P3a 标签 / P3b 弧+统计 / P4 findings）。
- * payload 形状按 pass×unit 分派（分派单源在 shell db/closure-decon.ts 写侧 zod 门）：p3a →
- * DeconChapterLabels；p3b:'arcs' → DeconArcsPayload / 'stats' → DeconStatsPayload（E10.3b W2
- * 已登记）；p4:<dim>（非 style）→ DeconFindings；p4:style → deconStylePayloadSchema（14 节
- * 风格 payload——E10.3b W3b 登记，语义键对齐 agent style-card.ts 的 StyleSectionKey）。outputRef 命名 = `product:<pass>:<unit>`（对齐 A 的
- * `facts:3`/`canon:world` 表:键式）。
- */
+export const deconScopedDictionaryPayloadSchema = z.object({
+  entries: z.array(deconDictionaryEntrySchema),
+  materialRef: deconMaterialRefSchema.optional(),
+  derivedHash: z.string().regex(HASH_PATTERN).optional(),
+});
+export type DeconScopedDictionaryPayload = z.infer<typeof deconScopedDictionaryPayloadSchema>;
+
+export const deconScopedEntitiesPayloadSchema = z.object({
+  entities: z.array(deconEntitySchema),
+});
+export type DeconScopedEntitiesPayload = z.infer<typeof deconScopedEntitiesPayloadSchema>;
+
+/** product 行（closure_decon_product——job 级通用 pass 产物；payload 形状按 pass×unit 分派校验）。 */
 export const deconProductRowSchema = z.object({
   jobId: z.string().regex(/^decon-[0-9a-f]{12}$/),
   pass: deconPassSchema,

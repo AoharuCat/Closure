@@ -742,7 +742,7 @@ localModelProgress:
 tavernCompat:
   searchKeywords: "Tavern SillyTavern TavernHelper ST predefinição preset regex plugin script sandbox lista branca matriz compatibilidade"
   mode:
-    noProjectNotice: "Abra primeiro um projeto de romance para configurar vínculos Tavern e chaves por trilha; você ainda pode abrir a bancada para gerenciar sua biblioteca global."
+    noProjectNotice: "Nenhum projeto de romance aberto: as alterações abaixo e na bancada são salvas como padrões globais, herdados por projetos sem substituição."
     showcaseLockedBanner: "Sandbox somente leitura da obra de demonstração 00000: vínculos Tavern, chaves e execução em sandbox ficam permanentemente desativados sem gravação em disco."
     activationTitle: "Política de acionamento"
     activationPolicies:
@@ -764,6 +764,38 @@ tavernCompat:
     enabledScriptsSummary: "Scripts ativos: {count}"
     matrixUncompiledHint: "A matriz de roteamento ainda não foi compilada. Abra a aba «Matriz de papéis» na bancada."
     openWorkbench: "Abrir bancada Tavern"
+  scope:
+    label: "Escopo de configuração do Tavern"
+    global: "Padrão global"
+    project: "Substituição do projeto"
+    noProjectHint: "Abra um projeto de romance para criar uma substituição própria"
+    inheritingNotice: "Este projeto herda os padrões globais; qualquer alteração abaixo criará uma substituição própria."
+    overrideBadge: "Substituição própria"
+    resetToGlobal: "Voltar ao global"
+    resetConfirmTitle: "Restaurar padrões globais"
+    resetConfirmDesc: "Remover a substituição do Tavern deste projeto e voltar a herdar os padrões globais?"
+    resetDone: "Herança dos padrões globais do Tavern restaurada"
+  modelOverrides:
+    title: "Regras de preset por canal / modelo"
+    desc: "Vincule um preset específico ou desative presets para canais ou modelos determinados (isolado por trilha)"
+    addRule: "Adicionar regra"
+    empty: "Nenhuma regra de canal ou modelo definida."
+    matchScopeLabel: "Escopo de correspondência"
+    scopeKeyModel: "Canal + modelo"
+    scopeModelOnly: "Apenas modelo"
+    scopeKeyOnly: "Apenas canal"
+    channelLabel: "Canal"
+    channelAny: "Qualquer canal"
+    modelLabel: "Modelo"
+    modelAny: "Qualquer modelo"
+    presetLabel: "Preset de destino"
+    presetDisable: "Sem preset (desativar)"
+    inheritedFromGlobal: "Global"
+    duplicateError: "Já existe uma regra para este canal/modelo. Edite a regra existente."
+    targetRequiredError: "Selecione ou informe o canal ou modelo exigido para este escopo."
+    priorityFootnote: "Prioridade: cena do projeto > regras do projeto > regras globais > padrão do projeto > padrão global (no mesmo nível: canal+modelo > modelo > canal)."
+    backgroundRescueNotice: "Se análises em segundo plano, dissecação ou revisão sofrerem bloqueio indevido, há uma nova tentativa apenas com desbloqueio sem afetar o estilo nem o isolamento livre."
+    saveRule: "Salvar regra"
   disclaimer:
     moduleTitle: "Aviso antes de ativar compatibilidade Tavern"
     scriptTitle: "Confirmação de segurança ao importar script"
@@ -782,10 +814,8 @@ tavernCompat:
     cancel: "Cancelar"
   workbench:
     title: "Bancada de compatibilidade Tavern"
-    projectBadge: "Projeto: {project}"
     trackBadgeAllAges: "Faixa livre / Principal"
     trackBadgeR18: "Faixa R18 / Extras desbloqueados"
-    globalLibraryOnly: "Biblioteca global (nenhum projeto aberto)"
     activePresetLabel: "Predefinição ativa"
     noActivePreset: "Sem predefinição ativa"
     tabPresets: "Predefinições e param."
@@ -972,6 +1002,7 @@ tavernCompat:
   inlinePrompt:
     cardTitle: Prompt leve personalizado
     cardDesc: Regras curtas escritas por projeto; vazio por padrão sem injeção
+    cardDescGlobal: Regras curtas globais por padrão; vazio sem injeção
     enableLabel: Ativar prompt leve personalizado
     statusActive: Ativo ({chars} car.)
     statusBlank: Desativado / Vazio

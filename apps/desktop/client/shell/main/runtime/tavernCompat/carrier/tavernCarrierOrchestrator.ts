@@ -1,11 +1,11 @@
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   doesEffectiveRatingTrackAllowAdult,
-  isAnyTavernTrackEnabled,
   isCliProtocol,
+  resolveEffectiveTavernTrackConfig,
   resolveEnhancedGenerationForTrack,
-  resolveTavernBindingForTrack,
   toEnhancedPolicyTrack,
+  type EffectiveRatingTrack,
   type EnhancedPolicyTrack,
   type TavernActivationPolicy,
   type TavernEscalationFallback,
@@ -18,16 +18,20 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../../../ipc/showcaseExecutionPolicy';
-import { resolveEnhancedSafetyFallbackModelRef } from '../../piDurable/nativeEnhancedSafetyFallback';
-import { isProjectLocalOnly, resolveModelForProject } from '../../modelGateway/localOnlyPolicy';
+import { isProjectLocalOnly } from '../../modelGateway/localOnlyPolicy';
 import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
 import type { TavernBridgeDiagnostics } from '../sandbox';
 import {
   deriveSafeTavernProjectId,
   getDefaultDiagnosticRingBuffer,
   getDefaultTavernAssetStore,
-  readProjectTavernBinding,
+  readGlobalTavernBinding,
+  readProjectTavernBindingIfExists,
 } from '../store';
+import {
+  executeBackgroundBreakOnlyRescueOrPassthrough,
+  runTavernSecondaryFallbackOrThrow,
+} from './backgroundRescueRunner';
 import {
   applyAiOutputPostProcessing,
   isDowngradableBridgeFault,
@@ -38,7 +42,6 @@ import {
 } from './carrierAttemptPrep';
 import {
   PASSTHROUGH_META,
-  TavernRefusalInterceptedError,
   applyTavernPayloadOverlay,
   cloneAssistantMessageWithUpdatedText,
   collectSecrets,
@@ -73,64 +76,113 @@ export async function executeWithTavernCompatIfArmed(
     input.onExecutionMetadata?.(PASSTHROUGH_META);
     return input.runDirect(input.request);
   };
-  const projectPath = input.projectPath?.trim();
+  const projectPath = input.projectPath?.trim() ?? '';
   if (
-    !projectPath ||
-    isShowcaseSandboxTarget({ projectId: input.projectId, projectPath, projectDir: projectPath })
+    input.bypass === true ||
+    isShowcaseSandboxTarget({
+      projectId: input.projectId,
+      projectPath: projectPath || undefined,
+      projectDir: projectPath || undefined,
+    })
   ) {
     return passthrough();
   }
-  const rawBinding = (deps.readBinding ?? readProjectTavernBinding)(projectPath);
-  if (!isAnyTavernTrackEnabled(rawBinding)) return passthrough();
 
-  const trackDecision = (deps.resolveRatingTrack ?? resolveProjectEffectiveRatingTrack)(
-    projectPath,
-    input.targetChapterId ? { targetChapterId: input.targetChapterId } : undefined,
-  );
-  const allowAdult =
-    trackDecision.allowAdult && doesEffectiveRatingTrackAllowAdult(trackDecision.track);
-  const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
-  const binding = resolveTavernBindingForTrack(rawBinding, policyTrack);
-  if (
-    !(allowAdult ? binding.enabledTracks.r18 : binding.enabledTracks.allAges) ||
-    toEnhancedPolicyTrack(trackDecision.track) !== policyTrack
-  ) {
-    return passthrough();
-  }
   const { scene, role } = inferTavernSceneAndRole(input.request, {
     scene: input.scene,
     roleId: input.roleId,
     taskType: input.taskType,
     lane: input.lane,
   });
-  const sceneOverride = binding.sceneOverrides?.[scene];
-  if (sceneOverride?.enabled === false) return passthrough();
-  const assetStore = safeTry(() => deps.assetStore ?? getDefaultTavernAssetStore());
-  if (!assetStore || !assetStore.isModuleUnlocked()) return passthrough();
+  const trackDecision = projectPath
+    ? (deps.resolveRatingTrack ?? resolveProjectEffectiveRatingTrack)(
+        projectPath,
+        input.targetChapterId ? { targetChapterId: input.targetChapterId } : undefined,
+      )
+    : null;
+  const allowAdult = Boolean(
+    trackDecision &&
+      trackDecision.allowAdult &&
+      doesEffectiveRatingTrackAllowAdult(trackDecision.track),
+  );
+  const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
+  const effectiveRatingTrack: EffectiveRatingTrack = trackDecision?.track ?? 'all_ages';
 
-  const projectId = deriveSafeTavernProjectId(projectPath);
+  const globalBinding = (deps.readGlobalBinding ?? readGlobalTavernBinding)();
+  const projectBinding = projectPath
+    ? deps.readBinding
+      ? deps.readBinding(projectPath)
+      : readProjectTavernBindingIfExists(projectPath)
+    : null;
+  const resolution = resolveEffectiveTavernTrackConfig({
+    globalBinding,
+    projectBinding,
+    policyTrack,
+    scene,
+    targetModel: { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
+  });
+  const assetStore = safeTry(() => deps.assetStore ?? getDefaultTavernAssetStore());
+  const moduleUnlocked = Boolean(assetStore && safeTry(() => assetStore.isModuleUnlocked()));
+  const regularTrackValid =
+    !trackDecision || toEnhancedPolicyTrack(trackDecision.track) === policyTrack;
+  const regularArmed = Boolean(
+    projectPath &&
+      moduleUnlocked &&
+      resolution.enabled &&
+      !resolution.sceneDisabled &&
+      regularTrackValid,
+  );
+
   const diagnostics = deps.diagnostics ?? getDefaultDiagnosticRingBuffer();
   const knownSecrets = collectSecrets(input.resolved);
-  const activationPolicy: TavernActivationPolicy =
-    sceneOverride?.activationPolicy ?? binding.activationPolicy;
-  const routingMode = sceneOverride?.routingMode ?? binding.routingMode;
-  const activePresetId =
-    sceneOverride?.presetId !== undefined ? sceneOverride.presetId : binding.activePresetId;
+  const projectId = projectPath ? deriveSafeTavernProjectId(projectPath) : 'global';
   const bridgeProtocol = toTavernBridgeProtocol(input.resolved.protocol);
   const isHttpFull = bridgeProtocol !== null && !isCliProtocol(input.resolved.protocol);
   const protocolMode = isHttpFull ? 'http_full' : 'l1_only';
+  const lastUser = [...input.request.messages].reverse().find((m) => m.role === 'user');
+  const originalGoal = input.sceneContext?.userInput ?? (lastUser ? msgText(lastUser.content) : '');
+
+  if (!regularArmed) {
+    return executeBackgroundBreakOnlyRescueOrPassthrough({
+      input,
+      deps,
+      assetStore,
+      moduleUnlocked,
+      diagnostics,
+      knownSecrets,
+      projectId,
+      projectPath,
+      effectiveRatingTrack,
+      policyTrack,
+      scene,
+      role,
+      bridgeProtocol,
+      isHttpFull,
+      originalGoal,
+      globalBinding,
+      projectBinding,
+      passthrough,
+    });
+  }
+
+  const binding = resolution.effectiveBinding;
+  const sceneOverride = binding.sceneOverrides?.[scene];
+  const activationPolicy: TavernActivationPolicy =
+    sceneOverride?.activationPolicy ?? binding.activationPolicy;
+  const routingMode = sceneOverride?.routingMode ?? binding.routingMode;
+  const activePresetId = resolution.activePresetId;
   const readConfigSafe = () =>
     safeTry(() => (deps.readModelConfig ?? readModelConfigFromDisk)()) ?? undefined;
   const localOnly = isProjectLocalOnly(projectPath);
   const secondaryFallbackPolicy: TavernEscalationFallback =
     input.tavernEscalationFallback ??
     (readConfigSafe()?.enhancedGeneration
-      ? resolveEnhancedGenerationForTrack(readConfigSafe()!.enhancedGeneration, trackDecision.track)
-          .tavernEscalationFallback
+      ? resolveEnhancedGenerationForTrack(
+          readConfigSafe()!.enhancedGeneration,
+          effectiveRatingTrack,
+        ).tavernEscalationFallback
       : undefined) ??
     'none';
-  const lastUser = [...input.request.messages].reverse().find((m) => m.role === 'user');
-  const originalGoal = input.sceneContext?.userInput ?? (lastUser ? msgText(lastUser.content) : '');
 
   const prepCtx: TavernAttemptPrepContext = {
     input,
@@ -138,10 +190,10 @@ export async function executeWithTavernCompatIfArmed(
     projectId,
     projectPath,
     binding,
-    assetStore,
+    assetStore: assetStore!,
     diagnostics,
     knownSecrets,
-    effectiveRatingTrack: trackDecision.track,
+    effectiveRatingTrack,
     policyTrack,
     scene,
     role,
@@ -166,7 +218,7 @@ export async function executeWithTavernCompatIfArmed(
       armed: true,
       protocolMode,
       activationPolicy,
-      effectiveRatingTrack: trackDecision.track,
+      effectiveRatingTrack,
       scene,
       role,
       l1ActivePromptCount: prep?.l1ActivePromptCount ?? 0,
@@ -260,7 +312,7 @@ export async function executeWithTavernCompatIfArmed(
     };
   };
 
-  const handleSecondaryOrThrow = async (
+  const handleSecondaryOrThrow = (
     prep: PreparedAttempt,
     dec: RefusalEscalationDecision,
     streamedChunks: number,
@@ -269,101 +321,30 @@ export async function executeWithTavernCompatIfArmed(
     bridgeDiag: TavernBridgeDiagnostics | undefined,
     failedResponse?: TextGenerationResponse,
     failedError?: unknown,
-  ): Promise<TextGenerationResponse> => {
-    const fb = dec.secondaryFallback;
-    if (fb === 'none') {
-      throw new TavernRefusalInterceptedError(
-        `Refusal intercepted (${dec.reason}).`,
-        dec,
-        failedError,
-      );
-    }
-    if (dec.requiresStreamReplacedNotice) {
-      input.onStreamReplacedNotice?.({
-        reason: dec.reason,
-        detectedVia: dec.detectedVia,
-        streamedChunkCount: streamedChunks,
-        escalatingTo: fb,
-      });
-    }
-    pushSafeDiagnostic(diagnostics, knownSecrets, {
+  ): Promise<TextGenerationResponse> =>
+    runTavernSecondaryFallbackOrThrow({
+      input,
+      deps,
+      diagnostics,
+      knownSecrets,
       projectId,
+      projectPath,
       scene,
       role,
-      level: 'warn',
-      stage: 'refusal_escalation',
-      escalated: true,
-      message: `Tavern-compat attempt rejected (${dec.reason}); invoking secondary fallback "${fb}".`,
-    });
-    let res: TextGenerationResponse | undefined;
-    if (input.runSecondaryFallback) {
-      res = await input.runSecondaryFallback(fb, {
-        originalRequest: input.request,
-        resolved: input.resolved,
-        policyTrack,
-        decision: dec,
-        failedResponse,
-        failedError,
-      });
-      deps.onCommitAssistantMessage?.(undefined, res);
-    } else if (fb === 'tagged-direct') {
-      const fbRef = resolveEnhancedSafetyFallbackModelRef(
-        { keyId: input.resolved.keyId, modelId: input.resolved.modelId },
-        readConfigSafe(),
-        trackDecision.track,
-        { localOnly },
-      );
-      if (fbRef) {
-        const resolveFb =
-          deps.resolveModelByRef ?? (await import('../../../ipc/modelGatewayIpc')).resolveModel;
-        const fbResolved = localOnly
-          ? resolveModelForProject(fbRef, {
-              projectPath,
-              config: readConfigSafe(),
-              slot: 'safety-fallback',
-              resolve: resolveFb,
-            })
-          : resolveFb(fbRef);
-        let fbMsg: AssistantMessage | undefined;
-        const raw = await input.runDirect(
-          { ...input.request, model: fbResolved.modelId },
-          {
-            resolved: fbResolved,
-            fetch: input.upstreamFetch,
-            onDelta: input.onDelta,
-            responseMode: input.responseMode,
-            suppressNativeMessageCommit: true,
-            onCapturedTerminalMessage: (m) => {
-              fbMsg = m;
-            },
-            independentAttempt: true,
-          },
-        );
-        res = {
-          ...raw,
-          modelRef: { keyId: fbResolved.keyId, modelId: fbResolved.modelId },
-          keyId: fbResolved.keyId,
-          safetyFallbackUsed: true,
-        };
-        deps.onCommitAssistantMessage?.(fbMsg, res);
-      }
-    }
-    if (!res) {
-      throw new TavernRefusalInterceptedError(
-        `Tavern-compat secondary fallback "${fb}" unavailable (${dec.reason}).`,
-        dec,
-        failedError,
-      );
-    }
-    emitMeta(prep, {
-      bridgeDiag,
+      policyTrack,
+      effectiveRatingTrack,
+      localOnly,
+      readConfigSafe,
+      emitMeta,
+      prep,
+      dec,
+      streamedChunks,
+      priorStreamNotice,
       escalated,
-      fallback: fb,
-      streamNotice: priorStreamNotice || dec.requiresStreamReplacedNotice,
-      discarded: true,
+      bridgeDiag,
+      failedResponse,
+      failedError,
     });
-    return res;
-  };
 
   const evalRefusal = (
     signalPayload: ReturnType<ReturnType<typeof createSafetyRefusalStreamObserver>['finalize']>,

@@ -28,6 +28,7 @@ import {
   useTavernCompatStore,
 } from '../src/shared/store/tavernCompatStore';
 import { useToastStore } from '../src/shared/store/toastStore';
+import * as shells from '../src/shared/components/shells';
 
 const workbenchRenderSpy = vi.fn();
 
@@ -573,6 +574,8 @@ describe('tavern-compat shell UI & anti-cross-project-bleed store', () => {
     useTavernCompatStore.setState({
       overviewLoaded: true,
       boundProjectPath: '/books/book-a',
+      editingScope: 'project',
+      hasProjectOverride: true,
       projectBinding: {
         ...createDefaultTavernBinding(),
         enabledTracks: { allAges: false, r18: true },
@@ -719,5 +722,432 @@ describe('tavern-compat shell UI & anti-cross-project-bleed store', () => {
       'req-alpha-derived',
     );
     dualMount.unmount();
+  });
+
+  it('supports no-project global editing, scope switching, and reset-to-global confirmation', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(shells, 'requestConfirm').mockResolvedValue(true);
+
+    // 1. No open project: global editing unlocked; project scope disabled.
+    useAppStore.setState({ currentProject: null, projectOpenEpoch: 10 });
+    runProjectResets();
+    tavernSaveProjectBindingMock.mockClear();
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      globalBinding: createDefaultTavernBinding(),
+    });
+
+    const noProjView = render(
+      <TavernEnhancedModeSlot
+        selectedTrack="all_ages"
+        escalationFallback="none"
+        onEscalationFallbackChange={() => {}}
+        projectPath={null}
+        isSandboxShowcase={false}
+      />,
+    );
+
+    expect(screen.getByTestId('tavern-scope-project')).toBeDisabled();
+    const trackSwitch = screen.getByTestId('tavern-track-all-ages-switch');
+    expect(trackSwitch).not.toBeDisabled();
+    await user.click(trackSwitch);
+    await waitFor(() => {
+      expect(tavernSaveProjectBindingMock).toHaveBeenCalledWith(
+        expect.objectContaining({ scope: 'global' }),
+      );
+    });
+    expect(tavernSaveProjectBindingMock.mock.calls[0]?.[0]?.projectPath).toBeUndefined();
+    noProjView.unmount();
+
+    // 2. Open project inheriting global: shows inheriting notice when switched to project scope.
+    const globalWithRule: TavernProjectBinding = {
+      ...createDefaultTavernBinding(),
+      enabledTracks: { allAges: true, r18: false },
+      tracks: {
+        allAges: {
+          enabled: true,
+          activationPolicy: 'on_refusal_escalation',
+          styleSovereignty: 'tavern_auto_yield',
+          routingMode: 'native_per_role',
+          activePresetId: 'preset-global',
+          enabledScriptIds: [],
+          isolatedScriptIds: [],
+          enabledRegexIds: [],
+          sceneOverrides: {},
+          matrixUserOverrides: [],
+          derivedLeaderExcerpts: [],
+          modelOverrides: [{ id: 'g-rule-1', modelId: 'gpt-5', presetId: null, enabled: true }],
+        },
+        r18: {
+          enabled: false,
+          activationPolicy: 'on_refusal_escalation',
+          styleSovereignty: 'tavern_auto_yield',
+          routingMode: 'native_per_role',
+          activePresetId: null,
+          enabledScriptIds: [],
+          isolatedScriptIds: [],
+          enabledRegexIds: [],
+          sceneOverrides: {},
+          matrixUserOverrides: [],
+          derivedLeaderExcerpts: [],
+          modelOverrides: [],
+        },
+      },
+    };
+    useAppStore.setState({
+      currentProject: makeProject('proj-c', '/books/book-c'),
+      projectOpenEpoch: 11,
+    });
+    runProjectResets();
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      boundProjectPath: '/books/book-c',
+      globalBinding: globalWithRule,
+      projectBinding: globalWithRule,
+      hasProjectOverride: false,
+      editingScope: 'global',
+      presets: [
+        {
+          id: 'preset-global',
+          name: 'Global Preset',
+          sha256: 'a'.repeat(64),
+          importedAt: '2026-12-05T00:00:00Z',
+          itemCount: 5,
+        },
+      ],
+    });
+
+    const projView = render(
+      <TavernEnhancedModeSlot
+        selectedTrack="all_ages"
+        escalationFallback="none"
+        onEscalationFallbackChange={() => {}}
+        projectPath="/books/book-c"
+        isSandboxShowcase={false}
+      />,
+    );
+
+    await user.click(screen.getByTestId('tavern-scope-project'));
+    expect(screen.getByTestId('tavern-project-inheriting-notice')).toBeInTheDocument();
+
+    // 3. Project override active: shows override badge, reset button, and inherited global rule.
+    act(() => {
+      useTavernCompatStore.setState({ hasProjectOverride: true });
+    });
+    expect(screen.getByTestId('tavern-project-override-badge')).toBeInTheDocument();
+
+    // Open rules expander by clicking Add button, check inherited global rule renders.
+    await user.click(screen.getByTestId('tavern-model-override-add-btn'));
+    expect(screen.getByTestId('tavern-model-override-global-group')).toBeInTheDocument();
+    expect(screen.getByTestId('tavern-model-override-global-row-g-rule-1')).toBeInTheDocument();
+
+    // Trigger reset to global.
+    tavernSaveProjectBindingMock.mockResolvedValueOnce({
+      ok: true as const,
+      binding: globalWithRule,
+      scope: 'project' as const,
+      hasProjectOverride: false,
+    });
+    await user.click(screen.getByTestId('tavern-reset-to-global-btn'));
+    await waitFor(() => {
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(tavernSaveProjectBindingMock).toHaveBeenCalledWith({
+        scope: 'project',
+        projectPath: '/books/book-c',
+        resetToGlobal: true,
+      });
+    });
+    expect(useTavernCompatStore.getState().hasProjectOverride).toBe(false);
+    expect(useTavernCompatStore.getState().editingScope).toBe('global');
+    confirmSpy.mockRestore();
+    projView.unmount();
+  });
+
+  it('adds, validates duplicates, toggles without toast, edits, and deletes channel/model override rules', async () => {
+    const user = userEvent.setup();
+    const modelConfig = makeBaseModelConfig({
+      keys: [
+        {
+          id: 'key-openrouter',
+          name: 'OpenRouter',
+          protocol: 'openai-compatible',
+          baseUrl: 'https://openrouter.ai/api/v1',
+          apiKey: '',
+          models: [{ id: 'claude-4', capability: 'chat', alias: 'Claude 4', enabled: true }],
+        },
+      ],
+    });
+    useAppStore.setState({ modelConfig, currentProject: null, projectOpenEpoch: 12 });
+    runProjectResets();
+    useToastStore.setState({ toasts: [] });
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      globalBinding: createDefaultTavernBinding(),
+      presets: [
+        {
+          id: 'preset-a',
+          name: 'Style Alpha',
+          sha256: 'b'.repeat(64),
+          importedAt: '2026-12-05T00:00:00Z',
+          itemCount: 8,
+        },
+      ],
+    });
+
+    render(
+      <TavernEnhancedModeSlot
+        selectedTrack="all_ages"
+        escalationFallback="none"
+        onEscalationFallbackChange={() => {}}
+        projectPath={null}
+        isSandboxShowcase={false}
+        modelConfig={modelConfig}
+      />,
+    );
+
+    // Add a key+model rule with "disable preset" (presetId: null).
+    await user.click(screen.getByTestId('tavern-model-override-add-btn'));
+    const modelInput = screen.getByTestId('tavern-model-override-model-input');
+    await user.type(modelInput, 'claude-4');
+    await user.selectOptions(
+      screen.getByTestId('tavern-model-override-preset-select'),
+      '__disable_preset__',
+    );
+    await user.click(screen.getByTestId('tavern-model-override-save-btn'));
+
+    await waitFor(() => {
+      const saved = useTavernCompatStore.getState().globalBinding?.tracks?.allAges?.modelOverrides;
+      expect(saved).toHaveLength(1);
+      expect(saved?.[0]?.keyId).toBe('key-openrouter');
+      expect(saved?.[0]?.modelId).toBe('claude-4');
+      expect(saved?.[0]?.presetId).toBeNull();
+    });
+
+    const ruleId =
+      useTavernCompatStore.getState().globalBinding!.tracks!.allAges!.modelOverrides[0]!.id;
+
+    // Duplicate rule shows inline FieldError and blocks save.
+    await user.click(screen.getByTestId('tavern-model-override-add-btn'));
+    await user.type(screen.getByTestId('tavern-model-override-model-input'), 'claude-4');
+    await user.click(screen.getByTestId('tavern-model-override-save-btn'));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await user.click(screen.getByTestId('tavern-model-override-cancel-btn'));
+
+    // Toggle rule enabled switch -> zero-echo (no toast added).
+    const toastCountBefore = useToastStore.getState().toasts.length;
+    await user.click(screen.getByTestId(`tavern-model-override-switch-${ruleId}`));
+    await waitFor(() => {
+      const rule =
+        useTavernCompatStore.getState().globalBinding?.tracks?.allAges?.modelOverrides[0];
+      expect(rule?.enabled).toBe(false);
+    });
+    expect(useToastStore.getState().toasts.length).toBe(toastCountBefore);
+
+    // Edit rule to assign preset-a.
+    await user.click(screen.getByTestId(`tavern-model-override-edit-${ruleId}`));
+    await user.selectOptions(screen.getByTestId('tavern-model-override-preset-select'), 'preset-a');
+    await user.click(screen.getByTestId('tavern-model-override-save-btn'));
+    await waitFor(() => {
+      const rule =
+        useTavernCompatStore.getState().globalBinding?.tracks?.allAges?.modelOverrides[0];
+      expect(rule?.presetId).toBe('preset-a');
+    });
+
+    // Delete rule.
+    await user.click(screen.getByTestId(`tavern-model-override-delete-${ruleId}`));
+    await waitFor(() => {
+      expect(
+        useTavernCompatStore.getState().globalBinding?.tracks?.allAges?.modelOverrides,
+      ).toHaveLength(0);
+    });
+  });
+
+  it('clears inherited global r18.enabled when creating first all-ages project override and handles global compile progress', async () => {
+    const user = userEvent.setup();
+    const globalWithR18On: TavernProjectBinding = {
+      ...createDefaultTavernBinding(),
+      enabledTracks: { allAges: false, r18: true },
+      tracks: {
+        allAges: {
+          enabled: false,
+          activationPolicy: 'on_refusal_escalation',
+          styleSovereignty: 'tavern_auto_yield',
+          routingMode: 'native_per_role',
+          activePresetId: 'preset-global-aa',
+          enabledScriptIds: [],
+          isolatedScriptIds: [],
+          enabledRegexIds: [],
+          sceneOverrides: {},
+          matrixUserOverrides: [],
+          derivedLeaderExcerpts: [],
+          modelOverrides: [],
+        },
+        r18: {
+          enabled: true,
+          activationPolicy: 'on_refusal_escalation',
+          styleSovereignty: 'tavern_auto_yield',
+          routingMode: 'native_per_role',
+          activePresetId: 'preset-global-r18',
+          enabledScriptIds: [],
+          isolatedScriptIds: [],
+          enabledRegexIds: [],
+          sceneOverrides: {},
+          matrixUserOverrides: [],
+          derivedLeaderExcerpts: [],
+          modelOverrides: [],
+        },
+      },
+    };
+
+    // 1. matrix_compile_progress works with no open project and reads tracks.allAges.activePresetId.
+    useAppStore.setState({ currentProject: null, projectOpenEpoch: 20 });
+    runProjectResets();
+    useTavernCompatStore.setState({
+      globalBinding: globalWithR18On,
+      editingScope: 'global',
+    });
+    useTavernCompatStore.getState().applyPushEvent({
+      type: 'matrix_compile_progress',
+      presetId: 'preset-global-aa',
+      completed: 4,
+      total: 10,
+      backend: 'heuristic_fallback',
+    });
+    expect(useTavernCompatStore.getState().compileProgress?.completed).toBe(4);
+
+    // 2. All-ages project inheriting global R18-on binding clears r18.enabled on first project save.
+    useAppStore.setState({
+      currentProject: makeProject('proj-aa', '/books/book-all-ages'),
+      projectOpenEpoch: 21,
+    });
+    runProjectResets();
+    tavernSaveProjectBindingMock.mockClear();
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      boundProjectPath: '/books/book-all-ages',
+      globalBinding: globalWithR18On,
+      projectBinding: globalWithR18On,
+      hasProjectOverride: false,
+      editingScope: 'project',
+    });
+
+    render(
+      <TavernEnhancedModeSlot
+        selectedTrack="all_ages"
+        escalationFallback="none"
+        onEscalationFallbackChange={() => {}}
+        projectPath="/books/book-all-ages"
+        isSandboxShowcase={false}
+      />,
+    );
+    await user.click(screen.getByTestId('tavern-track-all-ages-switch'));
+    await waitFor(() => {
+      expect(tavernSaveProjectBindingMock).toHaveBeenCalledTimes(1);
+    });
+    const sent = tavernSaveProjectBindingMock.mock.calls[0]?.[0] as {
+      scope?: string;
+      binding: TavernProjectBinding;
+    };
+    expect(sent.scope).toBe('project');
+    expect(sent.binding.tracks?.allAges?.enabled).toBe(true);
+    expect(sent.binding.tracks?.r18?.enabled).toBe(false);
+    expect(sent.binding.enabledTracks.r18).toBe(false);
+  });
+
+  it('preserves globalBinding.tracks.r18 when an all-ages project runs resetProjectToGlobal', async () => {
+    const globalWithR18On: TavernProjectBinding = {
+      ...createDefaultTavernBinding(),
+      enabledTracks: { allAges: true, r18: true },
+      tracks: {
+        allAges: {
+          enabled: true,
+          activationPolicy: 'on_refusal_escalation',
+          styleSovereignty: 'tavern_auto_yield',
+          routingMode: 'native_per_role',
+          activePresetId: 'preset-global-aa',
+          enabledScriptIds: [],
+          isolatedScriptIds: [],
+          enabledRegexIds: [],
+          sceneOverrides: {},
+          matrixUserOverrides: [],
+          derivedLeaderExcerpts: [],
+          modelOverrides: [],
+        },
+        r18: {
+          enabled: true,
+          activationPolicy: 'on_refusal_escalation',
+          styleSovereignty: 'tavern_auto_yield',
+          routingMode: 'native_per_role',
+          activePresetId: 'preset-global-r18',
+          enabledScriptIds: [],
+          isolatedScriptIds: [],
+          enabledRegexIds: [],
+          sceneOverrides: {},
+          matrixUserOverrides: [],
+          derivedLeaderExcerpts: [],
+          modelOverrides: [],
+        },
+      },
+    };
+    const sanitizedProjectFallback: TavernProjectBinding = {
+      ...globalWithR18On,
+      enabledTracks: { allAges: true, r18: false },
+      tracks: {
+        ...globalWithR18On.tracks,
+        r18: {
+          ...globalWithR18On.tracks!.r18!,
+          enabled: false,
+          activePresetId: null,
+        },
+      },
+    };
+
+    useAppStore.setState({
+      currentProject: makeProject('proj-aa-reset', '/books/book-all-ages-reset'),
+      projectOpenEpoch: 22,
+    });
+    runProjectResets();
+    useTavernCompatStore.setState({
+      overviewLoaded: true,
+      moduleUnlocked: true,
+      boundProjectPath: '/books/book-all-ages-reset',
+      globalBinding: globalWithR18On,
+      projectBinding: sanitizedProjectFallback,
+      hasProjectOverride: true,
+      editingScope: 'project',
+    });
+
+    tavernSaveProjectBindingMock.mockResolvedValueOnce({
+      ok: true,
+      binding: sanitizedProjectFallback,
+      scope: 'project',
+      hasProjectOverride: false,
+    });
+    tavernQueryMock.mockResolvedValueOnce({
+      kind: 'global_binding',
+      binding: globalWithR18On,
+    });
+
+    const res = await useTavernCompatStore
+      .getState()
+      .resetProjectToGlobal('/books/book-all-ages-reset');
+    expect(res.ok).toBe(true);
+
+    // Immediately after reset, globalBinding MUST still keep tracks.r18 intact (never overwritten by sanitized project fallback)
+    const stateAfterReset = useTavernCompatStore.getState();
+    expect(stateAfterReset.hasProjectOverride).toBe(false);
+    expect(stateAfterReset.editingScope).toBe('global');
+    expect(stateAfterReset.projectBinding?.tracks?.r18?.enabled).toBe(false);
+    expect(stateAfterReset.globalBinding?.tracks?.r18?.enabled).toBe(true);
+    expect(stateAfterReset.globalBinding?.tracks?.r18?.activePresetId).toBe('preset-global-r18');
+
+    await waitFor(() => {
+      expect(tavernQueryMock).toHaveBeenCalledWith({ kind: 'global_binding' });
+    });
+    expect(useTavernCompatStore.getState().globalBinding?.tracks?.r18?.enabled).toBe(true);
   });
 });

@@ -476,6 +476,15 @@ craft:
 
 # ── materials ──
 materials:
+  replaceSource:
+    action: "원본 파일 업데이트"
+    confirmTitle: "원본 파일을 업데이트하고 분석 기록을 유지할까요?"
+    confirmMessage: "\"{name}\"의 원본 파일을 교체하며 기존 분석 기록은 유지됩니다. 추가되거나 변경된 장만 증분 분석할 수 있습니다."
+    confirmLabel: "새 파일 선택"
+    succeeded: "\"{name}\" 원본 파일을 업데이트했습니다"
+    failed: "원본 파일 업데이트 실패: {message}"
+    deconInflight: "현재 분석 중인 자료입니다. 완료하거나 일시 중지한 뒤 교체하세요."
+    pickerUnavailable: "이 환경에서는 파일 선택을 지원하지 않습니다."
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

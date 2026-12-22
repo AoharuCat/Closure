@@ -476,6 +476,15 @@ craft:
 
 # ── materials ──
 materials:
+  replaceSource:
+    action: "Atualizar arquivo fonte"
+    confirmTitle: "Atualizar fonte e manter análise?"
+    confirmMessage: "O arquivo fonte de “{name}” será substituído mantendo os registros existentes para reprocessar apenas capítulos novos ou alterados."
+    confirmLabel: "Escolher arquivo"
+    succeeded: "Arquivo fonte atualizado para “{name}”"
+    failed: "Falha ao atualizar: {message}"
+    deconInflight: "Este material está em análise no momento. Aguarde ou pause antes de substituir."
+    pickerUnavailable: "A seleção de arquivos não está disponível neste ambiente."
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

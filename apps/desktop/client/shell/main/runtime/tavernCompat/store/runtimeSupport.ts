@@ -193,14 +193,16 @@ export function ensureSafeImportedScriptId(script: TavernScriptAsset): TavernScr
   }
 }
 
-export function readWritingRulesDigest(projectPath: string): {
+export function readWritingRulesDigest(projectPath?: string): {
   readonly sha256: string;
   readonly summary: string;
 } {
-  const rulesPath = path.join(path.resolve(projectPath), 'settings', 'writing-rules.json');
-  if (existsSync(rulesPath)) {
-    const raw = safeCall(() => readFileSync(rulesPath, 'utf-8'));
-    if (raw !== null) return { sha256: computeSha256Hex(raw), summary: raw.slice(0, 1200) };
+  if (typeof projectPath === 'string' && projectPath.trim().length > 0) {
+    const rulesPath = path.join(path.resolve(projectPath), 'settings', 'writing-rules.json');
+    if (existsSync(rulesPath)) {
+      const raw = safeCall(() => readFileSync(rulesPath, 'utf-8'));
+      if (raw !== null) return { sha256: computeSha256Hex(raw), summary: raw.slice(0, 1200) };
+    }
   }
   return { sha256: computeSha256Hex('default-writing-rules-v1'), summary: '' };
 }

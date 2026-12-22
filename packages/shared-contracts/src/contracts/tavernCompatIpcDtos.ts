@@ -89,14 +89,19 @@ export type TavernActiveScriptButtons = z.infer<typeof tavernActiveScriptButtons
 
 // 7. Eight IPC Channel Request / Result / Push Event DTOs
 export const tavernQueryRequestSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('overview'), projectPath: z.string().optional() }),
+  z.strictObject({
+    kind: z.literal('overview'),
+    projectPath: z.string().optional(),
+    scope: z.enum(['global', 'project']).optional(),
+  }),
   z.strictObject({ kind: z.literal('preset_detail'), presetId: nonEmptyIdSchema }),
   z.strictObject({ kind: z.literal('script_detail'), scriptId: nonEmptyIdSchema }),
   z.strictObject({ kind: z.literal('regex_detail'), regexSetId: nonEmptyIdSchema }),
+  z.strictObject({ kind: z.literal('global_binding') }),
   z.strictObject({ kind: z.literal('project_binding'), projectPath: nonEmptyIdSchema }),
   z.strictObject({
     kind: z.literal('routing_matrix'),
-    projectPath: nonEmptyIdSchema,
+    projectPath: nonEmptyIdSchema.optional(),
     presetId: nonEmptyIdSchema,
   }),
   z.strictObject({
@@ -118,6 +123,8 @@ export const tavernQueryResultSchema = z.discriminatedUnion('kind', [
     scripts: z.array(tavernAssetSummarySchema),
     regexSets: z.array(tavernAssetSummarySchema),
     binding: tavernProjectBindingSchema.nullable(),
+    globalBinding: tavernProjectBindingSchema.optional(),
+    hasProjectOverride: z.boolean().optional(),
     decisionModelAvailable: z.boolean().optional(),
   }),
   z.strictObject({ kind: z.literal('preset_detail'), preset: tavernPresetAssetSchema.nullable() }),
@@ -126,6 +133,7 @@ export const tavernQueryResultSchema = z.discriminatedUnion('kind', [
     kind: z.literal('regex_detail'),
     regexSet: tavernRegexSetAssetSchema.nullable(),
   }),
+  z.strictObject({ kind: z.literal('global_binding'), binding: tavernProjectBindingSchema }),
   z.strictObject({ kind: z.literal('project_binding'), binding: tavernProjectBindingSchema }),
   z.strictObject({
     kind: z.literal('routing_matrix'),
@@ -242,14 +250,36 @@ export const tavernMutateAssetResultSchema = z.discriminatedUnion('ok', [
 ]);
 export type TavernMutateAssetResult = z.infer<typeof tavernMutateAssetResultSchema>;
 
-export const tavernSaveBindingRequestSchema = z.strictObject({
-  projectPath: nonEmptyIdSchema,
-  binding: tavernProjectBindingSchema,
-});
+export const tavernSaveBindingRequestSchema = z
+  .strictObject({
+    scope: z.enum(['global', 'project']).optional(),
+    projectPath: nonEmptyIdSchema.optional(),
+    binding: tavernProjectBindingSchema.optional(),
+    resetToGlobal: z.boolean().optional(),
+  })
+  .refine(
+    (req) => {
+      const scope = req.scope ?? 'project';
+      if (scope === 'global') {
+        return req.binding !== undefined && req.resetToGlobal !== true;
+      }
+      if (!req.projectPath) return false;
+      return req.resetToGlobal === true || req.binding !== undefined;
+    },
+    {
+      message:
+        'Global save requires binding without resetToGlobal; project save requires projectPath and binding or resetToGlobal=true.',
+    },
+  );
 export type TavernSaveBindingRequest = z.infer<typeof tavernSaveBindingRequestSchema>;
 
 export const tavernSaveBindingResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), binding: tavernProjectBindingSchema }),
+  z.strictObject({
+    ok: z.literal(true),
+    binding: tavernProjectBindingSchema,
+    scope: z.enum(['global', 'project']).optional(),
+    hasProjectOverride: z.boolean().optional(),
+  }),
   z.strictObject({
     ok: z.literal(false),
     code: z.enum([
@@ -264,7 +294,7 @@ export const tavernSaveBindingResultSchema = z.discriminatedUnion('ok', [
 export type TavernSaveBindingResult = z.infer<typeof tavernSaveBindingResultSchema>;
 
 export const tavernCompileMatrixRequestSchema = z.strictObject({
-  projectPath: nonEmptyIdSchema,
+  projectPath: nonEmptyIdSchema.optional(),
   presetId: nonEmptyIdSchema,
   forceRecompile: z.boolean().optional(),
   preferHeuristicOnly: z.boolean().optional(),

@@ -287,14 +287,14 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
       executeTavernMutateAsset(store, req, { getDecisionRunner, novelizeText }),
   });
 
-  // 3. tavern-compat:save-binding (write, deny-showcase-write)
+  // 3. tavern-compat:save-binding (write, deny-showcase-write; supports scope='global' | 'project')
   registrar.action<[TavernSaveBindingRequest], TavernSaveBindingResult>({
     channel: 'tavern-compat:save-binding',
     schema: tavernSaveBindingRequestSchema,
-    auth: 'project-bound',
+    auth: 'optional-project-bound',
     sandboxWrite: 'write',
-    pathScope: 'write',
-    dualTrack: 'resolve',
+    pathScope: (_e, req) => (req?.scope === 'global' ? 'none' : 'write'),
+    dualTrack: (_e, _p, req) => (req?.scope === 'global' ? false : 'resolve'),
     handler: (ctx, req): Promise<TavernSaveBindingResult> =>
       executeTavernSaveBinding(
         {
@@ -310,13 +310,14 @@ export function registerTavernCompatIpc(deps: TavernCompatIpcDeps = {}): TavernC
       ),
   });
 
-  // 4. tavern-compat:compile-matrix (read, deny-showcase-write)
+  // 4. tavern-compat:compile-matrix (read, deny-showcase-write; optional projectPath for global mode)
   registrar.action<[TavernCompileMatrixRequest], TavernCompileMatrixResult>({
     channel: 'tavern-compat:compile-matrix',
     schema: tavernCompileMatrixRequestSchema,
-    auth: 'project-bound',
+    auth: 'optional-project-bound',
     sandboxWrite: 'write',
-    pathScope: 'read',
+    pathScope: (_e, req) =>
+      req && typeof req.projectPath === 'string' && req.projectPath.trim() ? 'read' : 'none',
     handler: (_ctx, req): Promise<TavernCompileMatrixResult> =>
       executeTavernCompileMatrix(
         { store, diagnostics, closurePromptVersion, getDecisionRunner, pushEvent },

@@ -6,7 +6,6 @@ import {
 } from '@closure/shared-contracts';
 import {
   Badge,
-  FluentIcon,
   Select,
   Tab,
   TabList,
@@ -27,6 +26,8 @@ import {
   type TavernWorkbenchTab,
 } from './tavernCompatConstants';
 import { getTavernErrorMessage } from './tavernCompatI18n';
+import { sanitizeProjectBindingForR18Policy } from './tavernBindingOverrides';
+import { TavernBindingScopeBar } from './TavernBindingScopeBar';
 import { TavernPresetOrderTab } from './TavernPresetOrderTab';
 import { TavernRoutingMatrixTab } from './TavernRoutingMatrixTab';
 import { TavernScriptsAndRegexTab } from './TavernScriptsAndRegexTab';
@@ -53,25 +54,28 @@ export function TavernWorkbenchDialog({
   initialTab = 'presets',
 }: TavernWorkbenchDialogProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
-  const currentProjectName = useAppStore((s) => s.currentProject?.name ?? null);
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const { t } = useI18n(locale);
 
   const presets = useTavernCompatStore((s) => s.presets);
   const scripts = useTavernCompatStore((s) => s.scripts);
+  const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
+  const hasProjectOverride = useTavernCompatStore((s) => s.hasProjectOverride);
+  const editingScope = useTavernCompatStore((s) => s.editingScope);
   const compileProgress = useTavernCompatStore((s) => s.compileProgress);
   const faultByScriptId = useTavernCompatStore((s) => s.faultByScriptId);
   const lastError = useTavernCompatStore((s) => s.lastError);
   const openSandboxPanelScriptId = useTavernCompatStore((s) => s.openSandboxPanelScriptId);
   const loadOverview = useTavernCompatStore((s) => s.loadOverview);
   const loadProjectBinding = useTavernCompatStore((s) => s.loadProjectBinding);
+  const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
+  const setEditingScope = useTavernCompatStore((s) => s.setEditingScope);
   const setOpenSandboxPanelScriptId = useTavernCompatStore((s) => s.setOpenSandboxPanelScriptId);
 
   const [activeTab, setActiveTab] = useState<TavernWorkbenchTab>(initialTab);
-  const [globalPresetId, setGlobalPresetId] = useState<string | null>(null);
   const [dirtyMap, setDirtyMap] = useState<Record<string, boolean>>({});
   const wasOpenRef = useRef(false);
 
@@ -99,20 +103,20 @@ export function TavernWorkbenchDialog({
     setOpenSandboxPanelScriptId(null);
   }, [projectOpenEpoch, projectPath, setOpenSandboxPanelScriptId]);
 
+  const effectiveScope: 'global' | 'project' = projectPath ? editingScope : 'global';
+  const activeBinding = effectiveScope === 'global' ? globalBinding : projectBinding;
+
   const trackConfig = useMemo(
-    () => resolveTavernTrackConfig(projectBinding, track),
-    [projectBinding, track],
+    () => resolveTavernTrackConfig(activeBinding, track),
+    [activeBinding, track],
   );
 
   const activePresetId = useMemo(() => {
-    if (projectPath && !isSandboxShowcase) {
+    if (!isSandboxShowcase) {
       return trackConfig.activePresetId ?? null;
     }
-    if (globalPresetId && presets.some((p) => p.id === globalPresetId)) {
-      return globalPresetId;
-    }
     return presets[0]?.id ?? null;
-  }, [globalPresetId, isSandboxShowcase, presets, projectPath, trackConfig.activePresetId]);
+  }, [isSandboxShowcase, presets, trackConfig.activePresetId]);
 
   const handleDirtyChange = useCallback((source: string, dirty: boolean) => {
     setDirtyMap((prev) => {
@@ -147,15 +151,19 @@ export function TavernWorkbenchDialog({
   const handleSelectActivePreset = useCallback(
     async (nextValue: string) => {
       const nextPresetId = nextValue === NONE_PRESET_VALUE ? null : nextValue;
-      if (!projectPath || isSandboxShowcase) {
-        setGlobalPresetId(nextPresetId);
-        return;
-      }
-      const base = useTavernCompatStore.getState().projectBinding ?? createDefaultTavernBinding();
-      const res = await saveProjectBinding(
-        projectPath,
-        patchTavernBindingForTrack(base, track, { activePresetId: nextPresetId }),
-      );
+      if (isSandboxShowcase) return;
+      const store = useTavernCompatStore.getState();
+      const base =
+        (effectiveScope === 'global' ? store.globalBinding : store.projectBinding) ??
+        createDefaultTavernBinding();
+      const rawNext = patchTavernBindingForTrack(base, track, { activePresetId: nextPresetId });
+      const res =
+        effectiveScope === 'global' || !projectPath
+          ? await saveGlobalBinding(rawNext)
+          : await saveProjectBinding(
+              projectPath,
+              sanitizeProjectBindingForR18Policy(projectPath, rawNext),
+            );
       if (!res.ok) {
         showAppToast({
           level: 'error',
@@ -163,7 +171,15 @@ export function TavernWorkbenchDialog({
         });
       }
     },
-    [isSandboxShowcase, projectPath, saveProjectBinding, t, track],
+    [
+      effectiveScope,
+      isSandboxShowcase,
+      projectPath,
+      saveGlobalBinding,
+      saveProjectBinding,
+      t,
+      track,
+    ],
   );
 
   const handleTabSelect = useCallback((_: SelectTabEvent, data: SelectTabData) => {
@@ -193,11 +209,6 @@ export function TavernWorkbenchDialog({
     openSandboxPanelScriptId && trackConfig.isolatedScriptIds.includes(openSandboxPanelScriptId),
   );
 
-  const projectBadgeLabel =
-    projectPath && currentProjectName
-      ? t('tavernCompat.workbench.projectBadge', { project: currentProjectName })
-      : t('tavernCompat.workbench.globalLibraryOnly');
-
   return (
     <>
       <AppDialog
@@ -215,13 +226,6 @@ export function TavernWorkbenchDialog({
       >
         <div className="tavern-workbench-topbar">
           <div className="tavern-workbench-topbar__left">
-            <span
-              className="closure-chip closure-truncate tavern-workbench-project-chip"
-              title={projectBadgeLabel}
-            >
-              <FluentIcon name="book" />
-              <span className="closure-truncate">{projectBadgeLabel}</span>
-            </span>
             <Badge
               appearance="tint"
               color={track === 'r18' ? 'warning' : 'brand'}
@@ -298,11 +302,21 @@ export function TavernWorkbenchDialog({
           <AlertBanner intent="warning" compact animated={false}>
             {t('tavernCompat.mode.showcaseLockedBanner')}
           </AlertBanner>
-        ) : null}
+        ) : (
+          <TavernBindingScopeBar
+            compact
+            scope={effectiveScope}
+            onScopeChange={setEditingScope}
+            projectPath={projectPath}
+            hasProjectOverride={hasProjectOverride}
+            isSandboxShowcase={isSandboxShowcase}
+          />
+        )}
 
         <ContentTransition transitionKey={activeTab} distance={0} className="tavern-workbench-body">
           {activeTab === 'presets' ? (
             <TavernPresetOrderTab
+              scope={effectiveScope}
               projectPath={projectPath}
               track={track}
               isSandboxShowcase={isSandboxShowcase}
@@ -312,6 +326,7 @@ export function TavernWorkbenchDialog({
             />
           ) : activeTab === 'matrix' ? (
             <TavernRoutingMatrixTab
+              scope={effectiveScope}
               projectPath={projectPath}
               track={track}
               isSandboxShowcase={isSandboxShowcase}
@@ -320,6 +335,7 @@ export function TavernWorkbenchDialog({
             />
           ) : activeTab === 'scripts' ? (
             <TavernScriptsAndRegexTab
+              scope={effectiveScope}
               projectPath={projectPath}
               track={track}
               isSandboxShowcase={isSandboxShowcase}

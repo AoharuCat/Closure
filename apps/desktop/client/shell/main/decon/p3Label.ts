@@ -18,12 +18,7 @@ import {
   deconChapterLabelsSchema,
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
-import {
-  getDeconDictionary,
-  getDeconPassState,
-  getDeconProduct,
-  upsertDeconProduct,
-} from '../db/closure-decon';
+import { getDeconPassState, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
 import { getLogger } from '../logger';
 import {
   splitParagraphBlocks,
@@ -31,17 +26,25 @@ import {
 } from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
+  applyDeconCostUpdate,
   capDeconUnit,
   checkDeconRunBoundary,
+  estimateDeconCallTokens,
   failDeconUnit,
   loadExtractableMaterial,
   loadRunningDeconJob,
   readDeconDerivedTextFor,
-  runDeconLlmCall,
   sha256DeconContent,
+  writeDeconCost,
   writeDeconPassState,
   type DeconBoundaryStop,
+  type DeconCostUpdatePayload,
 } from './deconRun';
+import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
+import { resolveJobTargetChapters } from './deconScope';
+import { getEffectiveDeconDictionary } from './p1ScopedStore';
+import { runDeconPassUnits } from './deconPassUnitRunner';
+import { labelDeconP3aChapter } from './p3LabelUnit';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
@@ -482,66 +485,57 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
   const chLabel = (chapterIndex: number): string =>
     deconChapterShortLabel(headings.get(chapterIndex), chapterIndex);
 
-  // 惰性资源面（CR-10）：LLM 内核只在确有章需要打标时判定加载；词典可选（null = 不注入）。
   let generate: DeconGenerateText | undefined;
   let dictionaryLazy: readonly DeconDictionaryEntry[] | null | undefined;
   const requireDictionaryEntries = (): readonly DeconDictionaryEntry[] | null => {
     if (dictionaryLazy === undefined) {
-      dictionaryLazy = getDeconDictionary(job.materialRef, job.derivedHash)?.entries ?? null;
+      dictionaryLazy = getEffectiveDeconDictionary(jobId, job)?.entries ?? null;
     }
     return dictionaryLazy;
   };
-
-  const stats: DeconP3aStats = {
-    chapters: material.chapters.length,
-    skipped: 0,
-    labeled: 0,
-    droppedNoAnchor: 0,
-    droppedMalformed: 0,
-    emptySegmentChapters: 0,
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const stats = emptyStats(targetChapters.length);
+  let sharedCost = job.cost;
+  const applyCostUpdate = (update: DeconCostUpdatePayload) => {
+    const next = applyDeconCostUpdate(sharedCost, 'p3a', update);
+    if (next !== sharedCost) {
+      sharedCost = next;
+      writeDeconCost(jobId, job, sharedCost, nowIso());
+    }
   };
-  let cost = job.cost;
 
-  for (const chapter of material.chapters) {
-    // 中断韧性（CR-7）：任意章边界如实判别 pause/cancel/外部翻态。
+  interface P3aWorkItem {
+    chapter: Material['chapters'][number];
+    unit: string;
+    segments: DeconP1bSegment[];
+  }
+  const workItems: P3aWorkItem[] = [];
+  for (const chapter of targetChapters) {
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP3aResult(stop, stats);
-
     const unit = String(chapter.index);
-    // CR-8：逐章 running 事件（best-effort——notify 注入缺省不发）。
     deps.notify?.({ jobId, status: 'running', pass: 'p3a', unit });
-
     const state = getDeconPassState(jobId, 'p3a', unit);
     const product = getDeconProduct(jobId, 'p3a', unit);
-    const decision = decideDeconPassReentry(
-      state,
-      product === null ? null : hashDeconProductOutput(product.payload),
-    );
-    if (decision === 'skip') {
+    if (
+      decideDeconPassReentry(
+        state,
+        product === null ? null : hashDeconProductOutput(product.payload),
+      ) === 'skip'
+    ) {
       stats.skipped += 1;
       continue;
     }
-    // rerun / capped-hold → 本次尝试（capped-hold 经下方预算门再判：预算已调大则放行，仍超则再 cap）。
-
-    const failUnit = (
-      message: string,
-    ): { status: 'failed'; message: string; stats: DeconP3aStats } => {
-      failDeconUnit(jobId, 'p3a', unit, message, nowIso());
-      return { status: 'failed', message, stats };
-    };
-
     if (generate === undefined) {
       generate = deps.generateText ?? getDeconLlmCore()?.generateText;
       if (generate === undefined) {
-        return failUnit('拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试');
+        const message = '拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试';
+        failDeconUnit(jobId, 'p3a', unit, message, nowIso());
+        return { status: 'failed', message, stats };
       }
     }
-    const dictionaryEntries = requireDictionaryEntries();
-
     const segments = buildChapterSegments(blocks, chapter);
     if (segments.length === 0) {
-      // CR-15 同款：纯标记章/空白章跳过 + 计数——不 fail 整个 p3a 与 job（重跑幂等廉价；
-      // 不落 product 行——空标签对 P3b 是「零标签章」同形，不污染统计）。
       stats.emptySegmentChapters += 1;
       getLogger().warn(
         { jobId, chapterIndex: chapter.index },
@@ -549,173 +543,102 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
       );
       continue;
     }
+    workItems.push({ chapter, unit, segments });
+  }
+  if (workItems.length === 0) return { status: 'done', stats };
 
-    writeDeconPassState(jobId, 'p3a', unit, 'running', null, nowIso());
-
-    const droppedBefore = stats.droppedNoAnchor; // 章级日志口径（delta——stats 本体是全章累计）
-    const parts: DeconLabelsSegmentOutput[] = [];
-
-    for (const segment of segments) {
-      const user = buildDeconP3aUserPrompt({ dictionaryEntries, derived, blocks, segment });
-      // C3 脚手架单源（预算门→调用→记账→length 升帽重试一次）；截断仍挂 = capped——
-      // 纯枚举重打廉价，调预算/重试即可续（mirror 旧语义）。
-      const call = await runDeconLlmCall({
+  const dictionaryEntries = requireDictionaryEntries();
+  const outcome = await runDeconPassUnits({
+    jobId,
+    job,
+    pass: 'p3a',
+    slot: 'extraction',
+    isAcp: isDeconSlotAntigravityAcp('extraction'),
+    items: workItems,
+    unitOf: (item) => item.unit,
+    labelOf: (item) => `p3a ${chLabel(item.chapter.index)}打标`,
+    nowIso,
+    getCost: () => sharedCost,
+    estUnitTokens: (item) =>
+      estimateDeconCallTokens(
+        DECON_P3A_SYSTEM_PROMPT,
+        derived.slice(item.chapter.charStart, item.chapter.charEnd),
+        DECON_P3A_LABELS_MAX_TOKENS,
+      ),
+    executeAttempt: async (item, _idx, _attempt, { corrective }) => {
+      writeDeconPassState(jobId, 'p3a', item.unit, 'running', null, nowIso());
+      return labelDeconP3aChapter({
         jobId,
-        pass: 'p3a',
-        unit,
-        slot: 'extraction',
-        system: DECON_P3A_SYSTEM_PROMPT,
-        user,
-        maxTokens: DECON_P3A_LABELS_MAX_TOKENS,
-        budget: job.budget,
-        cost,
         job,
-        generate,
+        chapterIndex: item.chapter.index,
+        chapterLabel: chLabel(item.chapter.index),
+        unit: item.unit,
+        segments: item.segments,
+        dictionaryEntries,
+        derived,
+        blocks,
+        generate: generate!,
+        getCost: () => sharedCost,
+        onCostUpdate: applyCostUpdate,
         notify: deps.notify,
         nowIso,
-        label: `p3a ${chLabel(chapter.index)}打标`,
+        corrective,
+        systemPrompt: DECON_P3A_SYSTEM_PROMPT,
+        maxTokens: DECON_P3A_LABELS_MAX_TOKENS,
+        maxItemsPerChapter: DECON_P3A_MAX_ITEMS_PER_CHAPTER,
+        buildUserPrompt: buildDeconP3aUserPrompt,
+        parseSegmentResponse: parseDeconLabelsSegmentResponse,
+        mergeSegments: mergeDeconLabelsSegments,
       });
-      if (!call.ok) {
-        if (call.kind === 'budget-capped' || call.kind === 'length') {
-          capDeconUnit(jobId, 'p3a', unit, call.note, nowIso());
-          return { status: 'capped', message: call.note, stats };
-        }
-        return failUnit(call.note); // error / empty
-      }
-      const text = call.text;
-      cost = call.cost;
-      const parsed = parseDeconLabelsSegmentResponse(text);
-      if (parsed === null) {
-        return failUnit(
-          `${chLabel(chapter.index)}打标输出不可解析为 JSON 对象——整体拒收（不硬给标签）`,
-        );
-      }
-      stats.droppedMalformed += parsed.droppedMalformed;
-      if (parsed.itemCount > DECON_P3A_MAX_ITEMS_PER_CHAPTER) {
-        return failUnit(
-          `${chLabel(chapter.index)}打标条目数 ${parsed.itemCount} 超过上限 ${DECON_P3A_MAX_ITEMS_PER_CHAPTER}——为避免静默截断已挂起（材料可能异常，请人工检查）`,
-        );
-      }
-      parts.push(parsed.output);
-    }
-
-    // 多段合并（plotPhase 最末非空 / arcBoundary 置信最高候选）。
-    const merged = mergeDeconLabelsSegments(parts);
-
-    // CR-5 合并帽：章条目帽在段合并后的总量上检查（段内各 ≤ 帽的长章不再落 2-N 倍帽——
-    // mirror p4Craft「分组 findings 合计」同款第二道）。
-    const mergedItemCount =
-      merged.hooks.length +
-      merged.transitions.length +
-      merged.emotionalBeats.length +
-      merged.highlightSpans.length +
-      merged.expositionSpans.length;
-    if (mergedItemCount > DECON_P3A_MAX_ITEMS_PER_CHAPTER) {
-      return failUnit(
-        `${chLabel(chapter.index)}打标条目合并后共 ${mergedItemCount} 条超过上限 ${DECON_P3A_MAX_ITEMS_PER_CHAPTER}——为避免静默截断已挂起（材料可能异常，请人工检查）`,
-      );
-    }
-
-    // 锚定核验（无锚即丢——F-15 双核验第二道）：paraRange 集外（编造 span）或引文不在
-    // span 文本（编造引文）→ 丢该条 + 计数。核验基面 = 派生 .md 原文（章内段落块文本）。
-    const verifiedHooks: DeconChapterLabels['hooks'] = [];
-    const verifiedTransitions: DeconChapterLabels['transitions'] = [];
-    const verifiedBeats: DeconChapterLabels['emotionalBeats'] = [];
-    const verifiedHighlights: DeconSpan[] = [];
-    const verifiedExposition: DeconSpan[] = [];
-    let segIdx = 0;
-    for (const segment of segments) {
-      const part = parts[segIdx]!;
-      segIdx += 1;
-      const verify = (item: DeconRawLabelItem): DeconSpan | null => {
-        const span = buildDeconAnchor(item.paraRange, segment, blocks, chapter.index);
-        if (
-          span === null ||
-          !isQuoteInSpan(item.quote, derived.slice(span.charStart, span.charEnd))
-        ) {
-          stats.droppedNoAnchor += 1;
-          return null;
-        }
-        return span;
-      };
-      for (const e of part.hooks) {
-        const span = verify(e);
-        if (span !== null) verifiedHooks.push({ type: e.type, span });
-      }
-      for (const e of part.transitions) {
-        const span = verify(e);
-        if (span !== null) verifiedTransitions.push({ type: e.type, span });
-      }
-      for (const e of part.emotionalBeats) {
-        const span = verify(e);
-        if (span !== null) verifiedBeats.push({ beat: e.beat, span });
-      }
-      for (const e of part.highlightSpans) {
-        const span = verify(e);
-        if (span !== null) verifiedHighlights.push(span);
-      }
-      for (const e of part.expositionSpans) {
-        const span = verify(e);
-        if (span !== null) verifiedExposition.push(span);
-      }
-    }
-
-    // 写侧 zod 门预检（权威门在 upsertDeconProduct——此处先验给清晰错误；hash 取本对象非
-    // zod parse 产物，键序自控防重入漂移）。
-    const candidate: DeconChapterLabels = {
-      hooks: verifiedHooks,
-      transitions: verifiedTransitions,
-      emotionalBeats: verifiedBeats,
-      plotPhase: merged.plotPhase,
-      highlightSpans: verifiedHighlights,
-      expositionSpans: verifiedExposition,
-      arcBoundary: merged.arcBoundary,
-    };
-    if (!deconChapterLabelsSchema.safeParse(candidate).success) {
-      return failUnit(
-        `${chLabel(chapter.index)}合并标签未过契约校验（内部错误——锚定映射与契约漂移，请报告）`,
-      );
-    }
-    const outputHash = hashDeconProductOutput(candidate);
-
-    // 落库（product + pass_state done 同事务——崩溃不留半状态）。
-    const wrote = getDb().transaction(() => {
-      const ok = upsertDeconProduct({
-        jobId,
-        pass: 'p3a',
-        unit,
-        payload: candidate,
-        updatedAt: nowIso(),
-      });
-      if (ok) {
-        writeDeconPassState(
+    },
+    commitOk: (item, value) => {
+      const outputHash = hashDeconProductOutput(value.labels);
+      const wrote = getDb().transaction(() => {
+        const ok = upsertDeconProduct({
           jobId,
-          'p3a',
-          unit,
-          'done',
-          { outputRef: `product:p3a:${unit}`, outputHash },
-          nowIso(),
+          pass: 'p3a',
+          unit: item.unit,
+          payload: value.labels,
+          updatedAt: nowIso(),
+        });
+        if (ok) {
+          writeDeconPassState(
+            jobId,
+            'p3a',
+            item.unit,
+            'done',
+            { outputRef: `product:p3a:${item.unit}`, outputHash },
+            nowIso(),
+          );
+        }
+        return ok;
+      })();
+      if (!wrote) {
+        throw new Error(`${chLabel(item.chapter.index)}标签落库被写侧门拒收`);
+      }
+      stats.droppedNoAnchor += value.droppedNoAnchor;
+      stats.droppedMalformed += value.droppedMalformed;
+      if (value.droppedNoAnchor > 0) {
+        getLogger().warn(
+          { jobId, chapterIndex: item.chapter.index, droppedNoAnchor: value.droppedNoAnchor },
+          'decon p3a: label items dropped for missing anchor - no-anchor-no-keep discipline',
         );
       }
-      return ok;
-    })();
-    if (!wrote) {
-      return failUnit(
-        `${chLabel(chapter.index)}标签落库被写侧门拒收（内部错误——payload 与契约漂移，请报告）`,
-      );
-    }
-    if (stats.droppedNoAnchor > droppedBefore) {
-      getLogger().warn(
-        {
-          jobId,
-          chapterIndex: chapter.index,
-          droppedNoAnchor: stats.droppedNoAnchor - droppedBefore,
-        },
-        'decon p3a: label items dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
-      );
-    }
-    stats.labeled += 1;
+      stats.labeled += 1;
+    },
+    onCapped: (item, note) => capDeconUnit(jobId, 'p3a', item.unit, note, nowIso()),
+  });
+
+  if (outcome.cappedMessage !== null) {
+    return { status: 'capped', message: outcome.cappedMessage, stats };
   }
-
+  if (outcome.avalancheReason !== null) return { status: 'paused', stats };
+  if (outcome.stoppedByBoundary !== null)
+    return boundaryToP3aResult(outcome.stoppedByBoundary, stats);
+  if (outcome.fatalMessage !== null) {
+    const failKey = workItems[outcome.completedCount]?.unit ?? workItems.at(-1)!.unit;
+    failDeconUnit(jobId, 'p3a', failKey, outcome.fatalMessage, nowIso());
+    return { status: 'failed', message: outcome.fatalMessage, stats };
+  }
   return { status: 'done', stats };
 }

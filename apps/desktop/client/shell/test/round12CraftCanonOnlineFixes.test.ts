@@ -1293,7 +1293,7 @@ describe.skipIf(!sqliteUsable)(
       expect(queryDeconCanonEntries({}).entries.map((e) => e.name)).toEqual(['全局公开宇宙法则']);
       expect(queryDeconReportSummaries({}).reports.map((r) => r.jobId)).toEqual([jobGlobal]);
 
-      // 5. NIT-2: Deep Inquiry search_craft(mode='canon') passes allowedProjectId (sees own + global, NEVER Project B)
+      // 5. Deep Inquiry search_craft(mode='canon'|'all') passes allowedProjectId (hits both reports and closure_canon_entry; NEVER Project B)
       const diCanonA = await executeDeepInquiryReadonlyRetrievalTool({
         projectPath: PROJ_ALL_AGES,
         toolId: 'search_craft',
@@ -1302,7 +1302,64 @@ describe.skipIf(!sqliteUsable)(
       expect(diCanonA.ok).toBe(true);
       expect(diCanonA.output).toContain('全局公开拆书报告');
       expect(diCanonA.output).toContain('作品A专属拆书报告');
+      expect(diCanonA.output).toContain('[canon:world] 全局公开宇宙法则');
+      expect(diCanonA.output).toContain('[canon:world] 作品A专属世界观');
       expect(diCanonA.output).not.toContain('作品B机密拆书报告');
+      expect(diCanonA.output).not.toContain('作品B机密私有设定');
+
+      const diAllA = await executeDeepInquiryReadonlyRetrievalTool({
+        projectPath: PROJ_ALL_AGES,
+        toolId: 'search_craft',
+        params: { mode: 'all', limit: 20 },
+      });
+      expect(diAllA.ok).toBe(true);
+      expect(diAllA.output).toContain('[canon:world] 全局公开宇宙法则');
+      expect(diAllA.output).toContain('[canon:world] 作品A专属世界观');
+      expect(diAllA.output).not.toContain('作品B机密私有设定');
+
+      // 6. Dual-track isolation: adult_only closure_canon_entry must NEVER leak into all-ages search_craft
+      const jobGlobalAdult = 'decon-0000000012c4';
+      upsertDeconJob({
+        jobId: jobGlobalAdult,
+        materialRef: `global:${MAT_GLOBAL_GEN}`,
+        tier: 'fine',
+        dimensions: ['world'],
+        status: 'done',
+        budget: { totalTokens: 10000, perPass: {} },
+        cost: { totalTokens: 10, calls: 1, byPass: {}, estimated: true },
+        materialContentHash: CONTENT_HASH,
+        derivedHash: 'd-hash-adult',
+        error: null,
+        createdAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+      replaceDeconCanonEntries(jobGlobalAdult, 'world', [
+        {
+          jobId: jobGlobalAdult,
+          domain: 'world',
+          name: '成人轨机密设定词条',
+          payload: {
+            evidence: 'exact',
+            ratingScope: 'adult_only',
+            description: '成人轨内容不应出现在全龄检索',
+          },
+          anchors: [{ chapterIndex: 0, charStart: 0, charEnd: 10, paraStart: 0, paraEnd: 1 }],
+          provenance: {
+            source: 'decon',
+            materialId: MAT_GLOBAL_GEN,
+            bookTitle: '成人轨样书',
+            ratingScope: 'adult_only',
+          },
+        },
+      ]);
+      const diAllAgesNoAdult = await executeDeepInquiryReadonlyRetrievalTool({
+        projectPath: PROJ_ALL_AGES,
+        toolId: 'search_craft',
+        params: { mode: 'canon', limit: 30 },
+      });
+      expect(diAllAgesNoAdult.ok).toBe(true);
+      expect(diAllAgesNoAdult.output).not.toContain('成人轨机密设定词条');
+      expect(diAllAgesNoAdult.output).not.toContain('成人轨内容不应出现在全龄检索');
     });
 
     it('Macro P1-3: materials:import-online blocks cross-project write, unauthorized adult_only rail, and 00000 sandbox before fetch', async () => {

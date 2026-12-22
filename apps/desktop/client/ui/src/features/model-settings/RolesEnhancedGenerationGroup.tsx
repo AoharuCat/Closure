@@ -1402,7 +1402,6 @@ export function RolesEnhancedGenerationGroup({
               </InlineNotice>
             ) : null}
           </SettingsCard>
-
           {executionMode === 'tavern-compat' ? (
             <TavernEnhancedModeSlot
               selectedTrack={selectedTrack}
@@ -1415,6 +1414,7 @@ export function RolesEnhancedGenerationGroup({
               }
               projectPath={currentProjectPath}
               isSandboxShowcase={isSandboxShowcase}
+              modelConfig={modelConfig}
             />
           ) : null}
 

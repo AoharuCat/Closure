@@ -27,6 +27,7 @@ import {
   resolveGenrePlotRulerPreset,
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
+import { resolveJobTargetChapters } from './deconScope';
 import {
   getDeconPassState,
   getDeconProduct,
@@ -53,37 +54,12 @@ import {
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { hashDeconProductOutput } from './p3Label';
 
-// ── E10.3b（task 09-05）W2：P3b 纯代码算数（child B design §2——打标的手 / 算数的账之账）──
-//
-// 两 unit（product 表 p3b 两行）：
-// - **unit='arcs' 弧切分定稿**（弧 = P4/P5 的通读单元）：卷界优先（纯代码扫章 title 的
-//   「卷/篇/部」分界词）→ 无卷界退化 P3a arcBoundary 候选聚合（置信阈值 + 相邻合并）→
-//   守卫（弧字数目标带 30K-100K——过小并弧 / 过大在候选点拆弧）。
-// - **unit='stats' 统计族**（全部可纯代码复算——AC2 同输入两跑同输出）：章字数分布 /
-//   爽点段计数+字数分布+间隔 / 钩子 by 11 型 / 转折 by 9 型 / 情绪拍分布 / **infoGap 计数
-//   by 6 型（消费 P1b——F-08 不重打）** / 伏笔埋点密度 / 设定段字数分布（维 5 证据 F-09）/
-//   铺垫-高潮跨度（钩子 → 其后首个 kernel 事件章距）/ **style_stats**（句长分布 / 对话行
-//   占比 / 段落长度分布——纯代码 stylometry，ADR-3 四块之一最小落地，风格维原料）。
-//
-// **零 LLM**（范式判据 parent design §9 P3 行——打标 LLM / 算数纯代码）：无 LLM 内核依赖、
-// 无预算门、无 cost 记账。断点语义同族：done+hash 一致 skip（重算免费但保持幂等面统一——
-// 读侧 hash 同基 hashDeconProductOutput）。
-//
-// expected_downstream_consumers:
-// - W3b p4Craft（弧级问题单输入=弧 synopsis 序列+弧计量统计）、p4Style（style_stats 原料）。
-// - W4 p5Output（book_reading 骨架/节奏公式输入=弧聚合+统计；scene_annotation 候选=
-//   爽点/高潮密度峰）。
-// - W6 拆书页（计量面板呈现——stats payload 直读）。
+// P3b 纯代码算数（unit='arcs' 弧切分定稿 + unit='stats' 统计族；零 LLM；done+hash 断点 skip）。
 
-// ── 常量（推测值起步——dogfood 首本标定回调，B design §11 风险②）──
+// ── 常量 ──
 
-/** 弧字数守卫带下限（R2 计量化：211 万字 ≈ 35-40 段 → ~5-6 万字/段；30K 为并弧阈值推测值）。 */
 export const DECON_ARC_MIN_CHARS = 30_000;
-
-/** 弧字数守卫带上限（过大拆弧阈值——推测值，与 DECON_ARC_CHARS=60k 预估中值成带）。 */
 export const DECON_ARC_MAX_CHARS = 100_000;
-
-/** arcBoundary 候选置信阈值（切点只认强候选——推测值）。 */
 export const DECON_ARC_BOUNDARY_CONFIDENCE = 0.6;
 
 /** 拆弧候选置信阈值（拆点接受弱候选——推测值，低于切点阈值）。 */
@@ -607,19 +583,21 @@ export async function runDeconP3b(jobId: string, deps: DeconP3bDeps = {}): Promi
     return { status: 'failed', message, stats: emptyStats(material.chapters.length) };
   }
 
-  const chapterChars = chapterCharCounts(blocks, material.chapters);
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const targetChapterSet = new Set(targetChapters.map((c) => c.index));
+  const chapterChars = chapterCharCounts(blocks, targetChapters);
   const labelsByChapter = new Map<number, DeconChapterLabels>();
   for (const row of listDeconProducts(jobId, 'p3a')) {
     const parsed = deconChapterLabelsSchema.safeParse(row.payload);
-    if (parsed.success) labelsByChapter.set(Number(row.unit), parsed.data);
+    if (parsed.success && targetChapterSet.has(Number(row.unit)))
+      labelsByChapter.set(Number(row.unit), parsed.data);
   }
   const factsByChapter = new Map<number, DeconFacts>();
   for (const row of listDeconChapterFacts(job.materialRef, job.derivedHash)) {
-    factsByChapter.set(row.chapterIndex, row.facts);
+    if (targetChapterSet.has(row.chapterIndex)) factsByChapter.set(row.chapterIndex, row.facts);
   }
-
   const stats: DeconP3bStats = {
-    chapters: material.chapters.length,
+    chapters: targetChapters.length,
     arcs: 0,
     arcSource: 'single',
     labelRows: labelsByChapter.size,
@@ -646,7 +624,7 @@ export async function runDeconP3b(jobId: string, deps: DeconP3bDeps = {}): Promi
   }
   if (arcsPayload === null) {
     writeDeconPassState(jobId, 'p3b', 'arcs', 'running', null, nowIso());
-    const computed = segmentDeconArcs(material.chapters, chapterChars, labelsByChapter);
+    const computed = segmentDeconArcs(targetChapters, chapterChars, labelsByChapter);
     if (!deconArcsPayloadSchema.safeParse(computed).success) {
       const message = '弧切分产物未过契约校验（内部错误——切分实现与契约漂移，请报告）';
       failDeconUnit(jobId, 'p3b', 'arcs', message, nowIso());
@@ -697,7 +675,7 @@ export async function runDeconP3b(jobId: string, deps: DeconP3bDeps = {}): Promi
   if (statsDecision !== 'skip') {
     writeDeconPassState(jobId, 'p3b', 'stats', 'running', null, nowIso());
     const computed = computeDeconStats({
-      chapters: material.chapters,
+      chapters: targetChapters,
       chapterChars,
       labelsByChapter,
       factsByChapter,

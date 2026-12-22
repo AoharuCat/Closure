@@ -1,9 +1,4 @@
-import {
-  isAnyTavernTrackEnabled,
-  isCliProtocol,
-  isGoogleProtocol,
-  resolveTavernBindingForTrack,
-} from '@closure/shared-contracts';
+import { isCliProtocol, isGoogleProtocol } from '@closure/shared-contracts';
 import { randomUUID } from 'node:crypto';
 import { registerGuardedIpc } from '../security/guardedIpc';
 import type {
@@ -47,7 +42,7 @@ import type { TavernDecisionRunner } from '../runtime/tavernCompat/compiler';
 import {
   createDefaultTavernDecisionRunner,
   deriveSafeTavernProjectId,
-  readProjectTavernBinding,
+  isProjectTavernArmed,
 } from '../runtime/tavernCompat/store';
 import { broadcastTavernEventToWindows } from '../runtime/tavernCompat/store/runtimeSupport';
 import { getActiveTavernCompatRuntime } from './tavernCompatIpc';
@@ -442,27 +437,6 @@ function isStructuredOrNonProseRequest(request: TextGenerationRequest | undefine
   if (rfType === 'json_object' || rfType === 'json_schema') return true;
   return typeof request.taskType === 'string' && NON_PROSE_TASK_TYPE_RE.test(request.taskType);
 }
-function isProjectTavernArmed(projectPath: string | undefined, targetChapterId?: string): boolean {
-  if (!projectPath) return false;
-  try {
-    const raw = readProjectTavernBinding(projectPath);
-    if (!isAnyTavernTrackEnabled(raw)) return false;
-    const tr = resolveProjectEffectiveRatingTrack(
-      projectPath,
-      targetChapterId ? { targetChapterId } : undefined,
-    );
-    const b = resolveTavernBindingForTrack(raw, tr.allowAdult ? 'r18' : 'all_ages');
-    if (!(tr.allowAdult ? b.enabledTracks.r18 : b.enabledTracks.allAges)) return false;
-    return Boolean(
-      b.activePresetId ||
-        (b.inlineCustomPrompt?.enabled && b.inlineCustomPrompt.content.trim()) ||
-        b.enabledScriptIds.length ||
-        b.enabledRegexIds.length,
-    );
-  } catch {
-    return false;
-  }
-}
 function buildGatewayDraftRollbackOptions(
   request: TextGenerationRequest,
   native: PiTextCarrierContext | undefined,
@@ -470,7 +444,10 @@ function buildGatewayDraftRollbackOptions(
 ) {
   if (native?.preparation !== undefined || !tavern || isStructuredOrNonProseRequest(request))
     return undefined;
-  if (!tavern.bypass && isProjectTavernArmed(tavern.projectPath, tavern.targetChapterId))
+  if (
+    !tavern.bypass &&
+    isProjectTavernArmed(tavern.projectPath, tavern.targetChapterId, { modelId: request.model })
+  )
     return undefined;
   return {
     enabled: true,
@@ -851,7 +828,11 @@ async function runFallbackLoop(
         if (!classification.eligible || (producedDelta && !isRecoverableDraftFailure)) throw err;
         if (isRecoverableDraftFailure && next !== undefined) {
           const tavernArmed =
-            !tavern?.bypass && isProjectTavernArmed(projectPath, tavern?.targetChapterId);
+            !tavern?.bypass &&
+            isProjectTavernArmed(projectPath, tavern?.targetChapterId, {
+              keyId: resolved.keyId,
+              modelId: resolved.modelId,
+            });
           if (tavernArmed || tavern?.onStreamReplacedNotice) {
             emitGatewayStreamReplacedNotice(
               projectPath,

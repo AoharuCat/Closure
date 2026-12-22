@@ -51,11 +51,19 @@ export async function tavernQuery(req: TavernQueryRequest): Promise<TavernQueryR
 
 export async function tavernQueryOverview(
   projectPath?: string,
+  scope?: 'global' | 'project',
 ): Promise<TavernOverviewResult | null> {
-  const res = await tavernQuery(
-    projectPath ? { kind: 'overview', projectPath } : { kind: 'overview' },
-  );
+  const res = await tavernQuery({
+    kind: 'overview',
+    ...(projectPath ? { projectPath } : {}),
+    ...(scope ? { scope } : {}),
+  });
   return res?.kind === 'overview' ? res : null;
+}
+
+export async function tavernQueryGlobalBinding(): Promise<TavernProjectBinding | null> {
+  const res = await tavernQuery({ kind: 'global_binding' });
+  return res?.kind === 'global_binding' ? res.binding : null;
 }
 
 export async function tavernQueryPresetDetail(presetId: string): Promise<TavernPresetAsset | null> {
@@ -83,10 +91,14 @@ export async function tavernQueryProjectBinding(
 }
 
 export async function tavernQueryRoutingMatrix(
-  projectPath: string,
+  projectPath: string | null | undefined,
   presetId: string,
 ): Promise<TavernRoleRoutingMatrix | null> {
-  const res = await tavernQuery({ kind: 'routing_matrix', projectPath, presetId });
+  const res = await tavernQuery({
+    kind: 'routing_matrix',
+    ...(projectPath ? { projectPath } : {}),
+    presetId,
+  });
   return res?.kind === 'routing_matrix' ? res.matrix : null;
 }
 

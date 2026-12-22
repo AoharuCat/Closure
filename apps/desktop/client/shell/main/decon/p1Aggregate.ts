@@ -6,12 +6,9 @@ import type {
   Material,
 } from '@closure/shared-contracts';
 import { DECON_PASS_UNIT_ALL } from '@closure/shared-contracts';
-import {
-  getDeconPassState,
-  listDeconChapterFacts,
-  listDeconEntities,
-  replaceDeconEntitiesWithPassState,
-} from '../db/closure-decon';
+import { getDeconPassState, listDeconChapterFacts } from '../db/closure-decon';
+import { resolveJobTargetChapters } from './deconScope';
+import { listEffectiveDeconEntities, saveDeconEntitiesArtifact } from './p1ScopedStore';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
 import {
@@ -38,26 +35,7 @@ import {
   transitionDeconJob,
 } from './deconJob';
 
-// ── E10.3a（task 09-05）W5：P1c 跨章聚合消歧（parent design §2.1 P1c / §3 消歧三件套）──
-//
-// 三件套（范式判据 parent design §9 P1c 行——聚类/投票/存在性过滤纯代码，低置信合并裁决 LLM）：
-//   1. **别名聚类**：纯代码候选对（包含关系「赵灵儿/灵儿」型 + 编辑距离 ≤1「赵灵儿/赵灵兒」异体
-//      写法型）+ **桥接阻断**（parent design §3：相似名但归属类型冲突 / 集体引用词「众人/兄弟们」
-//      / **高频同场共现**〔沙僧八戒式——真别名极少同场出现，常同场的相似名是两个实体〕不并）；
-//      置信三档：高（自动并）/ 中（LLM 裁决——getDeconLlmCore review-judge 温 0.2，约束式候选对
-//      输入：只许对给出编号对作 sameEntity 判定，禁自创编号）/ 低（不并留分离实体）。
-//   2. **类型投票**：跨章出现类型多数票（按条目数加权，平票字典序——确定性）。
-//   3. **幻觉过滤**：canonical 名 + 全部别名对派生 .md 全文字符串存在性检查——**零命中剔除并写
-//      audit 行**（closure_decon_entity.audit_json.hallucinationFiltered=true——AI-Reader-V2 issue #30
-//      存在性检查模式；行保留供观测，下游 canon 装配/消费按 audit 标记排除）。
-//
-// 断点：pass='p1c' unit='all' 单行（decideDeconPassReentry——done+hash 一致 skip 不重付 LLM）；
-// capped 预算门前置（裁决调用前判，超限不烧 token）；产物+pass_state 同事务落库
-// （replaceDeconEntitiesWithPassState）。stale：派生 .md 现值 hash ≠ job 快照 → job=stale。
-//
-// expected_downstream_consumers:
-// - W5 p2Canon（character/relationship 域装配输入——按 audit.hallucinationFiltered!==true 过滤）。
-// - child B P3 计量（实体出现统计）/金标实体抽样核对（产出形状可核对）。
+// P1c 跨章聚合消歧（别名聚类三档 + 类型投票 + 原文存在性过滤；全书落材料级，局部范围落 job 级 product）。
 
 // ── 常量（阈值推测值起步——dogfood 首本标定，mirror p1Dictionary 常量纪律）──
 
@@ -217,18 +195,7 @@ export interface DeconAliasCandidates {
   decisions: DeconAliasPairDecision[];
 }
 
-/**
- * 别名候选对生成（纯代码，确定性；CR-11 修订版）：
- * - **相似名对**（包含关系 / 编辑距离 ≤1）：类型冲突 → low 硬阻断（仅存的硬阻断之一）；高频
- *   同场共现（≥2 章 且 比率 ≥0.5）→ medium「co-occurrence-review」（沙僧八戒式**改走裁决**，
- *   不再硬阻断——prompt 上下文行含共现章供裁判判别）；否则 containment=高（自动并）、
- *   edit-distance-1=中（裁决）。
- * - **同位语通道**（CR-11 新增）：不相似名对（「二郎神/杨戬」型——原先无任何通道）双方同型
- *   （多数票）且各 ≥2 章出现且确有共现——按共现强度（cooc / min 章数）降序取 top-K
- *   （DECON_P1C_APPOSITION_MAX_PAIRS 预算常量）进 medium 裁决。apposition 名对常同场出现
- *   （「杨戬，人称二郎神」），共现强度即通道信号。
- * - 集体引用词在观测面已丢弃（对级仅防御跳过）。
- */
+/** 别名候选对生成（纯代码，确定性）。 */
 export function clusterDeconAliasCandidates(
   observations: readonly DeconEntityObservation[],
 ): DeconAliasCandidates {
@@ -362,7 +329,9 @@ export const DECON_P1C_ADJUDICATE_SYSTEM_PROMPT = [
   '输出纯 JSON 数组，不要任何解释或前后缀。',
 ].join('\n');
 
-/** 裁决 user prompt（纯函数，导出供直测/断言——候选对 + 上下文行）。 */
+export const DECON_P1C_ADJUDICATE_MAX_CH_LIST = 12;
+export const DECON_P1C_ADJUDICATE_TOP_CH_COUNT = 8;
+/** 裁决 user prompt（出现章数 >12 时压缩并附 A/B 同章共现次数）。 */
 export function buildDeconAdjudicationUserPrompt(
   pairs: ReadonlyArray<{ pairId: string; a: string; b: string }>,
   observations: readonly DeconEntityObservation[],
@@ -372,14 +341,35 @@ export function buildDeconAdjudicationUserPrompt(
   const contextRow = (name: string): string => {
     const obs = obsByName.get(name);
     if (obs === undefined) return `${name} | 无观测`;
-    const chapters = [...obs.chapters.keys()].sort((x, y) => x - y).join(',');
+    const sortedCh = [...obs.chapters.keys()].sort((x, y) => x - y);
+    const chLabel =
+      sortedCh.length <= DECON_P1C_ADJUDICATE_MAX_CH_LIST
+        ? `章 ${sortedCh.join(',')}`
+        : `共 ${sortedCh.length} 章（首章 ${sortedCh[0]} ~ 末章 ${sortedCh.at(-1)}；高频代表章：${[
+            ...obs.chapters.entries(),
+          ]
+            .sort((x, y) => y[1] - x[1] || x[0] - y[0])
+            .slice(0, DECON_P1C_ADJUDICATE_TOP_CH_COUNT)
+            .map(([ch]) => ch)
+            .sort((x, y) => x - y)
+            .join(',')}）`;
     const type = majorityDeconObservationType(obs) ?? '未知';
     const total = [...obs.chapters.values()].reduce((s, v) => s + v, 0);
-    return `${name} | ${type} | ${total} 次 | 章 ${chapters}`;
+    return `${name} | ${type} | ${total} 次 | ${chLabel}`;
+  };
+  const coocNote = (a: string, b: string): string => {
+    const obsA = obsByName.get(a);
+    const obsB = obsByName.get(b);
+    if (!obsA || !obsB) return '';
+    let cooc = 0;
+    for (const ch of obsA.chapters.keys()) if (obsB.chapters.has(ch)) cooc += 1;
+    return ` | 共现 ${cooc} 章`;
   };
   return [
-    '【待判定的名字对（编号 | 名字A | 名字B——各自的类型/出现次数/出现章）】',
-    ...pairs.map((p) => `${p.pairId} | ${contextRow(p.a)} | ${contextRow(p.b)}`),
+    '【待判定的名字对（编号 | 名字A | 名字B——各自的类型/出现次数/出现章与共现次数）】',
+    ...pairs.map(
+      (p) => `${p.pairId} | ${contextRow(p.a)} | ${contextRow(p.b)}${coocNote(p.a, p.b)}`,
+    ),
     '',
     `共 ${pairs.length} 对。对每一对判定是否为同一实体，输出 JSON 数组。`,
     ...(corrective
@@ -463,13 +453,7 @@ function gateStopToP1cResult(gate: { stop: string; message: string }): DeconP1cR
   }
 }
 
-/**
- * 跑 P1c（pass='p1c'，unit='all' 单行）。断点语义（W2 decideDeconPassReentry）：
- * done + 实体组 hash 一致 → skip（跨 job 继承/重入零重算）；capped-hold → 本次尝试
- * （预算门决定放行或再 cap）。裁决调用（如有 medium 对，**分批串行** CR-12：每批 ≤
- * DECON_P1C_ADJUDICATE_BATCH_SIZE 对，批间独立预算门/纠偏重试/记账）——超限 capped 不烧
- * token。产物（closure_decon_entity 整组替换）+ pass_state done 同事务落库。
- */
+/** 跑 P1c（pass='p1c'，unit='all'）。全书落材料级，局部范围落 job 级 product。 */
 export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promise<DeconP1cResult> {
   const nowIso = () => (deps.now ?? (() => new Date()))().toISOString();
 
@@ -494,8 +478,7 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
     return { status: 'stale', message: DECON_STALE_NOTE };
   }
 
-  // 断点重入（done+hash 一致 skip；capped-hold 落到下方预算门再试）。
-  const existingEntities = listDeconEntities(job.materialRef, job.derivedHash);
+  const existingEntities = listEffectiveDeconEntities(jobId, job);
   const state = getDeconPassState(jobId, 'p1c', DECON_PASS_UNIT_ALL);
   const decision = decideDeconPassReentry(
     state,
@@ -509,8 +492,12 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
       stats: emptyStats(existingEntities.length),
     };
   }
-
-  const factsRows = listDeconChapterFacts(job.materialRef, job.derivedHash);
+  const targetSet = new Set(
+    resolveJobTargetChapters(material.chapters, job.scope).map((c) => c.index),
+  );
+  const factsRows = listDeconChapterFacts(job.materialRef, job.derivedHash).filter((r) =>
+    targetSet.has(r.chapterIndex),
+  );
   if (factsRows.length === 0) {
     const message = '逐章 facts 不存在（closure_decon_facts 无同指纹行）——先跑 P1b 再跑 P1c';
     failDeconUnit(jobId, 'p1c', DECON_PASS_UNIT_ALL, message, nowIso());
@@ -742,15 +729,11 @@ export async function runDeconP1c(jobId: string, deps: DeconP1cDeps = {}): Promi
     droppedAliases,
   };
   const outputHash = hashDeconEntitiesOutput(entities);
-  replaceDeconEntitiesWithPassState(job.materialRef, job.derivedHash, entities, {
-    jobId,
-    pass: 'p1c',
-    unit: DECON_PASS_UNIT_ALL,
-    status: 'done',
-    outputRef: 'entity:all',
-    outputHash,
-    updatedAt: nowIso(),
-  });
+  if (!saveDeconEntitiesArtifact(jobId, job, entities, outputHash, nowIso())) {
+    const message = '局部实体产物落库被写侧门拒收';
+    failDeconUnit(jobId, 'p1c', DECON_PASS_UNIT_ALL, message, nowIso());
+    return { status: 'failed', message };
+  }
   if (hallucinationFiltered > 0) {
     getLogger().warn(
       { jobId, hallucinationFiltered },

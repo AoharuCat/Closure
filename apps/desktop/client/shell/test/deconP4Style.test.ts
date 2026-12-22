@@ -552,6 +552,61 @@ describe('collectDeconStyleSamples（抽样段——每弧首/中/尾 + 高潮�
     // 错位章号（index+1 旧算术的产物——弧首会错成「第 2 章」）绝不出现在标签里。
     expect(samples.some((s) => s.label.includes('第 4 章'))).toBe(false);
   });
+
+  it('超长多弧跨弧均匀分层采样：预留高潮对照保底，且必含首弧/中段弧/尾弧（消除头部截断）', () => {
+    const paras: string[] = [];
+    const chapters: Array<{ index: number; charStart: number; charEnd: number }> = [];
+    let off = 0;
+    for (let c = 0; c < 30; c++) {
+      const start = off;
+      const p = `第${c}章正文。${'长段内容。'.repeat(260)}`;
+      paras.push(p);
+      off += p.length + 2;
+      chapters.push({ index: c, charStart: start, charEnd: off });
+    }
+    const derived = paras.join('\n\n');
+    const blocks = splitParagraphBlocks(derived);
+    const arcs: DeconArc[] = Array.from({ length: 15 }, (_, i) => ({
+      index: i,
+      title: null,
+      fromChapter: i * 2,
+      toChapter: i * 2 + 1,
+      chapterCount: 2,
+      charCount: 2600,
+      origin: 'single',
+    }));
+    const labels = new Map<number, DeconChapterLabels>([
+      [
+        25,
+        {
+          ...EMPTY_LABELS,
+          highlightSpans: [
+            {
+              chapterIndex: 25,
+              charStart: blocks[25]!.start,
+              charEnd: blocks[25]!.end,
+              paraStart: 25,
+              paraEnd: 26,
+            },
+          ],
+        },
+      ],
+    ]);
+    const { samples } = collectDeconStyleSamples(
+      derived,
+      blocks,
+      chapters,
+      arcs,
+      labels,
+      (ci) => `第 ${ci + 1} 章`,
+    );
+    const total = samples.reduce((s, x) => s + x.text.length, 0);
+    expect(total).toBeLessThanOrEqual(DECON_P4_STYLE_SAMPLES_TOTAL_CAP);
+    expect(samples.some((s) => s.label.includes('弧 0-1'))).toBe(true);
+    expect(samples.some((s) => s.label.includes('弧 14-15'))).toBe(true);
+    expect(samples.some((s) => s.label.includes('弧 28-29'))).toBe(true);
+    expect(samples.some((s) => s.label.includes('高潮对照'))).toBe(true);
+  });
 });
 
 describe('parseDeconStyleSectionsResponse（节解析容错）', () => {

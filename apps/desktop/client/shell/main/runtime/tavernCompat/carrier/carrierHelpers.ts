@@ -151,12 +151,13 @@ export function pushSafeDiagnostic(
   }
 }
 
-export function readWritingRulesDigest(projectPath: string): { sha256: string; summary: string } {
-  const p = path.join(path.resolve(projectPath), 'settings', 'writing-rules.json');
-  const raw = existsSync(p) ? safeTry(() => readFileSync(p, 'utf-8')) : null;
-  return raw !== null
-    ? { sha256: computeSha256Hex(raw), summary: raw.slice(0, 1200) }
-    : { sha256: computeSha256Hex('default-writing-rules-v1'), summary: '' };
+export function readWritingRulesDigest(projectPath?: string): { sha256: string; summary: string } {
+  if (typeof projectPath === 'string' && projectPath.trim().length > 0) {
+    const p = path.join(path.resolve(projectPath), 'settings', 'writing-rules.json');
+    const raw = existsSync(p) ? safeTry(() => readFileSync(p, 'utf-8')) : null;
+    if (raw !== null) return { sha256: computeSha256Hex(raw), summary: raw.slice(0, 1200) };
+  }
+  return { sha256: computeSha256Hex('default-writing-rules-v1'), summary: '' };
 }
 
 export function compiledToGenerationMessages(

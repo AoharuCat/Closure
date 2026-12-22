@@ -4225,7 +4225,7 @@ export function createHostCorePorts(deps: {
       const outcome = await withAcpTurnPriorityHint(
         { projectPath, requestId, priority: resolvedPriority },
         () =>
-          runWithOneShotRoutingHints(extractOneShotRoutingHints(input), () =>
+          runWithOneShotRoutingHints(extractOneShotRoutingHints(input, operation), () =>
             isDialogueOneShot ? runOneShotTurn() : runWithoutRunPhaseObserver(runOneShotTurn),
           ),
       );

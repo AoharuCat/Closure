@@ -14,8 +14,8 @@ import {
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import {
+  computeChapterContentHash,
   getDeconChapterFacts,
-  getDeconDictionary,
   getDeconPassState,
   listDeconChapterFacts,
   upsertDeconChapterFacts,
@@ -32,35 +32,30 @@ import {
 } from '../ipc/toolHandlers/materialIngest';
 import {
   DECON_STALE_NOTE,
-  capDeconUnit,
+  applyDeconCostUpdate,
   checkDeconRunBoundary,
+  capDeconUnit,
+  estimateDeconCallTokens,
   failDeconUnit,
   loadExtractableMaterial,
   loadRunningDeconJob,
   readDeconDerivedTextFor,
-  runDeconLlmCall,
   sha256DeconContent,
+  writeDeconCost,
   writeDeconPassState,
   type DeconBoundaryStop,
+  type DeconCostUpdatePayload,
 } from './deconRun';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
 } from '../db/chapterHeadings';
-import {
-  buildDeconStaticPrefixPrompt,
-  estimateDeconMessagesTokens,
-  getDeconLlmCore,
-  parseJsonObjectSlice,
-  runAdaptiveDeconRequests,
-  verifyDeconExampleQuotes,
-  type DeconGenerateText,
-} from './deconLlmCore';
-import {
-  DECON_ACP_CHUNK_MAX_UTF8_BYTES,
-  isDeconSlotAntigravityAcp,
-  shouldTriggerDeconAdaptiveSplit,
-} from './deconAcpBudget';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
+import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
+import { resolveJobTargetChapters } from './deconScope';
+import { getEffectiveDeconDictionary } from './p1ScopedStore';
+import { runDeconPassUnits } from './deconPassUnitRunner';
+import { extractDeconP1bChapter } from './p1ExtractUnit';
 import {
   decideDeconPassReentry,
   extractMaterialId,
@@ -523,72 +518,63 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
     synopses.set(row.chapterIndex, row.facts.synopsis);
   }
 
-  // 惰性资源面（CR-10）：词典 / LLM 内核只在确有章需要提取时判定加载——继承 facts 全 done
-  // 的重入不因资源缺失误 fail（原有前置检查让 IPC 面走不通）。
+  // 惰性资源面：词典优先继承材料级，局部范围回落 job 级 scoped product。
   let dictionaryLazy: DeconDictionary | null | undefined;
   const requireDictionary = (): DeconDictionary | null => {
-    if (dictionaryLazy === undefined)
-      dictionaryLazy = getDeconDictionary(job.materialRef, job.derivedHash);
+    if (dictionaryLazy === undefined) dictionaryLazy = getEffectiveDeconDictionary(jobId, job);
     return dictionaryLazy;
   };
   let generate: DeconGenerateText | undefined;
-
-  const stats: DeconP1bStats = {
-    chapters: material.chapters.length,
-    skipped: 0,
-    extracted: 0,
-    droppedNoAnchor: 0,
-    droppedMalformed: 0,
-    emptySegmentChapters: 0,
-    synopsisSentencesDropped: 0,
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const stats = emptyStats(targetChapters.length);
+  let sharedCost = job.cost;
+  const applyCostUpdate = (update: DeconCostUpdatePayload) => {
+    const next = applyDeconCostUpdate(sharedCost, 'p1b', update);
+    if (next !== sharedCost) {
+      sharedCost = next;
+      writeDeconCost(jobId, job, sharedCost, nowIso());
+    }
   };
-  let cost = job.cost;
 
-  const chapterRanges = mapChaptersToBlockRanges(blocks, material.chapters);
-  for (let ci = 0; ci < material.chapters.length; ci += 1) {
-    const chapter = material.chapters[ci]!;
-    // 中断韧性（CR-7）：任意章边界如实判别 pause/cancel/外部翻态（旧实现一律误报 paused）。
+  const chapterRanges = mapChaptersToBlockRanges(blocks, targetChapters);
+  interface WorkItem {
+    chapter: Material['chapters'][number];
+    unit: string;
+    segments: DeconP1bSegment[];
+  }
+  const workItems: WorkItem[] = [];
+  for (let ci = 0; ci < targetChapters.length; ci += 1) {
+    const chapter = targetChapters[ci]!;
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) return boundaryToP1bResult(stop, stats);
-
     const unit = String(chapter.index);
-    // CR-8：逐章 running 事件（best-effort——notify 注入缺省不发；成本一行对象可忽略）。
     deps.notify?.({ jobId, status: 'running', pass: 'p1b', unit });
     const existing = getDeconChapterFacts(job.materialRef, job.derivedHash, chapter.index);
     const state = getDeconPassState(jobId, 'p1b', unit);
-    const decision = decideDeconPassReentry(
-      state,
-      existing === null ? null : hashDeconFactsOutput(existing.facts),
-    );
-    if (decision === 'skip') {
+    if (
+      decideDeconPassReentry(
+        state,
+        existing === null ? null : hashDeconFactsOutput(existing.facts),
+      ) === 'skip'
+    ) {
       stats.skipped += 1;
       continue;
     }
-    // rerun / capped-hold → 本次尝试（capped-hold 经下方预算门再判：预算已调大则放行，仍超则再 cap）。
-
-    const failUnit = (
-      message: string,
-    ): { status: 'failed'; message: string; stats: DeconP1bStats } => {
+    const failUnit = (message: string): DeconP1bResult => {
       failDeconUnit(jobId, 'p1b', unit, message, nowIso());
       return { status: 'failed', message, stats };
     };
-
-    // 惰性资源判定（CR-10）——首章确需提取时才 fail（重入全 skip 的 job 零资源依赖）。
     if (generate === undefined) {
       generate = deps.generateText ?? getDeconLlmCore()?.generateText;
       if (generate === undefined) {
         return failUnit('拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试');
       }
     }
-    const dictionary = requireDictionary();
-    if (dictionary === null) {
+    if (requireDictionary() === null) {
       return failUnit('实体词典不存在（closure_decon_dictionary 无同指纹行）——先跑 P1a 再跑 P1b');
     }
-
     const segments = buildChapterSegments(blocks, chapter, chapterRanges[ci]);
     if (segments.length === 0) {
-      // CR-15：纯标记章/空白章跳过 + 计数——不 fail 整个 p1b 与 job（重跑此章零 LLM 调用，
-      // 幂等廉价；不落 facts 行——空 synopsis 违契约会污染滑窗）。
       stats.emptySegmentChapters += 1;
       getLogger().warn(
         { jobId, chapterIndex: chapter.index },
@@ -596,238 +582,109 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
       );
       continue;
     }
+    workItems.push({ chapter, unit, segments });
+  }
+  if (workItems.length === 0) return { status: 'done', stats };
 
-    writeDeconPassState(jobId, 'p1b', unit, 'running', null, nowIso());
-
-    const droppedBefore = stats.droppedNoAnchor; // 章级日志口径（delta——stats 本体是全章累计）
-    const mergedSynopsis: string[] = [];
-    const mergedEntities: DeconFacts['entities'] = [];
-    const mergedEvents: DeconFacts['events'] = [];
-    const mergedEdges: DeconFacts['relationshipEdges'] = [];
-    const mergedForeshadow: DeconFacts['foreshadowPlanted'] = [];
-    const mergedInfoGap: DeconFacts['infoGap'] = [];
-
-    for (const segment of segments) {
-      const user = buildDeconFactsUserPrompt({
+  const dictionary = requireDictionary()!;
+  const outcome = await runDeconPassUnits({
+    jobId,
+    job,
+    pass: 'p1b',
+    slot: 'extraction',
+    isAcp: isDeconSlotAntigravityAcp('extraction', deps.acpByteBudget),
+    items: workItems,
+    unitOf: (item) => item.unit,
+    labelOf: (item) => `p1b ${chLabel(item.chapter.index)}提取`,
+    nowIso,
+    getCost: () => sharedCost,
+    estUnitTokens: (item) =>
+      estimateDeconCallTokens(
+        DECON_P1B_SYSTEM_PROMPT,
+        derived.slice(item.chapter.charStart, item.chapter.charEnd),
+        DECON_P1B_FACTS_MAX_TOKENS,
+      ),
+    executeAttempt: async (item, _idx, _attempt, { corrective }) => {
+      writeDeconPassState(jobId, 'p1b', item.unit, 'running', null, nowIso());
+      return extractDeconP1bChapter({
+        jobId,
+        job,
+        chapterIndex: item.chapter.index,
+        chapterLabel: chLabel(item.chapter.index),
+        unit: item.unit,
+        segments: item.segments,
         dictionaryEntries: dictionary.entries,
-        prevSynopses: windowSynopses(synopses, chapter.index, chLabel),
+        prevSynopses: windowSynopses(synopses, item.chapter.index, chLabel),
         derived,
         blocks,
-        segment,
-      });
-      const call = await runDeconLlmCall({
-        jobId,
-        pass: 'p1b',
-        unit,
-        slot: 'extraction',
-        jsonCompletionAllowance: { version: 1, source: 'decon-p1b-facts' },
-        system: DECON_P1B_SYSTEM_PROMPT,
-        user,
-        maxTokens: DECON_P1B_FACTS_MAX_TOKENS,
-        budget: job.budget,
-        cost,
-        job,
-        generate,
+        generate: generate!,
+        getCost: () => sharedCost,
+        onCostUpdate: applyCostUpdate,
         notify: deps.notify,
         nowIso,
-        label: `p1b ${chLabel(chapter.index)}提取`,
+        acpByteBudget: deps.acpByteBudget,
+        corrective,
+        systemPrompt: DECON_P1B_SYSTEM_PROMPT,
+        maxTokens: DECON_P1B_FACTS_MAX_TOKENS,
+        maxItemsPerSegment: DECON_P1B_MAX_ITEMS_PER_SEGMENT,
+        buildUserPrompt: buildDeconFactsUserPrompt,
+        parseSegmentResponse: parseDeconFactsSegmentResponse,
+        capSynopsis: capDeconSynopsisToContract,
+        buildAnchor: buildDeconAnchor,
+        isQuoteInSpan,
       });
-      let segmentTexts: string[];
-      if (!call.ok) {
-        if (call.kind === 'budget-capped') {
-          capDeconUnit(jobId, 'p1b', unit, call.note, nowIso());
-          return { status: 'capped', message: call.note, stats };
-        }
-        if (shouldTriggerDeconAdaptiveSplit(call)) {
-          let cappedNote: string | null = null;
-          try {
-            const segLines: string[] = [];
-            for (let bi = segment.blockStart; bi < segment.blockEnd; bi++) {
-              segLines.push(`【P${bi}】${derived.slice(blocks[bi]!.start, blocks[bi]!.end)}`);
-            }
-            const segNumberedText = segLines.join('\n');
-            const acpMode = isDeconSlotAntigravityAcp('extraction', deps.acpByteBudget);
-            const baseTokens = estimateDeconMessagesTokens([{ content: DECON_P1B_SYSTEM_PROMPT }]);
-            const splitAnswers = await runAdaptiveDeconRequests({
-              source: segNumberedText,
-              inputLimit:
-                baseTokens +
-                128 +
-                Math.max(
-                  128,
-                  Math.floor(estimateDeconMessagesTokens([{ content: segNumberedText }]) * 0.6),
-                ),
-              maxRequestUtf8Bytes: acpMode ? DECON_ACP_CHUNK_MAX_UTF8_BYTES : null,
-              maxSplitDepth: 4,
-              maxTotalCalls: 12,
-              buildMessages: (sel) => {
-                const prefixTag = sel.part.startsWith('【P')
-                  ? ''
-                  : (segNumberedText
-                      .slice(0, sel.start)
-                      .match(/【P\d+】(?![\s\S]*【P\d+】)/)?.[0] ?? '');
-                return buildDeconStaticPrefixPrompt({
-                  subRole: 'fact-extractor',
-                  extraRubric: DECON_P1B_SYSTEM_PROMPT,
-                  selection: prefixTag ? { ...sel, part: `${prefixTag}${sel.part}` } : sel,
-                }).messages;
-              },
-              invoke: async (msgs) => {
-                const sub = await runDeconLlmCall({
-                  jobId,
-                  pass: 'p1b',
-                  unit,
-                  slot: 'extraction',
-                  jsonCompletionAllowance: { version: 1, source: 'decon-p1b-facts' },
-                  system: msgs[0]?.content ?? DECON_P1B_SYSTEM_PROMPT,
-                  user: msgs[1]?.content ?? user,
-                  maxTokens: DECON_P1B_FACTS_MAX_TOKENS,
-                  budget: job.budget,
-                  cost,
-                  job,
-                  generate: generate!,
-                  notify: deps.notify,
-                  nowIso,
-                  label: `p1b ${chLabel(chapter.index)}自适应二分`,
-                });
-                if (!sub.ok) {
-                  if (sub.kind === 'length') return { raw: '', finishReason: 'length' };
-                  if (sub.kind === 'budget-capped') {
-                    cappedNote = sub.note;
-                  }
-                  throw new Error(sub.note);
-                }
-                cost = sub.cost;
-                return { raw: sub.text, finishReason: 'stop' };
-              },
-            });
-            segmentTexts = splitAnswers.map((a) => a.raw);
-          } catch {
-            if (cappedNote !== null) {
-              capDeconUnit(jobId, 'p1b', unit, cappedNote, nowIso());
-              return { status: 'capped', message: cappedNote, stats };
-            }
-            return failUnit(`${call.note}——已挂起，不落半程产物`);
-          }
-        } else {
-          return failUnit(call.note);
-        }
-      } else {
-        cost = call.cost;
-        segmentTexts = [call.text];
-      }
-      for (const text of segmentTexts) {
-        const parsed = parseDeconFactsSegmentResponse(text);
-        if (parsed === null) {
-          return failUnit(
-            `${chLabel(chapter.index)}提取输出不可解析为 JSON 对象——整体拒收（不硬给 facts）`,
-          );
-        }
-        stats.droppedMalformed += parsed.droppedMalformed;
-        if (parsed.itemCount > DECON_P1B_MAX_ITEMS_PER_SEGMENT) {
-          return failUnit(
-            `${chLabel(chapter.index)}提取条目数 ${parsed.itemCount} 超过上限 ${DECON_P1B_MAX_ITEMS_PER_SEGMENT}——为避免静默截断已挂起（材料可能异常，请人工检查）`,
-          );
-        }
-        const quoteValid = (quote: string, spanText: string): boolean =>
-          isQuoteInSpan(quote, spanText) &&
-          verifyDeconExampleQuotes([quote], spanText, 1).verifiedQuotes.length > 0;
-        mergedSynopsis.push(parsed.output.synopsis);
-        for (const e of parsed.output.entities) {
-          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
-            stats.droppedNoAnchor += 1;
-            continue;
-          }
-          mergedEntities.push({ name: e.name, type: e.type, span });
-        }
-        for (const e of parsed.output.events) {
-          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
-            stats.droppedNoAnchor += 1;
-            continue;
-          }
-          mergedEvents.push({ what: e.what, ...(e.kernel === true ? { kernel: true } : {}), span });
-        }
-        for (const e of parsed.output.relationshipEdges) {
-          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
-            stats.droppedNoAnchor += 1;
-            continue;
-          }
-          mergedEdges.push({ from: e.from, to: e.to, kind: e.kind, span });
-        }
-        for (const e of parsed.output.foreshadowPlanted) {
-          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
-            stats.droppedNoAnchor += 1;
-            continue;
-          }
-          mergedForeshadow.push({ hint: e.hint, span });
-        }
-        for (const e of parsed.output.infoGap) {
-          const span = buildDeconAnchor(e.paraRange, segment, blocks, chapter.index);
-          if (span === null || !quoteValid(e.quote, derived.slice(span.charStart, span.charEnd))) {
-            stats.droppedNoAnchor += 1;
-            continue;
-          }
-          mergedInfoGap.push({ type: e.type, span });
-        }
-      }
-    }
-
-    // 多段章 synopsis 合并压回「一句-三句」契约（CR-14b——超限截断 + 计数）。
-    const synopsisCapped = capDeconSynopsisToContract(mergedSynopsis);
-    stats.synopsisSentencesDropped += synopsisCapped.droppedSentences;
-    const candidateFacts = {
-      synopsis: synopsisCapped.synopsis,
-      entities: mergedEntities,
-      events: mergedEvents,
-      relationshipEdges: mergedEdges,
-      foreshadowPlanted: mergedForeshadow,
-      infoGap: mergedInfoGap,
-    };
-    const validated = deconFactsSchema.safeParse(candidateFacts);
-    if (!validated.success) {
-      return failUnit(
-        `${chLabel(chapter.index)}合并 facts 未过契约校验（内部错误——锚定映射与契约漂移，请报告）`,
+    },
+    commitOk: (item, value) => {
+      const chapterHash = computeChapterContentHash(
+        derived.slice(item.chapter.charStart, item.chapter.charEnd),
       );
-    }
-    const facts = validated.data;
-
-    // 落库（产物 + pass_state done 同事务——崩溃不留半状态）。
-    const outputHash = hashDeconFactsOutput(facts);
-    getDb().transaction(() => {
-      upsertDeconChapterFacts({
-        materialRef: job.materialRef,
-        derivedHash: job.derivedHash,
-        chapterIndex: chapter.index,
-        facts,
-      });
-      upsertDeconPassState({
-        jobId,
-        pass: 'p1b',
-        unit,
-        status: 'done',
-        outputRef: `facts:${chapter.index}`,
-        outputHash,
-        updatedAt: nowIso(),
-      });
-    })();
-    if (stats.droppedNoAnchor > droppedBefore) {
-      getLogger().warn(
-        {
+      const outputHash = hashDeconFactsOutput(value.facts);
+      getDb().transaction(() => {
+        upsertDeconChapterFacts(
+          {
+            materialRef: job.materialRef,
+            derivedHash: job.derivedHash,
+            chapterIndex: item.chapter.index,
+            facts: value.facts,
+          },
+          chapterHash,
+        );
+        upsertDeconPassState({
           jobId,
-          chapterIndex: chapter.index,
-          droppedNoAnchor: stats.droppedNoAnchor - droppedBefore,
-        },
-        'decon p1b: items dropped for missing anchor (fabricated paraRange or quote) - no-anchor-no-keep discipline',
-      );
-    }
-    synopses.set(chapter.index, facts.synopsis);
-    stats.extracted += 1;
-  }
+          pass: 'p1b',
+          unit: item.unit,
+          status: 'done',
+          outputRef: `facts:${item.chapter.index}`,
+          outputHash,
+          updatedAt: nowIso(),
+        });
+      })();
+      stats.droppedNoAnchor += value.droppedNoAnchor;
+      stats.droppedMalformed += value.droppedMalformed;
+      stats.synopsisSentencesDropped += value.synopsisSentencesDropped;
+      if (value.droppedNoAnchor > 0) {
+        getLogger().warn(
+          { jobId, chapterIndex: item.chapter.index, droppedNoAnchor: value.droppedNoAnchor },
+          'decon p1b: items dropped for missing anchor - no-anchor-no-keep discipline',
+        );
+      }
+      synopses.set(item.chapter.index, value.facts.synopsis);
+      stats.extracted += 1;
+    },
+    onCapped: (item, note) => capDeconUnit(jobId, 'p1b', item.unit, note, nowIso()),
+  });
 
+  if (outcome.cappedMessage !== null) {
+    return { status: 'capped', message: outcome.cappedMessage, stats };
+  }
+  if (outcome.avalancheReason !== null) return { status: 'paused', stats };
+  if (outcome.stoppedByBoundary !== null)
+    return boundaryToP1bResult(outcome.stoppedByBoundary, stats);
+  if (outcome.fatalMessage !== null) {
+    const failUnitKey = workItems[outcome.completedCount]?.unit ?? workItems.at(-1)!.unit;
+    failDeconUnit(jobId, 'p1b', failUnitKey, outcome.fatalMessage, nowIso());
+    return { status: 'failed', message: outcome.fatalMessage, stats };
+  }
   return { status: 'done', stats };
 }
 

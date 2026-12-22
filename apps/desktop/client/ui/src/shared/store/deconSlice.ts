@@ -1,34 +1,4 @@
-/**
- * 「拆书」页 slice（E10.3b W6，design §8）——拆解会话清单/详情/进度/产物阅读的数据面。
- *
- * 数据面（机器级——closure_decon_* 表住 ~/.orison 引擎，跨项目存续）：job 清单（decon:list）
- * + 选中 job 详情（decon:get：passStates + canon + 词典/实体 + reviews + reportCounts）+
- * progress 进度图（decon:progress 事件）+ product/report 读面（闸门卡/产出阅读取数）。
- * IPC 全经 shared/api/decon（module-structure invariant）。
- *
- * **项目隔离（registerProjectReset）**：切项目或同路径重开时全量清空项目/双轨拆书缓存、
- * 选中态、报告/产物缓存、进度图、错误态与未消费材料预填意图，递增 `projectEpoch` 与全部
- * `reqSeq` 并取消 150ms 聚合定时器，防止旧项目（含 R18/私有拆书报告）在途响应写入新项目。
- *
- * 事件刷新三件套（spec/ui/state-management，mirror materialsSlice/craftSlice 全套）：
- * 1. **可见性门控**：decon:progress 事件入口先查 `activePage === 'decon'`，页面不可见即丢。
- * 2. **debounce 聚合窗**：终态事件（running 之外——done/paused/capped/stale/failed/cancelled）
- *    进固定 150ms 窗，到期 force 重拉清单 + 选中详情 + 报告 meta；运行中事件只 patch 进度图
- *    （廉价内存面——当前 pass/unit/elapsedMs 的徽章源）不开窗。
- * 3. **打开 force 补偿**：onDeconPageVisibility 只在关→开边沿 force 重拉（事件 best-effort
- *    可丢的读侧兜底）；App.tsx 按 activePage 接线。
- *
- * 进度图（deconProgress）持运行中事件；终态事件到达即删该 jobId 条目（状态/错误面回落
- * job 行——capped/failed 的 error 在 job 行，防双源分歧，mirror craftDistillProgress）。
- * **例外（CR-10 note 面）**：带非空 `note` 的终态事件（闸门暂停的「待人工确认」软提示）在图内
- * 留存供横幅消费——事件 best-effort 可丢，丢则回落 review 行判定的既有文案；续跑 running 事件
- * 自然覆盖。
- *
- * **闸门确认即续跑**（design §6 拍板①）：shell 的 decon:approve-review handler 是**唯一
- * start 所有者**（approve 成功即壳内自动 start + spawn 管线续跑——CR-3 单所有者纪律：正确性
- * 不靠幂等兜底）。slice 只做成功后刷新 detail（job 行翻 running 的可见反馈），**不再二次
- * invoke start**。
- */
+/** 「拆书」页 slice——拆解会话清单/详情/进度/产物阅读的数据面（IPC 全经 shared/api/decon）。 */
 import type { StateCreator } from 'zustand';
 import type {
   DeconApproveReviewResult,
@@ -143,7 +113,22 @@ export type DeconSlice = {
   loadDeconJobs: (force?: boolean) => Promise<void>;
   loadDeconJobDetail: (jobId: string, force?: boolean) => Promise<void>;
   createDeconJob: (input: DeconCreateInput) => Promise<DeconCreateResult>;
-  startDeconJob: (jobId: string, budget?: DeconBudgetInput) => Promise<DeconStartResult>;
+  startDeconJob: (
+    jobId: string,
+    budget?: DeconBudgetInput,
+    options?: {
+      retrySkippedUnits?: Array<{ pass: string; unit: string }> | 'all';
+      forceSkipUnit?: { pass: string; unit: string; note?: string };
+    },
+  ) => Promise<DeconStartResult>;
+  retrySkippedDeconUnits: (
+    jobId: string,
+    units: Array<{ pass: string; unit: string }> | 'all',
+  ) => Promise<DeconStartResult>;
+  forceSkipDeconUnit: (
+    jobId: string,
+    unit: { pass: string; unit: string; note?: string },
+  ) => Promise<DeconStartResult>;
   pauseDeconJob: (jobId: string) => Promise<DeconTransitionResult>;
   cancelDeconJob: (jobId: string) => Promise<DeconTransitionResult>;
   deleteDeconJob: (jobId: string) => Promise<DeconDeleteResult>;
@@ -437,12 +422,25 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
       return result;
     },
 
-    startDeconJob: async (jobId, budget) => {
+    startDeconJob: async (jobId, budget, options) => {
       const originEpoch = guard.epoch;
-      const result = await startDeconApi({ jobId, ...(budget !== undefined ? { budget } : {}) });
+      const result = await startDeconApi({
+        jobId,
+        ...(budget !== undefined ? { budget } : {}),
+        ...(options?.retrySkippedUnits !== undefined
+          ? { retrySkippedUnits: options.retrySkippedUnits }
+          : {}),
+        ...(options?.forceSkipUnit !== undefined ? { forceSkipUnit: options.forceSkipUnit } : {}),
+      });
       if (result.ok && originEpoch === guard.epoch) refreshAfterJobMutation(set, get);
       return result;
     },
+
+    retrySkippedDeconUnits: (jobId, units) =>
+      get().startDeconJob(jobId, undefined, { retrySkippedUnits: units }),
+
+    forceSkipDeconUnit: (jobId, unit) =>
+      get().startDeconJob(jobId, undefined, { forceSkipUnit: unit }),
 
     pauseDeconJob: async (jobId) => {
       const originEpoch = guard.epoch;

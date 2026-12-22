@@ -1,6 +1,12 @@
 import type { GatewayClaimsDesktopApi } from '../contracts/piDialoguePorts';
 import type { CreateAgentSessionInput } from './agentSessionTypes';
 type DesktopSessionPermMode = 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
+type MaterialScopedId = {
+  materialId: string;
+  projectId?: string;
+  projectDir?: string;
+  projectPath?: string;
+};
 import type {
   AgentBehaviorMode,
   AgentSkillInfo,
@@ -1133,18 +1139,12 @@ export interface ClosureDesktopApi {
       projectPath?: string;
       allowAdult?: boolean;
     }): Promise<MaterialDetail | null>;
-    deleteMaterial(input: {
-      materialId: string;
-      projectId?: string;
-      projectDir?: string;
-      projectPath?: string;
-    }): Promise<MaterialDeleteResult>;
-    reingestMaterial(input: {
-      materialId: string;
-      projectId?: string;
-      projectDir?: string;
-      projectPath?: string;
-    }): Promise<MaterialReingestResult>;
+    deleteMaterial(input: MaterialScopedId): Promise<MaterialDeleteResult>;
+    reingestMaterial(
+      input: MaterialScopedId & {
+        replacement?: { grantToken?: string; bufferBase64?: string; fileName?: string };
+      },
+    ): Promise<MaterialReingestResult>;
     importMaterials(
       input: Omit<MaterialsImportInput, 'absolutePaths'> & {
         absolutePaths?: string[];

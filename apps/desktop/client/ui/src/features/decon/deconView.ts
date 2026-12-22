@@ -102,10 +102,7 @@ export function deconReviewCheckpointKey(checkpoint: string): string {
   return `decon.review.${checkpoint}`;
 }
 
-/**
- * pass 标签路由：茎（p1a/p1b/p3a…）走 `decon.pass.<茎>`；带后缀的 p4:<dim> / p5:<kind> 走
- * `decon.pass.p4` / `decon.pass.p5` + 后缀键（维度/报告 kind 的 label 由调用方 t() 拼）。
- */
+/** pass 标签路由：茎（p1a/p1b/p3a…）走 `decon.pass.<茎>`；p4:<dim> / p5:<kind> 拼后缀键。 */
 export function deconPassLabel(pass: string): { stemKey: string; suffixKeys: string[] } {
   if (pass.startsWith('p4:')) {
     return { stemKey: 'decon.pass.p4', suffixKeys: [deconDimensionLabelKey(pass.slice(3))] };
@@ -116,14 +113,7 @@ export function deconPassLabel(pass: string): { stemKey: string; suffixKeys: str
   return { stemKey: `decon.pass.${pass}`, suffixKeys: [] };
 }
 
-/**
- * unit 标签路由产物（CR-1 拍板 B）：章引用优先**真实章标字面量**（`{literal}`——来自
- * detail.chapterLabels，壳侧 chapterHeadings 单源构建，零序号算术）；标签表缺键/未装载时
- * 回落 i18n 键 `decon.unit.materialChapter`（材料第 {index} 章——原始 index）。arc/scene 是
- * 拆书自身产物序（无外部真值可错位），维持 1 基 i18n 键；'all'/'arcs'/'stats' 单行哨兵走
- * 专项键（progress 路径与 report 路径共用——CR-17）；其余字面 unit（如 p2 域名 'world'）
- * 返回 null 由调用方回落原样。
- */
+/** unit 标签路由产物：章引用优先真实章标字面量，缺失回落 i18n 键。 */
 export type DeconUnitLabel = { key: string; index?: number } | { literal: string };
 
 /** 章 unit 标签：chapterLabels 命中 → 真实章标字面量；缺失 → 「材料第 {index} 章」键回落。 */
@@ -162,6 +152,7 @@ export type DeconPassSummary = {
   failed: number;
   capped: number;
   pending: number;
+  skipped_error: number;
 };
 
 /** 按 pass 全值聚合 unit 行（p1b 的 300 章行 → 一行 done 217/300）。保持首现序。 */
@@ -190,6 +181,7 @@ export function summarizeDeconPassStates(
       failed: 0,
       capped: 0,
       pending: 0,
+      skipped_error: 0,
     };
     for (const row of rows) {
       // U18/CR-6 化石防御（F16）：多 unit pass 的 ('all','failed') 行是非法形态化石（判据单源

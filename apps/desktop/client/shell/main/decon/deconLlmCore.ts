@@ -1,6 +1,7 @@
 import {
   parseJsonLoose,
   type DeconCost,
+  type DeconModelOverrides,
   type GenerationFinishReason,
 } from '@closure/shared-contracts';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
@@ -46,9 +47,14 @@ export type DeconGenerateText = (input: {
   nativeCost?: DeconCost;
 }>;
 
+export type DeconNativeOperationOptions =
+  import('../ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions & {
+    modelOverrides?: DeconModelOverrides;
+  };
+
 export interface DeconLlmCore {
   createOperation?: (
-    options: import('../ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+    options: DeconNativeOperationOptions,
   ) => import('../ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation;
   generateText: DeconGenerateText;
 }
@@ -78,12 +84,14 @@ const generateDecon: DeconGenerateText = async () => {
 
 const PRODUCTION_CORE: DeconLlmCore = {
   generateText: generateDecon,
-  createOperation: (options) =>
-    createNativePipelineOperation(
+  createOperation: (options) => {
+    const extractionOverride = options.modelOverrides?.extraction;
+    return createNativePipelineOperation(
       options,
       {
         extraction: {
           slot: 'extraction',
+          ...(extractionOverride !== undefined ? { explicitModelRef: extractionOverride } : {}),
           apiDefaults: { maxOutputTokens: 20480, generation: { temperature: 0 } },
         },
         'review-judge': {
@@ -96,7 +104,8 @@ const PRODUCTION_CORE: DeconLlmCore = {
         },
       },
       DECON_DEFAULT_MAX_TOKENS,
-    ),
+    );
+  },
 };
 
 export function installDeconLlmCoreProduction(): void {

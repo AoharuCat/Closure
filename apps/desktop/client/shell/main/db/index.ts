@@ -1,5 +1,6 @@
 import { initVectorProjection } from './vectorProjectionSchema';
 import { ensureLlmUsageLedgerExtendedColumns } from './llmUsageLedgerMigration';
+import { ensureDeconSchemaMigrations } from './closureDeconMigrations';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -1448,64 +1449,51 @@ function initSchema(db: Database.Database): void {
     );
   })();
 
-  // ─── E10.3a（task 09-05）W1：拆解管线表族（parent design §2.1-2.2——job/断点 + 材料级事实层三表 + canon）──────────
-  // 拆解 = 多 pass 倒推一本经 10.1 摄取的小说（P1 事实层→P2 canon→P3 计量→P4 手艺→P5 输出→P6 落卡）。
-  // 本族全 DERIVED（可 drop 重建——真相源 = 材料原件 + 派生 .md）；与 closure_craft_distill 台账同门
-  // （材料级记账），但断点粒度 = pass×unit 一等状态行（10.2 无相位级断点先例——本族即先例）。
-  //
-  // 🔑 材料生命周期联动（F-02，W6 接 materials:delete 级联）：
-  // - closure_decon_job 双指纹（material_content_hash 原件 + derived_hash 派生 .md）——重入/读取时
-  //   对现值校验，失配 → status='stale'（不静默沿用漂移锚点，用户确认重跑）。
-  // - 级联四清按 materialId 尾缀清本族全表（material_ref 恒以 `mat-<12hex>`（16 字符）结尾——
-  //   repository 用 substr(material_ref, -16) 精确匹配，生产写点值域单源在 deconMaterialRef）。
-  // - 事实层三表（facts/entity/dictionary）**材料级键控非 job 私有**（F-07）：新 job 同指纹直接
-  //   继承 P1 产物（粗拆→细拆迭代不重付事实层成本）——级联按材料清、job 删除不清三表。
-  //
-  // orphan/清扫纪律（F-01）：本族唯一写点 = decon 管线（W3+）与 deconJob 底座（W2）——无共享表
-  // 第二写者，清扫谓词按 material_ref 尾缀即生产值域全量（勿按 schema DEFAULT 假设）。
+  // Deconstruction pipeline tables (job/pass_state/facts/entity/dictionary/canon).
   db.exec(`
-    -- 拆解会话（一材料 × 一档位 = 一 job；同材料在途唯一 = 应用层 inflight 守卫，非表约束）。
-    -- status 含 pending/cancelled 两态为 W2 状态机生命周期补全（parent §2.1 六态素描之外）。
-    -- error 列：failed/capped 的诚实挂起 note（mirror closure_craft_distill.error）。
     CREATE TABLE IF NOT EXISTS closure_decon_job (
-      job_id                TEXT PRIMARY KEY,        -- decon-<12hex>
-      material_ref          TEXT NOT NULL,           -- 轨+id：global:mat-<sha12> | project:<5位>:mat-<sha12>
+      job_id                TEXT PRIMARY KEY,
+      material_ref          TEXT NOT NULL,
       tier                  TEXT NOT NULL CHECK (tier IN ('coarse','fine','deep')),
-      dimensions_json       TEXT NOT NULL DEFAULT '[]',  -- 维度子集（目的先行；枚举权威在 parent §6.0 矩阵）
+      dimensions_json       TEXT NOT NULL DEFAULT '[]',
+      scope_json            TEXT,
+      concurrency           INTEGER,
+      model_overrides_json  TEXT,
       status                TEXT NOT NULL CHECK (status IN ('pending','running','paused','done','failed','capped','stale','cancelled')),
-      budget_json           TEXT NOT NULL,           -- deconBudgetSchema
-      cost_json             TEXT NOT NULL,           -- deconCostSchema（实际累计——预估对照面）
-      material_content_hash TEXT NOT NULL,           -- 🔑 双指纹①：create 时材料原件 hash（F-02 stale 门控）
-      derived_hash          TEXT NOT NULL,           -- 🔑 双指纹②：create 时派生 .md hash（锚定基面）
-      error                 TEXT,                    -- failed/capped 原因（诚实挂起 note）
+      budget_json           TEXT NOT NULL,
+      cost_json             TEXT NOT NULL,
+      material_content_hash TEXT NOT NULL,
+      derived_hash          TEXT NOT NULL,
+      error                 TEXT,
       created_at            TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    -- 同材料在途守卫查询路径 + 列表页。
     CREATE INDEX IF NOT EXISTS idx_closure_decon_job_material
       ON closure_decon_job (material_ref, status);
 
-    -- 断点状态行（pass×unit 一等状态——台账式幂等重入的粒度面；UNIQUE(job_id,pass,unit) 即 PK）。
-    -- pass 形态 p1a|p1b|p1c|p2|p3a|p3b|p4:<dim>|p5:<kind>|p6（动态后缀，zod 层校验，DDL 不 CHECK）。
     CREATE TABLE IF NOT EXISTS closure_decon_pass_state (
       job_id      TEXT NOT NULL,
       pass        TEXT NOT NULL,
-      unit        TEXT NOT NULL,                     -- 章号(p1b)/域名(p2)/维度(p4)/单行哨兵 'all'
-      status      TEXT NOT NULL CHECK (status IN ('pending','running','done','failed','capped')),
-      output_ref  TEXT,                              -- 产物行稳定引用（表+键，如 facts:3 / canon:world）
-      output_hash TEXT,                              -- 产物内容 hash（重入校验防 stale 产物静默沿用）
+      unit        TEXT NOT NULL,
+      status      TEXT NOT NULL CHECK (status IN ('pending','running','done','failed','capped','skipped_error')),
+      output_ref  TEXT,
+      output_hash TEXT,
+      error_kind  TEXT,
+      error_note  TEXT,
       updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (job_id, pass, unit)
     );
 
-    -- P1b 逐章 facts（材料级键控——F-07 跨 job 复用；facts_json = deconFactsSchema camelCase 原样）。
     CREATE TABLE IF NOT EXISTS closure_decon_facts (
-      material_ref  TEXT NOT NULL,
-      derived_hash  TEXT NOT NULL,
-      chapter_index INTEGER NOT NULL,
-      facts_json    TEXT NOT NULL,
+      material_ref         TEXT NOT NULL,
+      derived_hash         TEXT NOT NULL,
+      chapter_index        INTEGER NOT NULL,
+      facts_json           TEXT NOT NULL,
+      chapter_content_hash TEXT,
       PRIMARY KEY (material_ref, derived_hash, chapter_index)
     );
+    CREATE INDEX IF NOT EXISTS idx_closure_decon_facts_mat_chhash
+      ON closure_decon_facts (material_ref, chapter_content_hash);
 
     -- P1c 聚合实体（材料级键控；别名归并后聚合行——canonical_name 域内唯一）。
     CREATE TABLE IF NOT EXISTS closure_decon_entity (
@@ -1543,6 +1531,7 @@ function initSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_closure_canon_entry_job
       ON closure_canon_entry (job_id, domain);
   `);
+  ensureDeconSchemaMigrations(db);
 
   // ─── E10.3b（task 09-05）W1：拆解 child B 三表（product / report / review——child B design §1，
   //    全 job 键控非材料级：P3-P6 产物属会话，级联随 decon:delete / materials:delete 走）──────────

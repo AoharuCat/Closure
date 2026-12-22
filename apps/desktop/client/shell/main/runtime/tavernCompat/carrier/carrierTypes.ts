@@ -51,6 +51,7 @@ export interface TavernCarrierExecutionMetadata {
   readonly clippedParams: readonly ClippedParamDiagnostic[];
   readonly bridgeDiagnostics?: TavernBridgeDiagnostics;
   readonly escalatedToTavernCompat: boolean;
+  readonly backgroundBreakOnlyRescueUsed?: boolean;
   readonly secondaryFallbackUsed?: Exclude<TavernEscalationFallback, 'none'>;
   readonly requiresStreamReplacedNotice: boolean;
   readonly interceptedDraftDiscarded: boolean;
@@ -75,7 +76,8 @@ export interface TavernCarrierRuntimeDeps {
     projectPath: string,
     opts?: { targetChapterId?: string },
   ) => EffectiveRatingTrackDecision;
-  readonly readBinding?: (projectPath: string) => TavernProjectBinding;
+  readonly readBinding?: (projectPath: string) => TavernProjectBinding | null;
+  readonly readGlobalBinding?: () => TavernProjectBinding;
   readonly readModelConfig?: () => Pick<ModelConfig, 'keys' | 'enhancedGeneration'> | undefined;
   readonly resolveModelByRef?: (ref: ModelRef) => ResolvedModel;
   readonly onCommitAssistantMessage?: (
@@ -91,6 +93,7 @@ export interface TavernCarrierCallOptions {
   readonly targetChapterId?: string;
   readonly scene?: TavernSceneKey;
   readonly roleId?: string;
+  readonly operationSource?: string;
   readonly sceneContext?: Partial<SceneGateContext>;
   readonly tavernEscalationFallback?: TavernEscalationFallback;
   readonly onStreamReplacedNotice?: (notice: TavernStreamReplacedNotice) => void;

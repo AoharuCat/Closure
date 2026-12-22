@@ -476,6 +476,15 @@ craft:
 
 # ── materials ──
 materials:
+  replaceSource:
+    action: "更新來源檔（追更）"
+    confirmTitle: "更新來源檔並保留拆書紀錄？"
+    confirmMessage: "將替換「{name}」的來源檔，保留既有拆書紀錄，後續僅增量拆解新增或異動章節。"
+    confirmLabel: "選擇新檔案"
+    succeeded: "已更新「{name}」的來源檔"
+    failed: "更新來源檔失敗：{message}"
+    deconInflight: "目前材料正在拆書中，請等待結束或暫停後再更新來源檔。"
+    pickerUnavailable: "目前環境不支援選擇本機檔案。"
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

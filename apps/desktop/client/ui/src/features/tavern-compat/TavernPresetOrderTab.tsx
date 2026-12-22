@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-  patchTavernBindingForTrack,
   resolveTavernSamplingOverridePolicy,
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
@@ -36,7 +35,7 @@ import { groupOrderedPromptRows, type PromptModuleGroup } from './tavernPresetGr
 import {
   applyPromptEnabledOverrides,
   countActivePromptOverrides,
-  persistTavernProjectBindingPatch,
+  persistTavernScopedBindingPatch,
 } from './tavernBindingOverrides';
 import {
   useTavernPresetOrderActions,
@@ -51,6 +50,7 @@ import {
 } from './tavernPresetOrderHelpers';
 
 export interface TavernPresetOrderTabProps {
+  scope?: 'global' | 'project';
   projectPath: string | null;
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
@@ -60,6 +60,7 @@ export interface TavernPresetOrderTabProps {
 }
 
 export function TavernPresetOrderTab({
+  scope,
   projectPath,
   track = 'all_ages',
   isSandboxShowcase,
@@ -70,8 +71,12 @@ export function TavernPresetOrderTab({
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
   const loadOverview = useTavernCompatStore((s) => s.loadOverview);
+  const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
+  const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
+  const effectiveScope: 'global' | 'project' = projectPath ? (scope ?? 'project') : 'global';
+  const activeBinding = effectiveScope === 'global' ? globalBinding : projectBinding;
 
   const [preset, setPreset] = useState<TavernPresetAsset | null>(null);
   const [loading, setLoading] = useState(false);
@@ -133,17 +138,18 @@ export function TavernPresetOrderTab({
   );
 
   const trackConfig = useMemo(
-    () => resolveTavernTrackConfig(projectBinding, track),
-    [projectBinding, track],
+    () => resolveTavernTrackConfig(activeBinding, track),
+    [activeBinding, track],
   );
+  const overrideScopePath = effectiveScope === 'project' ? projectPath : null;
   const promptEnabledOverrides = trackConfig.promptEnabledOverrides;
   const allRows = useMemo<ResolvedPromptRow[]>(
-    () => applyPromptEnabledOverrides(baseRows, projectPath, promptEnabledOverrides),
-    [baseRows, projectPath, promptEnabledOverrides],
+    () => applyPromptEnabledOverrides(baseRows, overrideScopePath, promptEnabledOverrides),
+    [baseRows, overrideScopePath, promptEnabledOverrides],
   );
   const overrideCount = useMemo(
-    () => countActivePromptOverrides(baseRows, projectPath, promptEnabledOverrides),
-    [baseRows, projectPath, promptEnabledOverrides],
+    () => countActivePromptOverrides(baseRows, overrideScopePath, promptEnabledOverrides),
+    [baseRows, overrideScopePath, promptEnabledOverrides],
   );
 
   const defaultViewMode: PresetPromptViewMode = allRows.length >= 20 ? 'grouped' : 'flat';
@@ -207,17 +213,27 @@ export function TavernPresetOrderTab({
   const samplingPolicy = resolveTavernSamplingOverridePolicy(trackConfig.samplingOverridePolicy);
   const handleSamplingPolicyChange = useCallback(
     async (next: TavernSamplingOverridePolicy) => {
-      await persistTavernProjectBindingPatch({
+      await persistTavernScopedBindingPatch({
+        scope: effectiveScope,
         projectPath,
         isSandboxShowcase,
-        buildNext: (previous) =>
-          patchTavernBindingForTrack(previous, track, { samplingOverridePolicy: next }),
+        track,
+        buildTrackPatch: () => ({ samplingOverridePolicy: next }),
+        saveGlobalBinding,
         saveProjectBinding,
         setSaving,
         t,
       });
     },
-    [isSandboxShowcase, projectPath, saveProjectBinding, t, track],
+    [
+      effectiveScope,
+      isSandboxShowcase,
+      projectPath,
+      saveGlobalBinding,
+      saveProjectBinding,
+      t,
+      track,
+    ],
   );
 
   const handleAnnounce = useCallback(
@@ -290,7 +306,7 @@ export function TavernPresetOrderTab({
         filterMode={filterMode}
         viewMode={viewMode}
         overrideCount={overrideCount}
-        canResetOverrides={Boolean(projectPath) && !isSandboxShowcase}
+        canResetOverrides={Boolean(overrideScopePath) && !isSandboxShowcase}
         onImportClick={() => fileInputRef.current?.click()}
         onExportClick={() => void handleExportPreset()}
         onNewEntryClick={() => {
@@ -384,7 +400,7 @@ export function TavernPresetOrderTab({
             <TavernSamplingParamsSection
               sampling={preset.sampling}
               samplingPolicy={samplingPolicy}
-              policyDisabled={!projectPath || isSandboxShowcase || saving}
+              policyDisabled={isSandboxShowcase || saving}
               disabled={isSandboxShowcase}
               saving={saving}
               onSave={handleSaveSampling}
@@ -395,6 +411,7 @@ export function TavernPresetOrderTab({
         )}
 
         <TavernInlineCustomPromptCard
+          scope={effectiveScope}
           projectPath={projectPath}
           track={track}
           isSandboxShowcase={isSandboxShowcase}

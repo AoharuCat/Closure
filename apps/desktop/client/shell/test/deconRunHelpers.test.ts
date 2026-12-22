@@ -33,24 +33,43 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-vi.mock('@closure/desktop-agent', () => ({
+vi.mock('@closure/desktop-agent', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/desktop-agent')>()),
   resolveTaskModel: vi.fn(),
   assignmentThinkingControl: vi.fn(),
 }));
-vi.mock('@closure/model-protocols', () => ({ generateText: vi.fn(), generateEmbeddings: vi.fn() }));
+vi.mock('@closure/model-protocols', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/model-protocols')>()),
+  generateText: vi.fn(),
+  generateEmbeddings: vi.fn(),
+}));
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { getDeconJob, upsertDeconJob } from '../main/db/closure-decon';
+import { getDeconJob, getDeconPassState, upsertDeconJob } from '../main/db/closure-decon';
 import type { DeconGenerateText } from '../main/decon/deconLlmCore';
 import {
   DECON_LLM_RETRY_ESCALATE,
   DECON_MATERIAL_FAILED_STREAK,
   DECON_MATERIAL_LOAD_RETRY_ATTEMPTS,
+  applyDeconCostUpdate,
   loadExtractableMaterial,
+  pauseDeconJobOnAvalanche,
   runDeconLlmCall,
+  skipDeconUnitWithError,
 } from '../main/decon/deconRun';
 import { estimateDeconCallTokens } from '../main/decon/deconRun';
+import {
+  DECON_CONTENT_FILTER_SAFE_NOTE,
+  classifyDeconUnitError,
+  computeDeconBackoffMs,
+  createDeconAvalancheBreaker,
+} from '../main/decon/deconErrorClassifier';
+import {
+  DeconBudgetReservationGate,
+  resolveEffectiveDeconConcurrency,
+  runWindowedDeconUnits,
+} from '../main/decon/deconConcurrencyPool';
 
 let sqliteUsable = true;
 try {
@@ -503,4 +522,374 @@ maybe('runDeconLlmCall（C3 截断升帽重试脚手架）', () => {
       runDeconLlmCall({ ...CALL_BASE, budget: job.budget, cost: job.cost, job, generate: gen }),
     ).rejects.toThrow('已删除');
   });
+
+  it('skipDeconUnitWithError 与 pauseDeconJobOnAvalanche 落库隔离状态且不丢失断点', () => {
+    const job = seedJob('decon-bbbbbbbb0001', null);
+    skipDeconUnitWithError(
+      job.jobId,
+      'p1b',
+      '2',
+      'content_filter',
+      DECON_CONTENT_FILTER_SAFE_NOTE,
+      '2026-09-12T00:01:00.000Z',
+    );
+    const state = getDeconPassState(job.jobId, 'p1b', '2');
+    expect(state?.status).toBe('skipped_error');
+    expect(state?.errorKind).toBe('content_filter');
+    expect(state?.errorNote).toBe(DECON_CONTENT_FILTER_SAFE_NOTE);
+    expect(getDeconJob(job.jobId)?.status).toBe('running');
+
+    expect(
+      pauseDeconJobOnAvalanche(job.jobId, '连续 5 个单元异常跳过', '2026-09-12T00:02:00.000Z'),
+    ).toBe(true);
+    const paused = getDeconJob(job.jobId);
+    expect(paused?.status).toBe('paused');
+    expect(paused?.error).toContain('连续 5 个单元异常跳过');
+  });
+});
+
+describe('deconErrorClassifier（五类错误分类、退避与防雪崩熔断）', () => {
+  it('准确细分 5 类单章错误且 content_filter 绝不落原始敏感正文', () => {
+    const sensitive = '原始敏感段落文本-SECRET_STORY_BODY';
+    const cf = classifyDeconUnitError(new Error(`content_filter blocked: ${sensitive}`), {
+      finishReason: 'content_filter',
+    });
+    expect(cf.kind).toBe('content_filter');
+    expect(cf.retryable).toBe(false);
+    expect(cf.abortJob).toBe(false);
+    expect(cf.sanitizedNote).toBe(DECON_CONTENT_FILTER_SAFE_NOTE);
+    expect(cf.sanitizedNote).not.toContain(sensitive);
+
+    const rl = classifyDeconUnitError(
+      Object.assign(new Error('429 Too Many Requests'), { status: 429 }),
+    );
+    expect(rl.kind).toBe('rate_limit');
+    expect(rl.maxRetries).toBe(3);
+    expect(rl.triggerAimdBackoff).toBe(true);
+
+    const net = classifyDeconUnitError(
+      Object.assign(new Error('503 service unavailable'), { status: 503 }),
+    );
+    expect(net.kind).toBe('network_transient');
+    expect(net.maxRetries).toBe(3);
+
+    const parse = classifyDeconUnitError(new SyntaxError('Unexpected token } in JSON'));
+    expect(parse.kind).toBe('parse_or_schema');
+    expect(parse.maxRetries).toBe(1);
+
+    const fatal = classifyDeconUnitError(
+      Object.assign(new Error('401 invalid api key sk-1234567890abcd'), { status: 401 }),
+    );
+    expect(fatal.kind).toBe('fatal_config');
+    expect(fatal.abortJob).toBe(true);
+    expect(fatal.sanitizedNote).not.toContain('sk-1234567890abcd');
+  });
+
+  it('退避时延符合 2s/6s/18s（网络）与 5s/15s/45s（429）且审核/致命为 0', () => {
+    expect([0, 1, 2].map((i) => computeDeconBackoffMs('network_transient', i, () => 0))).toEqual([
+      2_000, 6_000, 18_000,
+    ]);
+    expect([0, 1, 2].map((i) => computeDeconBackoffMs('rate_limit', i, () => 0))).toEqual([
+      5_000, 15_000, 45_000,
+    ]);
+    expect(computeDeconBackoffMs('content_filter', 0)).toBe(0);
+    expect(computeDeconBackoffMs('fatal_config', 0)).toBe(0);
+    expect(computeDeconBackoffMs('parse_or_schema', 0)).toBe(500);
+    expect(computeDeconBackoffMs('parse_or_schema', 1)).toBe(0);
+  });
+
+  it('防雪崩熔断：非 content_filter 连续 5 错触发暂停，content_filter 不计连错，>20% 且 >=10 触发暂停', () => {
+    const breaker = createDeconAvalancheBreaker();
+    for (let i = 0; i < 4; i += 1) {
+      expect(breaker.recordSkippedError('network_transient').tripped).toBe(false);
+    }
+    expect(breaker.recordSkippedError('content_filter').tripped).toBe(false);
+    const fifth = breaker.recordSkippedError('rate_limit');
+    expect(fifth.tripped).toBe(true);
+    expect(fifth.consecutiveNonFilterErrors).toBe(5);
+
+    const ratioBreaker = createDeconAvalancheBreaker();
+    for (let i = 0; i < 10; i += 1) {
+      ratioBreaker.recordSuccess();
+      ratioBreaker.recordSuccess();
+      const snap = ratioBreaker.recordSkippedError('content_filter');
+      if (i < 9) expect(snap.tripped).toBe(false);
+      else expect(snap.tripped).toBe(true);
+    }
+  });
+});
+
+describe('deconConcurrencyPool（并发裁决、预留预算门、首包串行与顺序提交不变量）', () => {
+  it('resolveEffectiveDeconConcurrency：云端默认 3，ACP/CLI/本地回环/预算不足强制降 1', () => {
+    expect(
+      resolveEffectiveDeconConcurrency({
+        slot: 'extraction',
+        isAcp: false,
+        protocol: 'openai-compatible',
+      }),
+    ).toBe(3);
+    expect(
+      resolveEffectiveDeconConcurrency({
+        requested: 5,
+        slot: 'extraction',
+        isAcp: false,
+        protocol: 'openai-compatible',
+        providerUrl: 'https://api.example.com/v1',
+      }),
+    ).toBe(5);
+    expect(
+      resolveEffectiveDeconConcurrency({ requested: 5, slot: 'extraction', isAcp: true }),
+    ).toBe(1);
+    expect(
+      resolveEffectiveDeconConcurrency({
+        requested: 4,
+        slot: 'extraction',
+        isAcp: false,
+        protocol: 'codex-cli',
+      }),
+    ).toBe(1);
+    expect(
+      resolveEffectiveDeconConcurrency({
+        requested: 4,
+        slot: 'extraction',
+        isAcp: false,
+        providerUrl: 'http://127.0.0.1:11434/v1',
+      }),
+    ).toBe(1);
+    expect(
+      resolveEffectiveDeconConcurrency({
+        requested: 4,
+        slot: 'extraction',
+        isAcp: false,
+        remainingBudgetTokens: 1_500,
+        estUnitTokens: 1_000,
+      }),
+    ).toBe(1);
+  });
+
+  it('DeconBudgetReservationGate 预扣防止并发击穿 totalTokens 上限，结算释放配额', () => {
+    const gate = new DeconBudgetReservationGate(
+      { totalTokens: 2_500, perPass: { p1b: 2_200 } },
+      { totalTokens: 0, calls: 0, byPass: {}, estimated: false },
+    );
+    const r1 = gate.tryReserve('p1b', 1_000);
+    const r2 = gate.tryReserve('p1b', 1_000);
+    const r3 = gate.tryReserve('p1b', 1_000);
+    expect(r1.ok).toBe(true);
+    expect(r2.ok).toBe(true);
+    expect(r3.ok).toBe(false);
+    if (r1.ok) {
+      gate.settle(r1.token, {
+        totalTokens: 600,
+        calls: 1,
+        byPass: { p1b: { tokens: 600, calls: 1 } },
+        estimated: false,
+      });
+    }
+    const r4 = gate.tryReserve('p1b', 500);
+    expect(r4.ok).toBe(true);
+    if (r2.ok) gate.release(r2.token);
+    if (r4.ok) gate.release(r4.token);
+    expect(gate.getSnapshot().reservedTotalTokens).toBe(0);
+  });
+
+  it('runWindowedDeconUnits：首包串行 + 乱序返回仍严格按 nextCommitIdx 顺序提交 + 429 AIMD 降速', async () => {
+    const events: string[] = [];
+    const committed: number[] = [];
+    const delays = [30, 50, 10, 40, 5];
+
+    const outcome = await runWindowedDeconUnits({
+      items: [0, 1, 2, 3, 4],
+      initialConcurrency: 3,
+      serialRootAdmission: true,
+      executeUnit: async (item, idx, ctx) => {
+        events.push(`start:${idx}`);
+        await new Promise((r) => setTimeout(r, delays[idx]));
+        if (idx === 2) ctx.notifyRateLimit();
+        events.push(`done:${idx}`);
+        return item * 10;
+      },
+      commitInOrder: (_item, result, idx) => {
+        events.push(`commit:${idx}`);
+        committed.push(result);
+      },
+    });
+
+    expect(outcome.fatalError).toBeUndefined();
+    expect(outcome.completedCount).toBe(5);
+    expect(outcome.finalConcurrency).toBe(2);
+    expect(committed).toEqual([0, 10, 20, 30, 40]);
+    expect(events.indexOf('commit:0')).toBeLessThan(events.indexOf('start:1'));
+  });
+
+  it('runWindowedDeconUnits：外部 AbortSignal 在等待期触发时立即唤醒退出', async () => {
+    const ac = new AbortController();
+    const outcome = await runWindowedDeconUnits({
+      items: [0, 1],
+      initialConcurrency: 2,
+      serialRootAdmission: false,
+      signal: ac.signal,
+      executeUnit: async (_item, idx, ctx) => {
+        if (idx === 0) setTimeout(() => ac.abort(), 15);
+        await new Promise<void>((resolve) => {
+          if (ctx.signal.aborted) return resolve();
+          ctx.signal.addEventListener('abort', () => resolve(), { once: true });
+        });
+        return idx;
+      },
+      commitInOrder: () => undefined,
+    });
+    expect(outcome.aborted).toBe(true);
+    expect(outcome.completedCount).toBe(0);
+  });
+});
+
+describe('审查回归：并发单源记账 + content_filter/length/fatal cause 保留', () => {
+  it('applyDeconCostUpdate：nativeCost 并发单调合并不叠算且完整保留 nativeAccounting；callCostDelta 线性累加', () => {
+    const acc1 = {
+      complete: true as const,
+      knownSettledTokens: 1200,
+      heldTokens: 0,
+      hasUnknown: false,
+      hasViolation: false,
+      nativeOperations: [{ sessionId: 's1', originalRequestId: 'r1' }],
+    };
+    const acc2 = {
+      complete: true as const,
+      knownSettledTokens: 2500,
+      heldTokens: 0,
+      hasUnknown: false,
+      hasViolation: false,
+      nativeOperations: [{ sessionId: 's1', originalRequestId: 'r1' }],
+    };
+    const initial = { totalTokens: 0, calls: 0, byPass: {}, estimated: true };
+    const after1 = applyDeconCostUpdate(initial, 'p1b', {
+      nativeCost: {
+        totalTokens: 1200,
+        calls: 1,
+        byPass: { p1b: { tokens: 1200, calls: 1 } },
+        estimated: false,
+        nativeAccounting: acc1,
+      },
+    });
+    const after2 = applyDeconCostUpdate(after1, 'p1b', {
+      nativeCost: {
+        totalTokens: 2500,
+        calls: 2,
+        byPass: { p1b: { tokens: 2500, calls: 2 } },
+        estimated: false,
+        nativeAccounting: acc2,
+      },
+    });
+    expect(after2.totalTokens).toBe(2500);
+    expect(after2.calls).toBe(2);
+    expect(after2.nativeAccounting).toEqual(acc2);
+    // 较旧的并发回报乱序到达时，绝不倒退 totalTokens 也绝不丢 nativeAccounting
+    const afterStale = applyDeconCostUpdate(after2, 'p1b', {
+      nativeCost: {
+        totalTokens: 1200,
+        calls: 1,
+        byPass: { p1b: { tokens: 1200, calls: 1 } },
+        estimated: false,
+        nativeAccounting: acc1,
+      },
+    });
+    expect(afterStale.totalTokens).toBe(2500);
+    expect(afterStale.nativeAccounting).toEqual(acc2);
+
+    const delta1 = applyDeconCostUpdate(initial, 'p1b', {
+      callCostDelta: { tokens: 300, calls: 1, estimated: false },
+    });
+    const delta2 = applyDeconCostUpdate(delta1, 'p1b', {
+      callCostDelta: { tokens: 450, calls: 1, estimated: true },
+    });
+    expect(delta2.totalTokens).toBe(750);
+    expect(delta2.calls).toBe(2);
+    expect(delta2.estimated).toBe(true);
+  });
+
+  maybe(
+    'runDeconLlmCall：deferCostWrite / content_filter+空文本 / cause 透传与 length 分类',
+    () => {
+      it('deferCostWrite=true 不直接改 SQLite，且 content_filter+空文本返回 content-filter 而非 empty', async () => {
+        const job = seedJob('decon-cccccccc0001', null);
+        const cf = await runDeconLlmCall({
+          ...CALL_BASE,
+          jobId: job.jobId,
+          budget: job.budget,
+          cost: job.cost,
+          job,
+          deferCostWrite: true,
+          generate: async () => ({
+            text: '   ',
+            finishReason: 'content_filter',
+            usage: { totalTokens: 120 },
+          }),
+        });
+        expect(cf.ok).toBe(false);
+        if (cf.ok) return;
+        expect(cf.kind).toBe('content-filter');
+        expect(cf.finishReason).toBe('content_filter');
+        expect(cf.callCostDelta).toEqual({ tokens: 120, calls: 1, estimated: false });
+        expect(getDeconJob(job.jobId)?.cost.calls).toBe(0);
+      });
+
+      it('401/403/LocalOnlyModelBlockedError 透出 cause 且立即分类为 fatal_config（abortJob=true）；length 不误落 network_transient', async () => {
+        const job = seedJob('decon-cccccccc0002', null);
+        const authErr = Object.assign(new Error('Unauthorized'), { status: 401 });
+        const r1 = await runDeconLlmCall({
+          ...CALL_BASE,
+          jobId: job.jobId,
+          budget: job.budget,
+          cost: job.cost,
+          job,
+          deferCostWrite: true,
+          generate: async () => {
+            throw authErr;
+          },
+        });
+        expect(r1.ok).toBe(false);
+        if (r1.ok) return;
+        expect(r1.cause).toBe(authErr);
+        expect(classifyDeconUnitError(r1.cause).kind).toBe('fatal_config');
+        expect(classifyDeconUnitError(r1.cause).abortJob).toBe(true);
+
+        const localErr = Object.assign(new Error('cloud model blocked'), {
+          name: 'LocalOnlyModelBlockedError',
+        });
+        const r2 = await runDeconLlmCall({
+          ...CALL_BASE,
+          jobId: job.jobId,
+          budget: job.budget,
+          cost: job.cost,
+          job,
+          deferCostWrite: true,
+          generate: async () => {
+            throw localErr;
+          },
+        });
+        expect(r2.ok).toBe(false);
+        if (r2.ok) return;
+        expect(classifyDeconUnitError(r2.cause).kind).toBe('fatal_config');
+        expect(classifyDeconUnitError(r2.cause).abortJob).toBe(true);
+
+        const lenClassified = classifyDeconUnitError(new Error('truncated'), {
+          finishReason: 'length',
+          kindHint: 'length',
+        });
+        expect(lenClassified.kind).toBe('parse_or_schema');
+        expect(lenClassified.retryable).toBe(false);
+        expect(lenClassified.maxRetries).toBe(0);
+
+        for (const staleMsg of [
+          'pi operation: decon-source-or-state-stale',
+          'pi operation: decon-accounting-original-missing',
+        ]) {
+          const staleErr = classifyDeconUnitError(new Error(staleMsg));
+          expect(staleErr.kind).toBe('fatal_config');
+          expect(staleErr.abortJob).toBe(true);
+        }
+      });
+    },
+  );
 });

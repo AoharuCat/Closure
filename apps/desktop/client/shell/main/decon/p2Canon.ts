@@ -13,9 +13,18 @@ import { DECON_CANON_DOMAINS, deconCanonEntrySchema } from '@closure/shared-cont
 import {
   getDeconPassState,
   listDeconChapterFacts,
-  listDeconEntities,
   replaceDeconCanonEntriesWithPassState,
 } from '../db/closure-decon';
+import { resolveJobTargetChapters } from './deconScope';
+import { listEffectiveDeconEntities } from './p1ScopedStore';
+import {
+  filterFactsToTargetChapters,
+  resolveDeconP2TierQuotas,
+  selectDecileBalancedScoredIndices,
+  splitTimelineEventsIntoBatches,
+  type DeconP2TierQuotas,
+} from './p2TierScaling';
+import { buildCharacterCanonEntries, runCoreCharacterPortraits } from './p2PortraitRunner';
 import { listDeconCanonEntries } from '../db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
 import { getLogger } from '../logger';
@@ -37,6 +46,7 @@ import {
   readDeconDerivedTextFor,
   runDeconLlmCall,
   sha256DeconContent,
+  type DeconBoundaryStop,
 } from './deconRun';
 import {
   getDeconLlmCore,
@@ -52,46 +62,21 @@ import {
   transitionDeconJob,
 } from './deconJob';
 
-// ── P2 canon 六域装配（world / rule / character / tone / timeline / relationship）──
-// 做薄纪律：不复述情节，不写项目 asset_cards（C5 边界）；无锚不立行（anchors min(1)）。
-// - character / relationship：P1c 实体 + 逐章关系边聚合（别名归 canonical），LLM 补画像（C3/C6/C7 槽）。
-// - world / rule / tone：候选供给式召回（F-04，段号约束 + quote 子串核验，不裸读 synopsis）。
-// - timeline：事件按章序标注 storyTimeLabel/timeOrder/device；纯代码判回退，review-judge 复核有意装置。
-// 断点：pass='p2' unit=域名；replace + pass_state 同事务；全部 LLM 调用受 capped 预算门控制。
-// 消费面：deconIpc canon 浏览面 / 同人-1 epic（C1-C9）。
+// P2 canon 六域装配（world/rule/character/tone/timeline/relationship；无锚不立行；unit=域名断点）。
 
-// ── 常量（阈值推测值起步——dogfood 首本标定）──
+// ── 常量 ──
 
-/** 每条目锚点上限（canon 做薄——超限取章序最前，观测面足够）。 */
 export const DECON_P2_MAX_ANCHORS_PER_ENTRY = 20;
-
-/** 候选供给式召回段落上限（prompt 体量闸——超限按得分/均匀采样取前 N）。 */
 export const DECON_P2_RECALL_MAX_PARAGRAPHS = 40;
-
-/** 候选段 prompt 展示截断（锚点仍指整段——quote 核验对全文做，展示截断只影响 LLM 可见文本）。 */
 export const DECON_P2_RECALL_PARAGRAPH_DISPLAY_CHARS = 600;
-
-/** 每域条目上限（幻觉闸门族——超限丢尾部，CR-12c：溢出计数入 stats 不静默）。 */
 export const DECON_P2_MAX_ENTRIES_PER_DOMAIN = 30;
-
-/** 画像分批大小（CR-3：单 prompt 装全部锚定角色 ~25+ 位 → length 截断即 job failed；每批 ≤8 位串行）。 */
 export const DECON_P2_PORTRAIT_BATCH_SIZE = 8;
-
-/** 画像每批输出 token 预算（8 位 × 每位 ~300 tokens 画像 JSON ≈ 2.4k；4096 含余量）。 */
 export const DECON_P2_PORTRAIT_MAX_TOKENS = 4096;
-
-/** 画像每角色供引文段数（出场 span 章序最前 N 段，每段截 200 字）。 */
 export const DECON_P2_PORTRAIT_QUOTES_PER_CHARACTER = 6;
 export const DECON_P2_PORTRAIT_QUOTE_CHARS = 200;
-
-/** character 域 payload.mentions.chapters 截断（CR-14a 做薄——首 N + 末 N 章 + 总数）。 */
 export const DECON_P2_MENTION_CHAPTERS_HEAD = 8;
 export const DECON_P2_MENTION_CHAPTERS_TAIL = 8;
-
-/** 候选供给归纳调用输出 token 预算（条目集 JSON）。 */
 export const DECON_P2_RECALL_MAX_TOKENS = 8192;
-
-/** 时间线标注事件上限（kernel 优先 + 章序补位——百万字事件全量标注不可行，标定值）。 */
 export const DECON_P2_TIMELINE_MAX_EVENTS = 200;
 export const DECON_P2_TIMELINE_MAX_TOKENS = 8192;
 export const DECON_P2_TIMELINE_REVIEW_MAX_TOKENS = 2048;
@@ -188,6 +173,7 @@ export interface DeconRecallInput {
   keywords?: readonly string[];
   entityNames?: readonly string[];
   max: number;
+  useDecileRecall?: boolean;
 }
 
 /**
@@ -247,6 +233,9 @@ export function recallDeconCandidateParagraphs(
     if (score > 0) scored.push({ i, score });
   }
   scored.sort((x, y) => (y.score - x.score !== 0 ? y.score - x.score : x.i - y.i));
+  if (input.useDecileRecall) {
+    return selectDecileBalancedScoredIndices(scored, blocks.length, input.max).map((i) => mk(i));
+  }
   return scored.slice(0, input.max).map((s) => mk(s.i));
 }
 
@@ -300,13 +289,13 @@ export function buildDeconRecallUserPrompt(
   domain: 'world' | 'rule' | 'tone',
   paragraphs: readonly DeconRecalledParagraph[],
   corrective = false,
+  displayChars = DECON_P2_RECALL_PARAGRAPH_DISPLAY_CHARS,
 ): string {
   const descriptor = DECON_P2_RECALL_DESCRIPTORS[domain];
-  const halfChars = Math.floor(DECON_P2_RECALL_PARAGRAPH_DISPLAY_CHARS / 2);
+  const halfChars = Math.floor(displayChars / 2);
   const lines = paragraphs.map((p) => {
-    // CR-14d：截断改头尾采样（旧头部截断偏置段落头部——长段的世界观信息常在中尾部）。
     const shown =
-      p.text.length > DECON_P2_RECALL_PARAGRAPH_DISPLAY_CHARS
+      p.text.length > displayChars
         ? `${p.text.slice(0, halfChars)}……${p.text.slice(-halfChars)}`
         : p.text;
     return `【P${p.paraIndex}】${shown}`;
@@ -389,14 +378,15 @@ export function buildDeconRecallEntries(
   paragraphs: readonly DeconRecalledParagraph[],
   derived: string,
   provenance: DeconCanonEntry['provenance'],
+  maxEntries = DECON_P2_MAX_ENTRIES_PER_DOMAIN,
 ): { entries: DeconCanonEntry[]; droppedNoAnchor: number; droppedOverflow: number } {
   const byIndex = new Map(paragraphs.map((p) => [p.paraIndex, p]));
   const entries: DeconCanonEntry[] = [];
   let dropped = 0;
   let droppedOverflow = 0;
   for (const e of raw) {
-    if (entries.length >= DECON_P2_MAX_ENTRIES_PER_DOMAIN) {
-      droppedOverflow += 1; // 上限外条目整条溢出（锚定核验跳过——计数口径与丢尾一致）
+    if (entries.length >= maxEntries) {
+      droppedOverflow += 1;
       continue;
     }
     const spans: DeconSpan[] = [];
@@ -682,9 +672,8 @@ interface DeconP2Ctx {
   generate: DeconGenerateText;
   nowIso: () => string;
   cost: DeconCost;
-  /** 域级审计计数聚合（CR-3/CR-4/CR-12c/CR-14e/CR-16——runDeconP2 汇入 stats + 日志）。 */
+  tierQuotas: DeconP2TierQuotas;
   audit: DeconP2Audit;
-  /** 重试相位 note（C3——升帽重试的 UI 可见面；缺省不发）。 */
   notify?: (event: DeconProgressEvent) => void;
 }
 
@@ -706,7 +695,8 @@ export interface DeconP2Audit {
 
 type DeconP2DomainOutcome =
   | { ok: true; entries: DeconCanonEntry[] }
-  | { ok: false; kind: 'capped' | 'failed'; message: string };
+  | { ok: false; kind: 'capped' | 'failed'; message: string }
+  | { ok: false; kind: 'stopped'; stop: DeconBoundaryStop | null };
 
 /**
  * 单次预算内 LLM 调用：**CR-4 收口 deconRun.runDeconLlmCall 共享脚手架**（est 预算门每 attempt
@@ -863,77 +853,48 @@ function capMentionChapters(chapters: readonly number[]): { chapters: number[]; 
   };
 }
 
-/**
- * character 域装配（纯代码为主 + LLM 补画像短句——C7 immutable/evolvable 槽）。
- * **画像分批**（CR-3）：≤DECON_P2_PORTRAIT_BATCH_SIZE 位/批串行——单 prompt 装全部锚定角色
- * （~25+ 位）会 length 截断炸整域。**画像失败降级**：批调用 failed（两次拒收/截断/空回复）→
- * 该批画像字段空 + `portraitDegraded: true` 标记 + 审计计数，域仍落纯代码聚合（anchors/
- * aliases/mentions/relationships——LLM 之外的产物不陪葬）；**capped 仍走挂起**（诚实挂起家族
- * 纪律——不把预算耗尽伪装成降级 done）。
- */
 async function assembleCharacterDomain(
   ctx: DeconP2Ctx,
   materials: readonly CharacterMaterial[],
   provenance: DeconCanonEntry['provenance'],
 ): Promise<DeconP2DomainOutcome> {
-  // 无锚角色不立行（纯代码面先过滤——anchors min(1) 契约）。
   const anchored = materials.filter((m) => m.anchors.length > 0);
   if (anchored.length === 0) return { ok: true, entries: [] };
-
-  const portraits = new Map<string, DeconPortraitFields>();
-  const degradedNames = new Set<string>();
-  for (let i = 0; i < anchored.length; i += DECON_P2_PORTRAIT_BATCH_SIZE) {
-    const batch = anchored.slice(i, i + DECON_P2_PORTRAIT_BATCH_SIZE);
-    const allowed = new Set(batch.map((m) => m.canonical));
-    const portrait = await callDeconP2LlmParsed(
-      ctx,
-      'character',
-      'extraction',
-      DECON_P2_PORTRAIT_SYSTEM_PROMPT,
-      buildDeconPortraitUserPrompt(
-        batch.map((m) => ({ name: m.canonical, aliases: m.aliases, quotes: m.quotes })),
-      ),
-      DECON_P2_PORTRAIT_MAX_TOKENS,
-      (raw) => parseDeconPortraitResponse(raw, allowed),
-      '注意：上一次输出包含未给出的角色名或顶层形状坏劣，已被整体拒收。只能对给出的角色名作答。',
-    );
-    if (!portrait.ok) {
-      if (portrait.kind === 'capped') return portrait;
-      // 降级（CR-3）：画像批失败不炸域——纯代码聚合照落，画像字段空 + 标记 + 计数。
-      for (const m of batch) degradedNames.add(m.canonical);
-      ctx.audit.portraitDegradedCharacters =
-        (ctx.audit.portraitDegradedCharacters ?? 0) + batch.length;
-      getLogger().warn(
-        { jobId: ctx.jobId, batchSize: batch.length, message: portrait.message },
-        'decon p2: portrait batch failed - degrading to code-only character entries (portrait fields empty)',
-      );
-      continue;
-    }
-    for (const [name, fields] of portrait.parsed) portraits.set(name, fields);
+  const res = await runCoreCharacterPortraits({
+    jobId: ctx.jobId,
+    job: ctx.job,
+    generate: ctx.generate,
+    nowIso: ctx.nowIso,
+    notify: ctx.notify,
+    anchored,
+    batchSize: DECON_P2_PORTRAIT_BATCH_SIZE,
+    maxTokens: DECON_P2_PORTRAIT_MAX_TOKENS,
+    systemPrompt: DECON_P2_PORTRAIT_SYSTEM_PROMPT,
+    buildUserPrompt: buildDeconPortraitUserPrompt,
+    parseResponse: parseDeconPortraitResponse,
+    getCost: () => ctx.cost,
+    onCost: (next) => {
+      ctx.cost = next;
+    },
+    onDegradedCount: (n) => {
+      ctx.audit.portraitDegradedCharacters = (ctx.audit.portraitDegradedCharacters ?? 0) + n;
+    },
+  });
+  if (!res.ok) {
+    return res;
   }
-
-  const entries: DeconCanonEntry[] = [];
-  for (const m of anchored) {
-    const fields = portraits.get(m.canonical);
-    const degraded = degradedNames.has(m.canonical);
-    const mentions = capMentionChapters(m.mentionChapters);
-    entries.push({
+  return {
+    ok: true,
+    entries: buildCharacterCanonEntries({
       jobId: ctx.jobId,
-      domain: 'character',
-      name: m.canonical,
-      payload: {
-        evidence: 'inferred',
-        aliases: [...m.aliases],
-        mentions: { chapters: mentions.chapters, total: mentions.total, entries: m.mentionEntries },
-        relationships: m.relationships,
-        ...(fields !== undefined ? { portrait: fields } : {}),
-        ...(degraded ? { portraitDegraded: true } : {}),
-      },
-      anchors: m.anchors,
+      anchored,
+      portraits: res.portraits,
+      degradedNames: res.degradedNames,
+      minorNames: res.minorNames,
       provenance,
-    });
-  }
-  return { ok: true, entries };
+      capMentionChapters,
+    }),
+  };
 }
 
 /**
@@ -1038,7 +999,10 @@ async function assembleRecallDomain(
 ): Promise<DeconP2DomainOutcome> {
   const recallInput: DeconRecallInput =
     domain === 'tone'
-      ? { kind: 'sample', max: DECON_P2_RECALL_MAX_PARAGRAPHS }
+      ? {
+          kind: 'sample',
+          max: ctx.tierQuotas.recallMaxParagraphs,
+        }
       : {
           kind: 'keywords',
           keywords: domain === 'world' ? DECON_P2_WORLD_KEYWORDS : DECON_P2_RULE_KEYWORDS,
@@ -1048,17 +1012,18 @@ async function assembleRecallDomain(
                 e.audit.hallucinationFiltered !== true && e.type !== 'person' && e.type !== 'item',
             )
             .flatMap((e) => [e.canonicalName, ...e.aliases]),
-          max: DECON_P2_RECALL_MAX_PARAGRAPHS,
+          max: ctx.tierQuotas.recallMaxParagraphs,
+          useDecileRecall: ctx.tierQuotas.useDecileRecall,
         };
   const paragraphs = recallDeconCandidateParagraphs(derived, blocks, chapterOf, recallInput);
-  if (paragraphs.length === 0) return { ok: true, entries: [] }; // 召回零段 = 诚实空域（done）
+  if (paragraphs.length === 0) return { ok: true, entries: [] };
 
   const recall = await callDeconP2LlmParsed(
     ctx,
     domain,
     'extraction',
     DECON_P2_RECALL_SYSTEM_PROMPT,
-    buildDeconRecallUserPrompt(domain, paragraphs),
+    buildDeconRecallUserPrompt(domain, paragraphs, false, ctx.tierQuotas.recallDisplayChars),
     DECON_P2_RECALL_MAX_TOKENS,
     parseDeconRecallResponse,
     '注意：上一次输出引用了候选列表之外的段落号或形状坏劣，已被整体拒收。只能引用候选列表中出现的段落号。',
@@ -1072,6 +1037,7 @@ async function assembleRecallDomain(
     paragraphs,
     derived,
     provenance,
+    ctx.tierQuotas.maxEntriesPerDomain,
   );
   if (built.droppedNoAnchor > 0) {
     getLogger().warn(
@@ -1115,29 +1081,32 @@ async function assembleTimelineDomain(
     }
   }
   if (all.length === 0) return { ok: true, entries: [] }; // 零事件 = 诚实空域（anchors min(1) → 无行）
-  // 标注上限：kernel 优先入选 + 章序补位，**再按原章序排列**（标注契约「按阅读顺序」——
-  // 百万字全量标注不可行，标定值；kernel 优先只影响入选不影响排列序）。
+  const timelineCap = ctx.tierQuotas.timelineMaxEvents;
   const chosen = new Set<number>();
-  for (let i = 0; i < all.length && chosen.size < DECON_P2_TIMELINE_MAX_EVENTS; i++) {
+  for (let i = 0; i < all.length && chosen.size < timelineCap; i++) {
     if (all[i]!.kernel) chosen.add(i);
   }
-  for (let i = 0; i < all.length && chosen.size < DECON_P2_TIMELINE_MAX_EVENTS; i++) {
+  for (let i = 0; i < all.length && chosen.size < timelineCap; i++) {
     chosen.add(i);
   }
   const selected = all.filter((_, i) => chosen.has(i));
-
-  const eventIds = new Set(selected.map((e) => e.eventId));
-  const annotation = await callDeconP2LlmParsed(
-    ctx,
-    'timeline',
-    'extraction',
-    DECON_P2_TIMELINE_SYSTEM_PROMPT,
-    buildDeconTimelineUserPrompt(selected),
-    DECON_P2_TIMELINE_MAX_TOKENS,
-    (raw) => parseDeconTimelineAnnotationResponse(raw, eventIds),
-    '注意：上一次输出包含未给出的事件编号或坏形状条目，已被整体拒收。只能对给出的编号作答。',
-  );
-  if (!annotation.ok) return annotation;
+  const mergedAnnotations = new Map<string, DeconTimelineAnnotation>();
+  for (const batch of splitTimelineEventsIntoBatches(selected, ctx.tierQuotas.timelineBatches)) {
+    const batchIds = new Set(batch.map((e) => e.eventId));
+    const res = await callDeconP2LlmParsed(
+      ctx,
+      'timeline',
+      'extraction',
+      DECON_P2_TIMELINE_SYSTEM_PROMPT,
+      buildDeconTimelineUserPrompt(batch),
+      DECON_P2_TIMELINE_MAX_TOKENS,
+      (raw) => parseDeconTimelineAnnotationResponse(raw, batchIds),
+      '注意：上一次输出包含未给出的事件编号或坏形状条目，已被整体拒收。只能对给出的编号作答。',
+    );
+    if (!res.ok) return res;
+    for (const [k, v] of res.parsed) mergedAnnotations.set(k, v);
+  }
+  const annotation = { ok: true as const, parsed: mergedAnnotations };
 
   // CR-16：漏答事件不静默丢弃（不受约束式拒收族保护——parser 只拦集外 id）——计数入审计 +
   // 回退排布（按章序保留原位，storyTimeLabel 缺省 + `unannotated: true` 标记；回退扫描只对
@@ -1354,7 +1323,12 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
     return { status: 'stale', message: DECON_STALE_NOTE };
   }
 
-  const factsRows = listDeconChapterFacts(job.materialRef, job.derivedHash);
+  const targetChapters = resolveJobTargetChapters(material.chapters, job.scope);
+  const targetSet = new Set(targetChapters.map((c) => c.index));
+  const factsRows = filterFactsToTargetChapters(
+    listDeconChapterFacts(job.materialRef, job.derivedHash),
+    targetSet,
+  );
   if (factsRows.length === 0) {
     const message = '逐章 facts 不存在（closure_decon_facts 无同指纹行）——先跑 P1b 再跑 P2';
     transitionDeconJob(jobId, 'fail', message);
@@ -1373,9 +1347,9 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
     return { status: 'failed', message, stats: p2EmptyStats() };
   }
 
-  const entities = listDeconEntities(job.materialRef, job.derivedHash);
+  const entities = listEffectiveDeconEntities(jobId, job);
   const blocks = splitParagraphBlocks(derived);
-  const chapterOf = mapDeconBlocksToChapters(blocks, material.chapters);
+  const chapterOf = mapDeconBlocksToChapters(blocks, targetChapters);
   const provenance: DeconCanonEntry['provenance'] = {
     source: 'decon',
     materialId: extractMaterialId(job.materialRef),
@@ -1389,6 +1363,7 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
     generate,
     nowIso,
     cost: job.cost,
+    tierQuotas: resolveDeconP2TierQuotas(material.quality.charCount),
     audit: {},
     ...(deps.notify !== undefined ? { notify: deps.notify } : {}),
   };
@@ -1432,6 +1407,12 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
               );
 
     if (!outcome.ok) {
+      if (outcome.kind === 'stopped') {
+        const stopped = outcome.stop ?? checkDeconRunBoundary(jobId);
+        if (stopped === null || stopped.status === 'paused') return { status: 'paused', stats };
+        if (stopped.status === 'cancelled') return { status: 'cancelled', stats };
+        return { status: stopped.status, message: stopped.message, stats };
+      }
       if (outcome.kind === 'capped') {
         capDeconUnit(jobId, 'p2', domain, outcome.message, nowIso());
         return { status: 'capped', message: outcome.message, stats };

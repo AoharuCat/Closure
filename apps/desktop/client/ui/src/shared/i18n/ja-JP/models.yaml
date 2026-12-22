@@ -744,7 +744,7 @@ localModelProgress:
 tavernCompat:
   searchKeywords: "Tavern SillyTavern TavernHelper ST プリセット 正規表現 プラグイン スクリプト サンドボックス 許可リスト 競合マトリクス 互換"
   mode:
-    noProjectNotice: "プロジェクト固有の Tavern バインディングとトラック別スイッチを設定するには先に小説プロジェクトを開いてください。グローバルライブラリの管理はワークベンチからいつでも行えます。"
+    noProjectNotice: "小説プロジェクトが開かれていません：以下の設定とワークベンチの操作はグローバル既定として保存され、個別上書きのない全プロジェクトに継承されます。"
     showcaseLockedBanner: "00000 サンプル本（読み取り専用サンドボックス）では、Tavern バインディング・スイッチ・サンドボックス起動は永久に無効化され、書き込みは一切行われません。"
     activationTitle: "発動ポリシー"
     activationPolicies:
@@ -766,6 +766,38 @@ tavernCompat:
     enabledScriptsSummary: "有効なスクリプト：{count} 件"
     matrixUncompiledHint: "役割ルーティングマトリクスが未コンパイルです。ワークベンチの「役割マトリクス」タブでコンパイルしてください。"
     openWorkbench: "Tavern ワークベンチを開く"
+  scope:
+    label: "Tavern 設定の適用範囲"
+    global: "グローバル既定"
+    project: "プロジェクト上書き"
+    noProjectHint: "小説プロジェクトを開くと個別に上書きできます"
+    inheritingNotice: "現在はグローバル設定を継承中です。下の項目を変更すると自動的にプロジェクト個別上書きへ切り替わります。"
+    overrideBadge: "個別上書き"
+    resetToGlobal: "グローバル継承に戻す"
+    resetConfirmTitle: "グローバル既定に戻す"
+    resetConfirmDesc: "このプロジェクト固有の Tavern 上書きを解除し、グローバル既定を継承しますか？"
+    resetDone: "グローバル Tavern 設定の継承に戻しました"
+  modelOverrides:
+    title: "チャネル / モデル別プリセット規則"
+    desc: "指定チャネルやモデルごとにプリセットを割り当てるか、明示的に無効化します（トラック別に隔離）"
+    addRule: "規則を追加"
+    empty: "チャネル・モデルの上書き規則はまだありません。"
+    matchScopeLabel: "一致範囲"
+    scopeKeyModel: "チャネル + モデル"
+    scopeModelOnly: "モデルのみ"
+    scopeKeyOnly: "チャネルのみ"
+    channelLabel: "チャネル"
+    channelAny: "任意のチャネル"
+    modelLabel: "モデル"
+    modelAny: "任意のモデル"
+    presetLabel: "対象プリセット"
+    presetDisable: "プリセットを使わない（無効）"
+    inheritedFromGlobal: "グローバル"
+    duplicateError: "同じチャネル・モデル範囲の規則が既にあります。既存の規則を編集してください。"
+    targetRequiredError: "選択した一致範囲に必要なチャネルまたはモデルを指定してください。"
+    priorityFootnote: "優先順位：プロジェクト場面 > プロジェクト規則 > グローバル規則 > プロジェクト既定 > グローバル既定（同層：チャネル+モデル > モデル > チャネル）。"
+    backgroundRescueNotice: "裏の分析・解体・校正が誤遮断された場合は文体を含めず1回だけ再試行し、本文の文体や全年齢隔離には影響しません。"
+    saveRule: "規則を保存"
   disclaimer:
     moduleTitle: "Tavern 互換機能を有効にする前に"
     scriptTitle: "サードパーティスクリプトのインポート確認"
@@ -784,10 +816,8 @@ tavernCompat:
     cancel: "キャンセル"
   workbench:
     title: "Tavern 互換ワークベンチ"
-    projectBadge: "プロジェクト：{project}"
     trackBadgeAllAges: "全年齢 / 公開本編トラック"
     trackBadgeR18: "R18 / 解禁番外トラック"
-    globalLibraryOnly: "グローバルライブラリ（プロジェクト未選択）"
     activePresetLabel: "アクティブプリセット"
     noActivePreset: "プリセットなし"
     tabPresets: "プリセットとパラメータ"
@@ -974,6 +1004,7 @@ tavernCompat:
   inlinePrompt:
     cardTitle: 軽量カスタムプロンプト
     cardDesc: 作品単位の短い手書きルールや指示（既定では空白・未注入）
+    cardDescGlobal: グローバル既定の短い手書きルールや指示（既定では空白・未注入）
     enableLabel: 軽量カスタムプロンプトを有効化
     statusActive: 有効（{chars} 文字）
     statusBlank: 無効 / 空白

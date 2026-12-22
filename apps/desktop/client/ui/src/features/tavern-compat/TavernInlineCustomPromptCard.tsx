@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
-  patchTavernBindingForTrack,
   resolveTavernTrackConfig,
   type EnhancedPolicyTrack,
   type TavernTrackConfig,
@@ -20,10 +19,11 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
-import { persistTavernProjectBindingPatch } from './tavernBindingOverrides';
+import { persistTavernScopedBindingPatch } from './tavernBindingOverrides';
 import { TavernDisclaimerDialog } from './TavernDisclaimerDialog';
 
 export interface TavernInlineCustomPromptCardProps {
+  scope?: 'global' | 'project';
   projectPath: string | null;
   track?: EnhancedPolicyTrack;
   isSandboxShowcase: boolean;
@@ -33,6 +33,7 @@ export interface TavernInlineCustomPromptCardProps {
 }
 
 export function TavernInlineCustomPromptCard({
+  scope,
   projectPath,
   track = 'all_ages',
   isSandboxShowcase,
@@ -42,9 +43,13 @@ export function TavernInlineCustomPromptCard({
 }: TavernInlineCustomPromptCardProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
+  const globalBinding = useTavernCompatStore((s) => s.globalBinding);
   const projectBinding = useTavernCompatStore((s) => s.projectBinding);
   const moduleUnlocked = useTavernCompatStore((s) => s.moduleUnlocked);
+  const saveGlobalBinding = useTavernCompatStore((s) => s.saveGlobalBinding);
   const saveProjectBinding = useTavernCompatStore((s) => s.saveProjectBinding);
+  const effectiveScope: 'global' | 'project' = projectPath ? (scope ?? 'project') : 'global';
+  const activeBinding = effectiveScope === 'global' ? globalBinding : projectBinding;
 
   const enableSwitchId = useId();
   const roleSelectId = useId();
@@ -52,8 +57,8 @@ export function TavernInlineCustomPromptCard({
   const agySanitizeSwitchId = useId();
 
   const trackConfig = useMemo(
-    () => resolveTavernTrackConfig(projectBinding, track),
-    [projectBinding, track],
+    () => resolveTavernTrackConfig(activeBinding, track),
+    [activeBinding, track],
   );
   const savedInline = trackConfig.inlineCustomPrompt;
   const savedContent = savedInline?.content ?? '';
@@ -76,14 +81,15 @@ export function TavernInlineCustomPromptCard({
   } | null>(null);
 
   const syncDraftFromSaved = useCallback(() => {
+    const store = useTavernCompatStore.getState();
     const latest = resolveTavernTrackConfig(
-      useTavernCompatStore.getState().projectBinding,
+      effectiveScope === 'global' ? store.globalBinding : store.projectBinding,
       track,
     ).inlineCustomPrompt;
     setDraftEnabled(Boolean(latest?.enabled));
     setDraftRole(latest?.role === 'user' ? 'user' : 'system');
     setDraftContent(latest?.content ?? '');
-  }, [track]);
+  }, [effectiveScope, track]);
 
   useEffect(() => {
     setDraftEnabled(savedEnabled);
@@ -97,17 +103,31 @@ export function TavernInlineCustomPromptCard({
         notifySandboxReadonly(locale);
         return false;
       }
-      if (!projectPath || saving || readOnlyLocked) return false;
-      return persistTavernProjectBindingPatch({
+      if (saving || readOnlyLocked) return false;
+      return persistTavernScopedBindingPatch({
+        scope: effectiveScope,
         projectPath,
         isSandboxShowcase,
+        track,
+        saveGlobalBinding,
         saveProjectBinding,
         setSaving,
         t,
-        buildNext: (previous) => patchTavernBindingForTrack(previous, track, patch),
+        buildTrackPatch: () => patch,
       });
     },
-    [isSandboxShowcase, locale, projectPath, readOnlyLocked, saveProjectBinding, saving, t, track],
+    [
+      effectiveScope,
+      isSandboxShowcase,
+      locale,
+      projectPath,
+      readOnlyLocked,
+      saveGlobalBinding,
+      saveProjectBinding,
+      saving,
+      t,
+      track,
+    ],
   );
 
   const commitPatchWithUnlockCheck = useCallback(
@@ -137,7 +157,7 @@ export function TavernInlineCustomPromptCard({
     [commitBindingPatch, isSandboxShowcase, locale, readOnlyLocked, t],
   );
 
-  const controlsDisabled = !projectPath || isSandboxShowcase || readOnlyLocked || saving;
+  const controlsDisabled = isSandboxShowcase || readOnlyLocked || saving;
   const isDirty =
     draftEnabled !== savedEnabled || draftRole !== savedRole || draftContent !== savedContent;
   const charCount = draftContent.trim().length;
@@ -200,7 +220,7 @@ export function TavernInlineCustomPromptCard({
         keepMounted
         icon={<FluentIcon name="edit" />}
         header={t('tavernCompat.inlinePrompt.cardTitle')}
-        description={`${t('tavernCompat.inlinePrompt.cardDesc')} · ${statusText}`}
+        description={`${t(effectiveScope === 'global' ? 'tavernCompat.inlinePrompt.cardDescGlobal' : 'tavernCompat.inlinePrompt.cardDesc')} · ${statusText}`}
         data-testid="tavern-inline-custom-prompt-card"
         action={
           <Switch

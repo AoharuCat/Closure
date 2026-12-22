@@ -895,6 +895,27 @@ maybeDb('runDeconP3b（db 编排——零 LLM 两 unit）', () => {
     expect(result.status).toBe('failed');
     if (result.status === 'failed') expect(result.message).toContain('派生');
   });
+
+  it('局部范围 job（head=2）仅统计目标章，不混入范围外章节 labels/facts', async () => {
+    seedFacts();
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', scope: { mode: 'head', count: 2 } },
+      jobDeps(),
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const jobId = created.job.jobId;
+    seedLabels(jobId);
+    expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+    const result = await runDeconP3b(jobId, { readDerivedText: () => DERIVED, now: () => NOW });
+    expect(result.status).toBe('done');
+    if (result.status !== 'done') return;
+    expect(result.stats).toMatchObject({ chapters: 2, labelRows: 1, factsRows: 2 });
+    const arcsPayload = getDeconProduct(jobId, 'p3b', 'arcs')?.payload as {
+      arcs: Array<{ fromChapter: number; toChapter: number }>;
+    };
+    expect(arcsPayload.arcs).toEqual([expect.objectContaining({ fromChapter: 0, toChapter: 1 })]);
+  });
 });
 
 beforeAll(async () => {

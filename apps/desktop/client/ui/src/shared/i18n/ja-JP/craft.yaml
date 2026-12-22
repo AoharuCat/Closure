@@ -476,6 +476,15 @@ craft:
 
 # ── materials ──
 materials:
+  replaceSource:
+    action: "元ファイルを更新（追従）"
+    confirmTitle: "元ファイルを更新し、分析記録を保持しますか？"
+    confirmMessage: "「{name}」の元ファイルを差し替えます。既存の分析記録は保持され、追加・変更された章のみ増分で分析できます。"
+    confirmLabel: "新しいファイルを選択"
+    succeeded: "「{name}」の元ファイルを更新しました"
+    failed: "元ファイルの更新に失敗しました：{message}"
+    deconInflight: "この資料は現在分析中です。完了または一時停止後に更新してください。"
+    pickerUnavailable: "この環境ではファイル選択を利用できません。"
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

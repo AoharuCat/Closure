@@ -7,6 +7,7 @@ export interface OneShotRoutingHints {
   readonly effectiveRatingTrack?: EffectiveRatingTrack;
   readonly sceneContext?: Partial<SceneGateContext>;
   readonly roleId?: string;
+  readonly operationSource?: string;
   readonly tavernBypass?: boolean;
 }
 
@@ -24,9 +25,12 @@ export function currentOneShotRoutingHints(): OneShotRoutingHints | undefined {
   return oneShotRoutingStorage.getStore();
 }
 
-export function extractOneShotRoutingHints(input: unknown): OneShotRoutingHints | undefined {
-  if (!input || typeof input !== 'object') return undefined;
-  const r = input as Record<string, unknown>;
+export function extractOneShotRoutingHints(
+  input: unknown,
+  operation?: { readonly role?: unknown; readonly snapshot?: { readonly rootSource?: unknown } },
+): OneShotRoutingHints | undefined {
+  if ((!input || typeof input !== 'object') && !operation) return undefined;
+  const r = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const targetChapterId =
     typeof r.targetChapterId === 'string' && r.targetChapterId.trim()
       ? r.targetChapterId.trim()
@@ -35,19 +39,42 @@ export function extractOneShotRoutingHints(input: unknown): OneShotRoutingHints 
     typeof r.effectiveRatingTrack === 'string'
       ? (r.effectiveRatingTrack as EffectiveRatingTrack)
       : undefined;
-  const roleId = typeof r.roleId === 'string' && r.roleId.trim() ? r.roleId.trim() : undefined;
+  const roleId =
+    typeof operation?.role === 'string' && operation.role.trim()
+      ? operation.role.trim()
+      : typeof r.roleId === 'string' && r.roleId.trim()
+        ? r.roleId.trim()
+        : typeof r.role === 'string' && r.role.trim()
+          ? r.role.trim()
+          : undefined;
+  const operationSource =
+    typeof operation?.snapshot?.rootSource === 'string' && operation.snapshot.rootSource.trim()
+      ? operation.snapshot.rootSource.trim()
+      : typeof r.operationSource === 'string' && r.operationSource.trim()
+        ? r.operationSource.trim()
+        : typeof r.source === 'string' && r.source.trim()
+          ? r.source.trim()
+          : undefined;
   const sceneContext =
     r.sceneContext && typeof r.sceneContext === 'object'
       ? (r.sceneContext as Partial<SceneGateContext>)
       : undefined;
   const tavernBypass = r.tavernBypass === true ? true : undefined;
-  if (!targetChapterId && !effectiveRatingTrack && !roleId && !sceneContext && !tavernBypass) {
+  if (
+    !targetChapterId &&
+    !effectiveRatingTrack &&
+    !roleId &&
+    !operationSource &&
+    !sceneContext &&
+    !tavernBypass
+  ) {
     return undefined;
   }
   return {
     ...(targetChapterId ? { targetChapterId } : {}),
     ...(effectiveRatingTrack ? { effectiveRatingTrack } : {}),
     ...(roleId ? { roleId } : {}),
+    ...(operationSource ? { operationSource } : {}),
     ...(sceneContext ? { sceneContext } : {}),
     ...(tavernBypass ? { tavernBypass } : {}),
   };
@@ -59,6 +86,7 @@ export function pickCliTavernPrepHints(
         readonly targetChapterId?: string;
         readonly effectiveRatingTrack?: EffectiveRatingTrack;
         readonly roleId?: string;
+        readonly operationSource?: string;
         readonly sceneContext?: Partial<SceneGateContext>;
         readonly tavernBypass?: boolean;
       }
@@ -68,12 +96,14 @@ export function pickCliTavernPrepHints(
   const targetChapterId = prep?.targetChapterId ?? active?.targetChapterId;
   const effectiveRatingTrack = prep?.effectiveRatingTrack ?? active?.effectiveRatingTrack;
   const roleId = prep?.roleId ?? active?.roleId;
+  const operationSource = prep?.operationSource ?? active?.operationSource;
   const sceneContext = prep?.sceneContext ?? active?.sceneContext;
   const tavernBypass = prep?.tavernBypass ?? active?.tavernBypass;
   return {
     ...(targetChapterId ? { targetChapterId } : {}),
     ...(effectiveRatingTrack ? { effectiveRatingTrack } : {}),
     ...(roleId ? { roleId } : {}),
+    ...(operationSource ? { operationSource } : {}),
     ...(sceneContext ? { sceneContext } : {}),
     ...(tavernBypass ? { tavernBypass } : {}),
   };
@@ -88,6 +118,7 @@ export function resolveTavernCarrierHints(
         readonly effectiveRatingTrack?: EffectiveRatingTrack;
         readonly sceneContext?: Partial<SceneGateContext>;
         readonly roleId?: string;
+        readonly operationSource?: string;
       }
     | undefined,
   prep:
@@ -97,6 +128,7 @@ export function resolveTavernCarrierHints(
         readonly effectiveRatingTrack?: EffectiveRatingTrack;
         readonly sceneContext?: Partial<SceneGateContext>;
         readonly roleId?: string;
+        readonly operationSource?: string;
         readonly tavernBypass?: boolean;
       }
     | undefined,
@@ -107,6 +139,7 @@ export function resolveTavernCarrierHints(
   readonly effectiveRatingTrack?: EffectiveRatingTrack;
   readonly sceneContext?: Partial<SceneGateContext>;
   readonly roleId?: string;
+  readonly operationSource?: string;
 } {
   const active = currentOneShotRoutingHints();
   const projectPath = tavern?.projectPath ?? prep?.projectPath;
@@ -117,6 +150,8 @@ export function resolveTavernCarrierHints(
   const effectiveRatingTrack =
     tavern?.effectiveRatingTrack ?? prep?.effectiveRatingTrack ?? active?.effectiveRatingTrack;
   const roleId = tavern?.roleId ?? prep?.roleId ?? active?.roleId;
+  const operationSource =
+    tavern?.operationSource ?? prep?.operationSource ?? active?.operationSource;
   const sceneContext = tavern?.sceneContext ?? prep?.sceneContext ?? active?.sceneContext;
   return {
     ...(projectPath ? { projectPath } : {}),
@@ -124,6 +159,7 @@ export function resolveTavernCarrierHints(
     ...(targetChapterId ? { targetChapterId } : {}),
     ...(effectiveRatingTrack ? { effectiveRatingTrack } : {}),
     ...(roleId ? { roleId } : {}),
+    ...(operationSource ? { operationSource } : {}),
     ...(sceneContext ? { sceneContext } : {}),
   };
 }

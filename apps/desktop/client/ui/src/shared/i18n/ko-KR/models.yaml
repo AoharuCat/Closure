@@ -742,7 +742,7 @@ localModelProgress:
 tavernCompat:
   searchKeywords: "Tavern SillyTavern TavernHelper ST 프리셋 정규식 플러그인 스크립트 샌드박스 허용 목록 충돌 매트릭스 호환"
   mode:
-    noProjectNotice: "프로젝트별 Tavern 바인딩과 트랙 스위치를 설정하려면 먼저 소설 프로젝트를 여세요. 전역 라이브러리는 작업대에서 언제든 관리할 수 있습니다."
+    noProjectNotice: "열려 있는 소설 프로젝트가 없습니다. 아래 설정과 작업대 변경 사항은 전역 기본값으로 저장되며 개별 재정의가 없는 프로젝트에 자동 상속됩니다."
     showcaseLockedBanner: "00000 시범 작품 읽기 전용 샌드박스입니다. Tavern 바인딩, 스위치 및 샌드박스 실행이 영구 비활성화되며 디스크에 쓰지 않습니다."
     activationTitle: "발동 정책"
     activationPolicies:
@@ -764,6 +764,38 @@ tavernCompat:
     enabledScriptsSummary: "활성화된 스크립트: {count}개"
     matrixUncompiledHint: "역할 라우팅 매트릭스가 아직 컴파일되지 않았습니다. 작업대의 「역할 매트릭스」 탭에서 컴파일하세요."
     openWorkbench: "Tavern 작업대 열기"
+  scope:
+    label: "Tavern 설정 범위"
+    global: "전역 기본값"
+    project: "현재 프로젝트 재정의"
+    noProjectHint: "소설 프로젝트를 열면 개별 재정의를 설정할 수 있습니다"
+    inheritingNotice: "현재 프로젝트는 전역 설정을 상속 중입니다. 아래 항목을 변경하면 자동으로 프로젝트별 재정의로 전환됩니다."
+    overrideBadge: "프로젝트 재정의"
+    resetToGlobal: "전역 상속 복원"
+    resetConfirmTitle: "전역 기본값으로 복원"
+    resetConfirmDesc: "이 프로젝트의 개별 Tavern 재정의를 삭제하고 전역 기본값을 다시 상속할까요?"
+    resetDone: "전역 Tavern 설정 상속으로 복원했습니다"
+  modelOverrides:
+    title: "채널 / 모델 프리셋 규칙"
+    desc: "특정 채널이나 모델에 프리셋을 지정하거나 명시적으로 비활성화합니다 (트랙별 격리)"
+    addRule: "규칙 추가"
+    empty: "추가된 채널 또는 모델 재정의 규칙이 없습니다."
+    matchScopeLabel: "일치 범위"
+    scopeKeyModel: "채널 + 모델"
+    scopeModelOnly: "모델만"
+    scopeKeyOnly: "채널만"
+    channelLabel: "채널"
+    channelAny: "모든 채널"
+    modelLabel: "모델"
+    modelAny: "모든 모델"
+    presetLabel: "대상 프리셋"
+    presetDisable: "프리셋 사용 안 함(비활성)"
+    inheritedFromGlobal: "전역 상속"
+    duplicateError: "동일한 채널/모델 범위의 규칙이 이미 있습니다. 기존 규칙을 편집하세요."
+    targetRequiredError: "선택한 일치 범위에 필요한 채널 또는 모델을 입력하거나 선택하세요."
+    priorityFootnote: "우선순위: 프로젝트 장면 > 프로젝트 규칙 > 전역 규칙 > 프로젝트 기본값 > 전역 기본값 (동일 계층: 채널+모델 > 모델 > 채널)."
+    backgroundRescueNotice: "백그라운드 분석·분해·검수가 오탐 차단되면 문체 없이 1회만 자동 재시도하며, 본문 문체와 전연령 격리에는 영향을 주지 않습니다."
+    saveRule: "규칙 저장"
   disclaimer:
     moduleTitle: "Tavern 호환 기능 사용 전 안내"
     scriptTitle: "서드파티 스크립트 가져오기 보안 확인"
@@ -782,10 +814,8 @@ tavernCompat:
     cancel: "취소"
   workbench:
     title: "Tavern 호환 작업대"
-    projectBadge: "프로젝트: {project}"
     trackBadgeAllAges: "전체 연령 / 공개 본문 트랙"
     trackBadgeR18: "R18 / 해금 외전 트랙"
-    globalLibraryOnly: "전역 라이브러리 (프로젝트 미열림)"
     activePresetLabel: "활성 프리셋"
     noActivePreset: "활성 프리셋 없음"
     tabPresets: "프리셋 및 파라미터"
@@ -972,6 +1002,7 @@ tavernCompat:
   inlinePrompt:
     cardTitle: 경량 사용자 지정 프롬프트
     cardDesc: 프로젝트 단위의 짧은 직접 입력 규칙 또는 지시(기본값 공백/미주입)
+    cardDescGlobal: 전역 기본의 짧은 직접 입력 규칙 또는 지시(기본값 공백/미주입)
     enableLabel: 경량 사용자 지정 프롬프트 사용
     statusActive: 사용 중 ({chars}자)
     statusBlank: 비활성 / 비어 있음

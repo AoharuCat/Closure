@@ -6,6 +6,14 @@ import {
   decideDeconPassReentry,
   deconFingerprintMismatch,
 } from '../main/decon/deconJob';
+import {
+  computeTargetChaptersCharCount,
+  isFullBookScope,
+  normalizeAndPinDeconScope,
+  resolveJobTargetChapters,
+  shouldWriteMaterialLevelP1Artifacts,
+} from '../main/decon/deconScope';
+import { estimateDeconCost } from '../main/decon/deconBudget';
 import type { DeconPassState } from '@closure/shared-contracts';
 
 // E10.3a W2：job 状态机转移矩阵 + 双指纹失配 + pass 断点重入判定（纯函数面）。
@@ -145,5 +153,118 @@ describe('decideDeconPassReentry（断点重入）', () => {
         'rerun',
       );
     }
+  });
+
+  it('skipped_error → skip（常规续跑不阻断后续 Pass）', () => {
+    expect(
+      decideDeconPassReentry(
+        passState({
+          status: 'skipped_error',
+          outputRef: null,
+          outputHash: null,
+          errorKind: 'content_filter',
+          errorNote: '内容安全审核拦截，已自动隔离跳过',
+        }),
+        null,
+      ),
+    ).toBe('skip');
+  });
+});
+
+describe('deconScope（范围解析、确定性抽样固化与 P1 防污染边界）', () => {
+  const chapters = Array.from({ length: 20 }, (_, i) => ({
+    index: i,
+    charStart: i * 3_000,
+    charEnd: (i + 1) * 3_000,
+  }));
+
+  it('range 合法校验与越界/倒置拒绝', () => {
+    const ok = normalizeAndPinDeconScope({ mode: 'range', fromChapter: 2, toChapter: 5 }, chapters);
+    expect(ok).toEqual({ ok: true, scope: { mode: 'range', fromChapter: 2, toChapter: 5 } });
+    if (ok.ok) {
+      expect(resolveJobTargetChapters(chapters, ok.scope).map((c) => c.index)).toEqual([
+        2, 3, 4, 5,
+      ]);
+      expect(computeTargetChaptersCharCount(resolveJobTargetChapters(chapters, ok.scope))).toBe(
+        12_000,
+      );
+      expect(isFullBookScope(ok.scope)).toBe(false);
+      expect(shouldWriteMaterialLevelP1Artifacts(ok.scope)).toBe(false);
+    }
+    expect(
+      normalizeAndPinDeconScope({ mode: 'range', fromChapter: 5, toChapter: 2 }, chapters).ok,
+    ).toBe(false);
+    expect(
+      normalizeAndPinDeconScope({ mode: 'range', fromChapter: 0, toChapter: 25 }, chapters).ok,
+    ).toBe(false);
+  });
+
+  it('head 与 sample 确定性固化且支持幂等保留 pre-pinned 索引', () => {
+    const head = normalizeAndPinDeconScope({ mode: 'head', count: 3 }, chapters);
+    expect(head).toEqual({ ok: true, scope: { mode: 'head', count: 3 } });
+    if (head.ok)
+      expect(resolveJobTargetChapters(chapters, head.scope).map((c) => c.index)).toEqual([0, 1, 2]);
+
+    const s1 = normalizeAndPinDeconScope(
+      { mode: 'sample', targetChapters: 6, strategy: 'uniform_arc', selectedChapterIndexes: [] },
+      chapters,
+    );
+    const s2 = normalizeAndPinDeconScope(
+      { mode: 'sample', targetChapters: 6, strategy: 'uniform_arc', selectedChapterIndexes: [] },
+      chapters,
+    );
+    expect(s1).toEqual(s2);
+    expect(s1.ok && s1.scope.mode === 'sample' ? s1.scope.selectedChapterIndexes : []).toHaveLength(
+      6,
+    );
+
+    const omc = normalizeAndPinDeconScope(
+      {
+        mode: 'sample',
+        targetChapters: 6,
+        strategy: 'opening_mid_climax',
+        selectedChapterIndexes: [],
+      },
+      chapters,
+    );
+    expect(omc.ok && omc.scope.mode === 'sample' ? omc.scope.selectedChapterIndexes : []).toContain(
+      0,
+    );
+    expect(omc.ok && omc.scope.mode === 'sample' ? omc.scope.selectedChapterIndexes : []).toContain(
+      19,
+    );
+
+    const pinned = normalizeAndPinDeconScope(
+      {
+        mode: 'sample',
+        targetChapters: 3,
+        strategy: 'uniform_arc',
+        selectedChapterIndexes: [1, 7, 15],
+      },
+      chapters,
+    );
+    expect(
+      pinned.ok && pinned.scope.mode === 'sample' ? pinned.scope.selectedChapterIndexes : [],
+    ).toEqual([1, 7, 15]);
+    expect(isFullBookScope({ mode: 'full' })).toBe(true);
+    expect(shouldWriteMaterialLevelP1Artifacts({ mode: 'full' })).toBe(true);
+  });
+
+  it('estimateDeconCost 按未命中 p1b 章数精确折算', () => {
+    const full = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: { chapterCount: 10, charCount: 30_000 },
+      p1Reusable: { p1a: false, p1b: false, p1c: false },
+    });
+    const partial = estimateDeconCost({
+      tier: 'coarse',
+      dimensions: [],
+      stats: { chapterCount: 10, charCount: 30_000 },
+      p1Reusable: { p1a: false, p1b: false, p1c: false },
+      p1bUncachedChapters: 3,
+    });
+    expect(partial.byPass.p1b).toBeLessThan(full.byPass.p1b!);
+    expect(partial.byPass.p1b).toBeCloseTo(full.byPass.p1b! * 0.3, -1);
   });
 });

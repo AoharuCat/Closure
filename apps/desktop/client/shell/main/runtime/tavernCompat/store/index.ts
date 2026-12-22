@@ -20,11 +20,24 @@ export {
   TAVERN_BINDING_FILENAME,
   TAVERN_BINDING_RELATIVE_PATH,
   cloneDefaultTavernBinding,
+  deleteProjectTavernBinding,
   readProjectTavernBinding,
+  readProjectTavernBindingIfExists,
   resolveProjectTavernBindingPath,
   writeProjectTavernBinding,
   type WriteProjectTavernBindingOptions,
 } from './projectBindingStore';
+
+export {
+  TAVERN_GLOBAL_BINDING_FILENAME,
+  _setGlobalTavernBindingPathForTest,
+  isProjectTavernArmed,
+  readEffectiveTavernBindingForTrack,
+  readGlobalTavernBinding,
+  resolveGlobalTavernBindingPath,
+  writeGlobalTavernBinding,
+  type ReadEffectiveTavernBindingForTrackInput,
+} from './globalBindingStore';
 
 export {
   DEFAULT_DIAGNOSTIC_RING_CAPACITY,

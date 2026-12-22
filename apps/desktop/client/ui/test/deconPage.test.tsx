@@ -1233,6 +1233,8 @@ describe('新建向导（Wave 1.3 过滤 + 深度档预填 + 预估卡）', () =
         tier: 'deep',
         dimensions: expect.arrayContaining(['huoke', 'qingxu']),
         reviewCheckpoints: true,
+        scope: { mode: 'full' },
+        concurrency: 3,
       });
     });
     // 预估卡（byPass 明细 + P1 复用标记——CR-18 真实形态：byPass 无 p1a 行，注记行由
@@ -1352,6 +1354,8 @@ describe('新建向导（Wave 1.3 过滤 + 深度档预填 + 预估卡）', () =
         tier: 'coarse',
         dimensions: ['style_exemplars'],
         reviewCheckpoints: false,
+        scope: { mode: 'full' },
+        concurrency: 3,
       });
     });
   });
@@ -1666,5 +1670,117 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
         (c[0] as { kind?: string }).kind === 'book_reading',
     ).length;
     expect(aBodyFetchesAfterReturn).toBe(aBodyFetchesBeforeReturn);
+  });
+
+  it('跳章隔离卡在无跳过章时静默，有跳过章时支持全部重试与单章重试', async () => {
+    listJobsSpy.mockResolvedValue([jobFixture({ status: 'done' })]);
+    getJobSpy.mockResolvedValue(
+      detailFixture({
+        job: jobFixture({ status: 'done' }),
+        chapterLabels: { 2: '第三章 风雨夜' },
+        passStates: [
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            pass: 'p1b',
+            unit: '0',
+            status: 'done',
+            outputRef: 'facts:0',
+            outputHash: null,
+            updatedAt: '2026-09-05T00:00:00.000Z',
+          },
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            pass: 'p1b',
+            unit: '2',
+            status: 'skipped_error',
+            errorKind: 'content_filter',
+            errorNote: 'filtered',
+            outputRef: null,
+            outputHash: null,
+            updatedAt: '2026-09-05T00:01:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    seedState({
+      deconJobs: [jobFixture({ status: 'done' })],
+      deconJobsLoaded: true,
+      deconSelectedJobId: 'decon-aaaaaaaaaaaa',
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+
+    await waitFor(() => {
+      expect(query('[data-testid="decon-skipped-units-card"]')).toBeTruthy();
+    });
+
+    fireEvent.click(query('[data-testid="decon-skipped-retry-all"]'));
+    await waitFor(() => {
+      expect(startSpy).toHaveBeenCalledWith({
+        jobId: 'decon-aaaaaaaaaaaa',
+        retrySkippedUnits: 'all',
+      });
+    });
+
+    fireEvent.click(query('.decon-skipped-collapsible-header'));
+    await waitFor(() => {
+      expect(query('[data-decon-skipped-unit="p1b:2"]').textContent).toContain('第三章 风雨夜');
+    });
+
+    fireEvent.click(query('[data-testid="decon-retry-unit-p1b-2"]'));
+    await waitFor(() => {
+      expect(startSpy).toHaveBeenCalledWith({
+        jobId: 'decon-aaaaaaaaaaaa',
+        retrySkippedUnits: [{ pass: 'p1b', unit: '2' }],
+      });
+    });
+  });
+
+  it('任务 failed 且存在具体失败章时显示跳过此章并继续，确认后调用 forceSkipUnit', async () => {
+    listJobsSpy.mockResolvedValue([jobFixture({ status: 'failed' })]);
+    getJobSpy.mockResolvedValue(
+      detailFixture({
+        job: jobFixture({ status: 'failed', error: 'unit failed' }),
+        passStates: [
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            pass: 'p1b',
+            unit: '5',
+            status: 'failed',
+            outputRef: null,
+            outputHash: null,
+            updatedAt: '2026-09-05T00:02:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    const requestConfirmSpy = vi
+      .spyOn(useConfirmStore.getState(), 'requestConfirm')
+      .mockResolvedValue(true);
+    seedState({
+      deconJobs: [jobFixture({ status: 'failed' })],
+      deconJobsLoaded: true,
+      deconSelectedJobId: 'decon-aaaaaaaaaaaa',
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+
+    await waitFor(() => {
+      expect(query('[data-decon-action="force-skip"]')).toBeTruthy();
+    });
+
+    fireEvent.click(query('[data-decon-action="force-skip"]'));
+    await waitFor(() => {
+      expect(requestConfirmSpy).toHaveBeenCalledTimes(1);
+      expect(startSpy).toHaveBeenCalledWith({
+        jobId: 'decon-aaaaaaaaaaaa',
+        forceSkipUnit: { pass: 'p1b', unit: '5' },
+      });
+    });
+    requestConfirmSpy.mockRestore();
   });
 });

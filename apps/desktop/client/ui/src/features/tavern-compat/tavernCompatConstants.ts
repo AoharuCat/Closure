@@ -316,6 +316,7 @@ export const TAVERN_DEFAULT_PROJECT_BINDING: Readonly<TavernProjectBinding> = Ob
   sceneOverrides: {},
   matrixUserOverrides: [],
   derivedLeaderExcerpts: [],
+  modelOverrides: [],
   autoStripRpInNovel: true,
   samplingOverridePolicy: DEFAULT_TAVERN_SAMPLING_OVERRIDE_POLICY,
 });
@@ -334,6 +335,7 @@ export function createDefaultTavernBinding(): TavernProjectBinding {
     sceneOverrides: {},
     matrixUserOverrides: [],
     derivedLeaderExcerpts: [],
+    modelOverrides: [],
     autoStripRpInNovel: true,
     samplingOverridePolicy: DEFAULT_TAVERN_SAMPLING_OVERRIDE_POLICY,
   };

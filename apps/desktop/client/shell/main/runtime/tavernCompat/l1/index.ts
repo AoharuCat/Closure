@@ -48,12 +48,19 @@ export {
   type CompiledPromptMessage,
   type KvCacheSplitHint,
   type PromptCacheZone,
+  type PromptCompileMode,
   type PromptCompileOptions,
   type PromptCompileResult,
   type ResolvedPromptOrderItem,
   type RoleRoutingFilterInput,
   type TavernMarkerContentMap,
 } from './promptManager';
+
+export {
+  BREAK_ONLY_STRIPPED_CATEGORIES,
+  extractBreakOnlyRescueBlockContent,
+  type BreakOnlyBlockExtractionResult,
+} from './promptRoleFilter';
 
 export {
   TAVERN_DECODING_SAMPLING_KEYS,

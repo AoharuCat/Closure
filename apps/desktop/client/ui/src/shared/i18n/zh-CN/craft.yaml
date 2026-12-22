@@ -517,6 +517,15 @@ craft:
 # 注释（V1 六值 + R1 预留五值全量呈现——未知值**原样呈现不推测**：mediumLabel 键回落时
 # 显示原文，非归 medium.other）。
 materials:
+  replaceSource:
+    action: "更新源文件（追更）"
+    confirmTitle: "更新源文件并保留拆书记录？"
+    confirmMessage: "将替换「{name}」的源文件，保留已有拆书记录，后续仅增量拆解新增或改动章节。"
+    confirmLabel: "选择新文件"
+    succeeded: "已更新「{name}」的源文件"
+    failed: "更新源文件失败：{message}"
+    deconInflight: "当前材料正在拆书中，请等待结束或暂停后再更新源文件。"
+    pickerUnavailable: "当前环境不支持选择本地文件。"
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

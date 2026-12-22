@@ -53,6 +53,12 @@ vi.mock('@closure/model-protocols', async (importOriginal) => {
   return { ...actual, generateText: vi.fn(), generateEmbeddings: vi.fn() };
 });
 
+import {
+  formatDeconSkippedReportPrefix,
+  renderDeconHeadingTableForScale,
+  splitDeconP5GroupsDynamic,
+} from '../main/decon/p5PromptBudget';
+import { runP5ReportBatch } from '../main/decon/p5UnitBatchRunner';
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
@@ -1425,7 +1431,12 @@ maybe(
     it('断点续跑：章评章 0 失败 → 重跑 book 零重调（mock 计数）→ 补齐 + 细批；全 done 再入全 skip 零调用', async () => {
       seedFacts();
       const created = createDeconJob(
-        { materialId: MAT_ID, tier: 'deep', dimensions: [...DECON_CRAFT_DIMENSION_IDS] },
+        {
+          materialId: MAT_ID,
+          tier: 'deep',
+          concurrency: 1,
+          dimensions: [...DECON_CRAFT_DIMENSION_IDS],
+        },
         jobDeps(),
       );
       expect(created.ok).toBe(true);
@@ -1439,7 +1450,7 @@ maybe(
       let run1 = 0;
       const failing = async (input: { user: string }): Promise<{ text: string }> => {
         run1 += 1;
-        if (run1 === 2) throw new Error('LLM 炸了'); // 章 0 章评失败（book 已成功）
+        if (run1 === 2) throw new Error('HTTP 401 invalid_api_key'); // 章 0 致命配置失败（book 已成功）
         return { text: MDS[kindOf(input.user)] };
       };
       const first = await runDeconP5(jobId, {
@@ -1961,6 +1972,96 @@ maybe(
 
     it('细批 token 预算常量独立核算（scene > chapter——逐项协议面输出量大于章评）', () => {
       expect(DECON_P5_SCENE_ANNOTATION_MAX_TOKENS).toBeGreaterThan(4_096);
+    });
+
+    it('>120 章渲染弧级目录与地标章表（<=120 行）且动态分组解除 5 组硬上限', () => {
+      const headings = new Map(
+        Array.from({ length: 300 }, (_, i) => [
+          i,
+          {
+            chapterIndex: i,
+            number: i + 1,
+            title: `节${i + 1}`,
+            label: `第${i + 1}章 节${i + 1}`,
+            headingLine: `第${i + 1}章`,
+          },
+        ]),
+      );
+      const arcs = Array.from({ length: 15 }, (_, i) => ({
+        index: i,
+        title: `卷${i + 1}`,
+        fromChapter: i * 20,
+        toChapter: i * 20 + 19,
+        chapterCount: 20,
+        charCount: 40_000,
+        origin: 'single' as const,
+      }));
+      const synthTable = renderDeconHeadingTableForScale({
+        headings,
+        orderedChapterIndexes: [...headings.keys()],
+        arcs,
+        mode: 'synthesis',
+      });
+      expect(synthTable).toContain('【弧级目录');
+      expect(synthTable).toContain('【全书关键地标章对照表');
+      const landmarkLines = synthTable.split('\n').filter((l) => l.startsWith('- 第'));
+      expect(landmarkLines.length).toBeLessThanOrEqual(120);
+      expect(synthTable).toContain('第1章');
+      expect(synthTable).toContain('第300章');
+
+      const groupTable = renderDeconHeadingTableForScale({
+        headings,
+        orderedChapterIndexes: [...headings.keys()],
+        arcs,
+        mode: 'group',
+        groupArcs: [arcs[0]!],
+      });
+      expect(groupTable).toContain('【本组章节章标对照表');
+      expect(groupTable).not.toContain('第300章');
+
+      const dynGroups = splitDeconP5GroupsDynamic(Array(12).fill(50_000), 90_000);
+      expect(dynGroups.length).toBeGreaterThan(5);
+
+      expect(formatDeconSkippedReportPrefix(0)).toBe('');
+      const prefix = formatDeconSkippedReportPrefix(3);
+      expect(prefix).toContain('3');
+      expect(prefix).not.toMatch(/第\d+章/);
+    });
+
+    it('runP5ReportBatch 预留预算闸门在派发 LLM 前拦截超限单元', async () => {
+      const created = createDeconJob(
+        {
+          materialId: MAT_ID,
+          tier: 'fine',
+          dimensions: ['qidaigan'],
+          budget: { totalTokens: 1000, perPass: {} },
+        },
+        jobDeps(),
+      );
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      const jobId = created.job.jobId;
+      expect(startDeconJob(jobId, jobDeps()).ok).toBe(true);
+      const callGenerate = vi.fn(async () => ({ ok: true as const, text: 'ok' }));
+      const result = await runP5ReportBatch({
+        jobId,
+        job: getDeconJob(jobId)!,
+        pass: 'p5:chapter_review',
+        kind: 'chapter_review',
+        system: 'sys',
+        maxTokens: 2048,
+        items: [
+          { unit: 'ch:0', label: '第1章', user: 'x'.repeat(400), anchors: [], unitLabel: '章评1' },
+        ],
+        stats: { chapters: 1, skipped: 0, generated: 0, skippedNoInput: 0, sceneCandidates: 0 },
+        generate: async () => ({ text: 'unused' }),
+        nowIso: () => NOW.toISOString(),
+        callGenerate,
+        commitReport: () => ({ ok: true }),
+        mapBoundary: (stop, stats) => ({ status: stop.status, stats }),
+      });
+      expect(result.status).toBe('capped');
+      expect(callGenerate).toHaveBeenCalledTimes(0);
     });
   },
 );

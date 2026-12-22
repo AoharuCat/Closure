@@ -495,6 +495,15 @@ craft:
 # ── materials ──
 # Materials page (Story 10.1 Wave D) i18n — full vocabulary, key-parity with zh-CN.
 materials:
+  replaceSource:
+    action: "Update source file"
+    confirmTitle: "Update source file and keep analysis?"
+    confirmMessage: "This replaces the source file for \"{name}\" while keeping existing analysis records so only new or changed chapters need reprocessing."
+    confirmLabel: "Choose new file"
+    succeeded: "Updated source file for \"{name}\""
+    failed: "Failed to update source file: {message}"
+    deconInflight: "This material is currently being analyzed. Wait or pause before replacing the source file."
+    pickerUnavailable: "File picking is unavailable in this environment."
   parser:
     jobSummary: "{status} · {mode}"
     historyEntry: "{status} · {mode} · {created}"

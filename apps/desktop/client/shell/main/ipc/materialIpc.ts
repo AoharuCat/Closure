@@ -135,6 +135,7 @@ import {
   LOCAL_VIDEO_FORMATS,
   LOCAL_VIDEO_MAX_FILE_BYTES,
 } from '@closure/shared-contracts/contracts/media-evidence';
+import { executeMaterialReingest } from './materialSourceReplace';
 import { cancelMaterialMediaOperations } from '../research/media/localMediaRuntime';
 
 function allowedMaterialImportExtension(ext: string, scope: 'project' | 'global'): boolean {
@@ -1678,13 +1679,12 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
         return { ok: false, error: 'not-found' };
       }
       const rel = relInMaterialsOfSourcePath(material);
-      if (rel === null) {
+      if (rel === null)
         return {
           ok: false,
           error: 'operation-failed',
           message: `登记行 source_path 形态异常：${material.provenance.sourcePath}`,
         };
-      }
       const resolved =
         material.scope === 'global'
           ? resolveGlobalLane()
@@ -1695,80 +1695,44 @@ export function createMaterialIpcHandlers(deps: MaterialIpcDeps = {}): MaterialI
                 event: deps.event,
               })
             : null;
-      if (resolved === null) {
+      if (resolved === null)
         return {
           ok: false,
           error: 'unregistered',
           message: '项目车道材料的项目未在注册库（重开项目后自愈）',
         };
-      }
-      let result;
-      let generationFor: ReturnType<typeof prepareMaterialAuthorIntake> | undefined;
-      try {
-        const reingestBlocked = (p: string) => {
-          if (resolved.lane.scope === 'global') {
-            const normRoot = normalizeMaterialProjectPath(resolved.materialsRoot);
-            if (normalizeMaterialProjectPath(p).startsWith(`${normRoot}/`)) return false;
-          }
-          return isBaseSensitiveImportSource(p);
-        };
-        generationFor = prepareMaterialAuthorIntake(
-          resolved,
-          [path.join(resolved.materialsRoot, rel)],
-          '',
-          captureGlobal(resolved),
-          deps.media?.mediaLimits?.maxBytes,
-          reingestBlocked,
-        );
-        const generateText = generationFor(rel);
-        result = await registerMaterial(resolved.lane, rel, {
-          ...deps.media,
-          generateText,
-          assertSourceCurrent: generateText.assertSourceCurrent,
-          expectedSourceByteHash: generateText.expectedSourceByteHash,
-          globalCapture: generationFor.capture,
-          parse: deps.parse,
-        });
-        generationFor.complete(rel);
-      } catch (err) {
-        getLogger().warn({ err: errMsg(err), materialId }, 'materials:reingest register threw');
-        return { ok: false, error: 'operation-failed', message: errMsg(err) };
-      } finally {
-        generationFor?.release();
-      }
-      if (result.outcome === 'unregistered') {
-        return { ok: false, error: 'unregistered' };
-      }
-      if (result.outcome === 'rejected') {
-        if (result.materialId)
-          notify({
-            scope: material.scope,
-            projectId: material.projectId,
-            materialId: result.materialId,
-            reason: 'reingested',
-          });
-        return {
-          ok: false,
-          error: 'operation-failed',
-          message: `摄取失败：${result.reason ?? 'unknown'}`,
-        };
-      }
-      // 删除挂起行若原件仍占用则拒绝复活；补偿完成后转 orphaned 按删除语义广播。
-      if (result.outcome === 'delete-pending') {
-        return {
-          ok: false,
-          error: 'operation-failed',
-          message: '材料处于删除挂起（原件仍被占用）——删除补偿完成后可重新导入',
-        };
-      }
-      notify({
-        scope: material.scope,
-        projectId: material.projectId,
+      return (await executeMaterialReingest({
+        material,
         materialId,
-        // orphaned = 原件不在（外部已删）→ 登记行已清——按删除语义广播。
-        reason: result.outcome === 'orphaned' ? 'deleted' : 'reingested',
-      });
-      return { ok: true, outcome: result.outcome, materialId };
+        rel,
+        resolved,
+        rawInput,
+        senderId: deps.event?.sender?.id,
+        isBlockedSource: createBlockedMaterialImportSourceGuard(
+          resolved.projectId,
+          resolved.lane.scope === 'project' ? resolved.lane.projectDir : undefined,
+        ),
+        reingestBlocked: (p) =>
+          resolved.lane.scope === 'global' &&
+          normalizeMaterialProjectPath(p).startsWith(
+            `${normalizeMaterialProjectPath(resolved.materialsRoot)}/`,
+          )
+            ? false
+            : isBaseSensitiveImportSource(p),
+        media: deps.media,
+        parse: deps.parse,
+        globalCapture: captureGlobal(resolved),
+        prepareAuthorIntake: (target, blocked) =>
+          prepareMaterialAuthorIntake(
+            resolved,
+            [target],
+            '',
+            captureGlobal(resolved),
+            deps.media?.mediaLimits?.maxBytes,
+            blocked,
+          ),
+        notify,
+      })) as MaterialReingestResult;
     },
 
     /** `materials:import`——主进程 TransientFileGrant 授权路径 + 拖拽 buffers 安全导入 + 单源敏感源/跨书隔离 + 权威项目与双轨校验。 */

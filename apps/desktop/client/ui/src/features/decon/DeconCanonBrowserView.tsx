@@ -3,6 +3,7 @@ import { FluentIcon, ToggleButton } from '../../shared/components/fluent';
 import { PanelEmpty } from '../../shared/components/panel';
 import type { useAppStore } from '../../shared/store/appStore';
 import { isDeconCanonPayloadLike } from './deconView';
+import { DeconCharacterSoulLensCard } from './DeconCharacterSoulLensCard';
 
 export type DeconDetailData = NonNullable<ReturnType<typeof useAppStore.getState>['deconDetail']>;
 export type DeconCanonEntryList = DeconDetailData['canon'];
@@ -273,10 +274,19 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
   t,
 }: DeconCanonBrowserViewProps) {
   const domains = new Map<string, DeconCanonEntryList>();
+  const knownCharNames: string[] = [];
   for (const entry of canon) {
     const bucket = domains.get(entry.domain) ?? [];
     bucket.push(entry);
     domains.set(entry.domain, bucket);
+    if (entry.domain === 'character') {
+      knownCharNames.push(entry.name);
+      if (isDeconCanonPayloadLike(entry.payload) && Array.isArray(entry.payload.aliases)) {
+        for (const a of entry.payload.aliases) {
+          if (typeof a === 'string' && a.trim().length > 0) knownCharNames.push(a);
+        }
+      }
+    }
   }
   if (canon.length === 0) {
     return (
@@ -377,6 +387,13 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
                     </pre>
                   ) : (
                     payloadOk && renderCanonEntryFields(domain, entry.payload, t)
+                  )}
+                  {!canonAiView && domain === 'character' && payloadOk && (
+                    <DeconCharacterSoulLensCard
+                      payload={entry.payload}
+                      knownNames={knownCharNames}
+                      t={t}
+                    />
                   )}
                   <div className="decon-canonmeta" data-decon-canon-meta="true">
                     {t('decon.canonCard.anchorsCount', { count: entry.anchors.length })}

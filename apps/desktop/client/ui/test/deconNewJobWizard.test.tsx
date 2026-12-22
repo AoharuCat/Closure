@@ -386,3 +386,83 @@ describe('Wave 1.3 兜底分章放行与温和提示（ready + chapterCount > 0�
     );
   });
 });
+
+describe('拆解范围选择与模型分工条', () => {
+  it('切换开篇前 N 章与黄金 3 章快选，并提交 scope、concurrency 与 extraction 覆写', async () => {
+    listMaterialsSpy.mockResolvedValue([materialFixture({ charCount: 420_000, chapterCount: 60 })]);
+    seedState();
+    useAppStore.setState({
+      modelConfig: {
+        keys: [
+          {
+            id: 'k-main',
+            name: 'MainKey',
+            protocol: 'openai-compatible',
+            models: [
+              { id: 'writer-pro', alias: 'WriterPro', capability: 'text', enabled: true },
+              { id: 'fast-mini', alias: 'FastMini', capability: 'text', enabled: true },
+            ],
+          },
+        ],
+        taskModels: {
+          extraction: { keyId: 'k-main', modelId: 'writer-pro' },
+          'writer-draft': { keyId: 'k-main', modelId: 'writer-pro' },
+          'review-judge': { keyId: 'k-main', modelId: 'writer-pro' },
+        },
+      },
+    } as any);
+
+    await act(async () => {
+      render(<DeconNewJobWizard onClose={vi.fn()} />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]')).toBeTruthy();
+    });
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-aaaaaaaaaaaa' },
+    });
+
+    expect(query('[data-testid="decon-extraction-cost-warning"]')).toBeTruthy();
+
+    fireEvent.click(query('[data-testid="decon-scope-head"]'));
+    fireEvent.click(query('[data-testid="decon-scope-preset-3"]'));
+    expect(query('[data-testid="decon-scope-summary"]').textContent).toContain('3');
+
+    fireEvent.change(query('[data-testid="decon-extraction-override-select"]'), {
+      target: { value: JSON.stringify(['k-main', 'fast-mini']) },
+    });
+    expect(document.querySelector('[data-testid="decon-extraction-cost-warning"]')).toBeNull();
+
+    fireEvent.click(query('[data-decon-action="create"]'));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          materialId: 'mat-aaaaaaaaaaaa',
+          scope: { mode: 'head', count: 3 },
+          concurrency: 3,
+          modelOverrides: { extraction: { keyId: 'k-main', modelId: 'fast-mini' } },
+        }),
+      );
+    });
+  });
+
+  it('区间越界时显示局部错误并禁用创建', async () => {
+    listMaterialsSpy.mockResolvedValue([materialFixture({ chapterCount: 10 })]);
+    seedState();
+    await act(async () => {
+      render(<DeconNewJobWizard onClose={vi.fn()} />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-field="material"] option[value="mat-aaaaaaaaaaaa"]')).toBeTruthy();
+    });
+    fireEvent.change(query('[data-decon-field="material"]'), {
+      target: { value: 'mat-aaaaaaaaaaaa' },
+    });
+    fireEvent.click(query('[data-testid="decon-scope-range"]'));
+    fireEvent.change(query('[data-testid="decon-scope-range-to"]'), {
+      target: { value: '99' },
+    });
+    expect(query('[data-testid="decon-scope-range-error"]')).toBeTruthy();
+    expect((query('[data-decon-action="create"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+});

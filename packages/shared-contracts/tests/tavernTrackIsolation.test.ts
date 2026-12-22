@@ -11,10 +11,14 @@ import {
   createDefaultTavernTrackConfig,
   enhancedGenerationConfigSchema,
   isAnyTavernTrackEnabled,
+  matchTavernModelOverrideRule,
   patchTavernBindingForTrack,
+  resolveEffectiveTavernTrackConfig,
   resolveEnhancedGenerationForTrack,
   resolveTavernBindingForTrack,
   resolveTavernTrackConfig,
+  tavernModelOverridesSchema,
+  tavernModelPresetRuleSchema,
   tavernProjectBindingSchema,
   tavernProjectTrackBindingsSchema,
   tavernTrackConfigSchema,
@@ -300,5 +304,256 @@ describe('TavernProjectBinding per-track isolation schemas & zero-Zod helpers', 
     expect(projectedAllAges.activePresetId).toBe('preset-all-ages');
     expect(projectedR18.enabledTracks).toEqual({ allAges: false, r18: false });
     expect(projectedR18.activePresetId).toBeNull();
+  });
+
+  it('exports 5-tier resolver from browser/renderer with zero Zod/Node imports and enforces modelOverrides schema', () => {
+    for (const entry of [browserEntry, rendererEntry]) {
+      expect(entry.resolveEffectiveTavernTrackConfig).toBe(resolveEffectiveTavernTrackConfig);
+      expect(entry.matchTavernModelOverrideRule).toBe(matchTavernModelOverrideRule);
+    }
+
+    const resolverSrc = readFileSync(
+      resolve(HERE, '../src/contracts/tavernBindingResolver.ts'),
+      'utf8',
+    );
+    expect(resolverSrc).not.toMatch(/\bfrom\s+['"]zod['"]/);
+    expect(resolverSrc).not.toMatch(/\bfrom\s+['"]node:/);
+
+    expect(
+      tavernModelPresetRuleSchema.safeParse({ id: 'r1', presetId: 'p1', enabled: true }).success,
+    ).toBe(false);
+    expect(
+      tavernModelPresetRuleSchema.safeParse({ id: 'r1', keyId: 'k1', presetId: null }).success,
+    ).toBe(true);
+    expect(
+      tavernModelOverridesSchema.safeParse([
+        { id: 'r1', keyId: 'k1', modelId: 'm1', presetId: 'p1' },
+        { id: 'r2', keyId: 'k1', modelId: 'm1', presetId: 'p2' },
+      ]).success,
+    ).toBe(false);
+    expect(
+      tavernModelOverridesSchema.safeParse([
+        { id: 'r1', keyId: 'k1', presetId: 'p1' },
+        { id: 'r2', keyId: 'k1', modelId: null, presetId: 'p2' },
+      ]).success,
+    ).toBe(false);
+  });
+
+  it('enforces strict 5-tier priority (global modelOverrides > project track default), null disable, and zero cross-track leakage', () => {
+    const globalBinding = tavernProjectBindingSchema.parse({
+      tracks: {
+        allAges: {
+          enabled: true,
+          activePresetId: 'global-all-default',
+          sceneOverrides: { chapter_draft: { presetId: 'global-scene-draft' } },
+          modelOverrides: [
+            { id: 'g-km', keyId: 'k1', modelId: 'm1', presetId: 'global-k1-m1', enabled: true },
+            { id: 'g-m', modelId: 'm1', presetId: 'global-m1-only', enabled: true },
+            { id: 'g-k', keyId: 'k1', presetId: 'global-k1-only', enabled: true },
+            { id: 'g-null', keyId: 'k2', modelId: 'm-off', presetId: null, enabled: true },
+            { id: 'g-disabled', keyId: 'k3', modelId: 'm3', presetId: 'ignored', enabled: false },
+          ],
+        },
+        r18: {
+          enabled: true,
+          activePresetId: 'global-r18-secret',
+          modelOverrides: [
+            { id: 'g-r18-m', modelId: 'm-r18-only', presetId: 'global-r18-model', enabled: true },
+          ],
+        },
+      },
+    });
+
+    const projectBinding = tavernProjectBindingSchema.parse({
+      tracks: {
+        allAges: {
+          enabled: true,
+          activePresetId: 'project-all-default',
+          sceneOverrides: {
+            chapter_revision: { presetId: 'project-scene-rev' },
+            batch_write: { presetId: null },
+          },
+          modelOverrides: [
+            { id: 'p-km', keyId: 'k1', modelId: 'm2', presetId: 'project-k1-m2', enabled: true },
+            { id: 'p-m', modelId: 'm2', presetId: 'project-m2-only', enabled: true },
+            { id: 'p-k', keyId: 'k9', presetId: null, enabled: true },
+          ],
+        },
+      },
+    });
+
+    // Tier 1: Project scene override (including explicit null) beats everything
+    const t1 = resolveEffectiveTavernTrackConfig({
+      globalBinding,
+      projectBinding,
+      policyTrack: 'all_ages',
+      scene: 'chapter_revision',
+      targetModel: { keyId: 'k1', modelId: 'm2' },
+    });
+    expect(t1.activePresetId).toBe('project-scene-rev');
+    expect(t1.matchedSource).toBe('project_scene_override');
+
+    const t1Null = resolveEffectiveTavernTrackConfig({
+      globalBinding,
+      projectBinding,
+      policyTrack: 'all_ages',
+      scene: 'batch_write',
+      targetModel: { keyId: 'k1', modelId: 'm1' },
+    });
+    expect(t1Null.activePresetId).toBeNull();
+    expect(t1Null.matchedSource).toBe('project_scene_override');
+
+    // Tier 2: Project modelOverrides (key+model > model > key, including null)
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k1', modelId: 'm2' },
+      }),
+    ).toMatchObject({
+      activePresetId: 'project-k1-m2',
+      matchedSource: 'project_model_override_key_model',
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k-other', modelId: 'm2' },
+      }),
+    ).toMatchObject({
+      activePresetId: 'project-m2-only',
+      matchedSource: 'project_model_override_model',
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k9', modelId: 'm1' },
+      }),
+    ).toMatchObject({ activePresetId: null, matchedSource: 'project_model_override_key' });
+
+    // Tier 3: Global modelOverrides (key+model > model > key, including null) STRICTLY beats Tier 4 project track default!
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k1', modelId: 'm1' },
+      }),
+    ).toMatchObject({
+      activePresetId: 'global-k1-m1',
+      matchedSource: 'global_model_override_key_model',
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k-other', modelId: 'm1' },
+      }),
+    ).toMatchObject({
+      activePresetId: 'global-m1-only',
+      matchedSource: 'global_model_override_model',
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k1', modelId: 'm-other' },
+      }),
+    ).toMatchObject({
+      activePresetId: 'global-k1-only',
+      matchedSource: 'global_model_override_key',
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k2', modelId: 'm-off' },
+      }),
+    ).toMatchObject({ activePresetId: null, matchedSource: 'global_model_override_key_model' });
+
+    // Tier 4: Project track default (when disabled global rule or no model match)
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k3', modelId: 'm3' },
+      }),
+    ).toMatchObject({
+      activePresetId: 'project-all-default',
+      matchedSource: 'project_track_default',
+    });
+
+    // Tier 4 presetInheritance: 'none' prevents falling back to Tier 5 global default
+    const projectInheritNone = tavernProjectBindingSchema.parse({
+      tracks: {
+        allAges: { enabled: true, activePresetId: null, presetInheritance: 'none' },
+      },
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding: projectInheritNone,
+        policyTrack: 'all_ages',
+        scene: 'leader_chat',
+        targetModel: { keyId: 'k-unmatched', modelId: 'm-unmatched' },
+      }),
+    ).toMatchObject({ activePresetId: null, matchedSource: 'project_inherit_none' });
+
+    // Tier 5: No project override -> checks global scene override first, then global track default
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding: null,
+        policyTrack: 'all_ages',
+        scene: 'chapter_draft',
+        targetModel: { keyId: 'k-unmatched', modelId: 'm-unmatched' },
+      }),
+    ).toMatchObject({
+      enabled: true,
+      hasProjectOverride: false,
+      activePresetId: 'global-scene-draft',
+      matchedSource: 'global_scene_override',
+    });
+    expect(
+      resolveEffectiveTavernTrackConfig({
+        globalBinding,
+        projectBinding: null,
+        policyTrack: 'all_ages',
+        scene: 'leader_chat',
+        targetModel: { keyId: 'k-unmatched', modelId: 'm-unmatched' },
+      }),
+    ).toMatchObject({
+      enabled: true,
+      hasProjectOverride: false,
+      activePresetId: 'global-all-default',
+      matchedSource: 'global_track_default',
+    });
+
+    // Zero cross-track leakage: all_ages MUST NEVER read global r18 modelOverrides or activePresetId
+    const leakCheck = resolveEffectiveTavernTrackConfig({
+      globalBinding,
+      projectBinding: null,
+      policyTrack: 'all_ages',
+      scene: 'leader_chat',
+      targetModel: { keyId: 'k-any', modelId: 'm-r18-only' },
+    });
+    expect(leakCheck.activePresetId).toBe('global-all-default');
+    expect(leakCheck.effectiveBinding.enabledTracks).toEqual({ allAges: true, r18: false });
   });
 });

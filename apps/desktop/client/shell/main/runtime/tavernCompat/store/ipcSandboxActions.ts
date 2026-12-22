@@ -1,15 +1,15 @@
 import type { IpcMainInvokeEvent } from 'electron';
-import {
-  resolveTavernBindingForTrack,
-  type EnhancedPolicyTrack,
-  type TavernSandboxPanelRequest,
-  type TavernSandboxPanelResult,
-  type TavernTriggerButtonRequest,
-  type TavernTriggerButtonResult,
+import type {
+  EnhancedPolicyTrack,
+  TavernProjectBinding,
+  TavernSandboxPanelRequest,
+  TavernSandboxPanelResult,
+  TavernTriggerButtonRequest,
+  TavernTriggerButtonResult,
 } from '@closure/shared-contracts';
 import { resolveProjectEffectiveRatingTrack } from '../../../ipc/showcaseExecutionPolicy';
 import type { TavernAssetStore } from './assetStore';
-import { readProjectTavernBinding } from './projectBindingStore';
+import { readEffectiveTavernBindingForTrack } from './globalBindingStore';
 import { type TavernSandboxController, safeCall, scalePanelBoundsByZoom } from './runtimeSupport';
 import { deriveSafeTavernProjectId } from './storageGuards';
 
@@ -17,7 +17,7 @@ function resolveTrackScopedSandboxBinding(
   projectPath: string,
   explicitAllowAdult?: boolean,
 ): {
-  readonly binding: ReturnType<typeof readProjectTavernBinding>;
+  readonly binding: TavernProjectBinding;
   readonly trackEnabled: boolean;
 } {
   const allowAdult =
@@ -25,9 +25,12 @@ function resolveTrackScopedSandboxBinding(
       ? explicitAllowAdult
       : resolveProjectEffectiveRatingTrack(projectPath).allowAdult;
   const policyTrack: EnhancedPolicyTrack = allowAdult ? 'r18' : 'all_ages';
-  const binding = resolveTavernBindingForTrack(readProjectTavernBinding(projectPath), policyTrack);
-  const trackEnabled = allowAdult ? binding.enabledTracks.r18 : binding.enabledTracks.allAges;
-  return { binding, trackEnabled };
+  const resolution = readEffectiveTavernBindingForTrack({
+    projectPath,
+    policyTrack,
+    scene: 'leader_chat',
+  });
+  return { binding: resolution.effectiveBinding, trackEnabled: resolution.enabled };
 }
 
 export async function executeTavernSandboxPanel(

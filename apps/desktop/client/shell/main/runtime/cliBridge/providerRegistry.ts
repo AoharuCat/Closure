@@ -319,6 +319,34 @@ function ownPreparedTurn(
   };
   return owned;
 }
+
+/** Claims and wraps a fresh `CliPreparedTurn` with scope + release-validation binding. */
+export async function reprepareOwnedCliTurn(params: {
+  readonly adapter: Pick<CliProviderAdapter, 'protocol' | 'prepareTurn'>;
+  readonly model: ResolvedModel;
+  readonly executable: string;
+  readonly scope: CliExecutionScope;
+  readonly signal?: AbortSignal;
+}): Promise<CliPreparedTurn> {
+  const { adapter, model, executable, scope, signal } = params;
+  assertResolutionActive(signal);
+  if (!isCliProtocol(adapter.protocol) || !adapter.prepareTurn)
+    throw new Error('cli-native-configuration-preparation-required');
+  const raw = await adapter.prepareTurn(
+    {
+      protocol: adapter.protocol,
+      executable,
+      ...(model.cliConfigRef === undefined ? {} : { configRef: model.cliConfigRef }),
+      modelId: model.modelId,
+      ...(model.vision === undefined ? {} : { modelVision: model.vision }),
+    },
+    signal,
+  );
+  if (claimedPreparedTurns.has(raw))
+    throw new Error('cli-native-configuration-lease-already-owned');
+  claimedPreparedTurns.add(raw);
+  return ownPreparedTurn(raw, model, executable, scope, signal);
+}
 export interface QualifiedCliExecution {
   readonly resolved: ResolvedModel & { cliExecutable: string };
   readonly capabilities: import('@closure/shared-contracts').CliCapabilities;
@@ -371,19 +399,13 @@ export async function qualifyCliExecution(
   let prepared: CliPreparedTurn | undefined;
   try {
     if (options.captureArtifacts !== false && adapter.prepareTurn) {
-      const raw = await adapter.prepareTurn(
-        {
-          ...configured,
-          executable,
-          modelId: model.modelId,
-          ...(model.vision === undefined ? {} : { modelVision: model.vision }),
-        },
+      prepared = await reprepareOwnedCliTurn({
+        adapter,
+        model,
+        executable,
+        scope: options.scope!,
         signal,
-      );
-      if (claimedPreparedTurns.has(raw))
-        throw new Error('cli-native-configuration-lease-already-owned');
-      claimedPreparedTurns.add(raw);
-      prepared = ownPreparedTurn(raw, model, executable, options.scope!, signal);
+      });
     }
     const qualification =
       prepared?.qualification ??
