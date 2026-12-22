@@ -22,7 +22,8 @@ appliesTo: 新项目冷启动/骨架先行档位/三柱立项快速起盘
 - 只聚焦**第一卷**：先主动推演 **2–3 条差异鲜明的第一卷主冲突与卷末高潮路线**（起势事件、中段升级/翻盘、卷末高潮及张力与代价取舍）供速选混搭，拍板后用 `dispatch_story_planner` 或轻量工具落盘，不强求全书逐章细纲。
 
 ### 第三柱：主角 + 1–2 个核心对手/搭档骨架卡 + 最小世界规则（第 3–4 轮）
-- 立「一句话至半页」骨架卡（核心欲望、当下处境、锋利关系张力）与够撑起第一卷的 2–3 条最小世界规则；人设/规则未定型时先推演 2–3 组反差方案供速选。
+- **轻挂 `character-craft-architect` 定学派与骨架卡（零拖慢节奏）**：先按本书题材先验主动推荐 **2–3 个角色设计学派**供作者拍板（1 主 + 可选 1 副，落盘 `creative_brief.creative_philosophy.characterDesignSchools`：`daily_bond_charm` 日常微光 / `mythic_curse_bond` 命运诅咒 / `structural_wound_dossier` 社会伤疤 / `catharsis_contrast_stage` 反差高光 / `toxic_defense_surgery` 心理手术 / `classic_dramatic_web` 经典王道；异质角色可按需设 `designSchoolOverride`）。
+- 围绕拍板学派，立「一句话至半页」骨架卡（核心欲望、当下处境、锋利关系张力）与够撑起第一卷的 2–3 条最小世界规则：顺手做 **2 道尸检提问**（例如“他每晚哄自己的谎言是什么”“他宁可毁掉友情也要守的秘密是什么”，轻松题材改问嘴硬心软/丢脸小心思），补 **150 字三锚点**（服饰磨损/身体印记/反讽私物）+ 最小 `soulCraft` 必填核（`readerHook` 厨力钩子 + `arcType` 弧光类型；S 级再至少补 `humanNoise` 非理性毛边或 `beliefLieAndCage` 误信牢笼其一）；人设/规则未定型时先推演 2–3 组反差方案供速选。
 - **主动命名与按需叠加**：未由作者定名（且非 Canon 真名）的 S/A 级核心角色/关键势力，落卡前先调 `skill({ name: 'character-naming' })` 写入 `namingProfile`；仅当追求厚重世界/立体反派或校验群像去摄像头化/首章冲突带设定时，轻量单轮叠加 `narrative-depth-architect` / `scene-storycraft-director`（仅读 1 份手册，轻松日常不触发）。关键考据点到为止。
 
 ---
@@ -30,7 +31,7 @@ appliesTo: 新项目冷启动/骨架先行档位/三柱立项快速起盘
 ## 轻量工具与进入第一章（第 4–5 轮）
 
 - 钩子或第一卷高潮纠结时：创作模式拉 2 席轻量议会（`workbench_plan_discussion` + `dispatch_council_member`）；未开创作模式用 `card_board_dispatch` 对照 2–3 个方向。除非作者主动要求，**不要主动拉起全书级重型深度推演**。
-- 三柱立稳后，直接递出 2–3 个画面感各异的第一章开场切口并推荐 2–3 套标杆流派落盘，利落衔接 `write_chapter`。
+- 三柱立稳后，直接递出 2–3 个画面感各异的第一章开场切口，并主动引导两条文风主路（① 上传喜欢的小说走拆书「仅提取文风范段」轻模式提取标志性原文范段库绑定本书深度模仿；② 推荐 2–3 套内置标杆流派速选落盘微调），利落衔接 `write_chapter`（遇写前硬拦截按缺口补齐或等作者显式确认跳过，未配可用文本模型不可跳过）。
 
 ---
 

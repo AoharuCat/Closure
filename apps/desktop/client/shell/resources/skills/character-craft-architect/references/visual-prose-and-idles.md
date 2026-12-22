@@ -79,4 +79,39 @@
 | 18 | 待机微动作 · 战斗/决断态 | `asset_cards_update` | `appearance.idleActions.combatResolve` | **Wave 9 新增结构字段**；动真格前的标志起手式 |
 | 19 | 激发的主角专属切面 | `relationship_graph_update` | `add_edge`（主角 ↔ 配角边 `label`） | 边标签显式标明“折射主角哪一独特切面” |
 | 20 | 群像双人对照组（Foil 搭档） | `relationship_graph_update` | `add_edge`（配角 ↔ 配角边 `label`） | 标明理念对撞点与日常互怼火花（绝不写进卡内 `relationships`） |
-| 21 | 三次剥壳蜕变节点 | `growth_curve_update` | `turning_points`（+ `start_state`/`wound_or_lack`/`end_state`） | 按「被动受创 → 主动献祭 → 剥壳新生」三阶段落弧 |
+| 21 | 三次剥壳蜕变节点 | `growth_curve_update` | `turning_points`（+ `start_state`/`wound_or_lack`/`end_state`） | 按「被动受创 → 主动献祭 → 剥壳新生」三阶段落弧，逐点标注 `revealLayer` |
+
+---
+
+## 四、去 AI 味「非理性人性毛边」、六大翻车避坑与新增管线字段
+
+### 1. 非理性人性毛边（`soulCraft.humanNoise`，去 AI 味完美人）
+AI 写人最大的通病是“永远礼貌、对称对答、理性服务剧情”。给每个 S/A 核心角色塞 **1–2 处不服务主线的世俗毛边**：
+- **反差微算计**：救全城的大英雄买菜非跟摊主较真几毛钱、或偷偷记下谁欠自己一杯茶；
+- **情绪迁怒与事后别扭**：嘴硬说不在乎、迁怒旁人一句后，深夜又偷偷把东西放回对方门口；
+- **无用小怪癖**：绝不许别人碰自己的杯子、紧张时会把桌面纸巾折成一模一样的方块。
+> 原则：毛边**不能**破坏专业底线（别把智将写成蠢货），但必须让人觉得“这人真活过”。
+
+### 2. 六大二游翻车避坑清单（写前与建卡逐条自查）
+| 翻车类型 | 致命病灶 | 正解做法 |
+| :--- | :--- | :--- |
+| **1. 罪罚错位洗白** | 大罪累累却靠删记忆/卖惨跳过受害者愤怒直接收编 | 要么认罪承罚、持续行动赎罪，要么绝不洗白保持纯度 |
+| **2. 空心智将降智** | 顶着“智将/统帅/强敌”标签却轻信蠢计或问主角要战策 | 用当下具体抉择与能力同构兑现，禁用旁白硬夸 |
+| **3. 未蓄水工业糖精** | 跳过 `L2_daily` 与共患难，开局无条件满好感贴脸 | 先攒日常微光或生死托付，再解锁偏爱例外与称呼改口 |
+| **4. 情感契约违约** | 开书承诺单推/纯爱/专属感，中途背刺式塞入破坏预期的暧昧线 | 开书即锁清情感契约，绝不中途撕毁既有读者预期 |
+| **5. 人设割裂** | 苦大仇深正剧突塞出戏造型，或用“失忆谜语人”掩盖弧光空白 | 表里反差共用同一心理逻辑；定位切换严格绑定剧情蜕变 |
+| **6. 踩一捧一垫脚石** | 为捧新角色强行降智老角色、剥夺其主体性 | 保持老角色底线与智商守恒，用**理念对撞**衬托新角色 |
+
+### 3. 新增角色管线字段落盘速查表（100% 向后兼容）
+| 产出要素 | 落盘位置 / 工具 | 必填口径与约束 |
+| :--- | :--- | :--- |
+| 全书角色设计学派 | `creative_brief.creative_philosophy.characterDesignSchools`（冷启动/简报） | 1 主 + 至多 1 副（6 选 1–2）；题材仅先验推荐不锁死 |
+| 单角色学派覆盖 | `asset_cards_update` → `designSchoolOverride` | 仅异质角色按需覆盖（`单角色 > 全书`） |
+| 厨力/依恋钩子 | `asset_cards_update` → `soulCraft.readerHook` | **S/A 最小必填核** |
+| 弧光类型 | `asset_cards_update` → `soulCraft.arcType` | **S/A 最小必填核**（`positive`/`flat_impact`/`disillusionment`/`fall`/`corruption`） |
+| 非理性人性毛边 | `asset_cards_update` → `soulCraft.humanNoise` | **S 级与 `beliefLieAndCage` 至少填其一** |
+| 核心误信与防御牢笼 | `asset_cards_update` → `soulCraft.beliefLieAndCage` | **S 级与 `humanNoise` 至少填其一** |
+| 永久限制（Handicap） | `asset_cards_update` → `soulCraft.permanentHandicap` | 选填；非自身过错的枷锁（残障/誓言/诅咒/体制） |
+| 招牌高光与终局句号 | `asset_cards_update` → `soulCraft.signatureMomentAndFinale` | 选填；缺陷-高光死锁的抉择 + 终局羁绊句号 |
+| 五阶剥洋葱进度 | `growth_curve_update` → `turning_points[].revealLayer` | `L1_hook` → `L2_daily` → `L3_vulnerability` → `L4_pressure_choice` → `L5_resonance` |
+| 专属词库与首印象 | `asset_cards_update` → `writingCheatSheet` | 首印象、高频意象与专属动词/形容词/比喻/禁词（别写废话） |

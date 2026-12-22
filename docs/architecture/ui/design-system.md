@@ -630,3 +630,12 @@
 4. **折叠/展开不重复**：折叠头（`Collapsible` / `SettingsExpander` / `TurnTrace` / `PanelSection`）已显示的标题、摘要、计数或主操作，**禁止**在展开体顶部重复再渲染一遍；展开体只承接真正的增量细节与二级操作。
 5. **单槽态势与终态可关闭 / 原因优先**：对话流与底栏严禁永久堆叠 `isTerminalFailed` / `isCancelled` 终态红卡；所有面向作者的失败卡必须提供持久化关闭（Dismiss）入口或归档入 `WorkbenchTaskCapsule`「最近异常」；**原因优先**：仅当 `reasonCode === 'budget-paused' || budget?.hasViolation === true` 时才展开预算区（中性称「本次观测用量」），非预算原因失败严禁将 Token/冻结/额度保护作为红卡正文展示。
 6. **高价值常态信息白名单**：常态常驻仅限作者高频创作决策必需的极少数信号——当前模型/思考档、真实上下文容量环、权限两档（执行/讨论）、未保存脏状态、待处理阻塞/提问计数与流式推进态；其余诊断、次级说明与低频入口一律按需浮现或收口进溢出菜单/二级抽屉。
+
+### 23.4 已登记业务组合原语（100% 复用 §23.1–23.2，零新债）
+
+| 组合组件 | 权威入口 | 复用既有 §23 原语与硬约束 |
+|---|---|---|
+| `StyleExemplarLibraryPanel` | `features/writing-rules/exemplars/StyleExemplarLibraryPanel.tsx` | 拆书页与文风规则页共享：复用 `InlineNotice`（静音/全龄隐藏提示）、`SegmentedControl`（密度档/6 场景筛选）、`Collapsible`/`SpringCollapse`（原文展开、已剔除与专名表默认折叠）、`Switch`（零回声）、`Button`/`ToggleButton`、`Badge`（`rounded`，单卡 `<= 2` 徽标）与 `FluentIcon`（零 Raw Emoji、零直接 `@fluentui/*`） |
+| `MaterialPassagePickerDialog` | `features/writing-rules/exemplars/MaterialPassagePickerDialog.tsx` | 复用 `AppDialog size="wide"`（始终透传 `open`，禁顶层 `if (!open) return null`）、`Select` 与 `Button`；实时 `tabular-nums` 显示字数建议带 |
+| `PreWriteReadinessToolCard` | `features/agent-panel/PreWriteReadinessToolCard.tsx` | 挂载于 `AgentToolCard`：复用 `AlertBanner intent="warning"`、`Button`、`requestConfirm`（跳过二次确认；缺模型/沙盒禁跳）与 10 语 `preWriteReadinessI18n.ts`（严禁直出 `.summaryZh`） |
+| `DeliveryReceiptExemplarSummary` | `features/cocreation/DeliveryReceiptExemplarSummary.tsx` | 挂载于 `FinalContextInspectorModal`（常态静默）：仅命中 `style_exemplars_pinned`/`style_exemplars_dynamic` 块时按既有 `Badge`/`tabular-nums` 展示段数、字数、密度档、抽象静音态与已投递标题清单 |

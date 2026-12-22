@@ -62,7 +62,53 @@
 
 ---
 
-## 四、本手册 Closure 原生落盘指引
+## 四、尸检四问、三滑块代偿、弧光矩阵与五阶剥洋葱 `revealLayer`
+
+### 1. 尸检四问（替代百项户籍表，建卡先答）
+别再花时间填身高血型和爱喝红茶——真正能驱动剧情的只有这四问（轻松题材降级为嘴硬心软或丢脸小心思）：
+1. **他绝不原谅别人、却轻易原谅自己的事是什么？**（双标里藏着真性格）
+2. **他每晚用来哄自己入睡的谎言（Lie）是什么？**（衔接 `soulCraft.beliefLieAndCage`）
+3. **他极度渴望、却死活羞于启齿的东西是什么？**（外显欲望背后的真实缺口）
+4. **他宁可亲手毁掉一段友情也要守住的秘密是什么？**（压力下的死局底牌）
+
+### 2. 桑德森三滑块代偿 + 缺陷/永久限制二分
+- **三滑块（主动性 / 能力值 / 讨喜度）**：不必三项拉满，但**压低一项必须拉爆另两项代偿**（如冷血反英雄讨喜度低→主动性与专业能力拉爆；废柴开局能力低→共情度与死磕主动性拉爆）。
+- **三分法制造戏剧性而非讨厌**：
+  - **内在缺陷（Flaw）**：角色**自己的错**（傲慢/逃避/猜忌），会在弧光中被克服或反噬；**严禁写成“太善良/工作狂”这种毫无损失的面试式伪缺陷！**
+  - **永久限制（Handicap → `soulCraft.permanentHandicap`）**：**非自身过错**且无法消除的枷锁（残障、贫困、誓言、诅咒、体制压迫），逼他绕障求生，最拉共情。
+  - **外部铁律（Limitation）**：世界规则、能力代价、倒计时。好戏就砍在三者交汇处。
+
+### 3. 五类弧光矩阵（对齐 `soulCraft.arcType`）
+| `arcType` 值 | 白话命名 | 核心走向 | 避坑提醒 |
+| :--- | :--- | :--- | :--- |
+| `positive` | 正向成长弧 | 放下误信 Lie → 撞壁付出代价 → 拥抱 Truth | 别靠一次嘴遁就原地升华 |
+| `flat_impact` | 稳态影响弧（Flat Arc） | 开局已握住 Truth，硬抗世界逼迫并震醒身边人 | **动态稳态 ≠ 木头人**：必须让世界反复开高价逼他妥协 |
+| `disillusionment` | 幻灭弧 | 起手信天真美好 Lie → 终局认清冰冷 Truth | 清醒而心碎，保留微光余韵 |
+| `fall` | 坠落弧 | 死守毁灭性 Lie，一再拒绝触手可及的 Truth | 每次拒绝都要给他明确回头机会 |
+| `corruption` | 堕落弧 | 明明见过 Truth，却主动拿 Truth 换诱惑 Lie | 写清交易那一刻的执念与代价 |
+
+### 4. 五阶剥洋葱 `revealLayer`（对齐 `growth_curve.turning_points[]`）
+严禁前三章把底牌倒光！把「三次剥壳」细化到 5 个解锁层，逐章控速：
+
+| `revealLayer` 枚举 | 阶段目标 | 写进正文的动作 |
+| :--- | :--- | :--- |
+| `L1_hook` | 首眼钩子 | 150 字三锚点 + 一句话哲学 + 半秒违和裂隙 |
+| `L2_daily` | 日常蓄水（活人感） | 喜剧切片、世俗怪癖、人性毛边（发刀前必攒的微光） |
+| `L3_vulnerability` | 脆弱与专属感 | 只向主角或特定对象漏出旧伤、例外偏爱或软肋 |
+| `L4_pressure_choice` | 重压剥壳高光 | 核心缺陷被戳穿，带着未愈伤疤做**不可逆代价抉择** |
+| `L5_resonance` | 弧光句号与回响 | 称呼改口、信物回甘、独立去向或二创留白句号 |
+
+### 5. 六大学派人格侧重点速查
+- **`daily_bond_charm`**：先做足 `L2_daily` 喜剧循环与主角兜底信任，创伤轻量点到为止。
+- **`mythic_curse_bond`**：拆清“愿望×诅咒”，让神明露出凡人脆弱缝隙，重压落 `L5_resonance` 句号。
+- **`structural_wound_dossier`**：社会痛点铸就人设，机制与心理同构，克制留白让读者自己拼真相。
+- **`catharsis_contrast_stage`**：放大表里双重落差，用 L1→L5 信息滴灌铺满个人回豪赌与和解。
+- **`toxic_defense_surgery`**：重点挖 `soulCraft.beliefLieAndCage`（优点即牢笼），允许初见不讨喜再逐层切开病灶。
+- **`classic_dramatic_web`**：拉稳三滑块代偿、`Flaw` vs `Handicap` 与 `arcType` 弧光主轴。
+
+---
+
+## 五、本手册 Closure 原生落盘指引
 
 仅在**执行态**或经作者确认后执行写入（讨论态暂存 `workbench_write_draft` + `present_result`；严禁覆写 `AuthorLock` 卡片）：
 
@@ -70,5 +116,6 @@
 | :--- | :--- | :--- |
 | 第一层外显钩 / 第二层社交假面 / 第三层创伤真核 | `asset_cards_update` → `personality.surface` / `personality.socialMask` / `personality.innerTruth` | 同步将创伤根源事件入 `background.keyPastEvents`、核心恐惧入 `desireAndBottomline.coreFear` |
 | 创伤同构异能（或极端专精）与理智越界代价 | `asset_cards_update` → `abilities.core` / `abilities.cost` + `desireAndBottomline.oocAnchors` | `abilities.core` 写明能力形态与心理偏执根源；`abilities.cost` 写明具体生理/理智侵蚀表现 |
-| 三次剥壳蜕变弧（被动受创 → 主动献祭 → 剥壳新生） | `growth_curve_update`（`add_curve` 或增量更新 `turning_points`） | 严禁给 C 级龙套或一次性 B 级配角建成长曲线 |
+| `soulCraft` 魂骨核与单角色学派覆盖 | `asset_cards_update` → `soulCraft.{readerHook,humanNoise,beliefLieAndCage,permanentHandicap,arcType,signatureMomentAndFinale}` + `designSchoolOverride` | S/A 必含 `readerHook`+`arcType`，S 另至少填 `humanNoise` 或 `beliefLieAndCage` 其一 |
+| 三次剥壳蜕变弧与五阶 `revealLayer` | `growth_curve_update`（`add_curve` 或增量更新 `turning_points[]`） | 每个转折点标注 `revealLayer`（`L1_hook`..`L5_resonance`）；严禁给 C 级龙套建成长曲线 |
 | 隐藏真名 / 过往编号 / 多重伪装知情人 | 衔接 `character-naming` → `namingProfile` + `masqueradeIdentities` | 本技能不重复造起名算子，只锁定真名在第三层弧光中的情绪引爆点 |

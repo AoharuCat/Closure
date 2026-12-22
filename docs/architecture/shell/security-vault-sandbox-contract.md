@@ -602,6 +602,21 @@
    - `gitBackend.ts:assertPrivate` 对 GitHub 目标仓库默认调用 `verifyGitHubRepository` 执行隐私校验，检出公开仓即 Fail-Closed 抛出 `repo-not-private`（仅在用户显式二次确认传入 `ALLOW_PUBLIC_GIT_REPO_CONFIRM_TOKEN = 'ALLOW_PUBLIC_GIT_REPO'` 时 `resolveAllowPublicRepoFlag` 放行）；
    - `createPrivateGitHubRepository` 一键建仓硬编码 `private: true, auto_init: false`，并在 API 响应后二次核验 `body.private === true`（否则抛 `repo-create-failed`）。
 
+## 5.15 标志性原文范段库 IPC 双轨、沙盒拒写与跨项目隔离安全契约（2026-12-20）
+
+1. **通道注册、Rule 15 守卫与 25 命名空间守恒（`channelRegistry.ts` `676L <= 800L`）**：
+   - 仅新增 **2 条**通道并复用到既有 `setting` 顶层命名空间（严格维持 `PRELOAD_MAX_TOP_LEVEL_KEYS = 25`）；`packages/shared-contracts/src/browser-index.ts` 对 `style-exemplars.ts` 仅做 `export type *`（纯常量走零 Zod 的 `style-exemplars-constants.ts`）：
+     - `setting.loadStyleExemplars`（`style-exemplars:load`，`invoke`、`domain: 'writing-rules'`、`risk: 'read'`、`mainFrameOnly: true`、`sandboxPolicy: 'allow'`）
+     - `setting.mutateStyleExemplars`（`style-exemplars:mutate`，`invoke`、`domain: 'writing-rules'`、`risk: 'write'`、`mainFrameOnly: true`、`sandboxPolicy: 'deny-showcase-write'`）
+   - 处理器统一落盘 `apps/desktop/client/shell/main/ipc/styleExemplarIpc.ts`，经 Rule 15 `createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound', redactDto: true })` 与 `registrar.action(...)` 6 门中间件注册，当传入 `projectPath` 时强制调用 `assertSenderBoundToProject`。
+2. **`00000` 示范书沙盒拒写与不可跳过门禁**：
+   - `style-exemplars:mutate` 在注册表与 `domainAction`（`sandboxWrite: 'write'`）双层强制 `deny-showcase-write`，`confirmProjectWritingStyleSync` 遇 `isShowcaseSandboxTarget` 静默短路零写盘；写前护栏 `resolveAiReadinessSkipGate` 对 `00000` 沙盒项目无条件返回 `sandbox-skip-forbidden`（禁止通过 `skipReadinessValve` 跳过护栏直写）。
+3. **跨项目 `materialRef` 隔离**：
+   - `assertMaterialRefAllowedForProject` 解析 `parseDeconMaterialRef(materialRef)`：非法引用拒收 `invalid-material-ref`；`scope === 'project'` 时强制 `parsed.projectId === currentProjectId`，否则硬拒 `cross-project-material-forbidden`；所属项目已删除时硬拒 `material-project-deleted`。
+4. **全龄轨整库隐藏（零存在性泄露）与写前 Fail-Closed 拒收**：
+   - **读侧/运行期过滤**：`style-exemplars:load` 与写章/行内 AI/lint 加载函数基于主进程权威 `resolveProjectEffectiveRatingTrack(projectPath).allowAdult` 裁决；在 `!allowAdult` 下若整库 `ratingScope === 'adult_only'` 直接返回 `null`（UI 仅获布尔 `hiddenByTrack: true`，**零书名/标题/正文存在性泄露**）；若整库 `general`，过滤所有 `item.ratingScope === 'adult_only'` 并对 `excerptText`/`title`/`moodTags`/`sourceProperNouns` 执行 `stripStructuredRestrictedBlocks(..., { stripAdultOnly: true, stripAuthorOnly: true })`。
+   - **写前/绑定/手选 Fail-Closed 拒收**：`bind_from_decon`、`pick_material_passage`、`mutate_decon_exemplars` 及 `material_chapters` 在 `!allowAdult && isDeconMaterialAdultRestrictedShared(sourceMat)` 时，于任何写盘或产物改态前立即硬拒 **`adult-material-forbidden-on-all-ages-track`**。
+
 ---
 
 ## 6. 提交前必跑自检命令
