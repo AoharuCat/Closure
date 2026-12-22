@@ -125,8 +125,9 @@ export type MaterialsSlice = {
 
 type Deps = MaterialsSlice & {
   currentProject: { projectId?: string; path: string } | null;
-  /** panelsSlice 状态（事件可见性门控单源；最小组合测试 store 须随附本字段）。 */
+  /** panelsSlice / homeNavSlice 状态（事件可见性门控单源；最小组合测试 store 可缺省 homeSection）。 */
   activePage: string;
+  homeSection?: string;
 };
 
 function errorReason(err: unknown): string {
@@ -186,6 +187,11 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
     };
   };
 
+  const isMaterialsVisible = () => {
+    const s = get() as Deps;
+    return (s.currentProject ? s.activePage : (s.homeSection ?? s.activePage)) === 'materials';
+  };
+
   const fireBurst = () => {
     burstTimer = null;
     const hitScope = burstHitScope;
@@ -193,7 +199,7 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
     burstHitScope = false;
     burstDetailIds = new Set();
     if (!hitScope) return;
-    if ((get() as Deps).activePage !== 'materials') return;
+    if (!isMaterialsVisible()) return;
     void get().loadMaterialsList(true);
     const s = get();
     if (s.materialDetailId !== null && detailIds.has(s.materialDetailId)) {
@@ -396,7 +402,7 @@ export const createMaterialsSlice: StateCreator<Deps, [], [], MaterialsSlice> = 
 
     handleMaterialChanged: (event) => {
       // 可见性门控：页面不可见不响应（导入/删除/重摄取的逐份广播不触发面板外重拉）。
-      if ((get() as Deps).activePage !== 'materials') return;
+      if (!isMaterialsVisible()) return;
       // scope 过滤（project 车道事件另带 projectId 时须与当前项目一致）。
       const s = get();
       if (event.scope !== s.materialsScope) return;

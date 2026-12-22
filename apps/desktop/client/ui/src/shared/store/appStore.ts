@@ -39,6 +39,7 @@ import { createWorldStateSlice, type WorldStateSlice } from './worldStateSlice';
 import { createSettingSlice, type SettingSlice } from './settingSlice';
 import { createOutlineViewSlice, type OutlineViewSlice } from './outlineViewSlice';
 import { createMaterialsSlice, type MaterialsSlice } from './materialsSlice';
+import { createHomeNavSlice, type HomeNavSlice } from './homeNavSlice';
 import { createCraftSlice, type CraftSlice } from './craftSlice';
 import { createDeconSlice, type DeconSlice } from './deconSlice';
 import { createWritingPageSlice, type WritingPageSlice } from './writingPageSlice';
@@ -74,6 +75,7 @@ export type {
   AgentMode,
 } from './types';
 export type { MainView } from './panelsSlice';
+export type { HomeSection, GlobalHubPage } from './homeNavSlice';
 
 type AppState = ObservabilitySlice &
   ProjectSlice &
@@ -109,6 +111,7 @@ type AppState = ObservabilitySlice &
   SettingSlice &
   OutlineViewSlice &
   MaterialsSlice &
+  HomeNavSlice &
   CraftSlice &
   DeconSlice &
   WritingPageSlice &
@@ -153,6 +156,7 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createSettingSlice(...a),
   ...createOutlineViewSlice(...a),
   ...createMaterialsSlice(...a),
+  ...createHomeNavSlice(...a),
   ...createCraftSlice(...a),
   ...createDeconSlice(...a),
   ...createWritingPageSlice(...a),

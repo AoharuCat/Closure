@@ -27,7 +27,8 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
   const [status, setStatus] = useState<GlobalMaterialLibraryStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<'initialize' | 'recover' | null>(null);
+  const busy = busyAction !== null;
   const [scopeEpoch, setScopeEpoch] = useState(0);
   const life = useRef({ mounted: false, epoch: 0, read: 0 });
   const flight = useRef(false);
@@ -119,9 +120,11 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
     void refresh();
   }, [scope, projectPath, projectId, scopeEpoch, refresh]);
 
-  const initialize = async () => {
+  const runAuthorAction = async (kind: 'initialize' | 'recover') => {
     const displayed = preview.current;
-    if (flight.current || displayed?.state !== 'initializable') return;
+    if (flight.current || displayed === null) return;
+    if (kind === 'initialize' && displayed.state !== 'initializable') return;
+    if (kind === 'recover' && displayed.state !== 'recovery-required') return;
     const original = useAppStore.getState();
     if (
       !life.current.mounted ||
@@ -139,15 +142,24 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
     // Invalidate overlapping status queries before opening the confirmation.
     life.current.read++;
     setLoading(false);
-    setBusy(true);
+    setBusyAction(kind);
     let unsubscribeConfirm: (() => void) | undefined;
     try {
-      const confirmed = useConfirmStore.getState().requestConfirm({
-        title: t('materials.library.title'),
-        message: t('materials.library.confirm', { count: displayed.materialCount }),
-        confirmLabel: t('materials.library.enable'),
-        cancelLabel: t('common.cancel'),
-      });
+      const confirmed = useConfirmStore.getState().requestConfirm(
+        kind === 'initialize' && displayed.state === 'initializable'
+          ? {
+              title: t('materials.library.title'),
+              message: t('materials.library.confirm', { count: displayed.materialCount }),
+              confirmLabel: t('materials.library.enable'),
+              cancelLabel: t('common.cancel'),
+            }
+          : {
+              title: t('materials.library.recoverConfirmTitle'),
+              message: t('materials.library.recoverConfirmMessage'),
+              confirmLabel: t('materials.library.recoverAction'),
+              cancelLabel: t('common.cancel'),
+            },
+      );
       const pendingResolver = useConfirmStore.getState().confirmResolve;
       ownedConfirm.current = pendingResolver;
       unsubscribeConfirm = useConfirmStore.subscribe((state) => {
@@ -168,7 +180,11 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
       if (!accepted || !current() || preview.current !== displayed) return;
       ownedConfirm.current = null;
       completionFocus.current = { epoch, invoking };
-      const result = await initializeGlobalMaterialLibrary({ snapshotKey: displayed.snapshotKey });
+      const result = await initializeGlobalMaterialLibrary(
+        kind === 'initialize' && displayed.state === 'initializable'
+          ? { snapshotKey: displayed.snapshotKey }
+          : { snapshotKey: 'explicit-recovery', mode: 'recover' },
+      );
       if (!current()) return;
       if (!result.ok) {
         preview.current = null;
@@ -189,18 +205,23 @@ export function useGlobalMaterialLibrary(t: Translate, globalStatusVisible = fal
       unsubscribeConfirm?.();
       ownedConfirm.current = null;
       flight.current = false;
-      if (life.current.mounted) setBusy(false);
+      if (life.current.mounted) setBusyAction(null);
     }
   };
+
+  const initialize = () => runAuthorAction('initialize');
+  const recover = () => runAuthorAction('recover');
 
   return {
     status,
     loading,
     error,
     busy,
+    busyAction,
     regionRef,
     ready: status?.state === 'ready' && !loading && !busy,
     refresh,
     initialize,
+    recover,
   };
 }

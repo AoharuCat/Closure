@@ -649,6 +649,10 @@ materials:
     confirm: "This library contains {count} materials. Existing materials, corrections and source information will be preserved. New processing history starts when you enable the library; earlier processing history cannot be recovered. Materials will not be reprocessed in this step."
     failed: "Could not enable or check the global library: {message}. Refresh to check its current state."
     recovery: "The global library requires recovery: {message}"
+    recoverAction: "Repair global library"
+    recoverConfirmTitle: "Repair global library"
+    recoverConfirmMessage: "The current library state will be backed up first before attempting a safe repair and reconnection. Existing material files will not be deleted. Continue?"
+    recoverBusy: "Repairing…"
   title: "Materials"
   scope:
     project: "This project"

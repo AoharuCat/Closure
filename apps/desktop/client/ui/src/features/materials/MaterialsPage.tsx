@@ -25,7 +25,6 @@ import {
   PanelShell,
   PanelToolbar,
 } from '../../shared/components/panel';
-import { ContentTransition, StaggerGroup } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
 import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -57,6 +56,8 @@ import { runMaterialPromoteToGlobal } from './materialPromoteFlow';
 import { runMaterialSourceReplace } from './materialSourceReplaceFlow';
 import { MaterialRow, mediumLabel } from './MaterialRow';
 import { MaterialParserPanel } from './MaterialParserPanel';
+import { StaggerGroup } from '../../shared/components/motion';
+import { GlobalLibraryStatusBanner } from './GlobalLibraryStatusBanner';
 import { useGlobalMaterialLibrary } from './useGlobalMaterialLibrary';
 import { ImportSourcePicker } from './ImportSourcePicker';
 import { OnlineImportDialog } from './OnlineImportDialog';
@@ -117,7 +118,7 @@ export function MaterialsPage() {
   const runCraftDistill = useAppStore((s) => s.runCraftDistill);
   const openCraftForMaterial = useAppStore((s) => s.openCraftForMaterial);
   const requestDeconMaterialPrefill = useAppStore((s) => s.requestDeconMaterialPrefill);
-  const setActivePage = useAppStore((s) => s.setActivePage);
+  const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const [onlineImportOpen, setOnlineImportOpen] = useState(false);
   const onlineImportMounted = useFirstOpenMount(onlineImportOpen);
@@ -149,6 +150,10 @@ export function MaterialsPage() {
     };
   }, []);
 
+  const hasProject = currentProject !== null;
+  useEffect(() => {
+    if (!hasProject && materialsScope === 'project') setMaterialsScope('global');
+  }, [hasProject, materialsScope, setMaterialsScope]);
   useEffect(() => {
     previewRequestRef.current += 1;
     setGlobalPreview(null);
@@ -530,7 +535,7 @@ export function MaterialsPage() {
 
   const handleOpenCraft = (row: MaterialSummary) => {
     openCraftForMaterial(row.materialId);
-    setActivePage('craft');
+    navigateToGlobalOrWorkspacePage('craft');
   };
 
   const handleDecon = (row: MaterialSummary) => {
@@ -539,7 +544,7 @@ export function MaterialsPage() {
       scope: row.scope,
       projectId: row.scope === 'project' ? row.projectId : (currentProject?.projectId ?? null),
     });
-    setActivePage('decon');
+    navigateToGlobalOrWorkspacePage('decon');
   };
 
   const handleDeepRead = (row: MaterialSummary) => {
@@ -551,7 +556,6 @@ export function MaterialsPage() {
     });
   };
 
-  const hasProject = currentProject !== null;
   const projectLaneDead = materialsScope === 'project' && !hasProject;
   const restoreFocusTargetProps = useRestoreFocusTarget();
   const detailPane = materialsDetailPaneStore.useState();
@@ -651,7 +655,7 @@ export function MaterialsPage() {
         }}
         onOpenCraft={() => handleOpenCraft(row)}
         onDecon={() => handleDecon(row)}
-        onDeepRead={() => handleDeepRead(row)}
+        onDeepRead={hasProject ? () => handleDeepRead(row) : undefined}
       />
     </div>
   );
@@ -726,14 +730,15 @@ export function MaterialsPage() {
             selectedValue={materialsScope}
             onTabSelect={(_, data) => setMaterialsScope(data.value as 'project' | 'global')}
           >
-            <Tab
-              value="project"
-              className={`materials-scopetab${materialsScope === 'project' ? ' is-active' : ''}`}
-              disabled={!hasProject}
-              data-materials-scope-tab="project"
-            >
-              {t('materials.scope.project')}
-            </Tab>
+            {hasProject && (
+              <Tab
+                value="project"
+                className={`materials-scopetab${materialsScope === 'project' ? ' is-active' : ''}`}
+                data-materials-scope-tab="project"
+              >
+                {t('materials.scope.project')}
+              </Tab>
+            )}
             <Tab
               value="global"
               className={`materials-scopetab${materialsScope === 'global' ? ' is-active' : ''}`}
@@ -777,43 +782,18 @@ export function MaterialsPage() {
             )}
 
             {materialsScope === 'global' && (
-              <ContentTransition transitionKey="global-banner">
-                <section
-                  className="materials-state"
-                  ref={library.regionRef}
-                  tabIndex={-1}
-                  aria-label={t('materials.library.title')}
-                  aria-busy={library.busy}
-                >
-                  {library.loading && (
-                    <PanelLoading rows={1} label={t('materials.library.loading')} />
-                  )}
-                  {library.error !== null && (
-                    <PanelError title={t('materials.library.failed', { message: library.error })} />
-                  )}
-                  {library.status?.state === 'recovery-required' && (
-                    <PanelError
-                      title={t('materials.library.recovery', { message: library.status.message })}
-                    />
-                  )}
-                  {(library.status?.state === 'initializable' || library.busy) && (
-                    <>
-                      <p>{t('materials.library.unavailable')}</p>
-                      <Button
-                        appearance="primary"
-                        disabled={library.busy || library.loading}
-                        disabledFocusable={library.busy}
-                        onClick={() => {
-                          void library.initialize();
-                        }}
-                      >
-                        {t(library.busy ? 'materials.library.busy' : 'materials.library.enable')}
-                      </Button>
-                    </>
-                  )}
-                  {library.ready && <p role="status">{t('materials.library.ready')}</p>}
-                </section>
-              </ContentTransition>
+              <GlobalLibraryStatusBanner
+                status={library.status}
+                loading={library.loading}
+                error={library.error}
+                busy={library.busy}
+                busyAction={library.busyAction}
+                ready={library.ready}
+                regionRef={library.regionRef}
+                onInitialize={() => void library.initialize()}
+                onRecover={() => void library.recover()}
+                t={t}
+              />
             )}
 
             <div

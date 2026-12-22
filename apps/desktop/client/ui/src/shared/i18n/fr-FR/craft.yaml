@@ -630,6 +630,10 @@ materials:
     confirm: "Cette bibliothèque contient {count} matériaux. Contenus, corrections et provenances actuels seront préservés. L'historique de traitement démarre à l'activation ; l'historique antérieur ne peut être récupéré. Aucun matériau n'est retraité à cette étape."
     failed: "Impossible d'activer ou vérifier la bibliothèque globale : {message}. Actualisez pour voir son état."
     recovery: "La bibliothèque globale requiert une récupération : {message}"
+    recoverAction: "Réparer la bibliothèque globale"
+    recoverConfirmTitle: "Réparer la bibliothèque globale"
+    recoverConfirmMessage: "L'état actuel de la bibliothèque sera d'abord sauvegardé avant de tenter une réparation sûre et une reconnexion. Les fichiers existants ne seront pas supprimés. Continuer ?"
+    recoverBusy: "Réparation…"
   title: "Matériaux"
   scope:
     project: "Ce projet"

@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1614,
+  "totalViolations": 1613,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 73,
     "no-main-process-import-cycle": 287,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 374,
+    "no-new-file-over-500-lines": 373,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
@@ -1879,7 +1879,7 @@
       "symbol": "TopBar->window.closureDesktop",
       "anchor": "7b31e62779fa1d9a",
       "sample": "window.closureDesktop?.system?.maximize?.();",
-      "line": 788,
+      "line": 786,
       "count": 1
     },
     {
@@ -3339,7 +3339,7 @@
       "symbol": "createMaterialsSlice->window.closureDesktop",
       "anchor": "3629cef95e2cdf52",
       "sample": "const bridge = window.closureDesktop;",
-      "line": 385,
+      "line": 391,
       "count": 1
     },
     {
@@ -4354,10 +4354,10 @@
       "file": "apps/desktop/client/shell/main/bootstrap/globalMaterialFirstRelease.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "854 lines (limit 800)",
-      "line": 854,
+      "sample": "851 lines (limit 800)",
+      "line": 851,
       "count": 1,
-      "maxLines": 854
+      "maxLines": 851
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/characterGraph/avatars.ts|<file-lines>|max-lines:800",
@@ -4926,10 +4926,10 @@
       "file": "apps/desktop/client/shell/main/index.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2416 lines (limit 800)",
-      "line": 2416,
+      "sample": "2413 lines (limit 800)",
+      "line": 2413,
       "count": 1,
-      "maxLines": 2416
+      "maxLines": 2413
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agentIpc.ts|<file-lines>|max-lines:800",
@@ -5069,10 +5069,10 @@
       "file": "apps/desktop/client/shell/main/ipc/materialIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2564 lines (limit 800)",
-      "line": 2564,
+      "sample": "2562 lines (limit 800)",
+      "line": 2562,
       "count": 1,
-      "maxLines": 2564
+      "maxLines": 2562
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/modelGatewayIpc.ts|<file-lines>|max-lines:800",
@@ -6290,10 +6290,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/dialogueHostRegistry.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2132 lines (limit 800)",
-      "line": 2132,
+      "sample": "2127 lines (limit 800)",
+      "line": 2127,
       "count": 1,
-      "maxLines": 2132
+      "maxLines": 2127
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/gatewayServices.ts|<file-lines>|max-lines:800",
@@ -6312,10 +6312,10 @@
       "file": "apps/desktop/client/shell/main/runtime/piDurable/globalMaterialOwner.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3402 lines (limit 800)",
-      "line": 3402,
+      "sample": "3366 lines (limit 800)",
+      "line": 3366,
       "count": 1,
-      "maxLines": 3402
+      "maxLines": 3366
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/runtime/piDurable/models.ts|<file-lines>|max-lines:800",
@@ -7071,10 +7071,10 @@
       "file": "apps/desktop/client/ui/src/features/materials/MaterialsPage.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1271 lines (limit 800)",
-      "line": 1271,
+      "sample": "1251 lines (limit 800)",
+      "line": 1251,
       "count": 1,
-      "maxLines": 1271
+      "maxLines": 1251
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/EmbeddingSettingsSection.tsx|<file-lines>|max-lines:800",
@@ -7434,10 +7434,10 @@
       "file": "apps/desktop/client/ui/src/features/top-bar/TopBar.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "952 lines (limit 800)",
-      "line": 952,
+      "sample": "950 lines (limit 800)",
+      "line": 950,
       "count": 1,
-      "maxLines": 952
+      "maxLines": 950
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/tour/SpotlightTourOverlay.tsx|<file-lines>|max-lines:800",
@@ -7852,10 +7852,10 @@
       "file": "apps/desktop/client/ui/src/widgets/layout/WorkspaceLayout.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "882 lines (limit 800)",
-      "line": 882,
+      "sample": "860 lines (limit 800)",
+      "line": 860,
       "count": 1,
-      "maxLines": 882
+      "maxLines": 860
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/model-protocols/src/antigravityCli/bridgeTurn.ts|<file-lines>|max-lines:800",
@@ -13835,10 +13835,10 @@
       "file": "apps/desktop/client/ui/src/features/command-palette/CommandPalette.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "655 lines (limit 500)",
-      "line": 655,
+      "sample": "646 lines (limit 500)",
+      "line": 646,
       "count": 1,
-      "maxLines": 655
+      "maxLines": 646
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/craft/CraftSkillsView.tsx|<file-lines>|max-lines:500",
@@ -14077,10 +14077,10 @@
       "file": "apps/desktop/client/ui/src/features/materials/OnlineImportDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "601 lines (limit 500)",
-      "line": 601,
+      "sample": "599 lines (limit 500)",
+      "line": 599,
       "count": 1,
-      "maxLines": 601
+      "maxLines": 599
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/materials/ProvenanceForm.tsx|<file-lines>|max-lines:500",
@@ -14820,26 +14820,15 @@
       "maxLines": 531
     },
     {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/craftSlice.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/shared/store/craftSlice.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "525 lines (limit 500)",
-      "line": 525,
-      "count": 1,
-      "maxLines": 525
-    },
-    {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/deconSlice.ts|<file-lines>|max-lines:500",
       "rule": "no-new-file-over-500-lines",
       "file": "apps/desktop/client/ui/src/shared/store/deconSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "661 lines (limit 500)",
-      "line": 661,
+      "sample": "656 lines (limit 500)",
+      "line": 656,
       "count": 1,
-      "maxLines": 661
+      "maxLines": 656
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/store/deepInquiryRunActions.ts|<file-lines>|max-lines:500",
@@ -16112,7 +16101,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:delete)",
       "anchor": "65378c7179c8cfd9",
       "sample": "registerGuardedIpc('materials:delete', {",
-      "line": 2519,
+      "line": 2517,
       "count": 1
     },
     {
@@ -16122,7 +16111,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:get)",
       "anchor": "468dba33917c8e49",
       "sample": "registerGuardedIpc('materials:get', {",
-      "line": 2514,
+      "line": 2512,
       "count": 1
     },
     {
@@ -16132,7 +16121,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:global-library-status)",
       "anchor": "2b6f37613ed72791",
       "sample": "registerGuardedIpc('materials:global-library-status', {",
-      "line": 2499,
+      "line": 2497,
       "count": 1
     },
     {
@@ -16142,7 +16131,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:import-online)",
       "anchor": "9843fad8c9af7df1",
       "sample": "registerGuardedIpc('materials:import-online', {",
-      "line": 2551,
+      "line": 2549,
       "count": 1
     },
     {
@@ -16152,7 +16141,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:import)",
       "anchor": "d23ba4cfcef0dbba",
       "sample": "registerGuardedIpc('materials:import', {",
-      "line": 2532,
+      "line": 2530,
       "count": 1
     },
     {
@@ -16162,7 +16151,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:initialize-global-library)",
       "anchor": "e695f3698a98c5c3",
       "sample": "registerGuardedIpc('materials:initialize-global-library', {",
-      "line": 2504,
+      "line": 2502,
       "count": 1
     },
     {
@@ -16172,7 +16161,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:list)",
       "anchor": "ae58b4123e842363",
       "sample": "registerGuardedIpc('materials:list', {",
-      "line": 2509,
+      "line": 2507,
       "count": 1
     },
     {
@@ -16182,7 +16171,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:reingest)",
       "anchor": "b17a928ca2477837",
       "sample": "registerGuardedIpc('materials:reingest', {",
-      "line": 2525,
+      "line": 2523,
       "count": 1
     },
     {
@@ -16192,7 +16181,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:search-online)",
       "anchor": "54c65a0bd420a59b",
       "sample": "registerGuardedIpc('materials:search-online', {",
-      "line": 2557,
+      "line": 2555,
       "count": 1
     },
     {
@@ -16202,7 +16191,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:update-name)",
       "anchor": "98ea50748b6ed7fd",
       "sample": "registerGuardedIpc('materials:update-name', {",
-      "line": 2545,
+      "line": 2543,
       "count": 1
     },
     {
@@ -16212,7 +16201,7 @@
       "symbol": "registerMaterialIpc->registerGuardedIpc(materials:update-provenance)",
       "anchor": "273d547472c93b38",
       "sample": "registerGuardedIpc('materials:update-provenance', {",
-      "line": 2539,
+      "line": 2537,
       "count": 1
     },
     {

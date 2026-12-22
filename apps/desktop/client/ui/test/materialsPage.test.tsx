@@ -292,7 +292,7 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     expect(container.textContent).not.toContain('materials.chapter.method.regex');
   });
 
-  it('scope tabs：切换写 store + data 锚；无项目时 project tab 禁用 + 提示', () => {
+  it('scope tabs：切换写 store + data 锚；无项目时自动切全局库并隐藏 project tab', async () => {
     seedState({ materialsList: [summaryFixture()] });
     const { container } = render(<MaterialsPage />);
     expect(container.querySelector('[data-materials-scope="project"]')).not.toBeNull();
@@ -303,9 +303,9 @@ describe('材料页渲染（徽章 / scope / 导入回报）', () => {
     cleanup();
     seedState({}, false);
     const dead = render(<MaterialsPage />).container;
-    const projectTab = dead.querySelector('[role="tab"][aria-disabled], button[disabled]');
-    expect(projectTab).not.toBeNull();
-    expect(dead.textContent).toContain('materials.scope.projectDisabledHint');
+    await waitFor(() => expect(useAppStore.getState().materialsScope).toBe('global'));
+    expect(dead.querySelector('[data-materials-scope-tab="project"]')).toBeNull();
+    expect(dead.querySelector('[data-materials-scope-tab="global"]')).not.toBeNull();
   });
 
   it('import accept 面含字幕三扩展（10.2a W4.4——白名单 UI 面与 shell 强制面同步）', () => {

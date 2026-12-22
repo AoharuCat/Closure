@@ -21,7 +21,8 @@ const SHELL_DIR = path.resolve(path.dirname(__filename), '../..', 'apps/desktop/
 const requireFromShell = createRequire(path.join(SHELL_DIR, 'package.json'));
 const getElectronExe = () => requireFromShell('electron');
 const MAIN_ENTRY = path.join(SHELL_DIR, 'dist/main/index.cjs');
-const ALL_PAGES = 'overview,decon,craft,materials,writing-rules,settings,model-roles'.split(',');
+const ALL_PAGES =
+  'overview,decon,craft,materials,writing-rules,settings,model-roles,home-hub'.split(',');
 const ALL_THEMES = ['light', 'dark'];
 const [TOTAL_MS, STEP_MS] = [120_000, 15_000];
 const [PROJECT_ID, SOURCE_PATH] = ['00001', 'materials/golden-sample.txt'];
@@ -695,6 +696,7 @@ export function runSelfTest() {
   );
   assert.equal(parseArgs(['--', '--self-test']).selfTest, true);
   assert.deepEqual(parseArgs(['--out', './t', '--pages', 'model-roles']).pages, ['model-roles']);
+  assert.deepEqual(parseArgs(['--out', './t', '--pages', 'home-hub']).pages, ['home-hub']);
   assert.throws(() => parseViewport('bad'));
   assert.throws(() => parseArgs([]));
   assert.throws(() => parseArgs(['--out', './t', '--pages', 'invalid']));
@@ -728,7 +730,150 @@ export function runSelfTest() {
   };
 }
 
+async function runHomeHub(opts) {
+  const [startedAt, pids, shots] = [Date.now(), new Set(), []];
+  const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-visual-harness-'));
+  let session = null;
+  const forceCleanup = () => {
+    for (const pid of pids) killTree(pid);
+    safe(() =>
+      fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+    );
+  };
+  const onSigInt = () => (forceCleanup(), process.exit(130));
+  const onSigTerm = () => (forceCleanup(), process.exit(143));
+  process.once('SIGINT', onSigInt);
+  process.once('SIGTERM', onSigTerm);
+  const watchdog = setTimeout(() => {
+    forceCleanup();
+    console.error('[cdp-visual-harness] HARD TIMEOUT (120s)');
+    process.exit(124);
+  }, TOTAL_MS);
+  watchdog.unref?.();
+  try {
+    session = await withTimeout(
+      launchElectron(profileDir, await findFreePort(), opts.viewport, 'home-hub.log', pids),
+      40_000,
+      'home-hub launch',
+    );
+    const { cdp } = session;
+    await dismissModals(cdp);
+    await cdp.eval(
+      `(async () => { const s = window.closureDesktop.settings; const p = await s.loadUserPreferences(); await s.saveUserPreferences({ ...p, locale: 'zh-CN', theme: 'light', windowMaterial: 'none', onboardingCompleted: true }); })()`,
+    );
+    await cdp.eval('location.reload()');
+    await sleep(900);
+    await cdp.waitFor('Boolean(document.querySelector(\'[data-testid="home-shell"]\'))');
+    await dismissModals(cdp);
+    const adm = JSON.parse(
+      fs.readFileSync(path.join(profileDir, 'bootstrap-admission.json'), 'utf8'),
+    );
+    const normReal = (p) => {
+      const abs = path.resolve(p);
+      const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs;
+      return process.platform === 'win32' ? real.toLowerCase() : real;
+    };
+    const root = normReal(profileDir);
+    const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
+    const inRoot = (p) => p === root || p.startsWith(rootPrefix);
+    const isolation = {
+      homeEnv: normReal(adm?.envRedirect?.USERPROFILE?.to || ''),
+      userData: normReal(adm?.appPaths?.userData || ''),
+    };
+    if (!inRoot(isolation.homeEnv) || !inRoot(isolation.userData))
+      throw new Error(`Isolation failed: ${j(isolation)}`);
+    const homeFacts = () =>
+      cdp.eval(
+        `(() => { const rail = document.querySelector('.icon-rail'); const active = rail?.querySelector('[aria-current="page"]'); const ind = rail?.querySelector('.icon-rail-indicator'); const right = document.querySelector('.agent-panel, .workspace-agent, [data-testid="agent-panel"], .copilot-panel, .workbench-panel'); const txt = document.body.innerText || ''; return { hasHomeShell: Boolean(document.querySelector('[data-testid="home-shell"]')), hasRightAgentPanel: Boolean(right), hasNavIndicator: Boolean(ind), activeNav: (active?.getAttribute('aria-label') || active?.textContent || '').trim() || null, railWidth: rail ? Math.round(rail.getBoundingClientRect().width) : null, railExpanded: Boolean(rail?.classList.contains('icon-rail--labelled')), hasProjectScopeTab: Boolean(document.querySelector('[data-materials-scope-tab="project"]')), hasRecoveryBanner: /需要恢复|recovery-required|恢复全局资料库/.test(txt), hasDeconDagBtn: /深读共读\\s*DAG|共读\\s*DAG/.test(txt), hasGoMaterialsBtn: /前往材料|去材料库|导入材料|材料库/.test(txt), hasDoubleScrollbar: document.documentElement.scrollHeight > window.innerHeight + 2 && [...document.querySelectorAll('.workspace-main, .projects-page')].some((el) => el.scrollHeight > el.clientHeight + 2), theme: document.documentElement.dataset.theme || null, bodyLen: txt.trim().length }; })()`,
+      );
+    const takeShot = async (filename, page, theme) => {
+      await sleep(350);
+      const audit = await cdp.eval(DOM_AUDIT_EXPR);
+      const domFacts = await homeFacts();
+      const snap = await cdp.screenshot(path.join(opts.outDir, filename));
+      shots.push({ page, theme, file: snap.file, bytes: snap.bytes, ...audit, domFacts });
+      console.error(`[cdp-visual-harness] ${filename} domFacts=${j(domFacts)}`);
+    };
+    const waitNav = async (sel) => {
+      if (!(await cdp.waitFor(`Boolean(document.querySelector(${j(sel)}))`)))
+        throw new Error(`Missing home-hub selector: ${sel}`);
+    };
+    await waitNav('[data-testid="home-nav-projects"]');
+    await takeShot('01-home-bookshelf-light.png', 'home-bookshelf', 'light');
+    await cdp.eval(`document.querySelector('[data-testid="home-nav-materials"]')?.click()`);
+    await waitNav('.materials-page, [data-materials-scope-tab="global"]');
+    await sleep(450);
+    const globalLibraryStatus = await cdp
+      .eval(`window.closureDesktop?.assets?.getGlobalMaterialLibraryStatus?.() ?? null`)
+      .catch((e) => ({ error: String(e?.message || e) }));
+    await takeShot('02-home-materials-light.png', 'home-materials', 'light');
+    await cdp.eval(`document.querySelector('[data-testid="home-nav-decon"]')?.click()`);
+    await waitNav('[data-decon-page="true"]');
+    await takeShot('03-home-decon-light.png', 'home-decon', 'light');
+    await cdp.eval(`document.querySelector('[data-testid="home-nav-craft"]')?.click()`);
+    await waitNav('.craft-page, [data-craft-tab]');
+    await sleep(450);
+    await takeShot('04-home-craft-light.png', 'home-craft', 'light');
+    await cdp.eval(`document.querySelector('[data-testid="home-nav-projects"]')?.click()`);
+    await sleep(300);
+    await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+    await waitNav('.icon-rail:not(.icon-rail--labelled)');
+    await takeShot('05-home-rail-collapsed-light.png', 'home-rail-collapsed', 'light');
+    await cdp.eval(`document.querySelector('[data-nav-toggle="true"] button')?.click()`);
+    await waitNav('.icon-rail--labelled');
+    await cdp.eval(
+      `(async () => { const s = window.closureDesktop.settings; const p = await s.loadUserPreferences(); await s.saveUserPreferences({ ...p, theme: 'dark' }); })()`,
+    );
+    await cdp.eval('location.reload()');
+    await sleep(900);
+    await cdp.waitFor(
+      `Boolean(document.querySelector('[data-testid="home-shell"]')) && document.documentElement.dataset.theme === 'dark'`,
+    );
+    await dismissModals(cdp);
+    await waitNav('[data-testid="home-nav-projects"]');
+    await cdp.eval(
+      `if (!document.querySelector('.icon-rail--labelled')) document.querySelector('[data-nav-toggle="true"] button')?.click()`,
+    );
+    await waitNav('.icon-rail--labelled');
+    await takeShot('06-home-bookshelf-dark.png', 'home-bookshelf', 'dark');
+    const { consoleErrors, pageErrors, httpErrors } = cdp.errors;
+    const { ok, leakedKeys, rawEmojis, overflowX } = summarizeAuditResults({
+      shots,
+      consoleErrors,
+      pageErrors,
+      httpErrors,
+    });
+    return {
+      ok,
+      durationMs: Date.now() - startedAt,
+      outDir: opts.outDir,
+      viewport: `${opts.viewport.width}x${opts.viewport.height}`,
+      pages: opts.pages,
+      themes: opts.themes,
+      isolation,
+      globalLibraryStatus,
+      shots,
+      consoleErrors,
+      pageErrors,
+      httpErrors,
+      leakedKeys,
+      rawEmojis,
+      overflowX,
+    };
+  } finally {
+    clearTimeout(watchdog);
+    process.off('SIGINT', onSigInt);
+    process.off('SIGTERM', onSigTerm);
+    await stopElectron(session, pids);
+    for (const pid of pids) killTree(pid);
+    safe(() =>
+      fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }),
+    );
+  }
+}
+
 async function runLive(opts) {
+  if (opts.pages.length === 1 && opts.pages[0] === 'home-hub') return runHomeHub(opts);
   const [startedAt, now, pids, shots] = [Date.now(), new Date().toISOString(), new Set(), []];
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-visual-harness-'));
   const projectDir = path.join(profileDir, 'documents/Closure/golden-visual');

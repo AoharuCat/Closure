@@ -946,7 +946,8 @@ const DIALOG_GLOBAL_CLASS_EXEMPTIONS: Record<string, string> = {
   'features/safe-delete/SafeDeleteModal.tsx':
     '存量安全删除确认弹窗（待迁移至 AppDialog / closure-global-dialog）',
   'features/setting/CardSchemaDrawer.tsx': '侧边停靠字段结构抽屉（待迁移至 AppDrawer）',
-  'features/side-nav/SideNav.tsx': '窄窗侧边导航抽屉（.workspace-nav-drawer，含 macOS 交通灯避让）',
+  'features/side-nav/NavRailShell.tsx':
+    '窄窗侧边导航抽屉（.workspace-nav-drawer，含 macOS 交通灯避让）',
   'shared/components/SettingsDialog.tsx':
     '全屏双栏设置中心专属表面（.closure-settings-dialog，design-system §13.2）',
 };

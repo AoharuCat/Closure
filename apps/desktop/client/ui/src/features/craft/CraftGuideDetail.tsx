@@ -248,39 +248,38 @@ export function CraftGuideDetail({
           )}
         </div>
         <div className="craft-hub-detail-actions">
-          <Button
-            type="button"
-            size="small"
-            appearance="secondary"
-            icon={<FluentIcon name="chat" />}
-            onClick={handleQuoteInChat}
-            data-craft-guide-action="quote-in-chat"
-            data-testid="craft-guide-quote-chat-btn"
-          >
-            {t('craft.hub.guides.quoteInChatAction')}
-          </Button>
-          <Tooltip
-            label={
-              !hasProject
-                ? t('craft.hub.guides.pinNeedsProject')
-                : isPinned
-                  ? t('craft.hub.guides.unpinAction')
-                  : t('craft.hub.guides.pinAction')
-            }
-            placement="top"
-          >
-            <Button
-              type="button"
-              size="small"
-              appearance={isPinned ? 'primary' : 'secondary'}
-              icon={<FluentIcon name="pin" filled={isPinned} />}
-              disabled={!hasProject}
-              onClick={() => onTogglePin(doc.id)}
-              data-craft-guide-action="toggle-pin"
-            >
-              {isPinned ? t('craft.hub.guides.unpinAction') : t('craft.hub.guides.pinAction')}
-            </Button>
-          </Tooltip>
+          {hasProject && (
+            <>
+              <Button
+                type="button"
+                size="small"
+                appearance="secondary"
+                icon={<FluentIcon name="chat" />}
+                onClick={handleQuoteInChat}
+                data-craft-guide-action="quote-in-chat"
+                data-testid="craft-guide-quote-chat-btn"
+              >
+                {t('craft.hub.guides.quoteInChatAction')}
+              </Button>
+              <Tooltip
+                label={
+                  isPinned ? t('craft.hub.guides.unpinAction') : t('craft.hub.guides.pinAction')
+                }
+                placement="top"
+              >
+                <Button
+                  type="button"
+                  size="small"
+                  appearance={isPinned ? 'primary' : 'secondary'}
+                  icon={<FluentIcon name="pin" filled={isPinned} />}
+                  onClick={() => onTogglePin(doc.id)}
+                  data-craft-guide-action="toggle-pin"
+                >
+                  {isPinned ? t('craft.hub.guides.unpinAction') : t('craft.hub.guides.pinAction')}
+                </Button>
+              </Tooltip>
+            </>
+          )}
           {!editing ? (
             <Button
               type="button"

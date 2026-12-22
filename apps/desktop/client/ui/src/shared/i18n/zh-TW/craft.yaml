@@ -630,6 +630,10 @@ materials:
     confirm: "目前資料庫有 {count} 份資料。既有資料、校對內容與來源資訊將會保留。啟用後開始記錄新的處理歷程；早先的處理歷程無法復原。資料不會於此步驟重新處理。"
     failed: "全域資料庫啟用或查詢失敗：{message}。請重新整理檢視目前狀態。"
     recovery: "全域資料庫需要復原：{message}"
+    recoverAction: "修復全域材料庫"
+    recoverConfirmTitle: "修復全域材料庫"
+    recoverConfirmMessage: "將先備份目前資料庫狀態，再嘗試安全修復並重新連線。現有資料檔案不會被刪除。確定繼續嗎？"
+    recoverBusy: "正在修復…"
   title: "素材"
   scope:
     project: "本專案"

@@ -132,8 +132,11 @@ export type DeconSlice = {
 };
 
 type Deps = DeconSlice & {
+  currentProject?: { path: string } | null;
   activePage: string;
+  homeSection?: string;
   setActivePage?: (page: 'decon') => void;
+  setHomeSection?: (section: 'decon') => void;
 };
 
 function errorReason(err: unknown): string {
@@ -179,7 +182,10 @@ function refreshAfterJobMutation(
 }
 
 export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, get) => {
-  // Terminal decon:progress fixed debounce window.
+  const isDeconVisible = () => {
+    const s = get() as Deps;
+    return (s.currentProject ? s.activePage : (s.homeSection ?? s.activePage)) === 'decon';
+  };
   let burstTimer: ReturnType<typeof setTimeout> | null = null;
   let burstTerminal = false;
   let burstEpoch = 0;
@@ -228,7 +234,7 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     if (!burstTerminal) return;
     burstTerminal = false;
     if (burstEpoch !== guard.epoch) return;
-    if ((get() as Deps).activePage !== 'decon') return;
+    if (!isDeconVisible()) return;
     refreshAfterJobMutation(set, get);
   };
 
@@ -237,22 +243,17 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     deconMaterialIntent: null,
     deconSelectedJobId: null,
     deconOutputTab: 'reading',
-
     deconJobsLoaded: false,
     deconJobs: [],
     deconJobsLoading: false,
     deconJobsError: null,
-
     deconDetail: null,
     deconDetailLoading: false,
     deconDetailError: null,
-
     deconProgress: {},
-
     deconProducts: {},
     deconProductsMeta: {},
     deconProductsLoading: false,
-
     deconReportMetas: [],
     deconReportMetasLoadedFor: null,
     deconReportsLoading: false,
@@ -260,18 +261,15 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     deconReportContent: null,
     deconReportContentKey: null,
     deconReportContentLoading: false,
-
     deconEventsSubscribed: false,
     deconPageVisible: false,
 
     setDeconWizardOpen: (open) => {
       set({ deconWizardOpen: open, deconMaterialIntent: null });
     },
-
     requestDeconMaterialPrefill: (intent) => {
       set({ deconWizardOpen: true, deconMaterialIntent: intent });
     },
-
     consumeDeconMaterialIntent: () => {
       const intent = get().deconMaterialIntent;
       if (intent !== null) set({ deconMaterialIntent: null });
@@ -305,14 +303,15 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     },
 
     openDeconJob: (jobId) => {
-      (get() as Deps).setActivePage?.('decon');
+      const s = get() as Deps;
+      if (s.currentProject || !s.setHomeSection) s.setActivePage?.('decon');
+      else s.setHomeSection('decon');
       get().selectDeconJob(jobId);
     },
 
     setDeconOutputTab: (tab) => {
       set({ deconOutputTab: tab });
     },
-
     loadDeconJobs: async (force = false) => {
       if (!force && (get().deconJobsLoaded || get().deconJobsLoading)) return;
       const req = guard.begin('jobs');
@@ -407,10 +406,8 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
 
     retrySkippedDeconUnits: (jobId, units) =>
       get().startDeconJob(jobId, undefined, { retrySkippedUnits: units }),
-
     forceSkipDeconUnit: (jobId, unit) =>
       get().startDeconJob(jobId, undefined, { forceSkipUnit: unit }),
-
     pauseDeconJob: async (jobId) => {
       const originEpoch = guard.epoch;
       const result = await pauseDeconApi(jobId);
@@ -599,9 +596,7 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
         deconReportContentKey: null,
         deconReportContentLoading: false,
       }),
-
     exportDeconStyle: async (jobId, projectId) => exportDeconStyleApi({ jobId, projectId }),
-
     subscribeDeconEvents: () => {
       if (get().deconEventsSubscribed) return;
       const unsubscribe = subscribeDeconProgress((event) => get().handleDeconProgress(event));
@@ -610,7 +605,7 @@ export const createDeconSlice: StateCreator<Deps, [], [], DeconSlice> = (set, ge
     },
 
     handleDeconProgress: (event) => {
-      const pageVisible = (get() as Deps).activePage === 'decon';
+      const pageVisible = isDeconVisible();
       if (event.status === 'running') {
         if (!pageVisible) return;
         set({ deconProgress: { ...get().deconProgress, [event.jobId]: event } });

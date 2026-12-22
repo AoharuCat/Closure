@@ -1,6 +1,7 @@
 import {
   LOCAL_VIDEO_FORMATS,
   LOCAL_VIDEO_MAX_FILE_BYTES,
+  type GlobalMaterialLibraryInitializationResult,
   type MaterialDeleteResult,
   type MaterialDetail,
   type MaterialPromoteToGlobalInput,
@@ -74,11 +75,15 @@ export const getGlobalMaterialLibraryStatus = bindDesktop(
   'getGlobalMaterialLibraryStatus',
   UNAVAILABLE,
 );
+export type GlobalMaterialLibraryInitInput = {
+  snapshotKey: string;
+  mode?: 'initialize' | 'recover';
+};
 export const initializeGlobalMaterialLibrary = bindDesktop(
   'assets',
   'initializeGlobalMaterialLibrary',
   UNAVAILABLE,
-);
+) as (input: GlobalMaterialLibraryInitInput) => Promise<GlobalMaterialLibraryInitializationResult>;
 export const listMaterials = bindDesktop('assets', 'listMaterials', UNAVAILABLE);
 export const getMaterialDetail = (
   materialId: string,

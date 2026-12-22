@@ -71,7 +71,7 @@ export function DeconPage() {
   const wizardOpen = useAppStore((s) => s.deconWizardOpen);
   const wizardMounted = useFirstOpenMount(wizardOpen);
   const setDeconWizardOpen = useAppStore((s) => s.setDeconWizardOpen);
-  const setActivePage = useAppStore((s) => s.setActivePage);
+  const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
 
   useEffect(() => {
     void loadDeconJobs(false);
@@ -213,7 +213,7 @@ export function DeconPage() {
                       appearance={materialCount === 0 ? 'primary' : 'secondary'}
                       icon={<FluentIcon name="library" />}
                       data-decon-action="open-materials"
-                      onClick={() => setActivePage('materials')}
+                      onClick={() => navigateToGlobalOrWorkspacePage('materials')}
                     >
                       {t('decon.emptyState.goMaterialsBtn')}
                     </Button>
@@ -390,7 +390,7 @@ export function DeconPage() {
                   >
                     {t('decon.action.backToList')}
                   </Button>
-                  {selectedMaterialTarget && (
+                  {currentProject !== null && selectedMaterialTarget && (
                     <Button
                       size="small"
                       appearance="subtle"

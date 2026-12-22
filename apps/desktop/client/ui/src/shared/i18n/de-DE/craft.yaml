@@ -631,6 +631,10 @@ materials:
     confirm: "Diese Bibliothek enthält {count} Materialien. Bestehende Materialien, Korrekturen und Herkunftsdaten bleiben erhalten. Neue Verarbeitungsprotokolle starten ab der Aktivierung; frühere Protokolle sind nicht wiederherstellbar. Materialien werden dabei nicht neu verarbeitet."
     failed: "Globale Bibliothek konnte nicht aktiviert oder geprüft werden: {message}. Aktualisieren zum Statusabgleich."
     recovery: "Globale Bibliothek benötigt Wiederherstellung: {message}"
+    recoverAction: "Globale Bibliothek reparieren"
+    recoverConfirmTitle: "Globale Bibliothek reparieren"
+    recoverConfirmMessage: "Der aktuelle Bibliothekszustand wird zuerst gesichert, bevor eine sichere Reparatur und Wiederverbindung versucht wird. Vorhandene Materialdateien werden nicht gelöscht. Fortfahren?"
+    recoverBusy: "Wird repariert…"
   title: "Material"
   scope:
     project: "Dieses Projekt"

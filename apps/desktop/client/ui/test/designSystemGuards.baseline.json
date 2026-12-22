@@ -4059,13 +4059,6 @@
     },
     {
       "rule": "no-raw-status-container",
-      "file": "features/materials/MaterialsPage.tsx",
-      "selector": "<p role=\"status\">",
-      "snippet": "<p role=\"status\">",
-      "count": 1
-    },
-    {
-      "rule": "no-raw-status-container",
       "file": "features/materials/OnlineImportDialog.tsx",
       "selector": "<div role=\"status\">",
       "snippet": "<div className=\"materials-online-warn\" role=\"status\" data-online-global-unavailable=\"true\" >",

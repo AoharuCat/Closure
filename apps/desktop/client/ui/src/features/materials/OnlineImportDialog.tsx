@@ -91,6 +91,9 @@ export function OnlineImportDialog({
   const showToast = useToastStore((s) => s.showToast);
   const [tab, setTab] = useState<'url' | 'search'>('url');
   const [scope, setScope] = useState<Scope>('global');
+  useEffect(() => {
+    if (currentProject === null && scope === 'project') setScope('global');
+  }, [currentProject, scope]);
   const globalWritesDisabledRef = useRef(globalWritesDisabled);
   useLayoutEffect(() => {
     globalWritesDisabledRef.current = globalWritesDisabled;
@@ -102,8 +105,7 @@ export function OnlineImportDialog({
   });
   const [results, setResults] = useState<OnlineResultRow[]>([]);
   const titleId = useId('online-import-title');
-  // CR-14：busy 期关闭禁用——关闭钮 disabled + Fluent dismiss（Escape/backdrop）短路
-  // （防批中关窗丢结果行且重开并发批次；批次只能等终局）。
+  // CR-14：busy 期关闭禁用——关闭钮 disabled + Fluent dismiss（Escape/backdrop）短路。
   const handleOpenChange = (_event: unknown, data: { open: boolean }) => {
     if (busy || data.open) return;
     onClose();
@@ -150,11 +152,7 @@ export function OnlineImportDialog({
       return next;
     });
   };
-  /**
-   * 逐 URL 串行导入（结果逐条回报；批终局 belt 重拉清单）。onAccepted 在全部守卫通过、
-   * 批次确定执行时回调（CR-13：输入清除挂在这里——busy/溢出/无项目早退路径不再静默清掉
-   * 已输入内容）。
-   */
+  /** 逐 URL 串行导入（终局 belt 重拉清单）。onAccepted 在守卫通过后回调，避免早退清输入。 */
   const runImportUrls = async (
     urls: string[],
     category: MaterialOnlineCategory,
@@ -312,9 +310,9 @@ export function OnlineImportDialog({
                 onChange={(e) => setScope(e.target.value as Scope)}
               >
                 <option value="global">{t('materials.scope.global')}</option>
-                <option value="project" disabled={currentProject === null}>
-                  {t('materials.scope.project')}
-                </option>
+                {currentProject !== null && (
+                  <option value="project">{t('materials.scope.project')}</option>
+                )}
               </Select>
             </label>
             {/* F8 CR-14：头部关闭钮是布局件不是弹窗底部动作区——普通容器自持头部布局，

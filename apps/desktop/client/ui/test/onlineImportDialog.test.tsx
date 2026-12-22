@@ -441,20 +441,12 @@ describe('scope 车道（默认全局；项目车道带 projectId）', () => {
     });
   });
 
-  it('无打开项目 + scope=project：选项禁用 + 导入前守卫 toast（零 IPC）', async () => {
+  it('无打开项目：隐藏项目选项并默认 global 车道', async () => {
     seedState({ currentProject: null });
     const { container } = await openDialog();
     const scope = container.querySelector('[data-online-scope="true"]') as HTMLSelectElement;
-    const projectOption = scope.querySelector('option[value="project"]') as HTMLOptionElement;
-    expect(projectOption.disabled).toBe(true);
-    // 直接改值（jsdom 允许改禁用 option）→ 守卫拦在 IPC 前。
-    fireEvent.change(scope, { target: { value: 'project' } });
-    expect(container.querySelector('[data-online-project-dead="true"]')).not.toBeNull();
-    const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: 'https://example.com/b' } });
-    fireEvent.click(container.querySelector('[data-online-import="url"]')!);
-    expect(importOnlineSpy).not.toHaveBeenCalled();
-    expect(useToastStore.getState().toasts[0]?.message).toContain('materials.online.needProject');
+    expect(scope.value).toBe('global');
+    expect(scope.querySelector('option[value="project"]')).toBeNull();
   });
 });
 
@@ -483,20 +475,22 @@ describe('CR-12/13/14 守卫（批量上限 / 输入保留 / busy 期关闭禁�
     expect(importOnlineSpy).not.toHaveBeenCalled();
   });
 
-  it('CR-13：早退路径（无项目 + project 车道）不清已输入 URL', async () => {
+  it('CR-13：早退路径（无项目切到 global 且全局库不可用 / 非法协议）不清已输入 URL', async () => {
     seedState({ currentProject: null });
     const { container } = await openDialog();
     const scope = container.querySelector('[data-online-scope="true"]') as HTMLSelectElement;
-    fireEvent.change(scope, { target: { value: 'project' } });
+    expect(scope.value).toBe('global');
+    expect(scope.querySelector('option[value="project"]')).toBeNull();
     const input = container.querySelector('[data-online-url-input="true"]') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: 'https://example.com/keep-me' } });
+    fireEvent.change(input, { target: { value: 'ftp://example.com/keep-me' } });
     fireEvent.click(container.querySelector('[data-online-import="url"]')!);
     await waitFor(() => {
-      expect(useToastStore.getState().toasts[0]?.message).toContain('materials.online.needProject');
+      expect(useToastStore.getState().toasts[0]?.message).toContain(
+        'materials.online.failureKind.bad-url',
+      );
     });
     expect(importOnlineSpy).not.toHaveBeenCalled();
-    // 输入保留（旧实现先 setUrlInput('') 再守卫——早退静默丢输入）。
-    expect((input as HTMLInputElement).value).toBe('https://example.com/keep-me');
+    expect(input.value).toBe('ftp://example.com/keep-me');
   });
 
   it('CR-14：busy 期关闭禁用——close 钮 disabled + backdrop 点击不关（批次继续到终局）', async () => {

@@ -630,6 +630,10 @@ materials:
     confirm: "현재 자료실에 {count}건의 자료가 있습니다. 기존 자료, 교정 내용, 출처 정보는 보존됩니다. 활성화 후 새로운 처리 기록을 남기기 시작하며 이전 처리 기록은 복구할 수 없습니다. 이 단계에서 자료를 재처리하지는 않습니다."
     failed: "전역 자료실 활성화 또는 조회 실패: {message}. 새로고침해 현재 상태를 확인하세요."
     recovery: "전역 자료실 복구가 필요합니다: {message}"
+    recoverAction: "전역 자료실 복구"
+    recoverConfirmTitle: "전역 자료실 복구"
+    recoverConfirmMessage: "현재 자료실 상태를 먼저 백업한 뒤 안전하게 복구 및 재연결을 시도합니다. 기존 자료 파일은 삭제되지 않습니다. 계속하시겠습니까?"
+    recoverBusy: "복구 중…"
   title: "자료"
   scope:
     project: "이 프로젝트"

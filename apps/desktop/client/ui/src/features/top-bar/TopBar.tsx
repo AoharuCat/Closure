@@ -308,7 +308,6 @@ export function TopBar() {
         throw new Error(result.error ?? 'save failed');
       }
       if (useAppStore.getState().currentProject?.path !== projectPath) return;
-      // setNovelChapters queues a save; keep the trailing flush to settle it.
       const state = useAppStore.getState();
       const currentProjectPath = state.currentProject?.path;
       if (currentProjectPath && state.novelChapters.length > 0) {
@@ -325,7 +324,6 @@ export function TopBar() {
         }));
         state.setNovelChapters(updated);
       }
-      // Retry and report if refreshWordCount's internal flush returned early.
       await refreshWordCount();
       if (useAppStore.getState().currentProject?.path !== projectPath) return;
       const settled = await flushDirty();
@@ -338,7 +336,6 @@ export function TopBar() {
       if (useAppStore.getState().currentProject?.path !== projectPath) return;
       setSaveStatus('error');
       console.warn('[topbar] save failed:', err);
-      // Concurrent edits settle via autosave debounce; don't toast as failure.
       if (err instanceof Error && err.message === 'new edits pending') return;
       showToast(t('topbar.saveFailed'), 'error');
     }
@@ -363,7 +360,6 @@ export function TopBar() {
     showToast(t('topbar.saveFailed'), 'error');
   }, [closeProject, setSaveStatus, showToast, t]);
 
-  // Route undo/redo to active editor history or native input execCommand.
   const dispatchEditCommand = useCallback((shift: boolean, fromMenu = false) => {
     const action = shift ? 'redo' : 'undo';
     const liveActive = document.activeElement as HTMLElement | null;
@@ -433,8 +429,11 @@ export function TopBar() {
     }
   }, [currentProject, openFile, refreshWordCount, showToast, t]);
 
-  const shortcuts = useMemo(
-    () => ({
+  const shortcuts = useMemo(() => {
+    const whenProject = (fn: () => void) => () => {
+      if (useAppStore.getState().currentProject) fn();
+    };
+    return {
       s: handleSave,
       'Shift+s': handleSave,
       'Shift+m': toggleNotificationPanel,
@@ -452,31 +451,40 @@ export function TopBar() {
       },
       tab: () => cycleActiveFile(1),
       'Shift+tab': () => cycleActiveFile(-1),
-      p: () => togglePaletteMode('files'),
+      p: whenProject(() => togglePaletteMode('files')),
       'Shift+p': () => togglePaletteMode('commands'),
       k: () => togglePaletteMode('commands'),
-      b: toggleProjectTree,
-      j: toggleBottomPanel,
-      'Shift+a': toggleAgentExpanded,
-    }),
-    [
-      handleSave,
-      toggleNotificationPanel,
-      handleUndo,
-      handleRedo,
-      setShowNewDialog,
-      handleOpen,
-      requestCloseFile,
-      reopenLastClosedFile,
-      cycleActiveFile,
-      toggleProjectTree,
-      toggleBottomPanel,
-      toggleAgentExpanded,
-    ],
-  );
+      b: whenProject(toggleProjectTree),
+      j: whenProject(toggleBottomPanel),
+      'Shift+a': whenProject(toggleAgentExpanded),
+    };
+  }, [
+    handleSave,
+    toggleNotificationPanel,
+    handleUndo,
+    handleRedo,
+    setShowNewDialog,
+    handleOpen,
+    requestCloseFile,
+    reopenLastClosedFile,
+    cycleActiveFile,
+    toggleProjectTree,
+    toggleBottomPanel,
+    toggleAgentExpanded,
+  ]);
 
   useGlobalShortcuts(shortcuts);
 
+  const openSettingsWithFocus = useCallback(
+    (section?: 'privacy' | 'about') => {
+      rememberSettingsDialogOpener(
+        document.querySelector<HTMLElement>('[data-settings-focus-trigger]'),
+      );
+      if (section) openSettingsSection(section);
+      else setShowSettings(true);
+    },
+    [openSettingsSection, setShowSettings],
+  );
   const closeMenu = useCallback(() => {
     closingViaItemClickRef.current = true;
     menuCapturedOnMouseDownRef.current = false;
@@ -621,25 +629,34 @@ export function TopBar() {
     },
   ];
 
+  const disabledNoProject = !currentProject;
   const viewItems: MenuItem[] = [
     {
       type: 'action',
       label: t('topbar.toggleProjectTree'),
       shortcut: formatShortcut({ mod: true, key: 'B' }),
       handler: toggleProjectTree,
+      disabled: disabledNoProject,
     },
     {
       type: 'action',
       label: t('topbar.toggleBottomPanel'),
       shortcut: formatShortcut({ mod: true, key: 'J' }),
       handler: toggleBottomPanel,
+      disabled: disabledNoProject,
     },
-    { type: 'action', label: t('topbar.toggleAgentPanel'), handler: toggleAgentPanel },
+    {
+      type: 'action',
+      label: t('topbar.toggleAgentPanel'),
+      handler: toggleAgentPanel,
+      disabled: disabledNoProject,
+    },
     {
       type: 'action',
       label: t('workspace.toggleWorkbench'),
       shortcut: formatShortcut({ mod: true, shift: true, key: 'A' }),
       handler: toggleAgentExpanded,
+      disabled: disabledNoProject,
     },
     {
       type: 'action',
@@ -680,16 +697,7 @@ export function TopBar() {
     { type: 'action', label: t('topbar.themeDark'), handler: () => setTheme('dark') },
     { type: 'action', label: t('topbar.themeSystem'), handler: () => setTheme('system') },
     { type: 'separator' },
-    {
-      type: 'action',
-      label: t('topbar.settings'),
-      handler: () => {
-        rememberSettingsDialogOpener(
-          document.querySelector<HTMLElement>('[data-settings-focus-trigger]'),
-        );
-        setShowSettings(true);
-      },
-    },
+    { type: 'action', label: t('topbar.settings'), handler: () => openSettingsWithFocus() },
   ];
 
   const tourCopy = getTourCopy(resolvedLocale);
@@ -730,23 +738,13 @@ export function TopBar() {
     {
       type: 'action',
       label: t('topbar.privacySettings'),
-      handler: () => {
-        rememberSettingsDialogOpener(
-          document.querySelector<HTMLElement>('[data-settings-focus-trigger]'),
-        );
-        openSettingsSection('privacy');
-      },
+      handler: () => openSettingsWithFocus('privacy'),
     },
     { type: 'separator' },
     {
       type: 'action',
       label: t('topbar.about'),
-      handler: () => {
-        rememberSettingsDialogOpener(
-          document.querySelector<HTMLElement>('[data-settings-focus-trigger]'),
-        );
-        openSettingsSection('about');
-      },
+      handler: () => openSettingsWithFocus('about'),
     },
     { type: 'action', label: t('topbar.shortcuts'), handler: () => setShowShortcuts(true) },
   ];

@@ -336,37 +336,36 @@ export function CraftGuidesView({
                           );
                         })()}
                     </div>
-                    <div className="craft-hub-row-actions">
-                      <Tooltip
-                        label={
-                          !hasProject
-                            ? t('craft.hub.guides.pinNeedsProject')
-                            : isPinned
-                              ? t('craft.hub.guides.unpinAction')
-                              : t('craft.hub.guides.pinAction')
-                        }
-                        placement="top"
-                      >
-                        <Button
-                          type="button"
-                          size="small"
-                          appearance="subtle"
-                          icon={<FluentIcon name="pin" filled={isPinned} />}
-                          className={`materials-iconbtn${isPinned ? ' materials-iconbtn--active' : ''}`}
-                          aria-label={
+                    {hasProject && (
+                      <div className="craft-hub-row-actions">
+                        <Tooltip
+                          label={
                             isPinned
                               ? t('craft.hub.guides.unpinAction')
                               : t('craft.hub.guides.pinAction')
                           }
-                          disabled={!hasProject}
-                          data-craft-guide-pin-btn={doc.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onTogglePin(doc.id);
-                          }}
-                        />
-                      </Tooltip>
-                    </div>
+                          placement="top"
+                        >
+                          <Button
+                            type="button"
+                            size="small"
+                            appearance="subtle"
+                            icon={<FluentIcon name="pin" filled={isPinned} />}
+                            className={`materials-iconbtn${isPinned ? ' materials-iconbtn--active' : ''}`}
+                            aria-label={
+                              isPinned
+                                ? t('craft.hub.guides.unpinAction')
+                                : t('craft.hub.guides.pinAction')
+                            }
+                            data-craft-guide-pin-btn={doc.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onTogglePin(doc.id);
+                            }}
+                          />
+                        </Tooltip>
+                      </div>
+                    )}
                   </div>
                 );
               })}

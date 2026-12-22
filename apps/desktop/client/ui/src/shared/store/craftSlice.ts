@@ -1,31 +1,4 @@
-/**
- * 「手艺」页 slice（E10.2b W5，design §3——手艺卡库 + 蒸馏人审面）。
- *
- * 数据面（全局库——craft 卡/词表/并排任务/台账四清单 + 卡详情表单数据源 + 蒸馏进度图）。
- * IPC 全经 shared/api/craft + shared/api/materials（材料名解析复用材料页清单面——零新 IPC）。
- *
- * **项目/双轨隔离（registerProjectReset）**：切项目或同路径重开时全量重置卡清单、详情、
- * 词表、并排任务、蒸馏台账、进度图、材料过滤、材料名缓存及错误态，递增 `projectEpoch` 与
- * 全部 `reqSeq` 并取消 150ms 聚合定时器，防止旧项目（含双轨 R18）在途响应写入新项目。
- *
- * 事件刷新三件套（spec/ui/state-management，mirror materialsSlice 全套——消费面 = 手艺页
- * + 材料页徽章两页）：
- * 1. **可见性门控**：craft:distill-progress 事件入口先查 `activePage ∈ {craft, materials}`
- *    （两消费面都在时才响应——手艺页队列/运行条 + 材料页蒸馏徽章；其他页面不重拉）。
- * 2. **debounce 聚合窗**：终态事件（done/failed/material-deleted——卡/词表/并排任务/台账
- *    都可能变化）进固定 150ms 窗，到期按可见面重拉（craft 页 → 四清单全拉；材料页 →
- *    台账拉取〔徽章 stats 取数〕）。运行中事件（pending/running）只更新进度图（廉价
- *    内存 patch，两页徽章共用）不开窗。
- * 3. **打开 force 补偿**：onCraftSurfacesVisibility 只在关→开边沿 force 重拉（事件
- *    best-effort 可丢的读侧兜底）；App.tsx 按 activePage 接线。
- *
- * 进度图（craftDistillProgress）只持有**运行前终态**事件（pending/running——运行中相位/
- * 耗时徽章源）；终态事件到达即删该 materialId 条目（徽章回落台账行——done 的 stats/
- * failed 的 error 都在台账侧），防双源分歧。
- *
- * 编辑即降级反馈：patchCraftCard/reviewCraftCard 成功把 result.card 直写详情槽（表单
- * 基线即时刷新——status 翻 pending_review 的可见降级反馈数据面）+ force 重拉清单。
- */
+/** 「手艺」页 slice：全局手艺卡库、词表、并排任务与蒸馏进度（IPC 经 shared/api/craft + materials）。 */
 import type { StateCreator } from 'zustand';
 import type {
   CraftCard,
@@ -158,8 +131,8 @@ export type CraftSlice = {
 
 type Deps = CraftSlice & {
   currentProject: { projectId?: string; path: string } | null;
-  /** panelsSlice 状态（事件可见性门控单源；最小组合测试 store 须随附本字段）。 */
   activePage: string;
+  homeSection?: string;
 };
 
 function errorReason(err: unknown): string {
@@ -209,12 +182,16 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
     },
   });
 
+  const visiblePage = () => {
+    const s = get() as Deps;
+    return s.currentProject ? s.activePage : (s.homeSection ?? s.activePage);
+  };
   const fireBurst = () => {
     burstTimer = null;
     if (!burstTerminal) return;
     burstTerminal = false;
     if (burstEpoch !== guard.epoch) return;
-    const page = (get() as Deps).activePage;
+    const page = visiblePage();
     if (page !== 'craft' && page !== 'materials') return;
     void get().loadCraftDistillLedgers(true);
     if (page === 'craft') {
@@ -229,12 +206,10 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
     craftTagFilter: [],
     craftMaterialFilter: null,
     craftActiveReviewId: null,
-
     craftCardsLoaded: false,
     craftCards: [],
     craftCardsLoading: false,
     craftCardsError: null,
-
     craftCardDetail: null,
     craftCardDetailId: null,
     craftCardDetailLoading: false,
@@ -491,7 +466,7 @@ export const createCraftSlice: StateCreator<Deps, [], [], CraftSlice> = (set, ge
 
     handleCraftDistillProgress: (event) => {
       // 可见性门控：两消费面（手艺页/材料页）都不可见不响应。
-      const page = (get() as Deps).activePage;
+      const page = visiblePage();
       if (page !== 'craft' && page !== 'materials') return;
       if (event.status === 'running' || event.status === 'pending') {
         // 运行态：进度图 patch（廉价——两页徽章共用，无 IPC）。

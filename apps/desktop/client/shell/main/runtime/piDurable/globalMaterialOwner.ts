@@ -1,15 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  closeSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  realpathSync,
-  type BigIntStats,
-} from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { isPromise } from 'node:util/types';
 import type Database from 'better-sqlite3';
@@ -17,8 +8,6 @@ import { createModels } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { IpcMainInvokeEvent } from 'electron';
 import {
-  LEGACY_WORKSPACE_DIRECTORY_NAME,
-  WORKSPACE_DIRECTORY_NAME,
   materialSchema,
   nativeGlobalMaterialBindingSchema,
   type PiNativeGlobalMaterialBinding,
@@ -37,10 +26,11 @@ import { requireCurrentMainFrame } from '../../ipc/nativeMainFrame';
 import { openManagedSqliteDatabase } from '../../db';
 import { resolveRegistryStateRoot } from '../../db/registryStateRoot';
 import {
-  completedWorkspaceMigration,
-  userWorkspaceIdentity,
-} from '../../fs/identityMigrationProof';
-import { isMacosSystemRootSymlinkAncestor } from '../../platform/macosPath';
+  canonicalDirectory,
+  noLinks,
+  physicalWitness,
+  resolveQualifiedGlobalMaterialRoots,
+} from './globalMaterialRelocation';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
 import { BYTE_LIMIT } from '../nativeConsumedFiles';
 import { isPlainObject } from './runBudget';
@@ -315,54 +305,6 @@ export function resolveGlobalMaterialRoots(
 export function globalMaterialOwnerDbPath(roots: GlobalMaterialRoots): string {
   return path.join(roots.registryStateRoot, 'native', 'global-materials', 'pi-durable.sqlite');
 }
-function noLinks(value: string, checked = new Set<string>()): BigIntStats | undefined {
-  const resolved = path.resolve(value);
-  const pending: string[] = [];
-  for (let current = resolved; !checked.has(current); ) {
-    pending.push(current);
-    const parent = path.dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-  let leaf: BigIntStats | undefined;
-  // Ancestors first, leaf last: the final lstat is both no-link and physical
-  // evidence. No second lstat of that same endpoint is needed immediately after.
-  for (const candidate of pending.reverse()) {
-    try {
-      const info = lstatSync(candidate, { bigint: true });
-      const okLink = candidate !== resolved && isMacosSystemRootSymlinkAncestor(candidate);
-      if (info.isSymbolicLink() && !okLink)
-        throw new Error('global-material-root-link-substitution');
-      if (candidate === resolved) leaf = info;
-    } catch (error) {
-      // A missing descendant still requires checking every existing ancestor before mkdir.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    checked.add(candidate);
-  }
-  return leaf;
-}
-function physicalWitness(
-  value: string,
-  directory: boolean,
-  checked?: Set<string>,
-): PiNativeGlobalMaterialBinding['rootWitness'] {
-  if (!path.isAbsolute(value)) throw new Error('global-material-root-not-absolute');
-  const info = noLinks(value, checked) ?? lstatSync(value, { bigint: true });
-  if (directory ? !info.isDirectory() : !info.isFile())
-    throw new Error('global-material-physical-kind-mismatch');
-  if (info.ino <= 0n || info.birthtimeNs <= 0n)
-    throw new Error('global-material-physical-identity-unavailable');
-  return {
-    device: String(info.dev),
-    inode: String(info.ino),
-    birthtimeNs: String(info.birthtimeNs),
-  };
-}
-function canonicalDirectory(value: string, checked?: Set<string>): string {
-  physicalWitness(value, true, checked);
-  return path.normalize(realpathSync.native(value));
-}
 function same(left: unknown, right: unknown): boolean {
   return nativeSourceHash(left) === nativeSourceHash(right);
 }
@@ -419,26 +361,7 @@ export function qualifiedGlobalMaterialRoots(
   binding: PiNativeGlobalMaterialBinding,
   proposed = resolveGlobalMaterialRoots(),
 ): GlobalMaterialRoots {
-  const currentRegistry = path.normalize(realpathSync.native(proposed.registryStateRoot));
-  if (currentRegistry === binding.canonicalRegistryStateRoot)
-    return { registryStateRoot: currentRegistry, materialsRoot: binding.canonicalMaterialsRoot };
-  const namespace = path.dirname(currentRegistry),
-    parent = path.dirname(namespace);
-  if (
-    path.basename(namespace) !== WORKSPACE_DIRECTORY_NAME ||
-    path.basename(currentRegistry) !== 'data' ||
-    binding.canonicalRegistryStateRoot !==
-      path.join(parent, LEGACY_WORKSPACE_DIRECTORY_NAME, 'data')
-  )
-    throw new Error('global-material-relocation-unqualified');
-  const proof = completedWorkspaceMigration(parent, 'user', userWorkspaceIdentity(parent));
-  proof.assertOriginalFile('data/native/global-materials/pi-durable.sqlite');
-  const oldMaterials = path.join(proof.oldRoot, 'materials');
-  const materialsRoot =
-    binding.canonicalMaterialsRoot === oldMaterials
-      ? path.join(proof.root, 'materials')
-      : binding.canonicalMaterialsRoot;
-  return { registryStateRoot: currentRegistry, materialsRoot };
+  return resolveQualifiedGlobalMaterialRoots(binding, proposed);
 }
 function table(db: Database.Database, name: string): boolean {
   return (
@@ -549,6 +472,47 @@ function readRaw<T>(
   } finally {
     db.close();
   }
+}
+/** Single-source quiescence & state probe for explicit author-confirmed recovery. */
+export function assertGlobalMaterialJournalQuiescentForRecovery(
+  db: Database.Database,
+): 'inert' | 'rebindable-bound' {
+  if (db.pragma('quick_check', { simple: true }) !== 'ok')
+    throw new Error('global-material-recovery-journal-corrupt');
+  const schemaRow = table(db, 'closure_pi_host_schema')
+    ? (db.prepare('SELECT version FROM closure_pi_host_schema WHERE singleton=1').get() as
+        | { version: number }
+        | undefined)
+    : undefined;
+  if (schemaRow && Number(schemaRow.version) > CLOSURE_PI_HOST_SCHEMA_VERSION)
+    throw new Error('global-material-host-schema-newer');
+  if (
+    table(db, 'closure_pi_admission_latch') &&
+    count(db, 'SELECT count(*) AS count FROM closure_pi_admission_latch WHERE latched != 0') > 0
+  )
+    throw new Error('global-material-recovery-admission-latched');
+  const row = table(db, 'closure_pi_native_owner_binding')
+    ? (db.prepare('SELECT * FROM closure_pi_native_owner_binding WHERE singleton=1').get() as
+        | BindingRow
+        | undefined)
+    : undefined;
+  if (row !== undefined) {
+    const pending = pendingCounts(db);
+    if (
+      pending.attempts > 0 ||
+      pending.occurrences > 0 ||
+      pending.unfinishedTasks > 0 ||
+      pending.parserJobs > 0 ||
+      pending.parserUpstreamJobs > 0
+    )
+      throw new Error('global-material-recovery-pending-receipts');
+    return 'rebindable-bound';
+  }
+  for (const name of inertTables) {
+    if (table(db, name) && count(db, `SELECT count(*) AS count FROM ${name}`) > 0)
+      throw new Error('global-material-recovery-unfinished-receipts');
+  }
+  return 'inert';
 }
 function preflight(
   roots: GlobalMaterialRoots,

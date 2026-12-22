@@ -671,6 +671,10 @@ materials:
     confirm: "当前资料库有 {count} 份资料。现有资料、校对内容和来源信息会保留。启用后开始记录新的处理历史；早先的处理历史无法恢复。资料不会在此步骤重新处理。"
     failed: "全局资料库启用或查询失败：{message}。请刷新查看当前状态。"
     recovery: "全局资料库需要恢复：{message}"
+    recoverAction: "修复全局材料库"
+    recoverConfirmTitle: "修复全局材料库"
+    recoverConfirmMessage: "将先备份当前资料库状态，再尝试安全修复并重新连接。现有资料文件不会被删除。确定继续吗？"
+    recoverBusy: "正在修复…"
   title: "材料"
   # ── scope 车道切换 ──
   scope:

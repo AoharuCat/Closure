@@ -1487,18 +1487,14 @@ function registerAllIpc() {
       );
     },
     getGlobalLibraryStatus: (event) => {
-      if (ordinaryGlobalMaterialStartup.getGlobalLibraryStatus === undefined)
-        throw new Error('global-material-status-unavailable');
-      return ordinaryGlobalMaterialStartup.getGlobalLibraryStatus(
-        event,
-        globalMaterialNative,
-        globalMaterialLegacyReaders,
-      );
+      const fn = ordinaryGlobalMaterialStartup.getGlobalLibraryStatus;
+      if (!fn) throw new Error('global-material-status-unavailable');
+      return fn(event, globalMaterialNative, globalMaterialLegacyReaders);
     },
-    initializeLegacyGlobalLibrary: (event, snapshotKey) => {
-      const sender = event.sender;
-      const association = getSenderWatchedProjectAssociation(sender.id);
-      const registration = getSenderWatchedProjectRegistrationIdentity(sender.id);
+    initializeLegacyGlobalLibrary: (event, snapshotKey, mode) => {
+      const sender = event.sender,
+        association = getSenderWatchedProjectAssociation(sender.id),
+        registration = getSenderWatchedProjectRegistrationIdentity(sender.id);
       return withDocumentParseNativeOwnerOpening(() =>
         initializeAndBindGlobalMaterialLibrary(
           ordinaryGlobalMaterialStartup,
@@ -1514,6 +1510,7 @@ function registerAllIpc() {
               throw new Error('native IPC: project-association-changed');
           },
           globalMaterialLegacyReaders,
+          mode,
         ),
       );
     },

@@ -21,6 +21,7 @@ export type CommandEntry = {
  * (Settings / Check for Updates / About) sits at the bottom (M-P2-24).
  */
 export function buildCommandRegistry(actions: {
+  hasProject?: boolean;
   t: (key: string) => string;
   openSettings: () => void;
   openAbout: () => void;
@@ -40,6 +41,7 @@ export function buildCommandRegistry(actions: {
   saveVersion?: () => void;
   navigate?: (
     page:
+      | 'projects'
       | 'overview'
       | 'outline'
       | 'structure'
@@ -57,16 +59,20 @@ export function buildCommandRegistry(actions: {
   showSidebar?: (panel: 'explorer' | 'search' | 'timeline' | 'world') => void;
   showWorkbench?: () => void;
 }): CommandEntry[] {
-  const { t } = actions;
-  const cmds: CommandEntry[] = [
-    // 1. Creative & file operations (highest daily frequency)
-    {
+  const { t, hasProject = true } = actions;
+  const cmds: CommandEntry[] = [];
+
+  // 1. Creative & file operations (highest daily frequency)
+  if (hasProject) {
+    cmds.push({
       id: 'save',
       label: t('topbar.save'),
       category: 'creative',
       shortcut: formatShortcut({ mod: true, key: 'S' }),
       handler: actions.saveFile,
-    },
+    });
+  }
+  cmds.push(
     {
       id: 'newProject',
       label: t('topbar.newProject'),
@@ -81,8 +87,8 @@ export function buildCommandRegistry(actions: {
       shortcut: formatShortcut({ mod: true, key: 'O' }),
       handler: actions.openProject,
     },
-  ];
-  if (actions.saveVersion) {
+  );
+  if (hasProject && actions.saveVersion) {
     cmds.push({
       id: 'saveVersion',
       label: t('statusBar.saveVersion'),
@@ -90,7 +96,7 @@ export function buildCommandRegistry(actions: {
       handler: actions.saveVersion,
     });
   }
-  if (actions.exportProject) {
+  if (hasProject && actions.exportProject) {
     cmds.push({
       id: 'export',
       label: t('topbar.export'),
@@ -98,42 +104,52 @@ export function buildCommandRegistry(actions: {
       handler: actions.exportProject,
     });
   }
-  cmds.push(
-    {
-      id: 'closeTab',
-      label: t('fileEditor.close'),
-      category: 'creative',
-      shortcut: formatShortcut({ mod: true, key: 'W' }),
-      handler: actions.closeFile,
-    },
-    {
-      id: 'reopenClosed',
-      label: t('fileEditor.reopenClosed'),
-      category: 'creative',
-      shortcut: formatShortcut({ mod: true, shift: true, key: 'T' }),
-      handler: actions.reopenClosed,
-    },
-  );
+  if (hasProject) {
+    cmds.push(
+      {
+        id: 'closeTab',
+        label: t('fileEditor.close'),
+        category: 'creative',
+        shortcut: formatShortcut({ mod: true, key: 'W' }),
+        handler: actions.closeFile,
+      },
+      {
+        id: 'reopenClosed',
+        label: t('fileEditor.reopenClosed'),
+        category: 'creative',
+        shortcut: formatShortcut({ mod: true, shift: true, key: 'T' }),
+        handler: actions.reopenClosed,
+      },
+    );
+  }
 
-  // 2. Navigation jumps (core writing workflow first)
+  // 2. Navigation jumps (core writing workflow first when a project is open)
   if (actions.navigate) {
-    for (const [id, key, aliases] of [
-      ['writing', 'nav.writing', ['chapter']],
-      ['writing_rules', 'nav.writing_rules', ['rules', 'style', 'prose']],
-      ['outline', 'nav.outline', ['story']],
-      // CR-10-07（09-27 F2 审查）：structure 不再别名「timeline」——nav.timeline（侧栏）
-      // 是版本历史（逐页方案 §7.15 命名），结构页的叙事时间线/因果图用「storyline」消歧。
-      ['structure', 'nav.structure', ['storyline']],
-      ['overview', 'nav.overview', ['home']],
-      ['setting', 'nav.setting', ['world']],
-      ['character_graph', 'characterGraph.title', ['relationships', 'characters']],
-      ['world_map', 'atlas.title', ['map', 'atlas']],
-      ['assets', 'nav.assets', ['media']],
-      ['materials', 'nav.materials', ['reference']],
-      ['craft', 'nav.craft', ['method']],
-      ['decon', 'nav.decon', ['analysis']],
-      ['image_gen', 'nav.imageGen', ['image']],
-    ] as const) {
+    const navItems = hasProject
+      ? ([
+          ['writing', 'nav.writing', ['chapter']],
+          ['writing_rules', 'nav.writing_rules', ['rules', 'style', 'prose']],
+          ['outline', 'nav.outline', ['story']],
+          // CR-10-07（09-27 F2 审查）：structure 不再别名「timeline」——nav.timeline（侧栏）
+          // 是版本历史（逐页方案 §7.15 命名），结构页的叙事时间线/因果图用「storyline」消歧。
+          ['structure', 'nav.structure', ['storyline']],
+          ['overview', 'nav.overview', ['home']],
+          ['setting', 'nav.setting', ['world']],
+          ['character_graph', 'characterGraph.title', ['relationships', 'characters']],
+          ['world_map', 'atlas.title', ['map', 'atlas']],
+          ['assets', 'nav.assets', ['media']],
+          ['materials', 'nav.materials', ['reference']],
+          ['craft', 'nav.craft', ['method']],
+          ['decon', 'nav.decon', ['analysis']],
+          ['image_gen', 'nav.imageGen', ['image']],
+        ] as const)
+      : ([
+          ['projects', 'nav.bookshelf', ['home', 'bookshelf', 'projects']],
+          ['materials', 'nav.materials', ['reference']],
+          ['decon', 'nav.decon', ['analysis']],
+          ['craft', 'nav.craft', ['method']],
+        ] as const);
+    for (const [id, key, aliases] of navItems) {
       cmds.push({
         id: `page:${id}`,
         label: t(key),
@@ -144,46 +160,48 @@ export function buildCommandRegistry(actions: {
     }
   }
 
-  // 3. Workspace & sidebars
-  if (actions.showWorkbench) {
-    cmds.push({
-      id: 'workbench',
-      label: t('workspace.agentPanel'),
-      category: 'workspace',
-      aliases: ['assistant', 'agent'],
-      handler: actions.showWorkbench,
-    });
-  }
-  cmds.push(
-    {
-      id: 'toggleTree',
-      label: t('topbar.toggleProjectTree'),
-      category: 'workspace',
-      shortcut: formatShortcut({ mod: true, key: 'B' }),
-      handler: actions.toggleProjectTree,
-    },
-    {
-      id: 'toggleBottom',
-      label: t('topbar.toggleBottomPanel'),
-      category: 'workspace',
-      shortcut: formatShortcut({ mod: true, key: 'J' }),
-      handler: actions.toggleBottomPanel,
-    },
-  );
-  if (actions.showSidebar) {
-    for (const [id, key] of [
-      ['explorer', 'nav.explorer'],
-      ['search', 'nav.search'],
-      ['timeline', 'nav.timeline'],
-      ['world', 'nav.world'],
-    ] as const) {
+  // 3. Workspace & sidebars (project-scoped only)
+  if (hasProject) {
+    if (actions.showWorkbench) {
       cmds.push({
-        id: `sidebar:${id}`,
-        label: t(key),
+        id: 'workbench',
+        label: t('workspace.agentPanel'),
         category: 'workspace',
-        aliases: [id],
-        handler: () => actions.showSidebar!(id),
+        aliases: ['assistant', 'agent'],
+        handler: actions.showWorkbench,
       });
+    }
+    cmds.push(
+      {
+        id: 'toggleTree',
+        label: t('topbar.toggleProjectTree'),
+        category: 'workspace',
+        shortcut: formatShortcut({ mod: true, key: 'B' }),
+        handler: actions.toggleProjectTree,
+      },
+      {
+        id: 'toggleBottom',
+        label: t('topbar.toggleBottomPanel'),
+        category: 'workspace',
+        shortcut: formatShortcut({ mod: true, key: 'J' }),
+        handler: actions.toggleBottomPanel,
+      },
+    );
+    if (actions.showSidebar) {
+      for (const [id, key] of [
+        ['explorer', 'nav.explorer'],
+        ['search', 'nav.search'],
+        ['timeline', 'nav.timeline'],
+        ['world', 'nav.world'],
+      ] as const) {
+        cmds.push({
+          id: `sidebar:${id}`,
+          label: t(key),
+          category: 'workspace',
+          aliases: [id],
+          handler: () => actions.showSidebar!(id),
+        });
+      }
     }
   }
 

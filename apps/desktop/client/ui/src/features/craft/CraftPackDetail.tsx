@@ -140,24 +140,26 @@ export function CraftPackDetail({ pack, onDeleted }: CraftPackDetailProps) {
           </Badge>
         </div>
         <div className="craft-hub-detail-actions craft-pack-detail-actions">
-          {isBundle && (
+          {isBundle && (currentProject !== null || deconJobId) && (
             <div className="craft-pack-detail-actions-row">
-              <Tooltip
-                label={applyDisabledHint ?? t('craft.hub.packs.applyBundle.trigger')}
-                placement="bottom"
-              >
-                <Button
-                  type="button"
-                  size="small"
-                  appearance="primary"
-                  icon={<FluentIcon name="send" />}
-                  disabled={applyDisabled}
-                  onClick={() => setApplyOpen(true)}
-                  data-craft-pack-action="apply-bundle"
+              {currentProject !== null && (
+                <Tooltip
+                  label={applyDisabledHint ?? t('craft.hub.packs.applyBundle.trigger')}
+                  placement="bottom"
                 >
-                  {t('craft.hub.packs.applyBundle.trigger')}
-                </Button>
-              </Tooltip>
+                  <Button
+                    type="button"
+                    size="small"
+                    appearance="primary"
+                    icon={<FluentIcon name="send" />}
+                    disabled={applyDisabled}
+                    onClick={() => setApplyOpen(true)}
+                    data-craft-pack-action="apply-bundle"
+                  >
+                    {t('craft.hub.packs.applyBundle.trigger')}
+                  </Button>
+                </Tooltip>
+              )}
               {deconJobId && (
                 <Button
                   type="button"

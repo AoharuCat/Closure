@@ -93,7 +93,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
   const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
-  const setActivePage = useAppStore((s) => s.setActivePage);
+  const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
   const jobId = useAppStore((s) => s.deconSelectedJobId);
   const detail = useAppStore((s) => s.deconDetail);
   const detailLoading = useAppStore((s) => s.deconDetailLoading);
@@ -612,14 +612,10 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               resumeNextChapter={resumeNextChapter}
               onForceSkipFailed={failedUnit ? () => void handleForceSkip() : undefined}
               chapterText={chapterText}
-              onPause={() => {
-                if (job) void runTransition(() => pauseDeconJob(job.jobId));
-              }}
+              onPause={() => job && void runTransition(() => pauseDeconJob(job.jobId))}
               onStart={() => void handleStart()}
               onToggleBudget={() => setBudgetOpen((v) => !v)}
-              onCancel={() => {
-                if (job) void runTransition(() => cancelDeconJob(job.jobId));
-              }}
+              onCancel={() => job && void runTransition(() => cancelDeconJob(job.jobId))}
               onConfirmRerun={() => void handleConfirmRerun()}
               onDelete={() => void handleDelete()}
               t={t}
@@ -781,7 +777,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
                   jobId: job.jobId,
                   unit,
                   projectPath: currentProject.path,
-                  onOpenWritingRules: () => setActivePage('writing_rules'),
+                  onOpenWritingRules: () => useAppStore.getState().setActivePage('writing_rules'),
                   showToast,
                   t,
                 }).finally(() => setPromotingScene(false));
@@ -799,13 +795,17 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
                 }).finally(() => setHandoffBusy(false));
               }}
               handoffBusy={handoffBusy}
-              onOpenWritingRules={() => setActivePage('writing_rules')}
+              onOpenWritingRules={
+                currentProject
+                  ? () => useAppStore.getState().setActivePage('writing_rules')
+                  : undefined
+              }
               craftCount={craftCount}
               materialId={materialId}
               onJumpCraft={() => {
                 if (materialId === null) return;
                 openCraftForMaterial(materialId);
-                setActivePage('craft');
+                navigateToGlobalOrWorkspacePage('craft');
               }}
               savingPack={savingPack}
               onSavePresetPack={() => void handleSavePresetPack()}

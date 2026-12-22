@@ -18,6 +18,7 @@ import type {
   GlobalMaterialOwnerRuntime,
   GlobalMaterialRoots,
 } from '../runtime/piDurable/globalMaterialOwner';
+import { recoverGlobalMaterialLibrary } from './globalMaterialRecovery';
 
 // This is a negative expectation only. Neither its contents nor a previous
 // process's reservation can authorize enrollment or resolve an old receipt.
@@ -34,6 +35,12 @@ export interface GlobalMaterialStartup {
   initializeGlobalLibrary?(
     event: IpcMainInvokeEvent,
     snapshotKey: string,
+    native: GlobalMaterialInitializationNative,
+    assertScopeCurrent: () => void,
+    readers: GlobalMaterialLegacyReaders,
+  ): Promise<GlobalMaterialOwnerRuntime>;
+  recoverGlobalLibrary?(
+    event: IpcMainInvokeEvent,
     native: GlobalMaterialInitializationNative,
     assertScopeCurrent: () => void,
     readers: GlobalMaterialLegacyReaders,
@@ -65,17 +72,57 @@ type GlobalMaterialInitializationNative = GlobalMaterialAuthorNative &
     typeof import('../runtime/piDurable/globalMaterialOwner'),
     | 'captureGlobalMaterialAuthorInitializationQualification'
     | 'initializeGlobalMaterialOwnerForAuthor'
+    | 'openGlobalMaterialOwner'
   >;
 
+async function validateOrClose(
+  owner: GlobalMaterialOwnerRuntime,
+  validate: () => void,
+  message: string,
+): Promise<GlobalMaterialOwnerRuntime> {
+  try {
+    validate();
+    return owner;
+  } catch (error) {
+    return closeOwnerAfterValidationFailure(owner, error, message);
+  }
+}
+async function closeOwnerAfterValidationFailure(
+  owner: GlobalMaterialOwnerRuntime,
+  error: unknown,
+  message: string,
+): Promise<never> {
+  try {
+    await owner.closeForMaintenance();
+  } catch (closeError) {
+    throw new AggregateError([error, closeError], message, { cause: closeError });
+  }
+  throw error;
+}
+const recoveryRequired = (error: unknown, fallback = 'global-material-owner-unavailable') => ({
+  state: 'recovery-required' as const,
+  message: error instanceof Error ? error.message : fallback,
+});
 function captureAuthorFrame(event: IpcMainInvokeEvent): () => void {
   requireCurrentMainFrame(event);
-  const sender = event.sender,
-    frame = event.senderFrame;
+  const { sender, senderFrame: frame } = event;
   return () => {
     requireCurrentMainFrame(event);
     if (event.sender !== sender || event.senderFrame !== frame)
       throw new Error('native IPC: untrusted-frame');
   };
+}
+function captureScopedAuthor(
+  event: IpcMainInvokeEvent,
+  assertScopeCurrent: () => void,
+): () => void {
+  const assertFrame = captureAuthorFrame(event);
+  const assertCurrent = () => {
+    assertFrame();
+    assertScopeCurrent();
+  };
+  assertCurrent();
+  return assertCurrent;
 }
 
 function noLinks(value: string): void {
@@ -166,11 +213,10 @@ function projectedCanonical(value: string): string {
 function assertSeparate(namespace: string, userDataRoot: string): void {
   const left = projectedCanonical(namespace),
     right = projectedCanonical(userDataRoot);
-  const within = (parent: string, child: string) => {
-    const relative = path.relative(parent, child);
+  const within = (p: string, c: string) => {
+    const rel = path.relative(p, c);
     return (
-      relative === '' ||
-      (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`))
+      rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`))
     );
   };
   if (within(left, right) || within(right, left))
@@ -258,6 +304,11 @@ export function captureGlobalMaterialStartup(
     ? witness(registryStateRoot, true)
     : undefined;
   const initiallyExpected = present(hint);
+  const readRootWitnesses = () => ({
+    namespace: witness(namespace, true),
+    registry: witness(registryStateRoot, true),
+    materials: witness(roots.materialsRoot, true),
+  });
   // Capture an existing physical candidate before ordinary initialization. A
   // later appearing journal/root never becomes this process's adoption input.
   const existingCandidate = (() => {
@@ -269,13 +320,7 @@ export function captureGlobalMaterialStartup(
         'global-materials',
         'pi-durable.sqlite',
       );
-      return {
-        journal,
-        namespace: witness(namespace, true),
-        registry: witness(registryStateRoot, true),
-        materials: witness(roots.materialsRoot, true),
-        journalWitness: witness(journal, false),
-      };
+      return { journal, ...readRootWitnesses(), journalWitness: witness(journal, false) };
     } catch {
       return undefined;
     } // Existing-only opening still reports its original refusal.
@@ -284,11 +329,7 @@ export function captureGlobalMaterialStartup(
   // Existing roots are retained for the separately authorized explicit new-identity action.
   const legacyRoots = (() => {
     try {
-      return {
-        namespace: witness(namespace, true),
-        registry: witness(registryStateRoot, true),
-        materials: witness(roots.materialsRoot, true),
-      };
+      return readRootWitnesses();
     } catch {
       return undefined;
     }
@@ -316,21 +357,18 @@ export function captureGlobalMaterialStartup(
       const hintWitness = persistExpectation(userDataRoot, hint, namespace);
       noLinks(registryStateRoot);
       assertWitness(namespace, true, namespaceWitness);
-      // Ordinary registry initialization in another process can create a child
-      // under our actual new namespace. That is not a second namespace creator.
-      try {
-        mkdirSync(registryStateRoot, { mode: 0o700 });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
+      const tryMkdir = (dir: string) => {
+        try {
+          mkdirSync(dir, { mode: 0o700 });
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        }
+      };
+      tryMkdir(registryStateRoot);
       const registryWitness = witness(registryStateRoot, true);
       noLinks(roots.materialsRoot);
       assertWitness(namespace, true, namespaceWitness);
-      try {
-        mkdirSync(roots.materialsRoot, { mode: 0o700 });
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
+      tryMkdir(roots.materialsRoot);
       const materialsWitness = witness(roots.materialsRoot, true);
       const userDataWitness = witness(userDataRoot, true);
       assertCreationCurrent = () => {
@@ -347,6 +385,7 @@ export function captureGlobalMaterialStartup(
 
   let opening: Promise<GlobalMaterialOwnerRuntime> | undefined;
   let adoption: Promise<GlobalMaterialOwnerRuntime> | undefined;
+  let recovery: Promise<GlobalMaterialOwnerRuntime> | undefined;
   let adoptionExpectation: { hint: string } | undefined;
   let adoptedOwner: GlobalMaterialOwnerRuntime | undefined;
   let availableOwner: GlobalMaterialOwnerRuntime | undefined;
@@ -355,30 +394,31 @@ export function captureGlobalMaterialStartup(
   let assertAdoptedOwnerCurrent: (() => void) | undefined;
   let legacyInitialization: { snapshotKey: string; assertCurrent(): void } | undefined;
   let existingBindingMissing = false;
-  const assertCandidateCurrent = () => {
-    if (existingCandidate === undefined || initiallyExpected || assertCreationCurrent !== undefined)
-      throw new Error('global-material-existing-adoption-unavailable');
+  const assertRootsWitness = (ns: string, reg: string, mat: string) => {
     assertOrdinaryRegistry(registryStateRoot, resolveRegistryStateRoot());
     assertSeparate(namespace, userDataRoot);
-    assertWitness(namespace, true, existingCandidate.namespace);
-    assertWitness(registryStateRoot, true, existingCandidate.registry);
-    assertWitness(roots.materialsRoot, true, existingCandidate.materials);
+    assertWitness(namespace, true, ns);
+    assertWitness(registryStateRoot, true, reg);
+    assertWitness(roots.materialsRoot, true, mat);
+  };
+  const assertCandidateCurrent = () => {
+    if (!existingCandidate || initiallyExpected || assertCreationCurrent)
+      throw new Error('global-material-existing-adoption-unavailable');
+    assertRootsWitness(
+      existingCandidate.namespace,
+      existingCandidate.registry,
+      existingCandidate.materials,
+    );
     assertWitness(existingCandidate.journal, false, existingCandidate.journalWitness);
     assertAdoptionUserDataCurrent?.();
-    if (adoptionExpectation === undefined) {
+    if (!adoptionExpectation) {
       if (present(hint)) throw new Error('global-material-existing-adoption-recovery-required');
-    } else {
-      assertWitness(hint, false, adoptionExpectation.hint);
-    }
+    } else assertWitness(hint, false, adoptionExpectation.hint);
   };
   const assertLegacyRootsCurrent = () => {
-    if (legacyRoots === undefined || assertCreationCurrent !== undefined)
+    if (!legacyRoots || assertCreationCurrent)
       throw new Error('global-material-legacy-not-initializable');
-    assertOrdinaryRegistry(registryStateRoot, resolveRegistryStateRoot());
-    assertSeparate(namespace, userDataRoot);
-    assertWitness(namespace, true, legacyRoots.namespace);
-    assertWitness(registryStateRoot, true, legacyRoots.registry);
-    assertWitness(roots.materialsRoot, true, legacyRoots.materials);
+    assertRootsWitness(legacyRoots.namespace, legacyRoots.registry, legacyRoots.materials);
     assertAdoptionUserDataCurrent?.();
   };
   const readLegacy = (readers: GlobalMaterialLegacyReaders) => {
@@ -393,82 +433,98 @@ export function captureGlobalMaterialStartup(
   const startup: GlobalMaterialStartup = {
     getGlobalLibraryStatus(event, native, readers) {
       captureAuthorFrame(event)();
-      if (adoptedOwner !== undefined) {
+      const readyOrFailed = (check: () => void): GlobalMaterialLibraryStatus => {
         try {
+          check();
+          return { state: 'ready' };
+        } catch (error) {
+          return recoveryRequired(error, String(error));
+        }
+      };
+      if (adoptedOwner !== undefined)
+        return readyOrFailed(() => {
           assertAdoptedOwnerCurrent!();
-          adoptedOwner.captureReadWitness().assertCurrent();
-          return { state: 'ready' };
-        } catch (error) {
-          return {
-            state: 'recovery-required',
-            message: error instanceof Error ? error.message : String(error),
-          };
-        }
-      }
-      if (availableOwner !== undefined) {
-        try {
-          availableOwner.captureReadWitness().assertCurrent();
-          return { state: 'ready' };
-        } catch (error) {
-          return {
-            state: 'recovery-required',
-            message: error instanceof Error ? error.message : String(error),
-          };
-        }
-      }
-      if (adoption !== undefined)
-        return {
-          state: 'recovery-required',
-          message:
-            adoptionError instanceof Error
-              ? adoptionError.message
-              : 'global-material-owner-unavailable',
-        };
+          adoptedOwner!.captureReadWitness().assertCurrent();
+        });
+      if (availableOwner !== undefined)
+        return readyOrFailed(() => availableOwner!.captureReadWitness().assertCurrent());
+      if (adoption !== undefined) return recoveryRequired(adoptionError);
       try {
         native.readGlobalMaterialOwnerBinding();
-        return {
-          state: 'recovery-required',
-          message:
-            openingError instanceof Error
-              ? openingError.message
-              : 'global-material-owner-unavailable',
-        };
-      } catch {
-        /* A qualified inert candidate is ready for later ordinary author adoption. */
+        return recoveryRequired(openingError);
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        const allowMissing =
+          msg === 'global-material-expected-journal-missing' && !initiallyExpected;
+        const allowUnbound =
+          msg === 'global-material-binding-missing' && existingCandidate !== undefined;
+        if (!allowMissing && !allowUnbound)
+          return recoveryRequired(openingError instanceof Error ? openingError : error, msg);
       }
       if (existingCandidate !== undefined) {
-        if (opening !== undefined && !existingBindingMissing)
-          return {
-            state: 'recovery-required',
-            message:
-              openingError instanceof Error
-                ? openingError.message
-                : 'global-material-owner-unavailable',
-          };
-        try {
+        if (opening !== undefined && !existingBindingMissing) return recoveryRequired(openingError);
+        return readyOrFailed(() => {
           assertCandidateCurrent();
           native.captureGlobalMaterialLegacyAdoptionQualification(event, { roots }).assertCurrent();
-          return { state: 'ready' };
-        } catch (error) {
-          return {
-            state: 'recovery-required',
-            message: error instanceof Error ? error.message : String(error),
-          };
-        }
+        });
       }
       return readers.globalMaterialLegacyStatus(() => {
         assertLegacyAbsent(readers);
         return readLegacy(readers);
       });
     },
-    initializeGlobalLibrary(event, snapshotKey, native, assertScopeCurrent, readers) {
-      // Explicit IPC intent is captured synchronously; snapshotKey only compares displayed state.
-      const assertFrameCurrent = captureAuthorFrame(event);
-      const assertAuthorCurrent = () => {
-        assertFrameCurrent();
-        assertScopeCurrent();
+    recoverGlobalLibrary(event, native, assertScopeCurrent, readers) {
+      const assertAuthorCurrent = captureScopedAuthor(event, assertScopeCurrent);
+      if (recovery !== undefined)
+        return recovery.then((owner) => {
+          assertAuthorCurrent();
+          assertAdoptedOwnerCurrent?.();
+          owner.captureReadWitness().assertCurrent();
+          return owner;
+        });
+      if (
+        adoptedOwner !== undefined ||
+        availableOwner !== undefined ||
+        startup.getGlobalLibraryStatus!(event, native, readers).state !== 'recovery-required'
+      )
+        throw new Error('global-material-recovery-not-required');
+      const persist = (keep: boolean) =>
+        persistExpectation(
+          userDataRoot,
+          hint,
+          namespace,
+          keep && present(hint) ? witness(hint, false) : undefined,
+        );
+      const pending = recoverGlobalMaterialLibrary({
+        event,
+        roots,
+        userDataRoot,
+        hintPath: hint,
+        native,
+        assertAuthorCurrent,
+        persistExpectation: persist,
+        assertHintWitness: (expected) => assertWitness(hint, false, expected),
+      }).then(({ owner, hintWitness }) => {
+        const rec = readRootWitnesses();
+        adoptedOwner = availableOwner = owner;
+        opening = Promise.resolve(owner);
+        adoption = legacyInitialization = openingError = adoptionError = undefined;
+        existingBindingMissing = false;
+        assertAdoptedOwnerCurrent = () => {
+          assertRootsWitness(rec.namespace, rec.registry, rec.materials);
+          assertWitness(hint, false, hintWitness);
+        };
+        return owner;
+      });
+      recovery = pending;
+      const done = () => {
+        if (recovery === pending) recovery = undefined;
       };
-      assertAuthorCurrent();
+      void pending.then(done, done);
+      return pending;
+    },
+    initializeGlobalLibrary(event, snapshotKey, native, assertScopeCurrent, readers) {
+      const assertAuthorCurrent = captureScopedAuthor(event, assertScopeCurrent);
       if (adoptedOwner !== undefined) throw new Error('global-material-legacy-not-initializable');
       if (legacyInitialization !== undefined && adoption !== undefined) {
         if (snapshotKey !== legacyInitialization.snapshotKey)
@@ -514,16 +570,11 @@ export function captureGlobalMaterialStartup(
           assertCurrent();
           owner.captureReadWitness().assertCurrent();
         } catch (error) {
-          try {
-            await owner.closeForMaintenance();
-          } catch (cleanup) {
-            throw new AggregateError(
-              [error, cleanup],
-              'global material initialization validation and close failed',
-              { cause: cleanup },
-            );
-          }
-          throw error;
+          return closeOwnerAfterValidationFailure(
+            owner,
+            error,
+            'global material initialization validation and close failed',
+          );
         }
         adoptedOwner = owner;
         // Later independent intake can change registry rows and close the initiating window.
@@ -576,21 +627,11 @@ export function captureGlobalMaterialStartup(
             roots,
             assertInitialBindingCurrent,
           });
-          try {
-            assertInitialBindingCurrent();
-            return owner;
-          } catch (error) {
-            try {
-              await owner.closeForMaintenance();
-            } catch (closeError) {
-              throw new AggregateError(
-                [error, closeError],
-                'global material enrollment validation and close failed',
-                { cause: closeError },
-              );
-            }
-            throw error;
-          }
+          return validateOrClose(
+            owner,
+            assertInitialBindingCurrent,
+            'global material enrollment validation and close failed',
+          );
         }
         // The public default-registry reader alone follows a committed content
         // relocation. Refuse a different registry resolver before that read, then
@@ -626,25 +667,17 @@ export function captureGlobalMaterialStartup(
         );
         const userDataWitness = witness(userDataRoot, true);
         const owner = await native.openGlobalMaterialOwner(binding, { roots: resourceRoots });
-        try {
-          assertOrdinaryRegistry(registryStateRoot, resolveRegistryStateRoot());
-          assertSeparate(namespace, userDataRoot);
-          assertWitness(registryStateRoot, true, registryWitness);
-          assertWitness(userDataRoot, true, userDataWitness);
-          assertWitness(hint, false, expected);
-          return owner;
-        } catch (error) {
-          try {
-            await owner.closeForMaintenance();
-          } catch (closeError) {
-            throw new AggregateError(
-              [error, closeError],
-              'global material startup validation and close failed',
-              { cause: closeError },
-            );
-          }
-          throw error;
-        }
+        return validateOrClose(
+          owner,
+          () => {
+            assertOrdinaryRegistry(registryStateRoot, resolveRegistryStateRoot());
+            assertSeparate(namespace, userDataRoot);
+            assertWitness(registryStateRoot, true, registryWitness);
+            assertWitness(userDataRoot, true, userDataWitness);
+            assertWitness(hint, false, expected);
+          },
+          'global material startup validation and close failed',
+        );
       })().then(
         (owner) => {
           availableOwner = owner;
@@ -658,14 +691,7 @@ export function captureGlobalMaterialStartup(
       return opening;
     },
     openOwnerForAuthor(event, native, assertAuthorScopeCurrent) {
-      // Every caller captures synchronously, including callers joining a pending
-      // open. No cached Promise can stand in for that caller's frame/root proof.
-      const assertFrameCurrent = captureAuthorFrame(event);
-      const assertAuthorCurrent = () => {
-        assertFrameCurrent();
-        assertAuthorScopeCurrent();
-      };
-      assertAuthorCurrent();
+      const assertAuthorCurrent = captureScopedAuthor(event, assertAuthorScopeCurrent);
       assertOrdinaryRegistry(registryStateRoot, resolveRegistryStateRoot());
       let unbound = false;
       try {
@@ -713,24 +739,16 @@ export function captureGlobalMaterialStartup(
             roots,
             assertInitialBindingCurrent,
           });
-          try {
-            assertInitialBindingCurrent();
-            adoptedOwner = owner;
-            assertAdoptedOwnerCurrent = assertCandidateCurrent;
-            opening = Promise.resolve(owner);
-            return owner;
-          } catch (error) {
-            try {
-              await owner.closeForMaintenance();
-            } catch (closeError) {
-              throw new AggregateError(
-                [error, closeError],
-                'global material adoption validation and close failed',
-                { cause: closeError },
-              );
-            }
-            throw error;
-          }
+          return validateOrClose(
+            owner,
+            () => {
+              assertInitialBindingCurrent();
+              adoptedOwner = owner;
+              assertAdoptedOwnerCurrent = assertCandidateCurrent;
+              opening = Promise.resolve(owner);
+            },
+            'global material adoption validation and close failed',
+          );
         })().catch((error) => {
           adoptionError = error;
           throw error;
@@ -748,7 +766,6 @@ export function captureGlobalMaterialStartup(
   return Object.freeze(startup);
 }
 
-/** Ordinary author mutation only; binding issues no parser/model authority. */
 export function openAndBindGlobalMaterialOwnerForAuthor(
   startup: GlobalMaterialStartup,
   event: IpcMainInvokeEvent,
@@ -756,13 +773,8 @@ export function openAndBindGlobalMaterialOwnerForAuthor(
   bind: (owner: GlobalMaterialOwnerRuntime) => void,
   assertAuthorScopeCurrent: () => void,
 ): Promise<() => void> {
-  const assertFrameCurrent = captureAuthorFrame(event);
-  const assertAuthorCurrent = () => {
-    assertFrameCurrent();
-    assertAuthorScopeCurrent();
-  };
-  assertAuthorCurrent();
-  if (startup.openOwnerForAuthor === undefined)
+  const assertAuthorCurrent = captureScopedAuthor(event, assertAuthorScopeCurrent);
+  if (!startup.openOwnerForAuthor)
     throw new Error('global-material-author-initializer-unavailable');
   return bindAuthorOwner(
     startup.openOwnerForAuthor(event, native, assertAuthorScopeCurrent),
@@ -780,23 +792,18 @@ export function initializeAndBindGlobalMaterialLibrary(
   bind: (owner: GlobalMaterialOwnerRuntime) => void,
   assertScopeCurrent: () => void,
   readers: GlobalMaterialLegacyReaders,
+  mode: 'initialize' | 'recover' = 'initialize',
 ): Promise<void> {
-  const assertFrameCurrent = captureAuthorFrame(event);
-  const assertCurrent = () => {
-    assertFrameCurrent();
-    assertScopeCurrent();
-  };
-  assertCurrent();
-  if (startup.initializeGlobalLibrary === undefined)
-    throw new Error('global-material-legacy-not-initializable');
-  return bindAuthorOwner(
-    startup.initializeGlobalLibrary(event, snapshotKey, native, assertScopeCurrent, readers),
-    event,
-    bind,
-    assertCurrent,
-  ).then((assertBoundCurrent) => {
-    assertBoundCurrent();
-  });
+  const assertCurrent = captureScopedAuthor(event, assertScopeCurrent);
+  const pending =
+    mode === 'recover'
+      ? startup.recoverGlobalLibrary
+        ? startup.recoverGlobalLibrary(event, native, assertScopeCurrent, readers)
+        : Promise.reject(new Error('global-material-recovery-unavailable'))
+      : startup.initializeGlobalLibrary
+        ? startup.initializeGlobalLibrary(event, snapshotKey, native, assertScopeCurrent, readers)
+        : Promise.reject(new Error('global-material-legacy-not-initializable'));
+  return bindAuthorOwner(pending, event, bind, assertCurrent).then((check) => check());
 }
 
 function bindAuthorOwner(
@@ -811,16 +818,11 @@ function bindAuthorOwner(
     try {
       bind(owner);
     } catch (error) {
-      try {
-        await owner.closeForMaintenance();
-      } catch (closeError) {
-        throw new AggregateError(
-          [error, closeError],
-          'global material author binding and close failed',
-          { cause: closeError },
-        );
-      }
-      throw error;
+      return closeOwnerAfterValidationFailure(
+        owner,
+        error,
+        'global material author binding and close failed',
+      );
     }
     return () => {
       assertAuthorCurrent();
@@ -839,15 +841,10 @@ export async function openAndBindGlobalMaterialOwner(
     await bind(owner);
     return owner;
   } catch (error) {
-    try {
-      await owner.closeForMaintenance();
-    } catch (closeError) {
-      throw new AggregateError(
-        [error, closeError],
-        'global material owner binding and close failed',
-        { cause: closeError },
-      );
-    }
-    throw error;
+    return closeOwnerAfterValidationFailure(
+      owner,
+      error,
+      'global material owner binding and close failed',
+    );
   }
 }

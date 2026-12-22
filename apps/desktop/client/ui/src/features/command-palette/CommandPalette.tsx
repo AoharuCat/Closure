@@ -42,12 +42,6 @@ import { gitCreateNode } from '../../shared/api/git';
 import { useCommandPaletteLifecycle } from './useCommandPaletteLifecycle';
 import './CommandPalette.css';
 
-/**
- * 结果列表错峰入场（W7b，design §5「列表错峰」：步长 35ms、封顶 280ms）：只给前 8 项排
- * 延迟，第 9 项起与第 8 项同拍。条目 key 稳定（命令 id / 文件路径），过滤时留下的条目
- * 不重播，只有新出现的条目入场。动画本体在 components.css Command Palette 段
- * （closure-cmd-palette-item，减少动态下即时）。
- */
 const STAGGER_CAP_INDEX = 8;
 function staggerStyle(index: number): CSSProperties {
   return { '--cmd-palette-i': Math.min(index, STAGGER_CAP_INDEX) } as CSSProperties;
@@ -95,14 +89,11 @@ export function CommandPalette() {
     if (!open || mode !== 'commands') return [];
     const state = useAppStore.getState();
     return buildCommandRegistry({
+      hasProject: Boolean(state.currentProject),
       t,
       openSettings: () => {
-        // 10-02 设置焦点缺陷（路径 C）：设置已开时不再无条件聚焦顶栏视图钮——
-        // setSettingsDialogOpen(true) 对已开态无状态变化、不重挂，Fluent autoFocus
-        // 不会把焦点收回，焦点会滞留在设置模态外，触发 tabster 抢焦（诊断见
-        // research/settings-input-focus-diagnostic.md）。已开态连 opener 也不覆
-        // 写（保持真正开设置那个入口的关闭还原契约）；焦点由面板关闭恢复链
-        // （restorePaletteSettingsFocus）还给设置表面。
+        // Avoid refocusing the topbar trigger when settings are already open,
+        // which would steal focus outside the active dialog.
         const live = useAppStore.getState();
         if (!live.settingsDialogOpen) {
           const trigger = document.querySelector<HTMLElement>('[data-settings-focus-trigger]');
@@ -203,11 +194,19 @@ export function CommandPalette() {
           }
         : undefined,
       navigate: (page) => {
-        const guard = state.guardStaleChapterLeave;
-        if (typeof guard === 'function') {
-          guard(() => state.setActivePage(page), { targetPage: page });
+        const live = useAppStore.getState();
+        if (page === 'projects') {
+          live.setHomeSection('projects');
+          return;
+        }
+        const isGlobal = page === 'materials' || page === 'decon' || page === 'craft';
+        const go = () =>
+          isGlobal ? live.navigateToGlobalOrWorkspacePage(page) : live.setActivePage(page);
+        const guard = live.guardStaleChapterLeave;
+        if ((!isGlobal || live.currentProject) && typeof guard === 'function') {
+          guard(go, { targetPage: page });
         } else {
-          state.setActivePage(page);
+          go();
         }
       },
       showSidebar: (panel) => state.setActiveSidebarPanel(panel),
@@ -274,7 +273,7 @@ export function CommandPalette() {
         },
       },
     ]);
-  }, [open, mode, t, handleOpenProject]);
+  }, [open, mode, projectPath, t, handleOpenProject]);
 
   const filteredCommands = useMemo(() => {
     const normalizedQuery = query.startsWith('>') ? query.slice(1).trimStart() : query;
@@ -311,8 +310,6 @@ export function CommandPalette() {
     if (!open || mode !== 'files' || !projectPath) {
       setFiles([]);
       setLoadingFiles(false);
-      // CR-2：early-return 必须清残留错误，否则文件模式的 listError/openError
-      // 会遮蔽命令模式的列表（渲染按错误优先短路）。
       setListError(null);
       setOpenError(null);
       return;
@@ -366,9 +363,6 @@ export function CommandPalette() {
       try {
         const loaded = await readPaletteFile(projectPath, file);
         if (!loaded) {
-          // CR-13（09-27 F2 审查）：readPaletteFile 以 null 表「文件读不出/已失效」，
-          // 此前静默 no-op。按总方案 §9 失败契约给出内联可感知反馈——选内联而非
-          // toast：错误留在失败现场（面板仍开着），且无需引入第二条反馈通道。
           if (
             fileRequest.current === request &&
             useAppStore.getState().currentProject?.path === projectPath
@@ -520,9 +514,6 @@ export function CommandPalette() {
         if (!data.open) close();
       }}
     >
-      {/* W7b（R1.4 / R5.7）：命令面板是轻量浮层而非内容对话框——表面用共享亚克力
-          （closure-acrylic，透明效果关时自动退不透明）+ 大圆角，遮罩压暗底层含沙盒横幅
-          （cmd-palette-backdrop + layer="palette"）；结果项错峰入场见 staggerStyle。 */}
       <DialogSurface
         layer="palette"
         className="cmd-palette closure-acrylic"

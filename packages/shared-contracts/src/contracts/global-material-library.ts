@@ -6,7 +6,12 @@ export type GlobalMaterialLibraryStatus =
   | { state: 'initializable'; snapshotKey: string; materialCount: number }
   | { state: 'recovery-required'; message: string };
 
-export type GlobalMaterialLibraryInitializationInput = { snapshotKey: string };
+export type GlobalMaterialLibraryInitializationMode = 'initialize' | 'recover';
+
+export type GlobalMaterialLibraryInitializationInput = {
+  snapshotKey: string;
+  mode?: GlobalMaterialLibraryInitializationMode;
+};
 
 export type GlobalMaterialLibraryInitializationResult =
   | { ok: true }

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useAppStore } from '../shared/store/appStore';
 import { normalizeProjectPathForCompare } from '../shared/store/projectRunBusy';
 import { TopBar } from '../features/top-bar/TopBar';
-import { ProjectsPage } from '../pages/projects/ProjectsPage';
+import { HomeShell } from '../pages/home/HomeShell';
 import { CommandPalette } from '../features/command-palette/CommandPalette';
 import { Toast } from '../shared/components/Toast';
 import { ConfirmDialog } from '../shared/components/ConfirmDialog';
@@ -96,13 +96,18 @@ export function App() {
     currentProject !== null ? normalizeProjectPathForCompare(currentProject.path) : null;
   const projectOpenEpoch = useAppStore((s) => s.projectOpenEpoch);
   const activePage = useAppStore((s) => s.activePage);
+  const homeSection = useAppStore((s) => s.homeSection);
   const onMaterialsPageVisibility = useAppStore((s) => s.onMaterialsPageVisibility);
-  const materialsPageVisible = currentProject !== null && activePage === 'materials';
+  const materialsPageVisible =
+    currentProject !== null ? activePage === 'materials' : homeSection === 'materials';
   const onCraftSurfacesVisibility = useAppStore((s) => s.onCraftSurfacesVisibility);
   const craftSurfacesVisible =
-    currentProject !== null && (activePage === 'craft' || activePage === 'materials');
+    currentProject !== null
+      ? activePage === 'craft' || activePage === 'materials'
+      : homeSection === 'craft' || homeSection === 'materials';
   const onDeconPageVisibility = useAppStore((s) => s.onDeconPageVisibility);
-  const deconPageVisible = currentProject !== null && activePage === 'decon';
+  const deconPageVisible =
+    currentProject !== null ? activePage === 'decon' : homeSection === 'decon';
   const wallpaperUrl = useAppStore((s) => s.wallpaperUrl);
   const safeWallpaperUrl = sanitizeWallpaperUrl(wallpaperUrl);
   const wallpaperLoadStatus = useAppStore((s) => s.wallpaperLoadStatus);
@@ -261,7 +266,7 @@ export function App() {
         className="closure-app-surface-transition"
       >
         {!currentProject ? (
-          <ProjectsPage />
+          <HomeShell />
         ) : (
           <Suspense fallback={<PageSkeleton variant="page" />}>
             <WorkspacePage />

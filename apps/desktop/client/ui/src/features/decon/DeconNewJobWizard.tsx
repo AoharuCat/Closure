@@ -50,7 +50,7 @@ export function DeconNewJobWizard({
   const createDeconJob = useAppStore((s) => s.createDeconJob);
   const startDeconJob = useAppStore((s) => s.startDeconJob);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
-  const setActivePage = useAppStore((s) => s.setActivePage);
+  const navigateToGlobalOrWorkspacePage = useAppStore((s) => s.navigateToGlobalOrWorkspacePage);
   const materialIntent = useAppStore((s) => s.deconMaterialIntent);
   const consumeDeconMaterialIntent = useAppStore((s) => s.consumeDeconMaterialIntent);
   const clearDeconMaterialIntent = useAppStore((s) => s.clearDeconMaterialIntent);
@@ -319,7 +319,7 @@ export function DeconNewJobWizard({
                 icon={<FluentIcon name="library" />}
                 onClick={() => {
                   onClose();
-                  setActivePage('materials');
+                  navigateToGlobalOrWorkspacePage('materials');
                 }}
                 data-decon-action="wizard-open-materials"
               >

@@ -1131,6 +1131,7 @@ export interface MaterialIpcDeps {
   readonly initializeLegacyGlobalLibrary?: (
     event: IpcMainInvokeEvent,
     snapshotKey: string,
+    mode?: 'initialize' | 'recover',
   ) => Promise<void>;
   event?: IpcMainInvokeEvent;
   /** Synchronously captures this author before returning its pending native open. */
@@ -1145,30 +1146,27 @@ async function initializeLegacyLibrary(
   deps: MaterialIpcDeps,
   raw: unknown,
 ): Promise<GlobalMaterialLibraryInitializationResult> {
-  const input = raw as { snapshotKey?: unknown } | null;
-  if (
-    typeof input?.snapshotKey !== 'string' ||
-    !input.snapshotKey ||
-    deps.event === undefined ||
-    deps.initializeLegacyGlobalLibrary === undefined
-  ) {
+  const input = raw as { snapshotKey?: unknown; mode?: unknown } | null;
+  const mode = input?.mode ?? 'initialize',
+    key = typeof input?.snapshotKey === 'string' ? input.snapshotKey : '';
+  const valid = (mode === 'initialize' && Boolean(key)) || mode === 'recover';
+  if (!valid || !deps.event || !deps.initializeLegacyGlobalLibrary)
     return {
-      ok: false as const,
-      error: 'not-initializable' as const,
+      ok: false,
+      error: 'not-initializable',
       message: 'global-material-legacy-not-initializable',
     };
-  }
   try {
-    await deps.initializeLegacyGlobalLibrary(deps.event, input.snapshotKey);
-    return { ok: true as const };
+    await deps.initializeLegacyGlobalLibrary(deps.event, key, mode);
+    return { ok: true };
   } catch (error) {
     const message = errMsg(error);
-    const code = message.includes('global-material-legacy-stale-preview')
-      ? ('stale-preview' as const)
+    const errorKind = message.includes('global-material-legacy-stale-preview')
+      ? 'stale-preview'
       : message.startsWith('global-material-legacy-')
-        ? ('not-initializable' as const)
-        : ('initialization-failed' as const);
-    return { ok: false as const, error: code, message };
+        ? 'not-initializable'
+        : 'initialization-failed';
+    return { ok: false, error: errorKind, message };
   }
 }
 

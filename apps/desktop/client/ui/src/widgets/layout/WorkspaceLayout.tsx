@@ -29,6 +29,7 @@ import { WorkbenchRail } from './WorkbenchRail';
 import type { ManuscriptInspectionOrigin } from '../../shared/store/writingPageSlice';
 import { isSandboxShowcaseProject, useTourStore } from '../../features/tour/tourStore';
 import { TOUR_STEPS } from '../../features/tour/tourSteps';
+import { CraftPage, DeconPage, MaterialsPage } from '../../pages/home/globalPagesLazy';
 
 const AgentPanel = lazy(async () => {
   const [, m] = await Promise.all([
@@ -130,29 +131,6 @@ const AtlasWorkspace = lazy(async () => {
     import('../../features/atlas/AtlasWorkspace'),
   ]);
   return { default: m.AtlasWorkspace };
-});
-const MaterialsPage = lazy(async () => {
-  const [, m] = await Promise.all([
-    import('../../features/materials/materials.css'),
-    import('../../features/materials/MaterialsPage'),
-  ]);
-  return { default: m.MaterialsPage };
-});
-const CraftPage = lazy(async () => {
-  const [, , m] = await Promise.all([
-    import('../../features/materials/materials.css'),
-    import('../../features/craft/craft.css'),
-    import('../../features/craft/CraftPage'),
-  ]);
-  return { default: m.CraftPage };
-});
-const DeconPage = lazy(async () => {
-  const [, , m] = await Promise.all([
-    import('../../features/materials/materials.css'),
-    import('../../features/decon/decon.css'),
-    import('../../features/decon/DeconPage'),
-  ]);
-  return { default: m.DeconPage };
 });
 const WritingPage = lazy(async () => {
   const [, , , m] = await Promise.all([

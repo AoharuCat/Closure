@@ -57,6 +57,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { getDb } from '../../db';
+import { getGlobalMaterialsRoot } from '../../db/globalMaterialOwnerRef';
 import { getProject } from '../../db/projectRepository';
 import { searchClosure } from '../../db/closureRetrieval';
 import { rerankCandidates } from '../../db/closureRerank';
@@ -72,7 +73,13 @@ import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
 import { createSdkNwmNativeAuthority } from './sdkNwmNative';
 import { DEFAULT_HOST_MAX_VIEW_TOKENS } from '../lcm';
 import { isPlainObject } from './runBudget';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../ipc/pathGuard';
+import {
+  assertSafePath,
+  assertWithinProject,
+  normalizeProjectKey,
+  realResolve,
+} from '../../ipc/pathGuard';
+import { noLinks } from './globalMaterialRelocation';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
@@ -499,10 +506,21 @@ export function captureNativeOperationForAuthor(input: {
   return captureNativeOperation({ ...input, runPlan: plan }, (id) => store.resolve(id));
 }
 
-/** Enforces allowed-root and realpath containment before any host lookup, SQLite open, or config read. */
+const isExactRealGlobalMaterialsRoot = (projectPath: string): boolean => {
+  try {
+    const globalRoot = getGlobalMaterialsRoot();
+    noLinks(projectPath);
+    noLinks(globalRoot);
+    return (
+      normalizeProjectKey(realResolve(projectPath)) === normalizeProjectKey(realResolve(globalRoot))
+    );
+  } catch {
+    return false;
+  }
+};
 const guardProjectPath = (projectPath: string): void => {
   assertNativeHostAdmissionOpen();
-  assertSafePath(projectPath);
+  if (!isExactRealGlobalMaterialsRoot(projectPath)) assertSafePath(projectPath);
   assertWithinProject(projectPath, join(projectPath, WORKSPACE_DIRECTORY_NAME, 'mcp.json'));
 };
 
@@ -1283,6 +1301,18 @@ async function callWorkbenchPort<K extends keyof ClosureDialogueHost['ports']>(
   return fn(input) as never;
 }
 
+function readWbPort<K extends keyof ClosureDialogueHost['ports'], F>(
+  projectPath: string,
+  method: K,
+  input: Parameters<NonNullable<ClosureDialogueHost['ports'][K]>>[0],
+  fallback: F,
+) {
+  guardProjectPath(projectPath);
+  return isShowcaseSandboxTarget({ projectDir: projectPath })
+    ? Promise.resolve(fallback)
+    : callWorkbenchPort(projectPath, method, input);
+}
+
 /**
  * 注入 agent runtime 的 native dialogue 端口（进程内函数缝）。
  * Normal installation always injects these lazy native ports.
@@ -1594,76 +1624,41 @@ export const nativeDialoguePorts: NativeDialoguePorts &
       throw new Error('workbench-discussion-port-unavailable');
     return host.ports.claimNativeDiscussionMember(input);
   },
-  async prepareNativeWorkbenchEffect(input) {
-    return callWorkbenchPort(input.projectPath, 'prepareNativeWorkbenchEffect', input);
-  },
-  async migrateNativeWorkbenchHistory(input) {
-    return callWorkbenchPort(input.projectPath, 'migrateNativeWorkbenchHistory', input);
-  },
-  async readNativeWorkbenchTaskView(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath }))
-      return { status: 'unavailable', reason: 'showcase-sandbox-readonly' };
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbenchTaskView', input);
-  },
-  async readNativeWorkbenchTarget(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return undefined;
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbenchTarget', input);
-  },
-  async readNativeWorkbenchPolicy(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return 'discussion';
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbenchPolicy', input);
-  },
-  async readNativeWorkbench(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return undefined;
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbench', input);
-  },
-  async requestNativeWorkbenchExecution(input) {
-    return callWorkbenchPort(input.projectPath, 'requestNativeWorkbenchExecution', input);
-  },
-  async answerNativeWorkbenchExecution(input) {
-    return callWorkbenchPort(input.projectPath, 'answerNativeWorkbenchExecution', input);
-  },
-  async revokeNativeWorkbenchExecution(input) {
-    return callWorkbenchPort(input.projectPath, 'revokeNativeWorkbenchExecution', input);
-  },
-  async setNativeWorkbenchMode(input) {
-    return callWorkbenchPort(input.projectPath, 'setNativeWorkbenchMode', input);
-  },
-  async archiveNativeWorkbenchLegacyReview(input) {
-    return callWorkbenchPort(input.projectPath, 'archiveNativeWorkbenchLegacyReview', input);
-  },
-  async writeNativeWorkbenchDraft(input) {
-    return callWorkbenchPort(input.projectPath, 'writeNativeWorkbenchDraft', input);
-  },
-  async readNativeWorkbenchCheckpointHistory(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return '';
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbenchCheckpointHistory', input);
-  },
-  async readNativeWorkbenchDiscussion(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return '';
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbenchDiscussion', input);
-  },
-  async readNativeWorkbenchDraft(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return undefined;
-    return callWorkbenchPort(input.projectPath, 'readNativeWorkbenchDraft', input);
-  },
-  async browseNativeWorkbenchDrafts(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return { drafts: [] };
-    return callWorkbenchPort(input.projectPath, 'browseNativeWorkbenchDrafts', input);
-  },
-  async discoverNativeWorkbenchDrafts(input) {
-    guardProjectPath(input.projectPath);
-    if (isShowcaseSandboxTarget({ projectDir: input.projectPath })) return { drafts: [] };
-    return callWorkbenchPort(input.projectPath, 'discoverNativeWorkbenchDrafts', input);
-  },
+  prepareNativeWorkbenchEffect: (i) =>
+    callWorkbenchPort(i.projectPath, 'prepareNativeWorkbenchEffect', i),
+  migrateNativeWorkbenchHistory: (i) =>
+    callWorkbenchPort(i.projectPath, 'migrateNativeWorkbenchHistory', i),
+  readNativeWorkbenchTaskView: (i) =>
+    readWbPort(i.projectPath, 'readNativeWorkbenchTaskView', i, {
+      status: 'unavailable' as const,
+      reason: 'showcase-sandbox-readonly' as const,
+    }),
+  readNativeWorkbenchTarget: (i) =>
+    readWbPort(i.projectPath, 'readNativeWorkbenchTarget', i, undefined),
+  readNativeWorkbenchPolicy: (i) =>
+    readWbPort(i.projectPath, 'readNativeWorkbenchPolicy', i, 'discussion' as const),
+  readNativeWorkbench: (i) => readWbPort(i.projectPath, 'readNativeWorkbench', i, undefined),
+  requestNativeWorkbenchExecution: (i) =>
+    callWorkbenchPort(i.projectPath, 'requestNativeWorkbenchExecution', i),
+  answerNativeWorkbenchExecution: (i) =>
+    callWorkbenchPort(i.projectPath, 'answerNativeWorkbenchExecution', i),
+  revokeNativeWorkbenchExecution: (i) =>
+    callWorkbenchPort(i.projectPath, 'revokeNativeWorkbenchExecution', i),
+  setNativeWorkbenchMode: (i) => callWorkbenchPort(i.projectPath, 'setNativeWorkbenchMode', i),
+  archiveNativeWorkbenchLegacyReview: (i) =>
+    callWorkbenchPort(i.projectPath, 'archiveNativeWorkbenchLegacyReview', i),
+  writeNativeWorkbenchDraft: (i) =>
+    callWorkbenchPort(i.projectPath, 'writeNativeWorkbenchDraft', i),
+  readNativeWorkbenchCheckpointHistory: (i) =>
+    readWbPort(i.projectPath, 'readNativeWorkbenchCheckpointHistory', i, ''),
+  readNativeWorkbenchDiscussion: (i) =>
+    readWbPort(i.projectPath, 'readNativeWorkbenchDiscussion', i, ''),
+  readNativeWorkbenchDraft: (i) =>
+    readWbPort(i.projectPath, 'readNativeWorkbenchDraft', i, undefined),
+  browseNativeWorkbenchDrafts: (i) =>
+    readWbPort(i.projectPath, 'browseNativeWorkbenchDrafts', i, { drafts: [] }),
+  discoverNativeWorkbenchDrafts: (i) =>
+    readWbPort(i.projectPath, 'discoverNativeWorkbenchDrafts', i, { drafts: [] }),
   async sendNativeWorkbenchMessage(input) {
     return callWorkbenchPort(
       input.target.operation.projectPath,

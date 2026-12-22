@@ -630,6 +630,10 @@ materials:
     confirm: "Esta biblioteca contiene {count} materiales. Los materiales, correcciones y procedencias actuales se conservarán. El nuevo historial empieza al activarla; el anterior no puede recuperarse y no se reprocesarán en este paso."
     failed: "No se pudo activar o consultar la biblioteca global: {message}. Actualiza para ver su estado."
     recovery: "La biblioteca global requiere recuperación: {message}"
+    recoverAction: "Reparar biblioteca global"
+    recoverConfirmTitle: "Reparar biblioteca global"
+    recoverConfirmMessage: "Se hará una copia de seguridad del estado actual antes de intentar una reparación segura y reconexión. Los archivos de material existentes no se eliminarán. ¿Continuar?"
+    recoverBusy: "Reparando…"
   title: "Materiales"
   scope:
     project: "Este proyecto"
