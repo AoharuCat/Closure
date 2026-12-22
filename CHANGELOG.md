@@ -8,6 +8,58 @@ This project's notable changes are documented here, following [Keep a Changelog]
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-22
+
+Closure 0.5.3 是面向超长篇拆书、角色塑造、文风控制与稳定体验的重点版本：引入 300 万字超长篇拆书引擎与多模块联动、多流派角色设计管线、文风范本库与写前硬拦截、全局酒馆预设与全链路破限兜底、三阶拒答自动重跑阶梯与安全回滚、S3 / GitHub 云同步备份，以及零模型开销的世界图册升级；同时集中修复了全仓界面对称动效、设置模型分工精简、旧版数据库升级启动崩溃、工作台对话稳定性与双轨/多平台体验问题。
+
+### 新功能 / New Features
+
+- **300 万字超长篇拆书引擎与材料/手艺联动**：支持超长篇线性章节映射与 AI 正则自动识别章节标题，补充 GB18030 编码与 EPUB 导入护栏及关闭前保护；拆书结果支持独立存储、大列表虚拟化浏览与实体覆写，并可一键沉淀为文风范本或手艺包，联动材料库与写作指导。
+- **角色设计管线与流派选择器**：新增多流派角色设计方法论、灵魂核心卡、A 阶成长曲线、洋葱雷达图与 10 语内置手艺知识库，完整贯穿写前构思、审稿检查与写后更新闭环。
+- **文风范本库与写前文风硬拦截**：支持直接导入喜爱的原作范段用于深度学习模仿，提供轻量纯文风拆书模式，并在写前统一执行文风规范硬拦截与拆书文风范本提示。
+- **全局酒馆预设与全链路破限兜底**：酒馆预设升级为全局跨项目复用，支持按模型或渠道细粒度覆盖；非正文后台任务遇到模型误拦截时自动启用破限救援，避免流程无故中断。
+- **三阶拒答自动重跑阶梯与工作台安全回滚**：遇到拒答时提供可视化 3 阶自动重试卡片；统一 HTTP 与 CLI 通道的草稿重置逻辑，实现零写入时完整回滚、已写入时从尾部安全续接，杜绝重复写入。
+- **云同步备份**：新增云同步与多端备份能力，同时支持 S3 兼容对象存储与纯 JS Git/GitHub 后端，内置超过 45 MiB 文件的无损分片传输与对应设置界面。
+- **零模型开销世界图册与模型可靠性工具**：世界图册新增零 LLM 的水文生成、自然分区、底图提取、地理物流提示与形态学命名；补充 4 类模型异常分类重试、模型连通探测、上下文回执、写作规则试跑、润色守恒检查、人工锁定并发保护与拆书防泄漏校验，并优化 `00000` 示范书与题材契约界面。
+
+### 修复 / Fixed
+
+- **全仓界面 60fps 对称动效修复**：恢复设置面板关闭离场动效，修复 22 处设置折叠区、总览页 4 张折叠卡（冷开防跳变与中断恢复）以及全站 25 余个弹窗与抽屉的开合对称过渡，并适配减弱动效偏好。
+- **设置 → 模型分工精简**：清理冗余的硬预算上限、重复红线说明与相互冲突的开关，使模型角色配置更清晰直观。
+- **旧版 SQLite 数据库升级启动崩溃修复**：调整 `chapter_content_hash` 迁移与索引创建顺序，并增加损坏 `closure_craft_fts` 索引的自动重建自愈，消除旧版数据库升级后的启动报错。
+- **工作台对话稳定性与可读性修复**：消除 `setting_md_update` 误判导致的未知写入死锁，去重对话尾部报错卡片，修正优雅退出时误报 checkpoint 失败的问题，同时修复 ACP 推理后超时与中断去重，并人性化阅读范围选项、0 章提示与错误文案。
+- **双轨安全与多平台体验修复**：修复双轨缓存串轨风险，解决窄屏草稿钻取、侧栏收折、聊天滚动回顶、开发态打包状态误判及跨平台路径与渠道门控问题。
+
+### 升级提示 / Upgrade Notes
+
+- 可从 0.5.2 直接升级；旧版 SQLite 数据库会在启动时自动迁移并自愈索引，原有项目、模型连接与全局配置平滑保留。云同步备份默认不自动启用，原有本地数据目录结构保持不变。
+
+---
+
+Closure 0.5.3 is a major release focused on ultra-long book deconstruction, character craft, prose style fidelity, and runtime polish. It introduces a 3-million-character deconstruction engine with material/craft synergies, a multi-school character design pipeline, an exemplar style bank with a pre-write hard gate, global SillyTavern presets with full-chain rescue fallback, a three-tier refusal auto-retry ladder with safe turn rollback, S3 and GitHub cloud backup sync, and zero-LLM World Atlas upgrades, while fixing symmetric UI motion across the app, streamlining model-role settings, resolving legacy database upgrade crashes, hardening workbench dialogue stability, and fixing dual-track and cross-platform issues.
+
+### New Features
+
+- **3M-character deconstruction engine & material/craft synergies**: Added linear chapter mapping and AI-assisted chapter regex detection for ultra-long works, with GB18030 encoding and EPUB import guardrails plus close protection. Results use decoupled storage, virtualized lists for large books, and entity overrides, and can be distilled into style exemplars or craft packs linked with materials and writing rules.
+- **Character design pipeline & school picker**: Added multi-school character design methodologies, a soul core card UI, A-tier growth curves, an onion radar chart, and 10-locale built-in craft guides integrated across the pre-write, review, and post-write loop.
+- **Exemplar style bank & pre-write hard gate**: Import favorite reference passages directly for deeper style imitation, run lightweight style-only deconstruction, and enforce a unified pre-write style gate with exemplar hints during drafting.
+- **Global SillyTavern presets & break-only rescue**: Promoted SillyTavern presets to global cross-project reuse with per-model and per-channel overrides, plus automatic rescue fallback when non-prose background tasks hit false-positive model refusals.
+- **Three-tier refusal auto-retry ladder & safe turn rollback**: Added a visual 3-tier retry card for refusals and unified HTTP/CLI draft reset handling, enabling clean full rollback when nothing has been written and safe tail continuation without duplicate writes once output has persisted.
+- **Cloud sync backup**: Added asynchronous multi-device backup supporting both S3-compatible object storage and a pure-JS Git/GitHub backend, with lossless chunking for files over 45 MiB and dedicated configuration UI.
+- **Zero-LLM World Atlas & model reliability tooling**: Upgraded World Atlas with zero-LLM hydrology, natural regions, base-image extraction, geo-logistics hints, and morphological naming; added 4-class LLM error retries, model probing, context receipts, rules dry-run, polish conservation checks, human-locked concurrency guards, and deconstruction anti-leak linting, alongside refreshed `00000` demo content and genre contract UI.
+
+### Fixed
+
+- **Symmetric 60fps UI motion across the app**: Restored exit animations for the Settings dialog and symmetric open/close transitions across 22 settings expanders, the 4 overview collapsible cards (preventing cold-open jumps and handling mid-flight interruption), and 25+ dialogs and drawers, while respecting reduced-motion preferences.
+- **Streamlined Settings → Model Roles**: Removed redundant hard budget caps, repetitive guardrail notes, and conflicting toggles for clearer role assignment.
+- **Legacy SQLite upgrade startup crashes**: Fixed migration ordering for `chapter_content_hash` indexes and added automatic self-healing for drifted or corrupted `closure_craft_fts` indexes during legacy upgrades.
+- **Workbench dialogue stability & clarity**: Eliminated false `setting_md_update` unknown-effect deadlocks, deduplicated trailing error cards, suppressed false checkpoint-failure reports on graceful shutdown, fixed ACP post-reasoning timeouts and interrupt deduplication, and humanized reading-scope options, zero-chapter prompts, and error messages.
+- **Dual-track security & cross-platform fixes**: Fixed dual-track cache poisoning, narrow-viewport draft drill-in, sidebar collapse, chat scroll return, dev-mode packaging detection, and cross-platform path and channel-gate edge cases.
+
+### Upgrade Notes
+
+- You can upgrade directly from 0.5.2; legacy SQLite databases migrate and self-heal automatically on launch while existing projects, model connections, and global settings are preserved smoothly. Cloud sync backup stays off until configured, and local project directories remain unchanged.
+
 ## [0.5.2] — 2026-12-18
 
 Closure 0.5.2 是面向稳定性与隐私控制的维护版本：修复 R18 工作台历史归档反复失败、官方 Google Gemini 4 在原生 Agent 循环中被本地误拦、新建小说选择外部目录失败，以及添加供应商时选择「继续编辑」后的输入与下拉失灵；同时新增「仅本地模型」能力与运行记录的供应商、回退原因展示。

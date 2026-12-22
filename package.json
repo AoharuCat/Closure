@@ -1,6 +1,6 @@
 {
   "name": "closure",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "description": "开源、本地优先的长篇 AI 小说创作 IDE / 叙事操作系统 — 融合双层世界账本、60 张白盒风格卡、防写崩硬护栏、双轨尺度隔离、架空地图、拆书考据与多通道模型路由。Open-source, local-first long-form AI novel-writing IDE & narrative OS.",
   "keywords": [
