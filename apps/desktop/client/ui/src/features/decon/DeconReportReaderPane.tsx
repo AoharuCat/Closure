@@ -5,7 +5,7 @@ import { VirtualList } from '../../shared/components/VirtualList';
 import type { DeconTranslateFn } from './DeconCanonBrowserView';
 import {
   DeconUnitFilterBar,
-  extractUnitChapterIndex,
+  extractUnitChapterRange,
   type DeconArcOption,
   type DeconUnitStatusFilter,
 } from './DeconUnitFilterBar';
@@ -78,8 +78,11 @@ export const DeconReportReaderPane = memo(function DeconReportReaderPane({
           if (unitStatusFilter === 'done' && isSkipped) return false;
         }
         if (isChapterOrScene && activeArc !== null) {
-          const chIdx = extractUnitChapterIndex(m.unit);
-          if (chIdx !== null && (chIdx < activeArc.chapterStart || chIdx > activeArc.chapterEnd)) {
+          const range = extractUnitChapterRange(m.unit);
+          if (
+            range !== null &&
+            (range.end < activeArc.chapterStart || range.start > activeArc.chapterEnd)
+          ) {
             return false;
           }
         }

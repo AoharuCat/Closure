@@ -113,7 +113,17 @@ export function normalizeAndPinDeconScope(
     };
   }
   const scope = parsed.data;
-  if (scope.mode === 'full') return { ok: true, scope: DEFAULT_DECON_SCOPE };
+  const granularityPatch =
+    scope.granularity !== undefined ? { granularity: scope.granularity } : {};
+  if (scope.mode === 'full') {
+    return {
+      ok: true,
+      scope:
+        scope.granularity !== undefined
+          ? { mode: 'full', granularity: scope.granularity }
+          : DEFAULT_DECON_SCOPE,
+    };
+  }
   if (chapters.length === 0) {
     return { ok: false, message: '材料章节为空，无法应用范围拆解' };
   }
@@ -142,7 +152,7 @@ export function normalizeAndPinDeconScope(
 
   if (scope.mode === 'head') {
     const clampedCount = Math.max(1, Math.min(DECON_HEAD_MAX_CHAPTERS, scope.count));
-    return { ok: true, scope: { mode: 'head', count: clampedCount } };
+    return { ok: true, scope: { mode: 'head', count: clampedCount, ...granularityPatch } };
   }
 
   // sample mode: honor valid pre-pinned indexes for idempotency, otherwise compute deterministically
@@ -161,6 +171,7 @@ export function normalizeAndPinDeconScope(
       targetChapters: Math.max(1, Math.min(DECON_HEAD_MAX_CHAPTERS, scope.targetChapters)),
       strategy: scope.strategy,
       selectedChapterIndexes,
+      ...granularityPatch,
     },
   };
 }

@@ -90,6 +90,7 @@ decon:
     p6: "技法寫卡"
   unit:
     materialChapter: "素材第 {index} 章"
+    chapterRange: "素材第 {start}–{end} 章"
     arc: "第 {index} 弧"
     scene: "名場面 {index}"
     all: "全書"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "全書均勻抽樣"
     strategyOpeningMidClimax: "開篇 / 中段 / 高潮"
   concurrency:
-    advancedTitle: "進階選項（並發處理）"
+    advancedTitle: "進階選項（粒度與並發）"
     label: "雲端並發路數"
     serial: "1（穩妥序列）"
     balanced: "3（推薦）"
     fast: "5（更快）"
     localFallbackHint: "本機模型或序列通道會自動降為 1 路依序處理"
+  granularity:
+    label: "拆解粒度"
+    auto: "自動（推薦）"
+    chapter: "逐章細拆"
+    batched: "超長篇合批"
+    hint: "自動模式會依篇幅智慧合批，超過 80 章自動依情節段合評"
   errorKind:
     network: "網路波動"
     rateLimit: "請求過頻"

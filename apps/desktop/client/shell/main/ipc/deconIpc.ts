@@ -21,7 +21,6 @@ import type {
   DeconConfirmRerunResult,
   DeconDeleteResult,
   DeconEntityIpc,
-  DeconEstimateIpc,
   DeconExportPlotRulerResult,
   DeconExportStyleResult,
   DeconJob,
@@ -634,21 +633,13 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         dimensions: created.job.dimensions,
         stats: { chapterCount: scopedStats.chapterCount, charCount: scopedStats.charCount },
         p1Reusable: created.inheritedP1,
+        scope: created.job.scope ?? { mode: 'full' },
         ...(scopedStats.p1bUncachedChapters !== undefined
           ? { p1bUncachedChapters: scopedStats.p1bUncachedChapters }
           : {}),
         thinkingBySlot: resolveDeconThinkingFactors(),
       });
-      const estimateIpc: DeconEstimateIpc = {
-        totalTokens: estimate.totalTokens,
-        byPass: estimate.byPass,
-      };
-      return {
-        ok: true,
-        job: created.job,
-        inheritedP1: created.inheritedP1,
-        estimate: estimateIpc,
-      };
+      return { ok: true, job: created.job, inheritedP1: created.inheritedP1, estimate };
     },
 
     async startDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconStartResult> {

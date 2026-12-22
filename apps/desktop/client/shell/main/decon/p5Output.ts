@@ -68,6 +68,12 @@ import {
   type SpatialLadderMetrics,
 } from './p3Metrics';
 import { resolveJobTargetChapters } from './deconScope';
+import { resolveDeconBatchPolicy } from './deconBatchPlan';
+import {
+  DECON_P5_GROUPED_CHAPTER_REVIEW_MAX_TOKENS,
+  DECON_P5_GROUPED_CHAPTER_SYSTEM_PROMPT,
+  buildChapterReviewWorkItems,
+} from './p5ChapterReviewGrouping';
 import {
   callDeconP5Generate,
   runP5ReportBatch,
@@ -1656,58 +1662,50 @@ export async function runDeconP5ChapterReview(
   const factsByChapter = loadDeconFactsByChapter(job.materialRef, job.derivedHash);
   const labelsByChapter = loadDeconLabelsByChapter(jobId);
   const findingsByUnit = loadDeconChapterFindingsByUnit(jobId);
-  let generate: DeconGenerateText | undefined;
-  const workItems: P5ReportWorkItem[] = [];
-  for (const chapter of targetChapters) {
-    const stop = checkDeconRunBoundary(jobId);
-    if (stop !== null) return boundaryToP5Result(stop, stats);
-    const unit = `ch:${chapter.index}`;
-    if (decideDeconReportReentry(jobId, 'p5:chapter_review', unit, 'chapter_review') === 'skip') {
-      stats.skipped += 1;
-      continue;
-    }
-    const facts = factsByChapter.get(chapter.index) ?? null;
-    const labels = labelsByChapter.get(chapter.index) ?? null;
-    const findings = findingsByUnit.get(unit) ?? [];
-    if (facts === null && labels === null && findings.length === 0) {
-      stats.skippedNoInput += 1;
-      continue;
-    }
-    if (generate === undefined) {
-      generate = deps.generateText ?? getDeconLlmCore()?.generateText;
-      if (generate === undefined) {
-        const message = '拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试';
-        failDeconUnit(jobId, 'p5:chapter_review', unit, message, nowIso());
-        return { status: 'failed', message, stats };
-      }
-    }
-    const label = chapterHeadings.get(chapter.index)?.label ?? `材料章 ${chapter.index}`;
-    workItems.push({
-      unit,
-      label,
-      anchors: [],
-      unitLabel: `章评（${label}）`,
-      user: buildDeconChapterReviewUserPrompt({
-        bookTitle: material.name,
-        chapterIndex: chapter.index,
-        chapterLabel: label,
-        facts,
-        labels,
-        findings,
-      }),
-    });
-  }
+  const batchPolicy = resolveDeconBatchPolicy(targetChapters.length, job.scope?.granularity);
+  let stopHit: DeconBoundaryStop | null = null;
+  const built = buildChapterReviewWorkItems({
+    bookTitle: material.name,
+    targetChapters,
+    rawArcsPayload: batchPolicy.reviewGrouped
+      ? (getDeconProduct(jobId, 'p3b', 'arcs')?.payload ?? null)
+      : null,
+    policy: batchPolicy,
+    chapterHeadings,
+    factsByChapter,
+    labelsByChapter,
+    findingsByUnit,
+    buildSingleUser: (entry) =>
+      buildDeconChapterReviewUserPrompt({ bookTitle: material.name, ...entry }),
+    isDoneUnit: (u) =>
+      decideDeconReportReentry(jobId, 'p5:chapter_review', u, 'chapter_review') === 'skip',
+    checkBoundary: () => (stopHit = checkDeconRunBoundary(jobId)) !== null,
+  });
+  stats.skipped += built.skipped;
+  stats.skippedNoInput += built.skippedNoInput;
+  if (stopHit !== null) return boundaryToP5Result(stopHit, stats);
+  const workItems = built.items;
   if (workItems.length === 0) return { status: 'done', stats };
+  const generate = deps.generateText ?? getDeconLlmCore()?.generateText;
+  if (generate === undefined) {
+    const message = '拆解 LLM 内核未装配（deconLlmCore 未接线）——已挂起，装配后重试';
+    failDeconUnit(jobId, 'p5:chapter_review', workItems[0]!.unit, message, nowIso());
+    return { status: 'failed', message, stats };
+  }
   return runP5ReportBatch({
     jobId,
     job,
     pass: 'p5:chapter_review',
     kind: 'chapter_review',
-    system: DECON_P5_CHAPTER_SYSTEM_PROMPT,
-    maxTokens: DECON_P5_CHAPTER_REVIEW_MAX_TOKENS,
+    system: batchPolicy.reviewGrouped
+      ? DECON_P5_GROUPED_CHAPTER_SYSTEM_PROMPT
+      : DECON_P5_CHAPTER_SYSTEM_PROMPT,
+    maxTokens: batchPolicy.reviewGrouped
+      ? DECON_P5_GROUPED_CHAPTER_REVIEW_MAX_TOKENS
+      : DECON_P5_CHAPTER_REVIEW_MAX_TOKENS,
     items: workItems,
     stats,
-    generate: generate!,
+    generate,
     nowIso,
     notify: deps.notify,
     acpByteBudget: deps.acpByteBudget,

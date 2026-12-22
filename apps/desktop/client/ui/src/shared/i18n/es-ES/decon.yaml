@@ -90,6 +90,7 @@ decon:
     p6: "Volcado a fichas"
   unit:
     materialChapter: "Cap. mat. {index}"
+    chapterRange: "Cap. mat. {start}–{end}"
     arc: "Arco {index}"
     scene: "Escena {index}"
     all: "Libro entero"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "Distribución uniforme"
     strategyOpeningMidClimax: "Apertura / mitad / clímax"
   concurrency:
-    advancedTitle: "Opciones avanzadas (paralelismo)"
+    advancedTitle: "Opciones avanzadas (granularidad y paralelismo)"
     label: "Concurrencia en la nube"
     serial: "1 (en serie)"
     balanced: "3 (recomendado)"
     fast: "5 (más rápido)"
     localFallbackHint: "Los servicios locales o en serie bajan automáticamente a 1."
+  granularity:
+    label: "Granularidad"
+    auto: "Auto (recomendado)"
+    chapter: "Por capítulo"
+    batched: "Por lotes (largo)"
+    hint: "Auto agrupa según la extensión y resume reseñas por arco al superar 80 capítulos."
   errorKind:
     network: "Fallo de red"
     rateLimit: "Demasiadas peticiones"

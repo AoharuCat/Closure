@@ -90,6 +90,7 @@ decon:
     p6: "技法カード化"
   unit:
     materialChapter: "素材 第 {index} 章"
+    chapterRange: "素材 第 {start}–{end} 章"
     arc: "第 {index} アーク"
     scene: "名場面 {index}"
     all: "全巻"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "全編均等"
     strategyOpeningMidClimax: "冒頭 / 中盤 / 山場"
   concurrency:
-    advancedTitle: "詳細設定（並列処理）"
+    advancedTitle: "詳細設定（粒度と並列処理）"
     label: "クラウド並列数"
     serial: "1（順次）"
     balanced: "3（推奨）"
     fast: "5（高速）"
     localFallbackHint: "ローカルモデルや順次方式は自動的に 1 並列で実行されます。"
+  granularity:
+    label: "分解の粒度"
+    auto: "自動（推奨）"
+    chapter: "1章ずつ詳細"
+    batched: "長編バッチ"
+    hint: "自動モードは長さに応じてまとめて処理し、80章超は展開ごとにまとめて講評します。"
   errorKind:
     network: "通信エラー"
     rateLimit: "送信過多"

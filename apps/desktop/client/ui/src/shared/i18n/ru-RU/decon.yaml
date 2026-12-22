@@ -90,6 +90,7 @@ decon:
     p6: "Сохранение карт"
   unit:
     materialChapter: "Материал, гл. {index}"
+    chapterRange: "Материал, гл. {start}–{end}"
     arc: "Арка {index}"
     scene: "Сцена {index}"
     all: "Вся книга"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "Равномерно по книге"
     strategyOpeningMidClimax: "Завязка / середина / финал"
   concurrency:
-    advancedTitle: "Дополнительно (параллельность)"
+    advancedTitle: "Дополнительно (детализация и параллельность)"
     label: "Параллельные запросы"
     serial: "1 (по очереди)"
     balanced: "3 (рекомендуется)"
     fast: "5 (быстрее)"
     localFallbackHint: "Локальные или последовательные каналы автоматически ограничиваются до 1."
+  granularity:
+    label: "Детализация"
+    auto: "Авто (рекомендуется)"
+    chapter: "По главам"
+    batched: "Пакетами (длинный)"
+    hint: "Авторежим объединяет главы по объёму и свыше 80 глав переходит к обзорам по аркам."
   errorKind:
     network: "Сбой сети"
     rateLimit: "Слишком много запросов"

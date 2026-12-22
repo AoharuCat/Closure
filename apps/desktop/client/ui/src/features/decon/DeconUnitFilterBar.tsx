@@ -69,13 +69,26 @@ export function parseDeconArcOptions(
   return result;
 }
 
-export function extractUnitChapterIndex(unit: string): number | null {
-  if (/^[0-9]+$/.test(unit)) return Number(unit);
-  if (unit.startsWith('ch:')) {
+export function extractUnitChapterRange(unit: string): { start: number; end: number } | null {
+  if (/^[0-9]+$/.test(unit)) {
+    const n = Number(unit);
+    return { start: n, end: n };
+  }
+  const rangeMatch = /^ch:([0-9]+)-([0-9]+)$/.exec(unit);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    return { start: Math.min(a, b), end: Math.max(a, b) };
+  }
+  if (/^ch:[0-9]+$/.test(unit)) {
     const n = Number(unit.slice(3));
-    return Number.isFinite(n) ? n : null;
+    return { start: n, end: n };
   }
   return null;
+}
+
+export function extractUnitChapterIndex(unit: string): number | null {
+  return extractUnitChapterRange(unit)?.start ?? null;
 }
 
 export interface DeconUnitFilterBarProps {

@@ -90,6 +90,7 @@ decon:
     p6: "작법 카드 생성"
   unit:
     materialChapter: "자료 제{index}장"
+    chapterRange: "자료 제{start}–{end}장"
     arc: "제{index}아크"
     scene: "명장면 {index}"
     all: "전권"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "전체 균등 추출"
     strategyOpeningMidClimax: "초반 / 중반 / 절정"
   concurrency:
-    advancedTitle: "고급 옵션(병렬 처리)"
+    advancedTitle: "고급 옵션(단위 및 병렬 처리)"
     label: "클라우드 동시 실행"
     serial: "1(순차)"
     balanced: "3(권장)"
     fast: "5(빠름)"
     localFallbackHint: "로컬 또는 순차 채널은 자동으로 1개씩 실행됩니다."
+  granularity:
+    label: "분석 단위"
+    auto: "자동(권장)"
+    chapter: "장별 세밀 분석"
+    batched: "초장편 일괄 처리"
+    hint: "자동 모드는 분량에 맞춰 묶어 처리하며, 80장 초과 시 구간별 통합 평론으로 전환됩니다."
   errorKind:
     network: "네트워크 오류"
     rateLimit: "요청 과다"

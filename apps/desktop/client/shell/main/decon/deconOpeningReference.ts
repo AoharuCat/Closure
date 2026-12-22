@@ -20,6 +20,7 @@ import {
   getDeconReport,
   getEffectiveDeconDictionary,
   listDeconProducts,
+  listDeconReportMetas,
   listEffectiveDeconEntities,
 } from '../db/closure-decon';
 import { getMaterialRow } from '../db/materialIndexer';
@@ -136,6 +137,27 @@ function collectOpeningReportExcerpt(jobId: string): string {
       chChunks.push(clipOnBoundary(report.contentMd.replace(/^---[\s\S]*?---\s*/m, ''), 260));
   }
   if (chChunks.length > 0) return chChunks.join('\n\n');
+  const rangeMeta = listDeconReportMetas(jobId, 'chapter_review')
+    .map((m) => {
+      const match = /^ch:(\d+)-(\d+)$/.exec(m.unit);
+      if (!match) return null;
+      const start = Number(match[1]);
+      const end = Number(match[2]);
+      return Number.isInteger(start) &&
+        Number.isInteger(end) &&
+        end >= start &&
+        start <= 2 &&
+        end >= 0
+        ? { unit: m.unit, start, end }
+        : null;
+    })
+    .filter((m): m is { unit: string; start: number; end: number } => m !== null)
+    .sort((a, b) => a.start - b.start || a.end - b.end)[0];
+  if (rangeMeta !== undefined) {
+    const grouped = getDeconReport(jobId, 'chapter_review', rangeMeta.unit);
+    if (grouped?.contentMd.trim())
+      return clipOnBoundary(grouped.contentMd.replace(/^---[\s\S]*?---\s*/m, ''), 600);
+  }
   const book = getDeconReport(jobId, 'book_reading', 'all');
   return book?.contentMd.trim()
     ? clipOnBoundary(book.contentMd.replace(/^---[\s\S]*?---\s*/m, ''), 600)

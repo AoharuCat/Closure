@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1613,
+  "totalViolations": 1612,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 73,
     "no-main-process-import-cycle": 287,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 373,
+    "no-new-file-over-500-lines": 372,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 288,
     "no-bare-set-interval": 11,
@@ -4662,10 +4662,10 @@
       "file": "apps/desktop/client/shell/main/decon/p5Output.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1858 lines (limit 800)",
-      "line": 1858,
+      "sample": "1856 lines (limit 800)",
+      "line": 1856,
       "count": 1,
-      "maxLines": 1858
+      "maxLines": 1856
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/decon/p6Craft.ts|<file-lines>|max-lines:800",
@@ -5003,10 +5003,10 @@
       "file": "apps/desktop/client/shell/main/ipc/deconIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2103 lines (limit 800)",
-      "line": 2103,
+      "sample": "2094 lines (limit 800)",
+      "line": 2094,
       "count": 1,
-      "maxLines": 2103
+      "maxLines": 2094
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/deepInquiryIpc.ts|<file-lines>|max-lines:800",
@@ -8050,10 +8050,10 @@
       "file": "packages/shared-contracts/src/contracts/closure-decon.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1225 lines (limit 800)",
-      "line": 1225,
+      "sample": "1223 lines (limit 800)",
+      "line": 1223,
       "count": 1,
-      "maxLines": 1225
+      "maxLines": 1223
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/completeness-candidates.ts|<file-lines>|max-lines:800",
@@ -12086,10 +12086,10 @@
       "file": "apps/desktop/client/shell/main/decon/p1Extract.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "707 lines (limit 500)",
-      "line": 707,
+      "sample": "696 lines (limit 500)",
+      "line": 696,
       "count": 1,
-      "maxLines": 707
+      "maxLines": 696
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/decon/p3Label.ts|<file-lines>|max-lines:500",
@@ -13861,17 +13861,6 @@
       "line": 517,
       "count": 1,
       "maxLines": 517
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/decon/deconView.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/client/ui/src/features/decon/deconView.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "506 lines (limit 500)",
-      "line": 506,
-      "count": 1,
-      "maxLines": 506
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/deep-creative/AuthorApplicationSection.tsx|<file-lines>|max-lines:500",
@@ -15931,7 +15920,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:approve-review)",
       "anchor": "e23c8d4ce5ff4705",
       "sample": "registerGuardedIpc('decon:approve-review', {",
-      "line": 2046,
+      "line": 2037,
       "count": 1
     },
     {
@@ -15941,7 +15930,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:cancel)",
       "anchor": "1d226950c61d12e7",
       "sample": "registerGuardedIpc('decon:cancel', {",
-      "line": 2022,
+      "line": 2013,
       "count": 1
     },
     {
@@ -15951,7 +15940,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:confirm-rerun)",
       "anchor": "089365a23eeb8391",
       "sample": "registerGuardedIpc('decon:confirm-rerun', {",
-      "line": 2055,
+      "line": 2046,
       "count": 1
     },
     {
@@ -15961,7 +15950,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:create)",
       "anchor": "3b7470cb84152dc5",
       "sample": "registerGuardedIpc('decon:create', {",
-      "line": 1997,
+      "line": 1988,
       "count": 1
     },
     {
@@ -15971,7 +15960,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:delete)",
       "anchor": "fbd2a66d351d001d",
       "sample": "registerGuardedIpc('decon:delete', {",
-      "line": 2030,
+      "line": 2021,
       "count": 1
     },
     {
@@ -15981,7 +15970,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:export-plot-ruler)",
       "anchor": "0b5cdf8dacd6b8dd",
       "sample": "registerGuardedIpc('decon:export-plot-ruler', {",
-      "line": 2083,
+      "line": 2074,
       "count": 1
     },
     {
@@ -15991,7 +15980,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:export-style)",
       "anchor": "16c7620f284bec7f",
       "sample": "registerGuardedIpc('decon:export-style', {",
-      "line": 2071,
+      "line": 2062,
       "count": 1
     },
     {
@@ -16001,7 +15990,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:get)",
       "anchor": "cd1c9d59cac48232",
       "sample": "registerGuardedIpc('decon:get', {",
-      "line": 2038,
+      "line": 2029,
       "count": 1
     },
     {
@@ -16011,7 +16000,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:list-plot-ruler-sources)",
       "anchor": "2a9a07130672b951",
       "sample": "registerGuardedIpc('decon:list-plot-ruler-sources', {",
-      "line": 2079,
+      "line": 2070,
       "count": 1
     },
     {
@@ -16021,7 +16010,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:list)",
       "anchor": "9be2a187e388398f",
       "sample": "registerGuardedIpc('decon:list', {",
-      "line": 2042,
+      "line": 2033,
       "count": 1
     },
     {
@@ -16031,7 +16020,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:pause)",
       "anchor": "47f559323e84e7f5",
       "sample": "registerGuardedIpc('decon:pause', {",
-      "line": 2014,
+      "line": 2005,
       "count": 1
     },
     {
@@ -16041,7 +16030,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:products)",
       "anchor": "dc45cf2b58f10efc",
       "sample": "registerGuardedIpc('decon:products', {",
-      "line": 2063,
+      "line": 2054,
       "count": 1
     },
     {
@@ -16051,7 +16040,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:reports)",
       "anchor": "db7c643b482001c4",
       "sample": "registerGuardedIpc('decon:reports', {",
-      "line": 2067,
+      "line": 2058,
       "count": 1
     },
     {
@@ -16061,7 +16050,7 @@
       "symbol": "registerDeconIpc->registerGuardedIpc(decon:start)",
       "anchor": "3d4a84f2b4d9d0ba",
       "sample": "registerGuardedIpc('decon:start', {",
-      "line": 2006,
+      "line": 1997,
       "count": 1
     },
     {

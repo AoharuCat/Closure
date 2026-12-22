@@ -52,11 +52,7 @@ export type DeconBannerKind =
   | 'done'
   | 'cancelled';
 
-/**
- * 状态横幅判定：**闸门暂停优先**（job 行与用户暂停同态 paused——区分靠 review 行 pending =
- * 等审，design §6「UI 按 review 行区分等审」）。capped/stale/failed 各带提示语义（调预算/
- * 确认重跑/error 文案）。
- */
+/** 状态横幅判定：闸门暂停优先（review 行 pending 区分等审与用户暂停）。 */
 export function deconBannerKind(
   job: DeconJob,
   reviews: readonly DeconReviewRow[],
@@ -113,10 +109,9 @@ export function deconPassLabel(pass: string): { stemKey: string; suffixKeys: str
   return { stemKey: `decon.pass.${pass}`, suffixKeys: [] };
 }
 
-/** unit 标签路由产物：章引用优先真实章标字面量，缺失回落 i18n 键。 */
-export type DeconUnitLabel = { key: string; index?: number } | { literal: string };
-
-/** 章 unit 标签：chapterLabels 命中 → 真实章标字面量；缺失 → 「材料第 {index} 章」键回落。 */
+export type DeconUnitLabel =
+  | { key: string; index?: number; start?: number; end?: number }
+  | { literal: string };
 export function deconChapterUnitLabel(
   chapterIndex: number,
   chapterLabels?: Readonly<Record<number, string>>,
@@ -126,13 +121,33 @@ export function deconChapterUnitLabel(
     ? { literal: label }
     : { key: 'decon.unit.materialChapter', index: chapterIndex };
 }
-
+export function deconChapterRangeUnitLabel(
+  start: number,
+  end: number,
+  chapterLabels?: Readonly<Record<number, string>>,
+): DeconUnitLabel {
+  const lo = Math.min(start, end);
+  const hi = Math.max(start, end);
+  return lo === hi
+    ? deconChapterUnitLabel(lo, chapterLabels)
+    : { key: 'decon.unit.chapterRange', start: lo, end: hi };
+}
+export function formatDeconUnitLabel(
+  p: DeconUnitLabel,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  if ('literal' in p) return p.literal;
+  if (p.start !== undefined && p.end !== undefined) return t(p.key, { start: p.start, end: p.end });
+  return p.index !== undefined ? t(p.key, { index: p.index }) : t(p.key);
+}
 export function deconUnitLabel(
   unit: string,
   chapterLabels?: Readonly<Record<number, string>>,
 ): DeconUnitLabel | null {
   if (/^[0-9]+$/.test(unit)) return deconChapterUnitLabel(Number(unit), chapterLabels);
-  if (unit.startsWith('ch:')) return deconChapterUnitLabel(Number(unit.slice(3)), chapterLabels);
+  const range = /^ch:([0-9]+)-([0-9]+)$/.exec(unit);
+  if (range) return deconChapterRangeUnitLabel(Number(range[1]), Number(range[2]), chapterLabels);
+  if (/^ch:[0-9]+$/.test(unit)) return deconChapterUnitLabel(Number(unit.slice(3)), chapterLabels);
   if (unit.startsWith('arc:')) return { key: 'decon.unit.arc', index: Number(unit.slice(4)) + 1 };
   if (unit.startsWith('scene:'))
     return { key: 'decon.unit.scene', index: Number(unit.slice(6)) + 1 };
@@ -200,12 +215,7 @@ export function summarizeDeconPassStates(
 
 // ── failed 续跑落点 / pass ETA（C7 / U4——面板进度面纯函数）──
 
-/**
- * failed 续跑落点章（CR-8 条件化）：**仅失败点确在 p1b 时**返回落点章 index（存在非 done 的
- * p1b 章号行 = 重入点在 p1b——N = 最大 done 章 + 1，无 done 章时 0）；p1b 章号行全 done（或
- * 无 p1b 行）= 失败在后续 pass → null（调用方用中性「继续拆解」，不假造章号）。化石 'all' 行
- * 天然排除（只认章号 unit）。
- */
+/** failed 续跑落点章：仅在失败点确在 p1b（存在非 done 章号行）时返回 N = 最大 done + 1，否则 null。 */
 export function deconResumeNextChapter(passStates: readonly DeconPassState[]): number | null {
   let max = -1;
   let hasPendingChapter = false;
@@ -221,14 +231,7 @@ export function deconResumeNextChapter(passStates: readonly DeconPassState[]): n
   return hasPendingChapter ? max + 1 : null;
 }
 
-/**
- * 当前 pass 剩余耗时外推（U4；CR-7 韧性）：连续 done 时间戳的**区间中位数** × 剩余单位数。
- * - 剩余只计 pending/running 行（capped/failed 是挂起待处理面，不进分母——暂停数小时后
- *   ETA 不虚报）；
- * - 中位数（非均值）——暂停数小时的旧区间不再拉爆估计；
- * - 诚实省略：done < 3（样本不足）、区间中位数 ≤ 0（同拍时间戳无序列真值）或无剩余时
- *   返回 null。
- */
+/** 当前 pass 剩余耗时外推：连续 done 区间中位数 × 剩余 pending/running；样本 < 3 或无效返 null。 */
 export function deconPassEtaMs(passStates: readonly DeconPassState[], pass: string): number | null {
   const rows = passStates.filter((row) => row.pass === pass);
   const doneTs: number[] = [];
@@ -320,12 +323,7 @@ export function deconDimensionSelectionIsValid(
 
 // ── 成本预估卡（design §8 ②——create 回执呈现）──
 
-/**
- * 预估行：byPass 键 = pass 全值。**P1 复用打折标记改由 `inherited` 旗标驱动**（CR-18）——
- * 真实数据下继承 pass **不在 byPass**（shell estimateDeconCost 对 p1Reusable 直接省略该行），
- * 故按旗标合成注记行（tokens=0——零重付是事实，徽章文案解释）；byPass 恰含同茎行时（防御）
- * 就标在该行。
- */
+/** 预估行：inherited 旗标驱动合成零重付注记行；byPass 恰含同茎行时原地标记。 */
 export function deconEstimateRows(
   estimate: { totalTokens: number; byPass: Record<string, number> },
   inherited: { p1a: boolean; p1b: boolean; p1c: boolean },
@@ -361,12 +359,7 @@ export function deconEstimateNoteKey(pass: string): string {
 
 // ── 向导预算输入解析（CR-23——NaN 不静默吞）──
 
-/**
- * 预算输入解析：空串/纯空白 → 无预算（null）；非数字（`Number.isNaN`）→ 拒收 `nan`；
- * 非正数/非有限（Infinity 等）→ 拒收 `invalid`。注：`<input type="number">` 的 IDL value 对
- * 非法输入恒回落空串（浏览器/jsdom 同为）——NaN 分支是防御面（程序设值/未来输入形态），
- * 纯函数直测覆盖（组件 fireEvent 造不出非空非数字值）。
- */
+/** 预算输入解析：空串 → null；NaN → 'nan'；非正/非有限 → 'invalid'。 */
 export function parseDeconBudgetInput(
   raw: string,
 ): { ok: true; budget: number | null } | { ok: false; reason: 'nan' | 'invalid' } {
@@ -446,11 +439,7 @@ export function isDeconStylePayloadLike(
   );
 }
 
-/**
- * canon 条目 payload 守卫（U2/F17——canon payload 是 `{evidence} + passthrough`，域内字段
- * 形状落注释不实施）。只做结构性最小守卫（非空对象）；域内字段由消费侧逐字段形态守卫
- * （字段不在即折叠，勿假设必在——spec/ui/state-management unknown seam 纪律）。
- */
+/** canon 条目 payload 最小结构守卫（域内字段由消费侧逐字段守卫）。 */
 export function isDeconCanonPayloadLike(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

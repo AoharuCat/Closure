@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   DECON_HEAD_MAX_CHAPTERS,
+  type DeconGranularity,
   type DeconSampleStrategy,
   type DeconScopeConfig,
   type DeconScopeMode,
@@ -31,6 +32,12 @@ const CONCURRENCY_OPTIONS = [
   { value: '3', labelKey: 'decon.concurrency.balanced' },
   { value: '5', labelKey: 'decon.concurrency.fast' },
 ] as const;
+
+const GRANULARITY_OPTIONS: ReadonlyArray<{ value: DeconGranularity; labelKey: string }> = [
+  { value: 'auto', labelKey: 'decon.granularity.auto' },
+  { value: 'chapter', labelKey: 'decon.granularity.chapter' },
+  { value: 'batched', labelKey: 'decon.granularity.batched' },
+];
 
 export function estimateDeconScopeHit(
   scope: DeconScopeConfig,
@@ -75,19 +82,33 @@ export function DeconScopeSelector({
     [scope, chapterCount, charCount],
   );
 
+  const granularityPatch =
+    scope.granularity !== undefined ? { granularity: scope.granularity } : {};
+
   const handleModeChange = (mode: DeconScopeMode) => {
     if (mode === scope.mode) return;
-    if (mode === 'full') onScopeChange({ mode: 'full' });
-    else if (mode === 'head') onScopeChange({ mode: 'head', count: Math.min(12, maxChapters) });
+    if (mode === 'full') onScopeChange({ mode: 'full', ...granularityPatch });
+    else if (mode === 'head')
+      onScopeChange({ mode: 'head', count: Math.min(12, maxChapters), ...granularityPatch });
     else if (mode === 'range')
-      onScopeChange({ mode: 'range', fromChapter: 0, toChapter: Math.min(29, maxChapters - 1) });
+      onScopeChange({
+        mode: 'range',
+        fromChapter: 0,
+        toChapter: Math.min(29, maxChapters - 1),
+        ...granularityPatch,
+      });
     else
       onScopeChange({
         mode: 'sample',
         targetChapters: Math.min(24, maxChapters),
         strategy: 'uniform_arc',
         selectedChapterIndexes: [],
+        ...granularityPatch,
       });
+  };
+
+  const handleGranularityChange = (granularity: DeconGranularity) => {
+    onScopeChange({ ...scope, granularity });
   };
 
   const clampPositive = (raw: string, fallback: number, max: number) => {
@@ -105,6 +126,7 @@ export function DeconScopeSelector({
       mode: 'range',
       fromChapter: isStart ? zeroBased : scope.fromChapter,
       toChapter: isStart ? scope.toChapter : zeroBased,
+      ...granularityPatch,
     });
   };
 
@@ -149,7 +171,9 @@ export function DeconScopeSelector({
                   appearance={active ? 'primary' : 'secondary'}
                   aria-pressed={active}
                   data-testid={`decon-scope-preset-${preset.count}`}
-                  onClick={() => onScopeChange({ mode: 'head', count: preset.count })}
+                  onClick={() =>
+                    onScopeChange({ mode: 'head', count: preset.count, ...granularityPatch })
+                  }
                 >
                   {t(preset.key)}
                 </Button>
@@ -167,6 +191,7 @@ export function DeconScopeSelector({
                 onScopeChange({
                   mode: 'head',
                   count: clampPositive(data.value, scope.count, DECON_HEAD_MAX_CHAPTERS),
+                  ...granularityPatch,
                 })
               }
               input={
@@ -245,6 +270,7 @@ export function DeconScopeSelector({
                   ),
                   strategy: scope.strategy,
                   selectedChapterIndexes: [],
+                  ...granularityPatch,
                 })
               }
               input={{ min: 1, max: DECON_HEAD_MAX_CHAPTERS } as Record<string, string | number>}
@@ -261,6 +287,7 @@ export function DeconScopeSelector({
                   targetChapters: scope.targetChapters,
                   strategy: e.target.value as DeconSampleStrategy,
                   selectedChapterIndexes: [],
+                  ...granularityPatch,
                 })
               }
             >
@@ -280,6 +307,22 @@ export function DeconScopeSelector({
         bodyClassName="decon-scope-advanced-body"
         header={<span>{t('decon.concurrency.advancedTitle')}</span>}
       >
+        <div className="decon-scope-concurrency" data-testid="decon-granularity-section">
+          <span className="decon-scope-field-label">{t('decon.granularity.label')}</span>
+          <SegmentedControl<DeconGranularity>
+            size="sm"
+            variant="pill"
+            aria-label={t('decon.granularity.label')}
+            value={scope.granularity ?? 'auto'}
+            onChange={handleGranularityChange}
+            options={GRANULARITY_OPTIONS.map((opt) => ({
+              value: opt.value,
+              label: t(opt.labelKey),
+              testId: `decon-granularity-${opt.value}`,
+            }))}
+          />
+          <span className="decon-scope-hint">{t('decon.granularity.hint')}</span>
+        </div>
         <div className="decon-scope-concurrency">
           <span className="decon-scope-field-label">{t('decon.concurrency.label')}</span>
           <SegmentedControl<string>

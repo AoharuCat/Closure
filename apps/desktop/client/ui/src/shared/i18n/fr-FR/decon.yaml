@@ -90,6 +90,7 @@ decon:
     p6: "Mise en fiches"
   unit:
     materialChapter: "Matériau ch. {index}"
+    chapterRange: "Matériau ch. {start}–{end}"
     arc: "Arc {index}"
     scene: "Scène {index}"
     all: "Livre entier"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "Répartition uniforme"
     strategyOpeningMidClimax: "Ouverture / milieu / apogée"
   concurrency:
-    advancedTitle: "Options avancées (parallélisme)"
+    advancedTitle: "Options avancées (granularité et parallélisme)"
     label: "Parallélisme cloud"
     serial: "1 (séquentiel)"
     balanced: "3 (recommandé)"
     fast: "5 (rapide)"
     localFallbackHint: "Les modèles locaux ou séquentiels repassent automatiquement à 1."
+  granularity:
+    label: "Granularité"
+    auto: "Auto (recommandé)"
+    chapter: "Par chapitre"
+    batched: "Par lots (long)"
+    hint: "Le mode auto regroupe selon la longueur et passe en critiques par arc au-delà de 80 chapitres."
   errorKind:
     network: "Aléa réseau"
     rateLimit: "Trop de requêtes"

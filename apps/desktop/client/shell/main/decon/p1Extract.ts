@@ -55,6 +55,8 @@ import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
 import { resolveJobTargetChapters } from './deconScope';
 import { getEffectiveDeconDictionary } from './p1ScopedStore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
+import { resolveDeconBatchPolicy } from './deconBatchPlan';
+import { runDeconP1bP3aBatched } from './p1bP3aBatchExtractor';
 import { extractDeconP1bChapter } from './p1ExtractUnit';
 import {
   decideDeconPassReentry,
@@ -63,40 +65,11 @@ import {
   transitionDeconJob,
 } from './deconJob';
 
-// P1b 逐章提取（deconFactsSchema 六段；词典共指 + 前 3 章 synopsis 滑窗；span/引文双核验；≤18k 字按段落分批）。
-// - **capped 诚实挂起**：每段 LLM 调用**前**过 wouldExceedDeconBudget——超限 state=capped +
-//   job=capped，不烧 token；不落半程产物（段全部完成才落章 facts）。
-// - **中断韧性**：任意章边界查 job 状态（pause/异常翻态后本循环在下一章边界优雅停）；重入经
-//   decideDeconPassReentry 跳过 done 章（AC8 断点生效——mock 计数验证 0 重复）。
-//
-// 范式判据（parent design §9 P1b 行）：synopsis/事件/关系/伏笔/信息差标注 = LLM（extraction
-// 温 0）；分批调度 / span 定位 / 锚定核验 / 断点 / 预算 = 纯代码。
-//
-// expected_downstream_consumers:
-// - W5 p1Aggregate / p2Canon（facts 行消费——listDeconChapterFacts 读侧）。
-// - child B P3 计量（info_gap 统计纯代码消费 F-08 / kernels 名场面候选）。
-
-// ── 常量（推测值起步——dogfood 首本标定）──
-
-/** 段字符预算（mirror CRAFT_DISTILL_SEGMENT_CHAR_LIMIT=18000——10.2 同款预算自治，单侧改动须同步彼侧注记）。 */
+// P1b 逐章提取（deconFactsSchema 六段；词典共指 + 前 3 章 synopsis 滑窗；span/引文双核验）。
 export const DECON_P1B_SEGMENT_CHAR_LIMIT = 18_000;
-
-/** 每段 facts 输出 token 预算（截断由 finishReason='length' 权威挂起，不落半程产物）。 */
 export const DECON_P1B_FACTS_MAX_TOKENS = 10_240;
-
-/** 前章 synopsis 滑窗宽度（AI-Reader ContextSummaryBuilder 模式的窗口参数——推测值 dogfood 标定）。 */
 export const DECON_P1B_PREV_SYNOPSIS_WINDOW = 3;
-
-/**
- * 每段条目数上限（幻觉闸门族—— runaway 输出防护）：六段条目合计超限 → unit 失败诚实挂起
- * （不静默截断条目，mirror 10.2 MAX_CLAIMS_PER_MATERIAL=200 哲学；阈值按密度换算放宽）。
- */
 export const DECON_P1B_MAX_ITEMS_PER_SEGMENT = 300;
-
-/**
- * 章级 synopsis 句数上限（CR-14b——「一句-三句」契约）：多段章的段 synopsis 合并后超 3 句
- * 截断（丢弃句计数入 stats.synopsisSentencesDropped），不静默破坏两级摘要范式的章级输入形状。
- */
 export const DECON_P1B_SYNOPSIS_MAX_SENTENCES = 3;
 
 /**
@@ -177,12 +150,7 @@ export interface DeconFactsSegmentOutput {
   infoGap: Array<{ type: DeconInfoGapType } & DeconRawAnchored>;
 }
 
-/**
- * 解析段级 facts 响应（**条目级容错**，mirror 10.2 切条口径拆分）：顶层坏（无 JSON 对象 /
- * synopsis 缺失空白）→ null 整体拒收；条目坏形状（缺 name/quote、坏 paraRange、枚举集外 type）
- * → 丢该条 + droppedMalformed 计数（坏形状 ≠ 无锚，锚定通过率不失真）。键名与持久契约同形
- * （camelCase——W1 deconFactsSchema 单源命名）。
- */
+/** 解析段级 facts 响应（条目级容错；顶层损坏返回 null）。 */
 export function parseDeconFactsSegmentResponse(
   raw: string,
 ): { output: DeconFactsSegmentOutput; droppedMalformed: number; itemCount: number } | null {
@@ -317,20 +285,13 @@ function stripWhitespace(text: string): string {
   return text.replace(/\s+/g, '');
 }
 
-/**
- * 引文子串判定（空白归一后包含即命中；空引文不命中——mirror 10.2 isQuoteInSpan）。
- * E10.3b W1 导出——B 的 P3a/P4/P6 锚定双核验复用（私有→导出，零行为变更）。
- */
+/** 引文子串判定（空白归一后包含即命中；空引文不命中）。 */
 export function isQuoteInSpan(quote: string, spanText: string): boolean {
   const q = stripWhitespace(quote);
   return q.length > 0 && stripWhitespace(spanText).includes(q);
 }
 
-/**
- * paraRange → span 映射 + 集内核验（镜像 10.2 双核验第一道）：引用段号须落在注入段的
- * 全局段号范围内且 start<end（集外/退化 = 编造 span）→ null。charStart/charEnd = 块区间
- * 全文档坐标（与 10.2 craftTeachingAnchor 同基同形）。
- */
+/** paraRange → span 映射与集内核验（集外/退化返回 null）。 */
 export function buildDeconAnchor(
   paraRange: DeconParaRange,
   segment: DeconP1bSegment,
@@ -455,15 +416,7 @@ function boundaryToP1bResult(stop: DeconBoundaryStop, stats: DeconP1bStats): Dec
   return { status: stop.status, message: stop.message, stats };
 }
 
-/**
- * 跑 P1b（pass='p1b'，unit=章号）。章序 = material.chapters 登记序；每章：
- * 断点重入（done+hash 一致 skip）→ 分段 → 段内串行（预算门前置——超限 capped 不烧 token；
- * finishReason='length' 挂起不落半程产物）→ 锚定核验（集外/引文不匹配丢条计数）→ 六段合并
- * （synopsis 压回一句-三句契约 CR-14b）→ facts + pass_state done 同事务落库。任意章边界感知
- * pause/cancel（CR-7 如实映射）；每章发 running 进度事件（CR-8——千章级小时静默防线）。
- * 词典/LLM 内核为**惰性判定**（CR-10——重入检查之后：继承 facts 全 done 的 job 不因词典
- * 缺失/内核未装配误 fail）。
- */
+/** 跑 P1b（pass='p1b'，unit=章号）；合批策略由 resolveDeconBatchPolicy 决定。 */
 export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promise<DeconP1bResult> {
   const now = deps.now ?? (() => new Date());
   const nowIso = (): string => now().toISOString();
@@ -586,6 +539,42 @@ export async function runDeconP1b(jobId: string, deps: DeconP1bDeps = {}): Promi
   if (workItems.length === 0) return { status: 'done', stats };
 
   const dictionary = requireDictionary()!;
+  const batchPolicy = resolveDeconBatchPolicy(targetChapters.length, job.scope?.granularity);
+  if (batchPolicy.batched && batchPolicy.mergeP1bP3a) {
+    const res = await runDeconP1bP3aBatched({
+      jobId,
+      job,
+      policy: batchPolicy,
+      workItems,
+      dictionaryEntries: dictionary.entries,
+      synopses,
+      derived,
+      blocks,
+      chapterLabel: chLabel,
+      generate: generate!,
+      initialCost: sharedCost,
+      notify: deps.notify,
+      nowIso,
+      acpByteBudget: deps.acpByteBudget,
+      hooks: {
+        systemPrompt: DECON_P1B_SYSTEM_PROMPT,
+        maxTokens: DECON_P1B_FACTS_MAX_TOKENS,
+        maxItemsPerSegment: DECON_P1B_MAX_ITEMS_PER_SEGMENT,
+        buildUserPrompt: buildDeconFactsUserPrompt,
+        parseSegmentResponse: parseDeconFactsSegmentResponse,
+        capSynopsis: capDeconSynopsisToContract,
+        buildAnchor: buildDeconAnchor,
+        isQuoteInSpan,
+      },
+    });
+    stats.extracted += res.delta.extracted;
+    stats.droppedNoAnchor += res.delta.droppedNoAnchor;
+    stats.droppedMalformed += res.delta.droppedMalformed;
+    stats.synopsisSentencesDropped += res.delta.synopsisSentencesDropped;
+    if (res.status === 'done') return { status: 'done', stats };
+    if (res.status === 'paused' || res.status === 'cancelled') return { status: res.status, stats };
+    return { status: res.status, message: res.message, stats };
+  }
   const outcome = await runDeconPassUnits({
     jobId,
     job,

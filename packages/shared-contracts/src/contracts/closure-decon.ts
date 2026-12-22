@@ -10,6 +10,7 @@ export {
 } from './style-exemplars-constants';
 export {
   DECON_DEFAULT_CONCURRENCY,
+  DECON_GRANULARITIES,
   DECON_HEAD_MAX_CHAPTERS,
   DECON_MAX_CONCURRENCY,
   DECON_MIN_CONCURRENCY,
@@ -18,9 +19,11 @@ export {
   DECON_UNIT_ERROR_KINDS,
   DEFAULT_DECON_SCOPE,
   deconConcurrencySchema,
+  deconGranularitySchema,
   deconModelOverridesSchema,
   deconScopeSchema,
   deconUnitErrorKindSchema,
+  type DeconGranularity,
   type DeconModelOverrides,
   type DeconSampleStrategy,
   type DeconScopeConfig,
@@ -67,12 +70,7 @@ const HASH_PATTERN = /^sha256:[0-9a-f]{64}$/;
 /** 材料 id 格式（mat-<sha12>——materialSchema 单源同形，此处 regex 钉防漂移）。 */
 const MATERIAL_ID_PATTERN = /^mat-[0-9a-f]{12}$/;
 
-/**
- * material_ref = 「轨+id」（parent design §2.1）：
- * `global:mat-<sha12>`（全局车道）| `project:<registry 5 位 id>:mat-<sha12>`（项目车道）。
- * 同一材料的轨恒定（materialId = 路径身份），故 material_ref ↔ materialId 一一对应——
- * materials:delete 级联按 id 尾缀（恒 16 字符 `mat-<12hex>`）匹配本族全表。
- */
+/** material_ref = 「轨+id」：`global:mat-<sha12>` | `project:<5位id>:mat-<sha12>`（级联按尾缀 `mat-<12hex>` 匹配）。 */
 export const deconMaterialRefPattern = /^(global|project:[0-9]{5}):mat-[0-9a-f]{12}$/;
 export const deconMaterialRefSchema = z.string().regex(deconMaterialRefPattern);
 
@@ -1043,8 +1041,8 @@ export const DECON_REPORT_KINDS = [
 export type DeconReportKind = (typeof DECON_REPORT_KINDS)[number];
 export const deconReportKindSchema = z.enum(DECON_REPORT_KINDS);
 
-/** report 行 unit 词形（book_reading/style_report='all' / chapter_review='ch:N' / scene_annotation='scene:N'）。 */
-export const DECON_REPORT_UNIT_PATTERN = /^(all|ch:[0-9]+|scene:[0-9]+)$/;
+/** report 行 unit 词形（book_reading/style_report='all' / chapter_review='ch:N' 或 'ch:A-B' / scene_annotation='scene:N'）。 */
+export const DECON_REPORT_UNIT_PATTERN = /^(all|ch:[0-9]+(?:-[0-9]+)?|scene:[0-9]+)$/;
 
 /**
  * report 行（closure_decon_report——P5 三层输出 + 风格报告，叙事性 markdown 不进 craft KB）。

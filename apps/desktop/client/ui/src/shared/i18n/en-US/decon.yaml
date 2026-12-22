@@ -101,6 +101,7 @@ decon:
   #     referenced material-relative, never claimed as book chapter numbers) ──
   unit:
     materialChapter: "Material ch. {index}"
+    chapterRange: "Material ch. {start}–{end}"
     arc: "Arc {index}"
     scene: "Scene {index}"
     all: "Whole book"
@@ -379,12 +380,18 @@ decon:
     strategyUniformArc: "Evenly across book"
     strategyOpeningMidClimax: "Opening / mid / climax"
   concurrency:
-    advancedTitle: "Advanced options (parallel runs)"
+    advancedTitle: "Advanced options (granularity & parallel runs)"
     label: "Cloud concurrency"
     serial: "1 (serial)"
     balanced: "3 (recommended)"
     fast: "5 (faster)"
     localFallbackHint: "Local or serial backends automatically fall back to 1 request at a time."
+  granularity:
+    label: "Analysis granularity"
+    auto: "Auto (recommended)"
+    chapter: "Per-chapter"
+    batched: "Long-book batched"
+    hint: "Auto batches by length and switches to arc-based reviews above 80 chapters."
   errorKind:
     network: "Network hiccup"
     rateLimit: "Too many requests"

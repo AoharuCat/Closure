@@ -45,6 +45,7 @@ import {
   deconStatusBadgeClass,
   deconStatusKey,
   deconUnitLabel,
+  formatDeconUnitLabel,
   isDeconFindingsLike,
   summarizeDeconPassStates,
   type DeconUnitLabel,
@@ -400,8 +401,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     const label = deconPassLabel(pass);
     return [t(label.stemKey), ...label.suffixKeys.map((k) => t(k))].join('·');
   };
-  const unitLabelText = (p: DeconUnitLabel): string =>
-    'literal' in p ? p.literal : p.index !== undefined ? t(p.key, { index: p.index }) : t(p.key);
+  const unitLabelText = (p: DeconUnitLabel): string => formatDeconUnitLabel(p, t);
   const chapterText = (chapterIndex: number): string =>
     unitLabelText(deconChapterUnitLabel(chapterIndex, chapterLabels));
   const unitText = (unit: string): string => {

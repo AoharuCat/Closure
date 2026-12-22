@@ -7,27 +7,34 @@ export type DeconScopeMode = (typeof DECON_SCOPE_MODES)[number];
 export const DECON_SAMPLE_STRATEGIES = ['uniform_arc', 'opening_mid_climax'] as const;
 export type DeconSampleStrategy = (typeof DECON_SAMPLE_STRATEGIES)[number];
 
+export const DECON_GRANULARITIES = ['auto', 'chapter', 'batched'] as const;
+export type DeconGranularity = (typeof DECON_GRANULARITIES)[number];
+export const deconGranularitySchema = z.enum(DECON_GRANULARITIES);
+
 export const DECON_HEAD_MAX_CHAPTERS = 500;
 export const DECON_MIN_CONCURRENCY = 1;
 export const DECON_MAX_CONCURRENCY = 6;
 export const DECON_DEFAULT_CONCURRENCY = 3;
 
 const deconScopeUnionSchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('full') }),
+  z.object({ mode: z.literal('full'), granularity: deconGranularitySchema.optional() }),
   z.object({
     mode: z.literal('range'),
     fromChapter: z.number().int().nonnegative(),
     toChapter: z.number().int().nonnegative(),
+    granularity: deconGranularitySchema.optional(),
   }),
   z.object({
     mode: z.literal('head'),
     count: z.number().int().min(1).max(DECON_HEAD_MAX_CHAPTERS),
+    granularity: deconGranularitySchema.optional(),
   }),
   z.object({
     mode: z.literal('sample'),
     targetChapters: z.number().int().min(1).max(DECON_HEAD_MAX_CHAPTERS),
     strategy: z.enum(DECON_SAMPLE_STRATEGIES),
     selectedChapterIndexes: z.array(z.number().int().nonnegative()).default([]),
+    granularity: deconGranularitySchema.optional(),
   }),
 ]);
 

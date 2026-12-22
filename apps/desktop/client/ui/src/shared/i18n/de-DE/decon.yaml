@@ -90,6 +90,7 @@ decon:
     p6: "Kartenablage"
   unit:
     materialChapter: "Materialkap. {index}"
+    chapterRange: "Materialkap. {start}–{end}"
     arc: "Bogen {index}"
     scene: "Szene {index}"
     all: "Gesamtbuch"
@@ -348,12 +349,18 @@ decon:
     strategyUniformArc: "Gleichmäßig verteilt"
     strategyOpeningMidClimax: "Auftakt / Mitte / Höhepunkt"
   concurrency:
-    advancedTitle: "Erweiterte Optionen (Parallelität)"
+    advancedTitle: "Erweiterte Optionen (Granularität & Parallelität)"
     label: "Cloud-Parallelität"
     serial: "1 (seriell)"
     balanced: "3 (empfohlen)"
     fast: "5 (schneller)"
     localFallbackHint: "Lokale oder serielle Dienste werden automatisch auf 1 begrenzt."
+  granularity:
+    label: "Zerlegungsgrad"
+    auto: "Auto (empfohlen)"
+    chapter: "Pro Kapitel"
+    batched: "Gebündelt (lang)"
+    hint: "Auto bündelt nach Umfang und fasst Bewertungen über 80 Kapitel nach Handlungsbögen zusammen."
   errorKind:
     network: "Netzwerkproblem"
     rateLimit: "Zu viele Anfragen"

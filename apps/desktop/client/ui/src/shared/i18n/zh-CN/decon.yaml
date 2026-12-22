@@ -106,6 +106,7 @@ decon:
   #    真值源，一律材料相对引用「材料第 N 章」（N = 原始 index），不再 index+1 冒充书内章号）──
   unit:
     materialChapter: "材料第 {index} 章"
+    chapterRange: "材料第 {start}–{end} 章"
     arc: "第 {index} 弧"
     scene: "名场面 {index}"
     all: "全书"
@@ -383,12 +384,18 @@ decon:
     strategyUniformArc: "全书均匀抽样"
     strategyOpeningMidClimax: "开篇 / 中段 / 高潮"
   concurrency:
-    advancedTitle: "高级选项（并发处理）"
+    advancedTitle: "高级选项（粒度与并发）"
     label: "云端并发路数"
     serial: "1（稳妥串行）"
     balanced: "3（推荐）"
     fast: "5（更快）"
     localFallbackHint: "本地模型或串行通道会自动降为 1 路依次处理"
+  granularity:
+    label: "拆解粒度"
+    auto: "自动（推荐）"
+    chapter: "逐章细拆"
+    batched: "超长篇合批"
+    hint: "自动模式按篇幅智能合批，超 80 章自动按情节段合评"
   errorKind:
     network: "网络波动"
     rateLimit: "请求过频"

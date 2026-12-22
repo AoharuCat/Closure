@@ -1228,6 +1228,12 @@
   padding: var(--space-xs);
 }
 
+.decon-scope-advanced-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
 .decon-model-slots {
   display: flex;
   flex-direction: column;

@@ -5,9 +5,12 @@ import {
   type DeconBudget,
   type DeconCost,
   type DeconCraftDimensionId,
+  type DeconGranularity,
   type DeconP1Inheritance,
+  type DeconScopeConfig,
   type DeconTier,
 } from '@closure/shared-contracts';
+import { resolveDeconBatchPolicy } from './deconBatchPlan';
 import { DECON_P4_GRANULARITY } from './p4Questionnaires';
 
 // ── E10.3a（task 09-05）W2：拆解管线预算/成本预估（parent design §4-5——纯代码，零 IO）──
@@ -149,6 +152,10 @@ export interface DeconEstimateInput {
   p1Reusable: DeconP1Inheritance;
   /** Optional exact count of uncached target chapters for P1b partial-reuse discounting. */
   p1bUncachedChapters?: number;
+  /** Optional explicit granularity override; falls back to `scope.granularity ?? 'auto'`, or `'chapter'` when neither is provided for legacy callers. */
+  granularity?: DeconGranularity;
+  /** Optional job scope used to derive batching granularity (`scope.granularity ?? 'auto'`). */
+  scope?: DeconScopeConfig;
   thinkingBySlot?: Partial<Record<DeconEstimateThinkingSlot, number>>;
 }
 
@@ -178,6 +185,16 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
   const charsPerChapter = chapters > 0 ? input.stats.charCount / chapters : input.stats.charCount;
   const chapterTextTokens = Math.max(0, charsPerChapter) / DECON_CHARS_PER_TOKEN;
   const arcs = estimateDeconArcCount(input.stats);
+  const effectiveGranularity: DeconGranularity =
+    input.granularity ??
+    (input.scope !== undefined ? (input.scope.granularity ?? 'auto') : 'chapter');
+  const batchPolicy = resolveDeconBatchPolicy(chapters, effectiveGranularity);
+  const mergeP1bP3a = batchPolicy.batched && batchPolicy.mergeP1bP3a;
+  const capByChars =
+    charsPerChapter > 0
+      ? Math.max(1, Math.floor(batchPolicy.targetChars / charsPerChapter))
+      : batchPolicy.maxChaptersPerBatch;
+  const estChaptersPerBatch = Math.max(1, Math.min(batchPolicy.maxChaptersPerBatch, capByChars));
   const byPass: Record<string, number> = {};
 
   if (isDeconStyleOnlyDimensions(input.dimensions)) {
@@ -200,16 +217,26 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
   }
 
   if (!input.p1Reusable.p1a) byPass.p1a = DECON_P1A_FIXED_TOKENS;
+  let mergedP1bChapters = 0;
   if (!input.p1Reusable.p1b) {
     const p1bChapters =
       input.p1bUncachedChapters !== undefined
         ? Math.max(0, Math.min(chapters, input.p1bUncachedChapters))
         : chapters;
     if (p1bChapters > 0) {
-      byPass.p1b = Math.round(
-        p1bChapters *
-          (DECON_P1B_CHAPTER_BASE_TOKENS + DECON_P1B_CONTEXT_TOKENS + chapterTextTokens),
-      );
+      if (batchPolicy.batched && p1bChapters > 1) {
+        if (mergeP1bP3a) mergedP1bChapters = p1bChapters;
+        const p1bBatches = Math.max(1, Math.ceil(p1bChapters / estChaptersPerBatch));
+        byPass.p1b = Math.round(
+          p1bBatches * (DECON_P1B_CHAPTER_BASE_TOKENS + DECON_P1B_CONTEXT_TOKENS) +
+            p1bChapters * chapterTextTokens,
+        );
+      } else {
+        byPass.p1b = Math.round(
+          p1bChapters *
+            (DECON_P1B_CHAPTER_BASE_TOKENS + DECON_P1B_CONTEXT_TOKENS + chapterTextTokens),
+        );
+      }
     }
   }
   if (!input.p1Reusable.p1c) byPass.p1c = DECON_P1C_FIXED_TOKENS;
@@ -217,7 +244,12 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
   // 全有全无——仅词典在时 p1b 照常估）。
 
   byPass.p2 = Math.round(CANON_DOMAIN_COUNT * DECON_P2_PER_DOMAIN_TOKENS);
-  byPass.p3a = Math.round(chapters * (DECON_P3A_PER_CHAPTER_TOKENS + chapterTextTokens));
+  const remainingP3aChapters = Math.max(0, chapters - mergedP1bChapters);
+  if (remainingP3aChapters > 0) {
+    byPass.p3a = Math.round(
+      remainingP3aChapters * (DECON_P3A_PER_CHAPTER_TOKENS + chapterTextTokens),
+    );
+  }
   byPass['p5:book_reading'] = DECON_P5_BOOK_READING_TOKENS;
 
   const craftDims = input.dimensions.filter((d) => d !== 'style');
@@ -242,7 +274,11 @@ export function estimateDeconCost(input: DeconEstimateInput): DeconEstimate {
       }
       byPass[`p4:${dim}`] = Math.round(dimTokens);
     }
-    byPass['p5:chapter_review'] = Math.round(chapters * DECON_P5_CHAPTER_REVIEW_TOKENS);
+    const reviewUnits =
+      batchPolicy.reviewGrouped && chapters > 1
+        ? Math.max(1, Math.ceil(chapters / Math.max(1, batchPolicy.reviewTargetChapters)))
+        : chapters;
+    byPass['p5:chapter_review'] = Math.round(reviewUnits * DECON_P5_CHAPTER_REVIEW_TOKENS);
     byPass.p6 = Math.round(
       craftDims.length * arcs * DECON_P6_CANDIDATES_PER_ARC_DIM * DECON_P6_PER_CRAFT_TOKENS,
     );

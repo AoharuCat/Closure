@@ -4,7 +4,7 @@ import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { AlertBanner } from '../../shared/components/feedback';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
-import { deconPassLabel, deconUnitLabel } from './deconView';
+import { deconPassLabel, deconUnitLabel, formatDeconUnitLabel } from './deconView';
 
 export interface DeconSkippedUnitsCardProps {
   passStates: readonly DeconPassState[];
@@ -78,9 +78,7 @@ export const DeconSkippedUnitsCard = memo(function DeconSkippedUnitsCard({
 
   const formatUnitLabel = (unit: string): string => {
     const parsed = deconUnitLabel(unit, chapterLabels);
-    if (parsed === null) return unit;
-    if ('literal' in parsed) return parsed.literal;
-    return parsed.index !== undefined ? t(parsed.key, { index: parsed.index }) : t(parsed.key);
+    return parsed === null ? unit : formatDeconUnitLabel(parsed, t);
   };
 
   const formatPassLabel = (pass: string): string => {
