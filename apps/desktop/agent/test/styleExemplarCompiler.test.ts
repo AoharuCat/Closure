@@ -38,6 +38,7 @@ import {
   STYLE_EXEMPLAR_DYNAMIC_TRACK_ARTIFACT_KEY,
   STYLE_EXEMPLAR_LIBRARY_ARTIFACT_KEY,
   STYLE_EXEMPLAR_PINNED_HEADER,
+  STYLE_EXEMPLAR_PROHIBITIONS_HEADER,
 } from '../src/writing-rules/styleExemplarCompiler';
 import { BUILT_IN_STYLE_SUITES, applyStyleSuiteToConfig } from '../src/writing-rules/styleSuites';
 
@@ -58,6 +59,7 @@ function makeItem(
     secondarySceneTypes: opts.secondarySceneTypes ?? [],
     moodTags: opts.moodTags ?? [],
     title: opts.title ?? `范段-${id}`,
+    ...(opts.craftNote ? { craftNote: opts.craftNote } : {}),
     excerptText,
     charCount: excerptText.length,
     score: opts.score ?? 80,
@@ -605,5 +607,63 @@ describe('styleExemplarCompiler — pinned prefix, dynamic matching, dual-track 
     });
     expect(capturedUnmutedPrompt).toContain('独特润色抽象说教标记_POLISH_ABSTRACT_999');
     expect(capturedUnmutedPrompt).toContain('改稿必保禁忌词_KEEP_888');
+  });
+
+  it('v2: renders craftNote focus line, merges deduplicated prohibitions while muting §§①-⑪, and strips adult blocks from craftNote & prohibitions', () => {
+    const lib = makeLibrary({
+      prohibitions: [
+        '严禁连续使用三句以上的长排比',
+        '严禁使用网络烂梗与现代缩写',
+        '<!-- adult_only_start -->成人专属禁则泄露<!-- adult_only_end -->',
+      ],
+      exemplars: [
+        makeItem('ex-p1', 'opening_hook', {
+          pinned: true,
+          score: 95,
+          title: '吐槽开局',
+          craftNote:
+            '短句吐槽衔接冷幽默转场<!-- adult_only_start -->私密笔法泄露<!-- adult_only_end -->',
+          moodTags: ['吐槽', '冷幽默'],
+        }),
+        makeItem('ex-p2', 'atmosphere_desc', { pinned: true, score: 92, title: '旧街氛围' }),
+        makeItem('ex-p3', 'inner_turn', { pinned: true, score: 90, title: '心理停顿' }),
+        makeItem('ex-p4', 'ending_hook', { pinned: true, score: 89, title: '章尾留钩' }),
+        makeItem('ex-d1', 'daily_dialogue', {
+          score: 86,
+          title: '日常斗嘴',
+          moodTags: ['日常感', '轻松'],
+          craftNote: '冷幽默反问',
+        }),
+        makeItem('ex-d2', 'conflict_climax', {
+          score: 88,
+          title: '冷峻反杀',
+          moodTags: ['肃杀'],
+        }),
+      ],
+    });
+    const bundle = compileStyleExemplarPromptBundle({
+      library: lib,
+      allowAdult: false,
+      chapterOrdinal: 2,
+      chapterBrief: { goal: '轻松日常感吐槽互动，冷幽默斗嘴' },
+    });
+    expect(bundle.pinnedBlock).toContain('> 模仿焦点：短句吐槽衔接冷幽默转场');
+    expect(bundle.pinnedBlock).not.toContain('私密笔法泄露');
+    expect(bundle.dynamicItems[0]?.id).toBe('ex-d1');
+
+    const styleMd = [
+      '## ① 声音画像',
+      '抽象长篇说教段落_SHOULD_MUTE。',
+      '## ⑫ 禁则',
+      '- 严禁使用网络烂梗与现代缩写',
+      '- 禁用无意义感叹号连发',
+    ].join('\n');
+    const baseStyle = composeWriterBaseStyleWithExemplars({ bundle, rawStyleMdBody: styleMd });
+    expect(baseStyle).toContain(STYLE_EXEMPLAR_PROHIBITIONS_HEADER);
+    expect(baseStyle).toContain('- 严禁连续使用三句以上的长排比');
+    expect(baseStyle).toContain('- 禁用无意义感叹号连发');
+    expect(baseStyle.match(/严禁使用网络烂梗与现代缩写/g)).toHaveLength(1);
+    expect(baseStyle).not.toContain('成人专属禁则泄露');
+    expect(baseStyle).not.toContain('抽象长篇说教段落_SHOULD_MUTE');
   });
 });

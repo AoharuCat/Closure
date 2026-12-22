@@ -54,6 +54,7 @@ export async function syncDeconExemplarPackToProject(
         syncedAt,
       },
       exemplars: pack.exemplars,
+      prohibitions: pack.prohibitions ?? [],
       sourceProperNouns: pack.sourceProperNouns,
       updatedAt: syncedAt,
     }),
@@ -103,10 +104,14 @@ export function sanitizeExemplarItemsForTrack(
     if (item.ratingScope === 'adult_only') continue;
     const excerptText = sanitizeTextForAllAges(item.excerptText);
     if (excerptText.trim().length < 100) continue;
+    const craftNote =
+      item.craftNote !== undefined ? sanitizeTextForAllAges(item.craftNote).trim() : '';
+    const { craftNote: _rawCraftNote, ...restItem } = item;
     out.push({
-      ...item,
+      ...restItem,
       title: sanitizeTextForAllAges(item.title) || item.title,
       moodTags: item.moodTags.map((t) => sanitizeTextForAllAges(t)).filter(Boolean),
+      ...(craftNote ? { craftNote } : {}),
       excerptText,
       charCount: excerptText.length,
     });
@@ -124,6 +129,15 @@ function sanitizeProperNounsForTrack(
     .filter((n) => n.term.length >= 2);
 }
 
+export function sanitizeProhibitionsForTrack(
+  prohibitions: readonly string[] | undefined,
+  allowAdult: boolean,
+): string[] {
+  if (!prohibitions || prohibitions.length === 0) return [];
+  if (allowAdult) return [...prohibitions];
+  return prohibitions.map((p) => sanitizeTextForAllAges(p).trim()).filter(Boolean);
+}
+
 export function filterStyleExemplarLibraryForTrack(
   library: ProjectStyleExemplarLibrary | null,
   allowAdult: boolean,
@@ -137,6 +151,7 @@ export function filterStyleExemplarLibraryForTrack(
     library: {
       ...library,
       exemplars: sanitizeExemplarItemsForTrack(library.exemplars, false),
+      prohibitions: sanitizeProhibitionsForTrack(library.prohibitions, false),
       sourceProperNouns: sanitizeProperNounsForTrack(library.sourceProperNouns, false),
     },
     hiddenByTrack: false,
@@ -158,6 +173,7 @@ export function filterDeconExemplarPackForTrack(
     exemplarPack: {
       ...pack,
       exemplars,
+      prohibitions: sanitizeProhibitionsForTrack(pack.prohibitions, false),
       sourceProperNouns: sanitizeProperNounsForTrack(pack.sourceProperNouns, false),
     },
     hiddenByTrack: false,

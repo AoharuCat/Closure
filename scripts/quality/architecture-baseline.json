@@ -6862,10 +6862,10 @@
       "file": "apps/desktop/client/ui/src/features/decon/DeconJobPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "818 lines (limit 800)",
-      "line": 818,
+      "sample": "814 lines (limit 800)",
+      "line": 814,
       "count": 1,
-      "maxLines": 818
+      "maxLines": 814
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/deep-creative/v2/ContradictionTriageSection.tsx|<file-lines>|max-lines:800",
@@ -12108,10 +12108,10 @@
       "file": "apps/desktop/client/shell/main/decon/p4Style.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "578 lines (limit 500)",
-      "line": 578,
+      "sample": "577 lines (limit 500)",
+      "line": 577,
       "count": 1,
-      "maxLines": 578
+      "maxLines": 577
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/foreshadow/foreshadowLedgerService.ts|<file-lines>|max-lines:500",

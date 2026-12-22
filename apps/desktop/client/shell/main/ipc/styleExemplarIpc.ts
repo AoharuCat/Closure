@@ -40,6 +40,7 @@ import {
   projectStyleExemplarsToStyleMd,
   readProjectStyleExemplarLibrarySync,
   sanitizeExemplarItemsForTrack,
+  sanitizeProhibitionsForTrack,
   sanitizeStylePayloadForProjection,
   writeProjectStyleExemplarLibrary,
 } from './preWriteStyleContextBridge';
@@ -74,7 +75,6 @@ function resolveProjectAllowAdult(p: string | undefined, ctx: DomainActionContex
     ? ctx.allowAdult
     : canManageAuthorDualTrackProject(p, resolveProjectEffectiveRatingTrack(p).allowAdult);
 }
-
 function resolveProjectIdForPath(projectPath: string | undefined): string | null {
   try {
     return projectPath ? (getProject(path.resolve(projectPath))?.projectId ?? null) : null;
@@ -82,11 +82,11 @@ function resolveProjectIdForPath(projectPath: string | undefined): string | null
     return null;
   }
 }
-
-function assertMaterialRefAllowedForProject(
+function resolveAuthorizedMaterial(
   materialRef: string,
   currentProjectId: string | null,
-): { ok: true; materialId: string } | { ok: false; error: string } {
+  allowAdult: boolean,
+): { ok: true; material: Material } | { ok: false; hiddenByTrack?: boolean; error: string } {
   const parsed = parseDeconMaterialRef(materialRef);
   if (!parsed) return { ok: false, error: 'invalid-material-ref' };
   if (parsed.scope === 'project') {
@@ -95,22 +95,26 @@ function assertMaterialRefAllowedForProject(
     if (parsed.projectId && getProjectById(parsed.projectId)?.deletedAt)
       return { ok: false, error: 'material-project-deleted' };
   }
-  return { ok: true, materialId: parsed.materialId };
+  const material = getMaterialRow(parsed.materialId);
+  if (!material) return { ok: false, error: 'material-not-found' };
+  if (!allowAdult && isDeconMaterialAdultRestrictedShared(material))
+    return { ok: false, hiddenByTrack: true, error: ADULT_FORBIDDEN_ERROR };
+  return { ok: true, material };
 }
 
 function getChapterParagraphSlices(
   derived: string,
   blocks: readonly MaterialParagraphBlock[],
   chapter: { index: number; charStart: number; charEnd: number },
-): Array<{ paraIndex: number; charStart: number; charEnd: number; text: string }> {
+) {
   const range = findIntersectingBlockRange(blocks, chapter.charStart, chapter.charEnd);
   if (!range) return [];
   const out: Array<{ paraIndex: number; charStart: number; charEnd: number; text: string }> = [];
   for (let i = range.first; i <= range.last; i += 1) {
     const b = blocks[i]!;
     if (b.end <= chapter.charStart || b.start >= chapter.charEnd) continue;
-    const charStart = Math.max(b.start, chapter.charStart);
-    const charEnd = Math.min(b.end, chapter.charEnd);
+    const charStart = Math.max(b.start, chapter.charStart),
+      charEnd = Math.min(b.end, chapter.charEnd);
     const text = derived.slice(charStart, charEnd);
     if (text.trim()) out.push({ paraIndex: out.length, charStart, charEnd, text });
   }
@@ -137,6 +141,7 @@ async function appendExemplarToProject(
     densityTier: 'deep',
     ratingScope: newItem.ratingScope,
     exemplars: [],
+    prohibitions: [],
     sourceProperNouns: [],
     updatedAt: nowIso,
   };
@@ -153,21 +158,6 @@ async function appendExemplarToProject(
     library: saved,
     styleConfirmed: (await confirmProjectWritingStyleSync(projectPath)).styleConfirmed,
   };
-}
-
-function resolveAuthorizedMaterial(
-  materialRef: string,
-  currentProjectId: string | null,
-  allowAdult: boolean,
-): { ok: true; material: Material } | { ok: false; hiddenByTrack?: boolean; error: string } {
-  const refCheck = assertMaterialRefAllowedForProject(materialRef, currentProjectId);
-  if (!refCheck.ok) return refCheck;
-  const material = getMaterialRow(refCheck.materialId);
-  if (!material) return { ok: false, error: 'material-not-found' };
-  if (!allowAdult && isDeconMaterialAdultRestrictedShared(material)) {
-    return { ok: false, hiddenByTrack: true, error: ADULT_FORBIDDEN_ERROR };
-  }
-  return { ok: true, material };
 }
 
 function readDeconStylePayload(jobId: string): DeconStylePayload | null {
@@ -210,7 +200,11 @@ function loadStyleExemplarsCore(
       rawPack.success ? rawPack.data : null,
       allowAdult,
     );
-    return { ok: true, exemplarPack: filtered.exemplarPack, hiddenByTrack: filtered.hiddenByTrack };
+    return {
+      ok: true,
+      exemplarPack: filtered.exemplarPack,
+      hiddenByTrack: filtered.hiddenByTrack,
+    };
   }
 
   if (!input.materialRef) return { ok: false, error: 'material-ref-required' };
@@ -286,11 +280,9 @@ async function mutateStyleExemplarsCore(
     );
     const toWrite = sanitized.library ?? input.library;
     const saved = await writeProjectStyleExemplarLibrary(projectPath, toWrite);
-    let styleConfirmed = false;
-    if (isStyleExemplarLibraryActive(saved)) {
-      const confirmed = await confirmProjectWritingStyleSync(projectPath);
-      styleConfirmed = confirmed.styleConfirmed;
-    }
+    const styleConfirmed = isStyleExemplarLibraryActive(saved)
+      ? (await confirmProjectWritingStyleSync(projectPath)).styleConfirmed
+      : false;
     return { ok: true, library: saved, styleConfirmed };
   }
 
@@ -301,9 +293,7 @@ async function mutateStyleExemplarsCore(
     const freshness = checkDeconJobFreshness(auth.job, deps.jobDeps);
     if (!freshness.fresh) return { ok: false, error: `decon-job-${freshness.reason}` };
     const filtered = filterDeconExemplarPackForTrack(auth.pack, allowAdult);
-    if (!filtered.exemplarPack) {
-      return { ok: false, error: ADULT_FORBIDDEN_ERROR };
-    }
+    if (!filtered.exemplarPack) return { ok: false, error: ADULT_FORBIDDEN_ERROR };
     const safePack = filtered.exemplarPack;
     const lib: ProjectStyleExemplarLibrary = projectStyleExemplarLibrarySchema.parse({
       schemaVersion: 1,
@@ -320,6 +310,7 @@ async function mutateStyleExemplarsCore(
         syncedAt: nowIso,
       },
       exemplars: safePack.exemplars,
+      prohibitions: safePack.prohibitions,
       sourceProperNouns: safePack.sourceProperNouns,
       updatedAt: nowIso,
     });
@@ -329,8 +320,11 @@ async function mutateStyleExemplarsCore(
       sanitizeStylePayloadForProjection(auth.payload, safePack, allowAdult),
       safePack.bookTitle ?? auth.sourceMat?.name ?? '未命名材料',
     );
-    const confirmed = await confirmProjectWritingStyleSync(projectPath);
-    return { ok: true, library: saved, styleConfirmed: confirmed.styleConfirmed };
+    return {
+      ok: true,
+      library: saved,
+      styleConfirmed: (await confirmProjectWritingStyleSync(projectPath)).styleConfirmed,
+    };
   }
 
   if (input.action === 'pick_material_passage') {
@@ -421,7 +415,11 @@ async function mutateStyleExemplarsCore(
   if (!allowAdult && safeExemplars.length === 0) {
     return { ok: false, error: ADULT_FORBIDDEN_ERROR };
   }
-  const nextPack = deconStyleExemplarPackSchema.parse({ ...auth.pack, exemplars: safeExemplars });
+  const nextPack = deconStyleExemplarPackSchema.parse({
+    ...auth.pack,
+    exemplars: safeExemplars,
+    prohibitions: sanitizeProhibitionsForTrack(auth.pack.prohibitions, allowAdult),
+  });
   upsertDeconProduct({
     jobId: input.jobId,
     pass: 'p4:style',
@@ -446,6 +444,11 @@ export function createStyleExemplarHandlers(deps: StyleExemplarIpcDeps = {}) {
   };
 }
 
+function assertProjectBound(ctx: DomainActionContext, input: { projectPath?: string }, ch: string) {
+  if (input.projectPath)
+    assertSenderBoundToProject(ctx.event, { projectDir: input.projectPath, channel: ch });
+}
+
 export function registerStyleExemplarIpc(
   options: RegisterStyleExemplarIpcOptions = {},
 ): DomainActionRegistrar {
@@ -464,11 +467,7 @@ export function registerStyleExemplarIpc(
     dualTrack: 'resolve',
     projectLock: false,
     handler: (ctx, input) => {
-      if (input.projectPath)
-        assertSenderBoundToProject(ctx.event, {
-          projectDir: input.projectPath,
-          channel: STYLE_EXEMPLARS_LOAD_CHANNEL,
-        });
+      assertProjectBound(ctx, input, STYLE_EXEMPLARS_LOAD_CHANNEL);
       return handlers.load(input, ctx);
     },
   });
@@ -480,11 +479,7 @@ export function registerStyleExemplarIpc(
     dualTrack: 'resolve',
     projectLock: false,
     handler: (ctx, input) => {
-      if (input.projectPath)
-        assertSenderBoundToProject(ctx.event, {
-          projectDir: input.projectPath,
-          channel: STYLE_EXEMPLARS_MUTATE_CHANNEL,
-        });
+      assertProjectBound(ctx, input, STYLE_EXEMPLARS_MUTATE_CHANNEL);
       return handlers.mutate(input, ctx);
     },
   });

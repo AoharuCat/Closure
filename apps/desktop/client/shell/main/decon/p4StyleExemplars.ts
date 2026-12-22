@@ -1,12 +1,10 @@
 import type {
   DeconChapterLabels,
   DeconEntityType,
-  DeconSpan,
   DeconStyleExemplarPack,
   DeconStyleProperNoun,
   Material,
   StyleExemplarItem,
-  StyleExemplarSceneType,
 } from '@closure/shared-contracts';
 import {
   COMMON_GENERIC_NOUN_STOPWORDS,
@@ -24,58 +22,61 @@ import {
   getEffectiveDeconDictionary,
   listEffectiveDeconEntities,
 } from '../db/closure-decon';
-import {
-  getEffectiveDeconDictionary as getScopedDeconDictionary,
-  listEffectiveDeconEntities as listScopedDeconEntities,
-} from './p1ScopedStore';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 import { extractMaterialId } from './deconJob';
 import { parseJsonObjectSlice } from './deconLlmCore';
 import { buildDeconNameCandidates } from './p1Dictionary';
 import {
+  getEffectiveDeconDictionary as getScopedDeconDictionary,
+  listEffectiveDeconEntities as listScopedDeconEntities,
+} from './p1ScopedStore';
+import {
+  EXEMPLAR_LLM_MAX_TOKENS,
+  MAP_LLM_MAX_TOKENS,
+  MAP_TRIGGER_THRESHOLD,
+  REDUCE_PROMPT_CHAR_CAP,
+  runPickStyleExemplarsWithLlm,
+  runStyleExemplarMapReduce,
+  type ExemplarSelectLlmFn,
+  type MapReduceHooks,
+} from './p4StyleExemplarRunner';
+import type { DeconCost } from '@closure/shared-contracts';
+import type { DeconBoundaryStop } from './deconRun';
+import {
+  DECON_EXEMPLAR_MAP_SYSTEM_PROMPT,
+  DECON_EXEMPLAR_SELECT_SYSTEM_PROMPT,
   EXEMPLAR_SCHEMA_MAX_CHARS,
   EXEMPLAR_SCHEMA_MIN_CHARS,
   EXEMPLAR_WINDOW_MAX_CHARS,
   EXEMPLAR_WINDOW_MIN_CHARS,
   buildStyleExemplarCandidates,
+  parseExemplarSecondaryScenes,
+  sanitizeExemplarTags,
   type ExemplarCandidate,
-} from './styleOnlyRunner';
+} from './styleExemplarCandidates';
+import { buildStyleOnlyFallbackPayloadParts } from './styleOnlyRunner';
 
 export {
+  DECON_EXEMPLAR_MAP_SYSTEM_PROMPT,
+  DECON_EXEMPLAR_SELECT_SYSTEM_PROMPT,
+  EXEMPLAR_LLM_MAX_TOKENS,
   EXEMPLAR_WINDOW_MAX_CHARS,
   EXEMPLAR_WINDOW_MIN_CHARS,
+  MAP_LLM_MAX_TOKENS,
+  MAP_TRIGGER_THRESHOLD,
+  REDUCE_PROMPT_CHAR_CAP,
   buildStyleExemplarCandidates,
+  buildStyleOnlyFallbackPayloadParts,
   type ExemplarCandidate,
+  type ExemplarSelectLlmFn,
 };
 
-export const EXEMPLAR_LLM_MAX_TOKENS = 4_096;
-const PROMPT_CHAR_CAP = 22_000;
 const TARGET_MIN_COUNT = 12;
 const TARGET_MAX_COUNT = 20;
+const PROHIBITION_MAX_COUNT = 8;
 const PROPER_NOUN_MAX_COUNT = 200;
 const STOPWORDS: ReadonlySet<string> = new Set(COMMON_GENERIC_NOUN_STOPWORDS);
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-
-export const DECON_EXEMPLAR_SELECT_SYSTEM_PROMPT = [
-  '你是小说文风编辑，负责从给定候选段落（C01..C36）中精选 12–20 段最能代表本书文风质感的标志性原文范段。',
-  '仅输出纯 JSON 对象，不要解释或前后缀：',
-  '{"selected":[{"candidateId":"C01","sceneType":"opening_hook","secondarySceneTypes":["atmosphere_desc"],"moodTags":["冷峻","悬疑"],"title":"雨夜开局定调","score":92,"recommendedPinned":true}]}',
-  'sceneType 枚举固定：opening_hook / daily_dialogue / conflict_climax / atmosphere_desc / inner_turn / ending_hook。',
-  '要求：均衡覆盖 6 类场景；recommendedPinned 精确标注 3–4 段核心定调锚点；title 简洁 <= 24 字；不要复述原文正文；禁止调用任何工具。',
-].join('\n');
-
-function buildSelectionPrompt(candidates: readonly ExemplarCandidate[]): string {
-  const head = `共 ${candidates.length} 个完整段落候选，请精选 ${Math.min(TARGET_MIN_COUNT, candidates.length)}–${Math.min(TARGET_MAX_COUNT, candidates.length)} 段：`;
-  const lines = [head];
-  let total = head.length;
-  for (const c of candidates) {
-    const block = `[${c.candidateId}] ${c.chapterLabel} · ${c.charCount}字 · 对白${Math.round(c.dialogueRatio * 100)}% · 均句${c.avgSentenceLen} · 初判:${c.bestSceneType}\n首：${c.previewHead}${c.previewTail ? `\n尾：${c.previewTail}` : ''}`;
-    if (total + block.length + 1 > PROMPT_CHAR_CAP) break;
-    lines.push(block);
-    total += block.length + 1;
-  }
-  return lines.join('\n');
-}
 
 function makeExemplarItem(
   cand: ExemplarCandidate,
@@ -107,19 +108,20 @@ function makeExemplarItem(
   };
 }
 
-/** Step 2: Parses LLM selection and backfills verbatim text strictly by `candidateId` anchor slice. */
-export function resolveSelectedExemplars(
+/** Step 2 parser: backfills verbatim text strictly by `candidateId` anchor slice and extracts `craftNote` + `prohibitions`. */
+export function resolveSelectedExemplarBundle(
   candidates: readonly ExemplarCandidate[],
   derived: string,
   llmRaw: string | null,
   ratingScope: 'general' | 'adult_only',
-): StyleExemplarItem[] {
+): { exemplars: StyleExemplarItem[]; prohibitions: string[] } {
   const byId = new Map(candidates.map((c) => [c.candidateId, c]));
   const items: StyleExemplarItem[] = [];
+  const segByItemId = new Map<string, number>();
   const used = new Set<string>();
   const obj = llmRaw ? parseJsonObjectSlice(llmRaw) : null;
   const list = Array.isArray(obj?.selected) ? obj.selected : [];
-
+  const prohibitions = sanitizeExemplarTags(obj?.prohibitions, 160, PROHIBITION_MAX_COUNT);
   for (const raw of list) {
     if (items.length >= TARGET_MAX_COUNT || !raw || typeof raw !== 'object') continue;
     const rec = raw as Record<string, unknown>;
@@ -128,85 +130,89 @@ export function resolveSelectedExemplars(
     if (!cand || used.has(cid)) continue;
     const scene = styleExemplarSceneTypeSchema.safeParse(rec.sceneType);
     const sceneType = scene.success ? scene.data : cand.bestSceneType;
-    const secondarySceneTypes = (
-      Array.isArray(rec.secondarySceneTypes) ? rec.secondarySceneTypes : []
-    )
-      .map((s) => styleExemplarSceneTypeSchema.safeParse(s))
-      .filter(
-        (sp): sp is { success: true; data: StyleExemplarSceneType } =>
-          sp.success && sp.data !== sceneType,
-      )
-      .map((sp) => sp.data)
-      .filter((v, i, a) => a.indexOf(v) === i)
-      .slice(0, 2);
-    const moodTags = (Array.isArray(rec.moodTags) ? rec.moodTags : [])
-      .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-      .map((t) => t.trim().slice(0, 24))
-      .slice(0, 6);
-    const title = (
-      typeof rec.title === 'string' && rec.title.trim()
-        ? rec.title.trim()
-        : `${cand.chapterLabel}代表段`
-    ).slice(0, 80);
-    const score =
-      typeof rec.score === 'number' && Number.isFinite(rec.score)
-        ? Math.round(clamp(rec.score, 0, 100))
-        : cand.bucketScores[sceneType];
+    const craftNote =
+      typeof rec.craftNote === 'string' && rec.craftNote.trim()
+        ? rec.craftNote.trim().slice(0, 160)
+        : undefined;
     const item = makeExemplarItem(cand, derived, ratingScope, items.length, {
       sceneType,
-      secondarySceneTypes,
-      moodTags,
-      title,
-      score,
+      secondarySceneTypes: parseExemplarSecondaryScenes(rec.secondarySceneTypes, sceneType),
+      moodTags: sanitizeExemplarTags(rec.moodTags, 24, 6),
+      title: (typeof rec.title === 'string' && rec.title.trim()
+        ? rec.title.trim()
+        : `${cand.chapterLabel}代表段`
+      ).slice(0, 80),
+      ...(craftNote ? { craftNote } : {}),
+      score:
+        typeof rec.score === 'number' && Number.isFinite(rec.score)
+          ? Math.round(clamp(rec.score, 0, 100))
+          : cand.bucketScores[sceneType],
       pinned: rec.recommendedPinned === true,
     });
     if (!item) continue;
     used.add(cid);
     items.push(item);
+    segByItemId.set(item.id, cand.segmentIndex);
   }
-
   const targetMin = Math.min(TARGET_MIN_COUNT, candidates.length);
   const pushFallback = (cand: ExemplarCandidate) => {
     const item = makeExemplarItem(cand, derived, ratingScope, items.length);
     if (!item) return;
     used.add(cand.candidateId);
     items.push(item);
+    segByItemId.set(item.id, cand.segmentIndex);
   };
   for (const st of STYLE_EXEMPLAR_SCENE_TYPES) {
     if (items.length >= targetMin) break;
     if (items.some((it) => it.sceneType === st)) continue;
     const best = candidates
       .filter((c) => !used.has(c.candidateId))
-      .sort((a, b) => b.bucketScores[st] - a.bucketScores[st])[0];
+      .sort(
+        (a, b) => b.bucketScores[st] - a.bucketScores[st] || b.qualityScore - a.qualityScore,
+      )[0];
     if (best) pushFallback(best);
   }
   for (const cand of candidates
     .filter((c) => !used.has(c.candidateId))
-    .sort((a, b) => b.bucketScores[b.bestSceneType] - a.bucketScores[a.bestSceneType])) {
+    .sort((a, b) => b.qualityScore - a.qualityScore)) {
     if (items.length >= targetMin) break;
     pushFallback(cand);
   }
-
-  let pinnedCount = items.filter((it) => it.pinned).length;
-  for (const it of items) {
-    if (it.pinned && pinnedCount > 4) {
-      it.pinned = false;
-      pinnedCount -= 1;
-    }
+  // If >4 items are recommendedPinned, drop the lowest-scoring ones first.
+  const pinnedAsc = items.filter((it) => it.pinned).sort((a, b) => a.score - b.score);
+  let pinnedCount = pinnedAsc.length;
+  for (const it of pinnedAsc) {
+    if (pinnedCount <= 4) break;
+    it.pinned = false;
+    pinnedCount -= 1;
   }
   const desired = Math.min(4, Math.max(3, pinnedCount), items.length);
   const seenScenes = new Set(items.filter((i) => i.pinned).map((i) => i.sceneType));
+  const seenSegs = new Set(items.filter((i) => i.pinned).map((i) => segByItemId.get(i.id) ?? -1));
   const ordered = [...items].sort((a, b) => b.score - a.score);
-  for (const pass of [0, 1]) {
+  for (const pass of [0, 1, 2]) {
     for (const it of ordered) {
       if (pinnedCount >= desired) break;
-      if (it.pinned || (pass === 0 && seenScenes.has(it.sceneType))) continue;
+      const seg = segByItemId.get(it.id) ?? -1;
+      if (it.pinned) continue;
+      if (pass === 0 && (seenScenes.has(it.sceneType) || seenSegs.has(seg))) continue;
+      if (pass === 1 && seenScenes.has(it.sceneType)) continue;
       it.pinned = true;
       seenScenes.add(it.sceneType);
+      seenSegs.add(seg);
       pinnedCount += 1;
     }
   }
-  return items;
+  return { exemplars: items, prohibitions };
+}
+
+export function resolveSelectedExemplars(
+  candidates: readonly ExemplarCandidate[],
+  derived: string,
+  llmRaw: string | null,
+  ratingScope: 'general' | 'adult_only',
+): StyleExemplarItem[] {
+  return resolveSelectedExemplarBundle(candidates, derived, llmRaw, ratingScope).exemplars;
 }
 
 /** Step 3: Extracts Top-200 proper nouns from `entity` -> `dictionary` -> heuristic fallback. */
@@ -291,7 +297,9 @@ export interface ExtractStyleExemplarPackInput {
   readonly blocks: readonly MaterialParagraphBlock[];
   readonly labelsByChapter: ReadonlyMap<number, DeconChapterLabels>;
   readonly nowIso: string;
-  readonly selectWithLlm?: (system: string, user: string) => Promise<string | null>;
+  readonly styleStatsSummary?: string;
+  readonly selectWithLlm?: ExemplarSelectLlmFn;
+  readonly mapReduceHooks?: MapReduceHooks;
 }
 
 /** Shared 3-step exemplar pack extractor consumed by both `style_only` and full decon `p4:style`. */
@@ -307,19 +315,22 @@ export async function extractStyleExemplarPack(
     (ci) => deconChapterShortLabel(headings.get(ci), ci),
   );
   if (candidates.length === 0) return null;
-  let llmRaw: string | null = null;
-  if (input.selectWithLlm) {
-    try {
-      llmRaw = await input.selectWithLlm(
-        DECON_EXEMPLAR_SELECT_SYSTEM_PROMPT,
-        buildSelectionPrompt(candidates),
-      );
-    } catch {
-      llmRaw = null;
-    }
-  }
+  const llmRaw = input.selectWithLlm
+    ? await runStyleExemplarMapReduce(
+        candidates,
+        input.selectWithLlm,
+        input.styleStatsSummary,
+        input.mapReduceHooks,
+      )
+    : null;
+  if (input.mapReduceHooks?.isStopped?.()) return null;
   const ratingScope = resolveMaterialRatingScope(input.material);
-  const exemplars = resolveSelectedExemplars(candidates, input.derived, llmRaw, ratingScope);
+  const { exemplars, prohibitions } = resolveSelectedExemplarBundle(
+    candidates,
+    input.derived,
+    llmRaw,
+    ratingScope,
+  );
   if (exemplars.length === 0) return null;
   const parsed = deconStyleExemplarPackSchema.safeParse({
     schemaVersion: 1,
@@ -330,6 +341,7 @@ export async function extractStyleExemplarPack(
     sourceJobId: input.jobId,
     ratingScope,
     exemplars,
+    prohibitions,
     sourceProperNouns: extractSourceProperNouns(
       input.materialRef,
       input.derivedHash,
@@ -342,78 +354,26 @@ export async function extractStyleExemplarPack(
 }
 
 export interface PickStyleExemplarsWithLlmInput
-  extends Omit<ExtractStyleExemplarPackInput, 'selectWithLlm'> {
+  extends Omit<ExtractStyleExemplarPackInput, 'selectWithLlm' | 'mapReduceHooks'> {
   readonly pass: string;
   readonly unit: string;
   readonly job: Parameters<typeof import('./deconRun').runDeconLlmCall>[0]['job'];
+  readonly initialCost?: DeconCost;
   readonly generate: Parameters<typeof import('./deconRun').runDeconLlmCall>[0]['generate'];
   readonly notify?: Parameters<typeof import('./deconRun').runDeconLlmCall>[0]['notify'];
   readonly nowIsoFn: () => string;
   readonly useLlm: boolean;
 }
 
-export async function pickStyleExemplarsWithLlm(
-  input: PickStyleExemplarsWithLlmInput,
-): Promise<{ pack?: DeconStyleExemplarPack; cappedMessage?: string }> {
-  let cappedMessage: string | undefined;
-  const selectWithLlm = async (system: string, user: string): Promise<string | null> => {
-    const { capDeconUnit, runDeconLlmCall } = await import('./deconRun');
-    const pickCall = await runDeconLlmCall({
-      jobId: input.jobId,
-      pass: input.pass,
-      unit: input.unit,
-      slot: 'writer-draft',
-      system,
-      user,
-      maxTokens: EXEMPLAR_LLM_MAX_TOKENS,
-      budget: input.job.budget,
-      cost: input.job.cost,
-      job: input.job,
-      generate: input.generate,
-      notify: input.notify,
-      nowIso: input.nowIsoFn,
-      label: '范段精选',
-    });
-    if (!pickCall.ok) {
-      if (pickCall.kind === 'budget-capped') {
-        capDeconUnit(input.jobId, input.pass, input.unit, pickCall.note, input.nowIsoFn());
-        cappedMessage = pickCall.note;
-      }
-      return null;
-    }
-    return pickCall.text;
-  };
-  const pack =
-    (await extractStyleExemplarPack({
-      ...input,
-      ...(input.useLlm ? { selectWithLlm } : {}),
-    })) ?? undefined;
-  return { pack, ...(cappedMessage ? { cappedMessage } : {}) };
-}
-
-export function buildStyleOnlyFallbackPayloadParts(
-  materialName: string,
-  materialId: string,
-  statsText: string,
-  avgSentence: number,
-  dialogueRatio: number,
-  pack: DeconStyleExemplarPack,
-): { sections: Record<string, string>; excerptAnchor: DeconSpan; primaryLength: number } {
-  const primary = pack.exemplars.find((e) => e.pinned && !e.excluded) ?? pack.exemplars[0]!;
-  return {
-    sections: {
-      voice: `轻模式已提取 ${pack.exemplars.length} 段标志性原文范段（均句长 ${avgSentence.toFixed(1)} 字，对白占比 ${(dialogueRatio * 100).toFixed(1)}%），写章时直接以原文范段定调。`,
-      stats: statsText,
-      excerpt: ['```text', primary.excerptText, '```'].join('\n'),
-      appendix: `来源：《${materialName}》（材料 ${materialId}）。本报告为本地拆书私用的节选级引用，不复制全文。`,
-    },
-    excerptAnchor: primary.sourceAnchor ?? {
-      chapterIndex: 0,
-      charStart: 0,
-      charEnd: Math.min(primary.excerptText.length, 200),
-      paraStart: 0,
-      paraEnd: 1,
-    },
-    primaryLength: primary.excerptText.length,
-  };
+export async function pickStyleExemplarsWithLlm(input: PickStyleExemplarsWithLlmInput): Promise<{
+  pack?: DeconStyleExemplarPack;
+  cappedMessage?: string;
+  boundaryStop?: DeconBoundaryStop;
+  cost: DeconCost;
+}> {
+  return runPickStyleExemplarsWithLlm({
+    ...input,
+    runExtract: (selectWithLlm, mapReduceHooks) =>
+      extractStyleExemplarPack({ ...input, selectWithLlm, mapReduceHooks }),
+  });
 }

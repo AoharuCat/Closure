@@ -697,6 +697,8 @@ writingRulesStudio:
     excludedSectionTitle: "Ausgeschlossene Stilproben ({count})"
     properNounsSectionTitle: "Verwechslungsschutz-Eigennamen ({count}, Projektnamen ausgeschlossen)"
     properNounsEmpty: "Noch keine häufigen Eigennamen extrahiert"
+    craftNotePrefix: "Stilhinweis: "
+    prohibitionsSectionTitle: "Stilverbote ({count})"
     hiddenByTrackTitle: "Auf der aktuellen Freigabe-Schiene ausgeblendet"
     hiddenByTrackDesc: "Diese Stilproben-Bibliothek ist als Erwachseneninhalt markiert und auf der All-Ages-Schiene strikt isoliert."
     loading: "Wird geladen…"

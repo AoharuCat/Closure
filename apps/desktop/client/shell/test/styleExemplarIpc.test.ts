@@ -187,6 +187,7 @@ function makePack(
       },
     ],
     sourceProperNouns: [{ term: '沈砚', type: 'person', frequency: 8 }],
+    prohibitions: [],
     extractedAt: NOW.toISOString(),
   };
 }
@@ -591,6 +592,7 @@ describe('styleExemplarIpc load/mutate & dual-track security', () => {
       densityTier: 'deep',
       ratingScope: 'adult_only',
       exemplars: [],
+      prohibitions: [],
       sourceProperNouns: [],
       updatedAt: NOW.toISOString(),
     };
@@ -884,5 +886,53 @@ describe('materialParagraphMap primitives & 1500-chapter material_chapters parit
     );
     expect(blocked.ok).toBe(false);
     expect(blocked.error).toBe('adult-material-forbidden-on-all-ages-track');
+  });
+
+  it('v2: bind_from_decon forwards prohibitions and sanitizes adult blocks on craftNote/prohibitions for all-ages track', async () => {
+    if (!dbReady) return;
+    const basePack = makePack(MAT_GEN_ID, genJobId, 'general');
+    const v2Pack: DeconStyleExemplarPack = {
+      ...basePack,
+      exemplars: [
+        {
+          ...basePack.exemplars[0]!,
+          craftNote: '冷峻短句<!-- adult_only_start -->私密内容<!-- adult_only_end -->',
+        },
+      ],
+      prohibitions: [
+        '禁止使用机械总结段',
+        '<!-- adult_only_start -->成人专属禁则<!-- adult_only_end -->',
+      ],
+    };
+    upsertDeconProduct({
+      jobId: genJobId,
+      pass: 'p4:style',
+      unit: 'all',
+      payload: {
+        sections: { stats: 's', excerpt: 'e', appendix: 'a' },
+        excerptAnchors: [v2Pack.exemplars[0]!.sourceAnchor!],
+        bookTitle: '全龄样本',
+        materialId: MAT_GEN_ID,
+        exemplarPack: v2Pack,
+      },
+      updatedAt: NOW.toISOString(),
+    });
+    const handlers = createStyleExemplarHandlers({
+      readDerivedText: () => FIXTURE.text,
+      nowIso: () => NOW.toISOString(),
+      jobDeps,
+    });
+    const res = await handlers.mutate(
+      { action: 'bind_from_decon', projectPath: PROJECT_DIR, jobId: genJobId },
+      makeCtx({ channel: STYLE_EXEMPLARS_MUTATE_CHANNEL, allowAdult: false }),
+    );
+    expect(res.ok).toBe(true);
+    expect(res.library?.prohibitions).toEqual(['禁止使用机械总结段']);
+    expect(res.library?.exemplars[0]?.craftNote).toBe('冷峻短句');
+    const onDisk = JSON.parse(
+      readFileSync(path.join(PROJECT_DIR, 'settings', 'style-exemplars.json'), 'utf-8'),
+    ) as ProjectStyleExemplarLibrary;
+    expect(onDisk.prohibitions).toEqual(['禁止使用机械总结段']);
+    expect(onDisk.exemplars[0]?.craftNote).toBe('冷峻短句');
   });
 });

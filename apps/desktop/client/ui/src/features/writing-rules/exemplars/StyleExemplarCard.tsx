@@ -108,6 +108,15 @@ export function StyleExemplarCard({
         </div>
       </div>
 
+      {item.craftNote?.trim() && (
+        <p className="se-card-craft-note" data-testid={`exemplar-craft-note-${item.id}`}>
+          <span className="se-card-craft-note-label">
+            {t('writingRulesStudio.exemplars.craftNotePrefix')}
+          </span>
+          {item.craftNote.trim()}
+        </p>
+      )}
+
       {!expanded && <p className="se-card-preview">{item.excerptText}</p>}
       <SpringCollapse open={expanded}>
         <pre className="se-card-fulltext" data-testid={`exemplar-fulltext-${item.id}`}>

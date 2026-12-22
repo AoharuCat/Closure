@@ -695,6 +695,8 @@ writingRulesStudio:
     excludedSectionTitle: "제외된 예시 ({count})"
     properNounsSectionTitle: "혼입 방지 고유명사 표 ({count}개, 내 작품명 제외됨)"
     properNounsEmpty: "아직 추출된 원서 고빈도 고유명사가 없습니다"
+    craftNotePrefix: "기법 포인트: "
+    prohibitionsSectionTitle: "문체 금지 목록 ({count}개)"
     hiddenByTrackTitle: "현재 등급 트랙에서 숨겨짐"
     hiddenByTrackDesc: "이 예시 라이브러리는 성인용으로 표시되어 전연령 공개 트랙에서는 엄격히 격리·숨김 처리됩니다."
     loading: "불러오는 중…"

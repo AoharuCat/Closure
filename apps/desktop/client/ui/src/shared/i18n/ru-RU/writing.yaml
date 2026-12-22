@@ -695,6 +695,8 @@ writingRulesStudio:
     excludedSectionTitle: "Исключённые эталоны ({count})"
     properNounsSectionTitle: "Фильтр имён собственных ({count}, имена проекта исключены)"
     properNounsEmpty: "Частотные имена собственные ещё не извлечены"
+    craftNotePrefix: "Приём: "
+    prohibitionsSectionTitle: "Стилистические запреты ({count})"
     hiddenByTrackTitle: "Скрыто на текущей дорожке рейтинга"
     hiddenByTrackDesc: "Эта библиотека эталонов помечена как материал для взрослых и строго изолирована на общевозрастной дорожке."
     loading: "Загрузка…"

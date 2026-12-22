@@ -30,7 +30,8 @@ export const styleExemplarItemSchema = z.object({
   secondarySceneTypes: z.array(styleExemplarSceneTypeSchema).max(2).default([]),
   moodTags: z.array(z.string().min(1).max(24)).max(6).default([]),
   title: z.string().min(1).max(80),
-  excerptText: z.string().min(100).max(3200),
+  excerptText: z.string().min(100).max(4200),
+  craftNote: z.string().min(1).max(160).optional(),
   charCount: z.number().int().positive(),
   score: z.number().min(0).max(100).default(75),
   pinned: z.boolean().default(false),
@@ -59,6 +60,7 @@ export const deconStyleExemplarPackSchema = z.object({
   sourceJobId: z.string().regex(DECON_JOB_ID_PATTERN).optional(),
   ratingScope: styleExemplarRatingScopeSchema.default('general'),
   exemplars: z.array(styleExemplarItemSchema).min(1).max(30),
+  prohibitions: z.array(z.string().min(1).max(160)).max(12).default([]),
   sourceProperNouns: z.array(deconStyleProperNounSchema).max(300).default([]),
   extractedAt: z.string().min(1),
 });
@@ -67,7 +69,7 @@ export type DeconStyleExemplarPack = z.infer<typeof deconStyleExemplarPackSchema
 export const styleExemplarCustomBudgetSchema = z.object({
   pinnedCount: z.number().int().min(1).max(5).default(4),
   dynamicCount: z.number().int().min(0).max(4).default(3),
-  totalCharBudget: z.number().int().min(1500).max(12000).default(10000),
+  totalCharBudget: z.number().int().min(1500).max(18000).default(14500),
 });
 export type StyleExemplarCustomBudget = z.infer<typeof styleExemplarCustomBudgetSchema>;
 
@@ -90,6 +92,7 @@ export const projectStyleExemplarLibrarySchema = z.object({
   ratingScope: styleExemplarRatingScopeSchema.default('general'),
   source: projectStyleExemplarSourceSchema.optional(),
   exemplars: z.array(styleExemplarItemSchema).max(40).default([]),
+  prohibitions: z.array(z.string().min(1).max(160)).max(12).default([]),
   sourceProperNouns: z.array(deconStyleProperNounSchema).max(300).default([]),
   updatedAt: z.string().min(1),
 });

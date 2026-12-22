@@ -695,6 +695,8 @@ writingRulesStudio:
     excludedSectionTitle: "Trechos excluídos ({count})"
     properNounsSectionTitle: "Nomes próprios protegidos ({count} termos, nomes do projeto excluídos)"
     properNounsEmpty: "Nenhum nome próprio frequente extraído ainda"
+    craftNotePrefix: "Nota técnica: "
+    prohibitionsSectionTitle: "Proibições de estilo ({count})"
     hiddenByTrackTitle: "Oculto na faixa de conteúdo atual"
     hiddenByTrackDesc: "Esta biblioteca de trechos está marcada como adulto e fica estritamente isolada na faixa para todas as idades."
     loading: "Carregando…"

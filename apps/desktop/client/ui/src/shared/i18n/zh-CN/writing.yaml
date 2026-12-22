@@ -707,6 +707,8 @@ writingRulesStudio:
     excludedSectionTitle: "已剔除范段（{count}）"
     properNounsSectionTitle: "防串戏专名表（{count} 词，已排除本书设定名）"
     properNounsEmpty: "暂无提取到的原书高频专名"
+    craftNotePrefix: "技法要点："
+    prohibitionsSectionTitle: "文风禁忌清单（{count} 条）"
     hiddenByTrackTitle: "当前内容轨道已屏蔽"
     hiddenByTrackDesc: "该范段库来源标记为成人内容，在全龄公开轨道下已严格隔离隐藏。"
     loading: "正在读取…"

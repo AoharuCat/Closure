@@ -6,6 +6,7 @@ import type {
   DeconSpan,
   DeconStatsPayload,
   DeconStylePayload,
+  DeconStyleSectionKey,
   Material,
 } from '@closure/shared-contracts';
 import {
@@ -70,13 +71,10 @@ import {
   buildStyleOnlyFallbackPayloadParts,
   pickStyleExemplarsWithLlm,
 } from './p4StyleExemplars';
-import type { DeconStyleSectionKey } from '@closure/shared-contracts';
 
-// E10.3b W3b: P4 style pass (`p4:style`, `unit='all'`), full 14-section & `style_only` modes.
 export const DECON_P4_STYLE_MAX_TOKENS = 10_240;
 export const DECON_P4_STYLE_EXCERPT_MIN_CHARS = 800;
 export const DECON_P4_STYLE_EXCERPT_MAX_CHARS = 2_000;
-
 export const DECON_STYLE_SECTION_HEADINGS: Readonly<Record<DeconStyleSectionKey, string>> = {
   voice: '## ① 声音画像',
   stats: '## ② 机械统计',
@@ -93,15 +91,12 @@ export const DECON_STYLE_SECTION_HEADINGS: Readonly<Record<DeconStyleSectionKey,
   excerpt: '## ⑬ 节选（few-shot）',
   appendix: '## ⑭ 原文附录',
 };
-
-// ── ② 机械统计渲染 ──
 function fmtDist(
   label: string,
   d: { count: number; min: number; avg: number; max: number; sigma: number },
 ): string {
   return `- ${label}：均值 ${d.avg.toFixed(1)} 字（最短 ${d.min} / 最长 ${d.max}，离散度 ${d.sigma.toFixed(1)}，样本数 ${d.count}）`;
 }
-/** style_stats → 文本（prompt 注入与 ② 节单源）。 */
 export function renderDeconStyleStats(stats: DeconStatsPayload['styleStats']): string {
   return [
     fmtDist('句子长度', stats.sentenceChars),
@@ -109,9 +104,6 @@ export function renderDeconStyleStats(stats: DeconStatsPayload['styleStats']): s
     `- 对话行占比：${(stats.dialogueLineRatio * 100).toFixed(1)}%`,
   ].join('\n');
 }
-
-// ── ⑬ 节选（纯代码选段——800-2000 字连续原文）──
-
 export interface DeconStyleExcerpt {
   text: string;
   anchor: DeconSpan;
@@ -307,15 +299,15 @@ export interface DeconP4StyleDeps {
 function emptyStats(): DeconP4StyleStats {
   return { llmSections: 0, droppedSections: 0, excerptChars: 0, samples: 0, droppedSamples: 0 };
 }
-
-/** 边界/门停走映射（CR-7——paused/cancelled/stale 如实，其余 failed）。 */
 function boundaryToP4StyleResult(
   stop: DeconBoundaryStop,
-  stats: DeconP4StyleStats,
+  s: DeconP4StyleStats,
 ): DeconP4StyleResult {
-  if (stop.status === 'paused') return { status: 'paused', stats };
-  if (stop.status === 'cancelled') return { status: 'cancelled', stats };
-  return { status: stop.status, message: stop.message, stats };
+  return stop.status === 'paused'
+    ? { status: 'paused', stats: s }
+    : stop.status === 'cancelled'
+      ? { status: 'cancelled', stats: s }
+      : { status: stop.status, message: stop.message, stats: s };
 }
 
 /** 跑 P4 风格维（`p4:style`, `unit='all'`），兼容完整与轻模式。 */
@@ -333,35 +325,30 @@ export async function runDeconP4Style(
     failDeconUnit(jobId, pass, unit, message, nowIso());
     return { status: 'failed', message, stats: emptyStats() };
   };
-
   const gate = loadRunningDeconJob(jobId);
   if (!gate.ok) {
     if (gate.stop === 'paused') return { status: 'paused', stats: emptyStats() };
     if (gate.stop === 'cancelled' || gate.stop === 'not-found')
       return { status: 'cancelled', stats: emptyStats() };
-    if (gate.stop === 'stale') return { status: 'stale', message: gate.message };
-    return { status: 'failed', message: gate.message, stats: emptyStats() };
+    return gate.stop === 'stale'
+      ? { status: 'stale', message: gate.message }
+      : { status: 'failed', message: gate.message, stats: emptyStats() };
   }
   const job: DeconJob = gate.job;
-
   const stop = checkDeconRunBoundary(jobId);
   if (stop !== null) return boundaryToP4StyleResult(stop, emptyStats());
   deps.notify?.({ jobId, status: 'running', pass, unit });
-
-  const state = getDeconPassState(jobId, pass, unit);
   const product = getDeconProduct(jobId, pass, unit);
-  const decision = decideDeconPassReentry(
-    state,
-    product === null ? null : hashDeconProductOutput(product.payload),
-  );
-  if (decision === 'skip') {
-    return { status: 'done', stats: emptyStats() }; // 重入零重付
+  if (
+    decideDeconPassReentry(
+      getDeconPassState(jobId, pass, unit),
+      product === null ? null : hashDeconProductOutput(product.payload),
+    ) === 'skip'
+  ) {
+    return { status: 'done', stats: emptyStats() };
   }
-
   const material = getMaterialRow(extractMaterialId(job.materialRef));
-  if (material === null) {
-    return failUnit(`材料 ${job.materialRef} 不存在——风格维无分析基面`);
-  }
+  if (material === null) return failUnit(`材料 ${job.materialRef} 不存在——风格维无分析基面`);
   const derived = (deps.readDerivedText ?? readDeconDerivedTextFor)(material);
   if (derived === null) {
     return failUnit('派生 .md 读取失败（缺失或车道不可解析）——无法锚定风格基面');
@@ -430,20 +417,22 @@ export async function runDeconP4Style(
     samples: collected.samples.length,
     droppedSamples: collected.droppedForCap,
   };
-  const pickPack = (mode: 'style_only' | 'full_decon', useLlm: boolean) =>
+  const pickPack = (mode: 'style_only' | 'full_decon', useLlm: boolean, initialCost = job.cost) =>
     pickStyleExemplarsWithLlm({
       mode,
       jobId,
-      material,
+      material: { ...material, chapters: targetChapters },
       materialRef,
       derivedHash: job.derivedHash,
       derived,
       blocks,
       labelsByChapter,
       nowIso: nowIso(),
+      styleStatsSummary: styleStatsText,
       pass,
       unit,
       job,
+      initialCost,
       generate,
       notify: deps.notify,
       nowIsoFn: nowIso,
@@ -455,6 +444,7 @@ export async function runDeconP4Style(
   if (styleOnly) {
     const picked = await pickPack('style_only', true);
     if (picked.cappedMessage) return { status: 'capped', message: picked.cappedMessage, stats };
+    if (picked.boundaryStop) return boundaryToP4StyleResult(picked.boundaryStop, stats);
     exemplarPack = picked.pack;
     if (!exemplarPack || exemplarPack.exemplars.length === 0)
       return failUnit('轻量文风范段提取失败（未选出有效范段）');
@@ -523,10 +513,18 @@ export async function runDeconP4Style(
       excerpt: ['```text', excerpt.text, '```'].join('\n'),
       appendix: `来源：《${material.name}》（材料 ${materialId}）。本报告为本地拆书私用的节选级引用，不复制全文。`,
     };
-    const picked = await pickPack('full_decon', derived.length >= EXEMPLAR_WINDOW_MIN_CHARS);
+    const picked = await pickPack(
+      'full_decon',
+      derived.length >= EXEMPLAR_WINDOW_MIN_CHARS,
+      call.cost,
+    );
     if (picked.cappedMessage) return { status: 'capped', message: picked.cappedMessage, stats };
+    if (picked.boundaryStop) return boundaryToP4StyleResult(picked.boundaryStop, stats);
     exemplarPack = picked.pack;
   }
+
+  const preWriteStop = checkDeconRunBoundary(jobId);
+  if (preWriteStop !== null) return boundaryToP4StyleResult(preWriteStop, stats);
 
   const payload: DeconStylePayload = {
     sections,
@@ -542,18 +540,19 @@ export async function runDeconP4Style(
   const reportMd = renderDeconStyleReportMd(material.name, payload);
 
   const wrote = getDb().transaction(() => {
-    const ok = upsertDeconProduct({ jobId, pass, unit, payload, updatedAt: nowIso() });
-    if (!ok) return false;
-    const reportOk = upsertDeconReport({
-      jobId,
-      kind: 'style_report',
-      unit: 'all',
-      contentMd: reportMd,
-      anchors: [excerptAnchor],
-      dimension: 'style',
-      updatedAt: nowIso(),
-    });
-    if (!reportOk) return false;
+    if (!upsertDeconProduct({ jobId, pass, unit, payload, updatedAt: nowIso() })) return false;
+    if (
+      !upsertDeconReport({
+        jobId,
+        kind: 'style_report',
+        unit: 'all',
+        contentMd: reportMd,
+        anchors: [excerptAnchor],
+        dimension: 'style',
+        updatedAt: nowIso(),
+      })
+    )
+      return false;
     writeDeconPassState(
       jobId,
       pass,

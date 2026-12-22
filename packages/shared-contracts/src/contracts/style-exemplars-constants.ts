@@ -49,24 +49,24 @@ export const STYLE_EXEMPLAR_DENSITY_PRESETS: Readonly<
 > = Object.freeze({
   deep: Object.freeze({
     pinnedCount: 4,
-    pinnedCharBudget: 6000,
+    pinnedCharBudget: 8500,
     dynamicCount: 3,
-    dynamicCharBudget: 4000,
-    totalCharBudget: 10000,
+    dynamicCharBudget: 6000,
+    totalCharBudget: 14500,
   }),
   standard: Object.freeze({
     pinnedCount: 3,
-    pinnedCharBudget: 4000,
+    pinnedCharBudget: 6000,
     dynamicCount: 2,
-    dynamicCharBudget: 2500,
-    totalCharBudget: 6500,
+    dynamicCharBudget: 3800,
+    totalCharBudget: 9800,
   }),
   compact: Object.freeze({
     pinnedCount: 2,
-    pinnedCharBudget: 2400,
+    pinnedCharBudget: 3600,
     dynamicCount: 1,
-    dynamicCharBudget: 1400,
-    totalCharBudget: 3800,
+    dynamicCharBudget: 2000,
+    totalCharBudget: 5600,
   }),
 });
 
@@ -87,7 +87,7 @@ export function resolveStyleExemplarBudget(
   }
   const pinnedCount = clampInt(customBudget?.pinnedCount, 4, 1, 5);
   const dynamicCount = clampInt(customBudget?.dynamicCount, 3, 0, 4);
-  const totalCharBudget = clampInt(customBudget?.totalCharBudget, 10000, 1500, 12000);
+  const totalCharBudget = clampInt(customBudget?.totalCharBudget, 14500, 1500, 18000);
   if (dynamicCount === 0) {
     return {
       pinnedCount,

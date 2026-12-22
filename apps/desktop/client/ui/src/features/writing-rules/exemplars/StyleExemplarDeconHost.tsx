@@ -129,6 +129,7 @@ export function StyleExemplarDeconHost({
           currentProjectName={currentProjectName}
           hiddenByTrack={hiddenByTrack}
           exemplars={exemplarPack?.exemplars ?? []}
+          prohibitions={exemplarPack?.prohibitions ?? []}
           sourceProperNouns={exemplarPack?.sourceProperNouns ?? []}
           binding={binding}
           onBindToProject={handleBind}

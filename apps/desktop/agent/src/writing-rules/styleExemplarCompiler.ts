@@ -19,9 +19,19 @@ import {
   resolveMutedClosureSlots,
   type TavernSovereigntyRuntimeOptions,
 } from '../runtime/tavernSovereignty';
-import { buildStyleProhibitionsOnly, parseStyleSections } from '../tool/style-card';
+import {
+  buildMergedStyleProhibitionsBlock,
+  formatStyleExemplarSection,
+  scoreCraftNoteRelevance,
+  STYLE_EXEMPLAR_MOODS,
+  STYLE_EXEMPLAR_PROHIBITIONS_HEADER,
+  STYLE_EXEMPLAR_SCENE_META,
+} from './styleExemplarCompilerHelpers';
 import { stripStructuredRestrictedBlocks } from './dualTrackCanonIsolation';
 
+export { STYLE_EXEMPLAR_PROHIBITIONS_HEADER };
+
+import { parseStyleSections } from '../tool/style-card';
 export const STYLE_EXEMPLARS_RELATIVE_PATH = 'settings/style-exemplars.json';
 export const STYLE_EXEMPLAR_LIBRARY_ARTIFACT_KEY = 'style_exemplar_library';
 export const STYLE_EXEMPLAR_DELIVERY_SUMMARY_ARTIFACT_KEY = 'style_exemplar_delivery_summary';
@@ -35,19 +45,6 @@ export const STYLE_EXEMPLAR_PINNED_HEADER =
   '【文风参考范段（常驻定调）】\n以下为文风参考范段，仅用于学习行文质感、句法节奏、对话密度与叙事笔触，与当前项目的剧情内容、人物和世界观没有关系。';
 export const STYLE_EXEMPLAR_DYNAMIC_HEADER =
   '【本章对口文风参考范段（按场匹配）】\n以下为与本章场景节奏相近的文风参考范段，仅用于参考行文质感、节奏起伏与叙事笔触，与当前项目的剧情内容、人物和设定无关。';
-
-const SCENE_META: Readonly<Record<StyleExemplarSceneType, readonly [string, string]>> = {
-  opening_hook: ['开篇切入', '开篇,开场,序幕,首章,切入,引子,入局,初登场'],
-  daily_dialogue: ['日常对话', '对话,日常,闲聊,谈判,试探,交锋,议事,言语,寒暄,辩论'],
-  conflict_climax: ['冲突高潮', '冲突,高潮,爆发,决战,厮杀,反杀,对峙,危机,反转,破局'],
-  atmosphere_desc: ['氛围描写', '氛围,环境,夜景,雨夜,风物,静谧,压抑,肃杀,场景,描写'],
-  inner_turn: ['心理转折', '心理,内心,转折,动摇,抉择,挣扎,顿悟,秘密,愧疚,蜕变'],
-  ending_hook: ['收尾钩子', '收尾,钩子,悬念,反转尾,揭示,尾声,余韵,留白,危机降临'],
-};
-const MOODS =
-  '冷峻,克制,肃杀,压抑,悬疑,紧绷,爽快,炽热,温柔,暧昧,荒诞,幽默,讽刺,悲凉,苍茫,细腻,凌厉,诡谲,日常,烟火,孤独,热血,沉郁,轻快,惊悚,诗意'.split(
-    ',',
-  );
 
 export interface CompileStyleExemplarInput {
   readonly projectPath?: string | null;
@@ -130,20 +127,27 @@ export function filterStyleExemplarLibraryForRatingTrack(
     if (!allowAdult && item.ratingScope === 'adult_only') return [];
     const excerptText = clean(item.excerptText);
     if (!excerptText) return [];
+    const craftNote = item.craftNote ? clean(item.craftNote) : undefined;
+    const { craftNote: _drop, ...rest } = item;
     return [
       {
-        ...item,
+        ...rest,
         title: clean(item.title) || item.title,
         moodTags: item.moodTags.map(clean).filter(Boolean),
+        ...(craftNote ? { craftNote } : {}),
         excerptText,
         charCount: excerptText.length,
       },
     ];
   });
+  const prohibitions = (library.prohibitions ?? []).map(clean).filter(Boolean);
   const sourceProperNouns = library.sourceProperNouns
     .map((n) => ({ ...n, term: clean(n.term) }))
     .filter((n) => n.term.length >= 2);
-  return { library: { ...library, exemplars, sourceProperNouns }, hiddenByTrack: false };
+  return {
+    library: { ...library, exemplars, prohibitions, sourceProperNouns },
+    hiddenByTrack: false,
+  };
 }
 
 function greedyPickByBudget(
@@ -230,10 +234,12 @@ export function deriveChapterSceneSignals(input: {
     if (sc.pacingRole === 'hook' || sc.pacingRole === 'cliffhanger') w.ending_hook += 1.2;
   }
   for (const st of STYLE_EXEMPLAR_SCENE_TYPES) {
-    const hits = SCENE_META[st][1].split(',').filter((kw) => combined.includes(kw)).length;
+    const hits = STYLE_EXEMPLAR_SCENE_META[st][1]
+      .split(',')
+      .filter((kw) => combined.includes(kw)).length;
     if (hits > 0) w[st] += Math.min(2.4, hits * 0.65);
   }
-  const moods = new Set<string>(MOODS.filter((m) => combined.includes(m)));
+  const moods = new Set<string>(STYLE_EXEMPLAR_MOODS.filter((m) => combined.includes(m)));
   if (Array.isArray(ep?.emotional_beats)) {
     for (const b of ep.emotional_beats) if (typeof b === 'string' && b.trim()) moods.add(b.trim());
   }
@@ -272,23 +278,12 @@ export function selectDynamicStyleExemplars(
             ? 0.5
             : 0;
       }
-      return { item, idx, ms: 3.0 * pw + 1.5 * sw + 0.8 * mo + 0.02 * item.score };
+      const noteBonus = scoreCraftNoteRelevance(item.craftNote, signals.weights, signals.moods);
+      return { item, idx, ms: 3.0 * pw + 1.5 * sw + 0.8 * mo + noteBonus + 0.02 * item.score };
     })
     .sort((a, b) => b.ms - a.ms || b.item.score - a.item.score || a.idx - b.idx)
     .map((e) => e.item);
   return greedyPickByBudget([], ordered, budget.dynamicCount, maxChars, false);
-}
-
-function fmtSection(header: string, items: readonly StyleExemplarItem[]): string {
-  if (!items.length) return '';
-  const body = items
-    .map((it, i) => {
-      const chap = it.chapterLabel?.trim() ? ` · ${it.chapterLabel.trim()}` : '';
-      const label = SCENE_META[it.sceneType]?.[0] ?? it.sceneType;
-      return `### 范段 ${i + 1} · ${label}（${it.title}${chap}）\n${it.excerptText.trim()}`;
-    })
-    .join('\n\n');
-  return `${header}\n\n${body}`;
 }
 
 export function stripStyleCardExcerptAndAppendix(cardBody: string): string {
@@ -360,8 +355,8 @@ export function compileStyleExemplarPromptBundle(
     abstractStyleMuted,
     pinnedItems,
     dynamicItems,
-    pinnedBlock: fmtSection(STYLE_EXEMPLAR_PINNED_HEADER, pinnedItems),
-    dynamicBlock: fmtSection(STYLE_EXEMPLAR_DYNAMIC_HEADER, dynamicItems),
+    pinnedBlock: formatStyleExemplarSection(STYLE_EXEMPLAR_PINNED_HEADER, pinnedItems),
+    dynamicBlock: formatStyleExemplarSection(STYLE_EXEMPLAR_DYNAMIC_HEADER, dynamicItems),
     deliverySummary: {
       densityTier,
       pinnedCount: pinnedItems.length,
@@ -388,11 +383,13 @@ export function composeWriterBaseStyleWithExemplars(input: {
 }): string {
   if (!input.bundle.active || !input.bundle.pinnedBlock) return '';
   const body = input.rawStyleMdBody?.trim() ?? '';
-  const rawComp = !body
-    ? ''
-    : input.bundle.abstractStyleMuted
-      ? buildStyleProhibitionsOnly(body)
-      : stripStyleCardExcerptAndAppendix(body);
+  const rawComp = input.bundle.abstractStyleMuted
+    ? buildMergedStyleProhibitionsBlock(input.bundle.library?.prohibitions, body)
+    : (() => {
+        const merged = buildMergedStyleProhibitionsBlock(input.bundle.library?.prohibitions, '');
+        const card = body ? stripStyleCardExcerptAndAppendix(body) : '';
+        return [card, merged].filter(Boolean).join('\n\n');
+      })();
   const comp =
     rawComp.length > STYLE_EXEMPLAR_COMPLEMENT_MAX_CHARS
       ? `${rawComp.slice(0, STYLE_EXEMPLAR_COMPLEMENT_MAX_CHARS).trimEnd()}…`

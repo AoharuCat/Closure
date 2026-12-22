@@ -449,4 +449,45 @@ describe('StyleExemplarLibraryPanel', () => {
     await waitFor(() => expect(screen.getByTestId('style-exemplar-library-decon')).toBeTruthy());
     expect(screen.queryByTestId('legacy-empty')).toBeNull();
   });
+
+  it('renders craftNote on cards, collapsible prohibitions list, and updated custom budget limits', () => {
+    const onChangeCustomBudget = vi.fn();
+    render(
+      <StyleExemplarLibraryPanel
+        mode="project"
+        bookTitle="参考名著"
+        projectPath="C:/proj"
+        enabled
+        muteAbstractStyleRules
+        densityTier="custom"
+        exemplars={[
+          {
+            ...items[0]!,
+            craftNote: '用短句与环境声响推进紧绷感',
+          },
+          items[1]!,
+        ]}
+        prohibitions={['避免连续三句心理直白解释', '避免无动作撑场的纯对白']}
+        sourceProperNouns={[{ term: '青云宗', type: 'organization', frequency: 12 }]}
+        onChangeCustomBudget={onChangeCustomBudget}
+        t={t}
+      />,
+    );
+
+    expect(screen.getByTestId('exemplar-craft-note-ex-1').textContent).toContain(
+      '用短句与环境声响推进紧绷感',
+    );
+    expect(screen.queryByTestId('exemplar-craft-note-ex-2')).toBeNull();
+
+    fireEvent.click(screen.getByText(/prohibitionsSectionTitle/));
+    const list = screen.getByTestId('exemplar-prohibitions-list');
+    expect(list.textContent).toContain('避免连续三句心理直白解释');
+    expect(list.textContent).toContain('避免无动作撑场的纯对白');
+
+    const totalInput = screen.getByDisplayValue('14500');
+    fireEvent.change(totalInput, { target: { value: '20000' } });
+    expect(onChangeCustomBudget).toHaveBeenCalledWith(
+      expect.objectContaining({ totalCharBudget: 18000 }),
+    );
+  });
 });

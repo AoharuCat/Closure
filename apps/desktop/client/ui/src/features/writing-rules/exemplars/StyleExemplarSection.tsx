@@ -138,6 +138,7 @@ export function StyleExemplarSection({
         densityTier={library?.densityTier ?? 'deep'}
         customBudget={library?.customBudget}
         exemplars={library?.exemplars ?? []}
+        prohibitions={library?.prohibitions ?? []}
         sourceProperNouns={library?.sourceProperNouns ?? []}
         readOnly={readOnly}
         onToggleEnabled={(nextEnabled) => {

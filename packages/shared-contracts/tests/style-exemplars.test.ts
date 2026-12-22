@@ -60,13 +60,13 @@ describe('style-exemplars constants & pure helpers', () => {
     expect(STYLE_EXEMPLAR_DENSITY_TIERS).toEqual(['compact', 'standard', 'deep', 'custom']);
     expect(STYLE_EXEMPLAR_DENSITY_PRESETS.deep).toEqual({
       pinnedCount: 4,
-      pinnedCharBudget: 6000,
+      pinnedCharBudget: 8500,
       dynamicCount: 3,
-      dynamicCharBudget: 4000,
-      totalCharBudget: 10000,
+      dynamicCharBudget: 6000,
+      totalCharBudget: 14500,
     });
-    expect(STYLE_EXEMPLAR_DENSITY_PRESETS.standard.totalCharBudget).toBe(6500);
-    expect(STYLE_EXEMPLAR_DENSITY_PRESETS.compact.totalCharBudget).toBe(3800);
+    expect(STYLE_EXEMPLAR_DENSITY_PRESETS.standard.totalCharBudget).toBe(9800);
+    expect(STYLE_EXEMPLAR_DENSITY_PRESETS.compact.totalCharBudget).toBe(5600);
     expect(INLINE_AI_EXEMPLAR_MAX_COUNT).toBe(2);
     expect(INLINE_AI_EXEMPLAR_MAX_CHARS).toBe(2400);
     expect(COMMON_GENERIC_NOUN_STOPWORDS.length).toBeGreaterThanOrEqual(70);
@@ -104,6 +104,10 @@ describe('style-exemplars constants & pure helpers', () => {
       dynamicCharBudget: 0,
       totalCharBudget: 1500,
     });
+
+    const upperDefault = resolveStyleExemplarBudget('custom', { totalCharBudget: 99999 });
+    expect(upperDefault.totalCharBudget).toBe(18000);
+    expect(resolveStyleExemplarBudget('custom', {}).totalCharBudget).toBe(14500);
   });
 
   it('identifies style-only decon dimensions/jobs without modifying DECON_TIERS or DECON_DIMENSIONS', () => {
@@ -209,6 +213,28 @@ describe('style-exemplars Zod schemas & closure-decon integration', () => {
     expect(lib.muteAbstractStyleRules).toBe(true);
     expect(lib.densityTier).toBe('deep');
     expect(lib.ratingScope).toBe('general');
+    expect(lib.prohibitions).toEqual([]);
+    expect(pack.prohibitions).toEqual([]);
+    expect(item.craftNote).toBeUndefined();
+
+    const longExcerpt = '甲'.repeat(4200);
+    const v2Item = styleExemplarItemSchema.parse(
+      makeExemplarItem({
+        excerptText: longExcerpt,
+        charCount: longExcerpt.length,
+        craftNote: '短句推进与停顿反差',
+      }),
+    );
+    expect(v2Item.craftNote).toBe('短句推进与停顿反差');
+    const v2Lib = projectStyleExemplarLibrarySchema.parse({
+      schemaVersion: 1,
+      exemplars: [v2Item],
+      prohibitions: ['避免连续使用四字成语堆砌'],
+      customBudget: { pinnedCount: 4, dynamicCount: 3 },
+      updatedAt: '2026-12-22T00:00:00.000Z',
+    });
+    expect(v2Lib.prohibitions).toEqual(['避免连续使用四字成语堆砌']);
+    expect(v2Lib.customBudget?.totalCharBudget).toBe(14500);
   });
 
   it('validates IPC load/mutate discriminated requests', () => {

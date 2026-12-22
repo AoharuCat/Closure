@@ -697,6 +697,8 @@ writingRulesStudio:
     excludedSectionTitle: "已剔除範段（{count}）"
     properNounsSectionTitle: "防串戲專名表（{count} 詞，已排除本書設定名）"
     properNounsEmpty: "暫無提取到的原書高頻專名"
+    craftNotePrefix: "技法要點："
+    prohibitionsSectionTitle: "文風禁忌清單（{count} 條）"
     hiddenByTrackTitle: "目前內容軌道已屏蔽"
     hiddenByTrackDesc: "此範段庫來源標記為成人內容，在全年齡公開軌道下已嚴格隔離隱藏。"
     loading: "正在讀取…"

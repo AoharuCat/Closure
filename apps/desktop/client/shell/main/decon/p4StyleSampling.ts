@@ -5,6 +5,7 @@ import {
   type BlockRange,
 } from '../ipc/toolHandlers/materialParagraphMap';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
+import { computeStructuralMetrics, isNoiseExemplarBlock } from './styleExemplarCandidates';
 
 export const DECON_P4_STYLE_SAMPLE_CHAR_CAP = 1_200;
 export const DECON_P4_STYLE_SAMPLES_TOTAL_CAP = 18_000;
@@ -31,6 +32,43 @@ export function longestBlockInChapter(
     }
   }
   return best;
+}
+
+/** Selects a denoised, structurally representative contiguous window (up to 1,200 chars) inside a chapter. */
+export function representativeBlockInChapter(
+  derived: string,
+  chapter: { charStart: number; charEnd: number },
+  blocks: readonly MaterialParagraphBlock[],
+  range: BlockRange | null = findIntersectingBlockRange(blocks, chapter.charStart, chapter.charEnd),
+): string | null {
+  if (!range) return null;
+  let best: { text: string; score: number } | null = null;
+  for (let i = range.first; i <= range.last; i++) {
+    const b = blocks[i]!;
+    if (b.end <= chapter.charStart || b.start >= chapter.charEnd) continue;
+    const bStart = Math.max(b.start, chapter.charStart);
+    const bEnd = Math.min(b.end, chapter.charEnd);
+    if (isNoiseExemplarBlock(derived.slice(bStart, bEnd), i === range.first)) continue;
+    let end = bEnd;
+    for (let j = i + 1; j <= range.last; j++) {
+      const nb = blocks[j]!;
+      if (nb.start >= chapter.charEnd) break;
+      const nbEnd = Math.min(nb.end, chapter.charEnd);
+      if (isNoiseExemplarBlock(derived.slice(nb.start, nbEnd), false)) break;
+      if (nbEnd - bStart > DECON_P4_STYLE_SAMPLE_CHAR_CAP) break;
+      end = nbEnd;
+    }
+    const text = derived.slice(bStart, end).slice(0, DECON_P4_STYLE_SAMPLE_CHAR_CAP);
+    const { qualityScore } = computeStructuralMetrics(text);
+    if (!best || qualityScore > best.score) best = { text, score: qualityScore };
+  }
+  if (best) return best.text;
+  const fallback = longestBlockInChapter(chapter, blocks, range);
+  return fallback < 0
+    ? null
+    : derived
+        .slice(blocks[fallback]!.start, blocks[fallback]!.end)
+        .slice(0, DECON_P4_STYLE_SAMPLE_CHAR_CAP);
 }
 
 function resolveStyleBuckets(
@@ -123,14 +161,17 @@ export function collectDeconStyleSamples(
     for (const ch of picks) {
       if (seen.has(ch.index)) continue;
       seen.add(ch.index);
-      const bi = longestBlockInChapter(ch, blocks, rangeByCh.get(ch.index) ?? null);
-      if (bi < 0) continue;
+      const sampleText = representativeBlockInChapter(
+        derived,
+        ch,
+        blocks,
+        rangeByCh.get(ch.index) ?? null,
+      );
+      if (!sampleText) continue;
       const role = ch === inArc[0] ? '弧首' : ch === inArc.at(-1) ? '弧尾' : '弧中';
       list.push({
         label: `弧 ${arc.fromChapter}-${arc.toChapter} 章 · ${chapterLabel(ch.index)}（${role}）`,
-        text: derived
-          .slice(blocks[bi]!.start, blocks[bi]!.end)
-          .slice(0, DECON_P4_STYLE_SAMPLE_CHAR_CAP),
+        text: sampleText,
       });
     }
     if (list.length > 0) candidatesByBucket.push(list);

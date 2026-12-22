@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  STYLE_EXEMPLAR_DENSITY_PRESETS,
   STYLE_EXEMPLAR_DENSITY_TIERS,
   STYLE_EXEMPLAR_SCENE_TYPES,
   resolveStyleExemplarBudget,
@@ -34,6 +35,7 @@ export interface StyleExemplarLibraryPanelProps {
   densityTier?: StyleExemplarDensityTier;
   customBudget?: { pinnedCount: number; dynamicCount: number; totalCharBudget: number };
   exemplars: readonly StyleExemplarItem[];
+  prohibitions?: readonly string[];
   sourceProperNouns: readonly DeconStyleProperNoun[];
   readOnly?: boolean;
   binding?: boolean;
@@ -66,6 +68,7 @@ export function StyleExemplarLibraryPanel({
   densityTier = 'deep',
   customBudget,
   exemplars,
+  prohibitions = [],
   sourceProperNouns,
   readOnly = false,
   binding = false,
@@ -167,9 +170,9 @@ export function StyleExemplarLibraryPanel({
   }));
 
   const safeBudget = customBudget ?? {
-    pinnedCount: 4,
-    dynamicCount: 3,
-    totalCharBudget: 10000,
+    pinnedCount: STYLE_EXEMPLAR_DENSITY_PRESETS.deep.pinnedCount,
+    dynamicCount: STYLE_EXEMPLAR_DENSITY_PRESETS.deep.dynamicCount,
+    totalCharBudget: STYLE_EXEMPLAR_DENSITY_PRESETS.deep.totalCharBudget,
   };
 
   return (
@@ -324,7 +327,7 @@ export function StyleExemplarLibraryPanel({
                 if (Number.isFinite(n)) {
                   onChangeCustomBudget?.({
                     ...safeBudget,
-                    totalCharBudget: Math.max(1500, Math.min(12000, Math.round(n))),
+                    totalCharBudget: Math.max(1500, Math.min(18000, Math.round(n))),
                   });
                 }
               }}
@@ -431,6 +434,23 @@ export function StyleExemplarLibraryPanel({
           </div>
         )}
       </Collapsible>
+
+      {prohibitions.length > 0 && (
+        <Collapsible
+          className="se-collapsible"
+          headerClassName="se-collapsible-trigger"
+          bodyClassName="se-collapsible-body"
+          header={t('writingRulesStudio.exemplars.prohibitionsSectionTitle', {
+            count: prohibitions.length,
+          })}
+        >
+          <ul className="se-prohibitions-list" data-testid="exemplar-prohibitions-list">
+            {prohibitions.map((rule, idx) => (
+              <li key={`${idx}:${rule}`}>{rule}</li>
+            ))}
+          </ul>
+        </Collapsible>
+      )}
 
       {materialRef && (
         <MaterialPassagePickerDialog

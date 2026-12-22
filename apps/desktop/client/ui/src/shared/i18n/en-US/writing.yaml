@@ -708,6 +708,8 @@ writingRulesStudio:
     excludedSectionTitle: "Excluded exemplars ({count})"
     properNounsSectionTitle: "Leak-guard proper nouns ({count} terms, project names excluded)"
     properNounsEmpty: "No high-frequency proper nouns extracted yet"
+    craftNotePrefix: "Craft note: "
+    prohibitionsSectionTitle: "Style prohibitions ({count})"
     hiddenByTrackTitle: "Hidden on current rating track"
     hiddenByTrackDesc: "This exemplar library is marked adult-only and strictly isolated on the all-ages track."
     loading: "Loading…"

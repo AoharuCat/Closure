@@ -7,17 +7,12 @@ import type {
   DeconProgressEvent,
   DeconSpan,
   DeconStatsPayload,
+  DeconStyleExemplarPack,
   Material,
-  StyleExemplarSceneType,
 } from '@closure/shared-contracts';
-import {
-  STYLE_EXEMPLAR_SCENE_TYPES,
-  deconArcsPayloadSchema,
-  deconStatsPayloadSchema,
-} from '@closure/shared-contracts';
+import { deconArcsPayloadSchema, deconStatsPayloadSchema } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
 import { getDeconPassState, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
-import { mapChaptersToBlockRanges } from '../ipc/toolHandlers/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -281,205 +276,47 @@ export async function runDeconStyleOnlyP3b(
   return { status: 'done', stats };
 }
 
-export const EXEMPLAR_WINDOW_MIN_CHARS = 1_000;
-export const EXEMPLAR_WINDOW_MAX_CHARS = 2_000;
-export const EXEMPLAR_SCHEMA_MIN_CHARS = 100;
-export const EXEMPLAR_SCHEMA_MAX_CHARS = 3_200;
-const CANDIDATE_POOL_MAX = 36;
-const PREVIEW_HEAD_CHARS = 280;
-const PREVIEW_TAIL_CHARS = 180;
-const DIALOGUE_RE = /[「『“”"]/g;
-const TENSION_RE = /[！!？?]/g;
-const INNER_RE =
-  /心想|暗道|心中|脑海|忽然|竟然|原来|转念|默然|怔住|犹豫|权衡|意识到|却不知|然而|可是|但是/g;
-const SENSORY_RE =
-  /夜色|月光|寒风|雨丝|雾气|灯影|窗棂|气息|温度|香气|阴影|远山|长街|庭院|石阶|天空|云层|寂静|微光/g;
-const HOOK_TAIL_RE = /[？?！!……]|忽然|响起|敲门|推开|变了|僵住|消失|血迹|信件|声音/g;
+export {
+  CANDIDATE_POOL_MAX,
+  EXEMPLAR_HARD_MIN_CHARS,
+  EXEMPLAR_SCHEMA_MAX_CHARS,
+  EXEMPLAR_SCHEMA_MIN_CHARS,
+  EXEMPLAR_SEGMENT_COUNT,
+  EXEMPLAR_WINDOW_MAX_CHARS,
+  EXEMPLAR_WINDOW_MIN_CHARS,
+  buildStyleExemplarCandidates,
+  computeStructuralMetrics,
+  isNoiseExemplarBlock,
+  type ExemplarCandidate,
+} from './styleExemplarCandidates';
 
-export interface ExemplarCandidate {
-  readonly candidateId: string;
-  readonly span: DeconSpan;
-  readonly chapterLabel: string;
-  readonly charCount: number;
-  readonly dialogueRatio: number;
-  readonly avgSentenceLen: number;
-  readonly bucketScores: Readonly<Record<StyleExemplarSceneType, number>>;
-  readonly bestSceneType: StyleExemplarSceneType;
-  readonly previewHead: string;
-  readonly previewTail: string;
-}
-
-const clampScore = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const countRe = (re: RegExp, text: string) => text.match(re)?.length ?? 0;
-const spansOverlap = (
-  a: { charStart: number; charEnd: number },
-  b: { charStart: number; charEnd: number },
-) => a.charStart < b.charEnd && b.charStart < a.charEnd;
-
-function scoreWindow(
-  text: string,
-  meta: { isEarly: boolean; isHead: boolean; isTail: boolean; highlight: number },
-) {
-  const lines = text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const dialogueRatio =
-    lines.length === 0 ? 0 : lines.filter((l) => /[「『“”"]/.test(l)).length / lines.length;
-  const sentences = text
-    .split(/[。！？!?…]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const avgSentenceLen =
-    sentences.length === 0 ? 0 : sentences.reduce((a, s) => a + s.length, 0) / sentences.length;
-  const shortRatio =
-    sentences.length === 0 ? 0 : sentences.filter((s) => s.length <= 14).length / sentences.length;
-  const lenK = Math.max(0.5, text.length / 1_000);
-  const tension = countRe(TENSION_RE, text) / lenK;
-  const s = (n: number) => Math.round(clampScore(n, 0, 100));
-  const scores: Record<StyleExemplarSceneType, number> = {
-    opening_hook: s(
-      (meta.isEarly ? 55 : 15) +
-        (meta.isHead ? 28 : 0) +
-        clampScore(tension * 2.5, 0, 12) +
-        clampScore((1 - Math.abs(dialogueRatio - 0.35)) * 8, 0, 8),
-    ),
-    daily_dialogue: s(
-      clampScore((1 - Math.abs(dialogueRatio - 0.62) / 0.45) * 72, 0, 72) +
-        clampScore(countRe(DIALOGUE_RE, text) / (lenK * 0.4), 0, 20) +
-        (meta.highlight === 0 ? 6 : 0),
-    ),
-    conflict_climax: s(
-      clampScore(meta.highlight * 40, 0, 42) +
-        clampScore(shortRatio * 28, 0, 24) +
-        clampScore(tension * 3.8, 0, 32),
-    ),
-    atmosphere_desc: s(
-      clampScore(dialogueRatio < 0.2 ? 48 : Math.max(0, 48 - dialogueRatio * 75), 0, 48) +
-        clampScore((countRe(SENSORY_RE, text) / lenK) * 7, 0, 34) +
-        clampScore((avgSentenceLen - 14) * 0.9, 0, 18),
-    ),
-    inner_turn: s(
-      clampScore((countRe(INNER_RE, text) / lenK) * 9, 0, 52) +
-        clampScore((1 - Math.abs(dialogueRatio - 0.28) / 0.45) * 28, 0, 28) +
-        clampScore((avgSentenceLen - 12) * 0.8, 0, 16),
-    ),
-    ending_hook: s(
-      (meta.isTail ? 52 : 14) +
-        clampScore(countRe(HOOK_TAIL_RE, text.slice(-160)) * 11, 0, 34) +
-        clampScore(tension * 1.8, 0, 14),
-    ),
+export function buildStyleOnlyFallbackPayloadParts(
+  materialName: string,
+  materialId: string,
+  statsText: string,
+  avgSentence: number,
+  dialogueRatio: number,
+  pack: DeconStyleExemplarPack,
+): { sections: Record<string, string>; excerptAnchor: DeconSpan; primaryLength: number } {
+  const primary = pack.exemplars.find((e) => e.pinned && !e.excluded) ?? pack.exemplars[0]!;
+  const sections: Record<string, string> = {
+    voice: `轻模式已提取 ${pack.exemplars.length} 段标志性原文范段（均句长 ${avgSentence.toFixed(1)} 字，对白占比 ${(dialogueRatio * 100).toFixed(1)}%），写章时直接以原文范段定调。`,
+    stats: statsText,
+    ...(pack.prohibitions && pack.prohibitions.length > 0
+      ? { prohibitions: pack.prohibitions.map((p) => `- ${p}`).join('\n') }
+      : {}),
+    excerpt: ['```text', primary.excerptText, '```'].join('\n'),
+    appendix: `来源：《${materialName}》（材料 ${materialId}）。本报告为本地拆书私用的节选级引用，不复制全文。`,
   };
-  let bestSceneType: StyleExemplarSceneType = 'atmosphere_desc';
-  for (const st of STYLE_EXEMPLAR_SCENE_TYPES) {
-    if (scores[st] > scores[bestSceneType]) bestSceneType = st;
-  }
-  return { scores, bestSceneType, dialogueRatio, avgSentenceLen };
-}
-
-/** Step 1: 0-LLM deterministic 6-bucket complete-paragraph window candidate pool (`C01..C36`). */
-export function buildStyleExemplarCandidates(
-  derived: string,
-  blocks: readonly MaterialParagraphBlock[],
-  chapters: ReadonlyArray<{ index: number; charStart: number; charEnd: number }>,
-  labelsByChapter: ReadonlyMap<number, DeconChapterLabels>,
-  chapterLabel: (chapterIndex: number) => string,
-): ExemplarCandidate[] {
-  if (chapters.length === 0 || blocks.length === 0) return [];
-  const raw: Array<{
-    span: DeconSpan;
-    chapterLabel: string;
-    text: string;
-    bucketPos: number;
-    scored: ReturnType<typeof scoreWindow>;
-  }> = [];
-  const ranges = mapChaptersToBlockRanges(blocks, chapters);
-  const maxPos = Math.max(1, chapters.length - 1);
-  for (let ci = 0; ci < chapters.length; ci += 1) {
-    const ch = chapters[ci]!;
-    const range = ranges[ci];
-    if (!range) continue;
-    const highlights = labelsByChapter.get(ch.index)?.highlightSpans ?? [];
-    const bucketPos = Math.min(5, Math.floor((ci / (maxPos + 1)) * 6));
-    let ptr = 0;
-    while (ptr < range.count) {
-      const sBlock = blocks[range.first + ptr]!;
-      let endPtr = ptr;
-      while (endPtr + 1 < range.count) {
-        const curLen = blocks[range.first + endPtr]!.end - sBlock.start;
-        const nextLen = blocks[range.first + endPtr + 1]!.end - sBlock.start;
-        if (
-          (curLen >= EXEMPLAR_WINDOW_MIN_CHARS && nextLen > EXEMPLAR_WINDOW_MAX_CHARS) ||
-          nextLen > EXEMPLAR_SCHEMA_MAX_CHARS
-        )
-          break;
-        endPtr += 1;
-        if (nextLen >= EXEMPLAR_WINDOW_MAX_CHARS) break;
-      }
-      const eBlock = blocks[range.first + endPtr]!;
-      const text = derived.slice(sBlock.start, eBlock.end);
-      if (text.length >= EXEMPLAR_SCHEMA_MIN_CHARS && text.length <= EXEMPLAR_SCHEMA_MAX_CHARS) {
-        const span = {
-          chapterIndex: ch.index,
-          charStart: sBlock.start,
-          charEnd: eBlock.end,
-          paraStart: range.first + ptr,
-          paraEnd: range.first + endPtr + 1,
-        };
-        const highlight = highlights.some((h) => spansOverlap(h, span)) ? 1 : 0;
-        raw.push({
-          span,
-          chapterLabel: chapterLabel(ch.index),
-          text,
-          bucketPos,
-          scored: scoreWindow(text, {
-            isEarly: ci < 3,
-            isHead: ptr === 0,
-            isTail: endPtr === range.count - 1,
-            highlight,
-          }),
-        });
-      }
-      ptr = endPtr + 1;
-    }
-  }
-  const picked: typeof raw = [];
-  const tryPick = (item: (typeof raw)[number]): boolean => {
-    if (picked.length >= CANDIDATE_POOL_MAX || picked.some((p) => spansOverlap(p.span, item.span)))
-      return false;
-    picked.push(item);
-    return true;
+  return {
+    sections,
+    excerptAnchor: primary.sourceAnchor ?? {
+      chapterIndex: 0,
+      charStart: 0,
+      charEnd: Math.min(primary.excerptText.length, 200),
+      paraStart: 0,
+      paraEnd: 1,
+    },
+    primaryLength: primary.excerptText.length,
   };
-  for (const st of STYLE_EXEMPLAR_SCENE_TYPES) {
-    const sorted = [...raw].sort(
-      (a, b) => b.scored.scores[st] - a.scored.scores[st] || a.span.charStart - b.span.charStart,
-    );
-    const usedBuckets = new Set<number>();
-    let taken = 0;
-    for (const pass of [0, 1]) {
-      for (const item of sorted) {
-        if (taken >= 6) break;
-        if (pass === 0 && usedBuckets.size < 6 && usedBuckets.has(item.bucketPos)) continue;
-        if (tryPick(item)) {
-          taken += 1;
-          usedBuckets.add(item.bucketPos);
-        }
-      }
-    }
-  }
-  return picked
-    .sort((a, b) => a.span.charStart - b.span.charStart)
-    .map((entry, idx) => ({
-      candidateId: `C${String(idx + 1).padStart(2, '0')}`,
-      span: entry.span,
-      chapterLabel: entry.chapterLabel,
-      charCount: entry.text.length,
-      dialogueRatio: Number(entry.scored.dialogueRatio.toFixed(2)),
-      avgSentenceLen: Number(entry.scored.avgSentenceLen.toFixed(1)),
-      bucketScores: entry.scored.scores,
-      bestSceneType: entry.scored.bestSceneType,
-      previewHead: entry.text.slice(0, PREVIEW_HEAD_CHARS),
-      previewTail:
-        entry.text.length > PREVIEW_HEAD_CHARS ? entry.text.slice(-PREVIEW_TAIL_CHARS) : '',
-    }));
 }

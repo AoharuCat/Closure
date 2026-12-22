@@ -695,6 +695,8 @@ writingRulesStudio:
     excludedSectionTitle: "Muestras excluidas ({count})"
     properNounsSectionTitle: "Nombres propios protegidos ({count}, excluye nombres del proyecto)"
     properNounsEmpty: "Aún no se han extraído nombres propios frecuentes"
+    craftNotePrefix: "Nota de oficio: "
+    prohibitionsSectionTitle: "Prohibiciones de estilo ({count})"
     hiddenByTrackTitle: "Oculto en la pista de contenido actual"
     hiddenByTrackDesc: "Esta biblioteca está marcada solo para adultos y permanece estrictamente aislada en la pista para todos los públicos."
     loading: "Cargando…"

@@ -47,6 +47,7 @@ import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
+  getDeconJob,
   getDeconProduct,
   replaceDeconEntities,
   upsertDeconDictionary,
@@ -59,13 +60,17 @@ import {
   validateDeconDimensions,
 } from '../main/decon/deconBudget';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
+import { pickStyleExemplarsWithLlm } from '../main/decon/p4StyleExemplars';
 import { runDeconP4Style } from '../main/decon/p4Style';
 import {
   buildStyleExemplarCandidates,
+  buildStyleOnlyFallbackPayloadParts,
   extractSourceProperNouns,
+  extractStyleExemplarPack,
   resolveMaterialRatingScope,
   resolveSelectedExemplars,
 } from '../main/decon/p4StyleExemplars';
+import { isNoiseExemplarBlock } from '../main/decon/styleExemplarCandidates';
 import {
   buildStyleOnlyArcs,
   buildStyleOnlyArcsAndStats,
@@ -412,5 +417,209 @@ describe('p4StyleExemplars selection & zero-hallucination backfill', () => {
     } | null;
     expect(payload?.exemplarPack?.mode).toBe('style_only');
     expect(payload?.exemplarPack?.exemplars.length ?? 0).toBeGreaterThanOrEqual(6);
+  });
+
+  it('v2: filters headings, author meta notes, and system panels via isNoiseExemplarBlock', () => {
+    expect(isNoiseExemplarBlock('第12章 暗潮涌动', true)).toBe(true);
+    expect(isNoiseExemplarBlock('# Chapter 3: Rain', true)).toBe(true);
+    expect(isNoiseExemplarBlock('作者有话说：今天晚点更新，求月票求收藏！', false)).toBe(true);
+    expect(isNoiseExemplarBlock('PS：书友群号12345678，明天加更。', false)).toBe(true);
+    expect(
+      isNoiseExemplarBlock('【系统提示】\n等级：LV.12\n力量：45\n敏捷：38\n智力：21', false),
+    ).toBe(true);
+    expect(
+      isNoiseExemplarBlock(
+        '她盯着桌面冷掉的拿铁，忽然笑了一声：“你以为我还会等第三遍？”窗外霓虹扫过她指尖。',
+        false,
+      ),
+    ).toBe(false);
+  });
+
+  it('v2: samples across all 8 segments and runs Map-Reduce on fullText with fallback + prohibitions', async () => {
+    const longBook = makeBookFixture(16);
+    const longDerived = longBook.text;
+    const longBlocks = splitParagraphBlocks(longDerived);
+    const candidates = buildStyleExemplarCandidates(
+      longDerived,
+      longBlocks,
+      longBook.chapters,
+      new Map(),
+      (ci) => `第${ci + 1}章`,
+    );
+    expect(candidates.length).toBeGreaterThan(14);
+    const segs = new Set(candidates.map((c) => c.segmentIndex));
+    expect(segs.size).toBe(8);
+    for (const c of candidates) {
+      expect(c.fullText).toBe(longDerived.slice(c.span.charStart, c.span.charEnd));
+    }
+
+    const calls: Array<{ slot?: string; user: string }> = [];
+    let mapIdx = 0;
+    const pack = await extractStyleExemplarPack({
+      mode: 'style_only',
+      jobId: 'decon-001122334455',
+      material: makeMaterial({ chapters: longBook.chapters }),
+      materialRef: MAT_REF,
+      derivedHash: DERIVED_HASH,
+      derived: longDerived,
+      blocks: longBlocks,
+      labelsByChapter: new Map(),
+      nowIso: NOW.toISOString(),
+      styleStatsSummary: '- 对话行占比：28.0%',
+      selectWithLlm: async (_sys, user, slot) => {
+        calls.push({ slot, user });
+        if (slot === 'extraction') {
+          mapIdx += 1;
+          if (mapIdx === 2) throw new Error('simulated transient batch error');
+          const ids = [...user.matchAll(/\[(C\d+)\]/g)].map((m) => m[1]!);
+          return JSON.stringify({
+            kept: ids.slice(0, 3).map((candidateId, i) => ({
+              candidateId,
+              sceneType: 'daily_dialogue',
+              score: 90 - i,
+              reason: '对白干脆',
+            })),
+          });
+        }
+        const ids = [...user.matchAll(/\[(C\d+)\]/g)].map((m) => m[1]!);
+        return JSON.stringify({
+          selected: ids.slice(0, 4).map((candidateId, i) => ({
+            candidateId,
+            sceneType: ['opening_hook', 'daily_dialogue', 'conflict_climax', 'ending_hook'][i],
+            title: `精选${i + 1}`,
+            craftNote: '用短促反问推动情绪换挡',
+            moodTags: ['吐槽', '轻快'],
+            score: 94 - i,
+            recommendedPinned: i < 3,
+          })),
+          prohibitions: ['避免用四字成语堆砌心理描写', '避免用四字成语堆砌心理描写'],
+        });
+      },
+    });
+    expect(pack).not.toBeNull();
+    const mapCalls = calls.filter((c) => c.slot === 'extraction');
+    const reduceCalls = calls.filter((c) => c.slot === 'writer-draft');
+    expect(mapCalls.length).toBeGreaterThanOrEqual(2);
+    expect(reduceCalls).toHaveLength(1);
+    expect(reduceCalls[0]!.user).toContain('对话行占比：28.0%');
+    // Full text fed (not 280+180 truncated): verify middle of candidate fullText is present.
+    const sampleMid = candidates[0]!.fullText.slice(300, 340);
+    if (sampleMid.length > 0) expect(mapCalls[0]!.user).toContain(sampleMid);
+    expect(pack!.prohibitions).toEqual(['避免用四字成语堆砌心理描写']);
+    expect(pack!.exemplars.some((e) => e.craftNote === '用短促反问推动情绪换挡')).toBe(true);
+
+    const fallback = buildStyleOnlyFallbackPayloadParts(
+      '青石长街样本',
+      MAT_ID,
+      'stats',
+      18,
+      0.28,
+      pack!,
+    );
+    expect(fallback.sections.prohibitions).toContain('- 避免用四字成语堆砌心理描写');
+  });
+
+  it('v2: accumulates Map-Reduce cost without overwriting and aborts Reduce on budget cap', async () => {
+    if (!dbReady) return;
+    const longBook = makeBookFixture(16);
+    const longDerived = longBook.text;
+    const longDerivedHash =
+      'sha256:' + createHash('sha256').update(longDerived, 'utf-8').digest('hex');
+    const longBlocks = splitParagraphBlocks(longDerived);
+    upsertMaterialRow(makeMaterial({ chapters: longBook.chapters }));
+    const created = createDeconJob(
+      { materialId: MAT_ID, tier: 'coarse', dimensions: [DECON_STYLE_EXEMPLARS_DIM] },
+      {
+        readCurrentFingerprints: () => ({
+          materialContentHash: CONTENT_HASH,
+          derivedHash: longDerivedHash,
+        }),
+        now: () => NOW,
+      },
+    );
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    startDeconJob(created.job.jobId, {
+      readCurrentFingerprints: () => ({
+        materialContentHash: CONTENT_HASH,
+        derivedHash: longDerivedHash,
+      }),
+      now: () => NOW,
+    });
+    const baseJob = getDeconJob(created.job.jobId)!;
+    const initialCost = {
+      totalTokens: 500,
+      calls: 1,
+      estimated: false,
+      byPass: { 'p4:style': { tokens: 500, calls: 1 } },
+    };
+
+    // (a) Cost accumulation across all Map batches + Reduce preserves prior cost & every batch call
+    const okCalls: string[] = [];
+    const okRes = await pickStyleExemplarsWithLlm({
+      mode: 'style_only',
+      jobId: baseJob.jobId,
+      material: makeMaterial({ chapters: longBook.chapters }),
+      materialRef: MAT_REF,
+      derivedHash: longDerivedHash,
+      derived: longDerived,
+      blocks: longBlocks,
+      labelsByChapter: new Map(),
+      nowIso: NOW.toISOString(),
+      pass: 'p4:style',
+      unit: 'all',
+      job: { ...baseJob, budget: { totalTokens: 200_000, perPass: {} }, cost: initialCost },
+      initialCost,
+      nowIsoFn: () => NOW.toISOString(),
+      useLlm: true,
+      generate: async (req) => {
+        okCalls.push(req.slot);
+        const ids = [...req.user.matchAll(/\[(C\d+)\]/g)].map((m) => m[1]!);
+        return {
+          text:
+            req.slot === 'extraction'
+              ? JSON.stringify({
+                  kept: ids.slice(0, 3).map((id) => ({ candidateId: id, score: 85 })),
+                })
+              : JSON.stringify({
+                  selected: ids
+                    .slice(0, 3)
+                    .map((id) => ({ candidateId: id, sceneType: 'opening_hook', score: 90 })),
+                }),
+          usage: { totalTokens: 100 },
+        };
+      },
+    });
+    expect(okRes.pack).toBeDefined();
+    expect(okRes.cost.calls).toBe(1 + okCalls.length);
+    expect(okRes.cost.totalTokens).toBe(500 + okCalls.length * 100);
+    expect(getDeconJob(baseJob.jobId)?.cost.calls).toBe(1 + okCalls.length);
+
+    // (b) Tight budget aborts before Reduce (zero writer-draft calls)
+    const capSlots: string[] = [];
+    const cappedRes = await pickStyleExemplarsWithLlm({
+      mode: 'style_only',
+      jobId: baseJob.jobId,
+      material: makeMaterial({ chapters: longBook.chapters }),
+      materialRef: MAT_REF,
+      derivedHash: longDerivedHash,
+      derived: longDerived,
+      blocks: longBlocks,
+      labelsByChapter: new Map(),
+      nowIso: NOW.toISOString(),
+      pass: 'p4:style',
+      unit: 'all',
+      job: { ...baseJob, budget: { totalTokens: 600, perPass: {} }, cost: initialCost },
+      initialCost,
+      nowIsoFn: () => NOW.toISOString(),
+      useLlm: true,
+      generate: async (req) => {
+        capSlots.push(req.slot);
+        return { text: '{}', usage: { totalTokens: 100 } };
+      },
+    });
+    expect(cappedRes.cappedMessage).toBeDefined();
+    expect(cappedRes.boundaryStop).toBeUndefined();
+    expect(capSlots).not.toContain('writer-draft');
   });
 });

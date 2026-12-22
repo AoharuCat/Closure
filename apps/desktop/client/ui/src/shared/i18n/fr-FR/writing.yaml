@@ -697,6 +697,8 @@ writingRulesStudio:
     excludedSectionTitle: "Extraits exclus ({count})"
     properNounsSectionTitle: "Noms propres à filtrer ({count} termes, noms du projet exclus)"
     properNounsEmpty: "Aucun nom propre fréquent extrait pour le moment"
+    craftNotePrefix: "Point de savoir-faire : "
+    prohibitionsSectionTitle: "Interdits stylistiques ({count})"
     hiddenByTrackTitle: "Masqué sur la piste de contenu actuelle"
     hiddenByTrackDesc: "Cette bibliothèque d’extraits est marquée adulte et strictement isolée sur la piste tout public."
     loading: "Chargement…"
