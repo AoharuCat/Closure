@@ -19,7 +19,15 @@ import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
 } from '../db/chapterHeadings';
-import { getDeconDictionary, listDeconEntities } from '../db/closure-decon';
+import {
+  getDeconJob,
+  getEffectiveDeconDictionary,
+  listEffectiveDeconEntities,
+} from '../db/closure-decon';
+import {
+  getEffectiveDeconDictionary as getScopedDeconDictionary,
+  listEffectiveDeconEntities as listScopedDeconEntities,
+} from './p1ScopedStore';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 import { extractMaterialId } from './deconJob';
 import { parseJsonObjectSlice } from './deconLlmCore';
@@ -206,6 +214,7 @@ export function extractSourceProperNouns(
   materialRef: string,
   derivedHash: string,
   derived: string,
+  jobId?: string,
 ): DeconStyleProperNoun[] {
   const byTerm = new Map<string, DeconStyleProperNoun>();
   const add = (raw: string, type: DeconEntityType, freq: number) => {
@@ -216,8 +225,17 @@ export function extractSourceProperNouns(
       byTerm.set(term, { term, type, frequency: Math.max(1, Math.round(freq)) });
     }
   };
+  let scopedJob: ReturnType<typeof getDeconJob> = null;
+  if (jobId) {
+    try {
+      scopedJob = getDeconJob(jobId);
+    } catch {
+      scopedJob = null;
+    }
+  }
   try {
-    for (const ent of listDeconEntities(materialRef, derivedHash)) {
+    const rawEntities = scopedJob ? listScopedDeconEntities(jobId!, scopedJob) : undefined;
+    for (const ent of listEffectiveDeconEntities(materialRef, derivedHash, rawEntities)) {
       if (ent.audit?.hallucinationFiltered === true) continue;
       const freq = ent.mentions.reduce((acc, m) => acc + m.count, 0) || 1;
       add(ent.canonicalName, ent.type, freq);
@@ -228,7 +246,9 @@ export function extractSourceProperNouns(
   }
   if (byTerm.size === 0) {
     try {
-      for (const entry of getDeconDictionary(materialRef, derivedHash)?.entries ?? []) {
+      const rawDict = scopedJob ? getScopedDeconDictionary(jobId!, scopedJob) : undefined;
+      for (const entry of getEffectiveDeconDictionary(materialRef, derivedHash, rawDict)?.entries ??
+        []) {
         if (entry.confidence < 0.55) continue;
         if (entry.type !== 'person' && entry.type !== 'place' && entry.type !== 'organization') {
           continue;
@@ -314,6 +334,7 @@ export async function extractStyleExemplarPack(
       input.materialRef,
       input.derivedHash,
       input.derived,
+      input.jobId,
     ),
     extractedAt: input.nowIso,
   });

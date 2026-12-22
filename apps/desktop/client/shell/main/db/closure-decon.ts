@@ -56,6 +56,28 @@ export {
   type DeconCarryoverInput,
   type DeconCarryoverResult,
 } from './closureDeconCarryover';
+export {
+  deleteAllDeconEntityOverrides,
+  deleteDeconEntityOverride,
+  getEffectiveDeconDictionary,
+  listDeconEntityOverrides,
+  listEffectiveDeconEntities,
+  listEffectiveDeconEntitiesWithAudit,
+  upsertDeconEntityOverride,
+  type UpsertDeconEntityOverrideInput,
+} from './closureDeconEntityOverrideStore';
+export {
+  DECON_ENTITY_OVERRIDE_OPS,
+  applyDeconDictionaryOverrides,
+  applyDeconEntityOverrides,
+  validateEntityMergeNoCycle,
+  type ApplyDeconEntityOverridesResult,
+  type DeconEntityOverride,
+  type DeconEntityOverrideOp,
+  type DeconEntityOverrideState,
+  type EffectiveDeconEntity,
+  type EntityMergeCycleValidation,
+} from '../decon/deconEntityOverlay';
 
 interface DeconJobSqlRow {
   job_id: string;
@@ -688,13 +710,7 @@ function rowToProduct(r: DeconProductSqlRow): DeconProductRow | null {
   }
 }
 
-/**
- * product upsert + 写侧 zod 门（CR-4 Pattern 的单行粒度版）：行 envelope + payload 按 pass
- * 分派校验，不过 → **不落库**返回 false（调用方按 unit 失败处理——mirror
- * sanitizeDeconCanonEntries 的「无效丢+计数」，单行写入即单行裁决）。hash 同基：调用方
- * pass_state.output_hash 必须取**同一校验后 payload** 的序列化面（落库面与读侧面同基，
- * 防「域永久重烧」）。
- */
+/** Write-side zod-guarded product upsert; returns false without writing if payload validation fails. */
 export function upsertDeconProduct(row: DeconProductRow): boolean {
   if (row.payload === undefined) return false;
   if (!deconProductRowSchema.safeParse(row).success) return false;
@@ -755,30 +771,13 @@ interface DeconReportSqlRow {
 }
 
 function rowToReport(r: DeconReportSqlRow): DeconReportRow | null {
-  let anchors: unknown;
-  try {
-    anchors = JSON.parse(r.anchors_json);
-  } catch (err) {
-    getLogger().warn(
-      {
-        table: 'closure_decon_report',
-        jobId: r.job_id,
-        kind: r.kind,
-        unit: r.unit,
-        column: 'anchors_json',
-        err,
-      },
-      'closure-decon: malformed row skipped on read',
-    );
-    return null;
-  }
   try {
     return deconReportRowSchema.parse({
       jobId: r.job_id,
       kind: r.kind,
       unit: r.unit,
       contentMd: r.content_md,
-      anchors,
+      anchors: JSON.parse(r.anchors_json),
       dimension: r.dimension,
       updatedAt: r.updated_at,
     });
@@ -829,26 +828,36 @@ export function getDeconReport(
   return row === undefined ? null : rowToReport(row);
 }
 
+const REPORT_UNIT_COLLATOR = new Intl.Collator('en', { numeric: true });
+
 /** 报告 meta 清单（列表只回 meta——kind/unit/dimension/更新时间，大书章评不整面灌 renderer；省略 kind = 全部）。坏行跳过。 */
 export function listDeconReportMetas(jobId: string, kind?: DeconReportKind): DeconReportMeta[] {
   const db = getDb();
-  const rows =
+  const sql =
     kind !== undefined
-      ? (db
-          .prepare(
-            'SELECT kind, unit, dimension, updated_at FROM closure_decon_report WHERE job_id=? AND kind=? ORDER BY unit ASC',
-          )
-          .all(jobId, kind) as Omit<DeconReportSqlRow, 'job_id' | 'content_md' | 'anchors_json'>[])
-      : (db
-          .prepare(
-            'SELECT kind, unit, dimension, updated_at FROM closure_decon_report WHERE job_id=? ORDER BY kind ASC, unit ASC',
-          )
-          .all(jobId) as Omit<DeconReportSqlRow, 'job_id' | 'content_md' | 'anchors_json'>[]);
-  return rows.flatMap((r) => {
-    if (!(DECON_REPORT_KINDS as readonly string[]).includes(r.kind)) return [];
-    const kind = r.kind as DeconReportKind;
-    return [{ kind, unit: r.unit, dimension: r.dimension, updatedAt: r.updated_at }];
-  });
+      ? 'SELECT kind, unit, dimension, updated_at FROM closure_decon_report WHERE job_id=? AND kind=? ORDER BY unit ASC'
+      : 'SELECT kind, unit, dimension, updated_at FROM closure_decon_report WHERE job_id=? ORDER BY kind ASC, unit ASC';
+  const rows = (
+    kind !== undefined ? db.prepare(sql).all(jobId, kind) : db.prepare(sql).all(jobId)
+  ) as Omit<DeconReportSqlRow, 'job_id' | 'content_md' | 'anchors_json'>[];
+  const metas: DeconReportMeta[] = [];
+  for (const r of rows) {
+    if ((DECON_REPORT_KINDS as readonly string[]).includes(r.kind)) {
+      metas.push({
+        kind: r.kind as DeconReportKind,
+        unit: r.unit,
+        dimension: r.dimension,
+        updatedAt: r.updated_at,
+      });
+    }
+  }
+  return metas.sort((a, b) =>
+    a.kind !== b.kind
+      ? a.kind < b.kind
+        ? -1
+        : 1
+      : REPORT_UNIT_COLLATOR.compare(a.unit, b.unit) || a.unit.localeCompare(b.unit),
+  );
 }
 
 interface DeconReviewSqlRow {
@@ -921,12 +930,7 @@ export function listDeconReviews(jobId: string): DeconReviewRow[] {
 
 // ── 级联四清（F-02——materials:delete 扩展的 repository 面，W6 接 IPC）──
 
-/**
- * `decon:delete` 的 per-job 级联（W6 + E10.3b W1）：pass_state + B 三表（product/report/
- * review）+ job 行 + canon 条目（deleteDeconCanonEntriesByJob）单事务。**事实层三表
- * （facts/entity/dictionary）材料级保留**（F-07——其他 job 仍可继承同指纹 P1 产物；
- * 材料删除才走 deleteDeconProductsByMaterial 全清）。
- */
+/** `decon:delete` per-job cascade cleanup (keeps material-level facts/entity/dictionary/override). */
 export function deleteDeconJobCascade(jobId: string): void {
   const db = getDb();
   db.transaction(() => {
@@ -939,16 +943,7 @@ export function deleteDeconJobCascade(jobId: string): void {
   })();
 }
 
-/**
- * stale 确认重跑的状态复位（CR-5 + E10.3b M2）：清 **p2+** 的 pass_state 行 + canon 行 +
- * **B 两产物表**（product/report——旧指纹 findings/报告滞留 UI 的脏路径）+ 闸门行复位（单事务）。
- * 不清则旧 canon 行 hash 照样匹配 → 六域 skip → 旧材料锚点的 canon 终态 done（脏路径）。
- * P1 三 pass 行不清——新 derived_hash 下产物现值缺失，decideDeconPassReentry 自然 rerun
- * （材料级 P1 行由新指纹键控重新长出）。
- *
- * 闸门复位语义：**approved → pending**（新指纹的词典/canon/findings 是新产物，应再过闸——
- * 首本标定语义）；**off 保留**（用户常设配置不翻——重跑不复活已关的闸门）。
- */
+/** Reset p2+ pass states, canon/product/report rows, and approved review gates for a rerun. */
 export function resetDeconRerunState(
   jobId: string,
   updatedAt: string = new Date().toISOString(),
@@ -967,13 +962,7 @@ export function resetDeconRerunState(
   })();
 }
 
-/**
- * 材料删除级联四清：按 materialId 清本族八表 + canon（单事务）。
- * 匹配谓词 = material_ref 尾缀（恒 16 字符 `mat-<12hex>`）+ canon provenance 的 materialId
- * （json_extract——**生产写点值域**：本族唯一写点是 decon 管线/deconJob，material_ref 必经
- * shared-contracts deconMaterialRef 拼装）。pass_state 与 **B 三表**（job 键控无 material 列）
- * 经 job 集反查——B 三表的 IN 子查询置于 job 行删除**前**（谓词仍有效）。
- */
+/** Material deletion cascade: clears all deconstruction tables and canon rows in one transaction. */
 export function deleteDeconProductsByMaterial(materialId: string): void {
   const db = getDb();
   db.transaction(() => {
@@ -1001,6 +990,9 @@ export function deleteDeconProductsByMaterial(materialId: string): void {
     db.prepare('DELETE FROM closure_decon_job WHERE substr(material_ref, -16)=?').run(materialId);
     db.prepare('DELETE FROM closure_decon_facts WHERE substr(material_ref, -16)=?').run(materialId);
     db.prepare('DELETE FROM closure_decon_entity WHERE substr(material_ref, -16)=?').run(
+      materialId,
+    );
+    db.prepare('DELETE FROM closure_decon_entity_override WHERE substr(material_ref, -16)=?').run(
       materialId,
     );
     db.prepare('DELETE FROM closure_decon_dictionary WHERE substr(material_ref, -16)=?').run(

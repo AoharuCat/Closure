@@ -1074,3 +1074,108 @@ describe('WP-6 统一库页面外壳与 Master-Detail 右栏（PanelShell + Flue
     });
   });
 });
+
+describe('转入全局库菜单与沙盒/状态反馈', () => {
+  it('仅项目材料显示转入全局库；确认后调用 promoteMaterialToGlobal 并提示成功或未初始化', async () => {
+    const promoteSpy = vi.fn(async () => ({
+      ok: true,
+      oldMaterialId: 'mat-aaaaaaaaaaaa',
+      newMaterialId: 'mat-bbbbbbbbbbbb',
+      newMaterialRef: 'global:mat-bbbbbbbbbbbb',
+      migratedDeconJobs: 1,
+      migratedCraftRefs: 2,
+    }));
+    const refreshSpy = vi.fn(async () => []);
+    (window as any).closureDesktop.assets.promoteMaterialToGlobal = promoteSpy;
+    (window as any).closureDesktop.assets.listMaterials = refreshSpy;
+
+    seedState({ materialsList: [summaryFixture({ scope: 'project' })] });
+    const { unmount } = render(<MaterialsPage />);
+    fireEvent.click(getRowMenuItem('materials.promoteGlobal.action'));
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
+    act(() => useConfirmStore.getState().resolveConfirm(true));
+    await waitFor(() => {
+      expect(promoteSpy).toHaveBeenCalledWith({
+        materialId: 'mat-aaaaaaaaaaaa',
+        projectPath: '/proj-1',
+        projectId: '00001',
+      });
+      expect(
+        useToastStore
+          .getState()
+          .toasts.some((toast) => toast.message === 'materials.promoteGlobal.succeeded'),
+      ).toBe(true);
+    });
+    unmount();
+
+    promoteSpy.mockResolvedValueOnce({
+      ok: false,
+      error: 'global-library-uninitialized',
+      message: 'not ready',
+    } as any);
+    seedState({ materialsList: [summaryFixture({ scope: 'project' })] });
+    const second = render(<MaterialsPage />);
+    fireEvent.click(getRowMenuItem('materials.promoteGlobal.action'));
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
+    act(() => useConfirmStore.getState().resolveConfirm(true));
+    await waitFor(() => {
+      expect(
+        useToastStore
+          .getState()
+          .toasts.some((toast) => toast.message === 'materials.promoteGlobal.libraryUninitialized'),
+      ).toBe(true);
+    });
+    second.unmount();
+
+    promoteSpy.mockResolvedValueOnce({
+      ok: false,
+      error: 'pipeline-inflight',
+      message: 'busy',
+    } as any);
+    seedState({ materialsList: [summaryFixture({ scope: 'project' })] });
+    const third = render(<MaterialsPage />);
+    fireEvent.click(getRowMenuItem('materials.promoteGlobal.action'));
+    await waitFor(() => expect(useConfirmStore.getState().confirmOpen).toBe(true));
+    act(() => useConfirmStore.getState().resolveConfirm(true));
+    await waitFor(() => {
+      expect(
+        useToastStore
+          .getState()
+          .toasts.some((toast) => toast.message === 'materials.promoteGlobal.pipelineInflight'),
+      ).toBe(true);
+    });
+    third.unmount();
+  });
+
+  it('全局库材料隐藏转入全局库；00000 沙盒禁用转入全局库', () => {
+    seedState({
+      materialsScope: 'global',
+      materialsListLoadedFor: 'global',
+      materialsList: [summaryFixture({ scope: 'global', projectId: null })],
+    });
+    const globalView = render(<MaterialsPage />);
+    openMoreMenu(0);
+    expect(screen.queryByRole('menuitem', { name: 'materials.promoteGlobal.action' })).toBeNull();
+    globalView.unmount();
+
+    useAppStore.setState({
+      currentProject: { projectId: '00000', name: 'Sandbox', path: '/sandbox', type: 'novel' },
+      resolvedLocale: 'zh-CN',
+      agentPanelOpen: false,
+      mainView: 'page',
+      activePage: 'materials',
+    } as any);
+    useAppStore.setState({
+      materialsScope: 'project',
+      materialsListLoadedFor: 'project:00000',
+      materialsList: [summaryFixture({ scope: 'project', projectId: '00000' })],
+      materialsListLoading: false,
+      materialsListError: null,
+    } as any);
+    render(<MaterialsPage />);
+    expect(getRowMenuItem('materials.promoteGlobal.action')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+  });
+});

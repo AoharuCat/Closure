@@ -95,6 +95,9 @@ import { listDeconCanonEntries } from '../main/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { estimateDeconCost } from '../main/decon/deconBudget';
 import { reconcileStaleDeconJobsOnStartup } from '../main/decon/deconJob';
+import { createDeconQuerySliceHandlers, type DeconQuerySliceDeps } from '../main/ipc/deconQueryIpc';
+import { createDeconEntityOverrideHandlers } from '../main/ipc/deconEntityOverrideIpc';
+import { enrichDeconRunningProgressEvent } from '../main/decon/deconRun';
 import {
   installDeconLlmCoreProduction,
   __clearDeconLlmCoreForTest,
@@ -2318,6 +2321,476 @@ maybe(
         });
         mockResolveTaskModel.mockReset();
       }
+    });
+
+    it('decon:get summary view, decon:products pagination, decon:query-slice 6 slices, entity override mutations, and running progress enrichment', async () => {
+      const sliceMatId = 'mat-998877661122';
+      const mat: Material = {
+        ...mkMaterial(),
+        materialId: sliceMatId,
+        provenance: { ...mkMaterial().provenance, sourcePath: 'slice-test.txt' },
+      };
+      upsertMaterialRow(mat);
+      const handlers = createDeconIpcHandlers({
+        now: () => NOW,
+        readCurrentFingerprints: () => ({
+          materialContentHash: mat.contentHash,
+          derivedHash: 'sha256:' + 'b'.repeat(64),
+        }),
+        readMaterialDerivedText: () => '第1章 开篇\n\n沈砚走进天枢阁。',
+        event: mainFrame().event,
+      });
+      const created = await handlers.createDecon({ materialId: sliceMatId, tier: 'coarse' });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      const jobId = created.job.jobId;
+      const matRef = created.job.materialRef;
+      const derivedHash = created.job.derivedHash;
+
+      upsertDeconPassState({
+        jobId,
+        pass: 'p1b',
+        unit: '0',
+        status: 'done',
+        outputRef: 'facts:0',
+        outputHash: 'sha256:' + '1'.repeat(64),
+        updatedAt: NOW.toISOString(),
+      });
+      upsertDeconPassState({
+        jobId,
+        pass: 'p1b',
+        unit: '1',
+        status: 'skipped_error',
+        outputRef: null,
+        outputHash: null,
+        errorKind: 'content_filter',
+        errorNote: '审核跳过',
+        updatedAt: NOW.toISOString(),
+      });
+      upsertDeconPassState({
+        jobId,
+        pass: 'p2',
+        unit: 'world',
+        status: 'done',
+        outputRef: 'canon:world',
+        outputHash: 'sha256:' + '2'.repeat(64),
+        updatedAt: NOW.toISOString(),
+      });
+      closureDeconDb.replaceDeconEntities(matRef, derivedHash, [
+        {
+          materialRef: matRef,
+          derivedHash,
+          canonicalName: '沈砚',
+          type: 'person',
+          aliases: ['阿砚'],
+          mentions: [{ chapterIndex: 0, count: 4 }],
+          audit: {},
+        },
+        {
+          materialRef: matRef,
+          derivedHash,
+          canonicalName: '林栀',
+          type: 'person',
+          aliases: [],
+          mentions: [{ chapterIndex: 0, count: 2 }],
+          audit: {},
+        },
+        {
+          materialRef: matRef,
+          derivedHash,
+          canonicalName: '天枢阁',
+          type: 'organization',
+          aliases: [],
+          mentions: [{ chapterIndex: 0, count: 3 }],
+          audit: {},
+        },
+      ]);
+      closureDeconDb.upsertDeconDictionary({
+        materialRef: matRef,
+        derivedHash,
+        entries: [
+          { name: '沈砚', type: 'person', confidence: 0.9 },
+          { name: '天枢阁', type: 'organization', confidence: 0.85 },
+        ],
+      });
+      expect(
+        upsertDeconProduct({
+          jobId,
+          pass: 'p4:huoke',
+          unit: 'ch:0',
+          payload: {
+            findings: [
+              {
+                insight: '沈砚开篇立悬念，避免慢热铺陈。',
+                elaboration: '天枢阁冲突直接切入。',
+                evidence: [{ paraRange: { start: 0, end: 1 }, quote: '沈砚走进天枢阁。' }],
+                craftHint: null,
+              },
+            ],
+            synthesis: '开篇直入冲突。',
+          },
+          updatedAt: NOW.toISOString(),
+        }),
+      ).toBe(true);
+      expect(
+        upsertDeconProduct({
+          jobId,
+          pass: 'p4:qidaigan',
+          unit: 'ch:0',
+          payload: {
+            findings: [
+              {
+                insight: '期待感清晰。',
+                elaboration: '目标明确。',
+                evidence: [{ paraRange: { start: 0, end: 1 }, quote: '沈砚走进天枢阁。' }],
+                craftHint: null,
+              },
+            ],
+            synthesis: '节拍明快。',
+          },
+          updatedAt: NOW.toISOString(),
+        }),
+      ).toBe(true);
+      closureDeconDb.upsertDeconReport({
+        jobId,
+        kind: 'chapter_review',
+        unit: 'ch:0',
+        contentMd: '沈砚在天枢阁门前发现异常线索。',
+        anchors: [],
+        dimension: null,
+        updatedAt: NOW.toISOString(),
+      });
+
+      const summaryDetail = await handlers.getDecon({ jobId, view: 'summary' });
+      expect(summaryDetail?.view).toBe('summary');
+      expect(summaryDetail?.passStates).toEqual([]);
+      expect(summaryDetail?.canon).toEqual([]);
+      expect(summaryDetail?.entities).toEqual([]);
+      expect(summaryDetail?.summary?.skippedUnitsCount).toBe(1);
+      expect(summaryDetail?.summary?.entitiesCount).toBe(3);
+      expect(summaryDetail?.summary?.dictionaryCount).toBe(2);
+      expect(summaryDetail?.summary?.resumeNextChapter).toBe(2);
+
+      const fullDetail = await handlers.getDecon({ jobId });
+      expect(fullDetail?.entities).toHaveLength(3);
+      expect(fullDetail?.passStates).toHaveLength(3);
+
+      const pagedProducts = await handlers.productsDecon({
+        jobId,
+        limit: 1,
+        offset: 0,
+        metaOnly: true,
+      });
+      expect(pagedProducts.totalCount).toBe(2);
+      expect(pagedProducts.hasMore).toBe(true);
+      expect(pagedProducts.products).toHaveLength(1);
+      expect(pagedProducts.products[0]?.payload).toEqual({});
+
+      const adultMat: Material = {
+        ...mat,
+        materialId: 'mat-abcdef000002',
+        provenance: { ...mat.provenance, sourcePath: 'adult-ref.txt' },
+        ratingScope: 'adult_only',
+      };
+      upsertMaterialRow(adultMat);
+      upsertDeconJob({
+        ...created.job,
+        jobId: 'decon-abcdef000002',
+        materialRef: `global:${adultMat.materialId}`,
+        status: 'done',
+      });
+
+      const sliceDeps: DeconQuerySliceDeps = {
+        resolveAuthoritativeContext: () => ({
+          ok: true,
+          allowedProjectId: null,
+          activeProjectDir: null,
+          allowAdult: false,
+        }),
+        authorizeJob: (j, ctx) => {
+          if (!ctx.allowAdult && j.jobId === 'decon-abcdef000002') {
+            return { ok: false, reason: 'adult-restricted' };
+          }
+          return { ok: true, material: mat };
+        },
+        isShowcaseReadonly: () => false,
+        isMaterialAdultRestricted: (m) => m?.ratingScope === 'adult_only',
+        readDerivedText: () => '第1章 开篇\n\n沈砚走进天枢阁。',
+        jobDeps: {
+          readCurrentFingerprints: () => ({
+            materialContentHash: mat.contentHash,
+            derivedHash,
+          }),
+        },
+      };
+
+      const overrideHandlers = createDeconEntityOverrideHandlers({
+        resolveAuthoritativeContext: sliceDeps.resolveAuthoritativeContext,
+        authorizeJob: sliceDeps.authorizeJob,
+        now: () => NOW,
+      });
+      const rRename = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_rename',
+        sourceCanonical: '沈砚',
+        targetName: '沈砚之',
+      });
+      expect(rRename.ok).toBe(true);
+      if (rRename.ok) {
+        expect(rRename.overrideCount).toBe(1);
+        expect(rRename.downstreamStalePasses).toContain('p2');
+      }
+      const rAlias = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_alias_patch',
+        sourceCanonical: '林栀',
+        addAliases: ['小栀'],
+        removeAliases: [],
+      });
+      expect(rAlias.ok).toBe(true);
+      const rSelfMerge = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_merge',
+        sourceCanonical: '林栀',
+        targetName: '林栀',
+      });
+      expect(rSelfMerge.ok).toBe(false);
+      const rMerge = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_merge',
+        sourceCanonical: '林栀',
+        targetName: '沈砚之',
+      });
+      expect(rMerge.ok).toBe(true);
+      const rIgnore = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_ignore',
+        sourceCanonical: '天枢阁',
+        ignored: true,
+      });
+      expect(rIgnore.ok).toBe(true);
+      if (rIgnore.ok) expect(rIgnore.ignoredCount).toBe(1);
+
+      const sliceHandlers = createDeconQuerySliceHandlers(sliceDeps);
+      const sEntities = await sliceHandlers.querySlice({
+        jobId,
+        slice: 'entities',
+        includeIgnored: true,
+        limit: 10,
+      });
+      expect(sEntities.ok).toBe(true);
+      if (sEntities.ok && sEntities.slice === 'entities') {
+        expect(sEntities.overrideCount).toBe(3);
+        expect(sEntities.ignoredCount).toBe(1);
+        expect(sEntities.items.some((e) => e.canonicalName === '沈砚之')).toBe(true);
+      }
+
+      const sDict = await sliceHandlers.querySlice({ jobId, slice: 'dictionary', limit: 10 });
+      expect(sDict.ok).toBe(true);
+      if (sDict.ok && sDict.slice === 'dictionary') {
+        expect(sDict.items.some((d) => d.name === '天枢阁')).toBe(false);
+      }
+
+      const sSkipped = await sliceHandlers.querySlice({
+        jobId,
+        slice: 'skipped_units',
+        errorKind: 'content_filter',
+      });
+      expect(sSkipped.ok).toBe(true);
+      if (sSkipped.ok && sSkipped.slice === 'skipped_units') {
+        expect(sSkipped.totalCount).toBe(1);
+      }
+
+      const sLabels = await sliceHandlers.querySlice({ jobId, slice: 'chapter_labels' });
+      expect(sLabels.ok).toBe(true);
+
+      const sOpening = await sliceHandlers.querySlice({ jobId, slice: 'opening_reference' });
+      expect(sOpening.ok).toBe(true);
+      if (sOpening.ok && sOpening.slice === 'opening_reference') {
+        expect(sOpening.replacedProperNounCount).toBeGreaterThan(0);
+        expect(sOpening.sanitizedSummary).not.toContain('沈砚之');
+      }
+
+      const sAdultBlocked = await sliceHandlers.querySlice({
+        jobId: 'decon-abcdef000002',
+        slice: 'opening_reference',
+      });
+      expect(sAdultBlocked.ok).toBe(false);
+
+      const rResetOne = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'reset_one',
+        sourceCanonical: '天枢阁',
+      });
+      expect(rResetOne.ok).toBe(true);
+      const rResetAll = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'reset_all',
+      });
+      expect(rResetAll.ok).toBe(true);
+      if (rResetAll.ok) expect(rResetAll.overrideCount).toBe(0);
+
+      // Same-name type-only edit via upsert_rename succeeds, alias_patch->rename preserves aliases,
+      // and merging alphabetically smaller source ('林栀' < '沈砚') keeps target's sourceCanonical
+      const rSameNameType = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_rename',
+        sourceCanonical: '天枢阁',
+        targetName: '天枢阁',
+        targetType: 'organization',
+      });
+      expect(rSameNameType.ok).toBe(true);
+      const rMergeSmaller = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_merge',
+        sourceCanonical: '林栀',
+        targetName: '沈砚',
+      });
+      expect(rMergeSmaller.ok).toBe(true);
+      const sMergedTarget = await sliceHandlers.querySlice({
+        jobId,
+        slice: 'entities',
+        limit: 10,
+      });
+      expect(sMergedTarget.ok).toBe(true);
+      if (sMergedTarget.ok && sMergedTarget.slice === 'entities') {
+        const shen = sMergedTarget.items.find((e) => e.canonicalName === '沈砚');
+        const tian = sMergedTarget.items.find((e) => e.canonicalName === '天枢阁');
+        expect(tian?.type).toBe('organization');
+        expect(shen?.overrideState?.sourceCanonical).toBe('沈砚');
+        expect(shen?.overrideState?.mergedFrom).toEqual(['林栀']);
+      }
+      // Patch aliases first, then rename using the reported sourceCanonical ('沈砚') — must keep aliases & carry '林栀' along
+      const rPatchBeforeRename = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_alias_patch',
+        sourceCanonical: '沈砚',
+        addAliases: ['旧砚'],
+        removeAliases: [],
+      });
+      expect(rPatchBeforeRename.ok).toBe(true);
+      const rRenameAfterPatch = await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_rename',
+        sourceCanonical: '沈砚',
+        targetName: '沈砚真人',
+        targetType: 'person',
+      });
+      expect(rRenameAfterPatch.ok).toBe(true);
+      const sAfterCarry = await sliceHandlers.querySlice({
+        jobId,
+        slice: 'entities',
+        limit: 10,
+      });
+      expect(sAfterCarry.ok).toBe(true);
+      if (sAfterCarry.ok && sAfterCarry.slice === 'entities') {
+        const zhenren = sAfterCarry.items.find((e) => e.canonicalName === '沈砚真人');
+        expect(zhenren?.aliases).toEqual(expect.arrayContaining(['旧砚', '沈砚', '林栀']));
+        expect(sAfterCarry.items.some((e) => e.canonicalName === '林栀')).toBe(false);
+        expect(sAfterCarry.items.some((e) => e.canonicalName === '沈砚')).toBe(false);
+      }
+      await overrideHandlers.mutateEntityOverride({ jobId, action: 'reset_all' });
+
+      // Verify summary & full view both apply entity overrides and populate reportCounts
+      await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_rename',
+        sourceCanonical: '沈砚',
+        targetName: '沈砚之',
+      });
+      await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_alias_patch',
+        sourceCanonical: '沈砚',
+        addAliases: ['砚哥'],
+        removeAliases: [],
+      });
+      await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_alias_patch',
+        sourceCanonical: '沈砚',
+        addAliases: ['老沈'],
+        removeAliases: [],
+      });
+      await overrideHandlers.mutateEntityOverride({
+        jobId,
+        action: 'upsert_ignore',
+        sourceCanonical: '天枢阁',
+        ignored: true,
+      });
+      const sumAfter = await handlers.getDecon({ jobId, view: 'summary' });
+      const fullAfter = await handlers.getDecon({ jobId, view: 'full' });
+      expect(sumAfter?.reportCounts?.chapter_review).toBe(1);
+      expect(fullAfter?.reportCounts?.chapter_review).toBe(1);
+      expect(sumAfter?.summary?.entitiesCount).toBe(fullAfter?.entities.length);
+      const renamedFull = fullAfter?.entities.find((e) => e.canonicalName === '沈砚之');
+      expect(renamedFull?.aliases).toContain('砚哥');
+      expect(renamedFull?.aliases).toContain('老沈');
+
+      // Verify LIKE escaping on canon search
+      getDb()
+        .prepare(
+          'INSERT INTO closure_canon_entry (job_id, domain, name, payload_json, anchors_json, provenance_json) VALUES (?,?,?,?,?,?)',
+        )
+        .run(
+          jobId,
+          'world',
+          '常规条目',
+          JSON.stringify({ evidence: 'exact' }),
+          JSON.stringify([{ chapterIndex: 0, charStart: 0, charEnd: 1, paraStart: 0, paraEnd: 0 }]),
+          JSON.stringify({ source: 'decon', materialId: mat.materialId, bookTitle: null }),
+        );
+      const wildSearch = await sliceHandlers.querySlice({
+        jobId,
+        slice: 'canon',
+        search: '100%',
+      });
+      expect(wildSearch.ok).toBe(true);
+      if (wildSearch.ok && wildSearch.slice === 'canon') expect(wildSearch.totalCount).toBe(0);
+
+      // Verify stale summary clears derived counts
+      const staleHandlers = createDeconIpcHandlers({
+        now: () => NOW,
+        readCurrentFingerprints: () => ({
+          materialContentHash: mat.contentHash,
+          derivedHash: 'sha256:' + 'f'.repeat(64),
+        }),
+        readMaterialDerivedText: () => 'changed',
+        event: mainFrame().event,
+      });
+      const staleSummary = await staleHandlers.getDecon({ jobId, view: 'summary' });
+      expect(staleSummary?.fresh).toBe(false);
+      expect(staleSummary?.reportCounts).toEqual({});
+      expect(staleSummary?.summary?.entitiesCount).toBe(0);
+      expect(staleSummary?.summary?.dictionaryCount).toBe(0);
+      expect(staleSummary?.summary?.canonCountsByDomain).toEqual({});
+
+      // Verify showcase sandbox blocks override mutations
+      const sandboxOverride = createDeconEntityOverrideHandlers({
+        resolveAuthoritativeContext: sliceDeps.resolveAuthoritativeContext,
+        authorizeJob: sliceDeps.authorizeJob,
+        isShowcaseReadonly: () => true,
+        now: () => NOW,
+      });
+      const blockedShowcase = await sandboxOverride.mutateEntityOverride({
+        jobId,
+        action: 'reset_all',
+      });
+      expect(blockedShowcase.ok).toBe(false);
+
+      const enriched = enrichDeconRunningProgressEvent(
+        { jobId, status: 'running', pass: 'p1b', unit: '0' },
+        { totalTokens: 500, calls: 2, estimated: true },
+        { done: 1, total: 2, failed: 1 },
+      );
+      expect(enriched).toMatchObject({
+        costTokens: 500,
+        costCalls: 2,
+        costEstimated: true,
+        passDone: 1,
+        passTotal: 2,
+        passFailed: 1,
+      });
     });
   },
 );

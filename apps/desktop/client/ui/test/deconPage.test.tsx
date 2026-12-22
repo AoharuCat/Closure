@@ -34,6 +34,8 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 
 import { DeconPage } from '../src/features/decon/DeconPage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useCocreationModalStore } from '../src/features/cocreation/cocreationModalStore';
+import { parseDeconArcOptions } from '../src/features/decon/DeconUnitFilterBar';
 import { useConfirmStore } from '../src/shared/store/confirmStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
@@ -1782,5 +1784,391 @@ describe('切卡与切 tab 内容留存回归（Issue 3）', () => {
       });
     });
     requestConfirmSpy.mockRestore();
+  });
+
+  it('openDeconJob 切换至拆书页并选中目标会话；running 事件按 pass 切换/节流刷新 summary', async () => {
+    getJobSpy.mockResolvedValue(detailFixture({ job: jobFixture({ status: 'running' }) }));
+    reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
+    useAppStore.setState({ activePage: 'materials', deconSelectedJobId: null } as any);
+    useAppStore.getState().openDeconJob('decon-aaaaaaaaaaaa');
+    expect(useAppStore.getState().activePage).toBe('decon');
+    expect(useAppStore.getState().deconSelectedJobId).toBe('decon-aaaaaaaaaaaa');
+
+    getJobSpy.mockClear();
+    reportsSpy.mockClear();
+    useAppStore.getState().handleDeconProgress({
+      jobId: 'decon-aaaaaaaaaaaa',
+      pass: 'p1b',
+      unit: '1',
+      status: 'running',
+      elapsedMs: 1000,
+      passDone: 1,
+      passTotal: 20,
+      costTokens: 1234,
+      costCalls: 2,
+    });
+    expect(useAppStore.getState().deconProgress['decon-aaaaaaaaaaaa']?.costTokens).toBe(1234);
+    await waitFor(() => {
+      expect(getJobSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', view: 'summary' });
+    });
+    getJobSpy.mockClear();
+    useAppStore.getState().handleDeconProgress({
+      jobId: 'decon-aaaaaaaaaaaa',
+      pass: 'p1b',
+      unit: '2',
+      status: 'running',
+      elapsedMs: 1200,
+      passDone: 2,
+      passTotal: 20,
+      costTokens: 1500,
+      costCalls: 3,
+    });
+    expect(getJobSpy).not.toHaveBeenCalled();
+  });
+
+  it('带入开篇竞技场参考按钮调用 opening_reference 并打开竞技场弹窗', async () => {
+    const querySliceSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      slice: 'opening_reference',
+      sourceLabel: '样本小说',
+      sanitizedSummary: '开篇结构摘要',
+      replacedProperNounCount: 2,
+      antiClicheHints: ['避免开篇独白'],
+    });
+    (window as any).closureDesktop.decon.deconQuerySlice = querySliceSpy;
+    useCocreationModalStore.getState().closeDrawModal();
+    getJobSpy.mockResolvedValue(detailFixture());
+    reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
+    useAppStore.setState({
+      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+    } as any);
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      mainView: 'page',
+      activePage: 'decon',
+      agentPanelOpen: false,
+      deconJobs: [detailFixture().job],
+      deconJobsLoaded: true,
+      deconSelectedJobId: detailFixture().job.jobId,
+      deconDetail: null,
+      deconDetailLoading: false,
+      deconDetailError: null,
+      deconOutputTab: 'reading',
+      deconReportMetas: [],
+      deconReportMetasLoadedFor: null,
+      deconReportContent: null,
+      deconReportContentKey: null,
+      deconReportCache: {},
+    } as any);
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-action="handoff-opening-arena"]')).toBeTruthy();
+    });
+    fireEvent.click(query('[data-decon-action="handoff-opening-arena"]'));
+    await waitFor(() => {
+      expect(querySliceSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          jobId: 'decon-aaaaaaaaaaaa',
+          slice: 'opening_reference',
+          targetProjectPath: '/proj-1',
+        }),
+      );
+      expect(useCocreationModalStore.getState().open).toBe(true);
+      expect(useCocreationModalStore.getState().mode).toBe('opening');
+      expect(useCocreationModalStore.getState().openingReference?.sourceLabel).toBe('样本小说');
+    });
+    useCocreationModalStore.getState().closeDrawModal();
+    delete (window as any).closureDesktop.decon.deconQuerySlice;
+  });
+
+  it('00000 只读沙盒下实体词表抽屉显示只读提示且禁用写入；带入竞技场按钮禁用', async () => {
+    const querySliceSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      slice: 'entities',
+      items: [],
+      overrideCount: 0,
+      ignoredCount: 0,
+      totalCount: 0,
+      hasMore: false,
+    });
+    (window as any).closureDesktop.decon.deconQuerySlice = querySliceSpy;
+    getJobSpy.mockResolvedValue(detailFixture());
+    reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
+    useAppStore.setState({
+      currentProject: {
+        projectId: '00000',
+        name: 'Sandbox',
+        path: '/sandbox',
+        type: 'novel',
+        isSandboxShowcase: true,
+      },
+    } as any);
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      mainView: 'page',
+      activePage: 'decon',
+      agentPanelOpen: false,
+      deconJobs: [detailFixture().job],
+      deconJobsLoaded: true,
+      deconSelectedJobId: detailFixture().job.jobId,
+      deconDetail: null,
+      deconDetailLoading: false,
+      deconDetailError: null,
+      deconOutputTab: 'reading',
+      deconReportMetas: [],
+      deconReportMetasLoadedFor: null,
+      deconReportContent: null,
+      deconReportContentKey: null,
+      deconReportCache: {},
+    } as any);
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-action="handoff-opening-arena"]')).toBeTruthy();
+      expect(query('[data-decon-action="open-entity-drawer"]')).toBeTruthy();
+    });
+    expect(
+      (query('[data-decon-action="handoff-opening-arena"]') as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(query('[data-decon-action="open-entity-drawer"]'));
+    await waitFor(() => {
+      expect(query('[data-testid="decon-entity-readonly-notice"]')).toBeTruthy();
+      expect(querySliceSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ jobId: 'decon-aaaaaaaaaaaa', slice: 'entities' }),
+      );
+    });
+    delete (window as any).closureDesktop.decon.deconQuerySlice;
+  });
+
+  it('parseDeconArcOptions 读取真源 fromChapter/toChapter，过滤保留 0-based', () => {
+    const arcs = parseDeconArcOptions([
+      {
+        unit: 'arcs',
+        payload: {
+          arcs: [
+            { index: 0, title: null, fromChapter: 0, toChapter: 9, chapterCount: 10 },
+            { index: 1, title: '起势卷', fromChapter: 10, toChapter: 24, chapterCount: 15 },
+          ],
+        },
+      },
+    ]);
+    expect(arcs).toEqual([
+      { id: 'arc:0', index: 1, chapterStart: 0, chapterEnd: 9, label: undefined },
+      { id: 'arc:1', index: 2, chapterStart: 10, chapterEnd: 24, label: '起势卷' },
+    ]);
+  });
+
+  it('canon 搜索无匹配时保留顶部搜索框与域筛选条（不退回全量空态卸载控件）', async () => {
+    const querySliceSpy = vi.fn().mockImplementation((input: { search?: string }) =>
+      Promise.resolve({
+        ok: true,
+        slice: 'canon',
+        items: input.search
+          ? []
+          : [
+              {
+                jobId: 'decon-aaaaaaaaaaaa',
+                domain: 'character',
+                name: '沈青',
+                payload: { evidence: 'exact', identity: '主角' },
+                anchors: [{ chapterIndex: 0, paraStart: 0, paraEnd: 1 }],
+                provenance: {
+                  source: 'decon',
+                  materialId: 'mat-aaaaaaaaaaaa',
+                  bookTitle: '小说一',
+                },
+              },
+            ],
+        totalCount: input.search ? 0 : 1,
+        hasMore: false,
+      }),
+    );
+    (window as any).closureDesktop.decon.deconQuerySlice = querySliceSpy;
+    getJobSpy.mockResolvedValue(
+      detailFixture({
+        canon: [
+          {
+            jobId: 'decon-aaaaaaaaaaaa',
+            domain: 'character',
+            name: '沈青',
+            payload: { evidence: 'exact', identity: '主角' },
+            anchors: [{ chapterIndex: 0, paraStart: 0, paraEnd: 1 }],
+            provenance: { source: 'decon', materialId: 'mat-aaaaaaaaaaaa', bookTitle: '小说一' },
+          },
+        ],
+      }),
+    );
+    reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
+    seedState({
+      deconJobs: [jobFixture({ status: 'done' })],
+      deconJobsLoaded: true,
+      deconSelectedJobId: 'decon-aaaaaaaaaaaa',
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-tab="canon"]')).toBeTruthy();
+    });
+    fireEvent.click(query('[data-decon-tab="canon"]'));
+    await waitFor(() => {
+      expect(query('[data-decon-field="canon-search"]')).toBeTruthy();
+    });
+    const searchInput = query('[data-decon-field="canon-search"]') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: '不存在的词条' } });
+    await waitFor(() => {
+      expect(query('[data-decon-canon-empty-filter="true"]')).toBeTruthy();
+    });
+    expect(document.querySelector('[data-decon-field="canon-search"]')).not.toBeNull();
+    expect(document.querySelector('.decon-canontoolbar')).not.toBeNull();
+    delete (window as any).closureDesktop.decon.deconQuerySlice;
+  });
+
+  it('view=summary 空数组态从 activeDetail.summary 渲染进度与设定计数', async () => {
+    getJobSpy.mockResolvedValue(
+      detailFixture({
+        view: 'summary',
+        passStates: [],
+        canon: [],
+        summary: {
+          passSummaries: [
+            {
+              pass: 'p1b',
+              total: 10,
+              done: 6,
+              running: 1,
+              failed: 0,
+              capped: 0,
+              skippedError: 0,
+              pending: 3,
+            },
+          ],
+          skippedUnitsCount: 0,
+          canonCountsByDomain: { character: 4, world: 2 },
+          dictionaryCount: 12,
+          entitiesCount: 8,
+          resumeNextChapter: null,
+        },
+      }),
+    );
+    reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
+    seedState({
+      deconJobs: [jobFixture({ status: 'running' })],
+      deconJobsLoaded: true,
+      deconSelectedJobId: 'decon-aaaaaaaaaaaa',
+    });
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-pass="p1b"]').textContent).toContain('6/10');
+      expect(query('[data-decon-tab="canon"]').textContent).toContain('6');
+    });
+  });
+
+  it('运行中 loadDeconSummary 合入新 summary 时不被旧 full 数组遮蔽，且后续 full 刷新清除 summary', async () => {
+    const initialFull = detailFixture({
+      view: 'full',
+      canon: [
+        {
+          jobId: 'decon-aaaaaaaaaaaa',
+          domain: 'character',
+          name: '旧人物',
+          payload: { evidence: 'exact' },
+          anchors: [{ chapterIndex: 0, paraStart: 0, paraEnd: 1 }],
+          provenance: { source: 'decon', materialId: 'mat-aaaaaaaaaaaa', bookTitle: '小说一' },
+        },
+      ],
+    });
+    const liveSummary = detailFixture({
+      view: 'summary',
+      passStates: [],
+      canon: [],
+      summary: {
+        passSummaries: [
+          {
+            pass: 'p1b',
+            total: 10,
+            done: 8,
+            running: 1,
+            failed: 0,
+            capped: 0,
+            skippedError: 0,
+            pending: 1,
+          },
+        ],
+        skippedUnitsCount: 0,
+        canonCountsByDomain: { character: 5, world: 3 },
+        dictionaryCount: 15,
+        entitiesCount: 9,
+        resumeNextChapter: null,
+      },
+    });
+    const terminalFull = detailFixture({
+      view: 'full',
+      job: jobFixture({ status: 'done' }),
+      passStates: [
+        {
+          jobId: 'decon-aaaaaaaaaaaa',
+          pass: 'p1b',
+          unit: '0',
+          status: 'done',
+          outputRef: 'facts:0',
+          outputHash: null,
+          updatedAt: '2026-09-05T00:00:00.000Z',
+        },
+      ],
+      canon: [
+        {
+          jobId: 'decon-aaaaaaaaaaaa',
+          domain: 'world',
+          name: '新设定',
+          payload: { evidence: 'exact' },
+          anchors: [{ chapterIndex: 0, paraStart: 0, paraEnd: 1 }],
+          provenance: { source: 'decon', materialId: 'mat-aaaaaaaaaaaa', bookTitle: '小说一' },
+        },
+      ],
+    });
+
+    getJobSpy.mockImplementation(async (input?: unknown) => {
+      const view =
+        input && typeof input === 'object' ? (input as { view?: string }).view : undefined;
+      if (view === 'summary') return liveSummary;
+      return view === 'full' ? terminalFull : initialFull;
+    });
+    reportsSpy.mockResolvedValue({ fresh: true, list: [], report: null });
+    seedState({
+      deconJobs: [jobFixture({ status: 'running' })],
+      deconJobsLoaded: true,
+      deconSelectedJobId: 'decon-aaaaaaaaaaaa',
+    });
+
+    await act(async () => {
+      render(<DeconPage />);
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-pass="p1b"]').textContent).toContain('2/3');
+      expect(query('[data-decon-tab="canon"]').textContent).toContain('1');
+    });
+
+    await act(async () => {
+      await useAppStore.getState().loadDeconSummary('decon-aaaaaaaaaaaa');
+    });
+    await waitFor(() => {
+      expect(query('[data-decon-pass="p1b"]').textContent).toContain('8/10');
+      expect(query('[data-decon-tab="canon"]').textContent).toContain('8');
+    });
+
+    await act(async () => {
+      await useAppStore.getState().loadDeconJobDetail('decon-aaaaaaaaaaaa', true, 'full');
+    });
+    expect(useAppStore.getState().deconDetail?.summary).toBeUndefined();
+    await waitFor(() => {
+      expect(query('[data-decon-pass="p1b"]').textContent).toContain('1/1');
+      expect(query('[data-decon-tab="canon"]').textContent).toContain('1');
+    });
   });
 });

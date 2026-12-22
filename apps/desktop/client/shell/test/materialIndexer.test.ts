@@ -87,6 +87,17 @@ import {
   deleteMaterialRows,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
+import { ensureGlobalMaterialChunkSchemaAndMigrate } from '../main/db/globalMaterialChunkMigrations';
+import {
+  LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD,
+  bindMaterialVectorBackfillShutdownSignal,
+  disposeMaterialVectorBackfillQueue,
+  enqueueMaterialVectorBackfill,
+  isLocalFreeMaterialEmbeddingOwner,
+  resetMaterialVectorBackfillQueueForTest,
+  waitForMaterialVectorBackfillIdle,
+} from '../main/db/materialVectorBackfillQueue';
+import { searchGlobalMaterialsForRecall } from '../main/db/closureRetrieval';
 import {
   reindexAllCraft,
   getCurrentCraftVecDim,
@@ -255,9 +266,9 @@ function materialRowsRaw(materialId: string) {
 function craftRowsRaw(materialId: string) {
   return getDb()
     .prepare(
-      "SELECT * FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'",
+      'SELECT * FROM closure_global_material_chunk WHERE material_id=? ORDER BY chapter_index ASC, chunk_no ASC',
     )
-    .all(`mat:${materialId}.ch%`) as Array<Record<string, unknown>>;
+    .all(materialId) as Array<Record<string, unknown>>;
 }
 
 function vecRows(entryPrefix: string) {
@@ -413,7 +424,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     __clearMaterialLLMCoreForTest();
     getDb().exec('DELETE FROM closure_material');
     getDb().exec("DELETE FROM closure_entry WHERE source_kind='material'");
-    getDb().exec("DELETE FROM closure_craft_entry WHERE source_kind='material_chunk'");
+    getDb().exec('DELETE FROM closure_global_material_chunk');
     rmSync(path.join(PROJECT_DIR, 'materials'), { recursive: true, force: true });
     rmSync(GLOBAL_MATERIALS, { recursive: true, force: true });
     // 清孤儿 vec 行（vec0 点删按 PK——canonical 支持面；测试库全量清，mirror
@@ -799,35 +810,19 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     expect(materialRowsRaw(id3)).toHaveLength(0);
   });
 
-  it('F-01 反向：craft orphan 清扫收窄——material_chunk 行存活，ghost craft_md 行照删', async () => {
-    // 全局车道材料入库。
+  it('global material chunks stay isolated from craft orphan cleanup while ghost craft_md rows are purged', async () => {
     writeGlobalSource('craft-lecture.txt', chapteredNovel(3));
     const { deps, calls } = embedCountingDeps();
     const res = await registerMaterial({ scope: 'global' }, 'craft-lecture.txt', deps);
     const materialId = res.materialId!;
-    const matCraftRows = craftRowsRaw(materialId);
-    expect(matCraftRows.length).toBeGreaterThan(0);
-    expect(calls).toHaveLength(0); // Root R6: global native model consumer remains unreleased.
-    if (isSqliteVecAvailable()) {
-      expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
-      // Honest pre-existing vector projection: this tests orphan preservation,
-      // not generation through an unqualified global embed callback.
-      const insert = getDb().prepare(
-        'INSERT INTO closure_craft_vec (vector_id,craft_id,craft_type,source_kind,vector_kind,embedding) VALUES (?,?,?,?,?,?)',
-      );
-      for (const row of matCraftRows)
-        insert.run(
-          row.craft_id,
-          row.craft_id,
-          'material',
-          'material_chunk',
-          'chunk',
-          Buffer.from(new Float32Array(vec1024()).buffer),
-        );
-      expect(craftVecRows(`mat:${materialId}`).length).toBe(matCraftRows.length);
-    }
+    const globalChunks = craftRowsRaw(materialId);
+    expect(globalChunks.length).toBeGreaterThan(0);
+    expect(calls).toHaveLength(0);
+    const craftMatRows = getDb()
+      .prepare("SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk'")
+      .get() as { n: number };
+    expect(craftMatRows.n).toBe(0);
 
-    // ghost craft_md 行（bundled|user 值域——盘上无对应文档，应被清扫）。
     getDb()
       .prepare(
         `INSERT INTO closure_craft_entry (craft_id, craft_type, source_kind, name, body_text, content_hash)
@@ -835,21 +830,16 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
       )
       .run('ghost-craft', 'plot', 'user', '幽灵卡', '盘上已删的手艺卡正文', 'sha256:deadbeef');
 
-    // craft KB 目录为空（TEST_HOME/.orison/craft-kb 不存在）→ 扫描集空。
     await scanAndReindexCraftKb({ resolveModel: () => null });
 
-    // 🔑 F-01：material_chunk 行存活（收窄谓词），ghost craft_md 行删除（craft 扫描照常管理自家行）。
-    expect(craftRowsRaw(materialId)).toHaveLength(matCraftRows.length);
+    expect(craftRowsRaw(materialId)).toHaveLength(globalChunks.length);
     const ghost = getDb()
       .prepare('SELECT COUNT(*) AS n FROM closure_craft_entry WHERE craft_id=?')
       .get('ghost-craft') as { n: number };
     expect(ghost.n).toBe(0);
-    if (isSqliteVecAvailable()) {
-      expect(craftVecRows(`mat:${materialId}`).length).toBe(matCraftRows.length);
-    }
   });
 
-  it('全局车道 INSERT 钉死（closure_craft_entry / craft_vec / craft FTS）', async () => {
+  it('global lane writes dedicated closure_global_material_chunk + trigram FTS5 with zero closure_craft_entry pollution', async () => {
     writeGlobalSource('craft-lecture.txt', chapteredNovel(3));
     const { deps, calls } = embedCountingDeps();
     const res = await registerMaterial({ scope: 'global' }, 'craft-lecture.txt', deps);
@@ -864,26 +854,61 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     const rows = craftRowsRaw(materialId);
     expect(rows.length).toBeGreaterThanOrEqual(3);
     for (const r of rows) {
-      expect(r.craft_type).toBe('material');
-      expect(r.source_kind).toBe('material_chunk');
-      expect(r.tags).toBeNull();
-      expect(r.source).toBe('craft-lecture'); // source = 材料名
+      expect(r.material_id).toBe(materialId);
+      expect(r.rating_scope).toBe('general');
       expect(r.model).toBeNull();
       expect(r.dim).toBeNull();
       expect(r.content_hash).toBeNull();
-      expect(String(r.craft_id).startsWith(`mat:${materialId}.ch`)).toBe(true);
+      expect(String(r.chunk_id).startsWith(`mat:${materialId}.ch`)).toBe(true);
       expect(String(r.name)).toMatch(/^craft-lecture·第 \d+ 章·c\d+$/);
     }
     expect(calls).toHaveLength(0);
-    if (isSqliteVecAvailable()) expect(craftVecRows(`mat:${materialId}`)).toHaveLength(0);
-    // craft FTS 命中（增强不另建——searchCraft/query_craft 管线零改动含它）。
-    const ftsHit = getDb()
-      .prepare('SELECT craft_id FROM closure_craft_fts WHERE closure_craft_fts MATCH ?')
-      .all('墨墨墨') as Array<{ craft_id: string }>;
-    expect(ftsHit.length).toBeGreaterThan(0);
-    expect(ftsHit.every((h) => h.craft_id.startsWith(`mat:${materialId}.ch`))).toBe(true);
+    const polluted = getDb()
+      .prepare("SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk'")
+      .get() as { n: number };
+    expect(polluted.n).toBe(0);
 
-    // 全局车道登记行的 chunk_spans 回填（F-02 全局车道 span 唯一落点）。
+    const ftsHit = getDb()
+      .prepare(
+        'SELECT chunk_id FROM closure_global_material_chunk_fts WHERE closure_global_material_chunk_fts MATCH ?',
+      )
+      .all('墨墨墨') as Array<{ chunk_id: string }>;
+    expect(ftsHit.length).toBeGreaterThan(0);
+    expect(ftsHit.every((h) => h.chunk_id.startsWith(`mat:${materialId}.ch`))).toBe(true);
+
+    const recallHits = searchGlobalMaterialsForRecall({
+      query: '墨墨墨',
+      limit: 5,
+      allowAdult: false,
+    });
+    expect(recallHits.map((h) => h.materialId)).toContain(materialId);
+    const shortRecallHits = searchGlobalMaterialsForRecall({
+      query: '墨墨',
+      limit: 5,
+      allowAdult: false,
+    });
+    expect(shortRecallHits.map((h) => h.materialId)).toContain(materialId);
+    const quotedShortRecallHits = searchGlobalMaterialsForRecall({
+      query: '"墨墨"',
+      limit: 5,
+      allowAdult: false,
+    });
+    expect(quotedShortRecallHits.map((h) => h.materialId)).toContain(materialId);
+
+    getDb()
+      .prepare(
+        "UPDATE closure_global_material_chunk SET rating_scope='adult_only' WHERE material_id=?",
+      )
+      .run(materialId);
+    const blocked = searchGlobalMaterialsForRecall({
+      query: '墨墨墨',
+      limit: 5,
+      allowAdult: false,
+    });
+    expect(blocked.some((h) => h.materialId === materialId && h.snippet.length > 0)).toBe(false);
+    const allowed = searchGlobalMaterialsForRecall({ query: '墨墨墨', limit: 5, allowAdult: true });
+    expect(allowed.some((h) => h.materialId === materialId && h.snippet.length > 0)).toBe(true);
+
     expect(row.chunkSpans).toHaveLength(rows.length);
   });
 
@@ -1067,7 +1092,7 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     const materialId = res.materialId!;
     const rows = craftRowsRaw(materialId);
     expect(rows.length).toBeGreaterThan(0);
-    const craftIds = rows.map((r) => String(r.craft_id));
+    const craftIds = rows.map((r) => String(r.chunk_id));
 
     // 混入非材料 craft_id 与未知材料行（登记缺失）——不炸、缺席。
     const reg = getMaterialRow(materialId)!;
@@ -1177,16 +1202,14 @@ describe.skipIf(!sqliteUsable)('materialIndexer DB integration (Story 10.1 Wave 
     for (const r of rowsAfterFirst) expect(r.content_hash).toBeNull(); // pending（无模型）
 
     // 哨兵：固定 updated_at——重写会刷 datetime('now')，哨兵保持即零重写。
-    getDb().exec(
-      "UPDATE closure_craft_entry SET updated_at='2000-01-01 00:00:00' WHERE source_kind='material_chunk'",
-    );
+    getDb().exec("UPDATE closure_global_material_chunk SET updated_at='2000-01-01 00:00:00'");
     getDb().exec("UPDATE closure_material SET updated_at='2000-01-01 00:00:00'");
 
     const r2 = await backfillGlobalMaterials(noModel);
     expect(r2.registered).toBe(0);
     expect(r2.skipped).toBe(1);
     const craftTs = getDb()
-      .prepare("SELECT updated_at FROM closure_craft_entry WHERE source_kind='material_chunk'")
+      .prepare('SELECT updated_at FROM closure_global_material_chunk')
       .all() as Array<{ updated_at: string }>;
     expect(craftTs.length).toBe(rowsAfterFirst.length);
     expect(craftTs.every((t) => t.updated_at === '2000-01-01 00:00:00')).toBe(true);
@@ -1793,6 +1816,176 @@ describe.skipIf(!sqliteUsable)(
       // 4) 收敛：再跑一遍 hash-skip 零重嵌（终态稳定，不反复重写）。
       const again = await reindexMaterial(materialId, dim4096Deps);
       expect(again.outcome).toBe('hash-skip');
+    });
+
+    it('migrates legacy material_chunk rows out of closure_craft_entry idempotently and retires old payloads', () => {
+      const db = getDb();
+      const legacyMatId = 'mat-abcdef123456';
+      const legacyChunkId = `mat:${legacyMatId}.ch2#c1`;
+      db.prepare(
+        `INSERT INTO closure_craft_entry
+           (craft_id, craft_type, source_kind, name, body_text, rating_scope, content_hash, model, dim)
+         VALUES (?, 'material', 'material_chunk', ?, ?, 'general', ?, 'm1', 768)`,
+      ).run(legacyChunkId, '旧全局小说·第3章·c1', '旧全局材料迁移正文玄铁重剑', 'hash-legacy');
+      db.prepare(
+        `INSERT INTO closure_vector_payload
+           (payload_key, lane, owner_kind, entry_id, vector_id, binding_json, payload_json, source_json, policy, owner_hash, retired)
+         VALUES ('pk-legacy-mat', 'craft', 'craft', ?, ?, '{}', '{}', '{}', 'pol', 'hash-legacy', 0)`,
+      ).run(legacyChunkId, legacyChunkId);
+
+      const first = ensureGlobalMaterialChunkSchemaAndMigrate(db);
+      expect(first.migratedRows).toBe(1);
+      expect(first.retiredPayloads).toBe(1);
+      expect(
+        (
+          db
+            .prepare(
+              "SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk'",
+            )
+            .get() as { n: number }
+        ).n,
+      ).toBe(0);
+      const migrated = db
+        .prepare('SELECT * FROM closure_global_material_chunk WHERE chunk_id=?')
+        .get(legacyChunkId) as Record<string, unknown>;
+      expect(migrated.material_id).toBe(legacyMatId);
+      expect(migrated.chapter_index).toBe(2);
+      expect(migrated.chunk_no).toBe(1);
+      expect(
+        (
+          db
+            .prepare("SELECT retired FROM closure_vector_payload WHERE payload_key='pk-legacy-mat'")
+            .get() as { retired: number }
+        ).retired,
+      ).toBe(1);
+      const fts = db
+        .prepare(
+          'SELECT chunk_id FROM closure_global_material_chunk_fts WHERE closure_global_material_chunk_fts MATCH ?',
+        )
+        .all('"玄铁重剑"') as Array<{ chunk_id: string }>;
+      expect(fts.map((r) => r.chunk_id)).toContain(legacyChunkId);
+
+      const second = ensureGlobalMaterialChunkSchemaAndMigrate(db);
+      expect(second.migratedRows).toBe(0);
+
+      if (isSqliteVecAvailable()) {
+        db.prepare(
+          'INSERT INTO closure_craft_vec (vector_id,craft_id,craft_type,source_kind,vector_kind,embedding) VALUES (?,?,?,?,?,?)',
+        ).run(
+          legacyChunkId,
+          legacyChunkId,
+          'material',
+          'material_chunk',
+          'chunk',
+          Buffer.from(new Float32Array(vec1024()).buffer),
+        );
+        const third = ensureGlobalMaterialChunkSchemaAndMigrate(db);
+        expect(third.migratedRows).toBe(0);
+        expect(third.cleanedVecRows).toBeGreaterThanOrEqual(1);
+        expect(craftVecRows(`mat:${legacyMatId}`)).toHaveLength(0);
+      }
+    });
+
+    it('defers >=100-chunk material vectors during import and enforces local-free, sandbox, and shutdown gates', async () => {
+      resetMaterialVectorBackfillQueueForTest();
+      const bigChapters = Array.from(
+        { length: LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD + 5 },
+        (_, i) => `第${i + 1}章 远航\n\n${'星辰大海与孤帆远影交织在长夜的潮汐之中。'.repeat(12)}`,
+      ).join('\n\n');
+      writeGlobalSource('huge-novel.txt', bigChapters);
+      const { deps, calls } = embedCountingDeps();
+      const res = await registerMaterial({ scope: 'global' }, 'huge-novel.txt', deps);
+      expect(res.outcome).toBe('registered');
+      const materialId = res.materialId!;
+      const chunks = craftRowsRaw(materialId);
+      expect(chunks.length).toBeGreaterThanOrEqual(LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD);
+      expect(calls).toHaveLength(0);
+      expect(chunks.every((c) => c.content_hash === null)).toBe(true);
+
+      const hits = searchGlobalMaterialsForRecall({
+        query: '孤帆远影',
+        limit: 5,
+        allowAdult: false,
+      });
+      expect(hits.map((h) => h.materialId)).toContain(materialId);
+
+      expect(
+        isLocalFreeMaterialEmbeddingOwner({
+          provider: { descriptor: { mode: 'remote', endpointIdentity: 'https://api.example.com' } },
+        } as never),
+      ).toBe(false);
+      expect(
+        isLocalFreeMaterialEmbeddingOwner({
+          provider: { descriptor: { mode: 'local' } },
+        } as never),
+      ).toBe(true);
+      expect(
+        enqueueMaterialVectorBackfill(
+          { materialId, scope: 'global', projectId: null, expectedHash: 'h-remote' },
+          { isLocalFreeOwner: () => false },
+        ),
+      ).toBe(false);
+      expect(
+        enqueueMaterialVectorBackfill(
+          { materialId, scope: 'project', projectId: '00000', expectedHash: 'h-sandbox' },
+          { isLocalFreeOwner: () => true },
+        ),
+      ).toBe(false);
+
+      const regRow = getMaterialRow(materialId)!;
+      const expectedMaterialHash = createHash('sha256')
+        .update(
+          JSON.stringify({
+            titles: regRow.chapters.map((c) => c.title),
+            chunks: chunks.map((c) => String(c.body_text)),
+          }),
+        )
+        .digest('hex');
+
+      const batchSizes: number[] = [];
+      expect(
+        enqueueMaterialVectorBackfill(
+          { materialId, scope: 'global', projectId: null, expectedHash: expectedMaterialHash },
+          {
+            isLocalFreeOwner: () => true,
+            batchSize: 32,
+            yieldMs: 0,
+            embedBatch: async (texts) => {
+              batchSizes.push(texts.length);
+              return { model: 'local-bge', vectors: texts.map(() => [0.1, 0.2, 0.3]) };
+            },
+          },
+        ),
+      ).toBe(true);
+      await waitForMaterialVectorBackfillIdle();
+      expect(batchSizes.length).toBeGreaterThanOrEqual(4);
+      expect(batchSizes.every((n) => n <= 32)).toBe(true);
+      expect(craftRowsRaw(materialId).every((c) => c.content_hash === expectedMaterialHash)).toBe(
+        true,
+      );
+
+      // Partial backfill resume: clear only the tail chunk's content_hash and verify reindexMaterial resumes without wiping head chunks
+      const allChunks = craftRowsRaw(materialId);
+      const tailChunkId = String(allChunks[allChunks.length - 1]!.chunk_id);
+      getDb()
+        .prepare('UPDATE closure_global_material_chunk SET content_hash = NULL WHERE chunk_id = ?')
+        .run(tailChunkId);
+      const resumed = await reindexMaterial(materialId, deps);
+      expect(resumed.outcome).toBe('hash-skip');
+      expect(craftRowsRaw(materialId)[0]!.content_hash).toBe(expectedMaterialHash);
+
+      const ac = new AbortController();
+      const detach = bindMaterialVectorBackfillShutdownSignal(ac.signal);
+      ac.abort();
+      expect(
+        enqueueMaterialVectorBackfill(
+          { materialId, scope: 'global', projectId: null, expectedHash: 'hash-after-abort' },
+          { isLocalFreeOwner: () => true },
+        ),
+      ).toBe(false);
+      detach();
+      disposeMaterialVectorBackfillQueue();
+      resetMaterialVectorBackfillQueueForTest();
     });
   },
 );

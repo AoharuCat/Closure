@@ -36,7 +36,11 @@ vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
 import { closeDb, getDb } from '../main/db/index';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
 import { isSqliteVecAvailable } from '../main/db/sqliteVecLoader';
-import { computeRrfScore, searchClosure } from '../main/db/closureRetrieval';
+import {
+  computeRrfScore,
+  searchClosure,
+  searchGlobalMaterialsForRecall,
+} from '../main/db/closureRetrieval';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import {
   ensureLegacyVecTables,
@@ -287,7 +291,7 @@ describe('native vec candidate eligibility before k (production schema, actual e
     expectNoQueryFailure();
   });
 
-  it('filters global material source/lane and orphan craft vectors before k', async () => {
+  it('excludes global material_chunk and orphan craft vectors from searchCraft while recall hits closure_global_material_chunk', async () => {
     for (let i = 0; i < 30; i++) {
       const id = materialId(i);
       if (i % 5 !== 4)
@@ -303,8 +307,22 @@ describe('native vec candidate eligibility before k (production schema, actual e
     const id = materialId(99);
     material(id, 'global', 'ready', null);
     craftVector(`mat:${id}.ch0#c0`, 0, { type: 'material', source: 'material_chunk' });
+    craftVector('eligible-guide', 0, { type: 'playbook', source: 'bundled' });
+    getDb()
+      .prepare(
+        `INSERT INTO closure_global_material_chunk
+           (chunk_id, material_id, chapter_index, chunk_no, name, body_text, rating_scope, updated_at)
+         VALUES (?, ?, 0, 0, ?, ?, 'general', datetime('now'))`,
+      )
+      .run(`mat:${id}.ch0#c0`, id, 'global-mat', 'texas vector recall passage');
     const hits = await searchCraft('*', limit, deps);
-    expect(hits.map((h) => h.craftId)).toEqual([`mat:${id}.ch0#c0`]);
+    expect(hits.map((h) => h.craftId)).toEqual(['eligible-guide']);
+    expect(hits.some((h) => h.sourceKind === 'material_chunk')).toBe(false);
+    expect(
+      searchGlobalMaterialsForRecall({ query: 'texas', limit: 5, allowAdult: false }).map(
+        (h) => h.materialId,
+      ),
+    ).toContain(id);
     expectNoQueryFailure();
   });
 

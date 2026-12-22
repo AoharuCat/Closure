@@ -288,6 +288,7 @@
 .se-picker-chapter-btn {
   justify-content: flex-start;
   text-align: start;
+  width: 100%;
 }
 
 .se-picker-para {
@@ -330,6 +331,22 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
+}
+
+.se-picker-controls .fui-Select,
+.se-picker-controls .fui-Select select,
+.se-picker-controls .fui-Input {
+  min-height: 32px;
+  height: 32px;
+  box-sizing: border-box;
+}
+
+.se-picker-confirm-btn.fui-Button:disabled,
+.se-picker-confirm-btn.fui-Button[aria-disabled="true"] {
+  border: 1px solid var(--border-default);
+  background: var(--surface-container-high);
+  color: var(--on-surface-variant);
+  opacity: 1;
 }
 
 .se-picker-count {

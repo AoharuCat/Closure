@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { craftCardCategorySchema, craftTeachingAnchorSchema } from './closure-craft-card';
 import { plotRulerProfileSchema } from './creative-fields';
 import { deconStyleExemplarPackSchema } from './style-exemplars';
+export * from './deconQueryAndOverrideSchemas';
 export {
   DECON_STYLE_EXEMPLARS_DIM,
   isDeconStyleOnlyDimensions,
@@ -150,11 +151,7 @@ export const deconCostSchema = z.object({
 
 export type DeconCost = z.infer<typeof deconCostSchema>;
 
-/**
- * P1 三 pass **各自**继承旗标（F-07 部分继承合法——CR-17：仅词典在时 p1b 不打折，
- * 预估按旗标逐 pass 折算非全有全无）。p1b 旗标 = 同指纹 facts 章
- * 齐全才算继承（部分章继承不折扣预估——保守）。
- */
+/** P1 三 pass 各自继承旗标（p1b 仅同指纹 facts 章齐全才算继承）。 */
 export interface DeconP1Inheritance {
   p1a: boolean;
   p1b: boolean;

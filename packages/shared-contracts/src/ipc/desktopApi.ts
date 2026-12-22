@@ -1,6 +1,12 @@
 import type { GatewayClaimsDesktopApi } from '../contracts/piDialoguePorts';
 import type { CreateAgentSessionInput } from './agentSessionTypes';
 type DesktopSessionPermMode = 'discussion' | 'execution' | 'readonly' | 'suggest' | 'auto';
+type DeconScoped = {
+  projectId?: string;
+  projectDir?: string;
+  projectPath?: string;
+  allowAdult?: boolean;
+};
 type MaterialScopedId = {
   materialId: string;
   projectId?: string;
@@ -383,8 +389,13 @@ import type {
   Project05xDesktopApi,
   Setting05xDesktopApi,
 } from './desktopApi05x';
+import type {
+  DeconQueryAndOverrideDesktopApi,
+  MaterialsPromoteDesktopApi,
+} from './desktopApiDecon';
 import type { AtlasDesktopApi, WorldDesktopApi } from './desktopApiAtlas';
 export type * from './desktopApi05x';
+export type * from './desktopApiDecon';
 export type * from './desktopApiAtlas';
 type ChapterRuntimeApi = EnhancedGenerationRuntimeApi &
   FocusedStateRepairDesktopApi &
@@ -1056,45 +1067,19 @@ export interface ClosureDesktopApi {
       includeGlobal?: boolean;
     }): Promise<CompiledAuthorOpinionsBlock>;
   };
-  decon: {
+  decon: DeconQueryAndOverrideDesktopApi & {
     deconCreate(input: DeconCreateInput): Promise<DeconCreateResult>;
     deconStart(input: DeconStartInput): Promise<DeconStartResult>;
     deconPause(input: DeconJobIdInput): Promise<DeconTransitionResult>;
     deconCancel(input: DeconJobIdInput): Promise<DeconTransitionResult>;
     deconDelete(input: DeconJobIdInput): Promise<DeconDeleteResult>;
     deconGet(
-      input: DeconJobIdInput & {
-        projectId?: string;
-        projectDir?: string;
-        projectPath?: string;
-        allowAdult?: boolean;
-      },
+      input: DeconJobIdInput & DeconScoped & { view?: 'summary' | 'full' },
     ): Promise<DeconJobDetail | null>;
-    deconList(
-      input: DeconListInput & {
-        projectId?: string;
-        projectDir?: string;
-        projectPath?: string;
-        allowAdult?: boolean;
-      },
-    ): Promise<DeconJob[]>;
+    deconList(input: DeconListInput & DeconScoped): Promise<DeconJob[]>;
     deconApproveReview(input: DeconApproveReviewInput): Promise<DeconApproveReviewResult>;
-    deconProducts(
-      input: DeconProductsInput & {
-        projectId?: string;
-        projectDir?: string;
-        projectPath?: string;
-        allowAdult?: boolean;
-      },
-    ): Promise<DeconProductsResult>;
-    deconReports(
-      input: DeconReportsInput & {
-        projectId?: string;
-        projectDir?: string;
-        projectPath?: string;
-        allowAdult?: boolean;
-      },
-    ): Promise<DeconReportsResult>;
+    deconProducts(input: DeconProductsInput & DeconScoped): Promise<DeconProductsResult>;
+    deconReports(input: DeconReportsInput & DeconScoped): Promise<DeconReportsResult>;
     deconExportStyle(
       input: DeconExportStyleInput & { projectDir?: string; projectPath?: string },
     ): Promise<DeconExportStyleResult>;
@@ -1107,7 +1092,7 @@ export interface ClosureDesktopApi {
     ): Promise<DeconExportPlotRulerResult>;
     onDeconProgress(callback: (event: DeconProgressEvent) => void): () => void;
   };
-  assets: {
+  assets: MaterialsPromoteDesktopApi & {
     listTasks(projectId: string, limit?: number): Promise<TaskRecord[]>;
     upsertTask(input: TaskUpsertInput): Promise<void>;
     updateTaskStatus(taskId: string, status: string, errorMessage?: string): Promise<void>;

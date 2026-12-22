@@ -3,12 +3,14 @@ import {
   LOCAL_VIDEO_MAX_FILE_BYTES,
   type MaterialDeleteResult,
   type MaterialDetail,
+  type MaterialPromoteToGlobalInput,
+  type MaterialPromoteToGlobalResult,
   type MaterialReingestResult,
   type MaterialsImportInput,
   type MaterialsImportResult,
 } from '@closure/shared-contracts';
 import type { ImportFileBufferEntry, PickedImportFile } from '../preload';
-import { bindDesktop, callDesktopOptional, getDesktopNamespace } from './callDesktop';
+import { bindDesktop, callDesktop, callDesktopOptional, getDesktopNamespace } from './callDesktop';
 
 export const MATERIALS_DOC_IMPORT_EXTENSIONS = [
   '.txt',
@@ -94,6 +96,10 @@ export const reingestMaterial = (
   replacement?: MaterialSourceReplacement,
 ): Promise<MaterialReingestResult> =>
   reingestMaterialRaw(replacement ? { materialId, replacement } : { materialId });
+export const promoteMaterialToGlobal = (
+  input: MaterialPromoteToGlobalInput,
+): Promise<MaterialPromoteToGlobalResult> =>
+  callDesktop('assets', 'promoteMaterialToGlobal', input);
 export const importMaterials = bindDesktop('assets', 'importMaterials', UNAVAILABLE) as unknown as (
   input: MaterialsImportRequestInput,
 ) => Promise<MaterialsImportResult>;

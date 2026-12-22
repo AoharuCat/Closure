@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { DeconStyleExemplarPack } from '@closure/shared-contracts';
+import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
+import { InlineNotice } from '../../../shared/components/feedback';
 import { Collapsible } from '../../../shared/components/Collapsible';
 import {
   hasStyleExemplarsBridge,
@@ -16,6 +18,7 @@ export interface StyleExemplarDeconHostProps {
   currentProjectName: string | null;
   isStyleOnly: boolean;
   legacyStyleBlock: ReactNode;
+  onOpenWritingRules?: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 }
 
@@ -26,12 +29,18 @@ export function StyleExemplarDeconHost({
   currentProjectName,
   isStyleOnly,
   legacyStyleBlock,
+  onOpenWritingRules,
   t,
 }: StyleExemplarDeconHostProps) {
   const showToast = useToastStore((s) => s.showToast);
   const [exemplarPack, setExemplarPack] = useState<DeconStyleExemplarPack | null>(null);
   const [hiddenByTrack, setHiddenByTrack] = useState(false);
   const [binding, setBinding] = useState(false);
+  const [justBound, setJustBound] = useState(false);
+
+  useEffect(() => {
+    setJustBound(false);
+  }, [jobId, projectPath]);
 
   const loadPack = useCallback(async () => {
     if (!jobId || !hasStyleExemplarsBridge()) {
@@ -76,8 +85,10 @@ export function StyleExemplarDeconHost({
         jobId,
         projectPath,
       });
-      if (res.ok) showToast(t('decon.exemplars.bindDone'), 'success');
-      else showToast(res.error ?? t('decon.exemplars.bindFailed'), 'error');
+      if (res.ok) {
+        setJustBound(true);
+        showToast(t('decon.exemplars.bindDone'), 'success');
+      } else showToast(res.error ?? t('decon.exemplars.bindFailed'), 'error');
     } finally {
       setBinding(false);
     }
@@ -87,6 +98,24 @@ export function StyleExemplarDeconHost({
 
   return (
     <>
+      {justBound && (
+        <InlineNotice intent="success" compact data-testid="decon-style-bound-notice">
+          <Badge size="small" appearance="tint" color="success">
+            {t('decon.style.boundBadge')}
+          </Badge>
+          {onOpenWritingRules && (
+            <Button
+              size="small"
+              appearance="subtle"
+              icon={<FluentIcon name="openInNew" />}
+              onClick={onOpenWritingRules}
+              data-decon-action="open-writing-rules"
+            >
+              {t('decon.style.openWritingRules')}
+            </Button>
+          )}
+        </InlineNotice>
+      )}
       {hasSurface && (
         <StyleExemplarLibraryPanel
           mode="decon"

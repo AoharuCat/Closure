@@ -145,16 +145,29 @@ export function writeDeconCost(
   upsertDeconJob({ ...current, cost, updatedAt });
 }
 
-// ── job 运行门 + 边界判别（CR-7：paused/cancelled 显式三态）+ pass 落库小助手 ──
+export function enrichDeconRunningProgressEvent(
+  event: DeconProgressEvent,
+  cost?: Pick<DeconCost, 'totalTokens' | 'calls' | 'estimated'>,
+  passCounts?: { done: number; total: number; failed: number },
+): DeconProgressEvent {
+  if (event.status !== 'running') return event;
+  return {
+    ...event,
+    ...(cost
+      ? { costTokens: cost.totalTokens, costCalls: cost.calls, costEstimated: cost.estimated }
+      : {}),
+    ...(passCounts
+      ? { passDone: passCounts.done, passTotal: passCounts.total, passFailed: passCounts.failed }
+      : {}),
+  };
+}
 
-/** 运行门/边界停走判别（显式停因——runner 映射各自结果态，progress 事件如实报）。 */
 export type DeconRunGateStop = 'paused' | 'cancelled' | 'stale' | 'not-found' | 'invalid-status';
 
 export type DeconRunGate =
   | { ok: true; job: DeconJob }
   | { ok: false; stop: DeconRunGateStop; message: string };
 
-/** pass 执行面 job 门：存在 + running（否则返回显式停因）。 */
 export function loadRunningDeconJob(jobId: string): DeconRunGate {
   const job = getDeconJob(jobId);
   if (job === null)
@@ -176,14 +189,12 @@ export function loadRunningDeconJob(jobId: string): DeconRunGate {
   };
 }
 
-/** 章域边界停走判别结果（各 runner 的中断韧性面——CR-7 如实映射）。 */
 export type DeconBoundaryStop =
   | { status: 'paused' }
   | { status: 'cancelled' }
   | { status: 'stale'; message: string }
   | { status: 'failed'; message: string };
 
-/** 边界停走判别（章/域边界调用——job 状态被外部翻态或删除即停）。 */
 export function checkDeconRunBoundary(jobId: string): DeconBoundaryStop | null {
   const live = getDeconJob(jobId);
   if (live === null) return { status: 'cancelled' };
@@ -194,7 +205,6 @@ export function checkDeconRunBoundary(jobId: string): DeconBoundaryStop | null {
   return { status: 'failed', message: `会话状态被外部翻为 ${live.status}——pass 序列停止` };
 }
 
-/** pass 状态行写入（含 skipped_error 与可选 errorKind/errorNote）。 */
 export function writeDeconPassState(
   jobId: string,
   pass: string,
@@ -217,7 +227,6 @@ export function writeDeconPassState(
   });
 }
 
-/** 单章异常隔离落库：仅标记该 unit 为 skipped_error，不中止整任务。 */
 export function skipDeconUnitWithError(
   jobId: string,
   pass: string,
@@ -233,7 +242,6 @@ export function skipDeconUnitWithError(
   });
 }
 
-/** 防雪崩连跳熔断：将运行中任务挂起为 paused 并记录诊断提示，不丢失已完成断点。 */
 export function pauseDeconJobOnAvalanche(
   jobId: string,
   reason: string,
@@ -245,10 +253,6 @@ export function pauseDeconJobOnAvalanche(
   return true;
 }
 
-/**
- * unit 失败落库（pass_state failed + job fail 转移——两写同面，W6/编排重入按 failed unit 重做）。
- * belt（CR-1）：job 行已删（在途 delete 竞态）→ 双写均跳过（不复活行/不留孤儿 pass_state）。
- */
 export function failDeconUnit(
   jobId: string,
   pass: string,
@@ -261,7 +265,6 @@ export function failDeconUnit(
   transitionDeconJob(jobId, 'fail', message);
 }
 
-/** unit 预算挂起落库（pass_state capped + job cap 转移——诚实挂起家族纪律，不烧 token）。同上 belt。 */
 export function capDeconUnit(
   jobId: string,
   pass: string,
@@ -274,13 +277,6 @@ export function capDeconUnit(
   transitionDeconJob(jobId, 'cap', note);
 }
 
-// ── C3（dogfood R3 修复批）：截断自动重试升帽的 per-pass LLM 调用脚手架 ──
-//
-// 缝位裁决：不放 deconLlmCore 统一缝（会绕 wouldExceedDeconBudget 预算门且少记 actual——
-// CR-13 记账纪律）；per-pass 调用脚手架收口「预算门 → 调用 → 记账 → length 判定 → 升帽重试
-// 一次 → 仍截断交调用方按本 pass 语义挂起」。thinking 配置零改动（用户主权，task-models.yaml）。
-
-/** 升帽倍率（截断重试 attempt 的 maxTokens = 首发帽 × 此值；推测值起步，dogfood 标定）。 */
 export const DECON_LLM_RETRY_ESCALATE = 2;
 
 export interface RunDeconLlmCallInput {
@@ -295,18 +291,14 @@ export interface RunDeconLlmCallInput {
   maxTokens: number;
   budget: DeconBudget;
   cost: DeconCost;
-  /** writeDeconCost 的 fallback job（重读现值行单源——行已删抛 DeconJobGoneError 沿调用链上抛）。 */
   job: DeconJob;
   generate: DeconGenerateText;
-  /** 重试相位 UI 可见（F13——走既有 note 软提示面；缺省不发）。 */
   notify?: (event: DeconProgressEvent) => void;
   nowIso: () => string;
   label: string;
-  /** Skip SQLite `cost_json` write inside `runDeconLlmCall` when caller commits cost sequentially. */
   deferCostWrite?: boolean;
 }
 
-/** 消费面身份解析（project/global 车道单源映射）。 */
 export function deconGenerateSubjectFromMaterial(
   material: Pick<Material, 'materialId' | 'scope' | 'projectId'>,
 ): { projectPath: string; subjectKey: string } | undefined {
@@ -318,7 +310,6 @@ export function deconGenerateSubjectFromMaterial(
   return { projectPath: path.dirname(root), subjectKey: material.materialId };
 }
 
-/** job.materialRef → 登记行 → 消费面身份（缺行/坏 ref → undefined，不签发运行资格）。 */
 function deconGenerateSubjectForJob(
   job: Pick<DeconJob, 'materialRef'>,
 ): { projectPath: string; subjectKey: string } | undefined {
@@ -466,13 +457,18 @@ export async function runDeconLlmCall(input: RunDeconLlmCallInput): Promise<Deco
     if (finishReason === 'length') {
       if (attempt === 0) {
         const escalated = input.maxTokens * DECON_LLM_RETRY_ESCALATE;
-        input.notify?.({
-          jobId: input.jobId,
-          status: 'running',
-          pass: input.pass,
-          unit: input.unit,
-          note: `${input.label}输出因 token 上限截断，升帽重试 1/1（输出上限 ${cap} → ${escalated}）`,
-        });
+        input.notify?.(
+          enrichDeconRunningProgressEvent(
+            {
+              jobId: input.jobId,
+              status: 'running',
+              pass: input.pass,
+              unit: input.unit,
+              note: `${input.label}输出因 token 上限截断，升帽重试 1/1（输出上限 ${cap} → ${escalated}）`,
+            },
+            cost,
+          ),
+        );
         cap = escalated;
         continue;
       }
@@ -527,7 +523,6 @@ export interface DeconMaterialLoadDeps {
   attempts?: number;
 }
 
-/** 可提取材料读取：行在且 ≥1 章即 ok；中间态有限重试，终局零章或删行诚实失败。 */
 export async function loadExtractableMaterial(
   materialId: string,
   deps: DeconMaterialLoadDeps = {},
@@ -567,10 +562,8 @@ export async function loadExtractableMaterial(
         failedStreak = 1;
       }
     }
-    // 行缺（在途重登记窗口）或中间态零章——轮询等待收敛（末次不再等）。
     if (i < attempts - 1) await wait(interval);
   }
-  // 终读复查（CR-3）：收敛恰落在末次探针与终读之间时按新行态如实返回，不假报「仍为空」。
   const final = readRow(materialId);
   if (final !== null && final.chapters.length > 0) return { ok: true, material: final };
   if (final === null)

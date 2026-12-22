@@ -31,6 +31,7 @@ vi.mock('../src/shared/i18n/useI18n', () => ({
 }));
 
 import { CraftPage } from '../src/features/craft/CraftPage';
+import { CraftPackDetail } from '../src/features/craft/CraftPackDetail';
 import { useAppStore } from '../src/shared/store/appStore';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
@@ -1036,5 +1037,215 @@ describe('WP-6 统一库页面外壳与 Master-Detail 右栏（PanelShell + Flue
       container.querySelectorAll('.craft-hub-tabs [role="tab"][aria-selected="true"]'),
     ).toHaveLength(1);
     expect(query('[data-craft-tab="guides"]').getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector('[data-craft-header-count]')).toBeNull();
+  });
+});
+
+describe('拆书配方包一键套用与定位原拆书会话', () => {
+  it('全龄项目禁套成人轨配方包；普通配方包支持定位原会话并一键套用风格与节奏标尺', async () => {
+    const openDeconJobSpy = vi.fn();
+    const bindSpy = vi.fn(async () => ({ ok: true }));
+    const exportStyleSpy = vi.fn(async () => ({ ok: true, writtenSections: ['tone', 'voice'] }));
+    const exportRulerSpy = vi.fn(async () => ({
+      ok: true,
+      sourceDeconTitle: '参考样书',
+      profile: {
+        source: 'decon_derived',
+        generatedAt: '2026-12-22T00:00:00.000Z',
+        compressionToReboundRatioBand: { min: 1, p25: 1.5, p75: 2.5, max: 3 },
+        unitChapterSpanBand: { min: 3, p25: 4, p75: 6, max: 8 },
+        hookDensityPer10EpisodesBand: { min: 4, p25: 5, p75: 7, max: 9 },
+        foreshadowDensityPer10EpisodesBand: { min: 1, p25: 2, p75: 3, max: 4 },
+        sellingPointMaxStarvationChapters: 3,
+      },
+    }));
+    const readFileSpy = vi.fn(async () => '');
+    const writeFileSpy = vi.fn(async () => undefined);
+    const updateFieldSpy = vi.fn();
+
+    (window as any).closureDesktop = {
+      setting: { mutateStyleExemplars: bindSpy },
+      decon: { deconExportStyle: exportStyleSpy, deconExportPlotRuler: exportRulerSpy },
+      fs: { readFile: readFileSpy, writeFile: writeFileSpy },
+    };
+
+    useAppStore.setState({
+      resolvedLocale: 'zh-CN',
+      currentProject: { projectId: '00001', name: 'P1', path: '/proj-1', type: 'novel' },
+      projectWritingRulesByPath: { '/proj-1': { bookDistributionProfile: 'public_serialized' } },
+      creativeFields: { creative_brief: {} },
+      updateField: updateFieldSpy,
+      openDeconJob: openDeconJobSpy,
+    } as any);
+
+    const adultPack = {
+      packId: 'pack-adult-1',
+      kind: 'decon_bundle' as const,
+      name: '成人拆书包',
+      genreTags: [],
+      ratingScope: 'adult_only' as const,
+      payload: { bundleOrigin: 'decon_bundle', deconJobId: 'decon_job_001' },
+      createdAt: '2026-12-22T00:00:00.000Z',
+      updatedAt: '2026-12-22T00:00:00.000Z',
+    };
+    const adultView = render(<CraftPackDetail pack={adultPack} onDeleted={vi.fn()} />);
+    expect(screen.getByTestId('decon-bundle-adult-blocked')).toBeTruthy();
+    expect(
+      adultView.container.querySelector('[data-craft-pack-action="apply-bundle"]'),
+    ).toBeDisabled();
+    adultView.unmount();
+
+    const generalPack = {
+      ...adultPack,
+      packId: 'pack-gen-1',
+      name: '通用拆书包',
+      ratingScope: 'general' as const,
+      payload: {
+        bundleOrigin: 'decon_bundle',
+        deconJobId: 'decon_job_002',
+        styleSections: { tone: '冷峻克制' },
+      },
+    };
+    const generalView = render(<CraftPackDetail pack={generalPack} onDeleted={vi.fn()} />);
+    expect(screen.getByTestId('decon-bundle-summary')).toBeTruthy();
+    expect(
+      generalView.container
+        .querySelector('.craft-bundle-raw-collapsible')
+        ?.getAttribute('data-open'),
+    ).toBe('false');
+    fireEvent.click(
+      generalView.container.querySelector('[data-craft-pack-action="locate-decon-job"]')!,
+    );
+    expect(openDeconJobSpy).toHaveBeenCalledWith('decon_job_002');
+
+    fireEvent.click(
+      generalView.container.querySelector('[data-craft-pack-action="apply-bundle"]')!,
+    );
+    const confirmBtn = await screen.findByTestId('decon-bundle-confirm-btn');
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('decon-bundle-apply-results')).toBeTruthy();
+    });
+    expect(bindSpy).toHaveBeenCalledWith({
+      action: 'bind_from_decon',
+      jobId: 'decon_job_002',
+      projectPath: '/proj-1',
+    });
+    expect(exportStyleSpy).toHaveBeenCalledWith({
+      jobId: 'decon_job_002',
+      projectId: '00001',
+    });
+    expect(exportRulerSpy).toHaveBeenCalled();
+    expect(updateFieldSpy).toHaveBeenCalledWith(
+      'creative_brief',
+      expect.objectContaining({
+        plot_ruler_profile: expect.objectContaining({ source: 'decon_derived' }),
+      }),
+    );
+    generalView.unmount();
+
+    exportStyleSpy.mockResolvedValueOnce({
+      ok: false,
+      error: 'not-found',
+      message: 'missing',
+    } as any);
+    exportRulerSpy.mockResolvedValueOnce({ ok: false, error: 'not-found' } as any);
+    const fallbackPack = {
+      ...generalPack,
+      packId: 'pack-fallback-1',
+      payload: {
+        bundleOrigin: 'decon_bundle',
+        styleSections: { voice: '短句利落' },
+        plotRulerProfile: {
+          source: 'decon_derived',
+          generatedAt: '2026-12-22T00:00:00.000Z',
+          compressionToReboundRatioBand: { min: 1, p25: 1.5, p75: 2.5, max: 3 },
+          unitChapterSpanBand: { min: 3, p25: 4, p75: 6, max: 8 },
+          hookDensityPer10EpisodesBand: { min: 4, p25: 5, p75: 7, max: 9 },
+          foreshadowDensityPer10EpisodesBand: { min: 1, p25: 2, p75: 3, max: 4 },
+          sellingPointMaxStarvationChapters: 2,
+        },
+      },
+    };
+    const fbView = render(<CraftPackDetail pack={fallbackPack} onDeleted={vi.fn()} />);
+    fireEvent.click(fbView.container.querySelector('[data-craft-pack-action="apply-bundle"]')!);
+    fireEvent.click(await screen.findByTestId('decon-bundle-confirm-btn'));
+    await waitFor(() => {
+      expect(writeFileSpy).toHaveBeenCalledWith(
+        '/proj-1/settings/style.md',
+        expect.stringContaining('短句利落'),
+      );
+    });
+    fbView.unmount();
+
+    useToastStore.setState({ toasts: [] });
+    bindSpy.mockReset().mockResolvedValue({ ok: true });
+    exportStyleSpy.mockReset().mockResolvedValue({
+      ok: false,
+      error: 'style-payload-missing',
+      message: 'no style card',
+    } as any);
+    exportRulerSpy.mockReset().mockResolvedValue({ ok: false, error: 'not-found' } as any);
+    const bindOnlyPack = {
+      ...generalPack,
+      packId: 'pack-bind-only',
+      payload: {
+        bundleOrigin: 'decon_bundle',
+        deconJobId: 'decon_job_003',
+      },
+    };
+    const bindOnlyView = render(<CraftPackDetail pack={bindOnlyPack} onDeleted={vi.fn()} />);
+    fireEvent.click(
+      bindOnlyView.container.querySelector('[data-craft-pack-action="apply-bundle"]')!,
+    );
+    fireEvent.click(await screen.findByTestId('decon-bundle-confirm-btn'));
+    await waitFor(() => {
+      const results = screen.getByTestId('decon-bundle-apply-results');
+      expect(results.textContent).toContain('craft.hub.packs.applyBundle.styleBoundOnly');
+      expect(results.textContent).not.toContain('craft.hub.packs.applyBundle.styleSkipped');
+    });
+    expect(
+      useToastStore
+        .getState()
+        .toasts.some(
+          (toast) =>
+            toast.message === 'craft.hub.packs.applyBundle.partialToast' &&
+            toast.level === 'warning',
+        ),
+    ).toBe(true);
+    bindOnlyView.unmount();
+
+    useToastStore.setState({ toasts: [] });
+    bindSpy.mockReset().mockResolvedValue({ ok: false, error: 'bind-failed' } as any);
+    exportStyleSpy.mockReset().mockResolvedValue({
+      ok: false,
+      error: 'operation-failed',
+      message: 'boom',
+    } as any);
+    exportRulerSpy.mockReset().mockResolvedValue({ ok: false, error: 'not-found' } as any);
+    const failPack = {
+      ...generalPack,
+      packId: 'pack-fail-1',
+      payload: {
+        bundleOrigin: 'decon_bundle',
+        deconJobId: 'decon_job_004',
+      },
+    };
+    const failView = render(<CraftPackDetail pack={failPack} onDeleted={vi.fn()} />);
+    fireEvent.click(failView.container.querySelector('[data-craft-pack-action="apply-bundle"]')!);
+    fireEvent.click(await screen.findByTestId('decon-bundle-confirm-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('decon-bundle-apply-results')).toBeTruthy();
+    });
+    expect(
+      useToastStore
+        .getState()
+        .toasts.some(
+          (toast) =>
+            toast.message === 'craft.hub.packs.applyBundle.failedToast' && toast.level === 'error',
+        ),
+    ).toBe(true);
+    expect(useToastStore.getState().toasts.some((toast) => toast.level === 'success')).toBe(false);
+    failView.unmount();
   });
 });

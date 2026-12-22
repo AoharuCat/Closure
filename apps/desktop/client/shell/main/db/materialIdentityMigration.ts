@@ -104,6 +104,7 @@ const DECON_REF_TABLES = [
   'closure_decon_job',
   'closure_decon_facts',
   'closure_decon_entity',
+  'closure_decon_entity_override',
   'closure_decon_dictionary',
 ] as const;
 
@@ -628,9 +629,7 @@ function rewriteMaterialIdInValue(
   return { value, changed: false, ambiguous: false };
 }
 
-/** LIKE 模式转义（mirror materialIndexer escapeLikePrefix——本模块就地内联单源，避免新增
- * 跨模块 import 环；两处输入域均为 mat-hex id / 数字 projectId，无 LIKE 元字符可达——转义是
- * 防御性同构而非已证路径，变更任一侧需两处同步）。 */
+/** LIKE pattern escaping helper. */
 function escapeLike(input: string): string {
   return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }

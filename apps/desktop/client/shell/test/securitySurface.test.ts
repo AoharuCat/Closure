@@ -1543,4 +1543,39 @@ describe('Wave 18D deepInquiry panorama, reading DAG, expert profiles & craft /l
     expect(ipcRenderer.invoke).toHaveBeenLastCalledWith('agent:release-gateway-claim', unlockInput);
     expect(ipcRenderer.send).not.toHaveBeenCalled();
   });
+
+  it('registers decon query/override/export and material promote-to-global channels cleanly', async () => {
+    expect(getIpcChannelPolicy('decon:query-slice')).toMatchObject({
+      channel: 'decon:query-slice',
+      domain: 'decon',
+      risk: 'read',
+      mainFrameOnly: true,
+      sandboxPolicy: 'allow',
+      preloadPaths: ['decon.deconQuerySlice'],
+    });
+    expect(getIpcChannelPolicy('decon:mutate-entity-override')).toMatchObject({
+      channel: 'decon:mutate-entity-override',
+      domain: 'decon',
+      risk: 'write',
+      mainFrameOnly: true,
+      sandboxPolicy: 'deny-showcase-write',
+      preloadPaths: ['decon.deconMutateEntityOverride'],
+    });
+    expect(getIpcChannelPolicy('decon:export-local')).toMatchObject({
+      channel: 'decon:export-local',
+      domain: 'decon',
+      risk: 'write',
+      mainFrameOnly: true,
+      sandboxPolicy: 'allow',
+      preloadPaths: ['decon.deconExportLocal'],
+    });
+    expect(getIpcChannelPolicy('materials:promote-to-global')).toMatchObject({
+      channel: 'materials:promote-to-global',
+      domain: 'materials',
+      risk: 'write',
+      mainFrameOnly: true,
+      sandboxPolicy: 'deny-showcase-write',
+      preloadPaths: ['assets.promoteMaterialToGlobal'],
+    });
+  });
 });

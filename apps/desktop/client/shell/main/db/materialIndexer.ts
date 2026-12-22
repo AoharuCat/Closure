@@ -3,11 +3,27 @@ import {
   captureVectorSource,
   prepareWriterVectors,
   hasCurrentVectorProjection,
+  publishedVectorIntegrationOwner,
   qualifyWriterEntries,
   vectorIntegrationAvailable,
+  vectorIntegrationDescriptor,
   documentParseRowOwned,
   VECTOR_POLICIES,
 } from './vectorIntegration';
+import {
+  countGlobalMaterialChunksWithHash,
+  deleteGlobalMaterialChunks,
+  hasCurrentMaterialVectorPayloadsBatch,
+  listGlobalMaterialChunkTexts,
+  readGlobalMaterialChunkHash,
+  refreshGlobalMaterialChunkMetadata,
+  replaceGlobalMaterialChunks,
+} from './globalMaterialChunkStore';
+import {
+  LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD,
+  enqueueMaterialVectorBackfill,
+  isLocalFreeMaterialEmbeddingOwner,
+} from './materialVectorBackfillQueue';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   assertLocalFailureSource,
@@ -148,69 +164,11 @@ import { defaultMediaExecutables } from '../research/media/mediaDependencies';
 import type { MediaExecutables } from '../research/media/mediaProcess';
 import type { IpcMainInvokeEvent } from 'electron';
 
-// ── Story 10.1 Wave C：材料登记层 + 双车道 chunk 索引器（design §3.1/§3.2/§3.4）──
-//
-// 索引器家族 pattern 全套（mirror chapterChunkIndexer 宪法形态）：
-// - hash-skip：组料 hash 含**章标题集**（F-14——只改派生 .md 章标记标题也触发重索引）+
-//   chunk texts；hash 只在整材料向量落齐时写（pending_embed = content_hash NULL，重试粒度
-//   = 材料级 all-or-nothing）。
-// - crash-consistency（G3 同款）：embed 批量调用（网络）跑在事务**外**；单 WAL 事务内
-//   DELETE 旧行（双车道 chunk 行 + vec 行）+ INSERT 新行 + closure_material 回填
-//   （🔑 F-02：chunk_spans_json 回填与 chunk 行写入同一事务，掉电不产「有 chunk 行无
-//   span」的断链态）。embed 失败 → FTS-only（pending_embed）——下次 reindex 重试补嵌。
-// - 章结构真相源 = 派生 .md 章标记（design「closure-* 派生纪律」）：reindexMaterial 重新
-//   parseChapterMarkers + rebuildChaptersFromMarkers 取权威章界（AC4 校对闭环——人工改标记/
-//   移边界/改标题在重索引路径生效，不依赖登记行缓存），chapters_json / chapterDetection /
-//   status 随重索引同步刷新（F-18 两处同值纪律：method 唯一源在 quality.chapterDetection）。
-// - 策略 seam（D6 预留③）：MATERIAL_CHUNK_STRATEGIES[kind] 取策略——取不到 = 该 kind 未实施
-//   （V1 仅 prose），诚实跳过**不硬编码 prose**（event_stream 等未来值 schema 不拒、索引不跑）。
-// - 零章材料 = 全文单伪章照索引（F-09——章界挂起但检索照常，10.2 原料层兜底不断线）。
-// - orphan 清理：materials/ 无原件 → 删登记 + 双车道 chunk 行（deleteMaterialRows 单事务）。
-// - per-scope 串行队列（enqueueLaneWork——200 件批量 watcher 风暴防线，mirror rebuild
-//   in-flight 链 B1 形态：chained promise .then(run,run)，禁 .finally〔unhandled rejection〕；
-//   ⚠️ 队列内的 run* 直接调内部 runner，公共入口再 enqueue 会自等死锁）。
-// - DI seam（resolveModel/embedBatch/parse/now 注入——测试零网络）。
-//
-// 双车道 INSERT 取值表（design §3.2〔F-15〕，materialIndexer.test.ts 钉死）：
-// - 项目车道 closure_entry：entry_type='material' / source_kind='material' /
-//   chapter_id=`${materialId}.ch${i}` / chapter_index=i（材料内章号）/ 章源七列照填（全局
-//   span 基面 = 派生 .md 文本）/ visibility='known' / status=NULL（材料无卡状态）/
-//   index_text=buildChunkIndexText(chunk.text)（无梗概退化不编造）；entry_id =
-//   `${projectId}:${chapter_id}#c${n}`（projectId 前缀防跨项目 PK 碰撞，mirror setting_md）；
-//   vec 行 vector_id=entry_id / vector_kind='chunk' / status='' sentinel（vec0 TEXT 拒 NULL）。
-// - 全局车道 closure_craft_entry：source_kind='material_chunk' / craft_type='material' /
-//   craft_id=`mat:${materialId}.ch${i}#c${n}`（`mat:` 前缀 = 命中渲染器识别材料行的锚）/
-//   tags=NULL / source=材料名 / name 追 `·c${n}` 段号；craft_vec 行 vector_id=craft_id /
-//   vector_kind='chunk'。searchCraft/query_craft 管线零改动天然含它（无 source_kind 过滤）
-//   ——span 经 craft_id 解码回查 closure_material.chunk_spans_json（F-02 全局车道 span
-//   唯一落点）。
-//
-// 范式判据（ADR-3）：分块（chunkChapter 纯函数经策略 seam）+ 标记重建 + 哈希 + 落表 = 全纯
-// 代码机械；零语义判断（章界语义判断在 Wave B 两段式分章 + LLM 兜底，本层只消费其存档）。
-//
-// BMad CR 2026-09-02 修复批（本文件相关）：
-// - CR-006：章标记全删 → 回自动分章（design §2.3）——零标记且 regex 重跑 high/medium 可复现
-//   章界时刷新登记（消「登记行旧 span（标记基面）vs 伪章 chunk 行（裸文本基面）」分歧）；
-//   skip 判定加登记收敛 belt（chapters 漂移不 hash-skip）。
-// - CR-007：FTS-only 稳态（无模型 / prevailing mismatch）下既有 pending 行文本面一致 → 跳过
-//   重写（消每次启动全量 DELETE+INSERT 空转）；pending_embed 保留，模型恢复照常补嵌。
-// - CR-008：listMaterialRows('project') 无 projectId → throw（防跨项目全量静默泄漏）。
-// - CR-014：walkMaterialSources 跟随 symlink/junction 常规文件链接（statSync）；坏链 warn 跳过。
-// - CR-018：backfill 循环 per-item try/catch（单材料失败不中断车道）。
-// - CR-019：resolveLaneForMaterial 空 path 项目记录（''）镜像 null 守卫（防 cwd/materials
-//   误 orphan 删活材料）。
-// - CR-030：durable 结构化失败（parse-failed/scanned/empty/too-large 且原件仍在）→ status=
-//   'failed' 登记行落库；backfill 见 failed 行跳过不重解析（显式 reingest 才重试）。
-// - CR-033：MaterialSummaryRow 摘要投影（SQL 不取 chapters_json/chunk_spans_json 大数组）
-//   ——listMaterialRowsForLane（watcher/backfill 枚举面）用之；详情面 getMaterialRow 全列。
-//
-// expected_downstream_consumers:
-// - Wave C materialWatcher（materials/ 双车道 watcher → registerMaterial / reindex 路由）。
-// - Wave D materialIpc（materials:reingest → registerMaterial；materials:delete 四清 →
-//   deleteMaterialRows〔只清 db 不动文件——文件四清归 Wave D delete IPC，D8，本函数即其
-//   db 清理复用点〕）+ materials:list → listMaterialRows / getMaterialRow。
-// - 10.2 经验文档管线：query_craft 命中 + craft_id 解码回查 chunk_spans（锚定四元组取数面）。
-// - 10.3 小说拆解：章可寻址经 chapters_json（章号→span）+ read_file 读派生 .md。
+// Material registration layer and dual-lane chunk indexer.
+// - Project lane writes chunks into `closure_entry` (`source_kind='material'`).
+// - Global lane writes chunks into `closure_global_material_chunk` (+ trigram FTS5).
+// - Large materials (>= 100 chunks) write chunks + FTS5 immediately and defer vectors
+//   to the cooperative background queue (local-free owners only, never cloud paid billing).
 
 /** 项目车道 chunk 行的 source_kind（与 chapter/setting_md 等同表共存，共享检索面）。 */
 export const MATERIAL_SOURCE_KIND = 'material';
@@ -959,9 +917,7 @@ function deleteChunkRows(
     return;
   }
   if (scope === 'global') {
-    db.prepare(
-      "DELETE FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'",
-    ).run(`${escapeLikePrefix(`mat:${materialId}`)}.ch%`);
+    deleteGlobalMaterialChunks(db, materialId);
   }
 }
 
@@ -3292,19 +3248,37 @@ async function runReindexMaterial(
   );
   const vectorLane = lane.scope === 'project' ? 'entry' : 'craft';
   let currentVectors = !deps.force && existingHash === hash && registrationConverged;
-  for (const id of existingEntryIds) {
-    if (!currentVectors) break;
-    currentVectors = await hasCurrentVectorProjection(vectorLane, id, VECTOR_POLICIES.materials);
+  if (currentVectors && existingEntryIds.length > 0) {
+    if (lane.scope === 'global') {
+      currentVectors =
+        countGlobalMaterialChunksWithHash(db, materialId, hash) === existingEntryIds.length;
+    } else {
+      const expectedDim = vectorIntegrationDescriptor()?.dimension;
+      currentVectors = hasCurrentMaterialVectorPayloadsBatch(
+        db,
+        vectorLane,
+        existingEntryIds,
+        VECTOR_POLICIES.materials,
+        hash,
+        expectedDim,
+      );
+      if (currentVectors && vectorIntegrationAvailable()) {
+        currentVectors = await hasCurrentVectorProjection(
+          vectorLane,
+          existingEntryIds[0]!,
+          VECTOR_POLICIES.materials,
+        );
+      }
+    }
   }
   if (
     currentVectors &&
-    (await qualifyWriterEntries(vectorLane, existingEntryIds)).length === existingEntryIds.length
+    (lane.scope === 'global' ||
+      (await qualifyWriterEntries(vectorLane, existingEntryIds)).length === existingEntryIds.length)
   ) {
     return { outcome: 'hash-skip', chunkCount: indexed.length };
   }
 
-  // 7. embed 模型解析 + prevailing mismatch 门（先于 embed 决出——CR-007 的稳态 FTS-only 判定
-  //    依赖 model/mismatch 结论）。
   const indexTexts = indexed.map((c) => buildChunkIndexText(c.chunk.text));
   const baselineMaterial = JSON.stringify(material);
   const originalCurrent = () => {
@@ -3323,6 +3297,129 @@ async function runReindexMaterial(
     globalWitness?.assertCurrent();
     originalCurrent();
   };
+  const chunkSpans = indexed.map((c) => ({
+    chapterIndex: c.unit.index,
+    chunkIndex: c.chunkNo,
+    charStart: c.charStart,
+    charEnd: c.charEnd,
+    paraStart: c.paraStart,
+    paraEnd: c.paraEnd,
+  }));
+
+  const writeIndexedChunks = (
+    vectors: readonly number[][] | null | undefined,
+    modelId: string | null,
+  ) => {
+    deleteChunkRows(lane.scope, materialId, lane.projectId);
+    if (lane.scope === 'project' && lane.projectId !== null) {
+      const projectId = lane.projectId;
+      const insertEntry = db.prepare(
+        `INSERT INTO closure_entry
+           (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
+            summary_text, content_hash, model, dim,
+            chapter_id, chapter_index, char_start, char_end, para_start, para_end, index_text, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`,
+      );
+      for (const [i, c] of indexed.entries()) {
+        insertEntry.run(
+          materialEntryId(projectId, materialId, c.unit.index, c.chunkNo),
+          projectId,
+          'material',
+          MATERIAL_SOURCE_KIND,
+          chunkDisplayName(material.name, headings, c),
+          c.chunk.text,
+          'known',
+          null,
+          null,
+          vectors ? hash : null,
+          modelId,
+          vectors && vectors[i] ? vectors[i]!.length : null,
+          materialChapterRef(materialId, c.unit.index),
+          c.unit.index,
+          c.charStart,
+          c.charEnd,
+          c.paraStart,
+          c.paraEnd,
+          indexTexts[i]!,
+        );
+      }
+    } else {
+      replaceGlobalMaterialChunks(
+        db,
+        materialId,
+        indexed.map((c, i) => ({
+          chunkId: materialChunkCraftId(materialId, c.unit.index, c.chunkNo),
+          materialId,
+          chapterIndex: c.unit.index,
+          chunkNo: c.chunkNo,
+          name: `${chunkDisplayName(material.name, headings, c)}·c${c.chunkNo}`,
+          bodyText: c.chunk.text,
+          ratingScope: resolvedRatingScope,
+          contentHash: vectors ? hash : null,
+          model: modelId,
+          dim: vectors && vectors[i] ? vectors[i]!.length : null,
+        })),
+      );
+    }
+  };
+  const updateMaterialMetadata = () => {
+    db.prepare(
+      `UPDATE closure_material
+         SET chapters_json=?, chunk_spans_json=?, quality_json=?, status=?, rating_scope=?, updated_at=datetime('now')
+       WHERE material_id=?`,
+    ).run(
+      JSON.stringify(refreshedChapters),
+      JSON.stringify(chunkSpans),
+      JSON.stringify(refreshedQuality),
+      refreshedStatus,
+      resolvedRatingScope,
+      materialId,
+    );
+  };
+
+  if (!deps.force && indexed.length >= LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD) {
+    if (
+      (existingHash === null || existingHash === hash) &&
+      registrationConverged &&
+      ftsChunkTextsEqual(lane, materialId, indexed)
+    ) {
+      assertOriginal();
+      enqueueMaterialVectorBackfill(
+        {
+          materialId,
+          scope: lane.scope,
+          projectId: lane.projectId,
+          expectedHash: hash,
+          chunkCount: indexed.length,
+        },
+        {
+          isLocalFreeOwner: () =>
+            isLocalFreeMaterialEmbeddingOwner(publishedVectorIntegrationOwner()),
+        },
+      );
+      return { outcome: 'hash-skip', chunkCount: indexed.length };
+    }
+    db.transaction(() => {
+      assertOriginal();
+      writeIndexedChunks(undefined, null);
+      updateMaterialMetadata();
+    })();
+    enqueueMaterialVectorBackfill(
+      {
+        materialId,
+        scope: lane.scope,
+        projectId: lane.projectId,
+        expectedHash: hash,
+        chunkCount: indexed.length,
+      },
+      {
+        isLocalFreeOwner: () =>
+          isLocalFreeMaterialEmbeddingOwner(publishedVectorIntegrationOwner()),
+      },
+    );
+    return { outcome: 'written', chunkCount: indexed.length };
+  }
+
   const prepared = await prepareWriterVectors(
     await captureVectorSource(lane.projectId, [{ domain: 'material', sourceId: materialId }]),
     VECTOR_POLICIES.materials,
@@ -3353,37 +3450,25 @@ async function runReindexMaterial(
   try {
     const vectors = prepared.vectors;
     const modelId = prepared.modelId;
-    // Preserve the original stable FTS-only shortcut, without calling NULL hash rows vector-ready.
     if (
       !deps.force &&
       !vectorIntegrationAvailable() &&
       existingHash === null &&
       registrationConverged &&
       ftsChunkTextsEqual(lane, materialId, indexed) &&
-      (await qualifyWriterEntries(vectorLane, existingEntryIds)).length === existingEntryIds.length
+      (lane.scope === 'global' ||
+        (await qualifyWriterEntries(vectorLane, existingEntryIds)).length ===
+          existingEntryIds.length)
     ) {
       prepared.assertCurrent();
       assertOriginal();
       return { outcome: 'hash-skip', chunkCount: indexed.length };
     }
-    // 8. 单 WAL 事务：DELETE 旧 chunk 行（entry/craft + vec）+ INSERT 新行 + closure_material
-    //    回填（chapters_json / chunk_spans_json / quality.chapterDetection / status——F-02 同事务；
-    //    刷新面在步骤 6 预装配）。
-    const chunkSpans = indexed.map((c) => ({
-      chapterIndex: c.unit.index,
-      chunkIndex: c.chunkNo,
-      charStart: c.charStart,
-      charEnd: c.charEnd,
-      paraStart: c.paraStart,
-      paraEnd: c.paraEnd,
-    }));
 
     db.transaction(() => {
       prepared.assertCurrent();
       assertOriginal();
       if (!vectors && existingHash === hash && registrationConverged) {
-        // Chunk text equality does not imply unchanged names or locations. Refresh
-        // the original writer's lexical projection before publishing its current proof.
         if (lane.scope === 'project' && lane.projectId !== null) {
           const refresh =
             db.prepare(`UPDATE closure_entry SET name=?,body_text=?,chapter_id=?,chapter_index=?,
@@ -3405,104 +3490,23 @@ async function runReindexMaterial(
               MATERIAL_SOURCE_KIND,
             );
         } else {
-          const refresh = db.prepare(
-            'UPDATE closure_craft_entry SET name=?,body_text=?,source=?,rating_scope=? WHERE craft_id=? AND source_kind=?',
+          refreshGlobalMaterialChunkMetadata(
+            db,
+            indexed.map((c) => ({
+              chunkId: materialChunkCraftId(materialId, c.unit.index, c.chunkNo),
+              name: `${chunkDisplayName(material.name, headings, c)}·c${c.chunkNo}`,
+              bodyText: c.chunk.text,
+              ratingScope: resolvedRatingScope,
+            })),
           );
-          for (const c of indexed)
-            refresh.run(
-              `${chunkDisplayName(material.name, headings, c)}·c${c.chunkNo}`,
-              c.chunk.text,
-              material.name,
-              resolvedRatingScope,
-              materialChunkCraftId(materialId, c.unit.index, c.chunkNo),
-              MATERIAL_CHUNK_SOURCE_KIND,
-            );
         }
         prepared.publish(hash);
         return;
       }
 
-      deleteChunkRows(lane.scope, materialId, lane.projectId);
-      if (lane.scope === 'project' && lane.projectId !== null) {
-        const projectId = lane.projectId;
-        // 列序：entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
-        // summary_text, content_hash, model, dim, chapter_id, chapter_index, char_start, char_end,
-        // para_start, para_end, index_text（= 19 绑定 + updated_at——显式列清单点数，S10 纪律）。
-        const insertEntry = db.prepare(
-          `INSERT INTO closure_entry
-             (entry_id, project_id, entry_type, source_kind, name, body_text, visibility, status,
-              summary_text, content_hash, model, dim,
-              chapter_id, chapter_index, char_start, char_end, para_start, para_end, index_text, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`,
-        );
-        // 列序：vector_id, project_id, entry_id, entry_type, source_kind, vector_kind, status,
-        // visibility, embedding（= 9 绑定）。status '' sentinel（vec0 TEXT 拒 NULL，S1 探针）。
-        for (const [i, c] of indexed.entries()) {
-          const entryId = materialEntryId(projectId, materialId, c.unit.index, c.chunkNo);
-          insertEntry.run(
-            entryId,
-            projectId,
-            'material', // entry_type = 'material'（来源即类型惯例，F-15）
-            MATERIAL_SOURCE_KIND,
-            chunkDisplayName(material.name, headings, c),
-            c.chunk.text,
-            'known',
-            null, // 材料无卡状态（mirror 章行 NULL；vec0 侧 '' sentinel）
-            null, // 材料无简述层
-            vectors ? hash : null, // pending_embed：向量未落不写 hash
-            modelId,
-            vectors && vectors[i] ? vectors[i]!.length : null,
-            materialChapterRef(materialId, c.unit.index),
-            c.unit.index,
-            c.charStart,
-            c.charEnd,
-            c.paraStart,
-            c.paraEnd,
-            indexTexts[i]!,
-          );
-        }
-      } else {
-        // 列序：craft_id, craft_type, source_kind, name, body_text, tags, source, rating_scope,
-        // summary_text, summary_source, summary_hash, content_hash, model, dim（= 14 绑定 + updated_at）。
-        const insertCraft = db.prepare(
-          `INSERT INTO closure_craft_entry
-             (craft_id, craft_type, source_kind, name, body_text, tags, source, rating_scope,
-              summary_text, summary_source, summary_hash, content_hash, model, dim, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`,
-        );
-        for (const [i, c] of indexed.entries()) {
-          const craftId = materialChunkCraftId(materialId, c.unit.index, c.chunkNo);
-          insertCraft.run(
-            craftId,
-            'material', // craft_type = 'material'（design §3.2 取值表）
-            MATERIAL_CHUNK_SOURCE_KIND,
-            `${chunkDisplayName(material.name, headings, c)}·c${c.chunkNo}`, // 全局车道 name 追段号消歧
-            c.chunk.text,
-            null,
-            material.name, // source = 材料名
-            resolvedRatingScope, // Wave A1 · M-P0-06 路径 C：严禁硬编码 'general' 污染全龄书 query_craft
-            null,
-            null,
-            null,
-            vectors ? hash : null,
-            modelId,
-            vectors && vectors[i] ? vectors[i]!.length : null,
-          );
-        }
-      }
+      writeIndexedChunks(vectors, modelId);
       prepared.publish(hash);
-      db.prepare(
-        `UPDATE closure_material
-           SET chapters_json=?, chunk_spans_json=?, quality_json=?, status=?, rating_scope=?, updated_at=datetime('now')
-         WHERE material_id=?`,
-      ).run(
-        JSON.stringify(refreshedChapters),
-        JSON.stringify(chunkSpans),
-        JSON.stringify(refreshedQuality),
-        refreshedStatus,
-        resolvedRatingScope,
-        materialId,
-      );
+      updateMaterialMetadata();
     })();
     return { outcome: 'written', chunkCount: indexed.length };
   } finally {
@@ -3510,7 +3514,6 @@ async function runReindexMaterial(
   }
 }
 
-/** 既有索引 hash 探测（skip 判定；无行 / pending → undefined / null）。 */
 function readMaterialIndexHash(lane: ResolvedLane, materialId: string): string | null | undefined {
   const db = getDb();
   if (lane.scope === 'project' && lane.projectId !== null) {
@@ -3523,48 +3526,29 @@ function readMaterialIndexHash(lane: ResolvedLane, materialId: string): string |
       | undefined;
     return row?.content_hash;
   }
-  const row = db
-    .prepare(
-      "SELECT content_hash FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\' LIMIT 1",
-    )
-    .get(`${escapeLikePrefix(`mat:${materialId}`)}.ch%`) as
-    | { content_hash: string | null }
-    | undefined;
-  return row?.content_hash;
+  return readGlobalMaterialChunkHash(db, materialId);
 }
 
-/**
- * CR-007 文本面比对：既有 FTS chunk 行的 body_text 序列与本次分块序列**逐位相等**（无行 →
- * false，首索引必须写）。位序 = 章序 × 章内 chunk 序——从 entry_id / craft_id 后缀解析排序
- * （⚠️ 不能 ORDER BY id 字典序：`#c10` < `#c2` 会错位）。pending 行（content_hash NULL 无
- * hash-skip 凭据）靠本比对在 FTS-only 稳态下免重写。
- */
 function ftsChunkTextsEqual(
   lane: ResolvedLane,
   materialId: string,
   indexed: readonly IndexedChunk[],
 ): boolean {
   const db = getDb();
-  let rows: Array<{ id: string; body_text: string }>;
-  if (lane.scope === 'project' && lane.projectId !== null) {
-    rows = db
-      .prepare(
-        "SELECT entry_id AS id, body_text FROM closure_entry WHERE project_id=? AND source_kind='material' AND chapter_id LIKE ? ESCAPE '\\'",
-      )
-      .all(lane.projectId, `${escapeLikePrefix(materialId)}.ch%`) as Array<{
-      id: string;
-      body_text: string;
-    }>;
-  } else {
-    rows = db
-      .prepare(
-        "SELECT craft_id AS id, body_text FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'",
-      )
-      .all(`${escapeLikePrefix(`mat:${materialId}`)}.ch%`) as Array<{
-      id: string;
-      body_text: string;
-    }>;
+  if (lane.scope !== 'project' || lane.projectId === null) {
+    const rows = listGlobalMaterialChunkTexts(db, materialId);
+    return (
+      rows.length === indexed.length && rows.every((r, i) => r.bodyText === indexed[i]!.chunk.text)
+    );
   }
+  const rows = db
+    .prepare(
+      "SELECT entry_id AS id, body_text FROM closure_entry WHERE project_id=? AND source_kind='material' AND chapter_id LIKE ? ESCAPE '\\'",
+    )
+    .all(lane.projectId, `${escapeLikePrefix(materialId)}.ch%`) as Array<{
+    id: string;
+    body_text: string;
+  }>;
   if (rows.length !== indexed.length) return false;
   const keyOf = (id: string): [number, number] => {
     const m = /\.ch(\d+)#c(\d+)$/.exec(id);

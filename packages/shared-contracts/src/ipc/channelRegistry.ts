@@ -3,10 +3,7 @@ export type IpcTransportKind = 'invoke' | 'send' | 'event' | 'event-unsubscribe'
 export type IpcRiskLevel = 'read' | 'write' | 'billing' | 'privileged';
 export type IpcSandboxPolicy = 'allow' | 'deny-showcase-write' | 'deny-showcase-billing' | 'allow-global-in-sandbox';
 export type IpcAuditOrigin = 'baseline-247' | 'audited-wave-a1-93' | 'audited-wave-c1-credits' | 'audited-wave-e-file-grant' | 'audited-wave-5' | 'audited-wave-w2b' | 'audited-wave-w3b' | 'audited-wave-05x';
-export type IpcFunctionalDomain =
-  | 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph' | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry' | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml' | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging'
-  | 'project-files' | 'project-lifecycle' | 'project-meta' | 'promise' | 'research' | 'safe-delete' | 'showcase-sandbox' | 'source-lifecycle' | 'tasks-assets' | 'updater' | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world' | 'world-sim' | 'writing-rules';
-
+export type IpcFunctionalDomain = 'agent' | 'atlas' | 'auth-oauth' | 'chapter-chain' | 'character-graph' | 'cli-bridge' | 'config-preferences' | 'craft' | 'decon' | 'deep-inquiry' | 'fields-scene' | 'git' | 'image-studio' | 'lint' | 'local-ml' | 'materials' | 'mcp' | 'model-generation' | 'model-providers' | 'observability-logging' | 'project-files' | 'project-lifecycle' | 'project-meta' | 'promise' | 'research' | 'safe-delete' | 'showcase-sandbox' | 'source-lifecycle' | 'tasks-assets' | 'updater' | 'usage' | 'visual-studio' | 'window' | 'workbench' | 'world' | 'world-sim' | 'writing-rules';
 export interface IpcRegistryEntry {
   readonly preloadPath: string; readonly topLevelKey: string; readonly channels: readonly string[]; readonly transport: IpcTransportKind; readonly domain: IpcFunctionalDomain;
   readonly risk: IpcRiskLevel; readonly mainFrameOnly: true; readonly sandboxPolicy: IpcSandboxPolicy; readonly origin: IpcAuditOrigin;
@@ -14,9 +11,7 @@ export interface IpcRegistryEntry {
   readonly customBinding?: 'commitSceneGraphStructure' | 'runAuditRescue' | 'gitListBranches' | 'getLocale' | 'platform' | 'pathForFile';
 }
 export interface IpcChannelPolicy {
-  readonly channel: string; readonly domain: IpcFunctionalDomain; readonly risk: IpcRiskLevel; readonly mainFrameOnly: true;
-  readonly sandboxPolicy: IpcSandboxPolicy; readonly transport: Exclude<IpcTransportKind, 'local'>; readonly preloadPaths: readonly string[];
-}
+  readonly channel: string; readonly domain: IpcFunctionalDomain; readonly risk: IpcRiskLevel; readonly mainFrameOnly: true; readonly sandboxPolicy: IpcSandboxPolicy; readonly transport: Exclude<IpcTransportKind, 'local'>; readonly preloadPaths: readonly string[]; }
 export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'chapter.resolveGoals', topLevelKey: 'chapter', channels: Object.freeze(['enhanced-generation:resolve-goals']), transport: 'invoke', domain: 'chapter-chain', risk: 'billing', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-billing', origin: 'audited-wave-a1-93' }),
   Object.freeze({ preloadPath: 'chapter.listGoals', topLevelKey: 'chapter', channels: Object.freeze(['enhanced-generation:list-goals']), transport: 'invoke', domain: 'chapter-chain', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-a1-93' }),
@@ -656,8 +651,11 @@ export const IPC_CHANNEL_REGISTRY: readonly IpcRegistryEntry[] = Object.freeze([
   Object.freeze({ preloadPath: 'setting.dryRunWritingRules', topLevelKey: 'setting', channels: Object.freeze(['writing-rules:dry-run']), transport: 'invoke', domain: 'writing-rules', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
   Object.freeze({ preloadPath: 'setting.loadStyleExemplars', topLevelKey: 'setting', channels: Object.freeze(['style-exemplars:load']), transport: 'invoke', domain: 'writing-rules', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
   Object.freeze({ preloadPath: 'setting.mutateStyleExemplars', topLevelKey: 'setting', channels: Object.freeze(['style-exemplars:mutate']), transport: 'invoke', domain: 'writing-rules', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'decon.deconQuerySlice', topLevelKey: 'decon', channels: Object.freeze(['decon:query-slice']), transport: 'invoke', domain: 'decon', risk: 'read', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'decon.deconMutateEntityOverride', topLevelKey: 'decon', channels: Object.freeze(['decon:mutate-entity-override']), transport: 'invoke', domain: 'decon', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'decon.deconExportLocal', topLevelKey: 'decon', channels: Object.freeze(['decon:export-local']), transport: 'invoke', domain: 'decon', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'allow', origin: 'audited-wave-05x' }),
+  Object.freeze({ preloadPath: 'assets.promoteMaterialToGlobal', topLevelKey: 'assets', channels: Object.freeze(['materials:promote-to-global']), transport: 'invoke', domain: 'materials', risk: 'write', mainFrameOnly: true as const, sandboxPolicy: 'deny-showcase-write', origin: 'audited-wave-05x' }),
 ]);
-
 export const PRELOAD_MAX_TOP_LEVEL_KEYS = 25 as const;
 export const PRELOAD_TOP_LEVEL_KEYS: readonly string[] = Object.freeze(Array.from(new Set(IPC_CHANNEL_REGISTRY.map((e) => e.topLevelKey))).sort());
 export const AUDITED_WAVE_A1_TOP_LEVEL_KEYS: readonly string[] = Object.freeze(Array.from(new Set(IPC_CHANNEL_REGISTRY.filter((e) => e.origin === 'audited-wave-a1-93').map((e) => e.topLevelKey))).sort());

@@ -47,11 +47,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { closeDb, getDb } from '../main/db/index';
 import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import {
+  deleteAllDeconEntityOverrides,
+  deleteDeconEntityOverride,
   deleteDeconJobCascade,
   deleteDeconProductsByMaterial,
   findInflightDeconJobByMaterial,
   getDeconChapterFacts,
   getDeconDictionary,
+  getEffectiveDeconDictionary,
   getDeconJob,
   getDeconPassState,
   getDeconProduct,
@@ -60,21 +63,26 @@ import {
   deleteDeconIllegalAllFailedPassStates,
   listDeconChapterFacts,
   listDeconEntities,
+  listDeconEntityOverrides,
   listDeconJobs,
   listDeconJobsByMaterial,
   listDeconPassStates,
   listDeconProducts,
   listDeconReportMetas,
   listDeconReviews,
+  listEffectiveDeconEntities,
+  listEffectiveDeconEntitiesWithAudit,
   replaceDeconEntities,
   resetDeconRerunState,
   upsertDeconChapterFacts,
   upsertDeconDictionary,
+  upsertDeconEntityOverride,
   upsertDeconJob,
   upsertDeconPassState,
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconReview,
+  validateEntityMergeNoCycle,
 } from '../main/db/closure-decon';
 import {
   deleteDeconCanonEntriesByMaterial,
@@ -82,6 +90,8 @@ import {
   replaceDeconCanonEntries,
 } from '../main/db/closure-canon';
 import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
+import { extractSourceProperNouns } from '../main/decon/p4StyleExemplars';
+import { loadDeconEntityRefsForAnonymization } from '../main/decon/deconCharacterDesignBridge';
 import {
   checkDeconJobFreshness,
   confirmDeconRerun,
@@ -1478,6 +1488,419 @@ maybe('级联三处——job 级删除 / stale 重跑复位（E10.3b W1）', () 
         updatedAt: B_NOW,
       }),
     ).toBe(false);
+    deleteDeconJobCascade(jobId);
+  });
+
+  it('closure_decon_entity_override CRUD, 4-step deterministic overlay, cycle rejection, rerun persistence, and material cascade cleanup', () => {
+    deleteDeconProductsByMaterial(MAT_ID);
+    const mkEntity = (
+      canonicalName: string,
+      type: DeconEntity['type'],
+      aliases: string[],
+      mentions: Array<{ chapterIndex: number; count: number }>,
+      derivedHash = DERIVED_HASH,
+    ): DeconEntity => ({
+      materialRef: MAT_REF,
+      derivedHash,
+      canonicalName,
+      type,
+      aliases,
+      mentions,
+      audit: {},
+    });
+
+    replaceDeconEntities(MAT_REF, DERIVED_HASH, [
+      mkEntity('林清', 'person', ['小林'], [{ chapterIndex: 0, count: 3 }]),
+      mkEntity(
+        '清哥',
+        'person',
+        ['清少'],
+        [
+          { chapterIndex: 0, count: 2 },
+          { chapterIndex: 1, count: 4 },
+        ],
+      ),
+      mkEntity('阿清', 'person', [], [{ chapterIndex: 2, count: 1 }]),
+      mkEntity('青云宗', 'place', [], [{ chapterIndex: 0, count: 5 }]),
+      mkEntity('杂音词', 'concept', [], [{ chapterIndex: 0, count: 1 }]),
+    ]);
+    upsertDeconDictionary({
+      materialRef: MAT_REF,
+      derivedHash: DERIVED_HASH,
+      entries: [
+        { name: '林清', type: 'person', confidence: 0.9 },
+        { name: '清哥', type: 'person', confidence: 0.7 },
+        { name: '青云宗', type: 'place', confidence: 0.8 },
+        { name: '杂音词', type: 'concept', confidence: 0.4 },
+      ],
+    });
+
+    // Chained merge: 阿清 -> 清哥 -> 林清; rename 林清 -> 林清玄; alias_patch 青云宗 -> organization; ignore 杂音词
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '清哥',
+      op: 'merge_into',
+      targetName: '林清',
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '阿清',
+      op: 'merge_into',
+      targetName: '清哥',
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '林清',
+      op: 'rename',
+      targetName: '林清玄',
+      addAliases: ['剑尊'],
+      removeAliases: ['小林'],
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '青云宗',
+      op: 'alias_patch',
+      targetType: 'organization',
+      addAliases: ['青云门'],
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '杂音词',
+      op: 'ignore',
+    });
+
+    // Cycle & self-merge rejection
+    const existing = listDeconEntityOverrides(MAT_REF);
+    expect(validateEntityMergeNoCycle(existing, '林清', '阿清')).toMatchObject({
+      ok: false,
+      reason: 'cycle',
+    });
+    expect(validateEntityMergeNoCycle(existing, '林清', '林清')).toMatchObject({
+      ok: false,
+      reason: 'self-merge',
+    });
+    expect(() =>
+      upsertDeconEntityOverride({
+        materialRef: MAT_REF,
+        sourceCanonical: '林清',
+        op: 'merge_into',
+        targetName: '阿清',
+      }),
+    ).toThrow(/entity-override-merge-cycle/);
+
+    const overlaid = listEffectiveDeconEntitiesWithAudit(MAT_REF, DERIVED_HASH);
+    expect(overlaid.overrideCount).toBe(5);
+    expect(overlaid.ignoredCount).toBe(1);
+    expect(overlaid.ignoredEntities.map((e) => e.canonicalName)).toEqual(['杂音词']);
+    expect(overlaid.entities.map((e) => e.canonicalName)).toEqual(['林清玄', '青云宗']);
+
+    const lin = overlaid.entities.find((e) => e.canonicalName === '林清玄')!;
+    expect(lin.aliases).toEqual(['剑尊', '林清', '清哥', '清少', '阿清']);
+    expect(lin.mentions).toEqual([
+      { chapterIndex: 0, count: 5 },
+      { chapterIndex: 1, count: 4 },
+      { chapterIndex: 2, count: 1 },
+    ]);
+    expect(lin.audit.mergedFrom).toEqual(['清哥', '阿清']);
+    expect(lin.overrideState?.overridden).toBe(true);
+
+    const sect = overlaid.entities.find((e) => e.canonicalName === '青云宗')!;
+    expect(sect.type).toBe('organization');
+    expect(sect.aliases).toEqual(['青云门']);
+
+    const effDict = getEffectiveDeconDictionary(MAT_REF, DERIVED_HASH)!;
+    expect(effDict.entries.map((e) => e.name)).toEqual(['林清玄', '青云宗']);
+    expect(effDict.entries.find((e) => e.name === '青云宗')?.type).toBe('organization');
+
+    // Non-destructive survival across a new derived_hash rerun
+    replaceDeconEntities(MAT_REF, OTHER_DERIVED_HASH, [
+      mkEntity('林清', 'person', [], [{ chapterIndex: 0, count: 2 }], OTHER_DERIVED_HASH),
+      mkEntity('杂音词', 'concept', [], [{ chapterIndex: 0, count: 1 }], OTHER_DERIVED_HASH),
+    ]);
+    expect(
+      listEffectiveDeconEntities(MAT_REF, OTHER_DERIVED_HASH).map((e) => e.canonicalName),
+    ).toEqual(['林清玄']);
+
+    // Single delete + deleteAll + material deletion cascade
+    expect(deleteDeconEntityOverride(MAT_REF, '杂音词')).toBe(true);
+    expect(listDeconEntityOverrides(MAT_REF)).toHaveLength(4);
+    expect(deleteAllDeconEntityOverrides(MAT_REF)).toBe(4);
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '杂音词',
+      op: 'ignore',
+    });
+    deleteDeconProductsByMaterial(MAT_ID);
+    expect(listDeconEntityOverrides(MAT_REF)).toHaveLength(0);
+  });
+
+  it('rejects rename self/cross-op cycles, trims delete keys, folds rename+merge chains, and overlays partial-scope style/character bridges', () => {
+    deleteDeconProductsByMaterial(MAT_ID);
+    const jobId = 'decon-0c0c0c0c0c0c';
+    const scopedJob: DeconJob = {
+      ...mkJobRow(jobId),
+      scope: { mode: 'head', count: 3 },
+    };
+    upsertDeconJob(scopedJob);
+
+    const mkScopedEntity = (canonicalName: string, type: DeconEntity['type']): DeconEntity => ({
+      materialRef: MAT_REF,
+      derivedHash: DERIVED_HASH,
+      canonicalName,
+      type,
+      aliases: [],
+      mentions: [{ chapterIndex: 0, count: 3 }],
+      audit: {},
+    });
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p1c',
+        unit: 'entities',
+        payload: {
+          entities: [
+            mkScopedEntity('甲名', 'person'),
+            mkScopedEntity('乙名', 'person'),
+            mkScopedEntity('丙名', 'person'),
+            mkScopedEntity('杂词', 'concept'),
+          ],
+        },
+        updatedAt: B_NOW,
+      }),
+    ).toBe(true);
+    expect(
+      upsertDeconProduct({
+        jobId,
+        pass: 'p1a',
+        unit: 'dictionary',
+        payload: {
+          materialRef: MAT_REF,
+          derivedHash: DERIVED_HASH,
+          entries: [
+            { name: '甲名', type: 'person', confidence: 0.9 },
+            { name: '杂词', type: 'concept', confidence: 0.5 },
+          ],
+        },
+        updatedAt: B_NOW,
+      }),
+    ).toBe(true);
+
+    // Same-name type-only rename succeeds (and does not poison subsequent merges); self-merge & cross-op cycles fail closed
+    const sameNameTypeOnly = upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '甲名',
+      op: 'rename',
+      targetName: '甲名',
+      targetType: 'organization',
+    });
+    expect(sameNameTypeOnly.targetType).toBe('organization');
+    expect(() =>
+      upsertDeconEntityOverride({
+        materialRef: MAT_REF,
+        sourceCanonical: '甲名',
+        op: 'merge_into',
+        targetName: '甲名',
+      }),
+    ).toThrow(/entity-override-merge-self-merge/);
+
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '乙名',
+      op: 'merge_into',
+      targetName: '丙名',
+    });
+    expect(() =>
+      upsertDeconEntityOverride({
+        materialRef: MAT_REF,
+        sourceCanonical: '丙名',
+        op: 'rename',
+        targetName: '乙名',
+      }),
+    ).toThrow(/entity-override-rename-cycle/);
+
+    // A rename->B with B merge->C converges A directly into C without resurrecting bucket B
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '甲名',
+      op: 'rename',
+      targetName: '乙名',
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '杂词',
+      op: 'ignore',
+    });
+
+    const properNouns = extractSourceProperNouns(MAT_REF, DERIVED_HASH, '丙名与甲名同行', jobId);
+    expect(properNouns.map((p) => p.term)).toContain('丙名');
+    expect(properNouns.map((p) => p.term)).not.toContain('杂词');
+
+    const bridgeRefs = loadDeconEntityRefsForAnonymization(scopedJob);
+    expect(bridgeRefs.map((r) => r.name)).toEqual(['丙名']);
+    expect(bridgeRefs[0]?.aliases).toEqual(expect.arrayContaining(['甲名', '乙名']));
+
+    // deleteDeconEntityOverride trims whitespace on sourceCanonical
+    expect(deleteDeconEntityOverride(` ${MAT_REF} `, '  杂词  ')).toBe(true);
+    expect(listDeconEntityOverrides(MAT_REF).some((o) => o.sourceCanonical === '杂词')).toBe(false);
+
+    deleteDeconJobCascade(jobId);
+    deleteDeconProductsByMaterial(MAT_ID);
+  });
+
+  it('keeps primarySourceCanonical on merged target and converges multi-hop merge/rename chains', () => {
+    const mkEntity = (canonicalName: string, type: 'person' | 'place' = 'person'): DeconEntity => ({
+      materialRef: MAT_REF,
+      derivedHash: DERIVED_HASH,
+      canonicalName,
+      type,
+      aliases: [],
+      mentions: [{ chapterIndex: 0, count: 1 }],
+      audit: {},
+    });
+
+    // Alphabetically smaller source ('小青' < '青云子') merged into target must not hijack primarySourceCanonical
+    const rawPair = [mkEntity('小青'), mkEntity('青云子')];
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: '小青',
+      op: 'merge_into',
+      targetName: '青云子',
+    });
+    const mergedOnly = listEffectiveDeconEntities(MAT_REF, DERIVED_HASH, rawPair);
+    expect(mergedOnly).toHaveLength(1);
+    expect(mergedOnly[0]?.canonicalName).toBe('青云子');
+    expect(mergedOnly[0]?.overrideState?.primarySourceCanonical).toBe('青云子');
+    expect(mergedOnly[0]?.overrideState?.mergedFrom).toEqual(['小青']);
+
+    // Multi-hop chain: A --merge--> B --rename--> C --merge--> D converges all four into D
+    deleteDeconProductsByMaterial(MAT_ID);
+    const rawChain = [mkEntity('A'), mkEntity('B'), mkEntity('C'), mkEntity('D')];
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: 'A',
+      op: 'merge_into',
+      targetName: 'B',
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: 'B',
+      op: 'rename',
+      targetName: 'C',
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: 'C',
+      op: 'merge_into',
+      targetName: 'D',
+    });
+    const converged = listEffectiveDeconEntities(MAT_REF, DERIVED_HASH, rawChain);
+    expect(converged).toHaveLength(1);
+    expect(converged[0]?.canonicalName).toBe('D');
+    expect(converged[0]?.overrideState?.primarySourceCanonical).toBe('D');
+    expect(converged[0]?.overrideState?.mergedFrom).toEqual(['A', 'B', 'C']);
+    expect(converged[0]?.aliases).toEqual(expect.arrayContaining(['A', 'B', 'C']));
+
+    // Same-name type-only rename on D still allows another entity E to merge into D (no false cycle)
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: 'D',
+      op: 'rename',
+      targetName: 'D',
+      targetType: 'organization',
+    });
+    upsertDeconEntityOverride({
+      materialRef: MAT_REF,
+      sourceCanonical: 'E',
+      op: 'merge_into',
+      targetName: 'D',
+    });
+    const withE = listEffectiveDeconEntities(MAT_REF, DERIVED_HASH, [...rawChain, mkEntity('E')]);
+    expect(withE).toHaveLength(1);
+    expect(withE[0]?.type).toBe('organization');
+    expect(withE[0]?.overrideState?.primarySourceCanonical).toBe('D');
+    expect(withE[0]?.overrideState?.mergedFrom).toEqual(['A', 'B', 'C', 'E']);
+
+    deleteDeconProductsByMaterial(MAT_ID);
+  });
+
+  it('sorts listDeconReportMetas in natural numeric unit order for 10+ chapters and scenes', () => {
+    const jobId = 'decon-0d0d0d0d0d0d';
+    upsertDeconJob(mkJobRow(jobId));
+    const chapterUnits = ['ch:10', 'ch:2', 'ch:0', 'ch:11', 'ch:1', 'ch:9', 'ch:20'];
+    for (const unit of chapterUnits) {
+      expect(
+        upsertDeconReport({
+          jobId,
+          kind: 'chapter_review',
+          unit,
+          contentMd: `# ${unit}`,
+          anchors: [],
+          dimension: null,
+          updatedAt: B_NOW,
+        }),
+      ).toBe(true);
+    }
+    const sceneUnits = ['scene:10', 'scene:2', 'scene:0', 'scene:11'];
+    for (const unit of sceneUnits) {
+      expect(
+        upsertDeconReport({
+          jobId,
+          kind: 'scene_annotation',
+          unit,
+          contentMd: `# ${unit}`,
+          anchors: [],
+          dimension: null,
+          updatedAt: B_NOW,
+        }),
+      ).toBe(true);
+    }
+
+    expect(listDeconReportMetas(jobId, 'chapter_review').map((m) => m.unit)).toEqual([
+      'ch:0',
+      'ch:1',
+      'ch:2',
+      'ch:9',
+      'ch:10',
+      'ch:11',
+      'ch:20',
+    ]);
+    expect(listDeconReportMetas(jobId, 'scene_annotation').map((m) => m.unit)).toEqual([
+      'scene:0',
+      'scene:2',
+      'scene:10',
+      'scene:11',
+    ]);
+    expect(listDeconReportMetas(jobId).map((m) => `${m.kind}/${m.unit}`)).toEqual([
+      'chapter_review/ch:0',
+      'chapter_review/ch:1',
+      'chapter_review/ch:2',
+      'chapter_review/ch:9',
+      'chapter_review/ch:10',
+      'chapter_review/ch:11',
+      'chapter_review/ch:20',
+      'scene_annotation/scene:0',
+      'scene_annotation/scene:2',
+      'scene_annotation/scene:10',
+      'scene_annotation/scene:11',
+    ]);
+
+    // Compound multi-segment numeric units (e.g. scene:2:1 < scene:2:10 < scene:10:0) also sort naturally
+    const insertRaw = getDb().prepare(
+      'INSERT INTO closure_decon_report (job_id, kind, unit, content_md, anchors_json, dimension, updated_at) VALUES (?,?,?,?,?,?,?)',
+    );
+    for (const unit of ['scene:10:0', 'scene:2:10', 'scene:2:1']) {
+      insertRaw.run(jobId, 'scene_annotation', unit, `# ${unit}`, '[]', null, B_NOW);
+    }
+    expect(listDeconReportMetas(jobId, 'scene_annotation').map((m) => m.unit)).toEqual([
+      'scene:0',
+      'scene:2',
+      'scene:2:1',
+      'scene:2:10',
+      'scene:10',
+      'scene:10:0',
+      'scene:11',
+    ]);
+
     deleteDeconJobCascade(jobId);
   });
 });

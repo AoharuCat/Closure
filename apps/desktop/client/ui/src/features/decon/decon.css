@@ -1466,9 +1466,157 @@
   .decon-reportlist-items {
     flex-direction: row;
     flex-wrap: wrap;
+    gap: var(--space-2xs);
   }
-  .decon-reportrow {
+  .decon-reportlist-items .decon-reportrow,
+  .decon-reportlist-items .decon-reportrow.fui-Button {
     max-width: 100%;
     overflow-wrap: anywhere;
+    justify-content: center;
+    padding: var(--space-3xs) var(--space-sm);
+    border-radius: var(--borderRadiusMedium, 4px);
+    border-color: var(--border-subtle);
+    background: var(--surface-container-low);
   }
+  .decon-reportlist-items .decon-reportrow.is-active,
+  .decon-reportlist-items .decon-reportrow.fui-Button.is-active {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    color: var(--accent-strong);
+    box-shadow: none;
+  }
+}
+
+.decon-unit-filter-bar,
+.decon-entity-drawer,
+.decon-entity-toolbar,
+.decon-entity-list,
+.decon-entity-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.decon-entity-drawer,
+.decon-entity-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.decon-entity-drawer {
+  padding-bottom: var(--space-md);
+}
+
+.decon-entity-list {
+  padding-bottom: var(--space-md);
+}
+
+.decon-unit-filter-selects,
+.decon-entity-editor-row,
+.decon-entity-aliases,
+.decon-scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.decon-canon-search {
+  min-width: 160px;
+  max-width: 240px;
+}
+
+.decon-canonvlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.decon-canon-grouphead {
+  margin-top: var(--space-2xs);
+}
+
+.decon-canon-more,
+.decon-entity-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-xs) 0;
+}
+
+.decon-entity-row {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-container-lowest);
+  overflow: hidden;
+}
+
+.decon-entity-row.is-selected {
+  border-color: var(--accent);
+}
+
+.decon-entity-row.is-ignored {
+  opacity: 0.72;
+}
+
+.decon-entity-row-head.fui-Button {
+  width: 100%;
+  justify-content: space-between;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.decon-entity-row-title {
+  font-weight: 600;
+  color: var(--on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decon-entity-row-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+  flex-shrink: 0;
+}
+
+.decon-entity-editor {
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-container-low);
+}
+
+.decon-entity-alias-chip.fui-Button {
+  background: var(--surface-container-high);
+  border: 1px solid var(--border-default);
+  border-radius: var(--borderRadiusMedium, 4px);
+  color: var(--on-surface);
+  padding: 2px var(--space-xs);
+  min-height: 24px;
+}
+
+.decon-entity-alias-chip.fui-Button:hover:not(:disabled) {
+  background: var(--hover-overlay);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-default));
+}
+
+.decon-entity-editor .fui-Button:disabled,
+.decon-entity-editor .fui-Button[aria-disabled="true"] {
+  background: var(--surface-container-high);
+  border: 1px solid var(--border-default);
+  color: var(--on-surface-variant);
+  opacity: 0.8;
+}
+
+.decon-canonfilters .decon-dimchip.is-active,
+.decon-canonfilters .decon-dimchip.fui-Button.is-active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.decon-scene-actions {
+  justify-content: flex-end;
+  margin-bottom: var(--space-xs);
 }

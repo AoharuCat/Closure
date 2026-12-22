@@ -285,7 +285,7 @@ function collectDecon(projectRoot: string, allowAdult: boolean): string[] {
       if (!live && !ACTIVE_DECON.has(job.status)) continue;
       const parsed = parseDeconMaterialRef(job.materialRef);
       const mat = parsed ? getMaterialRow(parsed.materialId) : null;
-      if (!mat || mat.scope !== 'project' || mat.projectId !== projectId) continue;
+      if (!mat || (mat.scope === 'project' && mat.projectId !== projectId)) continue;
       if (
         !allowAdult &&
         detectConservativeRatingScope({

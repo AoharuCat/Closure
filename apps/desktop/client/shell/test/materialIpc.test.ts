@@ -748,6 +748,7 @@ describe.skipIf(!sqliteUsable)('materialIpc handlers (Story 10.1 Wave D)', () =>
     notifySpy.mockClear();
     getDb().exec('DELETE FROM closure_material');
     getDb().exec("DELETE FROM closure_entry WHERE source_kind='material'");
+    getDb().exec('DELETE FROM closure_global_material_chunk');
     getDb().exec("DELETE FROM closure_craft_entry WHERE source_kind='material_chunk'");
     // Electron 44：rmSync(recursive) 对 junction 静默跳过（Node 24 删净）——上一轮
     // 敏感链接用例的 source-link 残留会让本轮 symlinkSync EEXIST（2026-10-20 依赖
@@ -860,10 +861,8 @@ describe.skipIf(!sqliteUsable)('materialIpc handlers (Story 10.1 Wave D)', () =>
     expect(getMaterialRow(materialId)).toBeNull();
     expect(
       getDb()
-        .prepare(
-          "SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'",
-        )
-        .get(`mat:${materialId}.ch%`),
+        .prepare('SELECT COUNT(*) AS n FROM closure_global_material_chunk WHERE material_id = ?')
+        .get(materialId),
     ).toEqual({ n: 0 });
     // 全局车道快照落根下 .orison/history（同「根下 .orison 安全网」形态）。
     expect(existsSync(path.join(GLOBAL_MATERIALS, '.closure', 'history', 'lecture.txt'))).toBe(
@@ -2275,10 +2274,8 @@ describe.skipIf(!sqliteUsable)('materialIpc handlers (Story 10.1 Wave D)', () =>
     function globalChunkRowCount(materialId: string): number {
       return (
         getDb()
-          .prepare(
-            "SELECT COUNT(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ? ESCAPE '\\'",
-          )
-          .get(`mat:${materialId}.ch%`) as { n: number }
+          .prepare('SELECT COUNT(*) AS n FROM closure_global_material_chunk WHERE material_id = ?')
+          .get(materialId) as { n: number }
       ).n;
     }
 

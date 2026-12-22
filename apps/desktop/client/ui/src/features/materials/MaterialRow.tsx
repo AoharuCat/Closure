@@ -79,6 +79,8 @@ export interface MaterialRowProps {
   onReingest: () => void;
   onReplaceSource?: () => void;
   replaceDisabled?: boolean;
+  onPromoteToGlobal?: () => void;
+  promoteDisabled?: boolean;
   onDelete: () => void;
   onOpenDerived: () => void;
   onReveal: () => void;
@@ -103,6 +105,8 @@ export function MaterialRow({
   onReingest,
   onReplaceSource,
   replaceDisabled = false,
+  onPromoteToGlobal,
+  promoteDisabled = false,
   onDelete,
   onOpenDerived,
   onReveal,
@@ -444,6 +448,17 @@ export function MaterialRow({
               >
                 {t('materials.action.decon')}
               </MenuItem>
+              {row.scope === 'project' && onPromoteToGlobal && (
+                <MenuItem
+                  icon={<FluentIcon name="library" />}
+                  disabled={busy || writesDisabled || deletePending || promoteDisabled}
+                  title={promoteDisabled ? t('materials.promoteGlobal.sandboxDisabled') : undefined}
+                  data-materials-promote-global="true"
+                  onClick={onPromoteToGlobal}
+                >
+                  {t('materials.promoteGlobal.action')}
+                </MenuItem>
+              )}
               <MenuDivider />
               <MenuItem
                 icon={<FluentIcon name="delete" />}

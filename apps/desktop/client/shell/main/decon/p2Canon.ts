@@ -13,6 +13,7 @@ import { DECON_CANON_DOMAINS, deconCanonEntrySchema } from '@closure/shared-cont
 import {
   getDeconPassState,
   listDeconChapterFacts,
+  listEffectiveDeconEntities as resolveOverlaidDeconEntities,
   replaceDeconCanonEntriesWithPassState,
 } from '../db/closure-decon';
 import { resolveJobTargetChapters } from './deconScope';
@@ -81,11 +82,7 @@ export const DECON_P2_TIMELINE_MAX_EVENTS = 200;
 export const DECON_P2_TIMELINE_MAX_TOKENS = 8192;
 export const DECON_P2_TIMELINE_REVIEW_MAX_TOKENS = 2048;
 
-/**
- * world 域召回**中性**标记词（CR-6：题材中性红线——仙侠武侠词表退役）。仅通用词面（任何
- * 题材的世界观段落都可能命中）；**主通道 = 实体名**（place/organization/concept 实体名命中
- * ——recallDeconCandidateParagraphs 实体名权重 ×2 > 关键词 ×1，实体驱动为主、标记词为辅）。
- */
+/** Neutral world-domain recall keywords (entity names remain primary with 2x weight). */
 export const DECON_P2_WORLD_KEYWORDS: readonly string[] = [
   '世界',
   '大陆',
@@ -1347,7 +1344,11 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
     return { status: 'failed', message, stats: p2EmptyStats() };
   }
 
-  const entities = listEffectiveDeconEntities(jobId, job);
+  const entities = resolveOverlaidDeconEntities(
+    job.materialRef,
+    job.derivedHash,
+    listEffectiveDeconEntities(jobId, job),
+  );
   const blocks = splitParagraphBlocks(derived);
   const chapterOf = mapDeconBlocksToChapters(blocks, targetChapters);
   const provenance: DeconCanonEntry['provenance'] = {
@@ -1369,8 +1370,6 @@ export async function runDeconP2(jobId: string, deps: DeconP2Deps = {}): Promise
   };
 
   for (const domain of DECON_CANON_DOMAINS) {
-    // 中断韧性（CR-7：域边界如实判别 paused/cancelled/外部翻态——旧实现一律误报 paused；
-    // 当前域照常完成落库，state 行保留，resume 经 per-domain skip 续跑）。
     const stop = checkDeconRunBoundary(jobId);
     if (stop !== null) {
       if (stop.status === 'paused') return { status: 'paused', stats };

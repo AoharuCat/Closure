@@ -37,6 +37,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { listMaterials } from '../../shared/api/materials';
 import { deconJobTierBadgeKey, deconStatusBadgeClass, deconStatusKey } from './deconView';
+import { DrawVariantsModalHost } from '../cocreation/DrawVariantsModalHost';
 import { DeconJobPanel } from './DeconJobPanel';
 import { DeconNewJobWizard } from './DeconNewJobWizard';
 
@@ -426,6 +427,7 @@ export function DeconPage() {
       )}
 
       {wizardOpen && <DeconNewJobWizard onClose={() => setDeconWizardOpen(false)} />}
+      <DrawVariantsModalHost projectPath={currentProject?.path ?? undefined} />
     </div>
   );
 }

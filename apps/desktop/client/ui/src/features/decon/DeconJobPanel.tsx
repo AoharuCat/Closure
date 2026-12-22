@@ -1,16 +1,24 @@
-/** 拆解会话面板（右列详情 PanelShell）。 */
 import { DeconCostSummary } from './DeconCostSummary';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   isDeconStyleOnlyJob,
   parseDeconMaterialRef,
+  type DeconExportLocalFormat,
   type DeconReportKind,
   type DeconReportMeta,
   type DeconReportRow,
   type DeconReviewCheckpoint,
-  type MaterialDetail,
 } from '@closure/shared-contracts';
-import { Button, Input } from '../../shared/components/fluent';
+import {
+  Button,
+  FluentIcon,
+  Input,
+  Menu,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+} from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelError,
@@ -21,12 +29,11 @@ import {
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
+import { isShowcaseSandboxProject } from '../../shared/store/projectSlice';
 import { useToastStore } from '../../shared/store/toastStore';
 import { renderMarkdown } from '../../shared/utils/markdown';
-import { normalizePath } from '../../shared/utils/paths';
-import { readFile } from '../../shared/api/filesystem';
 import { listCraftCards } from '../../shared/api/craft';
-import { copyMaterialPath, getMaterialDetail } from '../../shared/api/materials';
+import { hasDeconExportLocal, hasDeconQuerySlice } from '../../shared/api/decon';
 import {
   deconBannerKind,
   deconChapterUnitLabel,
@@ -41,32 +48,39 @@ import {
   deconUnitLabel,
   isDeconCanonPayloadLike,
   isDeconFindingsLike,
-  isDeconStylePayloadLike,
   isDeconStyleStatsLike,
   summarizeDeconPassStates,
   type DeconUnitLabel,
 } from './deconView';
-import { DeconJobHeaderActions } from './DeconJobHeaderActions';
+import { DeconEntityOverrideDrawer } from './DeconEntityOverrideDrawer';
 import {
   DeconProgressCard,
   DeconReviewGateCard,
   DeconStatusBanner,
   type DeconCraftFindingGroup,
 } from './DeconGateAndProgressView';
-import { saveDeconPresetPack } from './deconPresetPackHelper';
+import { DeconJobHeaderActions } from './DeconJobHeaderActions';
 import { DeconOutputReaderView } from './DeconOutputReaderView';
+import {
+  resolveDeconSummaryView,
+  runDeconAnchorJump,
+  runExportDeconLocal,
+  runExportDeconStyle,
+  runHandoffOpeningArena,
+  runPromoteDeconScene,
+  runQuickStyleOnlyJob,
+  runSaveDeconPresetPack,
+} from './deconPanelActions';
 import { DeconSkippedUnitsCard } from './DeconSkippedUnitsCard';
+import { parseDeconArcOptions, type DeconUnitStatusFilter } from './DeconUnitFilterBar';
 
 const EMPTY_REPORT_CACHE: Record<string, DeconReportRow> = {};
-
-/** 产出 tab × 报告 kind 映射（canon tab 走 detail.canon 非 report 面）。 */
 const TAB_KINDS: Partial<Record<string, DeconReportKind>> = {
   reading: 'book_reading',
   chapters: 'chapter_review',
   scenes: 'scene_annotation',
   style: 'style_report',
 };
-
 const KIND_TABS: Record<DeconReportKind, 'reading' | 'chapters' | 'scenes' | 'style'> = {
   book_reading: 'reading',
   chapter_review: 'chapters',
@@ -87,6 +101,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const loadDeconJobDetail = useAppStore((s) => s.loadDeconJobDetail);
   const loadDeconReportMetas = useAppStore((s) => s.loadDeconReportMetas);
   const progressMap = useAppStore((s) => s.deconProgress);
+  const createDeconJob = useAppStore((s) => s.createDeconJob);
   const startDeconJob = useAppStore((s) => s.startDeconJob);
   const retrySkippedDeconUnits = useAppStore((s) => s.retrySkippedDeconUnits);
   const forceSkipDeconUnit = useAppStore((s) => s.forceSkipDeconUnit);
@@ -118,31 +133,40 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const [canonAiView, setCanonAiView] = useState(false);
   const [canonDomainFilter, setCanonDomainFilter] = useState<string>('all');
   const [unitFilter, setUnitFilter] = useState('');
+  const [unitStatusFilter, setUnitStatusFilter] = useState<DeconUnitStatusFilter>('all');
+  const [unitArcFilter, setUnitArcFilter] = useState('all');
+  const [entityDrawerOpen, setEntityDrawerOpen] = useState(false);
+  const [promotingScene, setPromotingScene] = useState(false);
+  const [handoffBusy, setHandoffBusy] = useState(false);
+  const [exportingLocal, setExportingLocal] = useState(false);
+  const [savingPack, setSavingPack] = useState(false);
   const [donePassesExpanded, setDonePassesExpanded] = useState(false);
+  const isSandboxReadOnly = isShowcaseSandboxProject(currentProject);
 
-  /** 按 `${jobId}:${tab}` 记住各会话各阅读 tab 当前选中的 unit（切 tab / 切卡往返恢复记忆）。 */
   const selectedUnitByJobTabRef = useRef<Record<string, string>>({});
-  /** 防回包为 null 时在同一 `(jobId, tab, kind:unit, updatedAt)` 上重复发起自动 IPC 请求。 */
   const autoFetchedRef = useRef<Set<string>>(new Set());
   const autoFocusedStyleJobRef = useRef<string | null>(null);
+
   useEffect(() => {
     setDonePassesExpanded(false);
     setBudgetOpen(false);
     setUnitFilter('');
+    setUnitStatusFilter('all');
+    setUnitArcFilter('all');
     setCanonDomainFilter('all');
+    setEntityDrawerOpen(false);
   }, [jobId]);
   useEffect(() => {
     setUnitFilter('');
+    setUnitStatusFilter('all');
+    setUnitArcFilter('all');
   }, [outputTab]);
-
-  // 详情/报告 meta 装载（selectDeconJob 主路径之外的自取数兜底）。
   useEffect(() => {
     if (jobId === null) return;
     void loadDeconJobDetail(jobId, false);
     void loadDeconReportMetas(jobId, false);
   }, [jobId, loadDeconJobDetail, loadDeconReportMetas]);
 
-  // 仅当 detail 归属当前选中的 jobId 时消费，杜绝切卡瞬间渲染旧卡状态。
   const activeDetail = detail !== null && detail.job.jobId === jobId ? detail : null;
   const job = activeDetail?.job ?? null;
   useEffect(() => {
@@ -154,27 +178,23 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const banner = job !== null ? deconBannerKind(job, reviews) : null;
   const pendingReview = deconPendingReview(reviews);
   const liveEvent = jobId !== null ? progressMap[jobId] : undefined;
-
   const materialId =
     job !== null ? (parseDeconMaterialRef(job.materialRef)?.materialId ?? null) : null;
   const materialName =
     materialId !== null ? (materialNames[materialId] ?? `${materialId.slice(0, 8)}…`) : '';
 
-  // ── craft 闸门 findings：p4:* products ──
   const gateProductsKey = `${jobId ?? ''}:p4`;
   const gateProducts = productsCache[gateProductsKey];
   useEffect(() => {
-    if (jobId === null || pendingReview?.checkpoint !== 'craft') return;
-    if (gateProducts !== undefined) return;
-    void fetchDeconProducts(jobId, { passStem: 'p4' }).catch(() => {
-      // 拉取失败闸门卡呈空态——确认按钮仍在（服务端数据为准）。
-    });
+    if (jobId === null || pendingReview?.checkpoint !== 'craft' || gateProducts !== undefined) {
+      return;
+    }
+    void fetchDeconProducts(jobId, { passStem: 'p4' }).catch(() => {});
   }, [jobId, pendingReview?.checkpoint, gateProducts, fetchDeconProducts]);
 
   const craftFindings = useMemo(() => {
-    const rows = gateProducts ?? [];
     const byDim = new Map<string, DeconCraftFindingGroup>();
-    for (const row of rows) {
+    for (const row of gateProducts ?? []) {
       if (!row.pass.startsWith('p4:') || row.pass === 'p4:style') continue;
       if (!isDeconFindingsLike(row.payload)) continue;
       const dim = row.pass.slice(3);
@@ -185,28 +205,31 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     return [...byDim.values()];
   }, [gateProducts]);
 
-  // ── 手艺卡跳转区：job done 后查本书材料的手艺卡数 ──
   const [craftCount, setCraftCount] = useState<number | null>(null);
+  const hasP6Output = Boolean(
+    activeDetail?.passStates.some((s) => s.pass === 'p6' && s.status === 'done'),
+  );
+  const canQueryCraft =
+    materialId !== null &&
+    (job?.status === 'done' || job?.status === 'paused' || job?.status === 'capped' || hasP6Output);
   useEffect(() => {
-    if (job?.status !== 'done' || materialId === null) {
+    if (!canQueryCraft || materialId === null) {
       setCraftCount(null);
       return;
     }
     let cancelled = false;
-    (async () => {
-      try {
-        const cards = await listCraftCards({ materialId });
+    void listCraftCards({ materialId })
+      .then((cards) => {
         if (!cancelled) setCraftCount(cards.length);
-      } catch {
+      })
+      .catch(() => {
         if (!cancelled) setCraftCount(null);
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
-  }, [job?.status, materialId]);
+  }, [canQueryCraft, materialId]);
 
-  // ── 动作 ──
   const runTransition = async (
     fn: () => Promise<{ ok: boolean; message?: string; error?: string }>,
   ) => {
@@ -220,12 +243,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
           'error',
         );
     } catch (err) {
-      showToast(
-        t('decon.toast.transitionFailed', {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        'error',
-      );
+      showToast(t('decon.toast.transitionFailed', { message: String(err) }), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -252,7 +270,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     });
   };
   const handleApprove = async (checkpoint: DeconReviewCheckpoint) => {
-    if (job === null || actionBusy) return;
+    if (!job || actionBusy) return;
     setActionBusy(true);
     try {
       const result = await approveDeconReview(job.jobId, checkpoint);
@@ -263,25 +281,20 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
         result.ok ? 'success' : 'error',
       );
     } catch (err) {
-      showToast(
-        t('decon.toast.gateApproveFailed', {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        'error',
-      );
+      showToast(t('decon.toast.gateApproveFailed', { message: String(err) }), 'error');
     } finally {
       setActionBusy(false);
     }
   };
   const handleResumeWithBudget = async () => {
-    if (job === null) return;
+    if (!job) return;
     const parsed = Number(budgetInput.trim());
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     setBudgetOpen(false);
     await runTransition(() => startDeconJob(job.jobId, { totalTokens: Math.round(parsed) }));
   };
   const handleConfirmRerun = async () => {
-    if (job === null) return;
+    if (!job) return;
     setActionBusy(true);
     try {
       const result = await confirmRerunDecon(job.jobId);
@@ -292,12 +305,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
         result.ok ? 'success' : 'error',
       );
     } catch (err) {
-      showToast(
-        t('decon.toast.confirmRerunFailed', {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        'error',
-      );
+      showToast(t('decon.toast.confirmRerunFailed', { message: String(err) }), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -308,8 +316,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     return activeDetail.passStates.find((s) => s.status === 'failed' && s.unit !== 'all') ?? null;
   }, [job?.status, activeDetail]);
   const handleRetrySkipped = (units: Array<{ pass: string; unit: string }> | 'all') => {
-    if (!job) return;
-    void runTransition(() => retrySkippedDeconUnits(job.jobId, units));
+    if (job) void runTransition(() => retrySkippedDeconUnits(job.jobId, units));
   };
   const handleForceSkip = async () => {
     if (!job || !failedUnit) return;
@@ -327,88 +334,60 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     if (job === null) return;
     await runTransition(async () => {
       const result = await startDeconJob(job.jobId);
-      if (result.ok)
+      if (result.ok) {
         showToast(result.noop ? t('decon.toast.startNoop') : t('decon.toast.started'), 'success');
+      }
       return result;
     });
   };
-
-  const handleExportStyle = async () => {
-    const projectId = currentProject?.projectId;
-    if (job === null || projectId === undefined || projectId === null) return;
-    try {
-      const rows = await fetchDeconProducts(job.jobId, { pass: 'p4:style' });
-      const styleRow = rows.find((r) => r.unit === 'all');
-      if (styleRow === undefined || !isDeconStylePayloadLike(styleRow.payload)) {
-        showToast(
-          t('decon.output.styleExportFailed', { message: t('decon.output.styleEmpty') }),
-          'warning',
-        );
-        return;
-      }
-      const sections = Object.keys(styleRow.payload.sections);
-      const confirmed = await useConfirmStore.getState().requestConfirm({
-        title: t('decon.output.styleExportConfirmTitle'),
-        message: `${t('decon.output.styleExportConfirmBody', { count: sections.length })}\n${sections.join('、')}`,
-        confirmLabel: t('decon.output.styleExport'),
-      });
-      if (!confirmed) return;
-      const result = await exportDeconStyle(job.jobId, projectId);
-      if (result.ok) {
-        showToast(
-          t('decon.output.styleExportDone', { count: result.writtenSections.length }),
-          'success',
-        );
-      } else {
-        showToast(
-          t('decon.output.styleExportFailed', { message: result.message ?? result.error }),
-          'error',
-        );
-      }
-    } catch (err) {
-      showToast(
-        t('decon.output.styleExportFailed', {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        'error',
-      );
-    }
+  const handleExportStyle = () => {
+    if (!job) return;
+    void runExportDeconStyle({
+      jobId: job.jobId,
+      projectId: currentProject?.projectId,
+      fetchDeconProducts,
+      exportDeconStyle,
+      showToast,
+      t,
+    });
   };
-
-  const [savingPack, setSavingPack] = useState(false);
-
-  const handleSavePresetPack = async () => {
-    if (job === null || activeDetail === null || savingPack) return;
+  const handleSavePresetPack = () => {
+    if (!job || !activeDetail || savingPack) return;
     setSavingPack(true);
-    try {
-      await saveDeconPresetPack({
-        job,
-        activeDetail,
-        materialName,
-        craftCount,
-        reportMetas,
-        currentProject,
-        projectWritingRulesByPath,
-        fetchDeconProducts,
-        showToast,
-        t,
-      });
-    } finally {
-      setSavingPack(false);
-    }
+    void runSaveDeconPresetPack({
+      job,
+      activeDetail,
+      materialName,
+      craftCount,
+      reportMetas,
+      currentProject,
+      projectWritingRulesByPath,
+      fetchDeconProducts,
+      showToast,
+      t,
+    }).finally(() => setSavingPack(false));
+  };
+  const handleExportLocal = (format: DeconExportLocalFormat) => {
+    if (!job || exportingLocal) return;
+    setExportingLocal(true);
+    void runExportDeconLocal({
+      jobId: job.jobId,
+      format,
+      projectPath: currentProject?.path ?? undefined,
+      projectId: currentProject?.projectId ?? undefined,
+      showToast,
+      t,
+    }).finally(() => setExportingLocal(false));
   };
 
-  // ── pass 进度聚合 ──
-  const passSummaries = useMemo(
-    () => (activeDetail !== null ? summarizeDeconPassStates(activeDetail.passStates) : []),
+  const { passSummaries, canonCount: canonCountTotal } = useMemo(
+    () => resolveDeconSummaryView(activeDetail, summarizeDeconPassStates),
     [activeDetail],
   );
-
   const passesCompleted = useMemo(
     () => passSummaries.filter((s) => s.done === s.total).length,
     [passSummaries],
   );
-
   const currentPassSummary =
     liveEvent !== undefined && liveEvent.status === 'running' && liveEvent.pass !== null
       ? (passSummaries.find((s) => s.pass === liveEvent.pass) ?? null)
@@ -417,63 +396,40 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     currentPassSummary !== null && activeDetail !== null
       ? deconPassEtaMs(activeDetail.passStates, currentPassSummary.pass)
       : null;
-
   const resumeNextChapter =
     activeDetail !== null ? deconResumeNextChapter(activeDetail.passStates) : null;
-
+  const chapterLabels = activeDetail?.chapterLabels;
   const passText = (pass: string): string => {
     const label = deconPassLabel(pass);
     return [t(label.stemKey), ...label.suffixKeys.map((k) => t(k))].join('·');
   };
-
-  const chapterLabels = activeDetail?.chapterLabels;
-
-  const chapterText = (chapterIndex: number): string => {
-    const label = deconChapterUnitLabel(chapterIndex, chapterLabels);
-    return 'literal' in label
-      ? label.literal
-      : label.index !== undefined
-        ? t(label.key, { index: label.index })
-        : t(label.key);
-  };
-
-  const unitLabelText = (parsed: DeconUnitLabel): string =>
-    'literal' in parsed
-      ? parsed.literal
-      : parsed.index !== undefined
-        ? t(parsed.key, { index: parsed.index })
-        : t(parsed.key);
-
+  const unitLabelText = (p: DeconUnitLabel): string =>
+    'literal' in p ? p.literal : p.index !== undefined ? t(p.key, { index: p.index }) : t(p.key);
+  const chapterText = (chapterIndex: number): string =>
+    unitLabelText(deconChapterUnitLabel(chapterIndex, chapterLabels));
   const unitText = (unit: string): string => {
     const parsed = deconUnitLabel(unit, chapterLabels);
-    if (parsed === null) return unit;
-    return unitLabelText(parsed);
+    return parsed === null ? unit : unitLabelText(parsed);
   };
-
   const reportText = (meta: DeconReportMeta): string =>
     unitLabelText(deconReportUnitLabel(meta.unit, chapterLabels));
-
   const kindText = (kind: string): string => t(`decon.reportKind.${kind}`);
 
   const activeMetas = useMemo(
     () => (reportMetasLoadedFor === jobId ? reportMetas : []),
     [reportMetas, reportMetasLoadedFor, jobId],
   );
-
   const tabMetas = useCallback(
     (tab: string): DeconReportMeta[] => {
       const kind = TAB_KINDS[tab];
-      if (kind === undefined) return [];
-      return activeMetas.filter((m) => m.kind === kind);
+      return kind === undefined ? [] : activeMetas.filter((m) => m.kind === kind);
     },
     [activeMetas],
   );
-
   const openReport = useCallback(
     (meta: DeconReportMeta, force = false) => {
       if (jobId === null) return;
-      const tabSlot = KIND_TABS[meta.kind];
-      selectedUnitByJobTabRef.current[`${jobId}:${tabSlot}`] = meta.unit;
+      selectedUnitByJobTabRef.current[`${jobId}:${KIND_TABS[meta.kind]}`] = meta.unit;
       void fetchDeconReport(jobId, meta.kind, meta.unit, force).catch(() => {
         showToast(t('decon.output.reportFailed', { message: meta.unit }), 'error');
       });
@@ -481,7 +437,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     [jobId, fetchDeconReport, showToast, t],
   );
 
-  // 当前 tab 的有效报告正文：校验 jobId 与 kind 一致，避免切 tab / 切卡时清空缓存或闪现异类内容。
   const activeKind = TAB_KINDS[outputTab];
   const activeTabReport =
     reportContent !== null &&
@@ -490,37 +445,27 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
       ? reportContent
       : null;
 
-  // ── 统一 tab / 会话卡往返恢复与已完成会话首报告自动展示 ──
   useEffect(() => {
     if (jobId === null || activeKind === undefined) return;
-
-    // 若当前 store 已持有本 (jobId, activeKind) 的有效报告（含测试直接预植态），同步记入槽位并保持不重拉。
     if (activeTabReport !== null && reportContentKey === `${activeKind}:${activeTabReport.unit}`) {
       if (selectedUnitByJobTabRef.current[`${jobId}:${outputTab}`] === undefined) {
         selectedUnitByJobTabRef.current[`${jobId}:${outputTab}`] = activeTabReport.unit;
       }
       return;
     }
-
     if (reportMetasLoadedFor !== jobId || job === null || job.jobId !== jobId) return;
-
     const metas = activeMetas.filter((m) => m.kind === activeKind);
     if (metas.length === 0) return;
-
     const savedUnit = selectedUnitByJobTabRef.current[`${jobId}:${outputTab}`];
     const savedMeta = savedUnit !== undefined ? metas.find((m) => m.unit === savedUnit) : undefined;
     const targetMeta = savedMeta ?? (job.status === 'done' ? metas[0] : undefined);
     if (targetMeta === undefined) return;
-
     const targetKey = `${targetMeta.kind}:${targetMeta.unit}`;
     if (reportContentLoading && reportContentKey === targetKey) return;
-
-    const cacheKey = `${jobId}:${targetKey}`;
-    if (reportCache[cacheKey] !== undefined) {
+    if (reportCache[`${jobId}:${targetKey}`] !== undefined) {
       openReport(targetMeta, false);
       return;
     }
-
     const autoFetchKey = `${jobId}:${outputTab}:${targetKey}:${targetMeta.updatedAt}`;
     if (autoFetchedRef.current.has(autoFetchKey)) return;
     autoFetchedRef.current.add(autoFetchKey);
@@ -539,99 +484,50 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     openReport,
   ]);
 
-  // ── U34：完成横幅「打开读法」——显式动作传 force=true 强刷首份书级读法 ──
   const handleOpenReading = useCallback(() => {
     setOutputTab('reading');
     const first = activeMetas.find((m) => m.kind === 'book_reading');
-    if (first !== undefined) {
-      openReport(first, true);
-    } else {
-      clearDeconReportContent();
-    }
+    if (first !== undefined) openReport(first, true);
+    else clearDeconReportContent();
   }, [setOutputTab, activeMetas, openReport, clearDeconReportContent]);
 
-  // ── F18：风格 tab 无 style_report 时回落 p3b stats 行摘要 ──
   const styleMetas = tabMetas('style');
   const styleStatsKey = `${jobId ?? ''}:p3b`;
   const styleStatsRows = productsCache[styleStatsKey];
   useEffect(() => {
-    if (jobId === null || outputTab !== 'style') return;
-    if (styleMetas.length > 0 || styleStatsRows !== undefined) return;
-    void fetchDeconProducts(jobId, { pass: 'p3b' }).catch(() => {
-      // 拉取失败回落 styleEmpty 空态。
-    });
+    if (jobId === null || styleStatsRows !== undefined) return;
+    const needForStyle = outputTab === 'style' && styleMetas.length === 0;
+    if (!needForStyle && outputTab !== 'chapters' && outputTab !== 'scenes') return;
+    void fetchDeconProducts(jobId, { pass: 'p3b' }).catch(() => {});
   }, [jobId, outputTab, styleMetas.length, styleStatsRows, fetchDeconProducts]);
-
+  const deconArcs = useMemo(() => parseDeconArcOptions(styleStatsRows), [styleStatsRows]);
+  const skippedUnitSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const row of activeDetail?.passStates ?? []) {
+      if (row.status === 'skipped_error' || row.status === 'failed') s.add(row.unit);
+    }
+    return s;
+  }, [activeDetail?.passStates]);
   const styleStats = useMemo(() => {
     if (styleMetas.length > 0) return null;
     const statsRow = (styleStatsRows ?? []).find((row) => row.unit === 'stats');
-    if (statsRow === undefined) return null;
-    if (!isDeconCanonPayloadLike(statsRow.payload)) return null;
+    if (statsRow === undefined || !isDeconCanonPayloadLike(statsRow.payload)) return null;
     return isDeconStyleStatsLike(statsRow.payload.styleStats) ? statsRow.payload.styleStats : null;
   }, [styleMetas.length, styleStatsRows]);
-
   const tabCounts = useMemo(
     () => ({
       reading: tabMetas('reading').length,
       chapters: tabMetas('chapters').length,
       scenes: tabMetas('scenes').length,
       style: styleMetas.length > 0 ? styleMetas.length : styleStats !== null ? 1 : 0,
-      canon: activeDetail?.canon.length ?? 0,
+      canon: canonCountTotal,
     }),
-    [tabMetas, styleMetas.length, styleStats, activeDetail?.canon.length],
+    [tabMetas, styleMetas.length, styleStats, canonCountTotal],
   );
-
   const reportHtml = useMemo(
     () => (activeTabReport !== null ? renderMarkdown(activeTabReport.contentMd) : null),
     [activeTabReport],
   );
-
-  // ── F8 锚点来源跳转 ──
-  const handleAnchorJump = async (anchor: DeconReportRow['anchors'][number]) => {
-    if (materialId === null) {
-      showToast(t('decon.output.anchorMissing'), 'warning');
-      return;
-    }
-    let matDetail: MaterialDetail | null = null;
-    try {
-      matDetail = await getMaterialDetail(materialId);
-    } catch {
-      matDetail = null;
-    }
-    const abs = matDetail?.derivedAbsPath ?? null;
-    if (abs === null) {
-      showToast(t('decon.output.anchorMissing'), 'warning');
-      return;
-    }
-    const quote = (anchor as { quote?: unknown }).quote;
-    const quoteText = typeof quote === 'string' && quote.length > 0 ? quote : undefined;
-    if (matDetail !== null && matDetail.material.scope === 'project' && currentProject !== null) {
-      try {
-        const content = await readFile(abs);
-        if (content === null) {
-          showToast(t('decon.output.anchorMissing'), 'warning');
-          return;
-        }
-        const normalized = normalizePath(abs);
-        openFile(normalized, normalized.split('/').pop() ?? 'material.md', content, {
-          reveal: { line: 1, ...(quoteText !== undefined ? { text: quoteText } : {}) },
-        });
-        showToast(
-          t('decon.output.anchorOpened', { para: `${anchor.paraStart}–${anchor.paraEnd}` }),
-          'success',
-        );
-      } catch {
-        showToast(t('decon.output.anchorOpenFailed'), 'error');
-      }
-      return;
-    }
-    const copied = await copyMaterialPath(abs);
-    if (copied) {
-      showToast(t('decon.output.anchorPathCopied', { path: abs }), 'info');
-    } else {
-      showToast(t('decon.output.anchorOpenFailed'), 'error');
-    }
-  };
 
   if (jobId === null) return null;
 
@@ -654,7 +550,15 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
                 {t(deconStatusKey(job.status))}
               </span>
               <DeconCostSummary
-                cost={job.cost}
+                cost={
+                  liveEvent?.status === 'running' && typeof liveEvent.costTokens === 'number'
+                    ? {
+                        ...job.cost,
+                        totalTokens: Math.max(job.cost.totalTokens, liveEvent.costTokens),
+                        calls: Math.max(job.cost.calls, liveEvent.costCalls ?? job.cost.calls),
+                      }
+                    : job.cost
+                }
                 verificationFailed={Boolean(job.error)}
                 locale={resolvedLocale}
               />
@@ -662,30 +566,65 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
           ) : undefined
         }
         extra={
-          <DeconJobHeaderActions
-            job={job}
-            actionBusy={actionBusy}
-            resumeNextChapter={resumeNextChapter}
-            onForceSkipFailed={failedUnit ? () => void handleForceSkip() : undefined}
-            chapterText={chapterText}
-            onPause={() => {
-              if (job) void runTransition(() => pauseDeconJob(job.jobId));
-            }}
-            onStart={() => {
-              void handleStart();
-            }}
-            onToggleBudget={() => setBudgetOpen((v) => !v)}
-            onCancel={() => {
-              if (job) void runTransition(() => cancelDeconJob(job.jobId));
-            }}
-            onConfirmRerun={() => {
-              void handleConfirmRerun();
-            }}
-            onDelete={() => {
-              void handleDelete();
-            }}
-            t={t}
-          />
+          <span className="decon-jobpanel-actions">
+            {job !== null && hasDeconQuerySlice() && (
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<FluentIcon name="people" />}
+                onClick={() => setEntityDrawerOpen(true)}
+                data-decon-action="open-entity-drawer"
+              >
+                {t('decon.entityDrawer.button')}
+              </Button>
+            )}
+            {job !== null && hasDeconExportLocal() && (
+              <Menu>
+                <MenuTrigger disableButtonEnhancement>
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    icon={<FluentIcon name="download" />}
+                    disabled={exportingLocal}
+                    data-decon-action="export-local-menu"
+                  >
+                    {t('decon.exportLocal.menu')}
+                  </Button>
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    <MenuItem onClick={() => void handleExportLocal('markdown_bundle')}>
+                      {t('decon.exportLocal.markdown')}
+                    </MenuItem>
+                    <MenuItem onClick={() => void handleExportLocal('canon_json')}>
+                      {t('decon.exportLocal.canonJson')}
+                    </MenuItem>
+                    <MenuItem onClick={() => void handleExportLocal('full_archive_json')}>
+                      {t('decon.exportLocal.fullArchiveJson')}
+                    </MenuItem>
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
+            )}
+            <DeconJobHeaderActions
+              job={job}
+              actionBusy={actionBusy}
+              resumeNextChapter={resumeNextChapter}
+              onForceSkipFailed={failedUnit ? () => void handleForceSkip() : undefined}
+              chapterText={chapterText}
+              onPause={() => {
+                if (job) void runTransition(() => pauseDeconJob(job.jobId));
+              }}
+              onStart={() => void handleStart()}
+              onToggleBudget={() => setBudgetOpen((v) => !v)}
+              onCancel={() => {
+                if (job) void runTransition(() => cancelDeconJob(job.jobId));
+              }}
+              onConfirmRerun={() => void handleConfirmRerun()}
+              onDelete={() => void handleDelete()}
+              t={t}
+            />
+          </span>
         }
       />
 
@@ -709,9 +648,7 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               <Button
                 size="small"
                 appearance="primary"
-                onClick={() => {
-                  void handleResumeWithBudget();
-                }}
+                onClick={() => void handleResumeWithBudget()}
                 data-decon-action="budget-apply"
               >
                 {t('decon.budgetApply')}
@@ -719,7 +656,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
             </div>
           </div>
         )}
-
         {banner !== null && (
           <DeconStatusBanner
             banner={banner}
@@ -732,7 +668,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
             t={t}
           />
         )}
-
         {(detailLoading || activeDetail === null) && detailError === null && (
           <PanelLoading
             className="materials-state"
@@ -755,13 +690,13 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
                 activeDetail={activeDetail}
                 craftFindings={craftFindings}
                 actionBusy={actionBusy}
-                onApprove={(checkpoint) => {
-                  void handleApprove(checkpoint);
-                }}
+                onApprove={(checkpoint) => void handleApprove(checkpoint)}
+                onOpenEntityDrawer={
+                  hasDeconQuerySlice() ? () => setEntityDrawerOpen(true) : undefined
+                }
                 t={t}
               />
             )}
-
             <DeconSkippedUnitsCard
               passStates={activeDetail.passStates}
               chapterLabels={chapterLabels}
@@ -783,7 +718,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               unitText={unitText}
               t={t}
             />
-
             <DeconOutputReaderView
               job={job}
               outputTab={outputTab}
@@ -798,10 +732,23 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               reportHtml={reportHtml}
               unitFilter={unitFilter}
               onChangeUnitFilter={setUnitFilter}
+              unitStatusFilter={unitStatusFilter}
+              onChangeUnitStatusFilter={setUnitStatusFilter}
+              unitArcFilter={unitArcFilter}
+              onChangeUnitArcFilter={setUnitArcFilter}
+              arcs={deconArcs}
+              skippedUnits={skippedUnitSet}
               onOpenReport={openReport}
-              onAnchorJump={(anchor) => {
-                void handleAnchorJump(anchor);
-              }}
+              onAnchorJump={(anchor) =>
+                void runDeconAnchorJump({
+                  anchor,
+                  materialId,
+                  currentProject,
+                  openFile,
+                  showToast,
+                  t,
+                })
+              }
               chapterText={chapterText}
               reportText={reportText}
               kindText={kindText}
@@ -812,9 +759,47 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               onToggleCanonAiView={() => setCanonAiView((v) => !v)}
               currentProjectName={currentProject?.name ?? null}
               projectPath={currentProject?.path ?? undefined}
-              onExportStyle={() => {
-                void handleExportStyle();
+              projectId={currentProject?.projectId ?? undefined}
+              isSandboxReadOnly={isSandboxReadOnly}
+              onExportStyle={() => void handleExportStyle()}
+              onQuickStyleOnly={() => {
+                if (!materialId || actionBusy || isSandboxReadOnly) return;
+                void runTransition(() =>
+                  runQuickStyleOnlyJob({
+                    materialId,
+                    createDeconJob,
+                    startDeconJob,
+                    showToast,
+                    t,
+                  }),
+                );
               }}
+              onPromoteScene={(unit) => {
+                if (!job || !currentProject?.path || isSandboxReadOnly || promotingScene) return;
+                setPromotingScene(true);
+                void runPromoteDeconScene({
+                  jobId: job.jobId,
+                  unit,
+                  projectPath: currentProject.path,
+                  onOpenWritingRules: () => setActivePage('writing_rules'),
+                  showToast,
+                  t,
+                }).finally(() => setPromotingScene(false));
+              }}
+              promotingScene={promotingScene}
+              onHandoffOpeningArena={() => {
+                if (!job || !currentProject?.path || isSandboxReadOnly || handoffBusy) return;
+                setHandoffBusy(true);
+                void runHandoffOpeningArena({
+                  jobId: job.jobId,
+                  projectPath: currentProject.path,
+                  projectId: currentProject.projectId ?? undefined,
+                  showToast,
+                  t,
+                }).finally(() => setHandoffBusy(false));
+              }}
+              handoffBusy={handoffBusy}
+              onOpenWritingRules={() => setActivePage('writing_rules')}
               craftCount={craftCount}
               materialId={materialId}
               onJumpCraft={() => {
@@ -823,14 +808,24 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
                 setActivePage('craft');
               }}
               savingPack={savingPack}
-              onSavePresetPack={() => {
-                void handleSavePresetPack();
-              }}
+              onSavePresetPack={() => void handleSavePresetPack()}
               t={t}
             />
           </>
         )}
       </PanelBody>
+      <DeconEntityOverrideDrawer
+        open={entityDrawerOpen}
+        onClose={() => setEntityDrawerOpen(false)}
+        jobId={jobId}
+        projectPath={currentProject?.path ?? undefined}
+        projectId={currentProject?.projectId ?? undefined}
+        readOnly={isSandboxReadOnly}
+        onMutated={() => {
+          if (jobId) void loadDeconJobDetail(jobId, true);
+        }}
+        t={t}
+      />
     </PanelShell>
   );
 }

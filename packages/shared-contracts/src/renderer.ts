@@ -135,5 +135,6 @@ export type * from './contracts/story-decision';
 export type * from './contracts/card-schema';
 export type * from './contracts/card-temporal-state';
 export type * from './contracts/lint';
+export type * from './contracts/deconQueryAndOverrideSchemas';
 export type * from './ipc';
 export * from './ipc/cocreationKernelTypes';

@@ -71,6 +71,7 @@ export function DrawVariantsModalHost({
       targetRelativePath: s.targetRelativePath,
       baselineText: s.baselineText,
       initialPrompt: s.initialPrompt,
+      openingReference: s.openingReference,
       ownerToken: s.ownerToken,
     })),
   );
@@ -118,6 +119,7 @@ export function DrawVariantsModalHost({
         }
         baselineText={drawState.baselineText ?? fallbackTarget?.baselineText ?? baselineText}
         initialPrompt={drawState.initialPrompt ?? defaultPrompt}
+        openingReference={drawState.openingReference}
         initialMode={
           drawState.mode === 'opening'
             ? 'opening'

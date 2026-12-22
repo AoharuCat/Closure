@@ -65,6 +65,7 @@ import { boot, mainFrame, readDb, unknownOccurrence } from './piDurable/globalMa
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { qualifyWriterEntries } from '../main/db/vectorIntegration';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
+import { searchGlobalMaterialsForRecall } from '../main/db/closureRetrieval';
 
 const roots = {
   registryStateRoot: path.join(HOME, '.closure', 'data'),
@@ -178,43 +179,36 @@ describe('packaged cold global delete boundary', () => {
     rmSync(HOME, { recursive: true, force: true });
   });
 
-  it('backend-review genuine native global material retains current lexical proof without global embedding authority', async () => {
+  it('backend-review genuine native global material indexes into closure_global_material_chunk without polluting craft retrieval', async () => {
     const id = await importGlobal();
     await materialIndexer.reindexMaterial(id);
     const rows = getDb()
       .prepare(
-        "SELECT craft_id,content_hash,model,source_proof_json FROM closure_craft_entry WHERE source_kind='material_chunk'",
+        'SELECT chunk_id, content_hash, model FROM closure_global_material_chunk WHERE material_id = ?',
       )
-      .all() as Array<{
-      craft_id: string;
+      .all(id) as Array<{
+      chunk_id: string;
       content_hash: string | null;
       model: string | null;
-      source_proof_json: string;
     }>;
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.content_hash === null && row.model === null)).toBe(true);
     expect(
-      await qualifyWriterEntries(
-        'craft',
-        rows.map((row) => row.craft_id),
-      ),
-    ).toHaveLength(rows.length);
+      getDb()
+        .prepare("SELECT count(*) n FROM closure_craft_entry WHERE source_kind='material_chunk'")
+        .get(),
+    ).toEqual({ n: 0 });
     expect(
       (await searchCraft('真实删除样文')).filter((hit) => hit.sourceKind === 'material_chunk'),
-    ).not.toHaveLength(0);
+    ).toEqual([]);
+    expect(
+      searchGlobalMaterialsForRecall({ query: '真实删除样文', allowAdult: false }).map(
+        (hit) => hit.materialId,
+      ),
+    ).toContain(id);
     expect(
       getDb().prepare("SELECT count(*) n FROM closure_vector_payload WHERE lane='craft'").get(),
     ).toEqual({ n: 0 });
-    writeFileSync(path.join(roots.materialsRoot, '.derived/lecture.md'), '未经原证明的新正文');
-    expect(
-      await qualifyWriterEntries(
-        'craft',
-        rows.map((row) => row.craft_id),
-      ),
-    ).toEqual([]);
-    expect(
-      (await searchCraft('真实删除样文')).filter((hit) => hit.sourceKind === 'material_chunk'),
-    ).toEqual([]);
   }, 10_000);
 
   it('cold restart deletes a genuine global import with production cores without authorizing its root as a project', async () => {
@@ -232,10 +226,8 @@ describe('packaged cold global delete boundary', () => {
     expect(existsSync(path.join(roots.materialsRoot, '.derived', 'lecture.md'))).toBe(false);
     expect(
       getDb()
-        .prepare(
-          "SELECT count(*) AS n FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ?",
-        )
-        .get(`mat:${id}.ch%`),
+        .prepare('SELECT count(*) AS n FROM closure_global_material_chunk WHERE material_id = ?')
+        .get(id),
     ).toEqual({ n: 0 });
     expect(sent).toHaveBeenCalledWith(
       'material:changed',

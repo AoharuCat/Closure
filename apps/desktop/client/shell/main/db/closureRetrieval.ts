@@ -21,6 +21,7 @@ import {
 } from '@closure/shared-contracts';
 
 import { getDb } from './index';
+import { searchGlobalMaterialChunks } from './globalMaterialChunkStore';
 import * as chapterChunkIndexerMod from './chapterChunkIndexer';
 import * as materialIndexerMod from './materialIndexer';
 import type { CoveredNarrativeEntry } from './narrativeReadQualification';
@@ -924,8 +925,8 @@ export interface GlobalMaterialSearchHit {
   score: number;
 }
 /**
- * Wave 6B: 检索全局材料库（`closure_material` `scope='global'` + `closure_craft_entry` `source_kind='material_chunk'`），
- * 供 `recall_story(mode="materials"|"search")` 与写章简报透明合并召回；严格遵守 `allowAdult` 双轨隔离。
+ * Search global material library (`closure_material` `scope='global'` + `closure_global_material_chunk_fts`
+ * trigram FTS5 with 1-2 char `LIKE` fallback) under strict `allowAdult` rating isolation.
  */
 export function searchGlobalMaterialsForRecall(input: {
   query?: string;
@@ -983,59 +984,12 @@ export function searchGlobalMaterialsForRecall(input: {
       .map((t) => t.trim())
       .filter((t) => t.length >= 1)
       .slice(0, 6);
-    const hits: GlobalMaterialSearchHit[] = [];
-    const seenMat = new Set<string>();
-    const hasCraftTable = Boolean(
-      db
-        .prepare(
-          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'closure_craft_entry' LIMIT 1",
-        )
-        .get(),
-    );
-    if (hasCraftTable && terms.length > 0) {
-      const likeClauses = terms.map(
-        () => `(name LIKE ? ESCAPE '\\' OR body_text LIKE ? ESCAPE '\\')`,
-      );
-      const likeArgs = terms.flatMap((t) => {
-        const pat = `%${escapeSqlLikeTerm(t)}%`;
-        return [pat, pat];
-      });
-      const rows = db
-        .prepare(
-          `SELECT craft_id, name, body_text
-           FROM closure_craft_entry
-           WHERE source_kind = 'material_chunk' AND (${likeClauses.join(' OR ')})
-           LIMIT ?`,
-        )
-        .all(...likeArgs, limit * 4) as Array<{
-        craft_id: string;
-        name: string;
-        body_text: string;
-      }>;
-      for (const row of rows) {
-        const matchId = /^mat:(mat-[0-9a-f]+)\./i.exec(row.craft_id)?.[1];
-        const mat = matchId ? matById.get(matchId) : undefined;
-        if (!mat) continue;
-        const lowerText = `${row.name}\n${row.body_text}`.toLowerCase();
-        let matchCount = 0;
-        for (const t of terms) {
-          if (lowerText.includes(t.toLowerCase())) matchCount += 1;
-        }
-        if (matchCount === 0) continue;
-        seenMat.add(mat.material_id);
-        const rawBody = (row.body_text ?? '').replace(/\s+/g, ' ').trim();
-        hits.push({
-          materialId: mat.material_id,
-          name: (mat.name ?? '').trim() || row.name || mat.material_id,
-          sourcePath: (mat.source_path ?? '').trim(),
-          format: mat.format || 'unknown',
-          charCount: Number.isFinite(mat.char_count) ? mat.char_count : 0,
-          snippet: rawBody.length > 480 ? `${rawBody.slice(0, 480)}…` : rawBody,
-          score: matchCount / terms.length,
-        });
-        if (hits.length >= limit) break;
-      }
-    }
+    const { hits, seenMat } = searchGlobalMaterialChunks(db, {
+      terms,
+      limit,
+      allowAdult,
+      matById,
+    });
     if (hits.length < limit) {
       for (const m of globalMats) {
         if (seenMat.has(m.material_id)) continue;

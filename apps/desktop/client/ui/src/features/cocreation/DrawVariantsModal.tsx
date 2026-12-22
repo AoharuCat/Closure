@@ -44,7 +44,7 @@ import {
   coordinatePendingEdit,
   flushAllPendingEdits,
 } from '../../shared/store/pendingEditCoordinator';
-import { useCocreationModalStore } from './cocreationModalStore';
+import { useCocreationModalStore, type OpeningReferenceData } from './cocreationModalStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import {
@@ -79,10 +79,7 @@ export async function flushAndSaveTargetTab(
     }
   }
   tab = findTab();
-  return {
-    ok: !tab || tab.content === tab.savedContent,
-    latestContent: tab?.content,
-  };
+  return { ok: !tab || tab.content === tab.savedContent, latestContent: tab?.content };
 }
 
 export interface DrawVariantsModalProps {
@@ -95,6 +92,7 @@ export interface DrawVariantsModalProps {
   baselineText?: string;
   initialPrompt?: string;
   initialMode?: DrawVariantMode;
+  openingReference?: OpeningReferenceData;
   readOnly?: boolean;
   onCommitted?: (writtenPath?: string) => void;
 }
@@ -118,6 +116,7 @@ export function DrawVariantsModal({
   baselineText,
   initialPrompt = '',
   initialMode = 'standard',
+  openingReference: initialOpeningRef,
   readOnly = false,
   onCommitted,
 }: DrawVariantsModalProps) {
@@ -134,23 +133,18 @@ export function DrawVariantsModal({
   const bridgeReady = hasDrawModeBridge();
 
   const defaultDirections = useMemo<DirectionDraft[]>(
-    () => [
-      {
-        id: 'dir-1',
-        label: t('cocreation.draw.preset.tensionLabel'),
-        stylePrompt: t('cocreation.draw.preset.tensionPrompt'),
-      },
-      {
-        id: 'dir-2',
-        label: t('cocreation.draw.preset.atmosphereLabel'),
-        stylePrompt: t('cocreation.draw.preset.atmospherePrompt'),
-      },
-      {
-        id: 'dir-3',
-        label: t('cocreation.draw.preset.dialogueLabel'),
-        stylePrompt: t('cocreation.draw.preset.dialoguePrompt'),
-      },
-    ],
+    () =>
+      (
+        [
+          ['dir-1', 'tensionLabel', 'tensionPrompt'],
+          ['dir-2', 'atmosphereLabel', 'atmospherePrompt'],
+          ['dir-3', 'dialogueLabel', 'dialoguePrompt'],
+        ] as const
+      ).map(([id, l, p]) => ({
+        id,
+        label: t(`cocreation.draw.preset.${l}`),
+        stylePrompt: t(`cocreation.draw.preset.${p}`),
+      })),
     [t],
   );
 
@@ -164,8 +158,14 @@ export function DrawVariantsModal({
   const [optionalConstraints, setOptionalConstraints] = useState<ScenarioOptionalConstraints>(
     EMPTY_SCENARIO_OPTIONAL_CONSTRAINTS,
   );
-  const [antiClicheInput, setAntiClicheInput] = useState('');
-  const [basePrompt, setBasePrompt] = useState(initialPrompt);
+  const [openRefInit] = useState(initialOpeningRef);
+  const [antiClicheInput, setAntiClicheInput] = useState(
+    () => openRefInit?.antiClicheHints?.join(', ') ?? '',
+  );
+  const [openingRef, setOpeningRef] = useState<OpeningReferenceData | null>(openRefInit ?? null);
+  const [basePrompt, setBasePrompt] = useState(
+    initialPrompt || openRefInit?.sanitizedSummary || '',
+  );
   const [directions, setDirections] = useState<DirectionDraft[]>(defaultDirections);
   const [selectedChapterId, setSelectedChapterId] = useState<string>(targetChapterId ?? '');
   const [running, setRunning] = useState(false);
@@ -201,7 +201,6 @@ export function DrawVariantsModal({
   }, [normalizedTargetRelativePath, novelChapters, projectPath]);
   const targetScopeKey = `${canonicalProjectPath(projectPath)}\0${targetChapterId ?? ''}\0${targetRelativePath?.trim().replace(/\\/g, '/') ?? ''}`;
   const prevTargetScopeKeyRef = useRef(targetScopeKey);
-
   const resetArenaRunState = useCallback(() => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
@@ -236,7 +235,10 @@ export function DrawVariantsModal({
       const reopenTargetKey = `${targetScopeKey}\0${reopenChapterId}`;
       setMode(initialMode);
       setVariantCount(defaultVariantCountForMode(initialMode));
-      setBasePrompt(initialPrompt);
+      setOpeningRef(initialOpeningRef ?? null);
+      setBasePrompt(initialPrompt || initialOpeningRef?.sanitizedSummary || '');
+      if (initialOpeningRef?.antiClicheHints?.length)
+        setAntiClicheInput(initialOpeningRef.antiClicheHints.join(', '));
       setDirections((prev) => (prev.length >= MIN_DIRECTIONS ? prev : defaultDirections));
       setSelectedChapterId(nextChapterId);
       setError(null);
@@ -249,6 +251,7 @@ export function DrawVariantsModal({
     chapterIdFromRelativePath,
     defaultDirections,
     initialMode,
+    initialOpeningRef,
     initialPrompt,
     needsChapterPicker,
     normalizedTargetRelativePath,
@@ -286,20 +289,17 @@ export function DrawVariantsModal({
     setMode(nextMode);
     setVariantCount(defaultVariantCountForMode(nextMode));
   }, []);
-
   const handleToggleDirectorConstraint = useCallback((id: ScenarioDirectorConstraintId) => {
     setDirectorConstraints((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   }, []);
-
   const handleOptionalConstraintsChange = useCallback(
     (patch: Partial<ScenarioOptionalConstraints>) => {
       setOptionalConstraints((prev) => ({ ...prev, ...patch }));
     },
     [],
   );
-
   const handleToggleHybridPick = useCallback((variantId: string) => {
     setSelectedForHybrid((prev) =>
       prev.includes(variantId) ? prev.filter((id) => id !== variantId) : [...prev, variantId],
@@ -312,9 +312,9 @@ export function DrawVariantsModal({
     contextEpochRef.current += 1;
     setRunning(false);
     const agentApi = (
-      window as unknown as {
+      window as {
         closureDesktop?: {
-          agent?: { cancelDrawVariants?: (input: { projectPath: string }) => Promise<unknown> };
+          agent?: { cancelDrawVariants?: (i: { projectPath: string }) => Promise<unknown> };
         };
       }
     ).closureDesktop?.agent;
@@ -323,7 +323,6 @@ export function DrawVariantsModal({
     }
     showAppToast({ level: 'info', message: t('cocreation.draw.arena.cancelledToast') });
   }, [projectPath, t]);
-
   const handleUpdateDirection = useCallback(
     (id: string, patch: Partial<Pick<DirectionDraft, 'label' | 'stylePrompt'>>) => {
       setDirections((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
@@ -599,16 +598,15 @@ export function DrawVariantsModal({
       setActionBusy(true);
       setError(null);
       try {
-        const selectTargetChapterId =
-          effectiveAdoptChapterId ?? (session.targetChapterId?.trim() || undefined);
-        const requireAdultTrack =
-          session.effectiveRatingTrack === 'dual_track_adult' ||
-          session.effectiveRatingTrack === 'adult_only';
         const res = await selectDrawVariant({
           projectPath,
           ...(sessionId ? { sessionId } : {}),
-          ...(selectTargetChapterId ? { targetChapterId: selectTargetChapterId } : {}),
-          ...(requireAdultTrack ? { requireAdultTrack: true } : {}),
+          ...(effectiveAdoptChapterId || session.targetChapterId?.trim()
+            ? { targetChapterId: effectiveAdoptChapterId ?? session.targetChapterId?.trim() }
+            : {}),
+          ...(['dual_track_adult', 'adult_only'].includes(session.effectiveRatingTrack)
+            ? { requireAdultTrack: true }
+            : {}),
           drawSessionId: session.drawSessionId,
           action: 'critique_and_regenerate',
           critique: critique.trim(),
@@ -683,7 +681,6 @@ export function DrawVariantsModal({
             <MessageBarBody>{error}</MessageBarBody>
           </MessageBar>
         )}
-
         {!bridgeReady || !projectPath ? (
           <EmptyState
             iconName="sparkle"
@@ -693,6 +690,7 @@ export function DrawVariantsModal({
           />
         ) : !readiness.textModel.ready ? (
           <EmptyState
+            className="cc-draw-empty-model"
             iconName="settings"
             decorated={false}
             badge={t('cocreation.draw.noModelBadge')}
@@ -721,6 +719,8 @@ export function DrawVariantsModal({
               onOptionalConstraintsChange={handleOptionalConstraintsChange}
               antiClicheInput={antiClicheInput}
               onAntiClicheInputChange={setAntiClicheInput}
+              openingReference={openingRef}
+              onClearOpeningReference={() => setOpeningRef(null)}
               running={running}
               onCancelRun={handleCancelRun}
               session={session}

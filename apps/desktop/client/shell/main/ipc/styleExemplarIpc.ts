@@ -7,7 +7,6 @@ import {
   projectStyleExemplarLibrarySchema,
   styleExemplarsLoadRequestSchema,
   styleExemplarsMutateRequestSchema,
-  type DeconStyleExemplarPack,
   type DeconStylePayload,
   type Material,
   type ProjectStyleExemplarLibrary,
@@ -22,6 +21,10 @@ import { getDeconJob, getDeconProduct, upsertDeconProduct } from '../db/closure-
 import { getMaterialRow } from '../db/materialIndexer';
 import { getProject, getProjectById } from '../db/projectRepository';
 import { checkDeconJobFreshness, type DeconJobDeps } from '../decon/deconJob';
+import {
+  buildStyleExemplarFromManualPick,
+  resolvePromotedDeconSceneItem,
+} from '../decon/deconOpeningReference';
 import { readDeconDerivedTextFor } from '../decon/deconRun';
 import {
   createDomainActionRegistrar,
@@ -38,7 +41,6 @@ import {
   readProjectStyleExemplarLibrarySync,
   sanitizeExemplarItemsForTrack,
   sanitizeStylePayloadForProjection,
-  sanitizeTextForAllAges,
   writeProjectStyleExemplarLibrary,
 } from './preWriteStyleContextBridge';
 import {
@@ -67,19 +69,15 @@ export interface RegisterStyleExemplarIpcOptions {
   readonly deps?: StyleExemplarIpcDeps;
 }
 
-function resolveProjectAllowAdult(
-  projectPath: string | undefined,
-  ctx: DomainActionContext,
-): boolean {
-  if (!projectPath) return ctx.allowAdult;
-  const track = resolveProjectEffectiveRatingTrack(projectPath).allowAdult;
-  return canManageAuthorDualTrackProject(projectPath, track);
+function resolveProjectAllowAdult(p: string | undefined, ctx: DomainActionContext): boolean {
+  return !p
+    ? ctx.allowAdult
+    : canManageAuthorDualTrackProject(p, resolveProjectEffectiveRatingTrack(p).allowAdult);
 }
 
 function resolveProjectIdForPath(projectPath: string | undefined): string | null {
-  if (!projectPath) return null;
   try {
-    return getProject(path.resolve(projectPath))?.projectId ?? null;
+    return projectPath ? (getProject(path.resolve(projectPath))?.projectId ?? null) : null;
   } catch {
     return null;
   }
@@ -92,11 +90,10 @@ function assertMaterialRefAllowedForProject(
   const parsed = parseDeconMaterialRef(materialRef);
   if (!parsed) return { ok: false, error: 'invalid-material-ref' };
   if (parsed.scope === 'project') {
-    if (!currentProjectId || parsed.projectId !== currentProjectId) {
+    if (!currentProjectId || parsed.projectId !== currentProjectId)
       return { ok: false, error: 'cross-project-material-forbidden' };
-    }
-    const owner = parsed.projectId ? getProjectById(parsed.projectId) : undefined;
-    if (owner?.deletedAt) return { ok: false, error: 'material-project-deleted' };
+    if (parsed.projectId && getProjectById(parsed.projectId)?.deletedAt)
+      return { ok: false, error: 'material-project-deleted' };
   }
   return { ok: true, materialId: parsed.materialId };
 }
@@ -118,6 +115,59 @@ function getChapterParagraphSlices(
     if (text.trim()) out.push({ paraIndex: out.length, charStart, charEnd, text });
   }
   return out;
+}
+
+async function appendExemplarToProject(
+  projectPath: string,
+  newItem: StyleExemplarItem,
+  allowAdult: boolean,
+  nowIso: string,
+  replaceId?: string,
+): Promise<StyleExemplarsMutateResult> {
+  const existingRaw = readProjectStyleExemplarLibrarySync(projectPath);
+  if (!allowAdult && existingRaw?.ratingScope === 'adult_only')
+    return { ok: false, error: ADULT_FORBIDDEN_ERROR };
+  const base: ProjectStyleExemplarLibrary = filterStyleExemplarLibraryForTrack(
+    existingRaw,
+    allowAdult,
+  ).library ?? {
+    schemaVersion: 1,
+    enabled: true,
+    muteAbstractStyleRules: true,
+    densityTier: 'deep',
+    ratingScope: newItem.ratingScope,
+    exemplars: [],
+    sourceProperNouns: [],
+    updatedAt: nowIso,
+  };
+  const nextList = replaceId
+    ? base.exemplars.map((it) => (it.id === replaceId ? newItem : it))
+    : [...base.exemplars, newItem];
+  const saved = await writeProjectStyleExemplarLibrary(projectPath, {
+    ...base,
+    exemplars: nextList.slice(0, 40),
+    updatedAt: nowIso,
+  });
+  return {
+    ok: true,
+    library: saved,
+    styleConfirmed: (await confirmProjectWritingStyleSync(projectPath)).styleConfirmed,
+  };
+}
+
+function resolveAuthorizedMaterial(
+  materialRef: string,
+  currentProjectId: string | null,
+  allowAdult: boolean,
+): { ok: true; material: Material } | { ok: false; hiddenByTrack?: boolean; error: string } {
+  const refCheck = assertMaterialRefAllowedForProject(materialRef, currentProjectId);
+  if (!refCheck.ok) return refCheck;
+  const material = getMaterialRow(refCheck.materialId);
+  if (!material) return { ok: false, error: 'material-not-found' };
+  if (!allowAdult && isDeconMaterialAdultRestrictedShared(material)) {
+    return { ok: false, hiddenByTrack: true, error: ADULT_FORBIDDEN_ERROR };
+  }
+  return { ok: true, material };
 }
 
 function readDeconStylePayload(jobId: string): DeconStylePayload | null {
@@ -147,29 +197,26 @@ function loadStyleExemplarsCore(
     if (!input.jobId) return { ok: false, error: 'job-id-required' };
     const job = getDeconJob(input.jobId);
     if (!job) return { ok: false, error: 'decon-job-not-found' };
-    const refCheck = assertMaterialRefAllowedForProject(job.materialRef, currentProjectId);
-    if (!refCheck.ok) return { ok: false, error: refCheck.error };
-    const sourceMat = getMaterialRow(refCheck.materialId);
-    if (!allowAdult && isDeconMaterialAdultRestrictedShared(sourceMat)) {
-      return { ok: true, exemplarPack: null, hiddenByTrack: true };
+    const matAuth = resolveAuthorizedMaterial(job.materialRef, currentProjectId, allowAdult);
+    if (!matAuth.ok) {
+      return matAuth.hiddenByTrack
+        ? { ok: true, exemplarPack: null, hiddenByTrack: true }
+        : { ok: false, error: matAuth.error };
     }
-    const payload = readDeconStylePayload(input.jobId);
-    const packParsed = payload?.exemplarPack
-      ? deconStyleExemplarPackSchema.safeParse(payload.exemplarPack)
-      : null;
-    const rawPack = packParsed?.success ? packParsed.data : null;
-    const filtered = filterDeconExemplarPackForTrack(rawPack, allowAdult);
+    const rawPack = deconStyleExemplarPackSchema.safeParse(
+      readDeconStylePayload(input.jobId)?.exemplarPack,
+    );
+    const filtered = filterDeconExemplarPackForTrack(
+      rawPack.success ? rawPack.data : null,
+      allowAdult,
+    );
     return { ok: true, exemplarPack: filtered.exemplarPack, hiddenByTrack: filtered.hiddenByTrack };
   }
 
   if (!input.materialRef) return { ok: false, error: 'material-ref-required' };
-  const refCheck = assertMaterialRefAllowedForProject(input.materialRef, currentProjectId);
-  if (!refCheck.ok) return { ok: false, error: refCheck.error };
-  const material = getMaterialRow(refCheck.materialId);
-  if (!material) return { ok: false, error: 'material-not-found' };
-  if (!allowAdult && isDeconMaterialAdultRestrictedShared(material)) {
-    return { ok: false, hiddenByTrack: true, error: ADULT_FORBIDDEN_ERROR };
-  }
+  const matAuth = resolveAuthorizedMaterial(input.materialRef, currentProjectId, allowAdult);
+  if (!matAuth.ok) return matAuth;
+  const material = matAuth.material;
   const derived = (deps.readDerivedText ?? readDeconDerivedTextFor)(material);
   if (derived === null) return { ok: false, error: 'derived-text-unreadable' };
   const headings = buildChapterHeadings(derived, material.chapters);
@@ -205,30 +252,17 @@ function resolveAuthorizedDeconJobAndPack(
   jobId: string,
   currentProjectId: string | null,
   allowAdult: boolean,
-):
-  | {
-      ok: true;
-      job: NonNullable<ReturnType<typeof getDeconJob>>;
-      sourceMat: Material | null;
-      payload: DeconStylePayload;
-      pack: DeconStyleExemplarPack;
-    }
-  | { ok: false; error: string } {
+) {
   const job = getDeconJob(jobId);
-  if (!job) return { ok: false, error: 'decon-job-not-found' };
-  const refCheck = assertMaterialRefAllowedForProject(job.materialRef, currentProjectId);
-  if (!refCheck.ok) return { ok: false, error: refCheck.error };
-  const sourceMat = getMaterialRow(refCheck.materialId);
-  if (!allowAdult && isDeconMaterialAdultRestrictedShared(sourceMat)) {
-    return { ok: false, error: ADULT_FORBIDDEN_ERROR };
-  }
+  if (!job) return { ok: false as const, error: 'decon-job-not-found' };
+  const matAuth = resolveAuthorizedMaterial(job.materialRef, currentProjectId, allowAdult);
+  if (!matAuth.ok) return { ok: false as const, error: matAuth.error };
   const payload = readDeconStylePayload(jobId);
   const pack = payload?.exemplarPack;
-  if (!payload || !pack) return { ok: false, error: 'exemplar-pack-missing' };
-  if (!allowAdult && pack.ratingScope === 'adult_only') {
-    return { ok: false, error: ADULT_FORBIDDEN_ERROR };
-  }
-  return { ok: true, job, sourceMat, payload, pack };
+  if (!payload || !pack) return { ok: false as const, error: 'exemplar-pack-missing' };
+  if (!allowAdult && pack.ratingScope === 'adult_only')
+    return { ok: false as const, error: ADULT_FORBIDDEN_ERROR };
+  return { ok: true as const, job, sourceMat: matAuth.material, payload, pack };
 }
 
 async function mutateStyleExemplarsCore(
@@ -300,13 +334,9 @@ async function mutateStyleExemplarsCore(
   }
 
   if (input.action === 'pick_material_passage') {
-    const refCheck = assertMaterialRefAllowedForProject(input.materialRef, currentProjectId);
-    if (!refCheck.ok) return { ok: false, error: refCheck.error };
-    const material = getMaterialRow(refCheck.materialId);
-    if (!material) return { ok: false, error: 'material-not-found' };
-    if (!allowAdult && isDeconMaterialAdultRestrictedShared(material)) {
-      return { ok: false, error: ADULT_FORBIDDEN_ERROR };
-    }
+    const matAuth = resolveAuthorizedMaterial(input.materialRef, currentProjectId, allowAdult);
+    if (!matAuth.ok) return { ok: false, error: matAuth.error };
+    const material = matAuth.material;
     const deconAuth =
       input.target === 'decon_job'
         ? input.jobId
@@ -322,68 +352,31 @@ async function mutateStyleExemplarsCore(
     if (input.paraStart > input.paraEnd || input.paraEnd >= paragraphs.length) {
       return { ok: false, error: 'invalid-paragraph-range' };
     }
-    const charStart = paragraphs[input.paraStart]!.charStart;
-    const charEnd = paragraphs[input.paraEnd]!.charEnd;
-    const excerptText = derived.slice(charStart, charEnd);
-    if (excerptText.length < 100 || excerptText.length > 3200) {
-      return { ok: false, error: 'passage-length-out-of-range' };
-    }
-    const headings = buildChapterHeadings(derived, material.chapters);
-    const chLabel = chapterShortLabel(headings.get(chapter.index), chapter.index);
-    const newItem: StyleExemplarItem = {
-      id:
-        input.replaceExemplarId ??
-        `pick-${input.chapterIndex}-${input.paraStart}-${Date.now().toString(36)}`,
+    const built = buildStyleExemplarFromManualPick({
+      material,
+      derived,
+      chapter,
+      charStart: paragraphs[input.paraStart]!.charStart,
+      charEnd: paragraphs[input.paraEnd]!.charEnd,
+      paraStart: input.paraStart,
+      paraEnd: input.paraEnd,
       sceneType: input.sceneType,
-      secondarySceneTypes: [],
-      moodTags: [],
-      title: (input.title?.trim() || `${chLabel}手选范段`).slice(0, 80),
-      excerptText: allowAdult ? excerptText : sanitizeTextForAllAges(excerptText),
-      charCount: excerptText.length,
-      score: 90,
-      pinned: input.pinned ?? false,
-      excluded: false,
-      origin: 'decon_manual_pick',
-      chapterLabel: chLabel.slice(0, 80),
-      sourceAnchor: {
-        chapterIndex: chapter.index,
-        charStart,
-        charEnd,
-        paraStart: input.paraStart,
-        paraEnd: input.paraEnd + 1,
-      },
-      ratingScope: isDeconMaterialAdultRestrictedShared(material) ? 'adult_only' : 'general',
-    };
-    if (!allowAdult && newItem.excerptText.trim().length < 100) {
-      return { ok: false, error: ADULT_FORBIDDEN_ERROR };
-    }
+      allowAdult,
+      replaceExemplarId: input.replaceExemplarId,
+      title: input.title,
+      pinned: input.pinned,
+    });
+    if (!built.ok) return built;
+    const newItem = built.item;
     if (input.target === 'project') {
       if (!projectPath) return { ok: false, error: 'project-path-required' };
-      const existingRaw = readProjectStyleExemplarLibrarySync(projectPath);
-      if (!allowAdult && existingRaw?.ratingScope === 'adult_only') {
-        return { ok: false, error: ADULT_FORBIDDEN_ERROR };
-      }
-      const existing = filterStyleExemplarLibraryForTrack(existingRaw, allowAdult).library;
-      const base: ProjectStyleExemplarLibrary = existing ?? {
-        schemaVersion: 1,
-        enabled: true,
-        muteAbstractStyleRules: true,
-        densityTier: 'deep',
-        ratingScope: newItem.ratingScope,
-        exemplars: [],
-        sourceProperNouns: [],
-        updatedAt: nowIso,
-      };
-      const nextList = input.replaceExemplarId
-        ? base.exemplars.map((it) => (it.id === input.replaceExemplarId ? newItem : it))
-        : [...base.exemplars, newItem];
-      const saved = await writeProjectStyleExemplarLibrary(projectPath, {
-        ...base,
-        exemplars: nextList.slice(0, 40),
-        updatedAt: nowIso,
-      });
-      const confirmed = await confirmProjectWritingStyleSync(projectPath);
-      return { ok: true, library: saved, styleConfirmed: confirmed.styleConfirmed };
+      return appendExemplarToProject(
+        projectPath,
+        newItem,
+        allowAdult,
+        nowIso,
+        input.replaceExemplarId,
+      );
     }
     const { payload, pack } = deconAuth!;
     const safePack = filterDeconExemplarPackForTrack(pack, allowAdult).exemplarPack;
@@ -403,6 +396,23 @@ async function mutateStyleExemplarsCore(
       updatedAt: nowIso,
     });
     return { ok: true, exemplarPack: nextPack };
+  }
+
+  if (input.action === 'promote_decon_scene') {
+    if (!projectPath) return { ok: false, error: 'project-path-required' };
+    const promoted = resolvePromotedDeconSceneItem({
+      jobId: input.jobId,
+      unit: input.unit,
+      currentProjectId,
+      allowAdult,
+      readDerivedText: deps.readDerivedText,
+      jobDeps: deps.jobDeps,
+      sceneType: input.sceneType,
+      title: input.title,
+      pinned: input.pinned,
+    });
+    if (!promoted.ok) return promoted;
+    return appendExemplarToProject(projectPath, promoted.item, allowAdult, nowIso);
   }
 
   const auth = resolveAuthorizedDeconJobAndPack(input.jobId, currentProjectId, allowAdult);
@@ -446,7 +456,6 @@ export function registerStyleExemplarIpc(
     redactDto: true,
     ...options.registrarDefaults,
   });
-
   registrar.action<[StyleExemplarsLoadRequest], StyleExemplarsLoadResult>({
     channel: STYLE_EXEMPLARS_LOAD_CHANNEL,
     schema: styleExemplarsLoadRequestSchema,
@@ -455,16 +464,14 @@ export function registerStyleExemplarIpc(
     dualTrack: 'resolve',
     projectLock: false,
     handler: (ctx, input) => {
-      if (input.projectPath) {
+      if (input.projectPath)
         assertSenderBoundToProject(ctx.event, {
           projectDir: input.projectPath,
           channel: STYLE_EXEMPLARS_LOAD_CHANNEL,
         });
-      }
       return handlers.load(input, ctx);
     },
   });
-
   registrar.action<[StyleExemplarsMutateRequest], StyleExemplarsMutateResult>({
     channel: STYLE_EXEMPLARS_MUTATE_CHANNEL,
     schema: styleExemplarsMutateRequestSchema,
@@ -473,15 +480,13 @@ export function registerStyleExemplarIpc(
     dualTrack: 'resolve',
     projectLock: false,
     handler: (ctx, input) => {
-      if (input.projectPath) {
+      if (input.projectPath)
         assertSenderBoundToProject(ctx.event, {
           projectDir: input.projectPath,
           channel: STYLE_EXEMPLARS_MUTATE_CHANNEL,
         });
-      }
       return handlers.mutate(input, ctx);
     },
   });
-
   return registrar;
 }

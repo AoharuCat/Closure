@@ -26,8 +26,11 @@ import { getDb } from '../db/index';
 import {
   getDeconPassState,
   getDeconProduct,
+  getEffectiveDeconDictionary as resolveOverlaidDeconDictionary,
   listDeconChapterFacts,
+  listDeconEntityOverrides,
   listDeconProducts,
+  listEffectiveDeconEntities as resolveOverlaidDeconEntities,
   upsertDeconProduct,
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
@@ -72,7 +75,10 @@ import {
   splitDeconArcGroupsByUtf8Bytes,
 } from './deconAcpBudget';
 import { resolveJobTargetChapters } from './deconScope';
-import { getEffectiveDeconDictionary } from './p1ScopedStore';
+import {
+  getEffectiveDeconDictionary,
+  listEffectiveDeconEntities as listScopedDeconEntities,
+} from './p1ScopedStore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
 import { runP4CraftUnit } from './p4CraftUnit';
 import { DECON_HUOKE_CHAPTER_WINDOW } from './deconBudget';
@@ -93,51 +99,25 @@ import { isSafePath } from '../ipc/pathGuard';
 // 单源在 deconBudget（CR-1——预估与章级 unit 集共消费；此处再导出保既有 import 面不破）。
 export { DECON_HUOKE_CHAPTER_WINDOW };
 
-// ── E10.3b + W3A: P4 手艺层 runner（Prefix Cache / 句界自适应二分 / 逐字引文核验 / 规则去名）──
-
-// ── 常量（推测值起步——dogfood 首本标定）──
-
-/** 每单元 findings 输出 token 预算（独立核算——E10.2a CR-2 纪律）：~40 条 × 150-200 tokens。 */
 export const DECON_P4_FINDINGS_MAX_TOKENS = 8_192;
-
-/** 每单元条目数上限（幻觉闸门族——超限 unit 失败诚实挂起，不静默截断）。 */
 export const DECON_P4_MAX_FINDINGS_PER_UNIT = 40;
-
-/** 弧级输入字符上限（sansheng 分组纪律——超限拆组）。 */
 export const DECON_P4_ARC_INPUT_CHAR_LIMIT = 80_000;
-
-/** 弧分组数量钳制带（sansheng：3-5 组 ≤80K 字组内蒸馏）。 */
 export const DECON_P4_ARC_GROUP_MIN = 3;
 export const DECON_P4_ARC_GROUP_MAX = 5;
-
-/** 弧聚合引文单条字符上限（事实 span 切原文的截断——硬切不加省略号，保引文子串可核验）。 */
 export const DECON_P4_ARC_QUOTE_CHAR_CAP = 80;
-
-/** 出场退场表行数上限（弧注入体量闸——超出截断计数留痕）。 */
 export const DECON_P4_APPEARANCE_CAP = 40;
-
-/** 同类场景聚类的实体集 Jaccard 阈值（纯代码候选——变奏判断归 LLM）。 */
 export const DECON_SCENE_CLUSTER_JACCARD = 0.6;
-
-// ── 锚定窗口（可引用的原文段落区间——findings 证据的合法性域）──
-
-/** 一个可引用窗口：全局块号半开区间 + 所属章（span 映射的 chapterIndex 来源）。 */
 export interface DeconP4AnchorWindow {
   blockStart: number;
   blockEnd: number;
   chapterIndex: number;
 }
-
-// ── LLM 输出契约解析（W3a DECON_P4_*_OUTPUT_CONTRACT 的对侧——条目级容错）──
-
-/** findings 条目（锚定核验前的 LLM 原始形态——paraRange+quote）。 */
 export interface DeconRawFindingItem {
   insight: string;
   elaboration: string;
   evidence: Array<{ paraRange: DeconParaRange; quote: string }>;
   craftHint: { category?: string; termHint?: string; tags?: string[] } | null;
 }
-
 export interface DeconP4FindingsResponse {
   findings: DeconRawFindingItem[];
   synthesis: string;
@@ -850,9 +830,27 @@ export async function runDeconP4Craft(
         const k = toKind(type);
         if (k && name.trim().length >= 2 && !byName.has(name)) byName.set(name, { name, kind: k });
       };
-      const dict = getEffectiveDeconDictionary(jobId, job);
+      const overrides = listDeconEntityOverrides(job.materialRef);
+      const ignored = new Set(
+        overrides.filter((o) => o.op === 'ignore').map((o) => o.sourceCanonical),
+      );
+      const dict = resolveOverlaidDeconDictionary(
+        job.materialRef,
+        job.derivedHash,
+        getEffectiveDeconDictionary(jobId, job),
+      );
       if (dict) for (const e of dict.entries) add(e.name, e.type);
-      for (const f of requireFacts().values()) for (const e of f.entities) add(e.name, e.type);
+      for (const ent of resolveOverlaidDeconEntities(
+        job.materialRef,
+        job.derivedHash,
+        listScopedDeconEntities(jobId, job),
+      )) {
+        add(ent.canonicalName, ent.type);
+        for (const alias of ent.aliases) add(alias, ent.type);
+      }
+      for (const f of requireFacts().values()) {
+        for (const e of f.entities) if (!ignored.has(e.name)) add(e.name, e.type);
+      }
       anonymizeEntitiesLazy = [...byName.values()];
     }
     return anonymizeEntitiesLazy;

@@ -1,262 +1,29 @@
-import { memo, type ReactNode } from 'react';
-import { FluentIcon, ToggleButton } from '../../shared/components/fluent';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, FluentIcon, Input, ToggleButton } from '../../shared/components/fluent';
 import { PanelEmpty } from '../../shared/components/panel';
+import { VirtualList } from '../../shared/components/VirtualList';
+import { deconQuerySlice, hasDeconQuerySlice } from '../../shared/api/decon';
 import type { useAppStore } from '../../shared/store/appStore';
 import { isDeconCanonPayloadLike } from './deconView';
-import { DeconCharacterSoulLensCard } from './DeconCharacterSoulLensCard';
+import { DeconCanonEntryCard, renderDeconTruncatedHint } from './DeconCanonEntryCard';
+
+export { renderDeconTruncatedHint };
 
 export type DeconDetailData = NonNullable<ReturnType<typeof useAppStore.getState>['deconDetail']>;
 export type DeconCanonEntryList = DeconDetailData['canon'];
 export type DeconTranslateFn = (key: string, vars?: Record<string, string | number>) => string;
 
-const CANON_TEXT_FIELDS: ReadonlyArray<readonly [string, string]> = [
-  ['identity', 'decon.canonCard.identity'],
-  ['speechPattern', 'decon.canonCard.speechPattern'],
-  ['abilities', 'decon.canonCard.abilities'],
-  ['arc', 'decon.canonCard.arc'],
-  ['coreTrauma', 'decon.canonCard.coreTrauma'],
-  ['pillars', 'decon.canonCard.pillars'],
-  ['voiceAnchors', 'decon.canonCard.voiceAnchors'],
-  ['antiVoice', 'decon.canonCard.antiVoice'],
-  ['neverDo', 'decon.canonCard.neverDo'],
-];
-
-function canonText(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
-}
-
-export function renderDeconTruncatedHint(
-  total: number,
-  shown: number,
-  t: DeconTranslateFn,
-): ReactNode {
-  if (total <= shown) return null;
-  return (
-    <div className="decon-truncated" data-decon-truncated={total - shown}>
-      {t('decon.review.truncatedHint', { count: total - shown })}
-    </div>
-  );
-}
-
-function renderCanonField(
-  slug: string,
-  labelKey: string,
-  value: string,
-  t: DeconTranslateFn,
-): ReactNode {
-  return (
-    <div key={slug} className="decon-canonfield" data-decon-canon-field={slug}>
-      <span className="decon-canonfield-label">{t(labelKey)}</span>
-      <span className="decon-canonfield-value">{value}</span>
-    </div>
-  );
-}
-
-function renderCanonEntryFields(
-  domain: string,
-  payload: Record<string, unknown>,
-  t: DeconTranslateFn,
-): ReactNode {
-  switch (domain) {
-    case 'world': {
-      const summary = canonText(payload.summary);
-      return summary !== null
-        ? renderCanonField('summary', 'decon.canonCard.summary', summary, t)
-        : null;
-    }
-    case 'rule': {
-      const statement = canonText(payload.statement) ?? canonText(payload.summary);
-      return statement !== null
-        ? renderCanonField('statement', 'decon.canonCard.statement', statement, t)
-        : null;
-    }
-    case 'tone': {
-      const baseline = canonText(payload.baseline) ?? canonText(payload.summary);
-      return baseline !== null
-        ? renderCanonField('baseline', 'decon.canonCard.baseline', baseline, t)
-        : null;
-    }
-    case 'relationship': {
-      const pair = isDeconCanonPayloadLike(payload.pair) ? payload.pair : null;
-      if (pair === null) return null;
-      const from = canonText(pair.from);
-      const to = canonText(pair.to);
-      const kind = canonText(pair.kind);
-      if (from === null || to === null) return null;
-      const nodes: ReactNode[] = [
-        renderCanonField(
-          'pair',
-          'decon.canonCard.pair',
-          `${from} → ${to}${kind !== null ? `·${kind}` : ''}`,
-          t,
-        ),
-      ];
-      const pairEvidence = isDeconCanonPayloadLike(pair.evidence) ? pair.evidence : null;
-      const edgeCount =
-        pairEvidence !== null &&
-        typeof pairEvidence.edgeCount === 'number' &&
-        Number.isFinite(pairEvidence.edgeCount)
-          ? pairEvidence.edgeCount
-          : null;
-      if (edgeCount !== null) {
-        nodes.push(
-          renderCanonField(
-            'edgeCount',
-            'decon.canonCard.edgeCount',
-            t('decon.canonCard.edgeCountValue', { count: edgeCount }),
-            t,
-          ),
-        );
-      }
-      return nodes;
-    }
-    case 'timeline': {
-      const nodes: ReactNode[] = [];
-      const consistency = canonText(payload.consistency);
-      const consistencyKey =
-        consistency === 'exact'
-          ? 'decon.canonCard.consistencyExact'
-          : consistency === 'intentional_loose'
-            ? 'decon.canonCard.consistencyLoose'
-            : consistency === 'conflict'
-              ? 'decon.canonCard.consistencyConflict'
-              : null;
-      if (consistencyKey !== null) {
-        nodes.push(
-          renderCanonField('consistency', 'decon.canonCard.consistency', t(consistencyKey), t),
-        );
-      }
-      const conflictNote = canonText(payload.conflictNote);
-      if (conflictNote !== null) {
-        nodes.push(
-          renderCanonField('conflictNote', 'decon.canonCard.conflictNote', conflictNote, t),
-        );
-      }
-      if (Array.isArray(payload.events) && payload.events.length > 0) {
-        const rows = payload.events
-          .slice(0, 20)
-          .map((raw): string | null => {
-            if (raw === null || typeof raw !== 'object') return null;
-            const ev = raw as Record<string, unknown>;
-            if (typeof ev.chapterIndex !== 'number' || !Number.isFinite(ev.chapterIndex))
-              return null;
-            const label = canonText(ev.storyTimeLabel);
-            return label !== null
-              ? t('decon.canonCard.eventRow', { chapter: ev.chapterIndex, label })
-              : t('decon.canonCard.eventUnannotated', { chapter: ev.chapterIndex });
-          })
-          .filter((row): row is string => row !== null);
-        nodes.push(
-          <div className="decon-canonfield" data-decon-canon-field="events" key="events">
-            <span className="decon-canonfield-label">
-              {t('decon.canonCard.events', { count: payload.events.length })}
-            </span>
-            <div className="decon-canonlist">
-              {rows.map((row, i) => (
-                <div key={i} className="decon-canonlist-row">
-                  {row}
-                </div>
-              ))}
-            </div>
-          </div>,
-        );
-        if (payload.events.length > 20) {
-          nodes.push(
-            <div key="events-truncated">
-              {renderDeconTruncatedHint(payload.events.length, 20, t)}
-            </div>,
-          );
-        }
-      }
-      return nodes;
-    }
-    case 'character': {
-      const nodes: ReactNode[] = [];
-      const portrait = isDeconCanonPayloadLike(payload.portrait) ? payload.portrait : payload;
-      for (const [slug, labelKey] of CANON_TEXT_FIELDS) {
-        const value = canonText(portrait[slug]);
-        if (value !== null) nodes.push(renderCanonField(slug, labelKey, value, t));
-      }
-      const traits: Array<{ name: string; mutability: string; note: string | null }> = [];
-      if (Array.isArray(portrait.traits)) {
-        for (const raw of portrait.traits) {
-          if (raw === null || typeof raw !== 'object') continue;
-          const tr = raw as Record<string, unknown>;
-          const name = canonText(tr.name);
-          if (name === null) continue;
-          traits.push({
-            name,
-            mutability: typeof tr.mutability === 'string' ? tr.mutability : '',
-            note: canonText(tr.note),
-          });
-        }
-      }
-      if (traits.length > 0) {
-        nodes.push(
-          <div className="decon-canonfield" data-decon-canon-field="traits" key="traits">
-            <span className="decon-canonfield-label">{t('decon.canonCard.traits')}</span>
-            <div className="decon-canontraits">
-              {traits.map((tr, i) => (
-                <div
-                  key={`${tr.name}-${i}`}
-                  className="decon-canontrait"
-                  data-decon-canon-trait={tr.name}
-                >
-                  <span className="decon-canontrait-name">{tr.name}</span>
-                  {(tr.mutability === 'immutable' || tr.mutability === 'evolvable') && (
-                    <span className="materials-chip materials-chip--muted">
-                      {t(
-                        tr.mutability === 'immutable'
-                          ? 'decon.canonCard.traitImmutable'
-                          : 'decon.canonCard.traitEvolvable',
-                      )}
-                    </span>
-                  )}
-                  {tr.note !== null && <span className="decon-canontrait-note">{tr.note}</span>}
-                </div>
-              ))}
-            </div>
-          </div>,
-        );
-      }
-      const aliases = Array.isArray(payload.aliases)
-        ? payload.aliases.filter((a): a is string => typeof a === 'string' && a.length > 0)
-        : [];
-      if (aliases.length > 0) {
-        nodes.push(renderCanonField('aliases', 'decon.canonCard.aliases', aliases.join('、'), t));
-      }
-      const mentions = isDeconCanonPayloadLike(payload.mentions) ? payload.mentions : null;
-      if (
-        mentions !== null &&
-        typeof mentions.total === 'number' &&
-        Number.isFinite(mentions.total) &&
-        mentions.total > 0
-      ) {
-        nodes.push(
-          renderCanonField('mentions', 'decon.canonCard.mentions', String(mentions.total), t),
-        );
-      }
-      if (payload.portraitDegraded === true) {
-        nodes.push(
-          <div
-            className="decon-canonfield"
-            data-decon-canon-field="portraitDegraded"
-            key="portraitDegraded"
-          >
-            <span className="decon-canonfield-value decon-canonfield-value--muted">
-              {t('decon.canonCard.portraitDegraded')}
-            </span>
-          </div>,
-        );
-      }
-      return nodes;
-    }
-    default:
-      return null;
-  }
-}
+type CanonFlatRow =
+  | { kind: 'header'; key: string; domain: string; count: number }
+  | { kind: 'entry'; key: string; domain: string; entry: DeconCanonEntryList[number] };
+const CANON_PAGE_SIZE = 40;
+const CANON_DOMAINS = ['world', 'rule', 'character', 'tone', 'timeline', 'relationship'] as const;
+type CanonDomain = (typeof CANON_DOMAINS)[number];
 
 export interface DeconCanonBrowserViewProps {
+  jobId?: string;
+  projectPath?: string;
+  projectId?: string;
   canon: DeconCanonEntryList;
   canonDomainFilter: string;
   onSelectDomainFilter: (domain: string) => void;
@@ -266,6 +33,9 @@ export interface DeconCanonBrowserViewProps {
 }
 
 export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
+  jobId,
+  projectPath,
+  projectId,
   canon,
   canonDomainFilter,
   onSelectDomainFilter,
@@ -273,22 +43,116 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
   onToggleAiView,
   t,
 }: DeconCanonBrowserViewProps) {
-  const domains = new Map<string, DeconCanonEntryList>();
-  const knownCharNames: string[] = [];
-  for (const entry of canon) {
-    const bucket = domains.get(entry.domain) ?? [];
-    bucket.push(entry);
-    domains.set(entry.domain, bucket);
-    if (entry.domain === 'character') {
-      knownCharNames.push(entry.name);
-      if (isDeconCanonPayloadLike(entry.payload) && Array.isArray(entry.payload.aliases)) {
-        for (const a of entry.payload.aliases) {
-          if (typeof a === 'string' && a.trim().length > 0) knownCharNames.push(a);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [slicedItems, setSlicedItems] = useState<DeconCanonEntryList | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const reqSeqRef = useRef(0);
+  const useSlice = Boolean(jobId) && hasDeconQuerySlice();
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const loadCanonSlice = useCallback(
+    async (offset: number, append: boolean) => {
+      if (!jobId || !hasDeconQuerySlice()) return;
+      const seq = ++reqSeqRef.current;
+      setLoading(true);
+      try {
+        const res = await deconQuerySlice({
+          jobId,
+          slice: 'canon',
+          offset,
+          limit: CANON_PAGE_SIZE,
+          ...(canonDomainFilter !== 'all' &&
+          CANON_DOMAINS.includes(canonDomainFilter as CanonDomain)
+            ? { domain: canonDomainFilter as CanonDomain }
+            : {}),
+          ...(debouncedSearch ? { search: debouncedSearch } : {}),
+          ...(projectPath ? { projectPath } : {}),
+          ...(projectId ? { projectId } : {}),
+        });
+        if (seq !== reqSeqRef.current) return;
+        if (res.ok && res.slice === 'canon') {
+          setSlicedItems((prev) => (append && prev ? [...prev, ...res.items] : res.items));
+          setHasMore(res.hasMore);
+        } else if (!append) {
+          setSlicedItems(null);
+          setHasMore(false);
+        }
+      } catch {
+        if (seq === reqSeqRef.current && !append) {
+          setSlicedItems(null);
+          setHasMore(false);
+        }
+      } finally {
+        if (seq === reqSeqRef.current) setLoading(false);
+      }
+    },
+    [jobId, canonDomainFilter, debouncedSearch, projectPath, projectId],
+  );
+
+  useEffect(() => {
+    if (!useSlice) {
+      setSlicedItems(null);
+      setHasMore(false);
+      return;
+    }
+    void loadCanonSlice(0, false);
+  }, [useSlice, loadCanonSlice]);
+
+  const sourceCanon = useSlice && slicedItems !== null ? slicedItems : canon;
+  const { domains, knownCharNames, flatRows, effectiveDomain, domainEntries } = useMemo(() => {
+    const q = !useSlice || slicedItems === null ? debouncedSearch.toLowerCase() : '';
+    const map = new Map<string, DeconCanonEntryList>();
+    const names: string[] = [];
+    for (const entry of sourceCanon) {
+      if (q && !entry.name.toLowerCase().includes(q) && !entry.domain.toLowerCase().includes(q)) {
+        continue;
+      }
+      const bucket = map.get(entry.domain) ?? [];
+      bucket.push(entry);
+      map.set(entry.domain, bucket);
+      if (entry.domain === 'character') {
+        names.push(entry.name);
+        if (isDeconCanonPayloadLike(entry.payload) && Array.isArray(entry.payload.aliases)) {
+          for (const a of entry.payload.aliases) {
+            if (typeof a === 'string' && a.trim().length > 0) names.push(a);
+          }
         }
       }
     }
-  }
-  if (canon.length === 0) {
+    const entries = [...map.entries()];
+    const eff =
+      canonDomainFilter === 'all' || map.has(canonDomainFilter) ? canonDomainFilter : 'all';
+    const filtered = eff === 'all' ? entries : entries.filter(([d]) => d === eff);
+    const rows: CanonFlatRow[] = [];
+    for (const [domain, list] of filtered) {
+      rows.push({ kind: 'header', key: `hdr:${domain}`, domain, count: list.length });
+      for (const entry of list) {
+        rows.push({ kind: 'entry', key: `ent:${domain}:${entry.name}`, domain, entry });
+      }
+    }
+    return {
+      domains: map,
+      knownCharNames: names,
+      flatRows: rows,
+      effectiveDomain: eff,
+      domainEntries: entries,
+    };
+  }, [sourceCanon, useSlice, slicedItems, debouncedSearch, canonDomainFilter]);
+
+  const hasActiveFilter =
+    search.trim().length > 0 || debouncedSearch.length > 0 || canonDomainFilter !== 'all';
+  const showFullEmpty =
+    !hasActiveFilter &&
+    canon.length === 0 &&
+    (!useSlice || (slicedItems !== null && slicedItems.length === 0));
+
+  if (showFullEmpty) {
     return (
       <PanelEmpty
         className="materials-state"
@@ -299,14 +163,6 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
       />
     );
   }
-
-  const domainEntries = [...domains.entries()];
-  const effectiveDomain =
-    canonDomainFilter === 'all' || domains.has(canonDomainFilter) ? canonDomainFilter : 'all';
-  const filteredDomains =
-    effectiveDomain === 'all'
-      ? domainEntries
-      : domainEntries.filter(([d]) => d === effectiveDomain);
 
   return (
     <div className="decon-canonbrowse" data-decon-canon-domains={domains.size}>
@@ -320,7 +176,7 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
             className={`materials-crafttag decon-dimchip${effectiveDomain === 'all' ? ' is-active' : ''}`}
             onClick={() => onSelectDomainFilter('all')}
           >
-            {t('decon.canonCard.allDomains')} · {canon.length}
+            {t('decon.canonCard.allDomains')} · {sourceCanon.length}
           </ToggleButton>
           {domainEntries.map(([domain, entries]) => (
             <ToggleButton
@@ -336,6 +192,15 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
             </ToggleButton>
           ))}
         </div>
+        <Input
+          size="small"
+          className="decon-canon-search"
+          contentBefore={<FluentIcon name="search" />}
+          placeholder={t('decon.canonCard.searchPlaceholder')}
+          value={search}
+          data-decon-field="canon-search"
+          onChange={(_e, data) => setSearch(data.value)}
+        />
         <ToggleButton
           type="button"
           size="small"
@@ -349,64 +214,56 @@ export const DeconCanonBrowserView = memo(function DeconCanonBrowserView({
           {t('decon.canonCard.aiView')}
         </ToggleButton>
       </div>
-      {filteredDomains.map(([domain, entries]) => (
-        <div key={domain} className="decon-gate-domain">
-          <div className="craft-grouphead">
-            <span className="craft-grouphead-name">
-              {t('decon.review.canonEntries', {
-                domain: t(`decon.canonDomain.${domain}`),
-                count: entries.length,
-              })}
-            </span>
-          </div>
-          <div className="decon-canongrid">
-            {entries.map((entry) => {
-              const payloadOk = isDeconCanonPayloadLike(entry.payload);
-              return (
-                <div
-                  key={`${domain}-${entry.name}`}
-                  className="decon-canonentry"
-                  data-decon-canon-entry={entry.name}
-                >
-                  <div className="decon-canonentry-head">
-                    <span className="decon-canonentry-name">{entry.name}</span>
-                    <span
-                      className={`materials-chip${entry.payload.evidence === 'exact' ? ' materials-chip--tier' : ' materials-chip--muted'}`}
-                      data-decon-canon-evidence={entry.payload.evidence}
-                    >
-                      {t(
-                        entry.payload.evidence === 'exact'
-                          ? 'decon.canonCard.evidenceExact'
-                          : 'decon.canonCard.evidenceInferred',
-                      )}
-                    </span>
-                  </div>
-                  {canonAiView ? (
-                    <pre className="decon-canonentry-payload">
-                      {JSON.stringify(entry.payload, null, 2)}
-                    </pre>
-                  ) : (
-                    payloadOk && renderCanonEntryFields(domain, entry.payload, t)
-                  )}
-                  {!canonAiView && domain === 'character' && payloadOk && (
-                    <DeconCharacterSoulLensCard
-                      payload={entry.payload}
-                      knownNames={knownCharNames}
-                      t={t}
-                    />
-                  )}
-                  <div className="decon-canonmeta" data-decon-canon-meta="true">
-                    {t('decon.canonCard.anchorsCount', { count: entry.anchors.length })}
-                    {entry.provenance.bookTitle !== null
-                      ? `·${t('decon.canonCard.provenance', { book: entry.provenance.bookTitle })}`
-                      : ''}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+      <VirtualList
+        className="decon-canonvlist"
+        items={flatRows}
+        measureDynamic
+        estimateSize={(i) => (flatRows[i]?.kind === 'header' ? 32 : 140)}
+        scrollMode="ancestor"
+        getItemKey={(row) => row.key}
+        footer={
+          flatRows.length === 0 && !loading ? (
+            <div
+              className="materials-empty decon-filter-empty"
+              data-decon-canon-empty-filter="true"
+            >
+              {t('decon.output.filterEmpty')}
+            </div>
+          ) : useSlice && hasMore ? (
+            <div className="decon-canon-more">
+              <Button
+                size="small"
+                appearance="secondary"
+                disabled={loading}
+                onClick={() => void loadCanonSlice(slicedItems?.length ?? 0, true)}
+              >
+                {t('decon.action.loadMore')}
+              </Button>
+            </div>
+          ) : undefined
+        }
+        renderItem={(row) =>
+          row.kind === 'header' ? (
+            <div key={row.key} className="craft-grouphead decon-canon-grouphead">
+              <span className="craft-grouphead-name">
+                {t('decon.review.canonEntries', {
+                  domain: t(`decon.canonDomain.${row.domain}`),
+                  count: row.count,
+                })}
+              </span>
+            </div>
+          ) : (
+            <DeconCanonEntryCard
+              key={row.key}
+              domain={row.domain}
+              entry={row.entry}
+              canonAiView={canonAiView}
+              knownCharNames={knownCharNames}
+              t={t}
+            />
+          )
+        }
+      />
     </div>
   );
 });

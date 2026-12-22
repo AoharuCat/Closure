@@ -19,24 +19,44 @@ import {
   DECON_STYLE_SECTION_KEYS,
   DECON_TIMELINE_CONSISTENCY,
   DECON_TRANSITION_TYPES,
+  DECON_ENTITY_OVERRIDE_OPS,
+  DECON_EXPORT_LOCAL_FORMATS,
+  DECON_QUERY_SLICE_MAX_LIMIT,
   deconArcsPayloadSchema,
   deconCanonEntrySchema,
   deconChapterFactsSchema,
   deconChapterLabelsSchema,
   deconDictionarySchema,
   deconDistributionSchema,
+  deconEffectiveEntitySchema,
+  deconEntityOverrideSchema,
   deconEntitySchema,
+  deconExportLocalInputSchema,
+  deconExportLocalResultSchema,
   deconFindingsSchema,
   deconFactsSchema,
   deconJobSchema,
+  deconJobSummaryPayloadSchema,
   deconMaterialRefSchema,
+  deconMutateEntityOverrideInputSchema,
+  deconMutateEntityOverrideResultSchema,
   deconPassStateSchema,
   deconProductRowSchema,
+  deconQuerySliceInputSchema,
+  deconQuerySliceResultSchema,
   deconReportRowSchema,
   deconReviewRowSchema,
   deconStatsPayloadSchema,
   deconStylePayloadSchema,
+  desktopIpcSchema,
+  materialPromoteToGlobalInputSchema,
+  materialPromoteToGlobalResultSchema,
 } from '../src';
+import {
+  PRELOAD_MAX_TOP_LEVEL_KEYS,
+  PRELOAD_TOP_LEVEL_KEYS,
+  getIpcChannelPolicy,
+} from '../src/ipc/channelRegistry';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E10.3a W1：拆解管线契约（job/pass 状态、canon 六域、事实层三表、信息差 6 型正典枚举、
@@ -822,6 +842,153 @@ describe('child B 三表行 schema（product / report / review）', () => {
           ...bad,
         }),
       ).toThrow();
+    }
+  });
+});
+
+describe('decon query slice, entity override, export local & promote contracts', () => {
+  const jobId = 'decon-0123456789ab';
+  const materialRef = 'project:00042:mat-0123456789ab';
+
+  it('validates entity override ops, effective entity, and 6 mutation actions', () => {
+    expect(DECON_ENTITY_OVERRIDE_OPS).toEqual(['rename', 'alias_patch', 'merge_into', 'ignore']);
+    expect(
+      deconEntityOverrideSchema.parse({
+        overrideId: 'ovr-1',
+        materialRef,
+        sourceCanonical: '林三',
+        op: 'rename',
+        targetName: '林晚',
+        targetType: 'person',
+        updatedAt: '2026-12-22T00:00:00.000Z',
+      }).addAliases,
+    ).toEqual([]);
+    expect(
+      deconEffectiveEntitySchema.parse({
+        materialRef,
+        derivedHash: `sha256:${'a'.repeat(64)}`,
+        canonicalName: '林晚',
+        type: 'person',
+        aliases: ['林三'],
+        mentions: [{ chapterIndex: 0, count: 3 }],
+        audit: {},
+        overrideState: { overridden: true, op: 'rename', sourceCanonical: '林三' },
+      }).overrideState?.overridden,
+    ).toBe(true);
+    for (const payload of [
+      { jobId, action: 'upsert_rename', sourceCanonical: '林三', targetName: '林晚' },
+      { jobId, action: 'upsert_alias_patch', sourceCanonical: '林三', addAliases: ['三爷'] },
+      { jobId, action: 'upsert_merge', sourceCanonical: '林三', targetName: '林晚' },
+      { jobId, action: 'upsert_ignore', sourceCanonical: '路人甲' },
+      { jobId, action: 'reset_one', sourceCanonical: '林三' },
+      { jobId, action: 'reset_all' },
+    ]) {
+      expect(deconMutateEntityOverrideInputSchema.safeParse(payload).success).toBe(true);
+    }
+    expect(
+      deconMutateEntityOverrideResultSchema.parse({
+        ok: true,
+        overrideCount: 2,
+        ignoredCount: 1,
+        downstreamStalePasses: ['p2'],
+      }).ok,
+    ).toBe(true);
+  });
+
+  it('validates decon:query-slice limits, opening_reference, summary, export, and promote schemas', () => {
+    expect(DECON_QUERY_SLICE_MAX_LIMIT).toBe(100);
+    expect(
+      deconQuerySliceInputSchema.safeParse({ jobId, slice: 'canon', limit: 101 }).success,
+    ).toBe(false);
+    expect(
+      deconQuerySliceInputSchema.safeParse({
+        jobId,
+        slice: 'entities',
+        includeIgnored: true,
+        onlyOverridden: true,
+        limit: 100,
+      }).success,
+    ).toBe(true);
+    expect(
+      deconQuerySliceInputSchema.safeParse({
+        jobId,
+        slice: 'opening_reference',
+        targetProjectPath: '/proj',
+      }).success,
+    ).toBe(true);
+    expect(
+      deconQuerySliceResultSchema.parse({
+        ok: true,
+        slice: 'opening_reference',
+        sourceLabel: 'sample',
+        sanitizedSummary: '[角色A]推门而入。',
+        replacedProperNounCount: 1,
+        antiClicheHints: ['避免开篇大段设定说明'],
+      }).ok,
+    ).toBe(true);
+    expect(
+      deconJobSummaryPayloadSchema.parse({
+        passSummaries: [
+          {
+            pass: 'p1b',
+            total: 10,
+            done: 8,
+            running: 1,
+            failed: 0,
+            capped: 0,
+            skippedError: 1,
+            pending: 0,
+          },
+        ],
+        skippedUnitsCount: 1,
+        canonCountsByDomain: { world: 3 },
+        dictionaryCount: 20,
+        entitiesCount: 12,
+        resumeNextChapter: 9,
+      }).skippedUnitsCount,
+    ).toBe(1);
+    expect(DECON_EXPORT_LOCAL_FORMATS).toEqual([
+      'markdown_bundle',
+      'canon_json',
+      'full_archive_json',
+    ]);
+    expect(
+      deconExportLocalInputSchema.safeParse({ jobId, format: 'markdown_bundle' }).success,
+    ).toBe(true);
+    expect(
+      deconExportLocalResultSchema.parse({ ok: true, outcome: 'saved', bytesWritten: 1024 }).ok,
+    ).toBe(true);
+    expect(
+      materialPromoteToGlobalInputSchema.safeParse({ materialId: 'mat-0123456789ab' }).success,
+    ).toBe(true);
+    expect(
+      materialPromoteToGlobalResultSchema.parse({
+        ok: true,
+        oldMaterialId: 'mat-0123456789ab',
+        newMaterialId: 'mat-fedcba987654',
+        newMaterialRef: 'global:mat-fedcba987654',
+        migratedDeconJobs: 2,
+        migratedCraftRefs: 5,
+      }).ok,
+    ).toBe(true);
+  });
+
+  it('registers all 4 new channels in channelRegistry and desktopIpcSchema under 25 top-level keys', () => {
+    expect(PRELOAD_TOP_LEVEL_KEYS).toHaveLength(25);
+    expect(PRELOAD_TOP_LEVEL_KEYS.length).toBeLessThanOrEqual(PRELOAD_MAX_TOP_LEVEL_KEYS);
+    for (const [channel, risk, sandboxPolicy] of [
+      ['decon:query-slice', 'read', 'allow'],
+      ['decon:mutate-entity-override', 'write', 'deny-showcase-write'],
+      ['decon:export-local', 'write', 'allow'],
+      ['materials:promote-to-global', 'write', 'deny-showcase-write'],
+    ] as const) {
+      expect(desktopIpcSchema.shape.channel.parse(channel)).toBe(channel);
+      expect(getIpcChannelPolicy(channel)).toMatchObject({
+        channel,
+        risk,
+        sandboxPolicy,
+        mainFrameOnly: true,
+      });
     }
   });
 });

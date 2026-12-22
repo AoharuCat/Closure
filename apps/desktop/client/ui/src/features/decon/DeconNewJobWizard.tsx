@@ -44,6 +44,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const createDeconJob = useAppStore((s) => s.createDeconJob);
   const startDeconJob = useAppStore((s) => s.startDeconJob);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
+  const setActivePage = useAppStore((s) => s.setActivePage);
   const materialIntent = useAppStore((s) => s.deconMaterialIntent);
   const consumeDeconMaterialIntent = useAppStore((s) => s.consumeDeconMaterialIntent);
   const clearDeconMaterialIntent = useAppStore((s) => s.clearDeconMaterialIntent);
@@ -284,6 +285,19 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
             <Button appearance="secondary" onClick={onClose}>
               {t('decon.wizard.cancel')}
             </Button>
+            {created === null && pool !== null && eligible.length === 0 && (
+              <Button
+                appearance="secondary"
+                icon={<FluentIcon name="library" />}
+                onClick={() => {
+                  onClose();
+                  setActivePage('materials');
+                }}
+                data-decon-action="wizard-open-materials"
+              >
+                {t('decon.emptyState.goMaterialsBtn')}
+              </Button>
+            )}
             {created === null ? (
               <Button
                 appearance="primary"

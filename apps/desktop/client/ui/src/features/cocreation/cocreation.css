@@ -764,6 +764,22 @@
   font-family: var(--font-mono);
 }
 
+.cc-draw-empty-model .closure-empty-state-shell__badge .fui-Badge {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  min-height: 22px;
+  padding: 3px 10px;
+  line-height: 1.4;
+}
+
+.cc-draw-empty-model .closure-empty-state__description {
+  max-width: 38ch;
+  min-width: 0;
+  text-wrap: balance;
+  line-height: 1.6;
+}
+
 html[data-motion="reduced"]
   :is(.cc-tier-fill, .cc-stacked-seg, .cc-foreshadow-footer, .cc-gantt__row) {
   transition: none !important;

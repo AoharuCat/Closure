@@ -9,6 +9,10 @@ import {
   type CharacterArcType,
   type DeconJob,
 } from '@closure/shared-contracts';
+import {
+  getEffectiveDeconDictionary as resolveOverlaidDeconDictionary,
+  listEffectiveDeconEntities as resolveOverlaidDeconEntities,
+} from '../db/closure-decon';
 import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from './p1ScopedStore';
 import {
   anonymizeDeconCraftText,
@@ -241,18 +245,34 @@ export function loadDeconEntityRefsForAnonymization(
   const add = (name: string, type: string, aliases?: readonly string[]) => {
     const kind = mapEntityKind(type);
     const clean = name.trim();
-    if (!kind || clean.length < 2 || byName.has(clean)) return;
-    const cleanAliases = aliases?.map((a) => a.trim()).filter((a) => a.length >= 2);
+    if (!kind || clean.length < 2) return;
+    const cleanAliases = aliases?.map((a) => a.trim()).filter((a) => a.length >= 2) ?? [];
+    const existing = byName.get(clean);
+    if (existing) {
+      if (cleanAliases.length > 0) {
+        const merged = Array.from(new Set([...(existing.aliases ?? []), ...cleanAliases]));
+        byName.set(clean, { ...existing, aliases: merged });
+      }
+      return;
+    }
     byName.set(clean, {
       name: clean,
       kind,
-      ...(cleanAliases?.length ? { aliases: cleanAliases } : {}),
+      ...(cleanAliases.length ? { aliases: cleanAliases } : {}),
     });
   };
-  const dict = getEffectiveDeconDictionary(job.jobId, job);
-  if (dict) for (const entry of dict.entries) add(entry.name, entry.type);
-  for (const ent of listEffectiveDeconEntities(job.jobId, job)) {
+  for (const ent of resolveOverlaidDeconEntities(
+    job.materialRef,
+    job.derivedHash,
+    listEffectiveDeconEntities(job.jobId, job),
+  )) {
     add(ent.canonicalName, ent.type, ent.aliases);
   }
+  const dict = resolveOverlaidDeconDictionary(
+    job.materialRef,
+    job.derivedHash,
+    getEffectiveDeconDictionary(job.jobId, job),
+  );
+  if (dict) for (const entry of dict.entries) add(entry.name, entry.type);
   return [...byName.values()];
 }

@@ -4,7 +4,7 @@ import {
   type DeconReportMeta,
   type DeconReportRow,
 } from '@closure/shared-contracts';
-import { Button, FluentIcon, Input, Tab, TabList, Tooltip } from '../../shared/components/fluent';
+import { Button, FluentIcon, Tab, TabList } from '../../shared/components/fluent';
 import { PanelEmpty } from '../../shared/components/panel';
 import { ContentTransition } from '../../shared/components/motion';
 import { StyleExemplarDeconHost } from '../writing-rules/exemplars/StyleExemplarDeconHost';
@@ -14,9 +14,10 @@ import {
   type DeconTranslateFn,
 } from './DeconCanonBrowserView';
 import type { DeconJobData } from './DeconGateAndProgressView';
+import { DeconReportReaderPane } from './DeconReportReaderPane';
+import type { DeconArcOption, DeconUnitStatusFilter } from './DeconUnitFilterBar';
 
 export type DeconOutputTabId = 'reading' | 'chapters' | 'scenes' | 'style' | 'canon';
-
 export type DeconStyleStatsSummary = {
   sentenceChars: { count: number; avg: number; max: number };
   paragraphChars: { count: number; avg: number; max: number };
@@ -45,6 +46,12 @@ export interface DeconOutputReaderViewProps {
   reportHtml: string | null;
   unitFilter: string;
   onChangeUnitFilter: (value: string) => void;
+  unitStatusFilter?: DeconUnitStatusFilter;
+  onChangeUnitStatusFilter?: (value: DeconUnitStatusFilter) => void;
+  unitArcFilter?: string;
+  onChangeUnitArcFilter?: (value: string) => void;
+  arcs?: readonly DeconArcOption[];
+  skippedUnits?: ReadonlySet<string>;
   onOpenReport: (meta: DeconReportMeta, force?: boolean) => void;
   onAnchorJump: (anchor: DeconReportRow['anchors'][number]) => void;
   chapterText: (chapterIndex: number) => string;
@@ -57,7 +64,15 @@ export interface DeconOutputReaderViewProps {
   onToggleCanonAiView: () => void;
   currentProjectName: string | null;
   projectPath?: string;
+  projectId?: string;
+  isSandboxReadOnly?: boolean;
   onExportStyle: () => void;
+  onQuickStyleOnly?: () => void;
+  onPromoteScene?: (unit: string) => void;
+  promotingScene?: boolean;
+  onHandoffOpeningArena?: () => void;
+  handoffBusy?: boolean;
+  onOpenWritingRules?: () => void;
   craftCount: number | null;
   materialId: string | null;
   onJumpCraft: () => void;
@@ -66,166 +81,107 @@ export interface DeconOutputReaderViewProps {
   t: DeconTranslateFn;
 }
 
-export const DeconOutputReaderView = memo(function DeconOutputReaderView({
-  job,
-  outputTab,
-  onSelectOutputTab,
-  tabCounts,
-  tabMetas,
-  styleMetas,
-  styleStats,
-  activeTabReport,
-  reportContentKey,
-  reportContentLoading,
-  reportHtml,
-  unitFilter,
-  onChangeUnitFilter,
-  onOpenReport,
-  onAnchorJump,
-  chapterText,
-  reportText,
-  kindText,
-  canon,
-  canonDomainFilter,
-  onSelectCanonDomainFilter,
-  canonAiView,
-  onToggleCanonAiView,
-  currentProjectName,
-  projectPath,
-  onExportStyle,
-  craftCount,
-  materialId,
-  onJumpCraft,
-  savingPack,
-  onSavePresetPack,
-  t,
-}: DeconOutputReaderViewProps) {
+export const DeconOutputReaderView = memo(function DeconOutputReaderView(
+  props: DeconOutputReaderViewProps,
+) {
+  const {
+    job,
+    outputTab,
+    onSelectOutputTab,
+    tabCounts,
+    tabMetas,
+    styleMetas,
+    styleStats,
+    activeTabReport,
+    reportContentKey,
+    reportContentLoading,
+    reportHtml,
+    unitFilter,
+    onChangeUnitFilter,
+    unitStatusFilter = 'all',
+    onChangeUnitStatusFilter,
+    unitArcFilter = 'all',
+    onChangeUnitArcFilter,
+    arcs = [],
+    skippedUnits,
+    onOpenReport,
+    onAnchorJump,
+    chapterText,
+    reportText,
+    kindText,
+    canon,
+    canonDomainFilter,
+    onSelectCanonDomainFilter,
+    canonAiView,
+    onToggleCanonAiView,
+    currentProjectName,
+    projectPath,
+    projectId,
+    isSandboxReadOnly = false,
+    onExportStyle,
+    onQuickStyleOnly,
+    onPromoteScene,
+    promotingScene = false,
+    onHandoffOpeningArena,
+    handoffBusy = false,
+    onOpenWritingRules,
+    craftCount,
+    materialId,
+    onJumpCraft,
+    savingPack,
+    onSavePresetPack,
+    t,
+  } = props;
   const isStyleOnly = isDeconStyleOnlyJob(job);
-  const renderReportBody = (fallbackHintKey: string) => {
-    if (reportContentLoading && activeTabReport === null) {
-      return (
-        <div className="materials-form-loading decon-reporthint">{t('decon.output.loading')}</div>
-      );
-    }
-    if (activeTabReport === null) {
-      return <div className="materials-empty decon-reporthint">{t(fallbackHintKey)}</div>;
-    }
-    return (
-      <>
-        {activeTabReport.anchors.length > 0 && (
-          <div className="decon-anchors" data-decon-report-anchors={activeTabReport.anchors.length}>
-            <div className="craft-grouphead">
-              <span className="craft-grouphead-name">{t('decon.output.anchorsTitle')}</span>
-            </div>
-            {activeTabReport.anchors.map((anchor, idx) => {
-              const quote = (anchor as { quote?: unknown }).quote;
-              return (
-                <div key={idx} className="decon-anchor" data-decon-anchor={idx}>
-                  <span className="decon-anchor-range">
-                    {t('decon.output.anchorRow', {
-                      chapter: chapterText(anchor.chapterIndex),
-                      start: anchor.paraStart,
-                      end: anchor.paraEnd,
-                    })}
-                    <Tooltip label={t('decon.output.anchorJumpHint')} placement="top">
-                      <Button
-                        type="button"
-                        size="small"
-                        appearance="subtle"
-                        icon={<FluentIcon name="eye" />}
-                        className="materials-iconbtn"
-                        aria-label={`${t('decon.output.anchorJump')} · ${chapterText(anchor.chapterIndex)}`}
-                        onClick={() => onAnchorJump(anchor)}
-                        data-decon-anchor-jump={idx}
-                      />
-                    </Tooltip>
-                  </span>
-                  {typeof quote === 'string' && quote.length > 0 && (
-                    <blockquote className="craft-compare-quote">{quote}</blockquote>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <div
-          className="decon-reportmd agent-msg-md"
-          data-decon-report-md="true"
-          dangerouslySetInnerHTML={{ __html: reportHtml ?? '' }}
-        />
-      </>
-    );
-  };
+  const hasStyleDim = Array.isArray(job?.dimensions) && job.dimensions.includes('style');
+  const canShowPack =
+    job?.status === 'done' ||
+    job?.status === 'paused' ||
+    job?.status === 'capped' ||
+    (craftCount !== null && craftCount > 0);
+  const canHandoffArena =
+    Boolean(projectPath) && !isSandboxReadOnly && Boolean(onHandoffOpeningArena);
 
-  /** 自适应单/双栏报告阅读器（单篇全书报告收起左侧 220px 空栏，居中展开 76ch 书页）。 */
-  const renderAdaptiveReportReader = (
+  const renderReader = (
     metas: readonly DeconReportMeta[],
     labelForMeta: (meta: DeconReportMeta) => string,
     fallbackHintKey: string,
-  ) => {
-    const isSingleWholeBook = metas.length === 1 && metas[0]?.unit === 'all';
-    const normalizedFilter = unitFilter.trim().toLowerCase();
-    const visibleMetas =
-      !isSingleWholeBook && normalizedFilter !== ''
-        ? metas.filter((m) => {
-            const label = labelForMeta(m).toLowerCase();
-            return (
-              label.includes(normalizedFilter) || m.unit.toLowerCase().includes(normalizedFilter)
-            );
-          })
-        : metas;
-
-    return (
-      <div className={`decon-reportview${isSingleWholeBook ? ' decon-reportview--single' : ''}`}>
-        <div className={`decon-reportlist${isSingleWholeBook ? ' decon-reportlist--inline' : ''}`}>
-          {!isSingleWholeBook && metas.length >= 2 && (
-            <Input
-              size="small"
-              className="decon-unit-filter"
-              contentBefore={<FluentIcon name="search" />}
-              placeholder={t('decon.output.filterUnits')}
-              value={unitFilter}
-              onChange={(_e, data) => onChangeUnitFilter(data.value)}
-            />
-          )}
-          <div className="decon-reportlist-items">
-            {visibleMetas.map((meta) => {
-              const rowKey = `${meta.kind}:${meta.unit}`;
-              const isActive =
-                activeTabReport !== null
-                  ? `${activeTabReport.kind}:${activeTabReport.unit}` === rowKey
-                  : reportContentKey === rowKey;
-              return (
-                <Button
-                  key={rowKey}
-                  type="button"
-                  size="small"
-                  appearance={isActive ? 'secondary' : 'subtle'}
-                  className={`decon-reportrow${isActive ? ' is-active' : ''}`}
-                  onClick={() => onOpenReport(meta, false)}
-                  data-decon-report-row={rowKey}
-                >
-                  {labelForMeta(meta)}
-                </Button>
-              );
-            })}
-            {!isSingleWholeBook && visibleMetas.length === 0 && (
-              <div className="materials-empty decon-filter-empty">
-                {t('decon.output.filterEmpty')}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="decon-reportbody">{renderReportBody(fallbackHintKey)}</div>
-      </div>
-    );
-  };
+  ) => (
+    <DeconReportReaderPane
+      metas={metas}
+      labelForMeta={labelForMeta}
+      fallbackHintKey={fallbackHintKey}
+      outputTab={outputTab}
+      activeTabReport={activeTabReport}
+      reportContentKey={reportContentKey}
+      reportContentLoading={reportContentLoading}
+      reportHtml={reportHtml}
+      unitFilter={unitFilter}
+      onChangeUnitFilter={onChangeUnitFilter}
+      unitStatusFilter={unitStatusFilter}
+      onChangeUnitStatusFilter={onChangeUnitStatusFilter}
+      unitArcFilter={unitArcFilter}
+      onChangeUnitArcFilter={onChangeUnitArcFilter}
+      arcs={arcs}
+      skippedUnits={skippedUnits}
+      onOpenReport={onOpenReport}
+      onAnchorJump={onAnchorJump}
+      chapterText={chapterText}
+      onPromoteScene={onPromoteScene}
+      promotingScene={promotingScene}
+      canPromoteScene={Boolean(projectPath) && !isSandboxReadOnly}
+      t={t}
+    />
+  );
 
   const renderTabContent = () => {
     switch (outputTab) {
       case 'canon':
         return (
           <DeconCanonBrowserView
+            jobId={job?.jobId}
+            projectPath={projectPath}
+            projectId={projectId}
             canon={canon}
             canonDomainFilter={canonDomainFilter}
             onSelectDomainFilter={onSelectCanonDomainFilter}
@@ -281,6 +237,17 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
                 <div className="materials-form-loading" data-decon-style-needs-fine="true">
                   {t('decon.output.styleNeedsFine')}
                 </div>
+                {!hasStyleDim && onQuickStyleOnly && (
+                  <Button
+                    size="small"
+                    appearance="secondary"
+                    icon={<FluentIcon name="sparkle" />}
+                    onClick={onQuickStyleOnly}
+                    data-decon-action="quick-style-only"
+                  >
+                    {t('decon.style.quickStyleOnly')}
+                  </Button>
+                )}
               </div>
             ) : (
               <PanelEmpty
@@ -289,14 +256,23 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
                 iconName="edit"
                 decorated={false}
                 title={t('decon.output.styleEmpty')}
+                actions={
+                  !hasStyleDim && onQuickStyleOnly ? (
+                    <Button
+                      size="small"
+                      appearance="primary"
+                      icon={<FluentIcon name="sparkle" />}
+                      onClick={onQuickStyleOnly}
+                      data-decon-action="quick-style-only"
+                    >
+                      {t('decon.style.quickStyleOnly')}
+                    </Button>
+                  ) : undefined
+                }
               />
             )
           ) : (
-            renderAdaptiveReportReader(
-              styleMetas,
-              (meta) => kindText(meta.kind),
-              'decon.output.selectStyle',
-            )
+            renderReader(styleMetas, (meta) => kindText(meta.kind), 'decon.output.selectStyle')
           );
         return (
           <>
@@ -307,6 +283,7 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
               currentProjectName={currentProjectName}
               isStyleOnly={isStyleOnly}
               legacyStyleBlock={legacyStyleBlock}
+              onOpenWritingRules={onOpenWritingRules}
               t={t}
             />
             <div className="decon-callout decon-styleexport" data-decon-style-export="true">
@@ -368,14 +345,13 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
             : outputTab === 'chapters'
               ? 'decon.output.selectChapter'
               : 'decon.output.selectScene';
-        return renderAdaptiveReportReader(metas, reportText, hintKey);
+        return renderReader(metas, reportText, hintKey);
       }
     }
   };
 
   return (
     <>
-      {/* 产出阅读五 tab（Fluent TabList + 保留各 tab 阅读记忆与计数徽标）。 */}
       <TabList
         size="small"
         className="materials-scopetabs decon-output-tabs"
@@ -403,8 +379,26 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
         })}
       </TabList>
       <ContentTransition transitionKey={outputTab}>{renderTabContent()}</ContentTransition>
-
-      {/* 手艺卡审阅跳转卡（仅完整拆书展示）。 */}
+      <div className="decon-callout decon-opening-handoff" data-decon-opening-handoff="true">
+        <div className="decon-callout-info">
+          <FluentIcon name="sparkle" />
+          <span className="materials-form-loading">
+            {!projectPath || isSandboxReadOnly
+              ? t('decon.openingRef.disabledHint')
+              : t('decon.openingRef.actionHint')}
+          </span>
+        </div>
+        <Button
+          size="small"
+          appearance="secondary"
+          icon={<FluentIcon name="sparkle" />}
+          disabled={!canHandoffArena || handoffBusy}
+          onClick={onHandoffOpeningArena}
+          data-decon-action="handoff-opening-arena"
+        >
+          {t('decon.openingRef.button')}
+        </Button>
+      </div>
       {!isStyleOnly && (
         <div className="decon-callout decon-craftzone" data-decon-craft-zone="true">
           <div className="decon-callout-info">
@@ -431,8 +425,7 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView({
           )}
         </div>
       )}
-
-      {job?.status === 'done' && (
+      {canShowPack && (
         <div className="decon-callout decon-preset-pack" data-decon-preset-pack="true">
           <div className="decon-callout-info">
             <span className="craft-grouphead-name">{t('decon.output.savePackTitle')}</span>

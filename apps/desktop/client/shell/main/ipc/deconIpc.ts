@@ -61,12 +61,14 @@ import {
   getDeconProduct,
   getDeconReport,
   getDeconReview,
+  getEffectiveDeconDictionary as getMergedDeconDictionary,
   listDeconJobs,
   listDeconJobsByMaterial,
   listDeconPassStates,
   listDeconProducts,
   listDeconReportMetas,
   listDeconReviews,
+  listEffectiveDeconEntitiesWithAudit,
   upsertDeconReview,
 } from '../db/closure-decon';
 import { listDeconCanonEntries } from '../db/closure-canon';
@@ -99,6 +101,7 @@ import {
   cancelInflightDeconPipeline,
   DeconJobGoneError,
   deconErrMsg,
+  enrichDeconRunningProgressEvent,
   isDeconPipelineInflight,
   readDeconDerivedTextFor,
   writeDeconCost,
@@ -150,15 +153,19 @@ import {
   resolveScopedEstimateStats,
 } from './deconIpcCoerce';
 
-// E10.3a/b 拆解管线 IPC（create/start/pause/cancel/delete/get/list/approve-review/confirm-rerun/
-// products/reports/export-style/list-plot-ruler-sources/export-plot-ruler）与主进程双轨/跨项目隔离。
+import {
+  computeDeconJobSummary,
+  projectDeconEntityRowForIpc,
+  registerDeconQueryIpc,
+  sliceDeconProducts,
+} from './deconQueryIpc';
+import { registerDeconEntityOverrideIpc } from './deconEntityOverrideIpc';
+import { registerDeconLocalExportIpc } from './deconLocalExport';
+import { getDb } from '../db/index';
 
-/** 错误消息归一（mirror craftIpc errMsg）。 */
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
-
-// ── 入参归一（模式 B 坏参 throw 面 mirror materialIpc 的 coerceXxx；变更大面走模式 A 判别联合）──
 
 function coerceJobId(rawInput: unknown): string | undefined {
   if (rawInput === null || typeof rawInput !== 'object') return undefined;
@@ -166,62 +173,29 @@ function coerceJobId(rawInput: unknown): string | undefined {
   return typeof jobId === 'string' && jobId.length > 0 ? jobId : undefined;
 }
 
-// ── entities mentions 截断投影（CR-9——首 N + 末 N 章 + 总数）──
-
-/** 截断首/末章数（全量走 db 消费面——IPC 面千章 mentions 不整面灌 renderer）。 */
 export const DECON_GET_MENTIONS_HEAD = 8;
 export const DECON_GET_MENTIONS_TAIL = 8;
 
-/** 章 index → 真实章标短标签；材料缺/派生读失败回落空表。 */
-function buildDeconChapterLabels(
-  materialRef: string,
-  readDerived: (material: Material) => string | null,
-): Record<number, string> {
-  const parsed = parseDeconMaterialRef(materialRef);
-  if (parsed === null) return {};
-  const material = getMaterialRow(parsed.materialId);
-  if (material === null || material.chapters.length === 0) return {};
-  const derived = readDerived(material);
-  if (derived === null) return {};
-  const headings = buildChapterHeadings(derived, material.chapters);
-  const labels: Record<number, string> = {};
-  for (const chapter of material.chapters) {
-    labels[chapter.index] = chapterShortLabel(headings.get(chapter.index), chapter.index);
-  }
-  return labels;
-}
+const buildDeconChapterLabels = (mRef: string, rd: (m: Material) => string | null) => {
+  const parsed = parseDeconMaterialRef(mRef);
+  const mat = parsed ? getMaterialRow(parsed.materialId) : null;
+  const derived = mat && mat.chapters.length > 0 ? rd(mat) : null;
+  if (!mat || !derived) return {};
+  const headings = buildChapterHeadings(derived, mat.chapters);
+  return Object.fromEntries(
+    mat.chapters.map((c) => [c.index, chapterShortLabel(headings.get(c.index), c.index)]),
+  );
+};
 
-function projectDeconEntityForIpc(entity: DeconEntityRow): DeconEntityIpc {
-  const mentionsTotal = entity.mentions.length;
-  if (mentionsTotal <= DECON_GET_MENTIONS_HEAD + DECON_GET_MENTIONS_TAIL) {
-    return { ...entity, mentionsTotal, mentionsTruncated: false };
-  }
-  const sorted = [...entity.mentions].sort((x, y) => x.chapterIndex - y.chapterIndex);
-  return {
-    ...entity,
-    mentions: [
-      ...sorted.slice(0, DECON_GET_MENTIONS_HEAD),
-      ...sorted.slice(-DECON_GET_MENTIONS_TAIL),
-    ],
-    mentionsTotal,
-    mentionsTruncated: true,
-  };
-}
+const projectDeconEntityForIpc = projectDeconEntityRowForIpc;
 
-type DeconEntityRow = ReturnType<typeof listEffectiveDeconEntities>[number];
-
-// ── 管线编排（design §9 phases 序列——job 驱动动态构建 + 三闸门插点；A 四 runner 竞态骨架不动）──
-
-/** 管线 deps（各 pass 运行器共用注入面——generateText/readDerivedText/notify/now 结构同形，直接透传）。 */
 export interface DeconPipelineDeps {
   generateText?: DeconGenerateText;
   readDerivedText?: (material: Material) => string | null;
-  /** 进度事件注入（runDeconPassSequence 包 elapsedMs 后转发给 runner——P1b 逐章 running 面）。 */
   notify?: (event: DeconProgressEvent) => void;
   now?: () => Date;
 }
 
-/** 后台管线终态（invoke 回执之外的真相 = pass_state/job 行——本类型只作日志/事件面）。 */
 export type DeconPassSequenceResult =
   | { status: 'done' }
   | { status: 'capped'; message: string }
@@ -230,23 +204,16 @@ export type DeconPassSequenceResult =
   | { status: 'cancelled'; message?: string }
   | { status: 'paused' };
 
-/** runner 结果面（各 pass 结果联合的公共子集——编排层只消费 status/message）。 */
 type DeconRunnerResult =
   | { status: 'done' | 'paused' | 'cancelled' }
   | { status: 'capped' | 'failed' | 'stale'; message: string };
 
-/** runner 签名（A 四 runner 与 B runner 同形——结果联合窄化经调用点 cast，mirror A phases）。 */
 type DeconPhaseRunner = (jobId: string, deps: DeconPipelineDeps) => Promise<unknown>;
 
-/** 管线步（pass 相位 / 人审闸门插点——B design §6 拍板①）。 */
 export type DeconPhaseStep =
   | { kind: 'pass'; pass: string; runner: DeconPhaseRunner }
   | { kind: 'gate'; checkpoint: DeconReviewCheckpoint };
 
-/**
- * 闸门暂停注记（进度事件 **note 面**——CR-10 软提示通道：「待人工确认」的可辨识文案；error 只留给真失败）。
- * F14：不泄漏内部 IPC 通道名（decon:approve-review）——用户面只说「确认后自动继续拆解」。
- */
 const DECON_GATE_NOTES: Readonly<Record<DeconReviewCheckpoint, string>> = {
   dictionary: '待人工确认：词典与实体（P1c 产物）——在下方闸门卡确认后自动继续拆解',
   canon: '待人工确认：正典六域（P2 产物）——在下方闸门卡确认后自动继续拆解',
@@ -302,8 +269,7 @@ export function buildDeconPhaseSteps(
     steps.push({ kind: 'pass', pass: 'p4:style', runner: runDeconP4Style as DeconPhaseRunner });
   }
   steps.push({ kind: 'gate', checkpoint: 'craft' });
-  // P5 按 tier 分相位（design §9——book_reading coarse+ / chapter_review fine+ / scene_annotation
-  // deep；tier 缺省 = 删行竞态 → coarse 下限，首 runner 运行门如实 cancelled）。
+  // P5 tier stages
   steps.push({
     kind: 'pass',
     pass: 'p5:book_reading',
@@ -323,10 +289,8 @@ export function buildDeconPhaseSteps(
       runner: runDeconP5SceneAnnotation as DeconPhaseRunner,
     });
   }
-  // p6 craft 落卡（静态前置 = 手艺维非空；零候选/无内核等运行面判定归 runner——不空停）。
-  if (craftDims.length > 0) {
+  if (craftDims.length > 0)
     steps.push({ kind: 'pass', pass: 'p6', runner: runDeconP6 as DeconPhaseRunner });
-  }
   return steps;
 }
 
@@ -390,10 +354,37 @@ export async function runDeconPassSequence(
     const nowIso = (): string => now().toISOString();
     const startedAtMs = now().getTime();
     const emit = (event: DeconProgressEvent): void => {
-      notify({ ...event, elapsedMs: Math.max(0, now().getTime() - startedAtMs) });
+      let enriched = event;
+      if (event.status === 'running') {
+        try {
+          const liveCost = getDeconJob(jobId)?.cost;
+          const row = event.pass
+            ? (getDb()
+                .prepare(
+                  "SELECT COUNT(*) AS total, SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS done, SUM(CASE WHEN status IN ('failed','skipped_error') THEN 1 ELSE 0 END) AS failed FROM closure_decon_pass_state WHERE job_id=? AND pass=?",
+                )
+                .get(jobId, event.pass) as
+                | { total?: number; done?: number | null; failed?: number | null }
+                | undefined)
+            : undefined;
+          enriched = enrichDeconRunningProgressEvent(
+            event,
+            liveCost,
+            row
+              ? {
+                  total: Number(row.total) || 0,
+                  done: Number(row.done) || 0,
+                  failed: Number(row.failed) || 0,
+                }
+              : undefined,
+          );
+        } catch {
+          /* best-effort progress enrichment */
+        }
+      }
+      notify({ ...enriched, elapsedMs: Math.max(0, now().getTime() - startedAtMs) });
     };
     const runnerDeps = { ...deps, notify: emit };
-    // phases 动态化（job 驱动——dims + tier）：删行竞态下按空维度集构建——首 runner 的运行门如实报 cancelled。
     const job = getDeconJob(jobId);
     const steps = buildDeconPhaseSteps(job?.dimensions ?? [], job?.tier);
     for (const step of steps) {
@@ -414,7 +405,6 @@ export async function runDeconPassSequence(
         result = (await runner(jobId, runnerDeps)) as DeconRunnerResult;
       } catch (err) {
         if (err instanceof DeconJobGoneError) {
-          // job 已删（在途 delete 级联的 cost 回写中止哨兵）——静默退出，不复活不转移。
           getLogger().warn({ jobId }, 'decon pipeline: job deleted mid-run - exiting silently');
           return { status: 'cancelled', message: err.message };
         }
@@ -469,8 +459,6 @@ function resolveDeconThinkingFactors(): Partial<Record<DeconEstimateThinkingSlot
         factors[slot] = DECON_THINKING_TOKEN_FACTOR;
     }
   } catch (err) {
-    // CR-15：静默吞错会让 F9③ 的思考口径悄然失效（预估回零思考假设且无人知晓）——warn 落
-    // 日志再诚实降级（零思考假设即旧行为，不阻创建）。
     getLogger().warn(
       { err: errMsg(err) },
       'decon:create thinking factor resolution failed (estimate falls back to zero-thinking basis)',
@@ -479,8 +467,6 @@ function resolveDeconThinkingFactors(): Partial<Record<DeconEstimateThinkingSlot
   }
   return factors;
 }
-
-// ── IPC 工厂（deps 注入，零网络可测——mirror createMaterialIpcHandlers / createCraftIpcHandlers）──
 
 export interface DeconIpcHandlers {
   createDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconCreateResult>;
@@ -512,18 +498,14 @@ export interface DeconIpcHandlers {
 }
 
 export interface DeconIpcDeps {
-  /** 后台管线执行面（生产 = runDeconPassSequence + 生产 LLM 内核；测试注入 mock LLM 版）。 */
   runPipeline?: (
     jobId: string,
     newSourceRevision?: boolean,
     retryUnits?: readonly { pass: string; unit: string }[],
   ) => Promise<DeconPassSequenceResult>;
   now?: () => Date;
-  /** 双指纹读取注入（缺省生产 readDeconCurrentFingerprints；测试零 fs/db-material 依赖）。 */
   readCurrentFingerprints?: (materialId: string) => DeconFingerprintPair | null;
-  /** 章 label 装配的派生文本读取（缺省生产 readDeconDerivedTextFor；测试零 fs 依赖——CR-1）。 */
   readMaterialDerivedText?: (material: Material) => string | null;
-  /** 进度广播注入（缺省 sendDeconProgress；测试 spy）。 */
   notify?: (event: DeconProgressEvent) => void;
   event?: IpcMainInvokeEvent;
 }
@@ -578,7 +560,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
     });
 
   return {
-    /** `decon:create`——建立拆解会话、初始化人审闸门行（失败回滚 job）并返回成本预估。 */
     async createDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconCreateResult> {
       const coerced = coerceDeconCreateInput(rawInput);
       if (!coerced.ok) return { ok: false, error: 'invalid-input', message: coerced.message };
@@ -620,7 +601,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         input.reviewCheckpoints === false || isDeconStyleOnlyDimensions(created.job.dimensions)
           ? 'off'
           : 'pending';
-      // 闸门行初始化失败须回滚 job 行，避免留下无闸门会话。
       try {
         for (const checkpoint of DECON_REVIEW_CHECKPOINTS) {
           upsertDeconReview({
@@ -671,7 +651,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       };
     },
 
-    /** `decon:start`——幂等启动或续跑拆解管线（budget 仅在非 running 态落库）。 */
     async startDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconStartResult> {
       const jobId = coerceJobId(rawInput);
       if (jobId === undefined)
@@ -742,7 +721,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { ok: true, job: started.job, noop: started.noop };
     },
 
-    /** `decon:pause`——优雅中断（p1b 章边界感知停；state 行保留）。 */
     async pauseDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -769,7 +747,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { ok: true, job: result.job };
     },
 
-    /** `decon:cancel`——终态取消（重拆走新 job）。 */
     async cancelDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -808,7 +785,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { ok: true, job: result.job };
     },
 
-    /** `decon:delete`——per-job 级联（job + pass_state + canon；在途握手置取消旗标）。 */
     async deleteDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconDeleteResult> {
       const jobId = coerceJobId(rawInput);
       if (jobId === undefined)
@@ -843,7 +819,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { ok: true };
     },
 
-    /** `decon:get`——会话详情（人审取数面），叠加主进程跨项目与双轨权威拦截。 */
     async getDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconJobDetail | null> {
       const jobId = coerceJobId(rawInput);
       if (jobId === undefined) return null;
@@ -862,7 +837,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         try {
           const nativeCost = await readDeconNativeCost(job);
           if (nativeCost !== undefined) {
-            // 00000 示范书只读沙盒严禁穿透写全局 SQLite，仅在返回对象内存中投影。
             if (isShowcaseReadonly) projectedNativeCost = nativeCost;
             else writeDeconCost(jobId, job, nativeCost, now().toISOString());
           }
@@ -876,8 +850,13 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       }
       job = getDeconJob(jobId);
       if (job === null || !authorizeDeconJobForContext(job, ctx).ok) return null;
+      const view =
+        rawInput !== null &&
+        typeof rawInput === 'object' &&
+        (rawInput as Record<string, unknown>).view === 'summary'
+          ? 'summary'
+          : 'full';
       const reviews = listDeconReviews(jobId);
-      const chapterLabels = buildDeconChapterLabels(job.materialRef, readMaterialDerivedText);
       const freshness = checkDeconJobFreshness(
         job,
         isShowcaseReadonly ? { ...jobDeps, readonly: true } : jobDeps,
@@ -897,7 +876,37 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
                 ? `${jobWithCost.error}\n${accountingError}`
                 : accountingError,
             };
-      if (!freshness.fresh) {
+      const reportCounts: Record<string, number> = {};
+      if (freshness.fresh) {
+        for (const r of getDb()
+          .prepare(
+            'SELECT kind, COUNT(*) AS cnt FROM closure_decon_report WHERE job_id=? GROUP BY kind',
+          )
+          .all(jobId) as Array<{ kind: string; cnt: number }>)
+          reportCounts[r.kind] = Number(r.cnt) || 0;
+      }
+      if (view === 'summary') {
+        const base = computeDeconJobSummary(liveJob);
+        const summary = freshness.fresh
+          ? base
+          : { ...base, canonCountsByDomain: {}, dictionaryCount: 0, entitiesCount: 0 };
+        return {
+          job: liveJob,
+          view: 'summary',
+          summary,
+          passStates: [],
+          chapterLabels: {},
+          fresh: freshness.fresh,
+          ...(freshness.fresh ? {} : { freshReason: freshness.reason }),
+          canon: [],
+          dictionary: null,
+          entities: [],
+          reviews,
+          reportCounts,
+        };
+      }
+      const chapterLabels = buildDeconChapterLabels(job.materialRef, readMaterialDerivedText);
+      if (!freshness.fresh)
         return {
           job: liveJob,
           passStates: listDeconPassStates(jobId),
@@ -910,25 +919,28 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
           reviews,
           reportCounts: {},
         };
-      }
-      const entities = listEffectiveDeconEntities(jobId, liveJob).map(projectDeconEntityForIpc);
-      const reportCounts: Record<string, number> = {};
-      for (const meta of listDeconReportMetas(jobId))
-        reportCounts[meta.kind] = (reportCounts[meta.kind] ?? 0) + 1;
+      const entities = listEffectiveDeconEntitiesWithAudit(
+        liveJob.materialRef,
+        liveJob.derivedHash,
+        listEffectiveDeconEntities(jobId, liveJob),
+      ).entities.map(projectDeconEntityForIpc);
       return {
         job: liveJob,
         passStates: listDeconPassStates(jobId),
         chapterLabels,
         fresh: true,
         canon: listDeconCanonEntries(jobId),
-        dictionary: getEffectiveDeconDictionary(jobId, liveJob),
+        dictionary: getMergedDeconDictionary(
+          liveJob.materialRef,
+          liveJob.derivedHash,
+          getEffectiveDeconDictionary(jobId, liveJob),
+        ),
         entities,
         reviews,
         reportCounts,
       };
     },
 
-    /** `decon:list`——清单（按当前活动/指定项目做跨项目隔离，并按权威双轨过滤 adult_only 任务）。 */
     async listDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconJob[]> {
       const activeEvent = event ?? deps.event;
       const ctx = resolveDeconAuthoritativeContext(activeEvent, rawInput);
@@ -947,7 +959,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return jobs.filter((job) => authorizeDeconJobForContext(job, ctx).ok);
     },
 
-    /** `decon:approve-review`——确认 pending 闸门行并由本 handler 唯一发起续跑（UI 侧不重复发 start）。 */
     async approveDeconReview(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -1018,7 +1029,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { ok: true, review: approved };
     },
 
-    /** `decon:confirm-rerun`——stale 会话刷新双指纹复位台账并自动续跑。 */
     async confirmRerunDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -1063,7 +1073,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { ok: true, job: started.job };
     },
 
-    /** `decon:products`——product 读面，叠加主进程跨项目与双轨拦截。 */
     async productsDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -1095,14 +1104,18 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
         isShowcaseReadonly ? { ...jobDeps, readonly: true } : jobDeps,
       );
       if (!freshness.fresh) return { fresh: false, freshReason: freshness.reason, products: [] };
-      const products =
-        passStem === undefined
-          ? listDeconProducts(jobId, pass, unit)
-          : listDeconProducts(jobId, pass, unit).filter((p) => p.pass.startsWith(passStem));
-      return { fresh: true, products };
+      const limit =
+        raw !== null && typeof raw.limit === 'number' && Number.isFinite(raw.limit)
+          ? raw.limit
+          : undefined;
+      const offset =
+        raw !== null && typeof raw.offset === 'number' && Number.isFinite(raw.offset)
+          ? raw.offset
+          : undefined;
+      const metaOnly = raw !== null && raw.metaOnly === true;
+      return sliceDeconProducts(jobId, { pass, passStem, unit, limit, offset, metaOnly });
     },
 
-    /** `decon:reports`——报告读面双形态，叠加坏 kind 拒收与主进程跨项目/双轨拦截。 */
     async reportsDecon(rawInput: unknown, event?: IpcMainInvokeEvent): Promise<DeconReportsResult> {
       const raw =
         rawInput !== null && typeof rawInput === 'object'
@@ -1146,7 +1159,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       return { fresh: true, list: listDeconReportMetas(jobId, kind), report: null };
     },
 
-    /** `decon:export-style`——风格维导出，叠加跨项目归属拦截与源材料 adult_only vs 目标项目双轨拦截。 */
     async exportStyleDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -1297,7 +1309,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       }
     },
 
-    /** `decon:list-plot-ruler-sources`——可导入拆书标尺源清单（项目隔离 + 全局/项目 adult_only 双轨拦截）。 */
     async listPlotRulerSourcesDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -1383,7 +1394,6 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
       }
     },
 
-    /** `decon:export-plot-ruler`——拆书 P3 计量 → 节奏标尺桥接（项目隔离 + 全局/项目 adult_only 双轨拦截）。 */
     async exportPlotRulerDecon(
       rawInput: unknown,
       event?: IpcMainInvokeEvent,
@@ -1510,31 +1520,24 @@ export function createDeconIpcHandlers(deps: DeconIpcDeps = {}): DeconIpcHandler
 
 let registeredDeconHandlers: DeconIpcHandlers | null = null;
 
-function normalizeDeconProjectPathForCompare(rawPath: string): string {
-  const folded = foldPathForDenyOrKey(path.resolve(rawPath.trim()));
-  return /^[a-z]:/i.test(folded) ? folded.toLowerCase() : folded;
-}
+const normalizeDeconProjectPathForCompare = (rawPath: string) => {
+  const f = foldPathForDenyOrKey(path.resolve(rawPath.trim()));
+  return /^[a-z]:/i.test(f) ? f.toLowerCase() : f;
+};
 
-function resolveDeconProjectForPath(
-  projectPath: string | undefined,
-): { projectId: string; path: string } | null {
-  if (!projectPath || !projectPath.trim()) return null;
-  const trimmed = projectPath.trim();
+function resolveDeconProjectForPath(projectPath: string | undefined) {
+  const trimmed = projectPath?.trim();
+  if (!trimmed) return null;
   const resolved = path.resolve(trimmed);
-  const directCandidate = [getProject(trimmed), getProject(resolved)].find(
-    (p) => p && !p.deletedAt,
+  const direct = [getProject(trimmed), getProject(resolved)].find((p) => p && !p.deletedAt);
+  if (direct) return { projectId: direct.projectId, path: direct.path ?? resolved };
+  const key = normalizeDeconProjectPathForCompare(resolved);
+  const m = listProjects().find(
+    (p) => !p.deletedAt && p.path && normalizeDeconProjectPathForCompare(p.path) === key,
   );
-  if (directCandidate) {
-    return { projectId: directCandidate.projectId, path: directCandidate.path ?? resolved };
-  }
-  const targetKey = normalizeDeconProjectPathForCompare(resolved);
-  const matched = listProjects().find(
-    (p) => !p.deletedAt && p.path && normalizeDeconProjectPathForCompare(p.path) === targetKey,
-  );
-  return matched ? { projectId: matched.projectId, path: matched.path ?? resolved } : null;
+  return m ? { projectId: m.projectId, path: m.path ?? resolved } : null;
 }
 
-/** 校验拆书标尺只读 IPC 的项目上下文隔离。 */
 function resolveValidatedDeconProjectScope(input: { projectPath?: string; projectId?: string }):
   | { ok: true; allowedProjectId: string | null }
   | {
@@ -1544,9 +1547,7 @@ function resolveValidatedDeconProjectScope(input: { projectPath?: string; projec
     } {
   const hasPath = typeof input.projectPath === 'string' && input.projectPath.trim().length > 0;
   const hasId = typeof input.projectId === 'string' && input.projectId.trim().length > 0;
-  if (!hasPath && !hasId) {
-    return { ok: true, allowedProjectId: null };
-  }
+  if (!hasPath && !hasId) return { ok: true, allowedProjectId: null };
 
   let resolvedPath: string | null = null;
   let projByPath: { projectId: string; path: string } | null = null;
@@ -1843,12 +1844,10 @@ function resolveAuthorizedDeconMutationJob(
   return { ok: true, job };
 }
 
-/** 启动期对账：将无内存活跃管线的 running 拆书任务对账为可恢复 paused。 */
 export function reconcileOrphanDeconJobs(): number {
   return reconcileOrphanRunningDeconJobs(isDeconPipelineInflight);
 }
 
-/** 探测异常中断未完结的拆书任务（自动将无内存活跃管线的 running 任务对账为可恢复 paused）。 */
 export function listInterruptedDeconJobs(
   projectPath?: string,
   opts?: { includeAdultRestricted?: boolean },
@@ -1962,7 +1961,6 @@ export async function recoverInterruptedDeconJobs(
   return { resumedIds, dismissedIds, failed };
 }
 
-/** 注册拆解管线通道（registerAllIpc 恰调一次）。 */
 function extractDeconShowcaseTarget(event: IpcMainInvokeEvent | undefined, input: unknown) {
   const rec = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const materialRef = typeof rec.materialRef === 'string' ? rec.materialRef.trim() : '';
@@ -1973,12 +1971,8 @@ function extractDeconShowcaseTarget(event: IpcMainInvokeEvent | undefined, input
   if (!resolvedProjectId && typeof rec.materialId === 'string' && rec.materialId.trim()) {
     try {
       const mat = getMaterialRow(rec.materialId.trim());
-      if (mat?.scope === 'project' && mat.projectId) {
-        resolvedProjectId = mat.projectId;
-      }
-    } catch {
-      // DB unavailable in isolated unit tests — fall through to explicit/sender checks.
-    }
+      if (mat?.scope === 'project' && mat.projectId) resolvedProjectId = mat.projectId;
+    } catch {}
   }
   if (!resolvedProjectId && typeof rec.jobId === 'string' && rec.jobId.trim()) {
     try {
@@ -1986,26 +1980,19 @@ function extractDeconShowcaseTarget(event: IpcMainInvokeEvent | undefined, input
       const ref = typeof job?.materialRef === 'string' ? job.materialRef.trim() : '';
       if (ref) {
         const prefixMatch = ref.match(/^project:([^:]+):/);
-        if (prefixMatch?.[1]) {
-          resolvedProjectId = prefixMatch[1];
-        } else {
+        if (prefixMatch?.[1]) resolvedProjectId = prefixMatch[1];
+        else {
           const mat = getMaterialRow(ref);
-          if (mat?.scope === 'project' && mat.projectId) {
-            resolvedProjectId = mat.projectId;
-          }
+          if (mat?.scope === 'project' && mat.projectId) resolvedProjectId = mat.projectId;
         }
       }
-    } catch {
-      // DB unavailable in isolated unit tests — fall through to explicit/sender checks.
-    }
+    } catch {}
   }
   if (!resolvedProjectPath && typeof resolvedProjectId === 'string' && resolvedProjectId.trim()) {
     try {
       const proj = getProjectById(resolvedProjectId.trim());
       if (proj?.path) resolvedProjectPath = proj.path;
-    } catch {
-      // Ignore registry lookup errors in partial mocks.
-    }
+    } catch {}
   }
 
   return {
@@ -2115,4 +2102,15 @@ export function registerDeconIpc(): void {
       return handlers.exportPlotRulerDecon(input, e);
     },
   });
+  const sliceDeps = {
+    resolveAuthoritativeContext: resolveDeconAuthoritativeContext,
+    authorizeJob: authorizeDeconJobForContext,
+    isShowcaseReadonly: isShowcaseReadonlyDeconContext,
+    isMaterialAdultRestricted: isDeconMaterialAdultRestricted,
+    readDerivedText: readDeconDerivedTextFor,
+    jobDeps: {},
+  };
+  registerDeconQueryIpc(sliceDeps);
+  registerDeconEntityOverrideIpc(sliceDeps);
+  registerDeconLocalExportIpc(sliceDeps);
 }

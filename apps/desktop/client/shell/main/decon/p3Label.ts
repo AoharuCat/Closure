@@ -18,7 +18,12 @@ import {
   deconChapterLabelsSchema,
 } from '@closure/shared-contracts';
 import { getDb } from '../db/index';
-import { getDeconPassState, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
+import {
+  getDeconPassState,
+  getDeconProduct,
+  getEffectiveDeconDictionary as resolveOverlaidDeconDictionary,
+  upsertDeconProduct,
+} from '../db/closure-decon';
 import { getLogger } from '../logger';
 import {
   splitParagraphBlocks,
@@ -59,29 +64,8 @@ import {
   type DeconP1bSegment,
 } from './p1Extract';
 
-// ── E10.3b（task 09-05）W2：P3a LLM 打标（child B design §2——打标的手 / 算数的账之手）──
-//
-// 逐章循环产出 deconChapterLabelsSchema（钩子 11 型 / 转折 9 型 / 情绪 7 拍 / 四相位 /
-// 爽点段 / 设定段 / 弧界候选）——**span 级轻枚举事实标记**；归因型判断（转折深归类 /
-// 埋-收配对 / 变奏对）归 P4 问题单。信息差**不重打**（F-08——P3b 统计直接消费 P1b
-// infoGap）。slot = extraction 温 0（打标是判别面非创作，parent design §4）。
-//
-// 结构 mirror p1Extract（A 的 runner 样本）：章循环 / 断点 output_hash 门控（skip 零重付）/
-// 预算门前置（超限 capped 不烧 token）/ finishReason='length' 权威挂起（P3a 走 capped——
-// 输出预算型截断，调预算可续；p1b 同信号走 failed 因其含 synopsis 语义面，本处纯枚举
-// 重打廉价）/ 锚定双核验（buildDeconAnchor paraRange 集外 + isQuoteInSpan 引文匹配，
-// 无锚即丢+计数）/ 逐章 running 事件（CR-8）。
-//
-// 产物落 closure_decon_product（pass='p3a'，unit=章号字符串）+ pass_state done 同事务
-// （写侧 zod 门在 upsertDeconProduct——hash 同基纪律：output_hash 取落库 payload 的
-// JSON 序列化面，与读侧重入比对同基，防「章永久重烧」）。
-//
-// 范式判据（parent design §9 P3 行）：打标 = LLM；分段调度 / span 定位 / 锚定核验 /
-// 断点 / 预算 = 纯代码。
-//
-// expected_downstream_consumers:
-// - W2 p3Metrics（labels 读回 product 表——弧切分候选聚合 + 统计族输入）。
-// - W3b p4Craft（章级问题单预注——省重推导 + 增 grounding）/ W4 p5Output（章评标签注入）。
+// P3a chapter labeling pass: emits span-level hooks/transitions/emotional beats/plot phases
+// into `closure_decon_product` (`pass='p3a'`) with anchor verification and checkpoint reentry.
 
 // ── 常量（推测值起步——dogfood 首本标定）──
 
@@ -454,7 +438,6 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
   }
   const job: DeconJob = gate.job;
 
-  // C4-F12 材料读重试 + C4-F16 写侧（材料级前置失败只 transitionDeconJob，不写 'all' 化石行）。
   const loaded = await loadExtractableMaterial(extractMaterialId(job.materialRef), {
     waitMs: deps.waitMs,
   });
@@ -489,7 +472,12 @@ export async function runDeconP3a(jobId: string, deps: DeconP3aDeps = {}): Promi
   let dictionaryLazy: readonly DeconDictionaryEntry[] | null | undefined;
   const requireDictionaryEntries = (): readonly DeconDictionaryEntry[] | null => {
     if (dictionaryLazy === undefined) {
-      dictionaryLazy = getEffectiveDeconDictionary(jobId, job)?.entries ?? null;
+      dictionaryLazy =
+        resolveOverlaidDeconDictionary(
+          job.materialRef,
+          job.derivedHash,
+          getEffectiveDeconDictionary(jobId, job),
+        )?.entries ?? null;
     }
     return dictionaryLazy;
   };

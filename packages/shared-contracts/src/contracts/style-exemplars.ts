@@ -165,6 +165,15 @@ export const styleExemplarsMutateRequestSchema = z.discriminatedUnion('action', 
     jobId: z.string().regex(DECON_JOB_ID_PATTERN),
     exemplars: z.array(styleExemplarItemSchema).min(1).max(30),
   }),
+  z.object({
+    action: z.literal('promote_decon_scene'),
+    projectPath: z.string().min(1),
+    jobId: z.string().regex(DECON_JOB_ID_PATTERN),
+    unit: z.string().min(1).max(80),
+    sceneType: styleExemplarSceneTypeSchema.optional(),
+    title: z.string().min(1).max(80).optional(),
+    pinned: z.boolean().optional(),
+  }),
 ]);
 export type StyleExemplarsMutateRequest = z.infer<typeof styleExemplarsMutateRequestSchema>;
 

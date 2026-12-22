@@ -242,6 +242,25 @@ describe('style-exemplars Zod schemas & closure-decon integration', () => {
         jobId: 'bad-id',
       }).success,
     ).toBe(false);
+    expect(
+      styleExemplarsMutateRequestSchema.parse({
+        action: 'promote_decon_scene',
+        projectPath: '/proj',
+        jobId: 'decon-0123456789ab',
+        unit: 'scene:0',
+        sceneType: 'conflict_climax',
+        title: '高潮对峙',
+        pinned: true,
+      }).action,
+    ).toBe('promote_decon_scene');
+    expect(
+      styleExemplarsMutateRequestSchema.safeParse({
+        action: 'promote_decon_scene',
+        projectPath: '/proj',
+        jobId: 'decon-0123456789ab',
+        unit: '',
+      }).success,
+    ).toBe(false);
   });
 
   it('keeps browser-index zero-Zod for style exemplars and preserves 25 preload top-level keys', () => {

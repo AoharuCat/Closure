@@ -633,4 +633,23 @@ describe.skipIf(!sqliteUsable)('closureCraftRetrieval DB integration (Story 2.1)
     expect(hit.craftType).toBe('qingxu'); // craft_type = 大类 slug（F-10）
     expect(hit.sourceKind).toBe('craft_card');
   });
+
+  it('excludes material_chunk rows so searchCraft returns only craft guides and verified cards', async () => {
+    seedCraft('guide-pure', 'pacing', '节奏控制指南', '节奏与悬念起伏的核心技巧说明', VEC_A);
+    getDb()
+      .prepare(
+        `INSERT INTO closure_craft_entry
+           (craft_id, craft_type, source_kind, name, body_text, rating_scope)
+         VALUES ('mat:mat-111111111111.ch0#c0', 'material', 'material_chunk', '某小说·第1章·c0', '节奏与悬念起伏的参考小说原文段落', 'general')`,
+      )
+      .run();
+
+    const hits = await searchCraft(
+      '节奏与悬念起伏',
+      { k: 10 },
+      { resolveModel: () => null, embed: async () => VEC_A },
+    );
+    expect(hits.map((h) => h.craftId)).toContain('guide-pure');
+    expect(hits.some((h) => h.sourceKind === 'material_chunk')).toBe(false);
+  });
 });

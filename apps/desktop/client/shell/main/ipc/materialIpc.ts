@@ -136,6 +136,7 @@ import {
   LOCAL_VIDEO_MAX_FILE_BYTES,
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { executeMaterialReingest } from './materialSourceReplace';
+import { registerMaterialPromoteToGlobalIpc } from './materialPromoteToGlobal';
 import { cancelMaterialMediaOperations } from '../research/media/localMediaRuntime';
 
 function allowedMaterialImportExtension(ext: string, scope: 'project' | 'global'): boolean {
@@ -156,8 +157,7 @@ function materialSourceByteLimit(
     : MATERIAL_MAX_FILE_BYTES;
 }
 
-// ── 入参宽容归一（mirror parseDocumentHandlers coerceInboxInput——renderer 传错形态是
-//    预期输入而非攻击面；严校验在各 handler 内按字段判）──
+// 入参宽容归一：renderer 传错形态在各 handler 内按字段校验。
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -1118,9 +1118,7 @@ export interface MaterialIpcHandlers {
   importMaterials(rawInput: unknown): Promise<MaterialsImportResult>;
   updateProvenance(rawInput: unknown): Promise<MaterialProvenancePatchResult>;
   updateName(rawInput: unknown): Promise<MaterialUpdateNameResult>;
-  /** E10.4 W2：在线拉取导入（拉取/落盘/登记 + 失败分类六档，design §1.1）。 */
   importOnlineMaterial(rawInput: unknown): Promise<MaterialsImportOnlineResult>;
-  /** E10.4 W2：关键词发现（web+wiki 并发合并去重，零 LLM，design §1.2）。 */
   searchOnlineSources(rawInput: unknown): Promise<OnlineSourceHit[]>;
 }
 
@@ -1349,14 +1347,13 @@ export function resolveAuthoritativeMaterialReadContext(
 
 function markMaterialAndCraftChunksAdultOnly(materialId: string): void {
   const db = getDb();
-  const chunkPrefix = `mat:${materialId}.ch%`;
   db.transaction(() => {
     db.prepare("UPDATE closure_material SET rating_scope='adult_only' WHERE material_id=?").run(
       materialId,
     );
     db.prepare(
-      "UPDATE closure_craft_entry SET rating_scope='adult_only' WHERE source_kind='material_chunk' AND craft_id LIKE ?",
-    ).run(chunkPrefix);
+      "UPDATE closure_global_material_chunk SET rating_scope='adult_only', updated_at=datetime('now') WHERE material_id=?",
+    ).run(materialId);
   })();
 }
 
@@ -2491,7 +2488,7 @@ function extractMaterialScopeSandboxTarget(raw: unknown) {
   return undefined;
 }
 
-/** 注册材料库十一通道（经 registerGuardedIpc 强制主帧门禁 + 00000 示范书防写/防计费总闸）。 */
+/** 注册材料库受守卫通道（主帧门禁 + 00000 示范书防写/防计费总闸）。 */
 export function registerMaterialIpc(
   deps: Pick<
     MaterialIpcDeps,
@@ -2562,4 +2559,5 @@ export function registerMaterialIpc(
     syncPrecheck: true,
     handler: (event, input: unknown) => handlers(event).searchOnlineSources(input),
   });
+  registerMaterialPromoteToGlobalIpc({ getGlobalLibraryStatus: deps.getGlobalLibraryStatus });
 }

@@ -17,6 +17,7 @@ import { SpringCollapse } from '../../shared/components/motion';
 import { PanelBody, PanelShell } from '../../shared/components/panel';
 import { SegmentedControl, type SegmentedOption } from '../../shared/components/SegmentedControl';
 import { MarkdownView } from '../../shared/components/shells';
+import type { OpeningReferenceData } from './cocreationModalStore';
 import type {
   DrawVariantCandidateDto,
   DrawVariantMode,
@@ -57,30 +58,18 @@ export function composeScenarioPromptWithConstraints(
   constraints: ScenarioOptionalConstraints,
   t: TranslateFn,
 ): string {
-  const parts: string[] = [];
-  if (constraints.timeSpace.trim()) {
-    parts.push(`${t('cocreation.draw.arena.optTimeSpace')}: ${constraints.timeSpace.trim()}`);
-  }
-  if (constraints.relationshipPressure.trim()) {
-    parts.push(
-      `${t('cocreation.draw.arena.optRelationshipPressure')}: ${constraints.relationshipPressure.trim()}`,
-    );
-  }
-  if (constraints.corePropOrSecret.trim()) {
-    parts.push(
-      `${t('cocreation.draw.arena.optCorePropOrSecret')}: ${constraints.corePropOrSecret.trim()}`,
-    );
-  }
-  if (constraints.sensoryAnchor.trim()) {
-    parts.push(
-      `${t('cocreation.draw.arena.optSensoryAnchor')}: ${constraints.sensoryAnchor.trim()}`,
-    );
-  }
+  const map: ReadonlyArray<[string, string]> = [
+    ['cocreation.draw.arena.optTimeSpace', constraints.timeSpace],
+    ['cocreation.draw.arena.optRelationshipPressure', constraints.relationshipPressure],
+    ['cocreation.draw.arena.optCorePropOrSecret', constraints.corePropOrSecret],
+    ['cocreation.draw.arena.optSensoryAnchor', constraints.sensoryAnchor],
+  ];
+  const parts = map.filter(([, v]) => v.trim()).map(([k, v]) => `${t(k)}: ${v.trim()}`);
   const trimmedBase = basePrompt.trim();
-  if (parts.length === 0) return trimmedBase;
-  return `${trimmedBase}\n\n[${t('cocreation.draw.arena.optionalConstraintsHeader')}]\n- ${parts.join('\n- ')}`;
+  return parts.length === 0
+    ? trimmedBase
+    : `${trimmedBase}\n\n[${t('cocreation.draw.arena.optionalConstraintsHeader')}]\n- ${parts.join('\n- ')}`;
 }
-
 export function sortVariantsForArena(
   variants: readonly DrawVariantCandidateDto[],
   sortByRank: boolean,
@@ -89,8 +78,7 @@ export function sortVariantsForArena(
   return [...variants].sort((a, b) => {
     const rankA = typeof a.blindRank === 'number' ? a.blindRank : Number.MAX_SAFE_INTEGER;
     const rankB = typeof b.blindRank === 'number' ? b.blindRank : Number.MAX_SAFE_INTEGER;
-    if (rankA !== rankB) return rankA - rankB;
-    return a.index - b.index;
+    return rankA !== rankB ? rankA - rankB : a.index - b.index;
   });
 }
 
@@ -105,6 +93,8 @@ export interface OpeningArenaPanelProps {
   onOptionalConstraintsChange: (patch: Partial<ScenarioOptionalConstraints>) => void;
   antiClicheInput: string;
   onAntiClicheInputChange: (value: string) => void;
+  openingReference?: OpeningReferenceData | null;
+  onClearOpeningReference?: () => void;
   running: boolean;
   onCancelRun: () => void;
   session: DrawVariantsSessionExtendedDto | null;
@@ -136,6 +126,8 @@ export function OpeningArenaPanel({
   onOptionalConstraintsChange,
   antiClicheInput,
   onAntiClicheInputChange,
+  openingReference,
+  onClearOpeningReference,
   running,
   onCancelRun,
   session,
@@ -159,7 +151,6 @@ export function OpeningArenaPanel({
   const [beatInstructions, setBeatInstructions] = useState('');
   const [critiqueText, setCritiqueText] = useState('');
   const [positiveReplacement, setPositiveReplacement] = useState('');
-
   const modeOptions = useMemo<readonly SegmentedOption<DrawVariantMode>[]>(
     () => [
       {
@@ -185,31 +176,24 @@ export function OpeningArenaPanel({
     () => (session?.variants ?? []).filter((v) => v.status === 'ok'),
     [session],
   );
-
   const hasBlindRanking = useMemo(
     () =>
       Boolean(session?.arenaRanking) ||
       (session?.variants ?? []).some((v) => typeof v.blindRank === 'number'),
     [session],
   );
-
   const comparePair = useMemo<DrawVariantCandidateDto[]>(() => {
     if (!compareMode || okVariants.length < 2) return [];
     const picked = selectedForHybrid
       .map((id) => okVariants.find((v) => v.variantId === id))
       .filter((v): v is DrawVariantCandidateDto => Boolean(v));
-    if (picked.length >= 2) return picked.slice(0, 2);
-    return sortVariantsForArena(okVariants, true).slice(0, 2);
+    return picked.length >= 2
+      ? picked.slice(0, 2)
+      : sortVariantsForArena(okVariants, true).slice(0, 2);
   }, [compareMode, okVariants, selectedForHybrid]);
 
   const activeOptionalCount = useMemo(
-    () =>
-      [
-        optionalConstraints.timeSpace,
-        optionalConstraints.relationshipPressure,
-        optionalConstraints.corePropOrSecret,
-        optionalConstraints.sensoryAnchor,
-      ].filter((v) => v.trim().length > 0).length,
+    () => Object.values(optionalConstraints).filter((v) => v.trim().length > 0).length,
     [optionalConstraints],
   );
 
@@ -266,9 +250,25 @@ export function OpeningArenaPanel({
 
         {mode === 'opening' && (
           <div className="cc-surface-card cc-stack--tight" data-testid="arena-opening-config">
-            <InlineNotice intent="info" compact>
-              {t('cocreation.draw.arena.openingModeHint')}
-            </InlineNotice>
+            {openingReference ? (
+              <InlineNotice intent="info" compact data-testid="arena-opening-ref-notice">
+                {t('decon.openingRef.banner', { source: openingReference.sourceLabel })}
+                {onClearOpeningReference && (
+                  <Button
+                    size="small"
+                    appearance="subtle"
+                    onClick={onClearOpeningReference}
+                    data-testid="arena-opening-ref-clear"
+                  >
+                    {t('decon.openingRef.clear')}
+                  </Button>
+                )}
+              </InlineNotice>
+            ) : (
+              <InlineNotice intent="info" compact>
+                {t('cocreation.draw.arena.openingModeHint')}
+              </InlineNotice>
+            )}
             <Field label={t('cocreation.draw.arena.antiClicheLabel')}>
               <Input
                 size="small"

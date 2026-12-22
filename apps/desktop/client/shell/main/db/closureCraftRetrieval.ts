@@ -372,14 +372,9 @@ export async function searchCraft(
   const cardGate = allowAdult
     ? `card.status='verified'`
     : `card.status='verified' AND card.rating_scope='general'`;
-  const materialChunkGate = allowAdult
-    ? `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence')`
-    : `m.scope='global' AND m.project_id IS NULL AND m.status IN ('ready','low-confidence') AND m.rating_scope='general'`;
   const filters = [
     `(c.source_kind!='craft_card' OR EXISTS (SELECT 1 FROM closure_craft_card card WHERE c.craft_id='card:' || card.card_id AND ${cardGate}))`,
-    `(c.source_kind!='material_chunk' OR EXISTS (SELECT 1 FROM closure_material m JOIN json_each(c.source_proof_json,'$.refs') ref
-      ON json_extract(ref.value,'$.domain')='material' AND json_extract(ref.value,'$.sourceId')=m.material_id
-      WHERE ${materialChunkGate}))`,
+    `c.source_kind!='material_chunk'`,
   ];
   const parameters: unknown[] = [];
   if (!allowAdult) {
@@ -574,11 +569,7 @@ export async function searchCraft(
     const primarySpan = match
       ? { start: match.found.index, end: match.found.index + match.found[0].length }
       : { start: 0, end: hit.bodyText.length };
-    if (
-      row.source_kind === 'craft_card' ||
-      row.source_kind === 'material_chunk' ||
-      row.source_kind === 'document_parse'
-    ) {
+    if (row.source_kind === 'craft_card' || row.source_kind === 'document_parse') {
       let sourceRevision: string | undefined;
       if (row.source_proof_json) {
         try {

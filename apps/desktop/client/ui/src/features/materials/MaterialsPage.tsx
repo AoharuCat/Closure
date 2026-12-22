@@ -52,6 +52,7 @@ import {
 import type { MaterialsImportBatchInput } from '../../shared/store/materialsSlice';
 import { isShowcaseSandboxProjectLike } from '../../shared/store/deepInquiryRunActions';
 import { renderMaterialMetricText } from './materialMetricText';
+import { runMaterialPromoteToGlobal } from './materialPromoteFlow';
 import { runMaterialSourceReplace } from './materialSourceReplaceFlow';
 import { MaterialRow, mediumLabel } from './MaterialRow';
 import { MaterialParserPanel } from './MaterialParserPanel';
@@ -118,8 +119,6 @@ export function MaterialsPage() {
   const requestDeconMaterialPrefill = useAppStore((s) => s.requestDeconMaterialPrefill);
   const setActivePage = useAppStore((s) => s.setActivePage);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
-
-  // The existing dialog can target the global library even from the project lane.
   const [onlineImportOpen, setOnlineImportOpen] = useState(false);
   const library = useGlobalMaterialLibrary(t, onlineImportOpen);
   const globalWritesBlocked = materialsScope === 'global' && !library.ready;
@@ -154,10 +153,8 @@ export function MaterialsPage() {
     setGlobalPreview(null);
   }, [materialsScope, currentProject?.path]);
 
-  // 初装/项目切换装载（去重归 slice loadedFor；打开 force 补偿归 App visibility 接线）。
   useEffect(() => {
     void loadMaterialsList(false);
-    // E10.2b：蒸馏台账装载（徽章源——craft 侧事件/打开补偿刷新，此处只管首装）。
     void loadCraftDistillLedgers(false);
   }, [loadMaterialsList, loadCraftDistillLedgers, currentProject?.path, currentProject?.projectId]);
 
@@ -175,7 +172,6 @@ export function MaterialsPage() {
     );
   };
 
-  /** 批量导入（原生 TransientFileGrant / 拖拽 buffers 共用）：失败 throw 或 ok:false 均 toast。 */
   const runImport = async (batch: MaterialsImportBatchInput, rawCount: number) => {
     if (globalWritesBlockedRef.current) return;
     const size = Array.isArray(batch)
@@ -241,7 +237,6 @@ export function MaterialsPage() {
     }
   };
 
-  /** D8 删除：全局确认框（本层确认，IPC 层不二次确认）→ 四清 → toast。 */
   const handleDelete = async (row: MaterialSummary) => {
     if (deletingRef.current) return;
     deletingRef.current = true;
@@ -256,8 +251,6 @@ export function MaterialsPage() {
         state.materialsScope !== original.materialsScope
       )
         return false;
-      // Before admission, even an A→B→A change invalidates the displayed confirmation.
-      // After admission, removal of this row is the expected successful store update.
       if (dispatched) return true;
       const current = state.materialsList.find((item) => item.materialId === row.materialId);
       return (
@@ -290,8 +283,6 @@ export function MaterialsPage() {
         preserveLineBreaks: pending,
       });
       if (!confirmed || !current()) return;
-      // A new explicit confirmation admits a fresh request; automatic compensation
-      // continues to use the original captured proof in the existing main process.
       dispatched = true;
       const result = await deleteMaterialById(row.materialId);
       if (!current()) return;
@@ -345,7 +336,6 @@ export function MaterialsPage() {
     }
   };
 
-  /** 打开全局派生 .md 应用内只读预览（右栏 DetailPane）。 */
   const openGlobalPreview = async (row: MaterialSummary) => {
     clearMaterialDetail();
     const reqId = ++previewRequestRef.current;
@@ -433,7 +423,6 @@ export function MaterialsPage() {
     });
   };
 
-  /** 打开派生 .md（校对入口）：项目车道进应用内 tab；全局车道优先应用内只读 Markdown 预览，缺桥时回退复制路径。 */
   const handleOpenDerived = async (row: MaterialSummary) => {
     if (
       (materialsScope === 'global' || row.scope === 'global') &&
@@ -462,7 +451,6 @@ export function MaterialsPage() {
       try {
         const content = await readFile(abs);
         if (!isCurrentContext()) return;
-        // 读失败不开空 tab（mirror SettingDocsList CR P13——空内容一保存即截断有内容 md）。
         if (content === null) {
           showToast(t('materials.toast.derivedMissing'), 'warning');
           return;
@@ -483,7 +471,6 @@ export function MaterialsPage() {
     }
   };
 
-  /** reveal：项目车道 showItemInFolder；全局车道（路径闸外）clipboard 兜底。 */
   const handleReveal = async (row: MaterialSummary) => {
     let detail;
     try {
@@ -514,7 +501,6 @@ export function MaterialsPage() {
     }
   };
 
-  /** E10.2b：蒸馏入队（单材料——批量走手艺页/后续入口；跳过原因逐份 toast，模式 A 分文案）。 */
   const handleDistill = async (row: MaterialSummary) => {
     try {
       const result = await runCraftDistill([row.materialId]);
@@ -543,7 +529,6 @@ export function MaterialsPage() {
     }
   };
 
-  /** E10.2b：N 卡跳转——手艺页该材料过滤（队列 tab + materialFilter，craftSlice.openCraftForMaterial）。 */
   const handleOpenCraft = (row: MaterialSummary) => {
     openCraftForMaterial(row.materialId);
     setActivePage('craft');
@@ -569,7 +554,6 @@ export function MaterialsPage() {
 
   const hasProject = currentProject !== null;
   const projectLaneDead = materialsScope === 'project' && !hasProject;
-  // F8：在线导入是外部受控 Fluent Dialog——触发钮常驻（焦点返还目标），useRestoreFocusTarget 展开。
   const restoreFocusTargetProps = useRestoreFocusTarget();
   const detailPane = materialsDetailPaneStore.useState();
   const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -629,15 +613,30 @@ export function MaterialsPage() {
           void handleReingest(row);
         }}
         replaceDisabled={isSandbox}
-        onReplaceSource={() => {
+        onReplaceSource={() =>
           void runMaterialSourceReplace({
             row,
             onBusyChange: setActionBusyId,
             onRefresh: refreshMaterials,
             showToast,
             t,
-          });
-        }}
+          })
+        }
+        promoteDisabled={isSandbox}
+        onPromoteToGlobal={
+          row.scope === 'project'
+            ? () =>
+                void runMaterialPromoteToGlobal({
+                  row,
+                  projectPath: currentProject?.path,
+                  projectId: currentProject?.projectId,
+                  onBusyChange: setActionBusyId,
+                  onRefresh: refreshMaterials,
+                  showToast,
+                  t,
+                })
+            : undefined
+        }
         onDelete={() => {
           void handleDelete(row);
         }}
@@ -851,7 +850,6 @@ export function MaterialsPage() {
                     ? t('materials.import.dropzoneGlobal')
                     : t('materials.import.dropzone', { videoMaxMb: LOCAL_VIDEO_MAX_MB })}
               </span>
-              {/* F8：组内按钮键盘事件不冒泡进 dropzone，避免双开文件选择。 */}
               <span
                 className="materials-dropzone-actions"
                 onKeyDown={(e) => {

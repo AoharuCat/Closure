@@ -276,11 +276,13 @@ import { registerWorldSimV2Ipc } from './ipc/worldSimV2Ipc';
 import { registerInboxAttachmentIpc } from './ipc/toolHandlers/parseDocumentHandlers';
 import { registerMaterialIpc } from './ipc/materialIpc';
 import {
+  backfillGlobalMaterials,
   bindGlobalMaterialOwner,
   sealGlobalMaterialResourcesForMaintenance,
   captureGlobalMaterialOwnerReadWitness,
   readGlobalDocumentParseIndex,
 } from './db/materialIndexer';
+import { bindMaterialVectorBackfillShutdownSignal } from './db/materialVectorBackfillQueue';
 import type { DocumentParseIndexRead } from './db/documentParseIndexConsumer';
 import {
   closeAllGlobalMaterialOwners,
@@ -299,7 +301,6 @@ import { registerCraftIpc } from './ipc/craftIpc';
 import { registerDeconIpc } from './ipc/deconIpc';
 import { registerStyleExemplarIpc } from './ipc/styleExemplarIpc';
 import { registerTextModelReadinessProbeBridge } from './ipc/preWriteStyleContextBridge';
-import { backfillGlobalMaterials } from './db/materialIndexer';
 import {
   startGlobalMaterialWatcher,
   stopGlobalMaterialWatcher,
@@ -420,6 +421,7 @@ let mineruInstallation: ReturnType<typeof createMainMineruInstallation> | undefi
   mineruStartup: Promise<void> | undefined;
 const mineruStartupAbort = new AbortController();
 const coldStartSweepAbort = new AbortController();
+bindMaterialVectorBackfillShutdownSignal(coldStartSweepAbort.signal);
 let mineruRestore: Promise<unknown> | undefined;
 let mineruMaintenanceFailure: unknown;
 let parserLifecycleFence: DocumentParseLifecycleFence | undefined;
@@ -1748,8 +1750,7 @@ app
       );
     }
     // 09-12 usage-panel（子5 W3）：生成计量 sink 生产装配——协议层两公共入口 wrapper
-    // （先行批已落）→ insertUsageLog 落 closure_llm_log。时序：db 已开（上一步）+ IPC
-    // 注册前（任何 generate 都不漏计）；mirror installDeconLlmCoreProduction 先例。
+    // （先行批已落）→ insertUsageLog 落 closure_llm_log；db 已开且先于 IPC 注册。
     installUsageMeteringProduction();
     // MR-1 S1：ToolExecutionGateway shell 服务装配——紧邻计量 sink installer（同点并列纪律）；
     // 先于 registerAllIpc / 窗口创建 = 先于任何工具执行。产品缺省 legacy/record；
@@ -2099,8 +2100,7 @@ function scheduleDeferredColdStartGlobalSweeps(embeddingStartupReady: Promise<un
   }
 }
 
-// Release native hosts, local models, watchers, agent session SQLite indexes, and the
-// registry SQLite handle through a single testable four-phase shutdown coordinator.
+// Release native hosts, local models, watchers, agent session SQLite indexes, and registry DB via four-phase coordinator.
 let physicalQuitStarted = false;
 const drainAndCloseAllDeepInquiry = async (budgetMs: number): Promise<void> => {
   try {

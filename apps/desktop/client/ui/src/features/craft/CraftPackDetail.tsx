@@ -11,13 +11,19 @@ import {
   FluentIcon,
   MessageBar,
   MessageBarBody,
+  Tooltip,
 } from '../../shared/components/fluent';
+import { InlineNotice } from '../../shared/components/feedback';
 import { CopyIconButton } from '../../shared/components/motion';
 import { presetHubApi } from '../../shared/api/presetHubApi';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
+import { isShowcaseSandboxProjectLike } from '../../shared/store/deepInquiryRunActions';
 import { useToastStore } from '../../shared/store/toastStore';
+import { resolveUiAllowAdult } from './craftHubNavigation';
+import { CraftPackBundleSummary } from './CraftPackBundleSummary';
+import { DeconBundleApplyDialog, readDeconBundleJobId } from './DeconBundleApplyDialog';
 import { isDeconBundlePack, packKindLabel } from './CraftPacksView';
 
 export interface CraftPackDetailProps {
@@ -27,12 +33,32 @@ export interface CraftPackDetailProps {
 
 export function CraftPackDetail({ pack, onDeleted }: CraftPackDetailProps) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
+  const currentProject = useAppStore((s) => s.currentProject);
+  const projectWritingRulesByPath = useAppStore((s) => s.projectWritingRulesByPath);
   const { t } = useI18n(resolvedLocale);
   const showToast = useToastStore((s) => s.showToast);
   const [deleting, setDeleting] = useState(false);
+  const [applyOpen, setApplyOpen] = useState(false);
+
+  const isBundle = isDeconBundlePack(pack);
+  const deconJobId = useMemo(
+    () => (isBundle ? readDeconBundleJobId(pack) : null),
+    [isBundle, pack],
+  );
+  const allowAdult = resolveUiAllowAdult(currentProject, projectWritingRulesByPath);
+  const isSandbox = isShowcaseSandboxProjectLike(currentProject);
+  const blockedByTrack = isBundle && pack.ratingScope === 'adult_only' && !allowAdult;
+  const applyDisabled = !currentProject || isSandbox || blockedByTrack;
+  const applyDisabledHint = !currentProject
+    ? t('craft.hub.packs.applyBundle.noProjectHint')
+    : isSandbox
+      ? t('craft.hub.packs.applyBundle.sandboxHint')
+      : blockedByTrack
+        ? t('craft.hub.packs.applyBundle.adultBlocked')
+        : undefined;
 
   const formattedJson = useMemo(() => JSON.stringify(pack, null, 2), [pack]);
-  const reuseHintKey = isDeconBundlePack(pack)
+  const reuseHintKey = isBundle
     ? 'craft.hub.packs.reuseHint.decon_bundle'
     : `craft.hub.packs.reuseHint.${pack.kind}`;
 
@@ -113,39 +139,75 @@ export function CraftPackDetail({ pack, onDeleted }: CraftPackDetailProps) {
             {updatedLabel}
           </Badge>
         </div>
-        <div className="craft-hub-detail-actions">
-          <CopyIconButton
-            iconOnly={false}
-            tooltip={false}
-            size="small"
-            appearance="secondary"
-            label={t('craft.hub.packs.copyAction')}
-            copiedLabel={t('craft.hub.packs.copiedToast')}
-            onCopy={handleCopyJson}
-            data-craft-pack-action="copy"
-          />
-          <Button
-            type="button"
-            size="small"
-            appearance="secondary"
-            icon={<FluentIcon name="download" />}
-            onClick={handleExportFile}
-            data-craft-pack-action="export"
-          >
-            {t('craft.hub.packs.exportAction')}
-          </Button>
-          <DangerButton
-            type="button"
-            size="small"
-            icon={<FluentIcon name="delete" />}
-            disabled={deleting}
-            onClick={() => {
-              void handleDelete();
-            }}
-            data-craft-pack-action="delete"
-          >
-            {t('craft.hub.packs.deleteAction')}
-          </DangerButton>
+        <div className="craft-hub-detail-actions craft-pack-detail-actions">
+          {isBundle && (
+            <div className="craft-pack-detail-actions-row">
+              <Tooltip
+                label={applyDisabledHint ?? t('craft.hub.packs.applyBundle.trigger')}
+                placement="bottom"
+              >
+                <Button
+                  type="button"
+                  size="small"
+                  appearance="primary"
+                  icon={<FluentIcon name="send" />}
+                  disabled={applyDisabled}
+                  onClick={() => setApplyOpen(true)}
+                  data-craft-pack-action="apply-bundle"
+                >
+                  {t('craft.hub.packs.applyBundle.trigger')}
+                </Button>
+              </Tooltip>
+              {deconJobId && (
+                <Button
+                  type="button"
+                  size="small"
+                  appearance="secondary"
+                  icon={<FluentIcon name="openInNew" />}
+                  onClick={() => {
+                    useAppStore.getState().openDeconJob(deconJobId);
+                  }}
+                  data-craft-pack-action="locate-decon-job"
+                >
+                  {t('craft.hub.packs.applyBundle.locateSession')}
+                </Button>
+              )}
+            </div>
+          )}
+          <div className="craft-pack-detail-actions-row">
+            <CopyIconButton
+              iconOnly={false}
+              tooltip={false}
+              size="small"
+              appearance="secondary"
+              label={t('craft.hub.packs.copyAction')}
+              copiedLabel={t('craft.hub.packs.copiedToast')}
+              onCopy={handleCopyJson}
+              data-craft-pack-action="copy"
+            />
+            <Button
+              type="button"
+              size="small"
+              appearance="secondary"
+              icon={<FluentIcon name="download" />}
+              onClick={handleExportFile}
+              data-craft-pack-action="export"
+            >
+              {t('craft.hub.packs.exportAction')}
+            </Button>
+            <DangerButton
+              type="button"
+              size="small"
+              icon={<FluentIcon name="delete" />}
+              disabled={deleting}
+              onClick={() => {
+                void handleDelete();
+              }}
+              data-craft-pack-action="delete"
+            >
+              {t('craft.hub.packs.deleteAction')}
+            </DangerButton>
+          </div>
         </div>
       </div>
 
@@ -161,16 +223,29 @@ export function CraftPackDetail({ pack, onDeleted }: CraftPackDetailProps) {
         </div>
       )}
 
+      {blockedByTrack && (
+        <InlineNotice intent="warning" data-testid="decon-bundle-adult-blocked">
+          {t('craft.hub.packs.applyBundle.adultBlocked')}
+        </InlineNotice>
+      )}
+
       <MessageBar intent="info">
         <MessageBarBody>{t(reuseHintKey)}</MessageBarBody>
       </MessageBar>
 
-      <div className="craft-pack-payload-box">
-        <span className="materials-form-label">{t('craft.hub.packs.payloadLabel')}</span>
-        <pre className="craft-pack-payload" data-craft-pack-payload="true">
-          {JSON.stringify(pack.payload, null, 2)}
-        </pre>
-      </div>
+      {isBundle ? (
+        <CraftPackBundleSummary pack={pack} t={t} />
+      ) : (
+        <div className="craft-pack-payload-box">
+          <span className="materials-form-label">{t('craft.hub.packs.payloadLabel')}</span>
+          <pre className="craft-pack-payload" data-craft-pack-payload="true">
+            {JSON.stringify(pack.payload, null, 2)}
+          </pre>
+        </div>
+      )}
+      {isBundle && (
+        <DeconBundleApplyDialog open={applyOpen} onClose={() => setApplyOpen(false)} pack={pack} />
+      )}
     </div>
   );
 }

@@ -47,7 +47,11 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
 
 import { closeDb, getDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { deleteDeconProductsByMaterial, upsertDeconProduct } from '../main/db/closure-decon';
+import {
+  deleteDeconProductsByMaterial,
+  upsertDeconProduct,
+  upsertDeconReport,
+} from '../main/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob } from '../main/decon/deconJob';
 import { allowWritableProjectRoot } from '../main/ipc/pathGuard';
@@ -802,5 +806,83 @@ describe('materialParagraphMap primitives & 1500-chapter material_chapters parit
       const expected = i % 3 === 0 ? 3 : 2;
       expect(res.chapters![i]!.paragraphCount).toBe(expected);
     }
+  });
+
+  it('promotes an authoritative scene_annotation excerpt and rejects adult_only on all-ages track', async () => {
+    if (!dbReady) return;
+    const genMat = makeMaterial('mat-223344556677', { ratingScope: 'general' });
+    const adultMat = makeMaterial('mat-887766554433', { ratingScope: 'adult_only' });
+    upsertMaterialRow(genMat);
+    upsertMaterialRow(adultMat);
+    const createdGen = createDeconJob({ materialId: genMat.materialId, tier: 'coarse' }, jobDeps);
+    const createdAdult = createDeconJob(
+      { materialId: adultMat.materialId, tier: 'coarse' },
+      jobDeps,
+    );
+    if (!createdGen.ok || !createdAdult.ok) {
+      throw new Error(
+        `expected decon jobs created: ${JSON.stringify({ gen: createdGen, adult: createdAdult })}`,
+      );
+    }
+    const anchor = {
+      chapterIndex: 0,
+      charStart: FIXTURE.chapters[0]!.charStart,
+      charEnd: FIXTURE.chapters[0]!.charEnd,
+      paraStart: 0,
+      paraEnd: 2,
+    };
+    expect(
+      upsertDeconReport({
+        jobId: createdGen.job.jobId,
+        kind: 'scene_annotation',
+        unit: 'scene:0',
+        contentMd: '雨夜交锋名场面。',
+        anchors: [anchor],
+        dimension: null,
+        updatedAt: NOW.toISOString(),
+      }),
+    ).toBe(true);
+    expect(
+      upsertDeconReport({
+        jobId: createdAdult.job.jobId,
+        kind: 'scene_annotation',
+        unit: 'scene:0',
+        contentMd: '限制级场景。',
+        anchors: [anchor],
+        dimension: null,
+        updatedAt: NOW.toISOString(),
+      }),
+    ).toBe(true);
+
+    const handlers = createStyleExemplarHandlers({
+      readDerivedText: () => FIXTURE.text,
+      nowIso: () => NOW.toISOString(),
+      jobDeps,
+    });
+    const okRes = await handlers.mutate(
+      {
+        action: 'promote_decon_scene',
+        projectPath: PROJECT_DIR,
+        jobId: createdGen.job.jobId,
+        unit: 'scene:0',
+        sceneType: 'opening_hook',
+        title: '雨夜开场',
+      },
+      makeCtx({ allowAdult: false }),
+    );
+    expect(okRes.ok).toBe(true);
+    expect(okRes.library?.exemplars.some((e) => e.title === '雨夜开场')).toBe(true);
+
+    const blocked = await handlers.mutate(
+      {
+        action: 'promote_decon_scene',
+        projectPath: PROJECT_DIR,
+        jobId: createdAdult.job.jobId,
+        unit: 'scene:0',
+      },
+      makeCtx({ allowAdult: false }),
+    );
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toBe('adult-material-forbidden-on-all-ages-track');
   });
 });

@@ -7,6 +7,12 @@ import { normalizePath } from '../../shared/utils/paths';
 export type CocreationDrawMode = 'chapter' | 'opening' | 'scenario_pivot';
 export type FlushDirtyTabsFn = (targetAbsPath?: string | null) => Promise<boolean> | boolean | void;
 
+export interface OpeningReferenceData {
+  sourceLabel: string;
+  sanitizedSummary: string;
+  antiClicheHints?: string[];
+}
+
 export interface OpenDrawModalOptions {
   mode?: CocreationDrawMode;
   projectPath?: string | null;
@@ -16,6 +22,7 @@ export interface OpenDrawModalOptions {
   manuscriptPath?: string | null;
   baselineText?: string;
   initialPrompt?: string;
+  openingReference?: OpeningReferenceData;
 }
 
 async function saveDirtyTargetTab(targetAbsPath?: string | null): Promise<boolean> {
@@ -45,6 +52,7 @@ const CLOSED_STATE = {
   targetRelativePath: undefined as string | undefined,
   baselineText: undefined as string | undefined,
   initialPrompt: undefined as string | undefined,
+  openingReference: undefined as OpeningReferenceData | undefined,
 };
 const hostTokens: string[] = [];
 const flushCallbacks = new Map<string, FlushDirtyTabsFn>();

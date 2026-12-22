@@ -923,6 +923,7 @@ export function CraftPage() {
         <PanelHeader
           className="materials-header craft-header"
           title={t('craft.title')}
+          count={isLegacyCardTab ? headerCount : undefined}
           extra={
             <>
               <Button
@@ -990,7 +991,7 @@ export function CraftPage() {
           <TabList
             key={resolvedLocale}
             size="small"
-            className="materials-scopetabs craft-hub-tabs"
+            className="craft-hub-tabs"
             selectedValue={activeTab}
             onTabSelect={(_, data) => handleSelectTab(data.value as AnyCraftPageTab)}
           >
@@ -998,19 +999,13 @@ export function CraftPage() {
               <Tab
                 key={tab.id}
                 value={tab.id}
-                className={`materials-scopetab${activeTab === tab.id ? ' is-active' : ''}`}
+                className={`craft-hub-tab${activeTab === tab.id ? ' is-active' : ''}`}
                 data-craft-tab={tab.id}
               >
                 {t(tab.labelKey)}
               </Tab>
             ))}
           </TabList>
-          {headerCount !== undefined && (
-            <span className="craft-hub-tab-count" data-craft-header-count={headerCount}>
-              {headerCount}
-            </span>
-          )}
-          <span className="materials-toolbar-spacer" />
           {isLegacyCardTab && actionableStats.length > 0 && (
             <div className="craft-stats" data-craft-stats="true">
               {actionableStats.map((item) => (

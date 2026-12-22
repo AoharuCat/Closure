@@ -8,8 +8,38 @@ import {
 import { Badge, Button, FluentIcon, Input, Select } from '../../../shared/components/fluent';
 import { AppDialog, EmptyState, LoadingState } from '../../../shared/components/shells';
 import { InlineNotice } from '../../../shared/components/feedback';
+import { VirtualList } from '../../../shared/components/VirtualList';
 import { loadStyleExemplars, mutateStyleExemplars } from '../../../shared/api/styleExemplarsApi';
 import './styleExemplars.css';
+
+const PICKER_ERROR_KEY_MAP: Readonly<Record<string, string>> = {
+  'material-not-found': 'writingRulesStudio.exemplars.errors.materialNotFound',
+  'derived-text-unreadable': 'writingRulesStudio.exemplars.errors.derivedTextUnreadable',
+  'cross-project-material-forbidden': 'writingRulesStudio.exemplars.errors.crossProjectForbidden',
+  'material-project-deleted': 'writingRulesStudio.exemplars.errors.materialProjectDeleted',
+  'invalid-material-ref': 'writingRulesStudio.exemplars.errors.invalidMaterialRef',
+  'material-ref-required': 'writingRulesStudio.exemplars.errors.invalidMaterialRef',
+  'style-exemplars-bridge-unavailable': 'writingRulesStudio.exemplars.errors.bridgeUnavailable',
+  'exemplar-passage-too-short': 'writingRulesStudio.exemplars.errors.passageTooShort',
+  'exemplar-passage-too-long': 'writingRulesStudio.exemplars.errors.passageTooLong',
+  'chapter-not-found': 'writingRulesStudio.exemplars.errors.chapterNotFound',
+  'invalid-paragraph-range': 'writingRulesStudio.exemplars.errors.rangeInvalid',
+};
+
+const RAW_TECH_ERROR_RE = /^[a-z0-9][a-z0-9_.:/-]{1,80}$/i;
+
+function resolvePassagePickerError(
+  raw: string | undefined,
+  fallbackKey: string,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return t(fallbackKey);
+  const mappedKey = PICKER_ERROR_KEY_MAP[trimmed];
+  if (mappedKey) return t(mappedKey);
+  if (RAW_TECH_ERROR_RE.test(trimmed)) return t(fallbackKey);
+  return trimmed;
+}
 
 export interface MaterialPassagePickerDialogProps {
   open: boolean;
@@ -84,7 +114,9 @@ export function MaterialPassagePickerDialog({
         return;
       }
       if (!res.ok) {
-        setChaptersError(res.error ?? t('writingRulesStudio.exemplars.loadFailed'));
+        setChaptersError(
+          resolvePassagePickerError(res.error, 'writingRulesStudio.exemplars.loadFailed', t),
+        );
         setChapters([]);
         return;
       }
@@ -195,7 +227,9 @@ export function MaterialPassagePickerDialog({
         ...(titleInput.trim() ? { title: titleInput.trim() } : {}),
       });
       if (!res.ok) {
-        setSubmitError(res.error ?? t('writingRulesStudio.exemplars.pickFailed'));
+        setSubmitError(
+          resolvePassagePickerError(res.error, 'writingRulesStudio.exemplars.pickFailed', t),
+        );
         return;
       }
       await onPicked();
@@ -272,6 +306,7 @@ export function MaterialPassagePickerDialog({
             </Button>
             <Button
               appearance="primary"
+              className="se-picker-confirm-btn"
               disabled={!canConfirm}
               data-testid="picker-confirm-btn"
               onClick={() => {
@@ -303,21 +338,31 @@ export function MaterialPassagePickerDialog({
                   value={search}
                   onChange={(_, data) => setSearch(data.value)}
                 />
-                <div className="se-picker-scroll">
-                  {chaptersLoading ? (
+                {chaptersLoading ? (
+                  <div className="se-picker-scroll">
                     <LoadingState
                       variant="skeleton"
                       rows={5}
                       label={t('writingRulesStudio.exemplars.loading')}
                     />
-                  ) : filteredChapters.length === 0 ? (
+                  </div>
+                ) : filteredChapters.length === 0 ? (
+                  <div className="se-picker-scroll">
                     <EmptyState
                       iconName="book"
                       decorated={false}
                       title={t('writingRulesStudio.exemplars.pickerNoChapters')}
                     />
-                  ) : (
-                    filteredChapters.map((ch) => (
+                  </div>
+                ) : (
+                  <VirtualList
+                    className="se-picker-scroll"
+                    items={filteredChapters}
+                    getItemKey={(ch) => ch.chapterIndex}
+                    estimateSize={32}
+                    enableKeyboardNav
+                    scrollMode="self"
+                    renderItem={(ch) => (
                       <Button
                         key={ch.chapterIndex}
                         size="small"
@@ -328,27 +373,40 @@ export function MaterialPassagePickerDialog({
                       >
                         {ch.title}
                       </Button>
-                    ))
-                  )}
-                </div>
+                    )}
+                  />
+                )}
               </div>
 
               <div className="se-picker-col">
-                <div className="se-picker-scroll" role="listbox" aria-multiselectable="true">
-                  {paragraphsLoading ? (
+                {paragraphsLoading ? (
+                  <div className="se-picker-scroll" role="listbox" aria-multiselectable="true">
                     <LoadingState
                       variant="skeleton"
                       rows={6}
                       label={t('writingRulesStudio.exemplars.loading')}
                     />
-                  ) : paragraphs.length === 0 ? (
+                  </div>
+                ) : paragraphs.length === 0 ? (
+                  <div className="se-picker-scroll" role="listbox" aria-multiselectable="true">
                     <EmptyState
                       iconName="documentText"
                       decorated={false}
                       title={t('writingRulesStudio.exemplars.pickerNoParagraphs')}
                     />
-                  ) : (
-                    paragraphs.map((p) => {
+                  </div>
+                ) : (
+                  <VirtualList
+                    className="se-picker-scroll"
+                    role="listbox"
+                    aria-multiselectable="true"
+                    items={paragraphs}
+                    getItemKey={(p) => p.paraIndex}
+                    measureDynamic
+                    wrapItems={false}
+                    estimateSize={72}
+                    scrollMode="self"
+                    renderItem={(p, _index, { measureRef }) => {
                       const selected =
                         selectedRange !== null &&
                         p.paraIndex >= selectedRange.start &&
@@ -356,6 +414,7 @@ export function MaterialPassagePickerDialog({
                       return (
                         <button
                           key={p.paraIndex}
+                          ref={measureRef}
                           type="button"
                           role="option"
                           aria-selected={selected}
@@ -369,9 +428,9 @@ export function MaterialPassagePickerDialog({
                           <span>{p.text}</span>
                         </button>
                       );
-                    })
-                  )}
-                </div>
+                    }}
+                  />
+                )}
               </div>
             </div>
           </>

@@ -294,4 +294,102 @@ describe('StyleExemplarLibraryPanel', () => {
     rerender(<Probe projectPath="C:/proj-p2" />);
     expect(screen.getByTestId('probe').textContent).toBe('false');
   });
+
+  it('MaterialPassagePickerDialog uses VirtualList while keeping listbox/option ARIA and range selection', async () => {
+    const chapters = Array.from({ length: 65 }, (_, i) => ({
+      chapterIndex: i,
+      title: `Chapter ${i + 1}`,
+      charCount: 1500,
+      paragraphCount: 55,
+    }));
+    const paragraphs = Array.from({ length: 55 }, (_, i) => ({
+      paraIndex: i,
+      charStart: i * 120,
+      charEnd: (i + 1) * 120,
+      text: `Paragraph ${i + 1} `.repeat(10),
+    }));
+    (window as { closureDesktop?: unknown }).closureDesktop = {
+      setting: {
+        loadStyleExemplars: vi.fn(async (req: { mode: string }) => {
+          if (req.mode === 'material_chapters') return { ok: true, chapters };
+          if (req.mode === 'material_chapter_paragraphs') return { ok: true, paragraphs };
+          return { ok: true };
+        }),
+        mutateStyleExemplars: vi.fn(async () => ({ ok: true })),
+      },
+    };
+    render(
+      <MaterialPassagePickerDialog
+        open
+        onClose={vi.fn()}
+        target="project"
+        projectPath="C:/proj"
+        materialRef="global:mat-aaaaaaaaaaaa"
+        onPicked={vi.fn()}
+        t={t}
+      />,
+    );
+
+    const listbox = await screen.findByRole('listbox');
+    expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
+    const p1 = await screen.findByTestId('picker-para-1');
+    const p3 = await screen.findByTestId('picker-para-3');
+    expect(p1.getAttribute('role')).toBe('option');
+    expect(p1.getAttribute('aria-selected')).toBe('false');
+
+    fireEvent.click(p1);
+    fireEvent.click(p3);
+    expect(screen.getByTestId('picker-para-1').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('picker-para-2').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('picker-para-3').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('MaterialPassagePickerDialog localizes technical error codes and never leaks raw English keys', async () => {
+    const loadSpy = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: 'material-not-found' })
+      .mockResolvedValueOnce({ ok: false, error: 'unexpected-ipc-failure' });
+    (window as { closureDesktop?: unknown }).closureDesktop = {
+      setting: {
+        loadStyleExemplars: loadSpy,
+        mutateStyleExemplars: vi.fn(async () => ({ ok: true })),
+      },
+    };
+    const first = render(
+      <MaterialPassagePickerDialog
+        open
+        onClose={vi.fn()}
+        target="project"
+        projectPath="C:/proj"
+        materialRef="global:mat-aaaaaaaaaaaa"
+        onPicked={vi.fn()}
+        t={t}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(
+        'writingRulesStudio.exemplars.errors.materialNotFound',
+      );
+      expect(screen.getByRole('status').textContent).not.toContain('material-not-found');
+    });
+    first.unmount();
+
+    render(
+      <MaterialPassagePickerDialog
+        open
+        onClose={vi.fn()}
+        target="project"
+        projectPath="C:/proj"
+        materialRef="global:mat-aaaaaaaaaaaa"
+        onPicked={vi.fn()}
+        t={t}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toBe(
+        'writingRulesStudio.exemplars.loadFailed',
+      );
+      expect(screen.getByRole('status').textContent).not.toContain('unexpected-ipc-failure');
+    });
+  });
 });

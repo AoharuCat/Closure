@@ -33,7 +33,11 @@ vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
 import { closeDb, getDb } from '../main/db/index';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
 import { isSqliteVecAvailable } from '../main/db/sqliteVecLoader';
-import { computeRrfScore, searchClosure } from '../main/db/closureRetrieval';
+import {
+  computeRrfScore,
+  searchClosure,
+  searchGlobalMaterialsForRecall,
+} from '../main/db/closureRetrieval';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import {
   ensureLegacyVecTables,
@@ -274,7 +278,7 @@ describe('FTS eligibility before candidate truncation (real SQLite production sc
     expect(hits[0].score).toBeCloseTo(computeRrfScore(1, null), 12);
   });
 
-  it('excludes missing/unverified craft cards and unqualified global material rows before LIMIT', async () => {
+  it('excludes missing/unverified craft cards and material_chunk rows from searchCraft while recall hits closure_global_material_chunk', async () => {
     seedCard('pending', 'pending_review');
     seedCard('rejected', 'rejected');
     seedCraft('card:deleted', { sourceKind: 'craft_card' });
@@ -295,10 +299,23 @@ describe('FTS eligibility before candidate truncation (real SQLite production sc
       sourceKind: 'material_chunk',
       body: targetBody,
     });
+    getDb()
+      .prepare(
+        `INSERT INTO closure_global_material_chunk
+           (chunk_id, material_id, chapter_index, chunk_no, name, body_text, rating_scope, updated_at)
+         VALUES (?, ?, 0, 0, ?, ?, 'general', datetime('now'))`,
+      )
+      .run(`mat:${material}.ch0#c0`, material, 'global-mat', targetBody);
     expect(rawCraftCandidates()).not.toContain('card:verified');
     const hits = await searchCraft('texas', { k: topN, topN }, offline);
-    expect(hits.map((h) => h.craftId).sort()).toEqual(['card:verified', `mat:${material}.ch0#c0`]);
-    expect(hits.map((h) => h.sourceKind).sort()).toEqual(['craft_card', 'material_chunk']);
+    expect(hits.map((h) => h.craftId)).toEqual(['card:verified']);
+    expect(hits.map((h) => h.sourceKind)).toEqual(['craft_card']);
+    const recallHits = searchGlobalMaterialsForRecall({
+      query: 'texas',
+      limit: topN,
+      allowAdult: false,
+    });
+    expect(recallHits.map((h) => h.materialId)).toContain(material);
   });
 
   it('keeps project and global craft indices separate, including unrestricted source kinds', async () => {

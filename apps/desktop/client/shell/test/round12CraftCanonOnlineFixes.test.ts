@@ -103,6 +103,7 @@ import {
 } from '../main/db/closureCraftTermRepository';
 import { insertCraftMergeReview } from '../main/db/closureCraftMergeReviewRepository';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
+import { searchGlobalMaterialsForRecall } from '../main/db/closureRetrieval';
 import { queryDeconCanonEntries, replaceDeconCanonEntries } from '../main/db/closure-canon';
 import {
   queryDeconReportSummaries,
@@ -1485,23 +1486,31 @@ describe.skipIf(!sqliteUsable)(
         expect(getMaterialRow(globalAdultOnline.materialId)?.ratingScope).toBe('adult_only');
         const chunkRows = db
           .prepare(
-            "SELECT craft_id, rating_scope FROM closure_craft_entry WHERE source_kind='material_chunk' AND craft_id LIKE ?",
+            'SELECT chunk_id, rating_scope FROM closure_global_material_chunk WHERE material_id = ?',
           )
-          .all(`mat:${globalAdultOnline.materialId}.ch%`) as Array<{
-          craft_id: string;
+          .all(globalAdultOnline.materialId) as Array<{
+          chunk_id: string;
           rating_scope: string;
         }>;
         expect(chunkRows.length).toBeGreaterThan(0);
         expect(chunkRows.every((r) => r.rating_scope === 'adult_only')).toBe(true);
         expect(await searchCraft(uniqueOnlineToken, { allowAdult: false })).toEqual([]);
-        expect((await searchCraft(uniqueOnlineToken, { allowAdult: true })).length).toBeGreaterThan(
-          0,
-        );
-        // Defense-in-depth: even if closure_craft_entry.rating_scope drifted to 'general', closureCraftRetrieval still blocks via m.rating_scope='general'
+        expect(await searchCraft(uniqueOnlineToken, { allowAdult: true })).toEqual([]);
+        expect(
+          searchGlobalMaterialsForRecall({ query: uniqueOnlineToken, allowAdult: false }),
+        ).toEqual([]);
+        expect(
+          searchGlobalMaterialsForRecall({ query: uniqueOnlineToken, allowAdult: true }).map(
+            (h) => h.materialId,
+          ),
+        ).toContain(globalAdultOnline.materialId);
+        // Defense-in-depth: even if chunk rating_scope drifts to 'general', recall still blocks via closure_material.rating_scope='adult_only'.
         db.prepare(
-          "UPDATE closure_craft_entry SET rating_scope='general' WHERE source_kind='material_chunk' AND craft_id LIKE ?",
-        ).run(`mat:${globalAdultOnline.materialId}.ch%`);
-        expect(await searchCraft(uniqueOnlineToken, { allowAdult: false })).toEqual([]);
+          "UPDATE closure_global_material_chunk SET rating_scope='general' WHERE material_id = ?",
+        ).run(globalAdultOnline.materialId);
+        expect(
+          searchGlobalMaterialsForRecall({ query: uniqueOnlineToken, allowAdult: false }),
+        ).toEqual([]);
       }
 
       const uniqueBufToken = 'R12GlobalAdultBufferSecretToken992';
@@ -1523,7 +1532,15 @@ describe.skipIf(!sqliteUsable)(
           'adult_only',
         );
         expect(await searchCraft(uniqueBufToken, { allowAdult: false })).toEqual([]);
-        expect((await searchCraft(uniqueBufToken, { allowAdult: true })).length).toBeGreaterThan(0);
+        expect(await searchCraft(uniqueBufToken, { allowAdult: true })).toEqual([]);
+        expect(
+          searchGlobalMaterialsForRecall({ query: uniqueBufToken, allowAdult: false }),
+        ).toEqual([]);
+        expect(
+          searchGlobalMaterialsForRecall({ query: uniqueBufToken, allowAdult: true }).map(
+            (h) => h.materialId,
+          ),
+        ).toContain(globalAdultBuf.imported[0].materialId);
       }
     });
   },

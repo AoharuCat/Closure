@@ -112,6 +112,7 @@ export interface DeconReviewGateCardProps {
   craftFindings: DeconCraftFindingGroup[];
   actionBusy: boolean;
   onApprove: (checkpoint: DeconReviewCheckpoint) => void;
+  onOpenEntityDrawer?: () => void;
   t: DeconTranslateFn;
 }
 
@@ -121,6 +122,7 @@ export const DeconReviewGateCard = memo(function DeconReviewGateCard({
   craftFindings,
   actionBusy,
   onApprove,
+  onOpenEntityDrawer,
   t,
 }: DeconReviewGateCardProps) {
   const renderGateBody = () => {
@@ -260,6 +262,17 @@ export const DeconReviewGateCard = memo(function DeconReviewGateCard({
           {t('decon.review.gateTitle', { checkpoint: t(`decon.review.${checkpoint}`) })}
         </span>
         <span className="materials-toolbar-spacer" />
+        {checkpoint === 'dictionary' && onOpenEntityDrawer && (
+          <Button
+            size="small"
+            appearance="secondary"
+            icon={<FluentIcon name="people" />}
+            onClick={onOpenEntityDrawer}
+            data-decon-action="open-entity-drawer"
+          >
+            {t('decon.entityDrawer.gateButton')}
+          </Button>
+        )}
         <Button
           size="small"
           appearance="primary"
@@ -348,6 +361,12 @@ export const DeconProgressCard = memo(function DeconProgressCard({
               }`
             : ''}
           {`·${formatElapsedMs(liveEvent.elapsedMs ?? 0)}`}
+          {typeof liveEvent.passDone === 'number' && typeof liveEvent.passTotal === 'number'
+            ? `·${liveEvent.passDone}/${liveEvent.passTotal}`
+            : ''}
+          {typeof liveEvent.costTokens === 'number' && liveEvent.costTokens > 0
+            ? `·${liveEvent.costTokens.toLocaleString()} tok`
+            : ''}
         </div>
       )}
       {passSummaries.length > 0 && (

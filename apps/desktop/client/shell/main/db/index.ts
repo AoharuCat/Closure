@@ -1,6 +1,10 @@
 import { initVectorProjection } from './vectorProjectionSchema';
 import { ensureLlmUsageLedgerExtendedColumns } from './llmUsageLedgerMigration';
 import { ensureDeconSchemaMigrations } from './closureDeconMigrations';
+import {
+  ensureDeconEntityOverrideSchema,
+  ensureGlobalMaterialChunkSchemaAndMigrate,
+} from './globalMaterialChunkMigrations';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -1532,6 +1536,7 @@ function initSchema(db: Database.Database): void {
       ON closure_canon_entry (job_id, domain);
   `);
   ensureDeconSchemaMigrations(db);
+  ensureDeconEntityOverrideSchema(db);
 
   // ─── E10.3b（task 09-05）W1：拆解 child B 三表（product / report / review——child B design §1，
   //    全 job 键控非材料级：P3-P6 产物属会话，级联随 decon:delete / materials:delete 走）──────────
@@ -1635,9 +1640,7 @@ function initSchema(db: Database.Database): void {
       ON closure_llm_log (task_type, ts DESC);
   `);
 
-  // C3.1（09-20）存量库三新列内省 ALTER（新库首建已含全列，内省命中即跳过——两条路径 DDL
-  // 同形不漂移）。旧行三列 NULL = 缺席（零回填，CR-18）；不加新索引（聚合 SQL 不涉新列，
-  // C3.5 per-chapter 面到时按 demonstrated query 再议——design §3.2）。
+  // C3.1（09-20）存量库三新列内省 ALTER。
   const llmLogCols = db.pragma('table_info(closure_llm_log)') as { name: string }[];
   const llmLogColNames = new Set(llmLogCols.map((c) => c.name));
   if (!llmLogColNames.has('call_id'))
@@ -1680,11 +1683,7 @@ function initSchema(db: Database.Database): void {
   // 启动，半迁移库比不启动更危险）；幂等（已是复合 PK 零写入）。详 worldSliceIdentityMigration.ts。
   migrateWorldSliceCompositeIdentity(db);
 
-  // task2 source lifecycle（S1/S2，2026-10-21）：closure_material 项目车道 materialId 迁移（哈希
-  // 输入加 projectId 后存量行改名收敛 + 全部持久引用面改写 + 撞车残骸孤儿清扫）。schema-coupled
-  // 迁移失败即抛（同上哲学——半改名库 + 新派生写入面 = 撞车更烈）；幂等（派生相等零写入）。
-  // 必须在 migrateWorldSliceCompositeIdentity 之后（行级 UPDATE，无表重建依赖）。详
-  // materialIdentityMigration.ts。
+  // task2 source lifecycle：closure_material 项目车道 materialId 迁移（幂等）。
   migrateMaterialProjectIdentity(db);
 
   // Wave 7 M6: World custom system tables (per-project tables, ordered rows, causal-time deltas).
@@ -1964,8 +1963,8 @@ function initSchema(db: Database.Database): void {
       ON closure_visual_asset_uses (project_id, subject_id, target_kind);
   `);
 
-  // Legacy identity/reference migration must finish before the derived Lance address projection exists.
   initVectorProjection(db);
+  ensureGlobalMaterialChunkSchemaAndMigrate(db);
 }
 
 /** Only this additive nullable column: serialize inspection and ALTER together. */

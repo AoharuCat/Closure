@@ -342,6 +342,8 @@ import type {
 // E10.3a（task 09-05）W6：拆解管线控制面载荷契约（job/pass 状态/canon/dictionary/entity
 // 类型单源 contracts/closure-decon.ts——type-only 零 runtime 内联，preload sandbox 纪律同上）。
 // E10.3b（task 09-05）W1 增补：product/report/review 三表行与维度/枚举类型同源。
+import type { DeconJobSummaryPayload } from './contracts/deconQueryAndOverrideSchemas';
+export type * from './contracts/deconQueryAndOverrideSchemas';
 import type {
   DeconCanonEntry,
   DeconDictionary,
@@ -687,11 +689,7 @@ export const desktopIpcSchema = z.object({
     // 零新网络面——spec shell/research-network 横切不变式）；UI「在线导入」弹窗归 W4。
     'materials:import-online',
     'materials:search-online',
-    // E10.2b Wave 1（task 09-05）：手艺卡/蒸馏管线管理面（11 invoke）。craft:distill-progress
-    // 推送事件不进 enum（push 通道同 material:changed 先例，名单源 contracts/channels.ts
-    // CRAFT_DISTILL_PROGRESS_CHANNEL）。OrisonDesktopApi 接口方法 + preload + shell handler
-    // 三层同步的其余两层归 W4/W5 waves 落地——本 wave 只落契约（apps/ 面禁改，此刻补接口
-    // 方法会破 shell exposedDesktopApi satisfies OrisonDesktopApi 的 typecheck）。
+    'materials:promote-to-global',
     'craft:distill-run',
     'craft:card-list',
     'craft:card-get',
@@ -704,10 +702,6 @@ export const desktopIpcSchema = z.object({
     'craft:term-approve',
     'craft:term-merge',
     'craft:distill-status',
-    // E10.3a（task 09-05）W6：拆解管线控制面（七 invoke——child A P0-P2 + 断点底座的通道族；
-    // canon 浏览/reports/approve/export-style 等消费面通道归 child B 增补）。decon:progress
-    // 推送事件不进 enum（push 通道同 material:changed 先例，名单源 contracts/channels.ts
-    // DECON_PROGRESS_CHANNEL）。
     'decon:create',
     'decon:start',
     'decon:pause',
@@ -715,20 +709,16 @@ export const desktopIpcSchema = z.object({
     'decon:delete',
     'decon:get',
     'decon:list',
-    // E10.3b（task 09-05）W1：拆解消费面四通道（products/reports 读侧 + 人审闸门确认 +
-    // 风格卡导出）。OrisonDesktopApi 接口方法 + preload + shell handler 三层同步的其余两层
-    // 归 W3b/W5/W6 waves 落地——本 wave 只落契约（补接口方法会破 shell exposedDesktopApi
-    // satisfies OrisonDesktopApi 的 typecheck，E10.2b W1 同款注记）。
     'decon:products',
     'decon:reports',
     'decon:approve-review',
     'decon:export-style',
-    // E10.3b（task 09-05）W7 小补③：stale 确认重跑通道（A 的 confirmDeconRerun 落库函数的
-    // IPC 化——刷新双指纹 + 复位派生产物后自动 start 续跑，替代「删除后重拆」引导）。
     'decon:confirm-rerun',
-    // Wave 8A.2：拆书 P3 计量 → 自适应节奏标尺 PlotRulerProfile 确定性桥接两通道（可用源查询 + 导出）。
     'decon:list-plot-ruler-sources',
     'decon:export-plot-ruler',
+    'decon:query-slice',
+    'decon:mutate-entity-override',
+    'decon:export-local',
     'agent:create-session',
     'agent:ensure-workbench-local-session',
     'agent:read-workbench-recall',
@@ -2579,6 +2569,10 @@ export type DeconStartResult =
 export interface DeconJobIdInput {
   jobId: string;
 }
+export interface DeconGetInput extends DeconJobIdInput {
+  view?: 'summary' | 'full';
+}
+export type DeconGetResult = DeconJobDetail;
 
 /** `decon:pause` / `decon:cancel` 结果。 */
 export type DeconTransitionResult =
@@ -2590,25 +2584,11 @@ export type DeconDeleteResult =
   | { ok: true }
   | { ok: false; error: 'not-found' | 'invalid-input' | 'operation-failed'; message?: string };
 
-/**
- * `decon:get` 返回（人审取数面：断点行 + canon 六域 + 词典 + 聚合实体——child A prd「IPC 可查
- * 词典/canon 数据」的落点）。`fresh=false`（双指纹失配 → job 已翻 stale **或** job 已取消——
- * 两种态产物面均为空：stale 产物不静默供给下游〔F-02 读侧半边〕；cancelled 终态无消费面）
- * 时产物字段为空集，`freshReason` 标明原因。
- *
- * `entities` 为 mentions 截断投影（CR-9：首 N + 末 N 章 + 总数——千章级 mentions 不整面
- * 灌 renderer；全量走 db 消费面）。
- */
+/** `decon:get` 返回（断点行 + canon 六域 + 词典 + 截断投影实体；stale/cancelled 产物为空）。 */
 export interface DeconJobDetail {
   job: DeconJob;
   passStates: DeconPassState[];
-  /**
-   * 章 index → 真实章标短标签（CR-1 拍板 B——章引用标签单制）：壳侧 chapterHeadings 单源
-   * 构建（chapterShortLabel：章号可解析 →「第 N 章」/无数字章标 → 章标行原词/无章标 → 语义
-   * 回落《title》·简介（卷首）·正文（无章标）——零序号算术）。UI 一切章引用（unit 标签/
-   * 报告锚点/续跑落点/进度 N/M）消费本表，键缺失回落 `decon.unit.materialChapter`
-   * （材料第 {index} 章）。材料缺/派生读失败 → 空表（stale 态仍回——章序展示面）。
-   */
+  /** 章 index → 真实章标短标签。材料缺或读失败时回空表。 */
   chapterLabels: Record<number, string>;
   fresh: boolean;
   /** fresh=false 的原因（fresh=true 时缺省）。 */
@@ -2616,13 +2596,12 @@ export interface DeconJobDetail {
   canon: DeconCanonEntry[];
   dictionary: DeconDictionary | null;
   entities: DeconEntityIpc[];
-  /**
-   * 人审闸门行（E10.3b additive——create 时初始化三行）。stale/cancelled 态**仍回**：off
-   * 是用户常设配置、UI 区分「等审暂停」与「用户暂停」靠 review 行（pending = 等审）。
-   */
+  /** 人审闸门行（stale/cancelled 仍回）。 */
   reviews?: DeconReviewRow[];
-  /** 报告计数（E10.3b additive——kind → 行数；产出阅读 tab 徽标 / 导出入口可见性判据）。stale/cancelled 时空表。 */
+  /** 报告计数（kind → 行数）。stale/cancelled 时空表。 */
   reportCounts?: Record<string, number>;
+  view?: 'summary' | 'full';
+  summary?: DeconJobSummaryPayload;
 }
 
 /** decon:get 实体行（mentions 截断投影——CR-9）。 */
@@ -2638,49 +2617,37 @@ export interface DeconListInput {
   materialId?: string;
 }
 
-/**
- * `decon:progress` 推送事件载荷（运行阶段可见性硬要求；pass 相位 + 终态）。shell 在 pass
- * 边界/终态发射（P1b 另逐章发 running——CR-8 千章级小时静默防线），best-effort 可丢——读侧
- * 兜底 = decon:get 拉取（事件可丢是设计内行为）。
- */
+/** `decon:progress` 推送事件载荷（best-effort 可丢，兜底为 decon:get 拉取）。 */
 export type DeconProgressEvent = {
   jobId: string;
   status: DeconJobStatus;
-  /** 当前 pass（status='running' 时非 null；终态/中断 null）。 */
+  /** 当前 pass（running 时非 null；终态/中断 null）。 */
   pass: string | null;
-  /** 当前 unit（章号/域名/单行哨兵——pass 内细粒度，可缺省）。 */
+  /** 当前 unit（章号/域名/单行哨兵）。 */
   unit?: string | null;
-  /** 距管线启动的毫秒数（CR-8 运行相位可见——耗时面；管线发的事件恒带）。 */
   elapsedMs?: number;
-  /** capped/failed 的诚实挂起原因。 */
   error?: string;
-  /**
-   * 软提示注记（CR-10——与 `error` 分立的常规预期态通道）：如闸门暂停的「待人工确认」。
-   * `error` 只留给真失败（capped/failed 的挂起原因）；预期内的暂停/提示走 `note`，不污染
-   * 诊断面。additive 可选字段——旧消费者不读不受影响。
-   */
+  /** 预期内暂停或状态提示注记。 */
   note?: string;
+  costTokens?: number;
+  costCalls?: number;
+  costEstimated?: boolean;
+  passDone?: number;
+  passTotal?: number;
+  passFailed?: number;
 };
 
-// ── E10.3b（task 09-05）W1：拆解消费面载荷（products/reports/approve-review/export-style）──
-//
-// 变更面模式 A 同上。**读侧 freshness 门**（同 decon:get 纪律——F-02 读侧半边）：job=stale /
-// cancelled 时不供给产物面（漂移锚点的 findings/报告不静默喂下游）。行类型单源
-// contracts/closure-decon.ts（本段只定义 IPC 入参/回执形状）。
-
-/** `decon:products` 入参（product 读面——craft 闸门卡 / 产出阅读的取数通道；按 pass 过滤控体量）。 */
+/** `decon:products` 入参（stale/cancelled 时产物面为空集）。 */
 export interface DeconProductsInput {
   jobId: string;
-  /** pass 全值过滤（'p3a' / 'p4:huoke'…；缺省 = 全部 product 行）。 */
   pass?: string;
-  /**
-   * pass 前缀过滤（CR-8——壳面前缀语义）：命中条件 = `pass.startsWith(passStem)`。'p4' 匹配
-   * 全部 `p4:<dim>`（**含 p4:style——风格维排除逻辑留在 UI 消费面**，通道层不做维内裁剪）；
-   * 'p3' 匹配 p3a/p3b。与 `pass` 同传时两过滤叠加（AND——精确 + 前缀）；缺省 = 不过滤。
-   */
+  /** pass 前缀过滤（如 'p4' / 'p3'），与 pass 同传时按 AND 叠加。 */
   passStem?: string;
   /** unit 过滤（'3' / 'arc:1'…；缺省 = 该范围全 unit）。 */
   unit?: string;
+  limit?: number;
+  offset?: number;
+  metaOnly?: boolean;
 }
 
 /** `decon:products` 结果（stale/cancelled → fresh=false 且 products 空集）。 */
@@ -2688,6 +2655,8 @@ export interface DeconProductsResult {
   fresh: boolean;
   freshReason?: 'stale' | 'cancelled';
   products: DeconProductRow[];
+  totalCount?: number;
+  hasMore?: boolean;
 }
 
 /**

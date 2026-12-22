@@ -226,8 +226,20 @@ export function CraftPacksView({
                           {packKindLabel(pack, t)}
                         </Badge>
                         {pack.sourceProjectName && (
-                          <Badge size="small" appearance="tint" color="subtle">
-                            {t('craft.hub.packs.fromProject', { project: pack.sourceProjectName })}
+                          <Badge
+                            size="small"
+                            appearance="tint"
+                            color="subtle"
+                            className="craft-hub-row-project-badge"
+                            title={t('craft.hub.packs.fromProject', {
+                              project: pack.sourceProjectName,
+                            })}
+                          >
+                            <span className="craft-hub-row-project-badge-text">
+                              {t('craft.hub.packs.fromProject', {
+                                project: pack.sourceProjectName,
+                              })}
+                            </span>
                           </Badge>
                         )}
                         {pack.ratingScope === 'adult_only' && (
