@@ -48,6 +48,7 @@ export default function OpenSourceCreditsPage({
   const [scope, setScope] = useState<Scope>('all');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [mountedKeys, setMountedKeys] = useState<Set<string>>(() => new Set());
   const [inventory, setInventory] = useState<OpenSourceCreditsInventory | null>(() =>
     getCachedOpenSourceCreditsInventory(),
   );
@@ -114,6 +115,16 @@ export default function OpenSourceCreditsPage({
   const resetList = () => {
     setLimit(PAGE_SIZE);
     setExpanded([]);
+    setMountedKeys(new Set());
+  };
+  const handleAccordionToggle = (openItems: string[]) => {
+    setExpanded(openItems);
+    setMountedKeys((prev) => {
+      if (openItems.every((id) => prev.has(id))) return prev;
+      const next = new Set(prev);
+      for (const id of openItems) next.add(id);
+      return next;
+    });
   };
   const licenseLabel = (project: CreditProject) =>
     project.license && project.license !== 'UNKNOWN'
@@ -191,7 +202,7 @@ export default function OpenSourceCreditsPage({
             <Accordion
               collapsible
               openItems={expanded}
-              onToggle={(_, data) => setExpanded(data.openItems.map(String))}
+              onToggle={(_, data) => handleAccordionToggle(data.openItems.map(String))}
             >
               {references.map((project) => (
                 <AccordionItem key={project.id} value={project.id} className="credits-project">
@@ -205,7 +216,7 @@ export default function OpenSourceCreditsPage({
                   <AccordionPanel
                     collapseMotion={reducedMotion ? { duration: 0, exitDuration: 0 } : undefined}
                   >
-                    {expanded.includes(project.id) && (
+                    {mountedKeys.has(project.id) && (
                       <div className="credits-project-details">
                         <p className="credits-summary">{t(project.descriptionKey)}</p>
                         {!project.historicalVersionKnown && (
@@ -255,7 +266,7 @@ export default function OpenSourceCreditsPage({
             <Accordion
               collapsible
               openItems={expanded}
-              onToggle={(_, data) => setExpanded(data.openItems.map(String))}
+              onToggle={(_, data) => handleAccordionToggle(data.openItems.map(String))}
             >
               {packages.slice(0, limit).map((project) => (
                 <AccordionItem key={project.id} value={project.id} className="credits-project">
@@ -269,7 +280,7 @@ export default function OpenSourceCreditsPage({
                   <AccordionPanel
                     collapseMotion={reducedMotion ? { duration: 0, exitDuration: 0 } : undefined}
                   >
-                    {expanded.includes(project.id) && (
+                    {mountedKeys.has(project.id) && (
                       <div className="credits-project-details">
                         <div className="credits-project-actions">
                           <span className="credits-summary">

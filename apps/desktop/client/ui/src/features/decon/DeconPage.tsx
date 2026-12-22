@@ -22,6 +22,7 @@ import {
   useRestoreFocusTarget,
 } from '../../shared/components/fluent';
 import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntryBridge';
+import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import {
   PanelBody,
   PanelEmpty,
@@ -68,6 +69,7 @@ export function DeconPage() {
   const selectedJobId = useAppStore((s) => s.deconSelectedJobId);
   const selectDeconJob = useAppStore((s) => s.selectDeconJob);
   const wizardOpen = useAppStore((s) => s.deconWizardOpen);
+  const wizardMounted = useFirstOpenMount(wizardOpen);
   const setDeconWizardOpen = useAppStore((s) => s.setDeconWizardOpen);
   const setActivePage = useAppStore((s) => s.setActivePage);
 
@@ -426,7 +428,9 @@ export function DeconPage() {
         </div>
       )}
 
-      {wizardOpen && <DeconNewJobWizard onClose={() => setDeconWizardOpen(false)} />}
+      {wizardMounted && (
+        <DeconNewJobWizard open={wizardOpen} onClose={() => setDeconWizardOpen(false)} />
+      )}
       <DrawVariantsModalHost projectPath={currentProject?.path ?? undefined} />
     </div>
   );

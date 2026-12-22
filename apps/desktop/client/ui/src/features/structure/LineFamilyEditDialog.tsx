@@ -24,6 +24,7 @@ import {
   controlSize,
 } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -55,7 +56,9 @@ export function LineFamilyEditDialog({
   const { t } = useI18n(resolvedLocale);
   const { applyActions } = useSceneGraphEdit();
   const titleId = useId();
-  const motion = useDialogMotion();
+  const retained = useRetainedOpenValue(open ? line : null);
+  const visibleLine = retained.value;
+  const motion = useDialogMotion(retained.open);
 
   const [family, setFamily] = useState<PlotLineFamily | ''>('');
   const [lineFunction, setLineFunction] = useState<string>('');
@@ -65,7 +68,7 @@ export function LineFamilyEditDialog({
   const [supplyTargets, setSupplyTargets] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  useModalStackRegistration('line-family-edit-dialog', open, 'dialog', () => {
+  useModalStackRegistration('line-family-edit-dialog', retained.open, 'dialog', () => {
     if (!saving) onOpenChange(false);
   });
 
@@ -96,16 +99,16 @@ export function LineFamilyEditDialog({
   );
 
   const otherLines = useMemo(
-    () => (sceneGraph?.lines ?? []).filter((l) => l.id !== line?.id),
-    [sceneGraph?.lines, line?.id],
+    () => (sceneGraph?.lines ?? []).filter((l) => l.id !== visibleLine?.id),
+    [sceneGraph?.lines, visibleLine?.id],
   );
 
   const keyScenes = useMemo(
     () =>
       (sceneGraph?.nodes ?? [])
-        .filter((n) => !line || !n.lineTags.includes(line.id) || n.role !== 'normal')
+        .filter((n) => !visibleLine || !n.lineTags.includes(visibleLine.id) || n.role !== 'normal')
         .slice(0, 12),
-    [sceneGraph?.nodes, line],
+    [sceneGraph?.nodes, visibleLine],
   );
 
   const toggleSupplyTarget = (targetId: string, checked: boolean) => {
@@ -143,11 +146,11 @@ export function LineFamilyEditDialog({
     }
   };
 
-  if (!open || !line) return null;
+  if (!retained.mounted || !visibleLine) return null;
 
   return (
     <Dialog
-      open={open}
+      open={retained.open}
       onOpenChange={(_, data) => {
         if (!saving) onOpenChange(data.open);
       }}
@@ -161,7 +164,7 @@ export function LineFamilyEditDialog({
       >
         <DialogBody>
           <DialogTitle id={titleId}>
-            {t('structure.lineFamilyDialog.title', { name: line.name })}
+            {t('structure.lineFamilyDialog.title', { name: visibleLine.name })}
           </DialogTitle>
           <DialogContent className="structure-line-family-dialog__content">
             <p className="structure-line-family-dialog__intro">

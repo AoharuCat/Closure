@@ -39,10 +39,11 @@ import {
 } from './NewProjectWorkingStyleFields';
 
 type Props = {
+  open?: boolean;
   onClose: () => void;
 };
 
-export function NewProjectDialog({ onClose }: Props) {
+export function NewProjectDialog({ open = true, onClose }: Props) {
   const openProject = useAppStore((s) => s.openProject);
   const setAgentPanelOpen = useAppStore((s) => s.setAgentPanelOpen);
   const initProjectContentModeConfig = useAppStore((s) => s.initProjectContentModeConfig);
@@ -69,14 +70,24 @@ export function NewProjectDialog({ onClose }: Props) {
   const [creating, setCreating] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const coverLabelId = useId('new-project-cover-label');
-  const motion = useDialogMotion();
-  useModalStackRegistration('new-project-dialog', true, 'dialog', () => {
+  const motion = useDialogMotion(open);
+  useModalStackRegistration('new-project-dialog', open, 'dialog', () => {
     if (!creating) onClose();
   });
 
   useEffect(() => {
+    if (!open) return;
+    setName('');
+    setParentDir('');
+    setContentMode('all_ages');
+    setR18Confirmed(false);
+    setWorkingStylePreset('backbone');
+    setPostWriteDepth(RECOMMENDED_POST_WRITE_DEPTH.backbone);
+    setPostWriteDepthManuallySet(false);
+    setCoverSrc(null);
+    setCreating(false);
     nameInputRef.current?.focus();
-  }, []);
+  }, [open]);
 
   const handlePickDir = async () => {
     try {
@@ -214,7 +225,7 @@ export function NewProjectDialog({ onClose }: Props) {
 
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(_, data) => {
         if (!data.open && !creating) onClose();
       }}

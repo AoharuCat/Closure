@@ -91,51 +91,33 @@ export function CreativePhilosophySection({
   }));
   const focusedKeyRef = useRef<DraftFieldKey | null>(null);
 
-  useEffect(() => {
+  const [prevProjectPath, setPrevProjectPath] = useState(projectPath);
+  if (prevProjectPath !== projectPath) {
+    setPrevProjectPath(projectPath);
     setExpanded(false);
     setSeedExpanded(false);
+  }
+  useEffect(() => {
     focusedKeyRef.current = null;
   }, [projectPath]);
 
   useEffect(() => {
-    setDrafts((prev) => ({
-      themePhrase:
-        focusedKeyRef.current === 'themePhrase'
-          ? prev.themePhrase
-          : (philosophy?.themePhrase ?? ''),
-      controllingIdea:
-        focusedKeyRef.current === 'controllingIdea'
-          ? prev.controllingIdea
-          : (philosophy?.controllingIdea ?? ''),
-      rawColloquialSeed:
-        focusedKeyRef.current === 'rawColloquialSeed'
-          ? prev.rawColloquialSeed
-          : (philosophy?.rawColloquialSeed ?? ''),
-      targetClimaxAnchor:
-        focusedKeyRef.current === 'targetClimaxAnchor'
-          ? prev.targetClimaxAnchor
-          : (philosophy?.targetClimaxAnchor ?? ''),
-      emotionalRedline:
-        focusedKeyRef.current === 'emotionalRedline'
-          ? prev.emotionalRedline
-          : (philosophy?.emotionalRedline ?? ''),
-      volumeMixNotes:
-        focusedKeyRef.current === 'volumeMixNotes'
-          ? prev.volumeMixNotes
-          : (philosophy?.volumeMixNotes ?? ''),
-      triage_origin:
-        focusedKeyRef.current === 'triage_origin'
-          ? prev.triage_origin
-          : (philosophy?.triageNotes?.origin ?? ''),
-      triage_enjoys:
-        focusedKeyRef.current === 'triage_enjoys'
-          ? prev.triage_enjoys
-          : (philosophy?.triageNotes?.enjoys ?? ''),
-      triage_excels:
-        focusedKeyRef.current === 'triage_excels'
-          ? prev.triage_excels
-          : (philosophy?.triageNotes?.excels ?? ''),
-    }));
+    setDrafts((prev) => {
+      const pick = (k: DraftFieldKey, v?: string) =>
+        focusedKeyRef.current === k ? prev[k] : (v ?? '');
+      const tn = philosophy?.triageNotes;
+      return {
+        themePhrase: pick('themePhrase', philosophy?.themePhrase),
+        controllingIdea: pick('controllingIdea', philosophy?.controllingIdea),
+        rawColloquialSeed: pick('rawColloquialSeed', philosophy?.rawColloquialSeed),
+        targetClimaxAnchor: pick('targetClimaxAnchor', philosophy?.targetClimaxAnchor),
+        emotionalRedline: pick('emotionalRedline', philosophy?.emotionalRedline),
+        volumeMixNotes: pick('volumeMixNotes', philosophy?.volumeMixNotes),
+        triage_origin: pick('triage_origin', tn?.origin),
+        triage_enjoys: pick('triage_enjoys', tn?.enjoys),
+        triage_excels: pick('triage_excels', tn?.excels),
+      };
+    });
   }, [
     philosophy?.themePhrase,
     philosophy?.controllingIdea,
@@ -241,6 +223,9 @@ export function CreativePhilosophySection({
   const schoolSummaryText = selectedSchools
     .map((id) => t(CHARACTER_SCHOOL_I18N_KEYS[id].name))
     .join(' · ');
+  const hasSummaryBadges = Boolean(
+    archetypeSummaryText || schoolSummaryText || selectedOpeningMode,
+  );
   const handleCharacterSchoolsChange = (next: CharacterDesignSchoolId[] | undefined) => {
     commitPatch({ characterDesignSchools: next });
   };
@@ -254,34 +239,45 @@ export function CreativePhilosophySection({
         <div className="overview-setup-deck__title-wrap">
           <div className="overview-setup-deck__title-row">
             <h3 className="overview-section-title">{t('overview.philosophy.title')}</h3>
-            {!expanded && archetypeSummaryText && (
-              <Badge appearance="tint" color="brand" data-testid="philosophy-summary-archetypes">
-                {archetypeSummaryText}
-              </Badge>
-            )}
-            {!expanded && schoolSummaryText && (
-              <Badge
-                appearance="outline"
-                color="subtle"
-                shape="rounded"
-                data-testid="philosophy-summary-schools"
-              >
-                {schoolSummaryText}
-              </Badge>
-            )}
-            {!expanded && selectedOpeningMode && (
-              <Badge
-                appearance="outline"
-                color="informative"
-                data-testid="philosophy-summary-opening"
-              >
-                {t(`overview.philosophy.openingMode_${selectedOpeningMode}`)}
-              </Badge>
-            )}
+            <SpringCollapse
+              open={!expanded && hasSummaryBadges}
+              className="overview-header-badges-collapse"
+            >
+              <div className="overview-setup-deck__summary-pills">
+                {archetypeSummaryText && (
+                  <Badge
+                    appearance="tint"
+                    color="brand"
+                    data-testid="philosophy-summary-archetypes"
+                  >
+                    {archetypeSummaryText}
+                  </Badge>
+                )}
+                {schoolSummaryText && (
+                  <Badge
+                    appearance="outline"
+                    color="subtle"
+                    shape="rounded"
+                    data-testid="philosophy-summary-schools"
+                  >
+                    {schoolSummaryText}
+                  </Badge>
+                )}
+                {selectedOpeningMode && (
+                  <Badge
+                    appearance="outline"
+                    color="informative"
+                    data-testid="philosophy-summary-opening"
+                  >
+                    {t(`overview.philosophy.openingMode_${selectedOpeningMode}`)}
+                  </Badge>
+                )}
+              </div>
+            </SpringCollapse>
           </div>
-          {!expanded && (
+          <SpringCollapse open={!expanded}>
             <p className="overview-setup-deck__subtitle">{t('overview.philosophy.subtitle')}</p>
-          )}
+          </SpringCollapse>
         </div>
         <Button
           size="small"
@@ -304,7 +300,9 @@ export function CreativePhilosophySection({
       </div>
 
       <SpringCollapse
+        key={projectPath ?? '__default__'}
         open={expanded}
+        mountStrategy="after-open"
         id="overview-philosophy-body"
         className="overview-collapse-host"
       >

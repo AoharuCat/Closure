@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { z } from 'zod';
 import {
   GENRE_PLOT_RULER_PRESETS,
@@ -26,6 +26,7 @@ import {
   Tooltip,
 } from '../../shared/components/fluent';
 import { SpringCollapse } from '../../shared/components/motion';
+import { useMountedOnce, useRetainedValue } from '../../shared/hooks/useRetainedValue';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useToastStore } from '../../shared/store/toastStore';
@@ -82,6 +83,7 @@ export function RhythmRulerSection({
 
   const [presetPopoverOpen, setPresetPopoverOpen] = useState(false);
   const [deconDialogOpen, setDeconDialogOpen] = useState(false);
+  const deconDialogMounted = useMountedOnce(deconDialogOpen);
   const [editingMetric, setEditingMetric] = useState<RulerMetricKey | null>(null);
   const [bandDraft, setBandDraft] = useState<BandDraft>({
     min: '',
@@ -304,11 +306,7 @@ export function RhythmRulerSection({
         ? 'overviewSetup.rulerStarveHintFreeform'
         : 'overviewSetup.rulerStarveHintBalanced';
 
-  const lastEditingMetricRef = useRef<RulerMetricKey | null>(null);
-  if (editingMetric) {
-    lastEditingMetricRef.current = editingMetric;
-  }
-  const activeEditorMetric = editingMetric ?? lastEditingMetricRef.current;
+  const activeEditorMetric = useRetainedValue(editingMetric);
 
   const editingMetricTitle =
     activeEditorMetric === 'compressionToReboundRatioBand'
@@ -728,9 +726,9 @@ export function RhythmRulerSection({
         </div>
       ) : null}
 
-      {deconDialogOpen ? (
+      {deconDialogMounted ? (
         <DeconPlotRulerImportDialog
-          open={true}
+          open={deconDialogOpen}
           projectPath={projectPath}
           projectId={projectId}
           genreTags={genreTags}

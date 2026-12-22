@@ -34,6 +34,7 @@ import { UpdateAvailableDialog } from '../../shared/components/UpdateAvailableDi
 import { useGlobalShortcuts } from '../../shared/hooks/useGlobalShortcuts';
 import { flushAllBeforeSaveOrCommit } from '../../shared/hooks/useCloseGuard';
 import { useOpenProject } from '../../shared/hooks/useOpenProject';
+import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import { MenuDropdown, type MenuItem } from './MenuDropdown';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { getTourCopy } from '../tour/tourSteps';
@@ -52,7 +53,6 @@ import {
   rememberSettingsDialogOpener,
   restoreSettingsDialogOpener,
 } from '../../shared/components/settingsDialogFocus';
-
 const SettingsDialog = lazy(() =>
   import('../../shared/components/SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
 );
@@ -62,7 +62,6 @@ const ShortcutsDialog = lazy(() =>
 const ExportDialog = lazy(() =>
   import('../../shared/components/ExportDialog').then((m) => ({ default: m.ExportDialog })),
 );
-
 const IF_BRANCH_PILL_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -82,7 +81,6 @@ const IF_BRANCH_PILL_STYLE: CSSProperties = {
   overflow: 'hidden',
   textOverflow: 'ellipsis',
 };
-
 const NON_TEXT_INPUT_TYPES = new Set([
   'button',
   'submit',
@@ -200,9 +198,11 @@ export function TopBar() {
   const showToast = useToastStore((s) => s.showToast);
   const { t } = useI18n(resolvedLocale);
   const handleOpen = useOpenProject();
-
   const openModal = useModalStackStore((s) => s.entries.length > 0);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const newDialogMounted = useFirstOpenMount(showNewDialog);
+  const shortcutsMounted = useFirstOpenMount(showShortcuts);
+  const exportMounted = useFirstOpenMount(showExport);
   const [settingsMounted, setSettingsMounted] = useState(showSettings);
   useEffect(() => {
     if (showSettings) setSettingsMounted(true);
@@ -907,10 +907,10 @@ export function TopBar() {
         <WindowControls />
       </header>
 
-      {showNewDialog && (
+      {newDialogMounted && (
         <ErrorBoundary surfaceName="new-project-dialog">
           <Suspense fallback={null}>
-            <NewProjectDialog onClose={() => setShowNewDialog(false)} />
+            <NewProjectDialog open={showNewDialog} onClose={() => setShowNewDialog(false)} />
           </Suspense>
         </ErrorBoundary>
       )}
@@ -929,17 +929,17 @@ export function TopBar() {
           </Suspense>
         </ErrorBoundary>
       )}
-      {showShortcuts && (
+      {shortcutsMounted && (
         <ErrorBoundary surfaceName="shortcuts-dialog">
           <Suspense fallback={null}>
-            <ShortcutsDialog onClose={() => setShowShortcuts(false)} />
+            <ShortcutsDialog open={showShortcuts} onClose={() => setShowShortcuts(false)} />
           </Suspense>
         </ErrorBoundary>
       )}
-      {showExport && (
+      {exportMounted && (
         <ErrorBoundary surfaceName="export-dialog">
           <Suspense fallback={null}>
-            <ExportDialog onClose={() => setShowExport(false)} />
+            <ExportDialog open={showExport} onClose={() => setShowExport(false)} />
           </Suspense>
         </ErrorBoundary>
       )}

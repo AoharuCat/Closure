@@ -1109,7 +1109,7 @@
       "symbol": "buildCtxItems->window.closureDesktop",
       "anchor": "745c4b70b4002ac5",
       "sample": "window.closureDesktop?.system?.showItemInFolder?.(tab.path);",
-      "line": 141,
+      "line": 142,
       "count": 1
     },
     {
@@ -1199,7 +1199,7 @@
       "symbol": "handleClearUnknown->window.closureDesktop",
       "anchor": "3879e3c43cd8c0e5",
       "sample": "typeof window !== 'undefined' ? window.closureDesktop?.imageStudio?.clearUnknown : undefined;",
-      "line": 287,
+      "line": 282,
       "count": 1
     },
     {
@@ -1209,7 +1209,7 @@
       "symbol": "StudioOperationPanel->window.closureDesktop",
       "anchor": "495aa43a8e4ccae1",
       "sample": "typeof window.closureDesktop?.imageStudio?.clearUnknown === 'function' && (",
-      "line": 1183,
+      "line": 1179,
       "count": 1
     },
     {
@@ -1379,7 +1379,7 @@
       "symbol": "handleRecheck->window.closureDesktop",
       "anchor": "aeee819dfeebe638",
       "sample": "const next = await window.closureDesktop.chapter.checkPreWriteReadiness({",
-      "line": 227,
+      "line": 229,
       "count": 1
     },
     {
@@ -1389,7 +1389,7 @@
       "symbol": "handleRecheck->window.closureDesktop",
       "anchor": "faef14cacc333aac",
       "sample": "if (!window.closureDesktop?.chapter?.checkPreWriteReadiness) {",
-      "line": 214,
+      "line": 216,
       "count": 1
     },
     {
@@ -1399,7 +1399,7 @@
       "symbol": "DeconPlotRulerImportDialog->window.closureDesktop",
       "anchor": "3b92d4ef8dc431b3",
       "sample": "const api = typeof window !== 'undefined' ? window.closureDesktop : undefined;",
-      "line": 81,
+      "line": 76,
       "count": 2
     },
     {
@@ -2299,7 +2299,7 @@
       "symbol": "ProjectsPage->window.closureDesktop",
       "anchor": "8427a53ba039a7f9",
       "sample": "await window.closureDesktop?.project?.unwatchProject?.();",
-      "line": 202,
+      "line": 199,
       "count": 1
     },
     {
@@ -2569,7 +2569,7 @@
       "symbol": "handleExport->window.closureDesktop",
       "anchor": "7388230c57239a72",
       "sample": "window.closureDesktop?.system?.showItemInFolder?.(pdfRes.outputPath);",
-      "line": 1562,
+      "line": 1559,
       "count": 1
     },
     {
@@ -2579,7 +2579,7 @@
       "symbol": "handleCreate->window.closureDesktop",
       "anchor": "146c3a92da5203e3",
       "sample": "coverImage = await window.closureDesktop.project.copyCoverImage(coverSrc, projectDir);",
-      "line": 141,
+      "line": 152,
       "count": 1
     },
     {
@@ -2589,7 +2589,7 @@
       "symbol": "handleCreate->window.closureDesktop",
       "anchor": "9d6b17d05cc2810d",
       "sample": "const projectDir = await window.closureDesktop.project.createProjectDirectory(",
-      "line": 134,
+      "line": 145,
       "count": 1
     },
     {
@@ -2599,7 +2599,7 @@
       "symbol": "handleCreate->window.closureDesktop",
       "anchor": "b6c0614c8bde26d3",
       "sample": "const saveResult = await window.closureDesktop.project.saveProjectMeta(projectDir, meta);",
-      "line": 179,
+      "line": 190,
       "count": 1
     },
     {
@@ -2609,7 +2609,7 @@
       "symbol": "handlePickCover->window.closureDesktop",
       "anchor": "25f7591be83768cb",
       "sample": "const file = await window.closureDesktop?.project?.pickCoverImage();",
-      "line": 92,
+      "line": 103,
       "count": 1
     },
     {
@@ -2729,7 +2729,7 @@
       "symbol": "openDownload->window.closureDesktop",
       "anchor": "0e581c25815e5e4f",
       "sample": "void Promise.resolve(window.closureDesktop.system.openExternal(safeUrl)).catch(() => {});",
-      "line": 57,
+      "line": 60,
       "count": 1
     },
     {
@@ -2739,7 +2739,7 @@
       "symbol": "openDownload->window.closureDesktop",
       "anchor": "af0a2162b129f246",
       "sample": "if (window.closureDesktop?.system?.openExternal) {",
-      "line": 55,
+      "line": 58,
       "count": 1
     },
     {
@@ -7236,10 +7236,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/WorldGuardrailsSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "925 lines (limit 800)",
-      "line": 925,
+      "sample": "924 lines (limit 800)",
+      "line": 924,
       "count": 1,
-      "maxLines": 925
+      "maxLines": 924
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/project-tree/ProjectTree.tsx|<file-lines>|max-lines:800",
@@ -7621,10 +7621,10 @@
       "file": "apps/desktop/client/ui/src/shared/components/ExportDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1925 lines (limit 800)",
-      "line": 1925,
+      "sample": "1922 lines (limit 800)",
+      "line": 1922,
       "count": 1,
-      "maxLines": 1925
+      "maxLines": 1922
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/components/motion/hoverEllipsisScroll.ts|<file-lines>|max-lines:800",
@@ -14220,10 +14220,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/CreativePhilosophySection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "650 lines (limit 500)",
-      "line": 650,
+      "sample": "648 lines (limit 500)",
+      "line": 648,
       "count": 1,
-      "maxLines": 650
+      "maxLines": 648
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/overview/DeconPlotRulerImportDialog.tsx|<file-lines>|max-lines:500",
@@ -14231,10 +14231,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/DeconPlotRulerImportDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "539 lines (limit 500)",
-      "line": 539,
+      "sample": "537 lines (limit 500)",
+      "line": 537,
       "count": 1,
-      "maxLines": 539
+      "maxLines": 537
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/overview/GenreCascadeBar.tsx|<file-lines>|max-lines:500",
@@ -14253,10 +14253,10 @@
       "file": "apps/desktop/client/ui/src/features/overview/RhythmRulerSection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "746 lines (limit 500)",
-      "line": 746,
+      "sample": "744 lines (limit 500)",
+      "line": 744,
       "count": 1,
-      "maxLines": 746
+      "maxLines": 744
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/project-tree/FileTreeNode.tsx|<file-lines>|max-lines:500",
@@ -14770,10 +14770,10 @@
       "file": "apps/desktop/client/ui/src/shared/components/SettingsDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "571 lines (limit 500)",
-      "line": 571,
+      "sample": "570 lines (limit 500)",
+      "line": 570,
       "count": 1,
-      "maxLines": 571
+      "maxLines": 570
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/components/VirtualList.tsx|<file-lines>|max-lines:500",

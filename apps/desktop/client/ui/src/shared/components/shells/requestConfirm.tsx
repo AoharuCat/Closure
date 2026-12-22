@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useRetainedValue } from '../../hooks/useRetainedValue';
 import { Button, DangerButton, Field, Radio, RadioGroup, type FluentIconName } from '../fluent';
 import {
   useConfirmStore,
@@ -113,24 +114,28 @@ export function AppConfirmDialog({ modalId = 'app-confirm-dialog' }: { modalId?:
   const { t } = useI18n(locale);
   const [selectedChoice, setSelectedChoice] = useState<string>('');
 
-  const effectiveVariant: AppConfirmVariant =
-    options?.variant === 'danger' ? 'danger' : semanticVariant;
+  const dialogOpen = open && Boolean(options);
+  const liveVariant: AppConfirmVariant = options?.variant === 'danger' ? 'danger' : semanticVariant;
+  // Retain the last active payload & variant so closing animations never flash blank or recolor.
+  const retained = useRetainedValue(
+    dialogOpen && options ? { options, variant: liveVariant } : null,
+  );
+  const displayOptions = dialogOpen && options ? options : (retained?.options ?? null);
+  const effectiveVariant: AppConfirmVariant = dialogOpen
+    ? liveVariant
+    : (retained?.variant ?? 'primary');
 
   useEffect(() => {
-    if (!open || !options?.choice) {
-      setSelectedChoice('');
-      return;
-    }
-    setSelectedChoice(options.choice.defaultValue);
-  }, [open, options]);
+    if (!dialogOpen || !options) return;
+    setSelectedChoice(options.choice?.defaultValue ?? '');
+  }, [dialogOpen, options]);
 
-  const activeChoice = options?.choice
-    ? options.choice.options.some((opt) => opt.value === selectedChoice)
+  const activeChoice = displayOptions?.choice
+    ? displayOptions.choice.options.some((opt) => opt.value === selectedChoice)
       ? selectedChoice
-      : options.choice.defaultValue
+      : displayOptions.choice.defaultValue
     : undefined;
 
-  const dialogOpen = open && Boolean(options);
   const ConfirmBtn = effectiveVariant === 'danger' ? DangerButton : Button;
 
   return (
@@ -138,7 +143,7 @@ export function AppConfirmDialog({ modalId = 'app-confirm-dialog' }: { modalId?:
       modalId={modalId}
       open={dialogOpen}
       onClose={() => resolve(false)}
-      title={options?.title ?? ''}
+      title={displayOptions?.title ?? ''}
       iconName={VARIANT_ICON[effectiveVariant]}
       tone={VARIANT_TONE[effectiveVariant]}
       size="sm"
@@ -151,27 +156,27 @@ export function AppConfirmDialog({ modalId = 'app-confirm-dialog' }: { modalId?:
       footer={
         <>
           <Button onClick={() => resolve(false)}>
-            {options?.cancelLabel || t('common.cancel')}
+            {displayOptions?.cancelLabel || t('common.cancel')}
           </Button>
           <ConfirmBtn
             appearance={effectiveVariant === 'danger' ? 'secondary' : 'primary'}
             onClick={() => resolve(true, activeChoice)}
           >
-            {options?.confirmLabel || t('common.confirm')}
+            {displayOptions?.confirmLabel || t('common.confirm')}
           </ConfirmBtn>
         </>
       }
     >
       <div
         className="closure-dialog-description"
-        style={options?.preserveLineBreaks ? { whiteSpace: 'pre-line' } : undefined}
+        style={displayOptions?.preserveLineBreaks ? { whiteSpace: 'pre-line' } : undefined}
       >
-        {options?.message}
+        {displayOptions?.message}
       </div>
-      {options?.choice && (
-        <Field label={options.choice.label}>
+      {displayOptions?.choice && (
+        <Field label={displayOptions.choice.label}>
           <RadioGroup value={activeChoice} onChange={(_, data) => setSelectedChoice(data.value)}>
-            {options.choice.options.map((opt) => (
+            {displayOptions.choice.options.map((opt) => (
               <Radio key={opt.value} value={opt.value} label={opt.label} />
             ))}
           </RadioGroup>

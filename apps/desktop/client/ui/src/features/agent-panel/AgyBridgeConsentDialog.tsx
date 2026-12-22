@@ -18,6 +18,7 @@ import {
   FluentIcon,
 } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 
 /**
@@ -57,10 +58,10 @@ export function AgyBridgeConsentDialog() {
   const busyRef = useRef(false);
   const readVersion = useRef(0);
 
-  const open = ask !== null;
+  const { open, value: visibleAsk, mounted } = useRetainedOpenValue(ask);
   const motion = useDialogMotion(open);
-  const inConflict = ask?.state === 'conflict';
-  const protocol = ask?.protocol ?? 'antigravity-cli';
+  const inConflict = visibleAsk?.state === 'conflict';
+  const protocol = visibleAsk?.protocol ?? 'antigravity-cli';
   const legacy = protocol === 'antigravity-cli';
   const providerKeys: Record<CliProtocol, string> = {
     'antigravity-cli': 'settings.protocolAntigravityCli',
@@ -198,11 +199,11 @@ export function AgyBridgeConsentDialog() {
     }
   }
 
-  if (!open || ask === null) return null;
+  if (!mounted || visibleAsk === null) return null;
 
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(_, data) => {
         if (!data.open) handleDismiss();
       }}
@@ -238,13 +239,13 @@ export function AgyBridgeConsentDialog() {
                     {t(legacy ? 'agyBridge.conflictTitle' : 'settings.cliConsentConflict')}
                   </span>
                   <ul className="agybridge-conflict-rules">
-                    {ask.conflicts.map((rule) => (
+                    {visibleAsk.conflicts.map((rule) => (
                       <li key={rule}>
                         <code>{rule}</code>
                       </li>
                     ))}
                   </ul>
-                  {ask.conflicts.length === 0 ? (
+                  {visibleAsk.conflicts.length === 0 ? (
                     <span>{t('agyBridge.conflictReasonUnavailable')}</span>
                   ) : null}
                   <span className="agybridge-consent-hint">

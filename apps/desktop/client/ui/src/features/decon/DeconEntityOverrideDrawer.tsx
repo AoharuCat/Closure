@@ -6,6 +6,7 @@ import type {
 import { Badge, Button, Checkbox, FluentIcon, Input } from '../../shared/components/fluent';
 import { InlineNotice } from '../../shared/components/feedback';
 import { SpringCollapse } from '../../shared/components/motion';
+import { useRetainedValue } from '../../shared/hooks/useRetainedValue';
 import { SegmentedControl, type SegmentedOption } from '../../shared/components/SegmentedControl';
 import { AppDrawer, requestConfirm, showAppToast } from '../../shared/components/shells';
 import { VirtualList } from '../../shared/components/VirtualList';
@@ -59,6 +60,7 @@ export function DeconEntityOverrideDrawer({
   const [mutating, setMutating] = useState(false);
   const [stalePasses, setStalePasses] = useState<string[]>([]);
   const [selectedName, setSelectedName] = useState<string | null>(null);
+  const retainedJobId = useRetainedValue(jobId);
   const reqSeqRef = useRef(0);
 
   const canQuery = Boolean(jobId) && hasDeconQuerySlice();
@@ -321,9 +323,9 @@ export function DeconEntityOverrideDrawer({
                     </span>
                   </Button>
                   <SpringCollapse open={isSelected}>
-                    {isSelected && jobId && (
+                    {retainedJobId ? (
                       <DeconEntityInlineEditor
-                        jobId={jobId}
+                        jobId={retainedJobId}
                         entity={entity}
                         mergeCandidates={mergeCandidates}
                         canWrite={canWrite}
@@ -332,7 +334,7 @@ export function DeconEntityOverrideDrawer({
                         onMerge={handleMerge}
                         t={t}
                       />
-                    )}
+                    ) : null}
                   </SpringCollapse>
                 </div>
               );

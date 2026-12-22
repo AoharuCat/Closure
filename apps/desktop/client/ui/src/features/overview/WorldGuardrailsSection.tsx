@@ -21,7 +21,7 @@ import {
   Input,
   Switch,
 } from '../../shared/components/fluent';
-import { CollapseMotion } from '../../shared/components/motion';
+import { SpringCollapse } from '../../shared/components/motion';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -78,20 +78,19 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
   const [showAllSpecialized, setShowAllSpecialized] = useState(false);
   const [expandedCards, setExpandedCards] = useState<Partial<Record<string, boolean>>>({});
   const [lastAppliedPackLabel, setLastAppliedPackLabel] = useState<string | null>(null);
-
   const [tierNameInput, setTierNameInput] = useState('');
   const [tierBenchmarkInput, setTierBenchmarkInput] = useState('');
   const [tierScarcityInput, setTierScarcityInput] = useState('');
   const [macroEventInput, setMacroEventInput] = useState('');
   const [coreRuleInput, setCoreRuleInput] = useState('');
-
-  useEffect(() => {
+  const [prevProjectPath, setPrevProjectPath] = useState(projectPath);
+  if (prevProjectPath !== projectPath) {
+    setPrevProjectPath(projectPath);
     setSectionExpanded(false);
     setShowAllSpecialized(false);
     setExpandedCards({});
     setLastAppliedPackLabel(null);
-  }, [projectPath]);
-
+  }
   const isCardExpanded = (moduleKey: string): boolean => Boolean(expandedCards[moduleKey]);
   const toggleCardExpanded = (moduleKey: string) =>
     setExpandedCards((prev) => ({ ...prev, [moduleKey]: !prev[moduleKey] }));
@@ -467,11 +466,13 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
             onChange={(_, data) => onToggleEnabled(data.checked)}
           />
         </div>
-        <CollapseMotion visible={expanded}>
-          <div id={`guardrail-body-${moduleKey}`} className="overview-collapse-host">
-            <div className="overview-guardrail-card__body">{body}</div>
-          </div>
-        </CollapseMotion>
+        <SpringCollapse
+          open={expanded}
+          id={`guardrail-body-${moduleKey}`}
+          className="overview-collapse-host"
+        >
+          <div className="overview-guardrail-card__body">{body}</div>
+        </SpringCollapse>
       </div>
     );
   };
@@ -505,7 +506,6 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
               </Badge>
             ) : null}
           </div>
-
           {enabledModules.length > 0 ? (
             <div
               className="overview-guardrails__summary-strip"
@@ -529,7 +529,6 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
             </div>
           ) : null}
         </div>
-
         <div className="overview-guardrails__actions">
           <Button
             size="small"
@@ -574,351 +573,351 @@ export function WorldGuardrailsSection({ bookDistributionProfile }: Props) {
         </div>
       </div>
 
-      <CollapseMotion visible={sectionExpanded}>
-        <div id="world-guardrails-section-body" className="overview-collapse-host">
-          <div className="overview-guardrails__body">
-            <p className="overview-guardrails__subtitle">{t('overviewSetup.guardrailsSubtitle')}</p>
+      <SpringCollapse
+        key={projectPath ?? '__default__'}
+        open={sectionExpanded}
+        mountStrategy="after-open"
+        id="world-guardrails-section-body"
+        className="overview-collapse-host"
+      >
+        <div className="overview-guardrails__body">
+          <p className="overview-guardrails__subtitle">{t('overviewSetup.guardrailsSubtitle')}</p>
 
-            <div className="overview-guardrails__group">
+          <div className="overview-guardrails__group">
+            <span className="overview-contract-label">
+              {t('overviewSetup.guardrailsCoreGroupLabel')}
+            </span>
+            <div className="overview-guardrails__grid">
+              {renderGuardrailCard(
+                'rationalAntagonistAndAntiSycophancy',
+                'overviewSetup.guardA_title',
+                'overviewSetup.guardA_summary',
+                guardAEnabled,
+                (checked) => updateGuardA({ enabled: checked }),
+                <>
+                  <Checkbox
+                    label={t('overviewSetup.guardA_antiSycophancy')}
+                    checked={guardA?.antiSycophancy ?? true}
+                    onChange={(_, d) => updateGuardA({ antiSycophancy: Boolean(d.checked) })}
+                  />
+                  <Checkbox
+                    label={t('overviewSetup.guardA_boundedRationality')}
+                    checked={guardA?.boundedRationalityVillains ?? true}
+                    onChange={(_, d) =>
+                      updateGuardA({ boundedRationalityVillains: Boolean(d.checked) })
+                    }
+                  />
+                  <Checkbox
+                    label={t('overviewSetup.guardA_independentAgendas')}
+                    checked={guardA?.independentNpcAgendas ?? true}
+                    onChange={(_, d) => updateGuardA({ independentNpcAgendas: Boolean(d.checked) })}
+                  />
+                  {renderTextField(
+                    'overviewSetup.guardA_hierarchyLabel',
+                    'overviewSetup.guardA_hierarchyPlaceholder',
+                    guardA?.defaultResourceHierarchyRule ?? '',
+                    (val) => updateGuardA({ defaultResourceHierarchyRule: val }),
+                  )}
+                </>,
+              )}
+
+              {renderGuardrailCard(
+                'reversalThreeConditions',
+                'overviewSetup.guardB_title',
+                'overviewSetup.guardB_summary',
+                guardBEnabled,
+                (checked) => updateGuardB({ enabled: checked }),
+                <>
+                  <Checkbox
+                    label={t('overviewSetup.guardB_requireShift')}
+                    checked={guardB?.requireInterestOrCognitionShift ?? true}
+                    onChange={(_, d) =>
+                      updateGuardB({ requireInterestOrCognitionShift: Boolean(d.checked) })
+                    }
+                  />
+                  <Checkbox
+                    label={t('overviewSetup.guardB_requireCost')}
+                    checked={guardB?.requireMatchingHeavyCost ?? true}
+                    onChange={(_, d) =>
+                      updateGuardB({ requireMatchingHeavyCost: Boolean(d.checked) })
+                    }
+                  />
+                  <div className="overview-guardrail-card__inline-row">
+                    <span className="overview-guardrail-card__inline-label">
+                      {t('overviewSetup.guardB_minForeshadowLabel')}
+                    </span>
+                    <SegmentedControl
+                      variant="pill"
+                      size="md"
+                      className="overview-guardrail-card__pills"
+                      aria-label={t('overviewSetup.guardB_minForeshadowLabel')}
+                      value={String(guardB?.minForeshadowCount ?? 2)}
+                      onChange={(val) =>
+                        updateGuardB({
+                          minForeshadowCount: Number(
+                            val,
+                          ) as (typeof FORESHADOW_COUNT_OPTIONS)[number],
+                        })
+                      }
+                      options={FORESHADOW_COUNT_OPTIONS.map((num) => ({
+                        value: String(num),
+                        label: t('overviewSetup.guardB_minForeshadowUnit', { count: num }),
+                      }))}
+                    />
+                  </div>
+                  {renderTextField(
+                    'overviewSetup.guardB_bottomLineLabel',
+                    'overviewSetup.guardB_bottomLinePlaceholder',
+                    guardB?.customBottomLine ?? '',
+                    (val) => updateGuardB({ customBottomLine: val }),
+                  )}
+                </>,
+              )}
+
+              {renderGuardrailCard(
+                'antiDeusExMachinaAndSanderson',
+                'overviewSetup.guardC_title',
+                'overviewSetup.guardC_summary',
+                guardCEnabled,
+                (checked) => updateGuardC({ enabled: checked }),
+                <>
+                  <Checkbox
+                    label={t('overviewSetup.guardC_forbidUnplanted')}
+                    checked={guardC?.forbidUnplantedSaviorOrPower ?? true}
+                    onChange={(_, d) =>
+                      updateGuardC({ forbidUnplantedSaviorOrPower: Boolean(d.checked) })
+                    }
+                  />
+                  <Checkbox
+                    label={t('overviewSetup.guardC_threeEntrances')}
+                    checked={guardC?.enforceThreeLegalEntrances ?? true}
+                    onChange={(_, d) =>
+                      updateGuardC({ enforceThreeLegalEntrances: Boolean(d.checked) })
+                    }
+                  />
+                  <Checkbox
+                    label={t('overviewSetup.guardC_preferDepth')}
+                    checked={guardC?.preferDepthOverNewSystems ?? true}
+                    onChange={(_, d) =>
+                      updateGuardC({ preferDepthOverNewSystems: Boolean(d.checked) })
+                    }
+                  />
+                </>,
+              )}
+            </div>
+          </div>
+
+          <div className="overview-guardrails__group">
+            <div className="overview-guardrails__group-head">
               <span className="overview-contract-label">
-                {t('overviewSetup.guardrailsCoreGroupLabel')}
+                {t('overviewSetup.guardrailsSpecializedGroupLabel')}
               </span>
-              <div className="overview-guardrails__grid">
-                {renderGuardrailCard(
-                  'rationalAntagonistAndAntiSycophancy',
-                  'overviewSetup.guardA_title',
-                  'overviewSetup.guardA_summary',
-                  guardAEnabled,
-                  (checked) => updateGuardA({ enabled: checked }),
-                  <>
-                    <Checkbox
-                      label={t('overviewSetup.guardA_antiSycophancy')}
-                      checked={guardA?.antiSycophancy ?? true}
-                      onChange={(_, d) => updateGuardA({ antiSycophancy: Boolean(d.checked) })}
-                    />
-                    <Checkbox
-                      label={t('overviewSetup.guardA_boundedRationality')}
-                      checked={guardA?.boundedRationalityVillains ?? true}
-                      onChange={(_, d) =>
-                        updateGuardA({ boundedRationalityVillains: Boolean(d.checked) })
-                      }
-                    />
-                    <Checkbox
-                      label={t('overviewSetup.guardA_independentAgendas')}
-                      checked={guardA?.independentNpcAgendas ?? true}
-                      onChange={(_, d) =>
-                        updateGuardA({ independentNpcAgendas: Boolean(d.checked) })
-                      }
-                    />
-                    {renderTextField(
-                      'overviewSetup.guardA_hierarchyLabel',
-                      'overviewSetup.guardA_hierarchyPlaceholder',
-                      guardA?.defaultResourceHierarchyRule ?? '',
-                      (val) => updateGuardA({ defaultResourceHierarchyRule: val }),
-                    )}
-                  </>,
-                )}
-
-                {renderGuardrailCard(
-                  'reversalThreeConditions',
-                  'overviewSetup.guardB_title',
-                  'overviewSetup.guardB_summary',
-                  guardBEnabled,
-                  (checked) => updateGuardB({ enabled: checked }),
-                  <>
-                    <Checkbox
-                      label={t('overviewSetup.guardB_requireShift')}
-                      checked={guardB?.requireInterestOrCognitionShift ?? true}
-                      onChange={(_, d) =>
-                        updateGuardB({ requireInterestOrCognitionShift: Boolean(d.checked) })
-                      }
-                    />
-                    <Checkbox
-                      label={t('overviewSetup.guardB_requireCost')}
-                      checked={guardB?.requireMatchingHeavyCost ?? true}
-                      onChange={(_, d) =>
-                        updateGuardB({ requireMatchingHeavyCost: Boolean(d.checked) })
-                      }
-                    />
-                    <div className="overview-guardrail-card__inline-row">
-                      <span className="overview-guardrail-card__inline-label">
-                        {t('overviewSetup.guardB_minForeshadowLabel')}
-                      </span>
-                      <SegmentedControl
-                        variant="pill"
-                        size="md"
-                        className="overview-guardrail-card__pills"
-                        aria-label={t('overviewSetup.guardB_minForeshadowLabel')}
-                        value={String(guardB?.minForeshadowCount ?? 2)}
-                        onChange={(val) =>
-                          updateGuardB({
-                            minForeshadowCount: Number(
-                              val,
-                            ) as (typeof FORESHADOW_COUNT_OPTIONS)[number],
-                          })
-                        }
-                        options={FORESHADOW_COUNT_OPTIONS.map((num) => ({
-                          value: String(num),
-                          label: t('overviewSetup.guardB_minForeshadowUnit', { count: num }),
-                        }))}
-                      />
-                    </div>
-                    {renderTextField(
-                      'overviewSetup.guardB_bottomLineLabel',
-                      'overviewSetup.guardB_bottomLinePlaceholder',
-                      guardB?.customBottomLine ?? '',
-                      (val) => updateGuardB({ customBottomLine: val }),
-                    )}
-                  </>,
-                )}
-
-                {renderGuardrailCard(
-                  'antiDeusExMachinaAndSanderson',
-                  'overviewSetup.guardC_title',
-                  'overviewSetup.guardC_summary',
-                  guardCEnabled,
-                  (checked) => updateGuardC({ enabled: checked }),
-                  <>
-                    <Checkbox
-                      label={t('overviewSetup.guardC_forbidUnplanted')}
-                      checked={guardC?.forbidUnplantedSaviorOrPower ?? true}
-                      onChange={(_, d) =>
-                        updateGuardC({ forbidUnplantedSaviorOrPower: Boolean(d.checked) })
-                      }
-                    />
-                    <Checkbox
-                      label={t('overviewSetup.guardC_threeEntrances')}
-                      checked={guardC?.enforceThreeLegalEntrances ?? true}
-                      onChange={(_, d) =>
-                        updateGuardC({ enforceThreeLegalEntrances: Boolean(d.checked) })
-                      }
-                    />
-                    <Checkbox
-                      label={t('overviewSetup.guardC_preferDepth')}
-                      checked={guardC?.preferDepthOverNewSystems ?? true}
-                      onChange={(_, d) =>
-                        updateGuardC({ preferDepthOverNewSystems: Boolean(d.checked) })
-                      }
-                    />
-                  </>,
-                )}
-              </div>
+              {hiddenSpecializedCount > 0 ? (
+                <Button
+                  size="small"
+                  appearance="outline"
+                  className="overview-volume-preset-btn"
+                  onClick={() => setShowAllSpecialized((prev) => !prev)}
+                >
+                  {showAllSpecialized
+                    ? t('overviewSetup.guardrailsAutoFilterSpecialized')
+                    : t('overviewSetup.guardrailsShowAllSpecialized', {
+                        count: hiddenSpecializedCount,
+                      })}
+                </Button>
+              ) : null}
             </div>
 
-            <div className="overview-guardrails__group">
-              <div className="overview-guardrails__group-head">
-                <span className="overview-contract-label">
-                  {t('overviewSetup.guardrailsSpecializedGroupLabel')}
-                </span>
-                {hiddenSpecializedCount > 0 ? (
-                  <Button
-                    size="small"
-                    appearance="outline"
-                    className="overview-volume-preset-btn"
-                    onClick={() => setShowAllSpecialized((prev) => !prev)}
-                  >
-                    {showAllSpecialized
-                      ? t('overviewSetup.guardrailsAutoFilterSpecialized')
-                      : t('overviewSetup.guardrailsShowAllSpecialized', {
-                          count: hiddenSpecializedCount,
-                        })}
-                  </Button>
-                ) : null}
-              </div>
-
-              <div className="overview-guardrails__grid">
-                {displayedSpecialized.includes('powerAndMapGuard')
-                  ? renderGuardrailCard(
-                      'powerAndMapGuard',
-                      'overviewSetup.guardD_title',
-                      'overviewSetup.guardD_summary',
-                      guardDEnabled,
-                      (checked) => updateGuardD({ enabled: checked }),
-                      <>
-                        {renderTextField(
-                          'overviewSetup.guardD_ceilingLabel',
-                          'overviewSetup.guardD_ceilingPlaceholder',
-                          guardD?.ceilingSummary ?? '',
-                          (val) => updateGuardD({ ceilingSummary: val }),
-                        )}
-                        {renderTextField(
-                          'overviewSetup.guardD_socialConstantLabel',
-                          'overviewSetup.guardD_socialConstantPlaceholder',
-                          guardD?.socialReferenceConstant ?? '',
-                          (val) => updateGuardD({ socialReferenceConstant: val }),
-                        )}
-                        {renderTextField(
-                          'overviewSetup.guardD_crossTierLabel',
-                          'overviewSetup.guardD_crossTierPlaceholder',
-                          guardD?.crossTierRule ?? '',
-                          (val) => updateGuardD({ crossTierRule: val }),
-                        )}
-                        {renderTextField(
-                          'overviewSetup.guardD_mapTransitionLabel',
-                          'overviewSetup.guardD_mapTransitionPlaceholder',
-                          guardD?.mapTransitionRule ?? '',
-                          (val) => updateGuardD({ mapTransitionRule: val }),
-                        )}
-                        <div className="overview-guardrail-card__sublist">
-                          <span className="overview-guardrail-card__inline-label">
-                            {t('overviewSetup.guardD_tierAnchorsLabel')}
-                          </span>
-                          {(guardD?.tierAnchors ?? []).length > 0 ? (
-                            <ul className="overview-guardrail-card__list">
-                              {(guardD?.tierAnchors ?? []).map((anchor, idx) => (
-                                <li
-                                  key={`${anchor.tierName}-${idx}`}
-                                  className="overview-guardrail-card__list-item"
-                                >
-                                  <span>
-                                    <strong>{anchor.tierName}</strong>：{anchor.concreteBenchmark}
-                                    {anchor.scarcityNote ? `（${anchor.scarcityNote}）` : ''}
-                                  </span>
-                                  <Button
-                                    size="small"
-                                    appearance="subtle"
-                                    icon={<DismissRegular />}
-                                    aria-label={t('overviewSetup.guardD_removeTierAria', {
-                                      name: anchor.tierName,
-                                    })}
-                                    onClick={() =>
-                                      updateGuardD({
-                                        tierAnchors: (guardD?.tierAnchors ?? []).filter(
-                                          (_, i) => i !== idx,
-                                        ),
-                                      })
-                                    }
-                                  />
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                          <div className="overview-guardrail-card__add-tier-row">
-                            <Input
-                              size="small"
-                              aria-label={t('overviewSetup.guardD_tierNamePlaceholder')}
-                              placeholder={t('overviewSetup.guardD_tierNamePlaceholder')}
-                              value={tierNameInput}
-                              onChange={(_, d) => setTierNameInput(d.value)}
-                            />
-                            <Input
-                              size="small"
-                              aria-label={t('overviewSetup.guardD_tierBenchmarkPlaceholder')}
-                              placeholder={t('overviewSetup.guardD_tierBenchmarkPlaceholder')}
-                              value={tierBenchmarkInput}
-                              onChange={(_, d) => setTierBenchmarkInput(d.value)}
-                            />
-                            <Input
-                              size="small"
-                              aria-label={t('overviewSetup.guardD_tierScarcityPlaceholder')}
-                              placeholder={t('overviewSetup.guardD_tierScarcityPlaceholder')}
-                              value={tierScarcityInput}
-                              onChange={(_, d) => setTierScarcityInput(d.value)}
-                            />
-                            <Button
-                              size="small"
-                              icon={<AddRegular />}
-                              disabled={!tierNameInput.trim() || !tierBenchmarkInput.trim()}
-                              onClick={addPowerTierAnchor}
-                            >
-                              {t('overviewSetup.guardD_addTierBtn')}
-                            </Button>
-                          </div>
+            <div className="overview-guardrails__grid">
+              {displayedSpecialized.includes('powerAndMapGuard')
+                ? renderGuardrailCard(
+                    'powerAndMapGuard',
+                    'overviewSetup.guardD_title',
+                    'overviewSetup.guardD_summary',
+                    guardDEnabled,
+                    (checked) => updateGuardD({ enabled: checked }),
+                    <>
+                      {renderTextField(
+                        'overviewSetup.guardD_ceilingLabel',
+                        'overviewSetup.guardD_ceilingPlaceholder',
+                        guardD?.ceilingSummary ?? '',
+                        (val) => updateGuardD({ ceilingSummary: val }),
+                      )}
+                      {renderTextField(
+                        'overviewSetup.guardD_socialConstantLabel',
+                        'overviewSetup.guardD_socialConstantPlaceholder',
+                        guardD?.socialReferenceConstant ?? '',
+                        (val) => updateGuardD({ socialReferenceConstant: val }),
+                      )}
+                      {renderTextField(
+                        'overviewSetup.guardD_crossTierLabel',
+                        'overviewSetup.guardD_crossTierPlaceholder',
+                        guardD?.crossTierRule ?? '',
+                        (val) => updateGuardD({ crossTierRule: val }),
+                      )}
+                      {renderTextField(
+                        'overviewSetup.guardD_mapTransitionLabel',
+                        'overviewSetup.guardD_mapTransitionPlaceholder',
+                        guardD?.mapTransitionRule ?? '',
+                        (val) => updateGuardD({ mapTransitionRule: val }),
+                      )}
+                      <div className="overview-guardrail-card__sublist">
+                        <span className="overview-guardrail-card__inline-label">
+                          {t('overviewSetup.guardD_tierAnchorsLabel')}
+                        </span>
+                        {(guardD?.tierAnchors ?? []).length > 0 ? (
+                          <ul className="overview-guardrail-card__list">
+                            {(guardD?.tierAnchors ?? []).map((anchor, idx) => (
+                              <li
+                                key={`${anchor.tierName}-${idx}`}
+                                className="overview-guardrail-card__list-item"
+                              >
+                                <span>
+                                  <strong>{anchor.tierName}</strong>：{anchor.concreteBenchmark}
+                                  {anchor.scarcityNote ? `（${anchor.scarcityNote}）` : ''}
+                                </span>
+                                <Button
+                                  size="small"
+                                  appearance="subtle"
+                                  icon={<DismissRegular />}
+                                  aria-label={t('overviewSetup.guardD_removeTierAria', {
+                                    name: anchor.tierName,
+                                  })}
+                                  onClick={() =>
+                                    updateGuardD({
+                                      tierAnchors: (guardD?.tierAnchors ?? []).filter(
+                                        (_, i) => i !== idx,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        <div className="overview-guardrail-card__add-tier-row">
+                          <Input
+                            size="small"
+                            aria-label={t('overviewSetup.guardD_tierNamePlaceholder')}
+                            placeholder={t('overviewSetup.guardD_tierNamePlaceholder')}
+                            value={tierNameInput}
+                            onChange={(_, d) => setTierNameInput(d.value)}
+                          />
+                          <Input
+                            size="small"
+                            aria-label={t('overviewSetup.guardD_tierBenchmarkPlaceholder')}
+                            placeholder={t('overviewSetup.guardD_tierBenchmarkPlaceholder')}
+                            value={tierBenchmarkInput}
+                            onChange={(_, d) => setTierBenchmarkInput(d.value)}
+                          />
+                          <Input
+                            size="small"
+                            aria-label={t('overviewSetup.guardD_tierScarcityPlaceholder')}
+                            placeholder={t('overviewSetup.guardD_tierScarcityPlaceholder')}
+                            value={tierScarcityInput}
+                            onChange={(_, d) => setTierScarcityInput(d.value)}
+                          />
+                          <Button
+                            size="small"
+                            icon={<AddRegular />}
+                            disabled={!tierNameInput.trim() || !tierBenchmarkInput.trim()}
+                            onClick={addPowerTierAnchor}
+                          >
+                            {t('overviewSetup.guardD_addTierBtn')}
+                          </Button>
                         </div>
-                      </>,
-                    )
-                  : null}
+                      </div>
+                    </>,
+                  )
+                : null}
 
-                {displayedSpecialized.includes('romanceAndPersonaGuard')
-                  ? renderGuardrailCard(
-                      'romanceAndPersonaGuard',
-                      'overviewSetup.guardE_title',
-                      'overviewSetup.guardE_summary',
-                      guardEEnabled,
-                      (checked) => updateGuardE({ enabled: checked }),
-                      <>
-                        <Checkbox
-                          label={t('overviewSetup.guardE_antiLoveBrain')}
-                          checked={guardE?.antiLoveBrainOoc ?? true}
-                          onChange={(_, d) =>
-                            updateGuardE({ antiLoveBrainOoc: Boolean(d.checked) })
-                          }
-                        />
-                        <Checkbox
-                          label={t('overviewSetup.guardE_forbidMisunderstanding')}
-                          checked={guardE?.forbidArtificialMisunderstanding ?? true}
-                          onChange={(_, d) =>
-                            updateGuardE({ forbidArtificialMisunderstanding: Boolean(d.checked) })
-                          }
-                        />
-                        {renderTextField(
-                          'overviewSetup.guardE_intimacyAnchorLabel',
-                          'overviewSetup.guardE_intimacyAnchorPlaceholder',
-                          guardE?.intimacyPersonaAnchor ?? '',
-                          (val) => updateGuardE({ intimacyPersonaAnchor: val }),
-                        )}
-                      </>,
-                    )
-                  : null}
+              {displayedSpecialized.includes('romanceAndPersonaGuard')
+                ? renderGuardrailCard(
+                    'romanceAndPersonaGuard',
+                    'overviewSetup.guardE_title',
+                    'overviewSetup.guardE_summary',
+                    guardEEnabled,
+                    (checked) => updateGuardE({ enabled: checked }),
+                    <>
+                      <Checkbox
+                        label={t('overviewSetup.guardE_antiLoveBrain')}
+                        checked={guardE?.antiLoveBrainOoc ?? true}
+                        onChange={(_, d) => updateGuardE({ antiLoveBrainOoc: Boolean(d.checked) })}
+                      />
+                      <Checkbox
+                        label={t('overviewSetup.guardE_forbidMisunderstanding')}
+                        checked={guardE?.forbidArtificialMisunderstanding ?? true}
+                        onChange={(_, d) =>
+                          updateGuardE({ forbidArtificialMisunderstanding: Boolean(d.checked) })
+                        }
+                      />
+                      {renderTextField(
+                        'overviewSetup.guardE_intimacyAnchorLabel',
+                        'overviewSetup.guardE_intimacyAnchorPlaceholder',
+                        guardE?.intimacyPersonaAnchor ?? '',
+                        (val) => updateGuardE({ intimacyPersonaAnchor: val }),
+                      )}
+                    </>,
+                  )
+                : null}
 
-                {displayedSpecialized.includes('canonAndRuleGuard')
-                  ? renderGuardrailCard(
-                      'canonAndRuleGuard',
-                      'overviewSetup.guardF_title',
-                      'overviewSetup.guardF_summary',
-                      guardFEnabled,
-                      (checked) => updateGuardF({ enabled: checked }),
-                      <>
-                        {renderTextField(
-                          'overviewSetup.guardF_butterflyLabel',
-                          'overviewSetup.guardF_butterflyPlaceholder',
-                          guardF?.butterflyConservationRule ?? '',
-                          (val) => updateGuardF({ butterflyConservationRule: val }),
-                        )}
-                        {renderStringListEditor({
-                          labelKey: 'overviewSetup.guardF_macroEventsLabel',
-                          placeholderKey: 'overviewSetup.guardF_macroEventPlaceholder',
-                          addBtnKey: 'overviewSetup.guardF_addMacroEventBtn',
-                          items: guardF?.immutableMacroEvents ?? [],
-                          inputValue: macroEventInput,
-                          setInputValue: setMacroEventInput,
-                          onAdd: () =>
-                            addUniqueGuardFItem('immutableMacroEvents', macroEventInput, () =>
-                              setMacroEventInput(''),
+              {displayedSpecialized.includes('canonAndRuleGuard')
+                ? renderGuardrailCard(
+                    'canonAndRuleGuard',
+                    'overviewSetup.guardF_title',
+                    'overviewSetup.guardF_summary',
+                    guardFEnabled,
+                    (checked) => updateGuardF({ enabled: checked }),
+                    <>
+                      {renderTextField(
+                        'overviewSetup.guardF_butterflyLabel',
+                        'overviewSetup.guardF_butterflyPlaceholder',
+                        guardF?.butterflyConservationRule ?? '',
+                        (val) => updateGuardF({ butterflyConservationRule: val }),
+                      )}
+                      {renderStringListEditor({
+                        labelKey: 'overviewSetup.guardF_macroEventsLabel',
+                        placeholderKey: 'overviewSetup.guardF_macroEventPlaceholder',
+                        addBtnKey: 'overviewSetup.guardF_addMacroEventBtn',
+                        items: guardF?.immutableMacroEvents ?? [],
+                        inputValue: macroEventInput,
+                        setInputValue: setMacroEventInput,
+                        onAdd: () =>
+                          addUniqueGuardFItem('immutableMacroEvents', macroEventInput, () =>
+                            setMacroEventInput(''),
+                          ),
+                        onRemove: (idx) =>
+                          updateGuardF({
+                            immutableMacroEvents: (guardF?.immutableMacroEvents ?? []).filter(
+                              (_, i) => i !== idx,
                             ),
-                          onRemove: (idx) =>
-                            updateGuardF({
-                              immutableMacroEvents: (guardF?.immutableMacroEvents ?? []).filter(
-                                (_, i) => i !== idx,
-                              ),
-                            }),
-                        })}
-                        {renderStringListEditor({
-                          labelKey: 'overviewSetup.guardF_coreRulesLabel',
-                          placeholderKey: 'overviewSetup.guardF_coreRulePlaceholder',
-                          addBtnKey: 'overviewSetup.guardF_addCoreRuleBtn',
-                          items: guardF?.immutableCoreRules ?? [],
-                          inputValue: coreRuleInput,
-                          setInputValue: setCoreRuleInput,
-                          onAdd: () =>
-                            addUniqueGuardFItem('immutableCoreRules', coreRuleInput, () =>
-                              setCoreRuleInput(''),
+                          }),
+                      })}
+                      {renderStringListEditor({
+                        labelKey: 'overviewSetup.guardF_coreRulesLabel',
+                        placeholderKey: 'overviewSetup.guardF_coreRulePlaceholder',
+                        addBtnKey: 'overviewSetup.guardF_addCoreRuleBtn',
+                        items: guardF?.immutableCoreRules ?? [],
+                        inputValue: coreRuleInput,
+                        setInputValue: setCoreRuleInput,
+                        onAdd: () =>
+                          addUniqueGuardFItem('immutableCoreRules', coreRuleInput, () =>
+                            setCoreRuleInput(''),
+                          ),
+                        onRemove: (idx) =>
+                          updateGuardF({
+                            immutableCoreRules: (guardF?.immutableCoreRules ?? []).filter(
+                              (_, i) => i !== idx,
                             ),
-                          onRemove: (idx) =>
-                            updateGuardF({
-                              immutableCoreRules: (guardF?.immutableCoreRules ?? []).filter(
-                                (_, i) => i !== idx,
-                              ),
-                            }),
-                        })}
-                      </>,
-                    )
-                  : null}
-              </div>
+                          }),
+                      })}
+                    </>,
+                  )
+                : null}
             </div>
           </div>
         </div>
-      </CollapseMotion>
+      </SpringCollapse>
     </section>
   );
 }

@@ -22,7 +22,7 @@
  * 处置（Fluent 接管焦点困置/Escape/焦点返还）；CR-14 busy 期关闭守卫保留（onOpenChange
  * busy 短路 + 关闭钮 disabled），输入保留/逐条回报/终局 belt 语义零回归。
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { MaterialOnlineCategory, OnlineSourceHit } from '@closure/shared-contracts';
 import {
   MATERIAL_ONLINE_CATEGORIES,
@@ -51,7 +51,6 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { importOnlineMaterial, searchOnlineSources } from '../../shared/api/materials';
-
 /** 类别 → 预填出处提示（纯展示镜像，权威见模块头注）。 */
 const CATEGORY_PREFILL_HINT: Record<MaterialOnlineCategory, { medium: string; tier: string }> = {
   'community-wiki': { medium: 'wiki', tier: 'community' },
@@ -59,7 +58,6 @@ const CATEGORY_PREFILL_HINT: Record<MaterialOnlineCategory, { medium: string; ti
   'author-interview': { medium: 'interview', tier: 'original' },
   other: { medium: 'other', tier: 'unspecified' },
 };
-
 /** 单条导入结果（逐条回报行——pending → ok/failed 终态）。 */
 type OnlineResultRow =
   | { url: string; status: 'pending' }
@@ -71,19 +69,18 @@ type OnlineResultRow =
       truncated: boolean;
     }
   | { url: string; status: 'failed'; error: string; message?: string };
-
 type Scope = 'project' | 'global';
-
 /** 客户端 URL 预检（http/https）——不过关不发 IPC（shell 侧 bad-url 仍兜底）。 */
 function normalizeUrlInput(raw: string): string | null {
   const trimmed = raw.trim();
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
-
 export function OnlineImportDialog({
+  open = true,
   onClose,
   globalWritesDisabled = false,
 }: {
+  open?: boolean;
   onClose: () => void;
   globalWritesDisabled?: boolean;
 }) {
@@ -92,7 +89,6 @@ export function OnlineImportDialog({
   const currentProject = useAppStore((s) => s.currentProject);
   const loadMaterialsList = useAppStore((s) => s.loadMaterialsList);
   const showToast = useToastStore((s) => s.showToast);
-
   const [tab, setTab] = useState<'url' | 'search'>('url');
   const [scope, setScope] = useState<Scope>('global');
   const globalWritesDisabledRef = useRef(globalWritesDisabled);
@@ -101,23 +97,20 @@ export function OnlineImportDialog({
   }, [globalWritesDisabled]);
   const globalImportBlocked = scope === 'global' && globalWritesDisabled;
   const [busy, setBusy] = useState(false);
-  useModalStackRegistration('online-import-dialog', true, 'dialog', () => {
+  useModalStackRegistration('online-import-dialog', open, 'dialog', () => {
     if (!busy) onClose();
   });
   const [results, setResults] = useState<OnlineResultRow[]>([]);
   const titleId = useId('online-import-title');
-
   // CR-14：busy 期关闭禁用——关闭钮 disabled + Fluent dismiss（Escape/backdrop）短路
   // （防批中关窗丢结果行且重开并发批次；批次只能等终局）。
   const handleOpenChange = (_event: unknown, data: { open: boolean }) => {
     if (busy || data.open) return;
     onClose();
   };
-
   // URL 直贴 tab。
   const [urlInput, setUrlInput] = useState('');
   const [urlCategory, setUrlCategory] = useState<MaterialOnlineCategory>('community-wiki');
-
   // 关键词搜索 tab。
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -125,7 +118,22 @@ export function OnlineImportDialog({
   const [hits, setHits] = useState<OnlineSourceHit[]>([]);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [batchCategory, setBatchCategory] = useState<MaterialOnlineCategory>('other');
-
+  const prevOpenRef = useRef(open);
+  useEffect(() => {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened || busy) return;
+    setTab('url');
+    setScope('global');
+    setResults([]);
+    setUrlInput('');
+    setUrlCategory('community-wiki');
+    setQuery('');
+    setSearchError(null);
+    setHits([]);
+    setChecked(new Set());
+    setBatchCategory('other');
+  }, [open, busy]);
   /** 逐条回报行 settle（末条同 URL pending 行——批内 URL 唯一由搜索去重保证）。 */
   const settleRow = (url: string, row: OnlineResultRow) => {
     setResults((prev) => {
@@ -142,7 +150,6 @@ export function OnlineImportDialog({
       return next;
     });
   };
-
   /**
    * 逐 URL 串行导入（结果逐条回报；批终局 belt 重拉清单）。onAccepted 在全部守卫通过、
    * 批次确定执行时回调（CR-13：输入清除挂在这里——busy/溢出/无项目早退路径不再静默清掉
@@ -213,7 +220,6 @@ export function OnlineImportDialog({
       void loadMaterialsList(true);
     }
   };
-
   const handleUrlImport = () => {
     if (globalImportBlocked) return;
     const url = normalizeUrlInput(urlInput);
@@ -224,7 +230,6 @@ export function OnlineImportDialog({
     // CR-13：清输入延迟到批次被接受后——早退路径（busy/溢出/无项目）不清已输入 URL。
     void runImportUrls([url], urlCategory, () => setUrlInput(''));
   };
-
   const handleSearch = async () => {
     const q = query.trim();
     if (q === '' || searching) return;
@@ -244,7 +249,6 @@ export function OnlineImportDialog({
       setSearching(false);
     }
   };
-
   const toggleChecked = (url: string) => {
     setChecked((prev) => {
       const next = new Set(prev);
@@ -253,10 +257,8 @@ export function OnlineImportDialog({
       return next;
     });
   };
-
   const checkedUrls = hits.filter((h) => checked.has(h.url)).map((h) => h.url);
   const projectLaneDead = scope === 'project' && currentProject === null;
-
   /** 类别下拉 + 预填提示（两 tab 共用渲染）。 */
   const categoryField = (
     id: 'url' | 'batch',
@@ -286,11 +288,9 @@ export function OnlineImportDialog({
       </span>
     </label>
   );
-
-  const dialogMotion = useDialogMotion(true);
-
+  const dialogMotion = useDialogMotion(open);
   return (
-    <Dialog {...dialogMotion.dialog} open modalType="modal" onOpenChange={handleOpenChange}>
+    <Dialog {...dialogMotion.dialog} open={open} modalType="modal" onOpenChange={handleOpenChange}>
       <DialogSurface
         {...dialogMotion.surface}
         className="materials-online-dialog"

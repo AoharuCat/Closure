@@ -50,9 +50,7 @@ import { Step3FeatureShowcase } from './steps/Step3FeatureShowcase';
 import { Step4LaunchShowcase } from './steps/Step4LaunchShowcase';
 import { useGuideOwners } from './useGuideOwners';
 import './OnboardingStage.css';
-
 const TOTAL_STEPS = 4;
-
 function stepFromGuideSection(section: GuideSectionId): number {
   switch (section) {
     case 'preferences':
@@ -66,7 +64,6 @@ function stepFromGuideSection(section: GuideSectionId): number {
       return 4;
   }
 }
-
 function clampWizardStep(step: number | undefined): number {
   if (!step || !Number.isFinite(step)) return 1;
   return Math.min(TOTAL_STEPS, Math.max(1, Math.round(step)));
@@ -201,6 +198,7 @@ export function OnboardingStage() {
   const userInteractedRef = useRef(false);
   const autoOpenedSignatureRef = useRef<string | null>(null);
   const lastAutoOpenedModeRef = useRef<OnboardingModalMode | null>(null);
+  const dismissedUnavailableRef = useRef(false);
   const prevOpenRef = useRef<boolean>(open);
   const prevModeRef = useRef<OnboardingModalMode>(modalMode);
   const prevSettingsOpenRef = useRef<boolean>(settingsOpen);
@@ -215,8 +213,10 @@ export function OnboardingStage() {
 
   // 1. Deterministic v3 auto-open (new user -> 'full' 4-step; legacy upgraded -> one-time 'whats-new')
   useEffect(() => {
+    if (!open && prevOpenRef.current && preferencesReadState === 'unavailable')
+      dismissedUnavailableRef.current = true;
     const autoMode = resolveAutoOnboardingMode();
-    if (!autoMode) {
+    if (!autoMode || (preferencesReadState === 'unavailable' && dismissedUnavailableRef.current)) {
       autoOpenedSignatureRef.current = null;
       lastAutoOpenedModeRef.current = null;
       return;

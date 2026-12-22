@@ -13,6 +13,7 @@ import {
   ProgressBar,
 } from './fluent';
 import { useDialogMotion } from './settings/useDialogMotion';
+import { useRetainedOpenValue } from '../hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../store/modalStackStore';
 import { isMacPlatform } from '../platform/macosShortcuts';
 
@@ -43,11 +44,13 @@ export function UpdateAvailableDialog() {
     })),
   );
   const { t } = useI18n(locale);
-  const motion = useDialogMotion(open && !!result);
-  useModalStackRegistration('update-available-dialog', open && !!result, 'dialog', () => {
+  const retained = useRetainedOpenValue(open ? result : null);
+  const visibleResult = retained.value;
+  const motion = useDialogMotion(retained.open);
+  useModalStackRegistration('update-available-dialog', retained.open, 'dialog', () => {
     if (phase !== 'downloading') dismiss();
   });
-  if (!open || !result) return null;
+  if (!retained.mounted || !visibleResult) return null;
 
   const openDownload = (url: string) => {
     if (!isSafeHttpsDownloadUrl(url)) return;
@@ -63,22 +66,22 @@ export function UpdateAvailableDialog() {
     }
   };
   const showMacManualGuide =
-    result.status === 'available' && Boolean(result.manual) && isMacPlatform();
+    visibleResult.status === 'available' && Boolean(visibleResult.manual) && isMacPlatform();
   const safeDownloadUrl =
-    result.status === 'available' && isSafeHttpsDownloadUrl(result.downloadUrl)
-      ? result.downloadUrl.trim()
+    visibleResult.status === 'available' && isSafeHttpsDownloadUrl(visibleResult.downloadUrl)
+      ? visibleResult.downloadUrl.trim()
       : null;
 
   let title = t('update.title');
   let description: string;
   let actions: React.ReactNode;
-  if (result.status === 'available') {
-    title = result.isMajor ? t('update.newMajor') : t('update.available');
+  if (visibleResult.status === 'available') {
+    title = visibleResult.isMajor ? t('update.newMajor') : t('update.available');
     description = t('update.availableDesc', {
-      current: result.currentVersion,
-      latest: result.latestVersion,
+      current: visibleResult.currentVersion,
+      latest: visibleResult.latestVersion,
     });
-    if (result.manual) {
+    if (visibleResult.manual) {
       actions = (
         <>
           <Button onClick={dismiss}>{t('update.later')}</Button>
@@ -124,22 +127,22 @@ export function UpdateAvailableDialog() {
         </>
       );
     }
-  } else if (result.status === 'up-to-date') {
+  } else if (visibleResult.status === 'up-to-date') {
     title = t('update.upToDate');
-    description = t('update.upToDateDesc', { current: result.currentVersion });
+    description = t('update.upToDateDesc', { current: visibleResult.currentVersion });
     actions = (
       <Button appearance="primary" onClick={dismiss}>
         {t('update.ok')}
       </Button>
     );
-  } else if (result.status === 'dev') {
-    description = t('update.devDesc', { current: result.currentVersion });
+  } else if (visibleResult.status === 'dev') {
+    description = t('update.devDesc', { current: visibleResult.currentVersion });
     actions = (
       <Button appearance="primary" onClick={dismiss}>
         {t('update.ok')}
       </Button>
     );
-  } else if (result.status === 'not-configured') {
+  } else if (visibleResult.status === 'not-configured') {
     title = t('update.notConfigured');
     description = t('update.notConfiguredDesc');
     actions = (
@@ -149,7 +152,7 @@ export function UpdateAvailableDialog() {
     );
   } else {
     title = t('update.error');
-    description = result.message;
+    description = visibleResult.message;
     actions = (
       <Button appearance="primary" onClick={dismiss}>
         {t('update.ok')}
@@ -159,7 +162,7 @@ export function UpdateAvailableDialog() {
 
   return (
     <Dialog
-      open
+      open={retained.open}
       onOpenChange={(_, data) => {
         if (!data.open && phase !== 'downloading') dismiss();
       }}
@@ -172,7 +175,7 @@ export function UpdateAvailableDialog() {
         <DialogBody>
           <DialogTitle>{title}</DialogTitle>
           <DialogContent className="update-dialog-body">
-            {result.status === 'available' && result.isMajor && (
+            {visibleResult.status === 'available' && visibleResult.isMajor && (
               <p className="update-major-banner">{t('update.majorHint')}</p>
             )}
             <p className="closure-dialog-description">{description}</p>
@@ -189,8 +192,8 @@ export function UpdateAvailableDialog() {
                 </ol>
               </div>
             )}
-            {result.status === 'available' && result.releaseNotes && (
-              <pre className="update-release-notes">{result.releaseNotes}</pre>
+            {visibleResult.status === 'available' && visibleResult.releaseNotes && (
+              <pre className="update-release-notes">{visibleResult.releaseNotes}</pre>
             )}
           </DialogContent>
           <DialogActions>{actions}</DialogActions>

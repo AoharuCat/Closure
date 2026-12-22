@@ -17,6 +17,7 @@ import {
 import { listDeleteTrash, restoreDeleteTrash } from '../../shared/api/safeDelete';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -111,7 +112,6 @@ export function TrashRestoreDrawer() {
       )?.phases,
   );
   const { t } = useI18n(resolvedLocale);
-
   const open = useSafeDeleteStore((s) => s.trashDrawerOpen);
   const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent);
   const rawDialogMotion = useDialogMotion(open);
@@ -122,7 +122,6 @@ export function TrashRestoreDrawer() {
   const refreshToken = useSafeDeleteStore((s) => s.trashRefreshToken);
   const closeTrashDrawer = useSafeDeleteStore((s) => s.closeTrashDrawer);
   useModalStackRegistration('trash-restore-drawer', open, 'dialog', closeTrashDrawer);
-
   const effectiveProjectPath = storeProjectPath ?? fallbackProjectPath;
 
   const [entries, setEntries] = useState<TrashEntryWithRiskMeta[]>([]);
@@ -135,7 +134,8 @@ export function TrashRestoreDrawer() {
     displayTitle: string;
   } | null>(null);
 
-  const confirmDialogOpen = Boolean(pendingConfirmEntry);
+  const confirmRetained = useRetainedOpenValue(pendingConfirmEntry);
+  const confirmDialogOpen = confirmRetained.open;
   const rawConfirmMotion = useDialogMotion(confirmDialogOpen);
   const confirmMotion = isJsdom
     ? { dialog: { surfaceMotion: null as null }, surface: { backdropMotion: null as null } }
@@ -577,9 +577,9 @@ export function TrashRestoreDrawer() {
         </DialogSurface>
       </Dialog>
 
-      {pendingConfirmEntry && (
+      {confirmRetained.mounted && confirmRetained.value && (
         <Dialog
-          open
+          open={confirmRetained.open}
           modalType="alert"
           {...confirmMotion.dialog}
           onOpenChange={(_, data) => {
@@ -597,41 +597,41 @@ export function TrashRestoreDrawer() {
                 <MessageBar intent="warning" layout="multiline" role="alert">
                   <MessageBarBody>
                     {t('overviewSetup.safeDelete_trashNonLatestConfirmLead', {
-                      title: pendingConfirmEntry.displayTitle,
+                      title: confirmRetained.value.displayTitle,
                     })}
                   </MessageBarBody>
                 </MessageBar>
 
-                {(pendingConfirmEntry.entry.newerEntriesCount ?? 0) > 0 && (
+                {(confirmRetained.value.entry.newerEntriesCount ?? 0) > 0 && (
                   <p
                     className="safe-delete-safety-bar__desc"
                     data-testid="trash-non-latest-newer-count"
                   >
                     {t('overviewSetup.safeDelete_trashNonLatestNewerCount', {
-                      count: pendingConfirmEntry.entry.newerEntriesCount ?? 0,
+                      count: confirmRetained.value.entry.newerEntriesCount ?? 0,
                     })}
                   </p>
                 )}
 
-                {(pendingConfirmEntry.entry.modifiedAfterArchiveFiles?.length ?? 0) > 0 && (
+                {(confirmRetained.value.entry.modifiedAfterArchiveFiles?.length ?? 0) > 0 && (
                   <p
                     className="safe-delete-safety-bar__desc"
                     data-testid="trash-non-latest-modified-count"
                   >
                     {t('overviewSetup.safeDelete_trashNonLatestModifiedAfter', {
-                      count: pendingConfirmEntry.entry.modifiedAfterArchiveFiles?.length ?? 0,
+                      count: confirmRetained.value.entry.modifiedAfterArchiveFiles?.length ?? 0,
                     })}
                   </p>
                 )}
 
-                {(pendingConfirmEntry.entry.willOverwriteWholeFiles?.length ?? 0) > 0 && (
+                {(confirmRetained.value.entry.willOverwriteWholeFiles?.length ?? 0) > 0 && (
                   <div
                     className="safe-delete-rollback-preview"
                     data-testid="trash-non-latest-overwrite-files"
                   >
                     <strong>{t('overviewSetup.safeDelete_trashNonLatestWholeFilesTitle')}</strong>
                     <ul>
-                      {pendingConfirmEntry.entry.willOverwriteWholeFiles!.map((filePath) => (
+                      {confirmRetained.value.entry.willOverwriteWholeFiles!.map((filePath) => (
                         <li key={filePath}>
                           <code>{filePath}</code>
                         </li>
@@ -664,7 +664,7 @@ export function TrashRestoreDrawer() {
                     disabled={Boolean(restoringOpId)}
                     data-testid="trash-non-latest-confirm-btn"
                     onClick={() => {
-                      void executeRestore(pendingConfirmEntry.entry);
+                      if (pendingConfirmEntry) void executeRestore(pendingConfirmEntry.entry);
                     }}
                   >
                     {t('overviewSetup.safeDelete_trashNonLatestConfirmBtn')}

@@ -37,7 +37,13 @@ import type { DeconWizardMode } from './DeconModeSelector';
 import { estimateDeconScopeHit } from './DeconScopeSelector';
 import { DeconWizardEstimateStep, DeconWizardFormSteps } from './DeconWizardSteps';
 
-export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
+export function DeconNewJobWizard({
+  open = true,
+  onClose,
+}: {
+  open?: boolean;
+  onClose: () => void;
+}) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
   const currentProject = useAppStore((s) => s.currentProject);
@@ -50,7 +56,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const clearDeconMaterialIntent = useAppStore((s) => s.clearDeconMaterialIntent);
   const showToast = useToastStore((s) => s.showToast);
   const titleId = useId('decon-wizard-title');
-  const motion = useDialogMotion(true);
+  const motion = useDialogMotion(open);
 
   const [materialId, setMaterialId] = useState('');
   const [wizardMode, setWizardMode] = useState<DeconWizardMode>('style_only');
@@ -62,7 +68,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const [reviewGates, setReviewGates] = useState(true);
   const [budgetInput, setBudgetInput] = useState('');
   const [busy, setBusy] = useState(false);
-  useModalStackRegistration('decon-new-job-wizard', true, 'dialog', () => {
+  useModalStackRegistration('decon-new-job-wizard', open, 'dialog', () => {
     if (!busy) onClose();
   });
   const [dimPreviewOpen, setDimPreviewOpen] = useState(false);
@@ -75,6 +81,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
   const [pool, setPool] = useState<MaterialSummary[] | null>(null);
   const projectId = currentProject?.projectId ?? null;
   useEffect(() => {
+    if (!open) return;
     let cancelled = false;
     setPool(null);
     (async () => {
@@ -93,13 +100,13 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [open, projectId]);
 
   const { eligible, excluded } = useMemo(() => deconEligibleMaterials(pool ?? []), [pool]);
   const selectedMaterial = eligible.find((m) => m.materialId === materialId);
 
   useEffect(() => {
-    if (pool === null || materialIntent === null) return;
+    if (!open || pool === null || materialIntent === null) return;
     const projectMatches =
       materialIntent.scope !== 'project' ||
       (projectId !== null && materialIntent.projectId === projectId);
@@ -108,7 +115,7 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
       : undefined;
     if (target !== undefined) setMaterialId(target.materialId);
     consumeDeconMaterialIntent();
-  }, [pool, materialIntent, projectId, eligible, consumeDeconMaterialIntent]);
+  }, [open, pool, materialIntent, projectId, eligible, consumeDeconMaterialIntent]);
 
   const prevProjectIdRef = useRef(projectId);
   useEffect(() => {
@@ -116,8 +123,27 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
     prevProjectIdRef.current = projectId;
     setMaterialId('');
     setScope(DEFAULT_DECON_SCOPE);
-    clearDeconMaterialIntent();
-  }, [projectId, clearDeconMaterialIntent]);
+    if (open) clearDeconMaterialIntent();
+  }, [open, projectId, clearDeconMaterialIntent]);
+
+  const prevOpenRef = useRef(open);
+  useEffect(() => {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened) return;
+    setMaterialId('');
+    setWizardMode('style_only');
+    setTier('coarse');
+    setDims([]);
+    setScope(DEFAULT_DECON_SCOPE);
+    setConcurrency(DECON_DEFAULT_CONCURRENCY);
+    setExtractionOverride(undefined);
+    setReviewGates(true);
+    setBudgetInput('');
+    setDimPreviewOpen(false);
+    setCreated(null);
+    setBusy(false);
+  }, [open]);
 
   const switchTier = (next: DeconTier) => {
     if (next === tier) return;
@@ -208,12 +234,14 @@ export function DeconNewJobWizard({ onClose }: { onClose: () => void }) {
         t('decon.toast.startFailed', { message: err instanceof Error ? err.message : String(err) }),
         'error',
       );
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <Dialog
-      open
+      open={open}
       modalType="modal"
       {...motion.dialog}
       onOpenChange={(_event, data) => {

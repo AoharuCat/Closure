@@ -1,13 +1,8 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type HTMLAttributes,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
+import { useId, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { useMountedOnce, useRetainedValue } from '../../hooks/useRetainedValue';
 import { FluentIcon } from '../fluent';
 import { SpringCollapse } from '../motion';
+import type { SpringCollapseMountStrategy } from '../motion/SpringCollapse';
 import './settingsCard.css';
 
 /**
@@ -211,7 +206,7 @@ export type SettingsExpanderProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'
   onExpandedChange?: (expanded: boolean) => void;
   /**
    * 收起时保留内容（不卸载，仍保留 `SpringCollapse` 高度动效并挂 `inert` 与
-   * `aria-hidden` 防键盘穿透）。展开区里有本地草稿等不能丢的状态时用；默认收起即卸载。
+   * `visibility: hidden` 防键盘穿透）。展开区里有本地草稿等不能丢的状态时用；默认收起即卸载。
    */
   keepMounted?: boolean;
   /**
@@ -248,19 +243,23 @@ export function SettingsExpander({
   const [expandedState, setExpandedState] = useState(defaultExpanded);
   const controlled = expandedProp !== undefined;
   const expanded = controlled ? expandedProp : expandedState;
-  const hasBeenExpandedRef = useRef(expanded);
-  if (expanded) {
-    hasBeenExpandedRef.current = true;
-  }
+  const hasBeenExpanded = useMountedOnce(expanded);
   const baseId = useId();
   const headerId = `${baseId}-header`;
   const bodyId = `${baseId}-body`;
-  const shouldRenderBody = !lazy || expanded || (keepMounted && hasBeenExpandedRef.current);
-  const resolvedChildren = shouldRenderBody
+  const mountStrategy: SpringCollapseMountStrategy = !lazy
+    ? 'always'
+    : keepMounted
+      ? 'after-open'
+      : 'unmount';
+  const shouldRenderBody = !lazy || expanded || (keepMounted && hasBeenExpanded);
+  const renderedChildren = shouldRenderBody
     ? typeof children === 'function'
       ? children()
       : children
     : null;
+  const retainedChildren = useRetainedValue(renderedChildren);
+  const bodyChildren = shouldRenderBody ? renderedChildren : retainedChildren;
 
   const toggle = () => {
     const next = !expanded;
@@ -315,19 +314,17 @@ export function SettingsExpander({
           <FluentIcon name="chevronDown" className="closure-settings-expander__chevron" />
         </button>
       </div>
-      {shouldRenderBody ? (
-        <SpringCollapse
-          open={expanded}
-          keepMounted={keepMounted}
-          id={bodyId}
-          className="closure-settings-expander__body"
-          contentClassName="closure-settings-expander__content"
-          role="group"
-          aria-labelledby={headerId}
-        >
-          {resolvedChildren}
-        </SpringCollapse>
-      ) : null}
+      <SpringCollapse
+        open={expanded}
+        mountStrategy={mountStrategy}
+        id={bodyId}
+        className="closure-settings-expander__body"
+        contentClassName="closure-settings-expander__content"
+        role="group"
+        aria-labelledby={headerId}
+      >
+        {bodyChildren}
+      </SpringCollapse>
     </div>
   );
 }

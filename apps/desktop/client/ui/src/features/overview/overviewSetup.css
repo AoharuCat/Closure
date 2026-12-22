@@ -11,7 +11,6 @@
 }
 
 .overview-collapse-host {
-  display: flow-root;
   padding: 0;
 }
 .overview-collapse-host--full {
@@ -94,6 +93,14 @@
   margin: 0;
 }
 
+.overview-setup-deck__title-wrap {
+  gap: 0;
+}
+
+.overview-header-badges-collapse {
+  max-width: 100%;
+}
+
 .overview-setup-deck__subtitle,
 .overview-guardrails__subtitle,
 .decon-ruler-dialog__empty-desc {
@@ -101,6 +108,10 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--colorNeutralForeground3, var(--on-surface-variant));
+}
+
+.overview-setup-deck__subtitle {
+  padding-top: 6px;
 }
 
 .overview-setup-deck .overview-deck-toggle-btn {
@@ -1228,7 +1239,6 @@
 
 .overview-guardrails.is-collapsed {
   gap: 0;
-  padding: 16px 24px;
 }
 
 .overview-guardrails .overview-guardrails__toggle-btn {

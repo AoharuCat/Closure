@@ -15,6 +15,7 @@ import type {
   StudioWireResult,
 } from '@closure/shared-contracts/contracts/image-studio';
 import { imageOperationStartSchema } from '@closure/shared-contracts/contracts/image-operation';
+import { useRetainedOpenValue } from '../../../../shared/hooks/useDialogExitLifecycle';
 import type { ImageOperationStart } from '@closure/shared-contracts/contracts/image-operation';
 import {
   Badge,
@@ -61,7 +62,6 @@ import {
   estimateVisualBatchAnlas,
   snapVisualDimensionToMultipleOf64,
 } from './visualStudioWave6Helpers';
-
 export interface AtlasImageStudioLaunchBrief {
   requestId: number;
   locationCardId?: string;
@@ -109,7 +109,6 @@ type Props = {
   onLoadIntoComposerTab?: (payload: LoadIntoComposerTabPayload) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
-
 export const useStudioOperationStyles = makeStyles({
   root: { flexShrink: 0, minWidth: 0 },
   body: { '&&': { overflow: 'visible', padding: tokens.spacingHorizontalL } },
@@ -183,13 +182,11 @@ export const useStudioOperationStyles = makeStyles({
     '&[hidden]': { display: 'none' },
   },
 });
-
 function sameUsage(a: MediaUseTarget, b: MediaUseTarget) {
   return a.kind === b.kind && a.subjectId === b.subjectId && a.slot === b.slot;
 }
 
 const ATLAS_LANDMARK_REF_RE = /\[atlas-landmark:([^|\]]+)\|([^\]]*)\]/;
-
 function normalizeAssetRelativePath(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw
@@ -259,7 +256,6 @@ export function StudioOperationPanel(props: Props) {
   const assetCards = useAppStore((s) => s.creativeFields?.asset_cards);
   const visualAssets = useAppStore((s) => s.visualAssets);
   const showToast = useToastStore((s) => s.showToast);
-
   const [sourceId, setSourceId] = useState(studio.context?.sourceId ?? '');
   const [historyId, setHistoryId] = useState('');
   const [usageId, setUsageId] = useState('');
@@ -280,7 +276,6 @@ export function StudioOperationPanel(props: Props) {
     message: string;
   } | null>(null);
   const [clearingUnknown, setClearingUnknown] = useState(false);
-
   const handleClearUnknown = async () => {
     const connId = operations.operation?.target.connectionId;
     const clearFn =
@@ -304,7 +299,6 @@ export function StudioOperationPanel(props: Props) {
       setClearingUnknown(false);
     }
   };
-
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -325,8 +319,10 @@ export function StudioOperationPanel(props: Props) {
     relativePath: string;
     selectedKey: string;
   } | null>(null);
-  const baseMapDialogMotion = useDialogMotion(baseMapDialog !== null);
-  const landmarkDialogMotion = useDialogMotion(landmarkDialog !== null);
+  const baseMapRetained = useRetainedOpenValue(baseMapDialog);
+  const landmarkRetained = useRetainedOpenValue(landmarkDialog);
+  const baseMapDialogMotion = useDialogMotion(baseMapRetained.open);
+  const landmarkDialogMotion = useDialogMotion(landmarkRetained.open);
 
   const dismissBaseMapDialog = useCallback(() => {
     if (!atlasActionBusy) setBaseMapDialog(null);
@@ -1448,9 +1444,9 @@ export function StudioOperationPanel(props: Props) {
           )}
         </div>
       </PanelBody>
-      {baseMapDialog && (
+      {baseMapRetained.mounted && baseMapRetained.value && (
         <Dialog
-          open
+          open={baseMapRetained.open}
           modalType="modal"
           {...baseMapDialogMotion.dialog}
           onOpenChange={(_, data) => {
@@ -1466,7 +1462,7 @@ export function StudioOperationPanel(props: Props) {
               <DialogContent>
                 <Field label={t('imageStudio.atlas.selectMapLabel')}>
                   <Select
-                    value={baseMapDialog.selectedMapId}
+                    value={baseMapRetained.value.selectedMapId}
                     disabled={atlasActionBusy}
                     data-testid="studio-atlas-map-select"
                     onChange={(event) =>
@@ -1493,14 +1489,18 @@ export function StudioOperationPanel(props: Props) {
                 </Button>
                 <Button
                   appearance="primary"
-                  disabled={atlasActionBusy || !baseMapDialog.selectedMapId}
-                  data-testid="studio-atlas-map-confirm-btn"
-                  onClick={() =>
-                    void executeAdoptBaseImage(
-                      baseMapDialog.selectedMapId,
-                      baseMapDialog.relativePath,
-                    )
+                  disabled={
+                    atlasActionBusy || !baseMapRetained.open || !baseMapRetained.value.selectedMapId
                   }
+                  data-testid="studio-atlas-map-confirm-btn"
+                  onClick={() => {
+                    if (baseMapDialog) {
+                      void executeAdoptBaseImage(
+                        baseMapDialog.selectedMapId,
+                        baseMapDialog.relativePath,
+                      );
+                    }
+                  }}
                 >
                   {t('imageStudio.atlas.selectMapConfirm')}
                 </Button>
@@ -1509,9 +1509,9 @@ export function StudioOperationPanel(props: Props) {
           </DialogSurface>
         </Dialog>
       )}
-      {landmarkDialog && (
+      {landmarkRetained.mounted && landmarkRetained.value && (
         <Dialog
-          open
+          open={landmarkRetained.open}
           modalType="modal"
           {...landmarkDialogMotion.dialog}
           onOpenChange={(_, data) => {
@@ -1527,7 +1527,7 @@ export function StudioOperationPanel(props: Props) {
               <DialogContent>
                 <Field label={t('imageStudio.atlas.bindLandmarkLabel')}>
                   <Select
-                    value={landmarkDialog.selectedKey}
+                    value={landmarkRetained.value.selectedKey}
                     disabled={atlasActionBusy}
                     data-testid="studio-atlas-landmark-select"
                     onChange={(event) =>
@@ -1555,7 +1555,7 @@ export function StudioOperationPanel(props: Props) {
                 </Button>
                 <Button
                   appearance="primary"
-                  disabled={atlasActionBusy || !landmarkDialog.selectedKey}
+                  disabled={atlasActionBusy || !landmarkRetained.value.selectedKey}
                   data-testid="studio-atlas-landmark-confirm-btn"
                   onClick={() => void handleConfirmBindLandmark()}
                 >

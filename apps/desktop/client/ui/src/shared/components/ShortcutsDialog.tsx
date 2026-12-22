@@ -13,7 +13,7 @@ import {
 import { useDialogMotion } from './settings/useDialogMotion';
 import { useModalStackRegistration } from '../store/modalStackStore';
 
-type Props = { onClose: () => void };
+type Props = { open?: boolean; onClose: () => void };
 
 function buildShortcutSections() {
   return [
@@ -72,15 +72,15 @@ function buildShortcutSections() {
   ];
 }
 
-export function ShortcutsDialog({ onClose }: Props) {
+export function ShortcutsDialog({ open = true, onClose }: Props) {
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
   const { t } = useI18n(resolvedLocale);
-  const motion = useDialogMotion();
+  const motion = useDialogMotion(open);
   const sections = buildShortcutSections();
-  useModalStackRegistration('shortcuts-dialog', true, 'dialog', onClose);
+  useModalStackRegistration('shortcuts-dialog', open, 'dialog', onClose);
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(_, data) => {
         if (!data.open) onClose();
       }}

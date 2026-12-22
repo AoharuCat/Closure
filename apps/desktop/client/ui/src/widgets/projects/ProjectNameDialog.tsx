@@ -15,6 +15,7 @@ import { useDialogMotion } from '../../shared/components/settings/useDialogMotio
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 
 type ProjectNameDialogProps = {
+  open?: boolean;
   title: string;
   label: string;
   initialName: string;
@@ -26,6 +27,7 @@ type ProjectNameDialogProps = {
 };
 
 export function ProjectNameDialog({
+  open = true,
   title,
   label,
   initialName,
@@ -39,18 +41,22 @@ export function ProjectNameDialog({
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const motion = useDialogMotion();
+  const motion = useDialogMotion(open);
 
   const handleClose = useCallback(() => {
     if (!submitting) onClose();
   }, [onClose, submitting]);
 
-  useModalStackRegistration('project-name-dialog', true, 'dialog', handleClose);
+  useModalStackRegistration('project-name-dialog', open, 'dialog', handleClose);
 
   useEffect(() => {
+    if (!open) return;
+    setName(initialName);
+    setError(null);
+    setSubmitting(false);
     inputRef.current?.focus();
     inputRef.current?.select();
-  }, []);
+  }, [open, initialName]);
 
   const handleSubmit = async () => {
     const trimmed = name.trim();
@@ -69,7 +75,7 @@ export function ProjectNameDialog({
 
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(_, data) => {
         if (!data.open) handleClose();
       }}

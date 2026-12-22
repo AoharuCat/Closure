@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
@@ -61,7 +62,6 @@ import { computeGraph, type GraphLine, type GraphNode } from './timelineGraphLay
 import { useProjectCloudSync, cloudSyncErrorKey } from '../cloud-sync/useCloudSyncState';
 import * as gitApi from '../../shared/api/git';
 import './timeline-w7.css';
-
 const TimelineCloudSyncSection = lazy(() =>
   import('../cloud-sync/TimelineCloudSyncSection').then((m) => ({
     default: m.TimelineCloudSyncSection,
@@ -73,7 +73,6 @@ const CloudSyncConflictDrawer = lazy(() =>
   })),
 );
 export { computeGraph, type GraphLine, type GraphNode };
-
 const DEFAULT_OPEN_SWITCHER_EVENT = 'closure:open-timeline-branch-switcher';
 
 function errorReason(err: unknown): string {
@@ -378,6 +377,7 @@ export function TimelinePanel() {
   const [inspectTarget, setInspectTarget] = useState<{ oid: string; filepath: string } | null>(
     null,
   );
+  const inspectRetained = useRetainedOpenValue(inspectTarget);
   const [atlasDiffSummary, setAtlasDiffSummary] = useState<AtlasCommitDiffSummary | null>(null);
 
   const projectDir = currentProject?.path ?? null;
@@ -1696,12 +1696,12 @@ export function TimelinePanel() {
           </div>
         </div>
       </CollapseMotion>
-      {inspectTarget && projectDir && (
+      {inspectRetained.mounted && inspectRetained.value && projectDir && (
         <TimelineFileDiffDrawer
-          open={Boolean(inspectTarget)}
+          open={inspectRetained.open}
           projectDir={projectDir}
-          oid={inspectTarget.oid}
-          filepath={inspectTarget.filepath}
+          oid={inspectRetained.value.oid}
+          filepath={inspectRetained.value.filepath}
           loadFileDetail={loadFileDetailForDrawer}
           onClose={() => setInspectTarget(null)}
           t={t}

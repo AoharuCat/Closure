@@ -27,6 +27,7 @@ import {
 } from '../../shared/components/panel';
 import { ContentTransition, StaggerGroup } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
+import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
@@ -66,7 +67,6 @@ import {
 } from './MaterialMediaEvidenceSection';
 import { materialDistillBadge } from '../craft/craftView';
 import { resolveUiAllowAdult } from '../craft/craftHubNavigation';
-
 const LOCAL_VIDEO_MAX_MB = Math.round(LOCAL_VIDEO_MAX_FILE_BYTES / (1024 * 1024));
 const GLOBAL_PREVIEW_CHUNK_CHARS = 24_000;
 
@@ -120,6 +120,7 @@ export function MaterialsPage() {
   const setActivePage = useAppStore((s) => s.setActivePage);
   const openSettingsSection = useAppStore((s) => s.openSettingsSection);
   const [onlineImportOpen, setOnlineImportOpen] = useState(false);
+  const onlineImportMounted = useFirstOpenMount(onlineImportOpen);
   const library = useGlobalMaterialLibrary(t, onlineImportOpen);
   const globalWritesBlocked = materialsScope === 'global' && !library.ready;
   const isSandbox = isShowcaseSandboxProjectLike(currentProject);
@@ -157,7 +158,6 @@ export function MaterialsPage() {
     void loadMaterialsList(false);
     void loadCraftDistillLedgers(false);
   }, [loadMaterialsList, loadCraftDistillLedgers, currentProject?.path, currentProject?.projectId]);
-
   const importTargetUnchanged = (
     expectedScope: 'project' | 'global',
     expectedProjectId: string | null,
@@ -171,7 +171,6 @@ export function MaterialsPage() {
         (latest.currentProject?.projectId ?? null) === expectedProjectId)
     );
   };
-
   const runImport = async (batch: MaterialsImportBatchInput, rawCount: number) => {
     if (globalWritesBlockedRef.current) return;
     const size = Array.isArray(batch)
@@ -769,8 +768,9 @@ export function MaterialsPage() {
 
         <div className="materials-master-detail">
           <div className="materials-main-col">
-            {onlineImportOpen && (
+            {onlineImportMounted && (
               <OnlineImportDialog
+                open={onlineImportOpen}
                 globalWritesDisabled={!library.ready}
                 onClose={() => setOnlineImportOpen(false)}
               />

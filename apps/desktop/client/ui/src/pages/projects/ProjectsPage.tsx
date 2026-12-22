@@ -13,6 +13,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { clearLastProject, loadLastProject } from '../../shared/store/workspaceSession';
 import { resolveProjectCoverPath } from '../../shared/utils/projectCoverUrl';
 import { useOpenProject } from '../../shared/hooks/useOpenProject';
+import { useFirstOpenMount, useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { ProjectCard } from '../../widgets/projects/ProjectCard';
 import { ProjectNameDialog } from '../../widgets/projects/ProjectNameDialog';
 import { ProjectsEmptyState } from '../../widgets/projects/ProjectsEmptyState';
@@ -51,11 +52,13 @@ export function ProjectsPage() {
   const requestConfirm = useConfirmStore((state) => state.requestConfirm);
   const showToast = useToastStore((state) => state.showToast);
   const [showNew, setShowNew] = useState(false);
+  const newDialogMounted = useFirstOpenMount(showNew);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<ProjectSortMode>('recent');
   const [contextMenu, setContextMenu] = useState<ProjectContextMenu | null>(null);
   const [nameAction, setNameAction] = useState<ProjectNameAction | null>(null);
+  const nameDialog = useRetainedOpenValue(nameAction);
   const [mutatingPath, setMutatingPath] = useState<string | null>(null);
   const refreshVersionRef = useRef(0);
   const handleOpen = useOpenProject();
@@ -63,10 +66,8 @@ export function ProjectsPage() {
   const showPortraits = usePortraitsEnabled();
   // 问候按进入项目页时的本地时段取一次（页面每次回到项目页都会重新挂载）。
   const [greetingHour] = useState(() => new Date().getHours());
-
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const showFilterToolbar = recentProjects.length >= 2 || normalizedQuery.length > 0;
-
   const visibleProjects = useMemo(() => {
     const deduped: ProjectMeta[] = [];
     const seen = new Set<string>();
@@ -89,7 +90,6 @@ export function ProjectsPage() {
     }
     return filtered;
   }, [normalizedQuery, recentProjects, resolvedLocale, sortMode]);
-
   const refreshRecentProjects = useCallback(async () => {
     if (!window.closureDesktop?.fs?.pathExists || refreshing || mutatingPath) return;
     const refreshVersion = ++refreshVersionRef.current;
@@ -131,7 +131,6 @@ export function ProjectsPage() {
             return cleanProject;
           }
           if (!exists) return null;
-
           if (fromRegistry) {
             let coverImage = cleanProject.coverImage;
             if (coverImage) {
@@ -177,12 +176,10 @@ export function ProjectsPage() {
       if (refreshVersion === refreshVersionRef.current) setRefreshing(false);
     }
   }, [mutatingPath, recentProjects, refreshing, replaceRecentProjects]);
-
   const invalidateRefresh = useCallback(() => {
     refreshVersionRef.current += 1;
     setRefreshing(false);
   }, []);
-
   const releaseActiveProjectForLifecycle = useCallback(
     async (targetPath: string, mode: 'delete' | 'rename'): Promise<boolean> => {
       if (sameProjectPath(useAppStore.getState().currentProject?.path, targetPath)) {
@@ -481,7 +478,7 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      {showNew && <NewProjectDialog onClose={() => setShowNew(false)} />}
+      {newDialogMounted && <NewProjectDialog open={showNew} onClose={() => setShowNew(false)} />}
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}
@@ -490,29 +487,32 @@ export function ProjectsPage() {
           onClose={() => setContextMenu(null)}
         />
       )}
-      {nameAction && (
+      {nameDialog.mounted && nameDialog.value && (
         <ProjectNameDialog
-          key={`${nameAction.mode}:${nameAction.project.path}`}
+          open={nameDialog.open}
+          key={`${nameDialog.value.mode}:${nameDialog.value.project.path}`}
           title={
-            nameAction.mode === 'duplicate'
+            nameDialog.value.mode === 'duplicate'
               ? t('projects.duplicateProject')
               : t('projects.renameProject')
           }
           label={
-            nameAction.mode === 'duplicate'
+            nameDialog.value.mode === 'duplicate'
               ? t('projects.duplicateName')
               : t('projects.projectName')
           }
           initialName={
-            nameAction.mode === 'duplicate'
-              ? t('projects.duplicateNameDefault', { name: nameAction.project.name })
-              : nameAction.project.name
+            nameDialog.value.mode === 'duplicate'
+              ? t('projects.duplicateNameDefault', { name: nameDialog.value.project.name })
+              : nameDialog.value.project.name
           }
           confirmLabel={
-            nameAction.mode === 'duplicate' ? t('projects.duplicate') : t('projects.rename')
+            nameDialog.value.mode === 'duplicate' ? t('projects.duplicate') : t('projects.rename')
           }
           busyLabel={
-            nameAction.mode === 'duplicate' ? t('projects.duplicating') : t('projects.renaming')
+            nameDialog.value.mode === 'duplicate'
+              ? t('projects.duplicating')
+              : t('projects.renaming')
           }
           cancelLabel={t('projects.cancel')}
           onSubmit={handleNameSubmit}

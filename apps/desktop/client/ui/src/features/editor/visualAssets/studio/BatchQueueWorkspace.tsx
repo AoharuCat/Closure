@@ -24,6 +24,7 @@ import {
   Textarea,
 } from '../../../../shared/components/fluent';
 import { AppDialog } from '../../../../shared/components/shells';
+import { useRetainedOpenValue } from '../../../../shared/hooks/useDialogExitLifecycle';
 import { AnimatedMetric, ContentTransition } from '../../../../shared/components/motion';
 import { visualStudioApi } from '../../../../shared/api/visualStudioApi';
 import { useAppStore } from '../../../../shared/store/appStore';
@@ -42,7 +43,6 @@ import {
 } from './visualStudioWave6Helpers';
 import { readProjectVisualDraft, useVisualStudioDraftStore } from './visualStudioDraftStore';
 import { BatchPausedQueueBar } from './BatchPausedQueueBar';
-
 const TERMINAL_JOB_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 export interface BatchQueueWorkspaceProps {
@@ -226,6 +226,8 @@ export function BatchQueueWorkspace({
   };
   const [authDialog, setAuthDialog] = useState<PendingAuthDialogState | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<VisualAssetRecord | null>(null);
+  const authRetained = useRetainedOpenValue(authDialog);
+  const deleteRetained = useRetainedOpenValue(deleteTarget);
   const [authBusy, setAuthBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [resumingJobIds, setResumingJobIds] = useState<Record<string, boolean>>({});
@@ -248,7 +250,6 @@ export function BatchQueueWorkspace({
   const dismissAuthDialog = useCallback(() => {
     if (!authBusy) setAuthDialog(null);
   }, [authBusy]);
-
   const dismissDeleteDialog = useCallback(() => {
     if (!deleteBusy) setDeleteTarget(null);
   }, [deleteBusy]);
@@ -279,7 +280,6 @@ export function BatchQueueWorkspace({
       unsubscribe();
     };
   }, [projectId]);
-
   const activeSize = useMemo(
     () => BATCH_SIZE_PRESETS.find((p) => p.key === batchSizeKey) ?? BATCH_SIZE_PRESETS[0],
     [batchSizeKey],
@@ -288,7 +288,6 @@ export function BatchQueueWorkspace({
     const parsed = Math.floor(Number(batchSteps));
     return Number.isFinite(parsed) && parsed >= 1 && parsed <= 50 ? parsed : 28;
   }, [batchSteps]);
-
   const parsedMatrixDims = useMemo(() => {
     const subjects = dimSubjects
       .split('\n')
@@ -305,7 +304,6 @@ export function BatchQueueWorkspace({
     const factor = Math.max(1, Math.min(8, Number(repeatFactor) || 1));
     return { subjects, actions, styles, factor };
   }, [dimSubjects, dimActions, dimStyles, repeatFactor]);
-
   const matrixCombinations = useMemo(() => {
     const { subjects, actions, styles, factor } = parsedMatrixDims;
     const out: string[] = [];
@@ -1442,10 +1440,10 @@ export function BatchQueueWorkspace({
       </div>
 
       {/* Mandatory Explicit Authorization & stopAnlas Breaker Dialog (unified AppDialog + modalStackStore) */}
-      {authDialog && (
+      {authRetained.mounted && authRetained.value && (
         <AppDialog
           modalId="visual-batch-auth-dialog"
-          open
+          open={authRetained.open}
           priority="dialog"
           showCloseButton={false}
           closeOnBackdropClick={!authBusy}
@@ -1483,7 +1481,7 @@ export function BatchQueueWorkspace({
               <span>{t('imageStudio.workbench.batch.confirmTotalImages')}</span>
               <strong>
                 {t('imageStudio.workbench.batch.imageCountValue', {
-                  count: authDialog.totalImages,
+                  count: authRetained.value.totalImages,
                 })}
               </strong>
             </div>
@@ -1492,18 +1490,18 @@ export function BatchQueueWorkspace({
               <div className="vs-row">
                 <strong data-testid="vs-auth-estimated-anlas">
                   {t('imageStudio.workbench.director.estimatedPointsShort', {
-                    count: authDialog.estimatedAnlas,
+                    count: authRetained.value.estimatedAnlas,
                   })}
                 </strong>
               </div>
             </div>
-            {authDialog.compiledPrompt && (
+            {authRetained.value.compiledPrompt && (
               <div className="vs-stack-sm">
                 <span className="vs-capsule-label">
                   {t('imageStudio.workbench.batch.compiledPromptSample')}
                 </span>
                 <pre className="vs-code-block" data-testid="vs-auth-prompt-preview">
-                  {authDialog.compiledPrompt}
+                  {authRetained.value.compiledPrompt}
                 </pre>
               </div>
             )}
@@ -1521,10 +1519,10 @@ export function BatchQueueWorkspace({
       )}
 
       {/* Asset Delete Secondary Confirmation Dialog (unified AppDialog + modalStackStore) */}
-      {deleteTarget && (
+      {deleteRetained.mounted && deleteRetained.value && (
         <AppDialog
           modalId="visual-batch-delete-dialog"
-          open
+          open={deleteRetained.open}
           priority="confirm"
           tone="danger"
           showCloseButton={false}
@@ -1558,7 +1556,9 @@ export function BatchQueueWorkspace({
           }
         >
           <p className="vs-muted">
-            {t('imageStudio.workbench.batch.deleteDialogBody', { assetId: deleteTarget.assetId })}
+            {t('imageStudio.workbench.batch.deleteDialogBody', {
+              assetId: deleteRetained.value.assetId,
+            })}
           </p>
         </AppDialog>
       )}

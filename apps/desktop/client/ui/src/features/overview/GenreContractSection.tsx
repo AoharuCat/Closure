@@ -51,7 +51,6 @@ export function GenreContractSection({
   const showToast = useToastStore((s) => s.showToast);
   const [expanded, setExpanded] = useState(false);
   const [editor, setEditor] = useState<EditorState>(null);
-
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -59,21 +58,18 @@ export function GenreContractSection({
       mountedRef.current = false;
     };
   }, []);
-
   const latestRef = useRef({ projectPath, worldConstitution, commitments });
   latestRef.current = { projectPath, worldConstitution, commitments };
-
-  useEffect(() => {
+  const [prevProjectPath, setPrevProjectPath] = useState(projectPath);
+  if (prevProjectPath !== projectPath) {
+    setPrevProjectPath(projectPath);
     setExpanded(false);
     setEditor(null);
-  }, [projectPath]);
-
+  }
   const isEditing = (kind: ContractKind, mode: 'add' | 'edit', index?: number) =>
     !isReadOnly && editor?.kind === kind && editor.mode === mode && editor.index === index;
-
   const patchEditor = (patch: Partial<{ type: string; content: string }>) =>
     setEditor((cur) => (cur ? { ...cur, ...patch } : cur));
-
   const saveEditor = () => {
     if (isReadOnly || !editor) return;
     const content = editor.content.trim();
@@ -95,7 +91,6 @@ export function GenreContractSection({
     }
     setEditor(null);
   };
-
   function removeItem<T>(
     kind: ContractKind,
     idx: number,
@@ -128,7 +123,6 @@ export function GenreContractSection({
       },
     });
   }
-
   const handleKey = (e: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'Escape') {
@@ -139,7 +133,6 @@ export function GenreContractSection({
       saveEditor();
     }
   };
-
   const editProps = (testId: string, open: () => void) => ({
     role: !isReadOnly ? 'button' : undefined,
     tabIndex: !isReadOnly ? 0 : undefined,
@@ -152,12 +145,10 @@ export function GenreContractSection({
       }
     },
   });
-
   const toggleAdd = (kind: ContractKind) =>
     setEditor((c) =>
       c?.kind === kind && c.mode === 'add' ? null : { kind, mode: 'add', type: '', content: '' },
     );
-
   const renderGroupHead = (kind: ContractKind, titleKey: string, addKey: string) => (
     <div className="overview-contract-group__head">
       <span className="overview-contract-label">{t(titleKey)}</span>
@@ -313,30 +304,37 @@ export function GenreContractSection({
         <div className="overview-setup-deck__title-wrap">
           <div className="overview-setup-deck__title-row">
             <h3 className="overview-section-title">{t('overview.contractSection')}</h3>
-            {!expanded && worldConstitution.length > 0 && (
-              <Badge
-                shape="rounded"
-                appearance="tint"
-                color="informative"
-                data-testid="overview-contract-rules-badge"
-              >
-                {t('overview.contractRulesCount', { count: worldConstitution.length })}
-              </Badge>
-            )}
-            {!expanded && commitments.length > 0 && (
-              <Badge
-                shape="rounded"
-                appearance="tint"
-                color="brand"
-                data-testid="overview-contract-commitments-badge"
-              >
-                {t('overview.contractCommitmentsCount', { count: commitments.length })}
-              </Badge>
-            )}
+            <SpringCollapse
+              open={!expanded && (worldConstitution.length > 0 || commitments.length > 0)}
+              className="overview-header-badges-collapse"
+            >
+              <div className="overview-setup-deck__summary-pills">
+                {worldConstitution.length > 0 && (
+                  <Badge
+                    shape="rounded"
+                    appearance="tint"
+                    color="informative"
+                    data-testid="overview-contract-rules-badge"
+                  >
+                    {t('overview.contractRulesCount', { count: worldConstitution.length })}
+                  </Badge>
+                )}
+                {commitments.length > 0 && (
+                  <Badge
+                    shape="rounded"
+                    appearance="tint"
+                    color="brand"
+                    data-testid="overview-contract-commitments-badge"
+                  >
+                    {t('overview.contractCommitmentsCount', { count: commitments.length })}
+                  </Badge>
+                )}
+              </div>
+            </SpringCollapse>
           </div>
-          {!expanded && (
+          <SpringCollapse open={!expanded}>
             <p className="overview-setup-deck__subtitle">{t('overview.contractSubtitle')}</p>
-          )}
+          </SpringCollapse>
         </div>
         <Button
           size="small"
@@ -359,7 +357,9 @@ export function GenreContractSection({
       </div>
 
       <SpringCollapse
+        key={projectPath ?? '__default__'}
         open={expanded}
+        mountStrategy="after-open"
         id="overview-contract-body"
         className="overview-collapse-host"
       >

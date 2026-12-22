@@ -4,6 +4,7 @@ import { Button, controlSize, FluentIcon, Tooltip } from '../../shared/component
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { canonicalProjectKey } from '../../shared/store/canonicalProjectPath';
+import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import { toRenamableEntityKind } from './helpers';
 import type { RenameEntityCandidate } from './SafeEntityRenameModal';
 
@@ -24,6 +25,7 @@ export function SettingCocreationRenameSlot({
   const projectPath = useAppStore((s) => s.currentProject?.path ?? '');
   const { t } = useI18n(resolvedLocale);
   const [open, setOpen] = useState(false);
+  const modalMounted = useFirstOpenMount(open);
   const prevProjectKeyRef = useRef<string | null>(canonicalProjectKey(projectPath));
 
   // Auto-close project-scoped rename modal when leaving or switching directly from Project A -> Project B (design-system §19.3).
@@ -61,9 +63,9 @@ export function SettingCocreationRenameSlot({
         </Button>
       </Tooltip>
       <Suspense fallback={null}>
-        {open && (
+        {modalMounted && (
           <LazySafeEntityRenameModal
-            open
+            open={open}
             onClose={() => setOpen(false)}
             projectPath={projectPath}
             initialEntity={initialEntity}

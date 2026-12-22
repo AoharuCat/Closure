@@ -74,11 +74,8 @@ import {
   resolveExportWritingRules,
   subscribeWritingRulesCache,
 } from '../../features/writing-rules/writingRulesApi';
-
 export { buildChapterHintMap };
-
 type ExportFormat = 'md' | 'txt' | 'docx' | 'pdf' | 'epub3';
-
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -99,7 +96,6 @@ const EPUB_CRC_TABLE = (() => {
   }
   return table;
 })();
-
 function epubCrc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
@@ -121,7 +117,6 @@ function createStoredZipBytes(
     offset: number;
     flags: number;
   }> = [];
-
   const pushU16 = (out: number[], v: number) => {
     out.push(v & 0xff, (v >>> 8) & 0xff);
   };
@@ -131,7 +126,6 @@ function createStoredZipBytes(
   const pushBytes = (out: number[], b: Uint8Array) => {
     for (let i = 0; i < b.length; i++) out.push(b[i]!);
   };
-
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.name);
     const data = entry.bytes;
@@ -139,7 +133,6 @@ function createStoredZipBytes(
     const offset = local.length;
     const flags = entry.utf8Flag === false ? 0 : 0x0800;
     records.push({ nameBytes, data, crc, offset, flags });
-
     pushU32(local, 0x04034b50); // PK\x03\x04
     pushU16(local, 20);
     pushU16(local, flags);
@@ -186,7 +179,6 @@ function createStoredZipBytes(
   pushU32(out, central.length);
   pushU32(out, centralOffset);
   pushU16(out, 0);
-
   const buf = new ArrayBuffer(out.length);
   const view = new Uint8Array(buf);
   view.set(out);
@@ -216,7 +208,6 @@ export function buildEpub3FallbackPackage(input: {
     exportScope,
   });
   let currentVolume = '';
-
   const chapterEntries = resolved.map(({ chapter: ch, heading }, idx) => {
     const num = String(idx + 1).padStart(3, '0');
     const href = `ch-${num}.xhtml`;
@@ -227,7 +218,6 @@ export function buildEpub3FallbackPackage(input: {
         ? `    <p class="volume-title"><strong>${escapeXml(volTitle)}</strong></p>`
         : '';
     if (volTitle) currentVolume = volTitle;
-
     const strippedHeadingBody = prepareChapterBodyForExport(ch.body, ch.title, exportScope);
     const xhtmlBody = markdownToSafeXhtml(strippedHeadingBody, '    ', {
       exportScope,
@@ -249,7 +239,6 @@ export function buildEpub3FallbackPackage(input: {
     ].join('\n');
     return { itemId, href, heading, xhtml };
   });
-
   const navItems = chapterEntries
     .map((c) => `      <li><a href="${c.href}">${escapeXml(c.heading)}</a></li>`)
     .join('\n');
@@ -268,7 +257,6 @@ export function buildEpub3FallbackPackage(input: {
     '</body>',
     '</html>',
   ].join('\n');
-
   const manifestItems = [
     '    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
     ...chapterEntries.map(
@@ -293,7 +281,6 @@ export function buildEpub3FallbackPackage(input: {
     '  </spine>',
     '</package>',
   ].join('\n');
-
   const containerXml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">',
@@ -302,7 +289,6 @@ export function buildEpub3FallbackPackage(input: {
     '  </rootfiles>',
     '</container>',
   ].join('\n');
-
   return createStoredZipBytes([
     // EPUB 3 OCF spec mandates entry 0 is uncompressed "mimetype" with no extra field and no UTF-8 flag.
     { name: 'mimetype', bytes: encoder.encode('application/epub+zip'), utf8Flag: false },
@@ -502,7 +488,6 @@ export function buildExportVisualBindings(params: {
     }
     return activeAssets.find(predicate);
   };
-
   const relProjectCover = toProjectRelativeAssetPath(params.projectPath, params.projectCoverImage);
   const relProjectCoverKey = relProjectCover
     ? normalizeRelativePathForCompare(relProjectCover, { basePath: params.projectPath })
@@ -524,7 +509,6 @@ export function buildExportVisualBindings(params: {
       !/(?:^|[^a-z0-9])(?:vol|phase)[-_]?\d+(?:$|[^0-9])/.test(hay)
     );
   });
-
   const cover = relProjectCover
     ? matchedCoverByPath
       ? toBindingAsset(matchedCoverByPath)
@@ -536,7 +520,6 @@ export function buildExportVisualBindings(params: {
     : matchedCoverByName
       ? toBindingAsset(matchedCoverByName)
       : null;
-
   const rawSelectedList = params.selectedChapters ?? params.novelChapters;
   const selectedIds: string[] = [];
   const selectedOrderMap = new Map<string, number>();
@@ -569,7 +552,6 @@ export function buildExportVisualBindings(params: {
     }
   }
   const selectedIdSet = new Set(selectedIds);
-
   const allChapters = allChapterOrder
     .map((id, idx) => ({ id, idx, rec: chapterRecById.get(id)! }))
     .sort((a, b) => {
@@ -579,7 +561,6 @@ export function buildExportVisualBindings(params: {
       const bNum = typeof bo === 'number' && Number.isFinite(bo) ? bo : b.idx;
       return aNum - bNum || a.idx - b.idx;
     });
-
   const explicitOrders = allChapters
     .map((c) => c.rec.order)
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
@@ -948,7 +929,18 @@ export function buildExportVisualBindings(params: {
   };
 }
 
-export function ExportDialog({ onClose }: { onClose: () => void }) {
+function ExportVisualHydrationGate({
+  projectId,
+  projectPath,
+}: {
+  projectId: string | null;
+  projectPath: string | null;
+}) {
+  useVisualHostHydration({ projectId, projectPath });
+  return null;
+}
+
+export function ExportDialog({ open = true, onClose }: { open?: boolean; onClose: () => void }) {
   const {
     resolvedLocale,
     project,
@@ -968,10 +960,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       visualProposals: s.visualProposals,
     })),
   );
-  useVisualHostHydration({
-    projectId: project?.projectId ?? null,
-    projectPath: project?.path ?? null,
-  });
   const { t } = useI18n(resolvedLocale);
   const showToast = useToastStore((s) => s.showToast);
   const [format, setFormat] = useState<ExportFormat>('md');
@@ -995,13 +983,17 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const openedProjectPathRef = useRef<string | null>(project?.path ?? null);
-  const motion = useDialogMotion();
+  const motion = useDialogMotion(open);
 
-  useModalStackRegistration('export-dialog', true, 'dialog', () => {
+  useModalStackRegistration('export-dialog', open, 'dialog', () => {
     if (!busyRef.current) onCloseRef.current();
   });
 
   useEffect(() => {
+    if (!open) {
+      openedProjectPathRef.current = null;
+      return;
+    }
     const currentPath = project?.path ?? null;
     if (!currentPath) {
       if (!busyRef.current) onCloseRef.current();
@@ -1017,10 +1009,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     if (!openedProjectPathRef.current) {
       openedProjectPathRef.current = currentPath;
     }
-  }, [project?.path]);
+  }, [open, project?.path]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
+    if (!open || typeof window === 'undefined') return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (busyRef.current) return;
@@ -1032,7 +1024,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [open]);
 
   const exportLocaleLabels = useMemo<ExportLocaleLabels>(() => {
     const fallback = resolveExportLocaleLabels(resolvedLocale);
@@ -1064,23 +1056,31 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       },
     };
   }, [resolvedLocale, t]);
-
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
-
+  const prevOpenRef = useRef(open);
   useEffect(() => {
+    const opened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!opened) return;
+    setError(null);
+    setPreflightError(null);
+    setPreflightLoading(false);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return undefined;
     return subscribeWritingRulesCache(() => {
       if (!getCachedWritingRules(project?.path)) setIpcProfile(null);
       setCacheTick((n) => n + 1);
     });
-  }, [project?.path]);
-
+  }, [open, project?.path]);
   useEffect(() => {
     let cancelled = false;
+    if (!open) return undefined;
     setIpcProfile(null);
     if (!project?.path)
       return () => {
@@ -1094,8 +1094,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [project?.path, projectOpenEpoch]);
-
+  }, [open, project?.path, projectOpenEpoch]);
   const effectiveProfile: BookDistributionProfile = useMemo(() => {
     const cached = getCachedWritingRules(project?.path);
     if (cached) return cached.bookDistributionProfile;
@@ -1103,9 +1102,9 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     return resolveFallbackProfile(project, creativeFields as Record<string, unknown> | undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project, creativeFields, ipcProfile, cacheTick]);
-
   useEffect(() => {
     let cancelled = false;
+    if (!open) return undefined;
     if (effectiveProfile !== 'dual_track_hybrid' || !project?.path) {
       setDiskOverrides({});
       return () => {
@@ -1120,8 +1119,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [effectiveProfile, project?.path]);
-
+  }, [open, effectiveProfile, project?.path]);
   const externalOverrides = useMemo<Record<string, ParsedChapterOverrideMeta>>(() => {
     if (effectiveProfile === 'adult_native_r18') return {};
     if (effectiveProfile === 'dual_track_hybrid') {
@@ -1132,7 +1130,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     }
     return readLocalOverridesForProject(project?.path);
   }, [effectiveProfile, project?.path, diskOverrides]);
-
   const chapterHintMap = useMemo(
     () =>
       buildChapterHintMap(
@@ -1142,7 +1139,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       ),
     [novelChapters, creativeFields, externalOverrides],
   );
-
   const previewExcludedLabels = useMemo(() => {
     const out: string[] = [];
     for (const item of chapterHintMap.values()) {
@@ -1150,7 +1146,6 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     }
     return out;
   }, [chapterHintMap]);
-
   const visualOptions = useMemo<ManuscriptExportVisualOptions>(
     () => ({
       includeCover,
@@ -1230,6 +1225,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
+    if (!open) return undefined;
     if (!preflightActive || !project?.path) {
       setPreflightReport(null);
       setPreflightError(null);
@@ -1263,6 +1259,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       cancelled = true;
     };
   }, [
+    open,
     preflightActive,
     project?.path,
     previewVisualOptions,
@@ -1588,45 +1585,146 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog
-      open
-      onOpenChange={(_, data) => {
-        if (!data.open && !busy) onClose();
-      }}
-      {...motion.dialog}
-    >
-      <DialogSurface
-        className="closure-global-dialog closure-global-dialog--sm"
-        {...motion.surface}
+    <>
+      {open && (
+        <ExportVisualHydrationGate
+          projectId={project?.projectId ?? null}
+          projectPath={project?.path ?? null}
+        />
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(_, data) => {
+          if (!data.open && !busy) onClose();
+        }}
+        {...motion.dialog}
       >
-        <DialogBody>
-          <DialogTitle
-            action={
-              <Button
-                appearance="subtle"
-                size="small"
-                icon={<FluentIcon name="close" />}
-                aria-label={t('fluent.close')}
+        <DialogSurface
+          className="closure-global-dialog closure-global-dialog--sm"
+          {...motion.surface}
+        >
+          <DialogBody>
+            <DialogTitle
+              action={
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  icon={<FluentIcon name="close" />}
+                  aria-label={t('fluent.close')}
+                  disabled={busy}
+                  onClick={onClose}
+                />
+              }
+            >
+              {t('export.title')}
+            </DialogTitle>
+            <DialogContent>
+              <p>{t('export.saveBoundary')}</p>
+              {error && <p role="alert">{error}</p>}
+              {busy && <p role="status">{t(`export.phases.${phase}`)}</p>}
+              {effectiveProfile === 'dual_track_hybrid' && (
+                <div
+                  data-testid="export-dual-track-guard"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    padding: '10px 12px',
+                    marginBottom: 10,
+                    borderRadius: 'var(--borderRadiusMedium)',
+                    border: '1px solid var(--colorNeutralStroke2)',
+                    background: 'var(--colorNeutralBackground2)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <strong style={{ fontSize: 12.5 }}>
+                      {t('writingRulesStudio.export.dualTrackTitle')}
+                    </strong>
+                    {dualTrackScope === 'public_only' && (
+                      <Badge
+                        size="small"
+                        appearance="tint"
+                        color={previewExcludedLabels.length > 0 ? 'warning' : 'subtle'}
+                        data-testid="export-excluded-badge"
+                      >
+                        {previewExcludedLabels.length > 0
+                          ? t('writingRulesStudio.export.excludedBadge', {
+                              count: previewExcludedLabels.length,
+                              chapters: previewExcludedLabels.join(', '),
+                            })
+                          : t('writingRulesStudio.export.excludedNoneBadge')}
+                      </Badge>
+                    )}
+                  </div>
+                  <RadioGroup
+                    disabled={busy}
+                    value={dualTrackScope}
+                    aria-label={t('writingRulesStudio.export.dualTrackTitle')}
+                    onChange={(_, data) => setDualTrackScope(data.value as DualTrackExportScope)}
+                  >
+                    <Radio
+                      value="public_only"
+                      data-testid="export-scope-public-only"
+                      label={t('writingRulesStudio.export.scopePublicOnly')}
+                    />
+                    <Radio
+                      value="full_archive"
+                      data-testid="export-scope-full-archive"
+                      label={t('writingRulesStudio.export.scopeFullArchive')}
+                    />
+                  </RadioGroup>
+                </div>
+              )}
+              {effectiveProfile === 'adult_native_r18' && (
+                <div data-testid="export-r18-native-status" style={{ marginBottom: 10 }}>
+                  <Badge
+                    size="small"
+                    appearance="tint"
+                    color="informative"
+                    data-testid="export-r18-native-badge"
+                  >
+                    {t('writingRulesStudio.export.r18NativeBadge', {
+                      count: Array.isArray(novelChapters) ? novelChapters.length : 0,
+                    })}
+                  </Badge>
+                </div>
+              )}
+              <RadioGroup
+                className="export-format-options"
                 disabled={busy}
-                onClick={onClose}
-              />
-            }
-          >
-            {t('export.title')}
-          </DialogTitle>
-          <DialogContent>
-            <p>{t('export.saveBoundary')}</p>
-            {error && <p role="alert">{error}</p>}
-            {busy && <p role="status">{t(`export.phases.${phase}`)}</p>}
-            {effectiveProfile === 'dual_track_hybrid' && (
+                value={format}
+                onChange={(_, data) => {
+                  const next = data.value as ExportFormat;
+                  setFormat(next);
+                  if (next === 'epub3') setIncludeVisuals(true);
+                }}
+                aria-label={t('export.title')}
+              >
+                {(['md', 'txt', 'docx', 'pdf', 'epub3'] as ExportFormat[]).map((value) => (
+                  <Radio
+                    key={value}
+                    value={value}
+                    label={value === 'epub3' ? 'EPUB 3' : value.toUpperCase()}
+                  />
+                ))}
+              </RadioGroup>
+              {/* Wave 9B: Visual export toggle & non-blocking visual preflight checklist */}
               <div
-                data-testid="export-dual-track-guard"
+                data-testid="export-visual-section"
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 8,
+                  marginTop: 12,
                   padding: '10px 12px',
-                  marginBottom: 10,
                   borderRadius: 'var(--borderRadiusMedium)',
                   border: '1px solid var(--colorNeutralStroke2)',
                   background: 'var(--colorNeutralBackground2)',
@@ -1638,287 +1736,186 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 8,
-                    flexWrap: 'wrap',
                   }}
                 >
-                  <strong style={{ fontSize: 12.5 }}>
-                    {t('writingRulesStudio.export.dualTrackTitle')}
-                  </strong>
-                  {dualTrackScope === 'public_only' && (
-                    <Badge
-                      size="small"
-                      appearance="tint"
-                      color={previewExcludedLabels.length > 0 ? 'warning' : 'subtle'}
-                      data-testid="export-excluded-badge"
-                    >
-                      {previewExcludedLabels.length > 0
-                        ? t('writingRulesStudio.export.excludedBadge', {
-                            count: previewExcludedLabels.length,
-                            chapters: previewExcludedLabels.join(', '),
-                          })
-                        : t('writingRulesStudio.export.excludedNoneBadge')}
-                    </Badge>
-                  )}
+                  <Switch
+                    checked={includeVisuals}
+                    disabled={busy}
+                    data-testid="export-include-visuals-switch"
+                    label={t('export.visual.includeSwitch')}
+                    onChange={(_, data) => setIncludeVisuals(Boolean(data.checked))}
+                  />
                 </div>
-                <RadioGroup
-                  disabled={busy}
-                  value={dualTrackScope}
-                  aria-label={t('writingRulesStudio.export.dualTrackTitle')}
-                  onChange={(_, data) => setDualTrackScope(data.value as DualTrackExportScope)}
-                >
-                  <Radio
-                    value="public_only"
-                    data-testid="export-scope-public-only"
-                    label={t('writingRulesStudio.export.scopePublicOnly')}
-                  />
-                  <Radio
-                    value="full_archive"
-                    data-testid="export-scope-full-archive"
-                    label={t('writingRulesStudio.export.scopeFullArchive')}
-                  />
-                </RadioGroup>
-              </div>
-            )}
-
-            {effectiveProfile === 'adult_native_r18' && (
-              <div data-testid="export-r18-native-status" style={{ marginBottom: 10 }}>
-                <Badge
-                  size="small"
-                  appearance="tint"
-                  color="informative"
-                  data-testid="export-r18-native-badge"
-                >
-                  {t('writingRulesStudio.export.r18NativeBadge', {
-                    count: Array.isArray(novelChapters) ? novelChapters.length : 0,
-                  })}
-                </Badge>
-              </div>
-            )}
-
-            <RadioGroup
-              className="export-format-options"
-              disabled={busy}
-              value={format}
-              onChange={(_, data) => {
-                const next = data.value as ExportFormat;
-                setFormat(next);
-                if (next === 'epub3') setIncludeVisuals(true);
-              }}
-              aria-label={t('export.title')}
-            >
-              {(['md', 'txt', 'docx', 'pdf', 'epub3'] as ExportFormat[]).map((value) => (
-                <Radio
-                  key={value}
-                  value={value}
-                  label={value === 'epub3' ? 'EPUB 3' : value.toUpperCase()}
-                />
-              ))}
-            </RadioGroup>
-
-            {/* Wave 9B: Visual export toggle & non-blocking visual preflight checklist */}
-            <div
-              data-testid="export-visual-section"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                marginTop: 12,
-                padding: '10px 12px',
-                borderRadius: 'var(--borderRadiusMedium)',
-                border: '1px solid var(--colorNeutralStroke2)',
-                background: 'var(--colorNeutralBackground2)',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <Switch
-                  checked={includeVisuals}
-                  disabled={busy}
-                  data-testid="export-include-visuals-switch"
-                  label={t('export.visual.includeSwitch')}
-                  onChange={(_, data) => setIncludeVisuals(Boolean(data.checked))}
-                />
-              </div>
-
-              {preflightActive && (
-                <div
-                  data-testid="export-visual-preflight"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                    paddingTop: 6,
-                    borderTop: '1px solid var(--colorNeutralStroke2)',
-                    fontSize: 'var(--fontSizeBase200)',
-                  }}
-                >
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    <Checkbox
-                      checked={includeCover}
-                      disabled={busy}
-                      label={t('export.visual.includeCover')}
-                      onChange={(_, data) => setIncludeCover(Boolean(data.checked))}
-                    />
-                    <Checkbox
-                      checked={includeIllustrations}
-                      disabled={busy}
-                      label={t('export.visual.includeIllustrations')}
-                      onChange={(_, data) => setIncludeIllustrations(Boolean(data.checked))}
-                    />
-                    <Checkbox
-                      checked={publicSafeVisuals}
-                      disabled={busy}
-                      label={t('export.visual.publicSafeVisuals')}
-                      onChange={(_, data) => setPublicSafeVisuals(Boolean(data.checked))}
-                    />
-                  </div>
-
+                {preflightActive && (
                   <div
+                    data-testid="export-visual-preflight"
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
+                      flexDirection: 'column',
+                      gap: 6,
+                      paddingTop: 6,
+                      borderTop: '1px solid var(--colorNeutralStroke2)',
+                      fontSize: 'var(--fontSizeBase200)',
                     }}
                   >
-                    <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <FluentIcon name="sparkle" width={14} height={14} />
-                      <span>{t('export.visual.preflightTitle')}</span>
-                    </strong>
-                    <Button
-                      size="small"
-                      appearance="subtle"
-                      disabled={busy || preflightLoading}
-                      data-testid="export-visual-preflight-refresh"
-                      onClick={() => setPreflightSeq((n) => n + 1)}
-                    >
-                      {preflightLoading ? t('export.visual.checking') : t('export.visual.recheck')}
-                    </Button>
-                  </div>
-
-                  {format === 'txt' && (
-                    <p style={{ margin: 0, color: 'var(--colorNeutralForeground3)' }}>
-                      {t('export.visual.txtPlainHint')}
-                    </p>
-                  )}
-
-                  {preflightError && (
-                    <p style={{ margin: 0, color: 'var(--warning)' }} role="status">
-                      {preflightError}
-                    </p>
-                  )}
-
-                  {preflightReport && (
-                    <div
-                      data-testid="export-preflight-summary"
-                      style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
-                    >
-                      <Badge
-                        size="small"
-                        appearance="tint"
-                        color={preflightReport.hasCover ? 'success' : 'warning'}
-                      >
-                        {preflightReport.hasCover
-                          ? preflightReport.coverDimensions
-                            ? t('export.visual.coverDimensions', {
-                                width: preflightReport.coverDimensions.width,
-                                height: preflightReport.coverDimensions.height,
-                              })
-                            : t('export.visual.coverReady')
-                          : t('export.visual.coverMissing')}
-                      </Badge>
-                      <Badge size="small" appearance="tint" color="informative">
-                        {t('export.visual.volumeCovers', {
-                          covered: preflightReport.volumeCoverCoverage.covered,
-                          total: preflightReport.volumeCoverCoverage.total,
-                        })}
-                      </Badge>
-                      <Badge size="small" appearance="tint" color="subtle">
-                        {t('export.visual.illustrationsCount', {
-                          count:
-                            preflightReport.chapterIllustrationCount +
-                            preflightReport.sceneIllustrationCount,
-                        })}
-                      </Badge>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <Checkbox
+                        checked={includeCover}
+                        disabled={busy}
+                        label={t('export.visual.includeCover')}
+                        onChange={(_, data) => setIncludeCover(Boolean(data.checked))}
+                      />
+                      <Checkbox
+                        checked={includeIllustrations}
+                        disabled={busy}
+                        label={t('export.visual.includeIllustrations')}
+                        onChange={(_, data) => setIncludeIllustrations(Boolean(data.checked))}
+                      />
+                      <Checkbox
+                        checked={publicSafeVisuals}
+                        disabled={busy}
+                        label={t('export.visual.publicSafeVisuals')}
+                        onChange={(_, data) => setPublicSafeVisuals(Boolean(data.checked))}
+                      />
                     </div>
-                  )}
-
-                  {((preflightReport?.issues.length ?? 0) > 0 || unadoptedDraftCount > 0) && (
-                    <ul
-                      data-testid="export-preflight-issues"
+                    <div
                       style={{
-                        margin: 0,
-                        paddingLeft: 16,
                         display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
                       }}
                     >
-                      {preflightReport?.issues.map((issue, idx) => {
-                        const issueKey = `export.visual.issues.${issue.code}`;
-                        const localizedIssue = t(issueKey);
-                        const issueText =
-                          localizedIssue !== issueKey ? localizedIssue : issue.messageZh; // i18n-guard-allow: fallback when key absent
-                        return (
-                          <li
-                            key={`${issue.code}-${issue.subjectId}-${idx}`}
-                            data-preflight-issue={issue.code}
-                            style={{
-                              color:
-                                issue.severity === 'error'
-                                  ? 'var(--error)'
-                                  : issue.severity === 'warning'
-                                    ? 'var(--warning)'
-                                    : 'var(--colorNeutralForeground2)',
-                            }}
-                          >
-                            {issueText}
-                          </li>
-                        );
-                      })}
-                      {unadoptedDraftCount > 0 && (
-                        <li
-                          data-preflight-issue="unadopted_draft_proposals"
-                          style={{ color: 'var(--warning)' }}
+                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <FluentIcon name="sparkle" width={14} height={14} />
+                        <span>{t('export.visual.preflightTitle')}</span>
+                      </strong>
+                      <Button
+                        size="small"
+                        appearance="subtle"
+                        disabled={busy || preflightLoading}
+                        data-testid="export-visual-preflight-refresh"
+                        onClick={() => setPreflightSeq((n) => n + 1)}
+                      >
+                        {preflightLoading
+                          ? t('export.visual.checking')
+                          : t('export.visual.recheck')}
+                      </Button>
+                    </div>
+                    {format === 'txt' && (
+                      <p style={{ margin: 0, color: 'var(--colorNeutralForeground3)' }}>
+                        {t('export.visual.txtPlainHint')}
+                      </p>
+                    )}
+                    {preflightError && (
+                      <p style={{ margin: 0, color: 'var(--warning)' }} role="status">
+                        {preflightError}
+                      </p>
+                    )}
+                    {preflightReport && (
+                      <div
+                        data-testid="export-preflight-summary"
+                        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}
+                      >
+                        <Badge
+                          size="small"
+                          appearance="tint"
+                          color={preflightReport.hasCover ? 'success' : 'warning'}
                         >
-                          {t('export.visual.unadoptedDrafts', { count: unadoptedDraftCount })}
-                        </li>
-                      )}
-                    </ul>
-                  )}
-
-                  <p
-                    data-testid="export-preflight-nonblocking-note"
-                    style={{ margin: 0, color: 'var(--colorNeutralForeground3)' }}
-                  >
-                    {t('export.visual.nonblockingNote')}
-                  </p>
-                </div>
-              )}
-            </div>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={onClose} disabled={busy}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              appearance="primary"
-              onClick={() => {
-                void handleExport();
-              }}
-              disabled={busy}
-            >
-              {busy ? t('export.exporting') : t('export.download')}
-            </Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+                          {preflightReport.hasCover
+                            ? preflightReport.coverDimensions
+                              ? t('export.visual.coverDimensions', {
+                                  width: preflightReport.coverDimensions.width,
+                                  height: preflightReport.coverDimensions.height,
+                                })
+                              : t('export.visual.coverReady')
+                            : t('export.visual.coverMissing')}
+                        </Badge>
+                        <Badge size="small" appearance="tint" color="informative">
+                          {t('export.visual.volumeCovers', {
+                            covered: preflightReport.volumeCoverCoverage.covered,
+                            total: preflightReport.volumeCoverCoverage.total,
+                          })}
+                        </Badge>
+                        <Badge size="small" appearance="tint" color="subtle">
+                          {t('export.visual.illustrationsCount', {
+                            count:
+                              preflightReport.chapterIllustrationCount +
+                              preflightReport.sceneIllustrationCount,
+                          })}
+                        </Badge>
+                      </div>
+                    )}
+                    {((preflightReport?.issues.length ?? 0) > 0 || unadoptedDraftCount > 0) && (
+                      <ul
+                        data-testid="export-preflight-issues"
+                        style={{
+                          margin: 0,
+                          paddingLeft: 16,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        {preflightReport?.issues.map((issue, idx) => {
+                          const issueKey = `export.visual.issues.${issue.code}`;
+                          const localizedIssue = t(issueKey);
+                          const issueText =
+                            localizedIssue !== issueKey ? localizedIssue : issue.messageZh; // i18n-guard-allow: fallback when key absent
+                          return (
+                            <li
+                              key={`${issue.code}-${issue.subjectId}-${idx}`}
+                              data-preflight-issue={issue.code}
+                              style={{
+                                color:
+                                  issue.severity === 'error'
+                                    ? 'var(--error)'
+                                    : issue.severity === 'warning'
+                                      ? 'var(--warning)'
+                                      : 'var(--colorNeutralForeground2)',
+                              }}
+                            >
+                              {issueText}
+                            </li>
+                          );
+                        })}
+                        {unadoptedDraftCount > 0 && (
+                          <li
+                            data-preflight-issue="unadopted_draft_proposals"
+                            style={{ color: 'var(--warning)' }}
+                          >
+                            {t('export.visual.unadoptedDrafts', { count: unadoptedDraftCount })}
+                          </li>
+                        )}
+                      </ul>
+                    )}
+                    <p
+                      data-testid="export-preflight-nonblocking-note"
+                      style={{ margin: 0, color: 'var(--colorNeutralForeground3)' }}
+                    >
+                      {t('export.visual.nonblockingNote')}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+            <DialogActions>
+              <Button onClick={onClose} disabled={busy}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                appearance="primary"
+                onClick={() => {
+                  void handleExport();
+                }}
+                disabled={busy}
+              >
+                {busy ? t('export.exporting') : t('export.download')}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
+    </>
   );
 }

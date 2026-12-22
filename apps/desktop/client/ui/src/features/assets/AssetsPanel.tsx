@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { useFirstOpenMount } from '../../shared/hooks/useDialogExitLifecycle';
 import type { AssetRecord, VisualAssetRecord, VisualStylePack } from '@closure/shared-contracts';
 import {
   Badge,
@@ -117,7 +118,6 @@ type VirtualRow =
       readonly items: readonly UnifiedVisualAsset[];
     }
   | { readonly kind: 'list-row'; readonly key: string; readonly asset: UnifiedVisualAsset };
-
 const IMAGE_FILE_PATTERN = /\.(png|jpe?g|webp|gif|svg)$/i;
 const ATLAS_LANDMARK_REF_RE = /\[atlas-landmark:([^|\]]+)\|([^\]]*)\]/;
 
@@ -227,6 +227,8 @@ export function AssetsPanel() {
   const [selectedLandmarkId, setSelectedLandmarkId] = useState('');
   const mapDialogMotion = useDialogMotion(atlasMapPickerOpen);
   const landmarkDialogMotion = useDialogMotion(atlasLandmarkPickerOpen);
+  const mapDialogMounted = useFirstOpenMount(atlasMapPickerOpen && Boolean(selected));
+  const landmarkDialogMounted = useFirstOpenMount(atlasLandmarkPickerOpen && Boolean(selected));
   useModalStackRegistration('assets-atlas-map-picker-dialog', atlasMapPickerOpen, 'dialog', () => {
     if (!atlasActionBusy) setAtlasMapPickerOpen(false);
   });
@@ -252,12 +254,10 @@ export function AssetsPanel() {
   const [sortMode, setSortMode] = useState<SortMode>('name');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [zipBusy, setZipBusy] = useState(false);
-
   const [failedThumbs, setFailedThumbs] = useState<Set<string>>(new Set());
   const [thumbRetry, setThumbRetry] = useState<Record<string, number>>({});
   const [dragging, setDragging] = useState(false);
   const [gridColumns, setGridColumns] = useState(4);
-
   const dropRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
@@ -2058,9 +2058,9 @@ export function AssetsPanel() {
       )}
 
       {/* World Atlas Map Picker Dialog */}
-      {atlasMapPickerOpen && selected && (
+      {mapDialogMounted && selected && (
         <Dialog
-          open
+          open={atlasMapPickerOpen}
           modalType="modal"
           {...mapDialogMotion.dialog}
           onOpenChange={(_e, data) => {
@@ -2112,9 +2112,9 @@ export function AssetsPanel() {
       )}
 
       {/* World Atlas Landmark Picker Dialog */}
-      {atlasLandmarkPickerOpen && selected && (
+      {landmarkDialogMounted && selected && (
         <Dialog
-          open
+          open={atlasLandmarkPickerOpen}
           modalType="modal"
           {...landmarkDialogMotion.dialog}
           onOpenChange={(_e, data) => {

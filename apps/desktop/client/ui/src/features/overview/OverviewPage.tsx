@@ -28,6 +28,7 @@ import {
 import { PanelEmpty } from '../../shared/components/panel';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { SpringCollapse, useReducedMotion } from '../../shared/components/motion';
+import { useRetainedValue } from '../../shared/hooks/useRetainedValue';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { normalizeProjectPathForCompare, sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -81,14 +82,12 @@ import {
   type NarrativePerspective,
   type PovMode,
   type ProtagonistFocus,
+  type outlineV2Schema,
+  type worldSettingSchema,
+  type assetCardSchema,
+  type creativeBriefSchema,
 } from '@closure/shared-contracts';
 import type { z } from 'zod';
-import type {
-  outlineV2Schema,
-  worldSettingSchema,
-  assetCardSchema,
-  creativeBriefSchema,
-} from '@closure/shared-contracts';
 
 type OutlineV2 = z.infer<typeof outlineV2Schema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
@@ -283,6 +282,7 @@ export function OverviewPage() {
     toProfile: BookDistributionProfile;
     existingChapterCount: number;
   } | null>(null);
+  const retainedModeSwitch = useRetainedValue(pendingModeSwitch);
   const [modeSwitchSubmitting, setModeSwitchSubmitting] = useState(false);
 
   // Identity of the project we last hydrated local fields from. Used to
@@ -1366,7 +1366,7 @@ export function OverviewPage() {
             <div className="overview-setup-deck__title-wrap">
               <div className="overview-setup-deck__title-row">
                 <h3 className="overview-section-title">{t('overviewSetup.deckTitle')}</h3>
-                {!deckExpanded && (
+                <SpringCollapse open={!deckExpanded} className="overview-header-badges-collapse">
                   <div className="overview-setup-deck__summary-pills">
                     <Badge
                       appearance="tint"
@@ -1394,13 +1394,12 @@ export function OverviewPage() {
                       </Badge>
                     ) : null}
                   </div>
-                )}
+                </SpringCollapse>
               </div>
-              {!deckExpanded && (
+              <SpringCollapse open={!deckExpanded}>
                 <p className="overview-setup-deck__subtitle">{t('overviewSetup.deckSubtitle')}</p>
-              )}
+              </SpringCollapse>
             </div>
-
             <Button
               size="small"
               appearance="secondary"
@@ -1420,9 +1419,10 @@ export function OverviewPage() {
               {deckExpanded ? t('overviewSetup.deckCollapse') : t('overviewSetup.deckExpand')}
             </Button>
           </div>
-
           <SpringCollapse
+            key={projectPath ?? '__default__'}
             open={deckExpanded}
+            mountStrategy="after-open"
             id="overview-setup-deck-body"
             className="overview-collapse-host"
           >
@@ -2013,12 +2013,12 @@ export function OverviewPage() {
           }
           onOpenWritingRules={() => setActivePage('writing_rules')}
         />
-        {pendingModeSwitch ? (
+        {retainedModeSwitch ? (
           <ContentModeSwitchConfirmDialog
-            open={true}
-            fromProfile={pendingModeSwitch.fromProfile}
-            toProfile={pendingModeSwitch.toProfile}
-            existingChapterCount={pendingModeSwitch.existingChapterCount}
+            open={pendingModeSwitch !== null}
+            fromProfile={retainedModeSwitch.fromProfile}
+            toProfile={retainedModeSwitch.toProfile}
+            existingChapterCount={retainedModeSwitch.existingChapterCount}
             submitting={modeSwitchSubmitting}
             onCancel={() => !modeSwitchSubmitting && setPendingModeSwitch(null)}
             onConfirm={() => void handleConfirmModeSwitch()}

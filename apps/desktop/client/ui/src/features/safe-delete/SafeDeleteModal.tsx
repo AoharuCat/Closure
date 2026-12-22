@@ -27,6 +27,7 @@ import {
   rollbackLatestChapter,
 } from '../../shared/api/safeDelete';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -39,9 +40,7 @@ import {
   formatVisualBacklinkRefText,
 } from './safeDeleteI18n';
 import './safeDelete.css';
-
 export { buildSafeDeleteTopSummary, formatVisualBacklinkRefText };
-
 export type BlastBucketKey =
   | 'visual_assets'
   | 'scenes'
@@ -50,9 +49,7 @@ export type BlastBucketKey =
   | 'atlas'
   | 'graph'
   | 'derived';
-
 type VisualAssetDeletePolicy = 'keep_referenced_canon' | 'unbind_and_soft_delete_to_trash';
-
 type VisualBacklinkRoleKey =
   | 'safeDelete.visualRoleCover'
   | 'safeDelete.visualRoleCharacter'
@@ -60,7 +57,6 @@ type VisualBacklinkRoleKey =
   | 'safeDelete.visualRoleAtlas'
   | 'safeDelete.visualRoleCard'
   | 'safeDelete.visualRoleOther';
-
 export function classifyBlastRef(ref: DeleteImpactRef): BlastBucketKey {
   const scopeLower = ref.scope.toLowerCase();
   const pathLower = ref.path.toLowerCase();
@@ -162,19 +158,19 @@ export function SafeDeleteModal() {
   const currentProjectName = useAppStore((s) => s.currentProject?.name);
   const { t } = useI18n(resolvedLocale);
   const modalOpen = useSafeDeleteStore((s) => s.modalOpen);
-  const dialogMotion = useDialogMotion(modalOpen);
   const request = useSafeDeleteStore((s) => s.modalRequest);
+  const retained = useRetainedOpenValue(modalOpen ? request : null);
+  const visibleRequest = retained.value;
+  const dialogMotion = useDialogMotion(retained.open);
   const closeModal = useSafeDeleteStore((s) => s.closeModal);
-  useModalStackRegistration('safe-delete-modal', modalOpen, 'confirm', closeModal);
+  useModalStackRegistration('safe-delete-modal', retained.open, 'confirm', closeModal);
   const openTrashDrawer = useSafeDeleteStore((s) => s.openTrashDrawer);
   const bumpTrashRefresh = useSafeDeleteStore((s) => s.bumpTrashRefresh);
-
   const [loading, setLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [report, setReport] = useState<DeleteImpactReport | null>(null);
   const [rollbackPreview, setRollbackPreview] = useState<ExecuteChapterRollbackResult | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-
   const [intermediatePolicy, setIntermediatePolicy] = useState<
     'renumber_shift' | 'preserve_gap_freeze'
   >('preserve_gap_freeze');
@@ -185,25 +181,28 @@ export function SafeDeleteModal() {
     useState<VisualAssetDeletePolicy>('keep_referenced_canon');
   const [confirmUnlock, setConfirmUnlock] = useState(false);
   const [forceHardConflicts, setForceHardConflicts] = useState(false);
-
-  const isRollbackMode = request?.mode === 'chapter_rollback';
-  const isVisualAssetTarget = !isRollbackMode && request?.target?.kind === 'visual_asset';
-
+  const isRollbackMode = visibleRequest?.mode === 'chapter_rollback';
+  const isVisualAssetTarget = !isRollbackMode && visibleRequest?.target?.kind === 'visual_asset';
   const isIntermediateChapterDelete = useMemo(() => {
-    if (!request || request.mode !== 'safe_delete' || request.target?.kind !== 'chapter') {
+    if (
+      !visibleRequest ||
+      visibleRequest.mode !== 'safe_delete' ||
+      visibleRequest.target?.kind !== 'chapter'
+    ) {
       return false;
     }
-    if (request.isIntermediateChapter !== undefined) return request.isIntermediateChapter;
+    if (visibleRequest.isIntermediateChapter !== undefined) {
+      return visibleRequest.isIntermediateChapter;
+    }
     if (novelChapters.length <= 1) return false;
     const maxOrder = Math.max(...novelChapters.map((c) => c.sortOrder ?? 0));
-    const matched = novelChapters.find((c) => c.id === request.target?.id);
+    const matched = novelChapters.find((c) => c.id === visibleRequest.target?.id);
     if (matched) return (matched.sortOrder ?? 0) < maxOrder;
     return (
       report?.recommendedChapterPolicy === 'intermediate_clear_keep_numbering' ||
       report?.recommendedChapterPolicy === 'intermediate_remove_shift_numbering'
     );
-  }, [request, novelChapters, report?.recommendedChapterPolicy]);
-
+  }, [visibleRequest, novelChapters, report?.recommendedChapterPolicy]);
   useEffect(() => {
     if (!modalOpen || !request) return;
     setErrorText(null);
@@ -351,7 +350,7 @@ export function SafeDeleteModal() {
     );
   }, [report, bucketedRefs]);
 
-  if (!modalOpen || !request) return null;
+  if (!retained.mounted || !visibleRequest) return null;
 
   const LOCK_PATTERN = /lock|锁定|解锁/i;
   const isLockedBlocked = Boolean(
@@ -397,7 +396,7 @@ export function SafeDeleteModal() {
   })();
 
   const handleConfirm = async () => {
-    if (!canConfirm) return;
+    if (!canConfirm || !request) return;
     if (isKeepingReferencedCanonImage) {
       closeModal();
       return;
@@ -479,8 +478,8 @@ export function SafeDeleteModal() {
     }
   };
 
-  const targetKindLabel = request.target
-    ? t(`overviewSetup.safeDelete_targetKind_${request.target.kind}`)
+  const targetKindLabel = visibleRequest.target
+    ? t(`overviewSetup.safeDelete_targetKind_${visibleRequest.target.kind}`)
     : t('overviewSetup.safeDelete_targetKind_chapter');
 
   const bucketLabels: ReadonlyArray<{ key: BlastBucketKey; labelKey: string }> = [
@@ -535,7 +534,7 @@ export function SafeDeleteModal() {
 
   return (
     <Dialog
-      open={modalOpen}
+      open={retained.open}
       {...dialogMotion.dialog}
       onOpenChange={(_, data) => {
         if (!data.open && !executing) closeModal();
@@ -572,12 +571,13 @@ export function SafeDeleteModal() {
               </Badge>
               <strong>
                 {isRollbackMode
-                  ? rollbackPreview?.chapterId || request.chapterId || '—'
-                  : request.target?.label || request.target?.id || '—'}
+                  ? rollbackPreview?.chapterId || visibleRequest.chapterId || '—'
+                  : visibleRequest.target?.label || visibleRequest.target?.id || '—'}
               </strong>
-              {request.target?.label && request.target.label !== request.target.id && (
-                <Badge appearance="outline">{request.target.id}</Badge>
-              )}
+              {visibleRequest.target?.label &&
+                visibleRequest.target.label !== visibleRequest.target.id && (
+                  <Badge appearance="outline">{visibleRequest.target.id}</Badge>
+                )}
               {topSummaryText && (
                 <p
                   className="safe-delete-target-bar__summary"
@@ -586,10 +586,10 @@ export function SafeDeleteModal() {
                   {topSummaryText}
                 </p>
               )}
-              {request.reason && (
+              {visibleRequest.reason && (
                 <p className="safe-delete-target-bar__summary">
                   <strong>{t('overviewSetup.safeDelete_proposalReasonLabel')}</strong>
-                  {request.reason}
+                  {visibleRequest.reason}
                 </p>
               )}
             </div>
@@ -1008,7 +1008,7 @@ export function SafeDeleteModal() {
                 icon={<FluentIcon name="history" />}
                 data-testid="safe-delete-open-trash-btn"
                 onClick={() => {
-                  const projectPath = request.projectPath;
+                  const projectPath = visibleRequest.projectPath;
                   closeModal();
                   openTrashDrawer({ projectPath });
                 }}

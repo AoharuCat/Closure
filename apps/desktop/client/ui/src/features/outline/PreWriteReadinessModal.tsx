@@ -20,6 +20,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { closurePaletteThemes, resolveTheme } from '../../shared/themes/fluentTheme';
 import { openOrCreateChapterForEpisode } from './episodeWritingBridge';
@@ -153,14 +154,15 @@ function PreWriteReadinessModalInner() {
   const updateValveResult = usePreWriteReadinessStore((s) => s.updateValveResult);
   const setRechecking = usePreWriteReadinessStore((s) => s.setRechecking);
   const closeValveModal = usePreWriteReadinessStore((s) => s.closeValveModal);
-  const dialogMotion = useDialogMotion(open);
-  useModalStackRegistration('prewrite-readiness-modal', open, 'dialog', () => {
+  const retained = useRetainedOpenValue(open ? payload : null);
+  const dialogMotion = useDialogMotion(retained.open);
+  useModalStackRegistration('prewrite-readiness-modal', retained.open, 'dialog', () => {
     if (!rechecking) closeValveModal();
   });
 
-  if (!open || !payload) return null;
+  if (!retained.mounted || !retained.value) return null;
 
-  const { result, episode, projectPath, action, chapterId } = payload;
+  const { result, episode, projectPath, action, chapterId } = retained.value;
 
   const autoChecks: PreWriteFailedCheck[] =
     result.autoRemediableChecks ??
@@ -277,7 +279,7 @@ function PreWriteReadinessModalInner() {
 
   return (
     <Dialog
-      open={open}
+      open={retained.open}
       {...dialogMotion.dialog}
       onOpenChange={(_, data) => {
         if (!data.open && !rechecking) closeValveModal();

@@ -24,6 +24,7 @@ import {
 } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -36,7 +37,6 @@ import {
   type CalendarMigrationMode,
   type CalendarRulesDraft,
 } from './calendarRulesModel';
-
 type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 type Snapshot = NonNullable<ReturnType<typeof useAppStore.getState>['sceneGraphCommitted']>;
 type Editor = {
@@ -51,9 +51,7 @@ type Preview = {
   result: Extract<ScenePlanChangeResult, { ok: true }>;
 };
 const revision = () => `ui-${crypto.randomUUID()}`;
-const calendarKey = (calendar: AuthorCalendar) =>
-  JSON.stringify([calendar.calendarId, calendar.revision]);
-
+const calendarKey = (c: AuthorCalendar) => JSON.stringify([c.calendarId, c.revision]);
 function TextField({
   label,
   value,
@@ -71,14 +69,18 @@ function TextField({
     </Field>
   );
 }
-
 export function CalendarRulesDialog({ open, onOpenChange }: Props) {
   const path = useAppStore((state) => state.currentProject?.path);
   const epoch = useAppStore((state) => state.sceneGraphEpoch);
-  return open ? <CalendarRulesEditor key={`${path}:${epoch}`} onOpenChange={onOpenChange} /> : null;
+  const session = useRef({ open: false, id: 0 });
+  if (open && !session.current.open) session.current.id += 1;
+  session.current.open = open;
+  const retained = useRetainedOpenValue(open ? `${path}:${epoch}:${session.current.id}` : null);
+  return retained.mounted && retained.value ? (
+    <CalendarRulesEditor key={retained.value} open={retained.open} onOpenChange={onOpenChange} />
+  ) : null;
 }
-
-function CalendarRulesEditor({ onOpenChange }: Pick<Props, 'onOpenChange'>) {
+function CalendarRulesEditor({ open, onOpenChange }: Props) {
   const { snapshot, path, epoch, locale, pending, saveError } = useAppStore(
     useShallow((state) => ({
       snapshot: state.sceneGraphCommitted,
@@ -91,8 +93,8 @@ function CalendarRulesEditor({ onOpenChange }: Pick<Props, 'onOpenChange'>) {
   );
   const { t } = useI18n(locale);
   const title = useId();
-  const motion = useDialogMotion();
-  useModalStackRegistration('calendar-rules-dialog', true, 'dialog', () => onOpenChange(false));
+  const motion = useDialogMotion(open);
+  useModalStackRegistration('calendar-rules-dialog', open, 'dialog', () => onOpenChange(false));
   const [editor, setEditor] = useState<Editor | null>(null);
   const [choices, setChoices] = useState<Record<string, CalendarMigrationMode>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -103,12 +105,12 @@ function CalendarRulesEditor({ onOpenChange }: Pick<Props, 'onOpenChange'>) {
   const [year, setYear] = useState('1');
   const [day, setDay] = useState('1');
   const [dateAnswer, setDateAnswer] = useState<string | null>(null);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (!open) request.current += 1;
+    return () => {
       request.current += 1;
-    },
-    [],
-  );
+    };
+  }, [open]);
   const calendars = snapshot?.graph?.narrativeTime?.calendars ?? [];
   const stale =
     !!editor &&
@@ -124,7 +126,6 @@ function CalendarRulesEditor({ onOpenChange }: Pick<Props, 'onOpenChange'>) {
       ? firstChoice
       : '';
   const disabled = busy || pending || stale;
-
   function start(previous?: AuthorCalendar) {
     if (!snapshot || !path || snapshot.source.work.namespace !== 'project') return;
     request.current += 1;
@@ -261,10 +262,9 @@ function CalendarRulesEditor({ onOpenChange }: Pick<Props, 'onOpenChange'>) {
       setDateAnswer(null);
     }
   }
-
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(_, data) => {
         if (!busy) onOpenChange(data.open);
       }}

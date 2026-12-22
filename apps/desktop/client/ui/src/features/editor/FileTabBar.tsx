@@ -7,6 +7,7 @@ import { ContextMenu, type ContextMenuItem } from '../../shared/components/Conte
 import { Button, FluentIcon, Tooltip, type FluentIconName } from '../../shared/components/fluent';
 import { NavIndicator } from '../../shared/components/NavIndicator';
 import { isMacPlatform } from '../../shared/platform/macosShortcuts';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { ConfirmCloseDialog } from './ConfirmCloseDialog';
 import type { FileTab } from '../../shared/store/fileTabsSlice';
 import './file-editor/editor-overhaul.css';
@@ -171,6 +172,7 @@ export function FileTabBar() {
   const confirmTab = pendingCloseConfirm
     ? openFiles.find((f) => f.path === pendingCloseConfirm)
     : null;
+  const confirmTabRetained = useRetainedOpenValue(confirmTab);
 
   return (
     <>
@@ -346,10 +348,11 @@ export function FileTabBar() {
         />
       )}
 
-      {confirmTab && (
+      {confirmTabRetained.mounted && confirmTabRetained.value && (
         <ConfirmCloseDialog
-          fileName={confirmTab.name}
-          filePath={confirmTab.path}
+          open={confirmTabRetained.open}
+          fileName={confirmTabRetained.value.name}
+          filePath={confirmTabRetained.value.path}
           onClose={cancelCloseConfirm}
         />
       )}

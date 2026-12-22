@@ -7,6 +7,7 @@ import {
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import { registerCloseSaveParticipant } from '../../shared/hooks/closeSaveParticipants';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useAppStore } from '../../shared/store/appStore';
 import { contentModeFromProfile } from '../../shared/store/agentSettingsSlice';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
@@ -79,12 +80,10 @@ export function WritingRulesPage() {
   const { t } = useI18n(resolvedLocale);
   const showToast = useToastStore((s) => s.showToast);
   const isSandboxShowcase = isSandboxShowcaseMeta(project);
-
   const normProjectKey = project?.path ? normalizeProjectPathForCompare(project.path) : '';
   const storeProjectRules = useAppStore((s) =>
     normProjectKey ? s.projectWritingRulesByPath?.[normProjectKey] : undefined,
   );
-
   const [activeTab, setActiveTab] = useWritingRulesTabState();
   const [styleDrawerOpen, setStyleDrawerOpen] = useState(false);
   const [dryRunOpen, setDryRunOpen] = useState(false);
@@ -115,6 +114,7 @@ export function WritingRulesPage() {
     toProfile: BookDistributionProfile;
     existingChapterCount: number;
   } | null>(null);
+  const modeSwitchRetained = useRetainedOpenValue(pendingModeSwitch);
   const [modeSwitchSubmitting, setModeSwitchSubmitting] = useState(false);
   const closeParticipantId = `writing-rules:${useId()}`;
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1039,12 +1039,12 @@ export function WritingRulesPage() {
         </Suspense>
       )}
 
-      {pendingModeSwitch ? (
+      {modeSwitchRetained.mounted && modeSwitchRetained.value ? (
         <ContentModeSwitchConfirmDialog
-          open={true}
-          fromProfile={pendingModeSwitch.fromProfile}
-          toProfile={pendingModeSwitch.toProfile}
-          existingChapterCount={pendingModeSwitch.existingChapterCount}
+          open={modeSwitchRetained.open}
+          fromProfile={modeSwitchRetained.value.fromProfile}
+          toProfile={modeSwitchRetained.value.toProfile}
+          existingChapterCount={modeSwitchRetained.value.existingChapterCount}
           submitting={modeSwitchSubmitting}
           onCancel={() => {
             if (!modeSwitchSubmitting) setPendingModeSwitch(null);

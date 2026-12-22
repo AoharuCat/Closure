@@ -13,6 +13,7 @@ import { ContentTransition } from '../shared/components/motion';
 import { useI18n } from '../shared/i18n/useI18n';
 import { useToolEvents } from '../shared/hooks/useToolEvents';
 import { useCloseGuard } from '../shared/hooks/useCloseGuard';
+import { useFirstOpenMount } from '../shared/hooks/useDialogExitLifecycle';
 import { useProjectSurfaceVisibility } from '../shared/hooks/createProjectResource';
 import { useAgyBridgeStore } from '../shared/store/agyBridgeStore';
 import { useTavernCompatStore } from '../shared/store/tavernCompatStore';
@@ -117,20 +118,19 @@ export function App() {
   const pendingStyleInput = useAppStore((s) => s.pendingStyleInput);
   const agyBridgeAsk = useAgyBridgeStore((s) => s.ask);
   const tavernAllowlistCount = useTavernCompatStore((s) => s.pendingAllowlistQueue.length);
-  const [tavernAllowlistMounted, setTavernAllowlistMounted] = useState(false);
+  const tavernAllowlistMounted = useFirstOpenMount(tavernAllowlistCount > 0);
   const guideOpen = useAppStore((s) => s.guideOpen);
+  const guideMounted = useFirstOpenMount(guideOpen);
   const reportDialogOpen = useAppStore((s) => s.reportDialogOpen);
+  const reportDialogMounted = useFirstOpenMount(reportDialogOpen);
   const pendingStaleLeavePrompt = useAppStore((s) => s.pendingStaleLeavePrompt);
+  const staleLeaveMounted = useFirstOpenMount(pendingStaleLeavePrompt !== null);
+  const styleInputMounted = useFirstOpenMount(pendingStyleInput !== null);
+  const agyBridgeMounted = useFirstOpenMount(agyBridgeAsk !== null);
 
   useToolEvents();
   useCloseGuard();
   useTavernCompatEventBridge();
-
-  useEffect(() => {
-    if (tavernAllowlistCount > 0 && !tavernAllowlistMounted) {
-      setTavernAllowlistMounted(true);
-    }
-  }, [tavernAllowlistCount, tavernAllowlistMounted]);
   useAntigravityAutoProvision({
     enabled: modelConfigLoaded,
     modelConfig,
@@ -268,7 +268,7 @@ export function App() {
           </Suspense>
         )}
       </ContentTransition>
-      {guideOpen && (
+      {guideMounted && (
         <ErrorBoundary surfaceName="guide-hub">
           <Suspense fallback={null}>
             <GuideHub />
@@ -287,28 +287,28 @@ export function App() {
       <ErrorBoundary surfaceName="close-behavior-dialog">
         <CloseBehaviorDialog />
       </ErrorBoundary>
-      {pendingStaleLeavePrompt !== null && (
+      {staleLeaveMounted && (
         <ErrorBoundary surfaceName="stale-chapter-leave-dialog">
           <Suspense fallback={null}>
             <StaleChapterLeaveDialog />
           </Suspense>
         </ErrorBoundary>
       )}
-      {reportDialogOpen && (
+      {reportDialogMounted && (
         <ErrorBoundary surfaceName="diagnostic-report-dialog">
           <Suspense fallback={null}>
             <DiagnosticReportDialog />
           </Suspense>
         </ErrorBoundary>
       )}
-      {pendingStyleInput !== null && (
+      {styleInputMounted && (
         <ErrorBoundary surfaceName="style-input-dialog">
           <Suspense fallback={null}>
             <StyleInputDialog />
           </Suspense>
         </ErrorBoundary>
       )}
-      {agyBridgeAsk !== null && (
+      {agyBridgeMounted && (
         <ErrorBoundary surfaceName="agy-bridge-consent-dialog">
           <Suspense fallback={null}>
             <AgyBridgeConsentDialog />

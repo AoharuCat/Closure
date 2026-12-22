@@ -15,6 +15,7 @@ import {
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 
 type Props = {
+  open?: boolean;
   fileName: string;
   filePath: string;
   onClose: () => void;
@@ -26,7 +27,7 @@ type Props = {
  * 表面/遮罩/Escape/焦点回收。业务契约不变：**保存成功（saveFile 返 true）才关 tab**；
  * 丢弃路径直接关；取消只收起对话框。
  */
-export function ConfirmCloseDialog({ fileName, filePath, onClose }: Props) {
+export function ConfirmCloseDialog({ open = true, fileName, filePath, onClose }: Props) {
   const { locale, saveFile, closeFile } = useAppStore(
     useShallow((s) => ({
       locale: s.resolvedLocale,
@@ -35,8 +36,8 @@ export function ConfirmCloseDialog({ fileName, filePath, onClose }: Props) {
     })),
   );
   const { t } = useI18n(locale);
-  const motion = useDialogMotion(true);
-  useModalStackRegistration('confirm-close-dialog', true, 'confirm', onClose);
+  const motion = useDialogMotion(open);
+  useModalStackRegistration('confirm-close-dialog', open, 'confirm', onClose);
 
   const handleSaveAndClose = async () => {
     const ok = await saveFile(filePath);
@@ -53,7 +54,7 @@ export function ConfirmCloseDialog({ fileName, filePath, onClose }: Props) {
 
   return (
     <Dialog
-      open
+      open={open}
       {...motion.dialog}
       onOpenChange={(_, data) => {
         if (!data.open) onClose();

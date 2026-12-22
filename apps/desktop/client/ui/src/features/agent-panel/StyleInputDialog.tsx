@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildStyleInputMessage } from '@closure/shared-contracts';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
@@ -15,6 +15,7 @@ import {
 } from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 
 /**
  * 风格片段对话框（风格卡片 MVP，08-28 C 路；F5 09-27-fluent2 迁 Fluent Dialog）。
@@ -56,9 +57,14 @@ export function StyleInputDialog() {
   const [markerError, setMarkerError] = useState(false);
   const fragmentRef = useRef<HTMLTextAreaElement>(null);
   const notesRef = useRef<HTMLTextAreaElement>(null);
-  const motion = useDialogMotion();
-
   const pending = useAppStore((s) => s.pendingStyleInput);
+  const { open, value: visiblePending } = useRetainedOpenValue(pending);
+  const motion = useDialogMotion(open);
+  const prevOpenRef = useRef(open);
+  useEffect(() => {
+    if (open && !prevOpenRef.current) setMarkerError(false);
+    prevOpenRef.current = open;
+  }, [open]);
   const draft = useAppStore((s) => s.styleInputDraft);
   const activeSessionRunning = useAppStore((s) => s.activeSessionRunning);
   const resolvedLocale = useAppStore((s) => s.resolvedLocale);
@@ -67,12 +73,14 @@ export function StyleInputDialog() {
   const clearStyleInputDraft = useAppStore((s) => s.clearStyleInputDraft);
   const { t } = useI18n(resolvedLocale);
 
+  const visiblePrompt = visiblePending?.prompt;
+
   const handleCancel = useCallback(() => {
     // CR-012：只隐藏不清草稿——草稿在 slice 存活，重开还原。
     clearStyleInput();
   }, [clearStyleInput]);
 
-  useModalStackRegistration('style-input-dialog', Boolean(pending), 'dialog', handleCancel);
+  useModalStackRegistration('style-input-dialog', open, 'dialog', handleCancel);
 
   const trimmedFragment = draft.fragment.trim();
   // 字数口径与工具侧 300 字门对齐（dispatch_style_analyzer 短路门 = computeStyleStats.totalChars
@@ -103,7 +111,7 @@ export function StyleInputDialog() {
 
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(_, data) => {
         if (!data.open) handleCancel();
       }}
@@ -127,8 +135,8 @@ export function StyleInputDialog() {
             {t('agent.styleInputTitle')}
           </DialogTitle>
           <DialogContent>
-            {pending?.prompt ? (
-              <p className="style-input-dialog-prompt">{pending.prompt}</p>
+            {visiblePrompt ? (
+              <p className="style-input-dialog-prompt">{visiblePrompt}</p>
             ) : (
               <p className="style-input-dialog-prompt">{t('agent.styleInputHint')}</p>
             )}

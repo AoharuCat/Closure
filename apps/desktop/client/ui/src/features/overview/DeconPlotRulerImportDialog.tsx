@@ -36,7 +36,6 @@ export interface DeconPlotRulerImportDialogProps {
   onApplyProfile: (profile: PlotRulerProfile, toastMessage: string) => void;
   onNavigateToDecon: () => void;
 }
-
 function formatCompareBand(
   band: PlotRulerBand | undefined,
   decimals: number,
@@ -63,19 +62,15 @@ export function DeconPlotRulerImportDialog({
   const { t } = useI18n(resolvedLocale);
   const motion = useDialogMotion(open);
   useModalStackRegistration('decon-plot-ruler-import-dialog', open, 'dialog', onClose);
-
   const [loadingSources, setLoadingSources] = useState(false);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [sources, setSources] = useState<DeconPlotRulerSourceItem[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [exportResult, setExportResult] = useState<DeconExportPlotRulerResult | null>(null);
   const [exportException, setExportException] = useState<string | null>(null);
-
   const listReqSeqRef = useRef(0);
   const previewReqSeqRef = useRef(0);
-
   const loadPreviewForJob = useCallback(
     async (jobId: string) => {
       const api = typeof window !== 'undefined' ? window.closureDesktop : undefined;
@@ -84,7 +79,6 @@ export function DeconPlotRulerImportDialog({
         setExportException(t('overviewSetup.deconImportBridgeUnavailable'));
         return;
       }
-
       const seq = ++previewReqSeqRef.current;
       setLoadingPreview(true);
       setExportException(null);
@@ -120,9 +114,9 @@ export function DeconPlotRulerImportDialog({
       setSourcesError(t('overviewSetup.deconImportBridgeUnavailable'));
       return;
     }
-
     const seq = ++listReqSeqRef.current;
     setLoadingSources(true);
+    setLoadingPreview(false);
     setSourcesError(null);
     setSources([]);
     setSelectedJobId(null);
@@ -155,17 +149,24 @@ export function DeconPlotRulerImportDialog({
       }
     }
   }, [loadPreviewForJob, projectId, projectPath, t]);
-
   useEffect(() => {
-    if (!open) return;
+    const cancelPending = () => {
+      listReqSeqRef.current += 1;
+      previewReqSeqRef.current += 1;
+      setLoadingSources(false);
+      setLoadingPreview(false);
+    };
+    if (!open) {
+      cancelPending();
+      return;
+    }
     void loadSources();
+    return cancelPending;
   }, [open, loadSources]);
-
   const handleSelectSource = (jobId: string) => {
     setSelectedJobId(jobId);
     void loadPreviewForJob(jobId);
   };
-
   const applyMeasuredProfile = () => {
     if (!exportResult || !exportResult.ok) return;
     const nextProfile: PlotRulerProfile = {
@@ -179,7 +180,6 @@ export function DeconPlotRulerImportDialog({
     );
     onClose();
   };
-
   const applyRecommendedPreset = (comparison: DeconPlotRulerPresetComparison) => {
     const { sourceDeconTitle: _omitDeconTitle, ...restPreset } = comparison.preset;
     const nextProfile: PlotRulerProfile = {
@@ -498,12 +498,10 @@ export function DeconPlotRulerImportDialog({
               </div>
             )}
           </DialogContent>
-
           <DialogActions>
             <Button appearance="secondary" onClick={onClose}>
               {t('overviewSetup.deconImportCancelBtn')}
             </Button>
-
             {exportResult?.ok ? (
               <>
                 <Button
