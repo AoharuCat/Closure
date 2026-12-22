@@ -33,7 +33,6 @@ decon:
     bindDone: "Style exemplars bound to the active project and style confirmation updated."
     bindFailed: "Failed to bind style exemplars. Please try again."
     mutateFailed: "Failed to save exemplar changes. Latest state restored."
-    statsOverviewToggle: "Style Metrics Overview (Secondary Report)"
   # ── 13 dimensions (DECON_DIMENSIONS) ──
   dim:
     huoke: "Reader Funnel"
@@ -217,13 +216,6 @@ decon:
     chaptersEmpty: "No chapter reviews yet — produced at Focused tier and above"
     scenesEmpty: "No scene close-reads yet — produced at Deep tier"
     styleEmpty: "No style report yet — pick the style dimension to generate"
-    styleStatsTitle: "Style statistics (available at Skim tier)"
-    styleSentenceLabel: "Sentence length"
-    styleParagraphLabel: "Paragraph length"
-    styleDialogueLabel: "Dialogue line share"
-    styleDistribution: "{count} items · avg {avg} chars · max {max}"
-    styleDialogueRatio: "{ratio}%"
-    styleNeedsFine: "The full style report requires the Focused tier with the style dimension selected"
     canonEmpty: "Canon domains are empty"
     selectReport: "Pick a reading entry on the left to read"
     selectChapter: "Pick a chapter review to read"

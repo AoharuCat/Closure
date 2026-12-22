@@ -38,7 +38,6 @@ decon:
     bindDone: "已将文风范段绑定为当前项目文风，并同步更新文风确认状态。"
     bindFailed: "绑定文风范段失败，请重试。"
     mutateFailed: "保存范段改动失败，已恢复最新状态。"
-    statsOverviewToggle: "风格统计速览（次级报告）"
   # ── 维度 13（DECON_DIMENSIONS 受控词表——zh 与契约 label 同词形）──
   dim:
     huoke: "获客漏斗"
@@ -222,13 +221,6 @@ decon:
     chaptersEmpty: "还没有章评——完成细拆档（或以上）后生成"
     scenesEmpty: "还没有名场面细批——深度档生成"
     styleEmpty: "风格报告尚未产出——勾选风格维后生成"
-    styleStatsTitle: "风格统计（粗拆即产出）"
-    styleSentenceLabel: "句长"
-    styleParagraphLabel: "段落长度"
-    styleDialogueLabel: "对话行占比"
-    styleDistribution: "共 {count} 项·平均 {avg} 字·最长 {max} 字"
-    styleDialogueRatio: "{ratio}%"
-    styleNeedsFine: "完整风格报告需细拆档勾选风格维后生成"
     canonEmpty: "设定六域为空"
     selectReport: "从左侧选择读法条目查看全文"
     selectChapter: "选择左侧章评查看全文"

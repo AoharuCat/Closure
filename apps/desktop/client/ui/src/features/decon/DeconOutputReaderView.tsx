@@ -18,11 +18,6 @@ import { DeconReportReaderPane } from './DeconReportReaderPane';
 import type { DeconArcOption, DeconUnitStatusFilter } from './DeconUnitFilterBar';
 
 export type DeconOutputTabId = 'reading' | 'chapters' | 'scenes' | 'style' | 'canon';
-export type DeconStyleStatsSummary = {
-  sentenceChars: { count: number; avg: number; max: number };
-  paragraphChars: { count: number; avg: number; max: number };
-  dialogueLineRatio: number;
-};
 
 const OUTPUT_TABS: ReadonlyArray<{ id: DeconOutputTabId; labelKey: string }> = [
   { id: 'reading', labelKey: 'decon.output.tabReading' },
@@ -39,7 +34,6 @@ export interface DeconOutputReaderViewProps {
   tabCounts: Record<DeconOutputTabId, number>;
   tabMetas: (tab: string) => DeconReportMeta[];
   styleMetas: DeconReportMeta[];
-  styleStats: DeconStyleStatsSummary | null;
   activeTabReport: DeconReportRow | null;
   reportContentKey: string | null;
   reportContentLoading: boolean;
@@ -91,7 +85,6 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView(
     tabCounts,
     tabMetas,
     styleMetas,
-    styleStats,
     activeTabReport,
     reportContentKey,
     reportContentLoading,
@@ -191,125 +184,71 @@ export const DeconOutputReaderView = memo(function DeconOutputReaderView(
           />
         );
       case 'style': {
-        const legacyStyleBlock =
-          styleMetas.length === 0 ? (
-            styleStats !== null ? (
-              <div className="decon-stylestats" data-decon-style-stats="true">
-                <div className="craft-grouphead">
-                  <span className="craft-grouphead-name">{t('decon.output.styleStatsTitle')}</span>
-                </div>
-                <div className="decon-stylestats-grid">
-                  <div className="decon-stylestat-card" data-decon-style-stat="sentence">
-                    <span className="decon-canonfield-label">
-                      {t('decon.output.styleSentenceLabel')}
-                    </span>
-                    <span className="decon-canonfield-value decon-tabular">
-                      {t('decon.output.styleDistribution', {
-                        count: styleStats.sentenceChars.count,
-                        avg: Math.round(styleStats.sentenceChars.avg),
-                        max: styleStats.sentenceChars.max,
-                      })}
-                    </span>
-                  </div>
-                  <div className="decon-stylestat-card" data-decon-style-stat="paragraph">
-                    <span className="decon-canonfield-label">
-                      {t('decon.output.styleParagraphLabel')}
-                    </span>
-                    <span className="decon-canonfield-value decon-tabular">
-                      {t('decon.output.styleDistribution', {
-                        count: styleStats.paragraphChars.count,
-                        avg: Math.round(styleStats.paragraphChars.avg),
-                        max: styleStats.paragraphChars.max,
-                      })}
-                    </span>
-                  </div>
-                  <div className="decon-stylestat-card" data-decon-style-stat="dialogue">
-                    <span className="decon-canonfield-label">
-                      {t('decon.output.styleDialogueLabel')}
-                    </span>
-                    <span className="decon-canonfield-value decon-tabular">
-                      {t('decon.output.styleDialogueRatio', {
-                        ratio: Math.round(styleStats.dialogueLineRatio * 100),
-                      })}
-                    </span>
-                  </div>
-                </div>
-                <div className="materials-form-loading" data-decon-style-needs-fine="true">
-                  {t('decon.output.styleNeedsFine')}
-                </div>
-                {!hasStyleDim && onQuickStyleOnly && (
-                  <Button
-                    size="small"
-                    appearance="secondary"
-                    icon={<FluentIcon name="sparkle" />}
-                    onClick={onQuickStyleOnly}
-                    data-decon-action="quick-style-only"
-                  >
-                    {t('decon.style.quickStyleOnly')}
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <PanelEmpty
-                className="materials-state"
-                data-decon-tab-empty="style"
-                iconName="edit"
-                decorated={false}
-                title={t('decon.output.styleEmpty')}
-                actions={
-                  !hasStyleDim && onQuickStyleOnly ? (
-                    <Button
-                      size="small"
-                      appearance="primary"
-                      icon={<FluentIcon name="sparkle" />}
-                      onClick={onQuickStyleOnly}
-                      data-decon-action="quick-style-only"
-                    >
-                      {t('decon.style.quickStyleOnly')}
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )
-          ) : (
-            renderReader(styleMetas, (meta) => kindText(meta.kind), 'decon.output.selectStyle')
-          );
+        const hasLegacyReport = styleMetas.length > 0;
+        const legacyStyleBlock = !hasLegacyReport ? (
+          <PanelEmpty
+            className="materials-state"
+            data-decon-tab-empty="style"
+            iconName="edit"
+            decorated={false}
+            title={t('decon.output.styleEmpty')}
+            actions={
+              !isStyleOnly && !hasStyleDim && onQuickStyleOnly ? (
+                <Button
+                  size="small"
+                  appearance="primary"
+                  icon={<FluentIcon name="sparkle" />}
+                  onClick={onQuickStyleOnly}
+                  data-decon-action="quick-style-only"
+                >
+                  {t('decon.style.quickStyleOnly')}
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          renderReader(styleMetas, (meta) => kindText(meta.kind), 'decon.output.selectStyle')
+        );
         return (
           <>
             <StyleExemplarDeconHost
               jobId={job?.jobId}
+              jobStatus={job?.status}
               materialRef={job?.materialRef}
               projectPath={projectPath}
               currentProjectName={currentProjectName}
               isStyleOnly={isStyleOnly}
+              hasLegacyReport={hasLegacyReport}
               legacyStyleBlock={legacyStyleBlock}
               onOpenWritingRules={onOpenWritingRules}
               t={t}
             />
-            <div className="decon-callout decon-styleexport" data-decon-style-export="true">
-              <div className="decon-callout-info">
-                <FluentIcon name="sparkle" />
-                {currentProjectName === null ? (
-                  <span className="materials-form-loading">
-                    {t('decon.output.styleExportNoProject')}
-                  </span>
-                ) : (
-                  <span className="decon-callout-title">{currentProjectName}</span>
-                )}
+            {!isStyleOnly && (
+              <div className="decon-callout decon-styleexport" data-decon-style-export="true">
+                <div className="decon-callout-info">
+                  <FluentIcon name="sparkle" />
+                  {currentProjectName === null ? (
+                    <span className="materials-form-loading">
+                      {t('decon.output.styleExportNoProject')}
+                    </span>
+                  ) : (
+                    <span className="decon-callout-title">{currentProjectName}</span>
+                  )}
+                </div>
+                <Button
+                  size="small"
+                  appearance="secondary"
+                  disabled={currentProjectName === null}
+                  title={
+                    currentProjectName === null ? t('decon.output.styleExportNoProject') : undefined
+                  }
+                  onClick={onExportStyle}
+                  data-decon-action="export-style"
+                >
+                  {t('decon.output.styleExport')}
+                </Button>
               </div>
-              <Button
-                size="small"
-                appearance="secondary"
-                disabled={currentProjectName === null}
-                title={
-                  currentProjectName === null ? t('decon.output.styleExportNoProject') : undefined
-                }
-                onClick={onExportStyle}
-                data-decon-action="export-style"
-              >
-                {t('decon.output.styleExport')}
-              </Button>
-            </div>
+            )}
           </>
         );
       }

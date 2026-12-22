@@ -11,6 +11,7 @@ import {
 } from '../src/shared/api/styleExemplarsApi';
 import { useHasActiveStyleExemplars } from '../src/features/writing-rules/writingRulesTabHelpers';
 import { StyleExemplarLibraryPanel } from '../src/features/writing-rules/exemplars/StyleExemplarLibraryPanel';
+import { StyleExemplarDeconHost } from '../src/features/writing-rules/exemplars/StyleExemplarDeconHost';
 import { MaterialPassagePickerDialog } from '../src/features/writing-rules/exemplars/MaterialPassagePickerDialog';
 import { FiveStageStyleSection } from '../src/features/writing-rules/FiveStageStyleSection';
 
@@ -391,5 +392,61 @@ describe('StyleExemplarLibraryPanel', () => {
       );
       expect(screen.getByRole('status').textContent).not.toContain('unexpected-ipc-failure');
     });
+  });
+
+  it('StyleExemplarDeconHost reloads exemplar pack when jobStatus transitions from running to done', async () => {
+    const loadSpy = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, exemplarPack: null, hiddenByTrack: false })
+      .mockResolvedValueOnce({
+        ok: true,
+        hiddenByTrack: false,
+        exemplarPack: {
+          version: 1,
+          jobId: 'decon-1',
+          materialRef: 'global:mat-1',
+          bookTitle: 'Test Book',
+          ratingScope: 'general',
+          exemplars: items,
+          sourceProperNouns: [],
+          updatedAt: '2026-12-22T00:00:00.000Z',
+        },
+      });
+    (window as { closureDesktop?: unknown }).closureDesktop = {
+      setting: {
+        loadStyleExemplars: loadSpy,
+        mutateStyleExemplars: vi.fn(async () => ({ ok: true })),
+      },
+    };
+    const { rerender } = render(
+      <StyleExemplarDeconHost
+        jobId="decon-1"
+        jobStatus="running"
+        materialRef="global:mat-1"
+        currentProjectName={null}
+        isStyleOnly
+        hasLegacyReport={false}
+        legacyStyleBlock={<div data-testid="legacy-empty">empty</div>}
+        t={t}
+      />,
+    );
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('legacy-empty')).toBeTruthy();
+
+    rerender(
+      <StyleExemplarDeconHost
+        jobId="decon-1"
+        jobStatus="done"
+        materialRef="global:mat-1"
+        currentProjectName={null}
+        isStyleOnly
+        hasLegacyReport={false}
+        legacyStyleBlock={<div data-testid="legacy-empty">empty</div>}
+        t={t}
+      />,
+    );
+    await waitFor(() => expect(loadSpy).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('style-exemplar-library-decon')).toBeTruthy());
+    expect(screen.queryByTestId('legacy-empty')).toBeNull();
   });
 });

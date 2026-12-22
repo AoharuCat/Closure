@@ -45,9 +45,7 @@ import {
   deconStatusBadgeClass,
   deconStatusKey,
   deconUnitLabel,
-  isDeconCanonPayloadLike,
   isDeconFindingsLike,
-  isDeconStyleStatsLike,
   summarizeDeconPassStates,
   type DeconUnitLabel,
 } from './deconView';
@@ -495,10 +493,9 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
   const styleStatsRows = productsCache[styleStatsKey];
   useEffect(() => {
     if (jobId === null || styleStatsRows !== undefined) return;
-    const needForStyle = outputTab === 'style' && styleMetas.length === 0;
-    if (!needForStyle && outputTab !== 'chapters' && outputTab !== 'scenes') return;
+    if (outputTab !== 'chapters' && outputTab !== 'scenes') return;
     void fetchDeconProducts(jobId, { pass: 'p3b' }).catch(() => {});
-  }, [jobId, outputTab, styleMetas.length, styleStatsRows, fetchDeconProducts]);
+  }, [jobId, outputTab, styleStatsRows, fetchDeconProducts]);
   const deconArcs = useMemo(() => parseDeconArcOptions(styleStatsRows), [styleStatsRows]);
   const skippedUnitSet = useMemo(() => {
     const s = new Set<string>();
@@ -507,21 +504,21 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
     }
     return s;
   }, [activeDetail?.passStates]);
-  const styleStats = useMemo(() => {
-    if (styleMetas.length > 0) return null;
-    const statsRow = (styleStatsRows ?? []).find((row) => row.unit === 'stats');
-    if (statsRow === undefined || !isDeconCanonPayloadLike(statsRow.payload)) return null;
-    return isDeconStyleStatsLike(statsRow.payload.styleStats) ? statsRow.payload.styleStats : null;
-  }, [styleMetas.length, styleStatsRows]);
+  const styleTabCount =
+    styleMetas.length > 0
+      ? styleMetas.length
+      : isDeconStyleOnlyJob(job) && job?.status === 'done'
+        ? 1
+        : 0;
   const tabCounts = useMemo(
     () => ({
       reading: tabMetas('reading').length,
       chapters: tabMetas('chapters').length,
       scenes: tabMetas('scenes').length,
-      style: styleMetas.length > 0 ? styleMetas.length : styleStats !== null ? 1 : 0,
+      style: styleTabCount,
       canon: canonCountTotal,
     }),
-    [tabMetas, styleMetas.length, styleStats, canonCountTotal],
+    [tabMetas, styleTabCount, canonCountTotal],
   );
   const reportHtml = useMemo(
     () => (activeTabReport !== null ? renderMarkdown(activeTabReport.contentMd) : null),
@@ -707,7 +704,6 @@ export function DeconJobPanel({ materialNames }: { materialNames: Record<string,
               tabCounts={tabCounts}
               tabMetas={tabMetas}
               styleMetas={styleMetas}
-              styleStats={styleStats}
               activeTabReport={activeTabReport}
               reportContentKey={reportContentKey}
               reportContentLoading={reportContentLoading}

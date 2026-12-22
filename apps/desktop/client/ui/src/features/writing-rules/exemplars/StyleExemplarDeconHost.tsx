@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { DeconStyleExemplarPack } from '@closure/shared-contracts';
 import { Badge, Button, FluentIcon } from '../../../shared/components/fluent';
 import { InlineNotice } from '../../../shared/components/feedback';
-import { Collapsible } from '../../../shared/components/Collapsible';
 import {
   hasStyleExemplarsBridge,
   loadDeconStyleExemplarPack,
@@ -13,10 +12,12 @@ import { StyleExemplarLibraryPanel } from './StyleExemplarLibraryPanel';
 
 export interface StyleExemplarDeconHostProps {
   jobId?: string;
+  jobStatus?: string;
   materialRef?: string;
   projectPath?: string;
   currentProjectName: string | null;
   isStyleOnly: boolean;
+  hasLegacyReport?: boolean;
   legacyStyleBlock: ReactNode;
   onOpenWritingRules?: () => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -24,10 +25,12 @@ export interface StyleExemplarDeconHostProps {
 
 export function StyleExemplarDeconHost({
   jobId,
+  jobStatus,
   materialRef,
   projectPath,
   currentProjectName,
   isStyleOnly,
+  hasLegacyReport = false,
   legacyStyleBlock,
   onOpenWritingRules,
   t,
@@ -57,7 +60,7 @@ export function StyleExemplarDeconHost({
 
   useEffect(() => {
     void loadPack();
-  }, [loadPack]);
+  }, [loadPack, jobStatus]);
 
   const mutatePack = async (nextExemplars: DeconStyleExemplarPack['exemplars']) => {
     if (!jobId || !exemplarPack) return;
@@ -157,19 +160,7 @@ export function StyleExemplarDeconHost({
           t={t}
         />
       )}
-      {isStyleOnly && hasSurface ? (
-        <Collapsible
-          className="se-collapsible"
-          headerClassName="se-collapsible-trigger"
-          bodyClassName="se-collapsible-body"
-          header={t('decon.exemplars.statsOverviewToggle')}
-          data-testid="decon-style-only-stats-collapse"
-        >
-          {legacyStyleBlock}
-        </Collapsible>
-      ) : (
-        legacyStyleBlock
-      )}
+      {hasSurface ? (!isStyleOnly && hasLegacyReport ? legacyStyleBlock : null) : legacyStyleBlock}
     </>
   );
 }

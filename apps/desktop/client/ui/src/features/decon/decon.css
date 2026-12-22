@@ -931,32 +931,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.decon-stylestats {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--layer-stroke);
-  border-radius: var(--radius-card);
-  background: var(--surface-container-lowest);
-}
-
-.decon-stylestats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
-  gap: var(--space-sm);
-}
-
-.decon-stylestat-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3xs);
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-2xs);
-  background: var(--surface-container-low);
-  border: 1px solid var(--border-subtle);
-}
-
 .decon-callout {
   display: flex;
   align-items: center;

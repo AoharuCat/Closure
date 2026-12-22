@@ -733,7 +733,7 @@ describe('产出阅读五 tab', () => {
     ).toBeNull();
   });
 
-  it('F18：粗拆档风格 tab 无 style_report → 回落 p3b stats 行 styleStats 三数字摘要 + 细拆解锁说明', async () => {
+  it('粗拆档风格 tab 无 style_report → 展示空态且不渲染多余的 styleStats 统计卡片', async () => {
     productsSpy.mockResolvedValue({
       fresh: true,
       products: [
@@ -760,22 +760,9 @@ describe('产出阅读五 tab', () => {
     );
     fireEvent.click(query('[data-decon-tab="style"]'));
     await waitFor(() => {
-      expect(productsSpy).toHaveBeenCalledWith({ jobId: 'decon-aaaaaaaaaaaa', pass: 'p3b' });
+      expect(query('[data-decon-tab-empty="style"]')).toBeTruthy();
     });
-    await waitFor(() => {
-      expect(query('[data-decon-style-stats]')).toBeTruthy();
-    });
-    const stats = query('[data-decon-style-stats]');
-    expect(stats.textContent).toContain('decon.output.styleSentenceLabel');
-    expect(query('[data-decon-style-stat="sentence"]').textContent).toContain(
-      'decon.output.styleDistribution:42000,18,96',
-    );
-    expect(query('[data-decon-style-stat="dialogue"]').textContent).toContain(
-      'decon.output.styleDialogueRatio:42',
-    );
-    expect(query('[data-decon-style-needs-fine]').textContent).toContain(
-      'decon.output.styleNeedsFine',
-    );
+    expect(document.querySelector('[data-decon-style-stats]')).toBeNull();
   });
 
   it('风格导出禁用态：无当前项目 → disabled + 提示', async () => {
