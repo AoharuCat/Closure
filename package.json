@@ -36,8 +36,10 @@
   },
   "scripts": {
     "dev": "pnpm --filter @closure/desktop-shell dev",
-    "build": "turbo run build",
+    "build": "node scripts/run-build.mjs",
     "build:desktop": "pnpm --filter @closure/desktop-shell build",
+    "build:ui": "node --input-type=module -e \"import { execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import path from 'node:path'; const cwd = path.resolve('apps/desktop/client/shell'); const cli = path.join(path.dirname(createRequire(path.join(cwd, 'package.json')).resolve('electron-vite/package.json')), 'bin', 'electron-vite.js'); execFileSync(process.execPath, [cli, 'build'], { cwd, stdio: 'inherit', env: { ...process.env, CLOSURE_ELECTRON_VITE_TARGET: 'renderer' } });\"",
+    "visual:capture": "node scripts/dev/cdp-visual-harness.mjs",
     "package:desktop": "pnpm --filter @closure/desktop-shell dist",
     "package:desktop:lite": "pnpm --filter @closure/desktop-shell dist:lite",
     "package:desktop:full": "pnpm --filter @closure/desktop-shell dist:full",

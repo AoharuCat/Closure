@@ -11,6 +11,7 @@ import {
   readdirSync,
   symlinkSync,
   rmSync,
+  utimesSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,9 +19,11 @@ import { afterEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import {
+  areCreditsOutputsFresh,
   buildInventory,
   collectOptionalOnlyPackageIds,
   declaredLicense,
+  generate,
   isCommittedOutputCrossPlatformFresh,
   isCrossPlatformInventoryEquivalent,
   matchesElectronHtmlDigest,
@@ -1734,4 +1737,61 @@ test('Electron lazy dist notices are excluded so clean CI matches local builds w
 
   const withoutDist = buildInventory({ ...f, includeElectron: true });
   assert.equal(isCrossPlatformInventoryEquivalent(withDist.inventory, withoutDist.inventory), true);
+});
+
+test('areCreditsOutputsFresh invalidates --if-stale when extra-project catalog, notice, or evidence files change or break', () => {
+  const f = fixture();
+  const put = (relative, mtimeSec, body = 'ok') => {
+    f.write(relative, body);
+    const stamp = new Date(mtimeSec * 1000);
+    utimesSync(path.join(f.rootDir, relative), stamp, stamp);
+  };
+  const extraProjects = JSON.stringify({
+    schemaVersion: 1,
+    projects: [
+      {
+        id: 'embedded/sample',
+        originalCatalog: 'LICENSES/native-runtime.MANIFEST.json',
+        noticeFiles: ['LICENSES/sample-MIT.txt'],
+        evidenceFiles: ['NOTICE'],
+      },
+    ],
+  });
+
+  put('pnpm-lock.yaml', 100);
+  put('scripts/generate-open-source-credits.mjs', 100);
+  put('package.json', 100);
+  put('apps/desktop/client/shell/package.json', 100);
+  put('LICENSES/open-source-extra-projects.json', 100, extraProjects);
+  put('LICENSES/native-runtime.MANIFEST.json', 100);
+  put('LICENSES/sample-MIT.txt', 100);
+  put('NOTICE', 100);
+  put('apps/desktop/client/ui/src/shared/data/openSourceCredits.json', 200);
+  put('apps/desktop/client/ui/src/shared/data/openSourceElectronCredits.json', 50);
+  put('LICENSES/electron/LICENSES.chromium.html', 200);
+
+  assert.equal(areCreditsOutputsFresh(f.rootDir), true);
+  assert.deepEqual(generate(f.rootDir, false, { ifStale: true }), {
+    skipped: true,
+    reason: 'up-to-date',
+    checked: false,
+  });
+
+  for (const referenced of [
+    'LICENSES/native-runtime.MANIFEST.json',
+    'LICENSES/sample-MIT.txt',
+    'NOTICE',
+  ]) {
+    put(referenced, 250);
+    assert.equal(areCreditsOutputsFresh(f.rootDir), false, `expected stale for ${referenced}`);
+    put(referenced, 100);
+    assert.equal(areCreditsOutputsFresh(f.rootDir), true);
+  }
+
+  rmSync(path.join(f.rootDir, 'NOTICE'));
+  assert.equal(areCreditsOutputsFresh(f.rootDir), false);
+
+  put('NOTICE', 100);
+  put('LICENSES/open-source-extra-projects.json', 100, '{invalid');
+  assert.equal(areCreditsOutputsFresh(f.rootDir), false);
 });

@@ -9,6 +9,7 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -882,7 +883,88 @@ export function isCommittedOutputCrossPlatformFresh(
   return true;
 }
 
-export function generate(rootDir = ROOT, check = false, { force = false } = {}) {
+function collectWorkspaceManifestPaths(rootDir) {
+  const manifests = new Set([path.join(rootDir, 'package.json')]);
+  for (const importer of RUNTIME_IMPORTERS) {
+    const manifest = path.join(rootDir, importer, 'package.json');
+    if (existsSync(manifest)) manifests.add(manifest);
+  }
+  const scanDir = (dir, depth) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (['node_modules', 'dist', 'out', '.git', '.turbo', '.wrangler'].includes(entry.name)) {
+        continue;
+      }
+      const child = path.join(dir, entry.name);
+      const manifest = path.join(child, 'package.json');
+      if (existsSync(manifest)) manifests.add(manifest);
+      if (depth > 1) scanDir(child, depth - 1);
+    }
+  };
+  scanDir(path.join(rootDir, 'apps'), 3);
+  scanDir(path.join(rootDir, 'packages'), 1);
+  return [...manifests];
+}
+
+export function areCreditsOutputsFresh(rootDir = ROOT) {
+  const creditsPath = path.join(rootDir, `${DATA}/openSourceCredits.json`);
+  const pointerPath = path.join(rootDir, `${DATA}/openSourceElectronCredits.json`);
+  const htmlPath = path.join(rootDir, 'LICENSES/electron/LICENSES.chromium.html');
+  if (!existsSync(creditsPath) || !existsSync(pointerPath) || !existsSync(htmlPath)) return false;
+  const creditsStat = statSync(creditsPath);
+  const pointerStat = statSync(pointerPath);
+  const htmlStat = statSync(htmlPath);
+  if (
+    !creditsStat.isFile() ||
+    creditsStat.size <= 0 ||
+    !pointerStat.isFile() ||
+    pointerStat.size <= 0 ||
+    !htmlStat.isFile() ||
+    htmlStat.size <= 0
+  ) {
+    return false;
+  }
+  // `openSourceElectronCredits.json` is a static pointer skipped by content-deduped
+  // publishing, so compare freshness against the dynamic inventory and Chromium notice.
+  const oldestOutputMtimeMs = Math.min(creditsStat.mtimeMs, htmlStat.mtimeMs);
+  const extraProjectsPath = path.join(rootDir, 'LICENSES/open-source-extra-projects.json');
+  const inputs = new Set([
+    path.join(rootDir, 'pnpm-lock.yaml'),
+    extraProjectsPath,
+    path.join(rootDir, 'scripts/generate-open-source-credits.mjs'),
+    ...collectWorkspaceManifestPaths(rootDir),
+  ]);
+  const installedLockPath = path.join(rootDir, 'node_modules/.pnpm/lock.yaml');
+  if (existsSync(installedLockPath)) inputs.add(installedLockPath);
+  try {
+    const additional = readJson(extraProjectsPath);
+    if (!Array.isArray(additional?.projects)) return false;
+    for (const project of additional.projects) {
+      if (typeof project?.originalCatalog === 'string' && project.originalCatalog) {
+        inputs.add(path.join(rootDir, project.originalCatalog));
+      }
+      for (const field of ['noticeFiles', 'evidenceFiles']) {
+        if (!Array.isArray(project?.[field])) continue;
+        for (const rel of project[field]) {
+          if (typeof rel === 'string' && rel) inputs.add(path.join(rootDir, rel));
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+  for (const input of inputs) {
+    if (!existsSync(input)) return false;
+    if (statSync(input).mtimeMs >= oldestOutputMtimeMs) return false;
+  }
+  return true;
+}
+
+export function generate(rootDir = ROOT, check = false, { force = false, ifStale = false } = {}) {
+  if (ifStale && !force && !check && areCreditsOutputsFresh(rootDir)) {
+    return { skipped: true, reason: 'up-to-date', checked: false };
+  }
   // Use the app's already-declared YAML parser; no global installation or new dependency.
   const require = createRequire(path.join(rootDir, 'apps/desktop/client/shell/package.json'));
   const { parseAllDocuments } = require('yaml');
@@ -996,11 +1078,22 @@ function isCliEntrypoint() {
 if (isCliEntrypoint()) {
   try {
     const args = process.argv.slice(2);
-    if (args.some((argument) => argument !== '--check' && argument !== '--force')) {
-      throw new Error('Usage: node scripts/generate-open-source-credits.mjs [--check] [--force]');
+    if (
+      args.some(
+        (argument) => argument !== '--check' && argument !== '--force' && argument !== '--if-stale',
+      )
+    ) {
+      throw new Error(
+        'Usage: node scripts/generate-open-source-credits.mjs [--check] [--force] [--if-stale]',
+      );
     }
     console.log(
-      JSON.stringify(generate(ROOT, args.includes('--check'), { force: args.includes('--force') })),
+      JSON.stringify(
+        generate(ROOT, args.includes('--check'), {
+          force: args.includes('--force'),
+          ifStale: args.includes('--if-stale'),
+        }),
+      ),
     );
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

@@ -20997,7 +20997,7 @@
           },
           {
             "file": "apps/desktop/client/shell/package.json",
-            "sha256": "ee2b9adf65b8350ee66b4061d5bd7df7fe884e5d82f7ab566ae0a26e4f16b9c8"
+            "sha256": "2c32ce362790705dd2e7b20541926489b8a2b7f81c31623143f7471d0f035ed6"
           }
         ],
         "sourceNote": "The current resolved six Pi packages are 1.8.0, declare MIT and the same earendil-works/pi repository (commit 867444aa64f64a5dd69efe74a620530fa5fd37ea). Installed 1.8.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.8.0-MIT.txt; supplement all six 1.8.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added.",

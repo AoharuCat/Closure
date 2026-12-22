@@ -342,101 +342,122 @@ function resolveMainObservabilityDefines(): Record<string, string> {
   };
 }
 
-export default defineConfig({
-  main: {
-    define: resolveMainObservabilityDefines(),
-    plugins: [
-      externalizeDepsPlugin({ exclude: bundledMainDeps }),
-      lintRulesetsCopyPlugin(),
-      agyBridgeAssetsCopyPlugin(),
-      mediaWorkerCopyPlugin(),
-      runtimeCatalogCopyPlugin(),
-      creditsDataCopyPlugin(),
+const rendererConfig = {
+  base: './',
+  root: path.resolve(shellDir, 'renderer'),
+  plugins: [react(), i18nPrecompilePlugin(), themeHotPlugin()],
+  build: {
+    outDir: path.resolve(shellDir, 'dist/renderer'),
+    minify: true,
+    chunkSizeWarningLimit: 600,
+    rolldownOptions: {
+      input: path.resolve(shellDir, 'renderer/index.html'),
+      output: {
+        codeSplitting: {
+          groups: rendererCodeSplittingGroups,
+        },
+      },
+    },
+  },
+  resolve: {
+    dedupe: [
+      'react',
+      'react-dom',
+      '@fluentui/react-motion',
+      '@fluentui/react-shared-contexts',
+      '@fluentui/react-utilities',
     ],
-    resolve: {
-      alias: {
-        // Deep import for toolPolicy (kept out of agent root index; synced with vitest.config).
-        '@closure/desktop-agent/runtime/toolPolicy': path.resolve(
-          shellDir,
-          '../../agent/src/runtime/toolPolicy',
-        ),
-        // Stub node:sqlite so undici's optional SqliteCacheStore probe degrades to memory cache
-        // instead of crashing Electron's Node runtime on eager top-level require.
-        'node:sqlite': path.resolve(shellDir, 'main/stubs/nodeSqlite.ts'),
-      },
-    },
-    build: {
-      outDir: 'dist/main',
-      minify: true,
-      lib: {
-        entry: {
-          index: path.resolve(shellDir, 'main/bootstrapEntry.ts'),
-          embeddingUtilityEntry: path.resolve(
-            shellDir,
-            'main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
-          ),
-          closureComputeWorker: path.resolve(shellDir, 'main/workers/closureComputeWorker.ts'),
-        },
-        formats: ['cjs'],
-      },
-      rolldownOptions: {
-        // Work around Rolldown 1.2.14 finalizer panic when a module with exported constants
-        // (e.g. docParserConfigV2) is both statically and dynamically imported across CJS chunks.
-        optimization: {
-          inlineConst: false,
-        },
-        output: {
-          entryFileNames: '[name].cjs',
-          manualChunks: resolveMainManualChunk,
-        },
-      },
-    },
+    alias: [{ find: '@desktop-ui', replacement: desktopUiSrc }, ...resolveFluentSingletonAliases()],
   },
-  preload: {
-    plugins: [externalizeDepsPlugin({ exclude: bundledWorkspaceDeps })],
-    build: {
-      outDir: 'dist/preload',
-      minify: true,
-      lib: {
-        entry: path.resolve(shellDir, 'preload/index.ts'),
-        formats: ['cjs'],
-      },
-      rollupOptions: {
-        output: {
-          entryFileNames: '[name].cjs',
-        },
-      },
-    },
-  },
-  renderer: {
-    base: './',
-    root: path.resolve(shellDir, 'renderer'),
-    plugins: [react(), i18nPrecompilePlugin(), themeHotPlugin()],
-    build: {
-      outDir: path.resolve(shellDir, 'dist/renderer'),
-      minify: true,
-      chunkSizeWarningLimit: 600,
-      rolldownOptions: {
-        input: path.resolve(shellDir, 'renderer/index.html'),
-        output: {
-          codeSplitting: {
-            groups: rendererCodeSplittingGroups,
+};
+
+const viteTarget = process.env.CLOSURE_ELECTRON_VITE_TARGET?.trim();
+
+if (viteTarget === 'renderer') {
+  const requiredEntries = [
+    path.resolve(shellDir, 'dist/main/index.cjs'),
+    path.resolve(shellDir, 'dist/preload/index.cjs'),
+  ];
+  const missingEntries = requiredEntries.filter((entry) => !fs.existsSync(entry));
+  if (missingEntries.length > 0) {
+    throw new Error(
+      `[build:renderer] Missing ${missingEntries.join(', ')}. Run \`corepack pnpm build\` first to build main and preload.`,
+    );
+  }
+}
+
+export default defineConfig(
+  viteTarget === 'renderer'
+    ? { renderer: rendererConfig }
+    : {
+        main: {
+          define: resolveMainObservabilityDefines(),
+          plugins: [
+            externalizeDepsPlugin({ exclude: bundledMainDeps }),
+            lintRulesetsCopyPlugin(),
+            agyBridgeAssetsCopyPlugin(),
+            mediaWorkerCopyPlugin(),
+            runtimeCatalogCopyPlugin(),
+            creditsDataCopyPlugin(),
+          ],
+          resolve: {
+            alias: {
+              // Deep import for toolPolicy (kept out of agent root index; synced with vitest.config).
+              '@closure/desktop-agent/runtime/toolPolicy': path.resolve(
+                shellDir,
+                '../../agent/src/runtime/toolPolicy',
+              ),
+              // Stub node:sqlite so undici's optional SqliteCacheStore probe degrades to memory cache
+              // instead of crashing Electron's Node runtime on eager top-level require.
+              'node:sqlite': path.resolve(shellDir, 'main/stubs/nodeSqlite.ts'),
+            },
+          },
+          build: {
+            outDir: 'dist/main',
+            minify: true,
+            lib: {
+              entry: {
+                index: path.resolve(shellDir, 'main/bootstrapEntry.ts'),
+                embeddingUtilityEntry: path.resolve(
+                  shellDir,
+                  'main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+                ),
+                closureComputeWorker: path.resolve(
+                  shellDir,
+                  'main/workers/closureComputeWorker.ts',
+                ),
+              },
+              formats: ['cjs'],
+            },
+            rolldownOptions: {
+              // Work around Rolldown 1.2.14 finalizer panic when a module with exported constants
+              // (e.g. docParserConfigV2) is both statically and dynamically imported across CJS chunks.
+              optimization: {
+                inlineConst: false,
+              },
+              output: {
+                entryFileNames: '[name].cjs',
+                manualChunks: resolveMainManualChunk,
+              },
+            },
           },
         },
+        preload: {
+          plugins: [externalizeDepsPlugin({ exclude: bundledWorkspaceDeps })],
+          build: {
+            outDir: 'dist/preload',
+            minify: true,
+            lib: {
+              entry: path.resolve(shellDir, 'preload/index.ts'),
+              formats: ['cjs'],
+            },
+            rollupOptions: {
+              output: {
+                entryFileNames: '[name].cjs',
+              },
+            },
+          },
+        },
+        renderer: rendererConfig,
       },
-    },
-    resolve: {
-      dedupe: [
-        'react',
-        'react-dom',
-        '@fluentui/react-motion',
-        '@fluentui/react-shared-contexts',
-        '@fluentui/react-utilities',
-      ],
-      alias: [
-        { find: '@desktop-ui', replacement: desktopUiSrc },
-        ...resolveFluentSingletonAliases(),
-      ],
-    },
-  },
-});
+);
