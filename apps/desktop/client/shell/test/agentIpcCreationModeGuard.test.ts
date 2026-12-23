@@ -9,7 +9,7 @@ const { handle, runtimeStub, warn, info, setNativeWorkbenchMode } = vi.hoisted((
     refreshWorkbenchAuthority: vi.fn(),
     // 真 runtime 的 setter 同步返回 boolean——stub 同形态（async 会让 handler 包出 Promise）。
     setSessionCreationMode: vi.fn(() => true),
-    setSessionPermissionMode: vi.fn(() => true),
+    setSessionPermissionMode: vi.fn((_id: string, _mode: string) => true),
   },
   warn: vi.fn(),
   info: vi.fn(),

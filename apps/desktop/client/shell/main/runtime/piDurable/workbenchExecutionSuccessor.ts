@@ -86,9 +86,7 @@ export function assertWorkbenchExecutionSuccessor(
     id: number;
     data: Record<string, unknown>;
     question: { id: number; call: ToolCall; data: Record<string, unknown> };
-    request: ReturnType<
-      ReturnType<typeof workbenchRequestSchemas.requestExecution.omit>['parse']
-    > & { expectedRevision: number; readContextChoice?: unknown };
+    request: { expectedRevision: number };
     answer: ReturnType<typeof workbenchRequestSchemas.answerExecution.parse>;
     result: { id: number; entry: Record<string, unknown> };
   }> = [];
