@@ -43,6 +43,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   },
 }));
 import { registerWorkbenchIpc } from '../main/ipc/workbenchIpc';
+import { assertWorkbenchExecutionSuccessor } from '../main/runtime/piDurable/workbenchExecutionSuccessor';
 
 function event(isMainFrame = true): IpcMainInvokeEvent {
   const mainFrame = {};
@@ -397,6 +398,307 @@ describe('workbench IPC qualification', () => {
       invoke(WORKBENCH_CHANNELS.setMode, { ...session, state: 'execution' }),
     ).rejects.toThrow('workbench-readonly-session-cannot-escalate');
     expect(fixture.setMode).toHaveBeenCalledOnce();
+  });
+
+  it('supports persistSessionExecution: records answer first, escalates to session-manual mode, refreshes, then resumes', async () => {
+    const order: string[] = [];
+    const manualAuthority = {
+      ...authority,
+      state: 'execution' as const,
+      revision: 5,
+      grant: {
+        questionId: 'manual-mode:sw-1',
+        questionEntryId: '12',
+        answerEntryId: '12',
+        answerText: '人类切换至持久执行模式',
+        scope: {
+          taskId: 'session-manual',
+          goal: '会话级持久执行授权',
+          targets: [{ domain: 'file' as const, id: '*' }],
+          toolIds: ['*'],
+          termination: { kind: 'manual' as const, condition: '会话级持久执行' },
+        },
+        grantedAtMs: 200,
+      },
+    };
+    fixture.answer.mockImplementationOnce(async () => {
+      order.push('answer');
+      return { ...authority, state: 'execution' as const, revision: 4 };
+    });
+    fixture.setMode.mockImplementationOnce(async () => {
+      order.push('setMode');
+      return manualAuthority;
+    });
+    fixture.refresh.mockImplementationOnce(async () => {
+      order.push('project');
+      return manualAuthority;
+    });
+    fixture.resolveQuestion.mockImplementationOnce(() => {
+      order.push('resume');
+      return { kind: 'write', text: answer.text };
+    });
+
+    const payload = { ...answer, scope, persistSessionExecution: true };
+    await expect(invoke(WORKBENCH_CHANNELS.answerExecution, payload)).resolves.toEqual(
+      manualAuthority,
+    );
+    expect(order).toEqual(['answer', 'setMode', 'project', 'resume']);
+    expect(fixture.answer).toHaveBeenCalledExactlyOnceWith(payload);
+    expect(fixture.setMode).toHaveBeenCalledExactlyOnceWith({
+      ...session,
+      state: 'execution',
+    });
+    expect(fixture.resolveQuestion).toHaveBeenCalledExactlyOnceWith(
+      session.sessionId,
+      'workbench-execution:question-1',
+      { kind: 'write', text: answer.text },
+      session.projectPath,
+    );
+
+    // allow: false with persistSessionExecution: true must NOT escalate to execution mode
+    fixture.answer.mockResolvedValueOnce(authority);
+    fixture.refresh.mockResolvedValueOnce(authority);
+    fixture.resolveQuestion.mockReturnValueOnce({ kind: 'write', text: '暂不执行' });
+    await expect(
+      invoke(WORKBENCH_CHANNELS.answerExecution, {
+        ...session,
+        id: 'answer-deny',
+        questionId: 'question-1',
+        text: '暂不执行',
+        allow: false,
+        expectedRevision: 3,
+        persistSessionExecution: true,
+      }),
+    ).resolves.toEqual(authority);
+    expect(fixture.setMode).toHaveBeenCalledOnce();
+
+    // discuss / plan sessions must refuse persistSessionExecution escalation before touching host
+    fixture.runtime.mockReturnValueOnce({
+      refreshWorkbenchAuthority: fixture.refresh,
+      resolveQuestion: fixture.resolveQuestion,
+      getSession: () => ({
+        id: session.sessionId,
+        permissionMode: 'discussion',
+        capabilityMode: 'discuss',
+      }),
+    });
+    await expect(invoke(WORKBENCH_CHANNELS.answerExecution, payload)).rejects.toThrow(
+      'workbench-restricted-session-cannot-escalate',
+    );
+    fixture.runtime.mockReturnValueOnce({
+      refreshWorkbenchAuthority: fixture.refresh,
+      resolveQuestion: fixture.resolveQuestion,
+      getSession: () => ({
+        id: session.sessionId,
+        permissionMode: 'discussion',
+        capabilityMode: 'plan',
+      }),
+    });
+    await expect(invoke(WORKBENCH_CHANNELS.answerExecution, payload)).rejects.toThrow(
+      'workbench-restricted-session-cannot-escalate',
+    );
+    expect(fixture.answer).toHaveBeenCalledTimes(2);
+    expect(fixture.setMode).toHaveBeenCalledOnce();
+  });
+
+  it('still refreshes and wakes the approved turn when persistSessionExecution mode switch fails, then rethrows', async () => {
+    const order: string[] = [];
+    const switchErr = new Error('workbench-mode-switch-transient-failure');
+    fixture.answer.mockImplementationOnce(async () => {
+      order.push('answer');
+      return { ...authority, state: 'execution' as const, revision: 4 };
+    });
+    fixture.setMode.mockImplementationOnce(async () => {
+      order.push('setMode-fail');
+      throw switchErr;
+    });
+    fixture.refresh.mockImplementationOnce(async () => {
+      order.push('project');
+      return { ...authority, state: 'execution' as const, revision: 4 };
+    });
+    fixture.resolveQuestion.mockImplementationOnce(() => {
+      order.push('resume');
+      return { kind: 'write', text: answer.text };
+    });
+
+    await expect(
+      invoke(WORKBENCH_CHANNELS.answerExecution, {
+        ...answer,
+        scope,
+        persistSessionExecution: true,
+      }),
+    ).rejects.toBe(switchErr);
+    expect(order).toEqual(['answer', 'setMode-fail', 'project', 'resume']);
+    expect(fixture.refresh).toHaveBeenCalledExactlyOnceWith(session.sessionId);
+    expect(fixture.resolveQuestion).toHaveBeenCalledExactlyOnceWith(
+      session.sessionId,
+      'workbench-execution:question-1',
+      { kind: 'write', text: answer.text },
+      session.projectPath,
+    );
+  });
+
+  it('assertWorkbenchExecutionSuccessor accepts an allowed answer followed by a committed session-manual mode switch and rejects unanchored switches', () => {
+    const manualScope = {
+      taskId: 'session-manual',
+      goal: '会话级持久执行授权',
+      targets: [{ domain: 'file' as const, id: '*' }],
+      toolIds: ['*'],
+      termination: { kind: 'manual' as const, condition: '会话级持久执行' },
+    };
+    const finalAuthority = {
+      version: 1 as const,
+      revision: 3,
+      workId: 'work-1',
+      sessionId: 'session-1',
+      state: 'execution' as const,
+      grant: {
+        questionId: 'manual-mode:sw-1',
+        questionEntryId: '12',
+        answerEntryId: '12',
+        answerText: '人类切换至持久执行模式',
+        scope: manualScope,
+        grantedAtMs: 300,
+      },
+    };
+    const call = {
+      type: 'toolCall' as const,
+      id: 'call-1',
+      name: 'workbench_request_execution',
+      arguments: {
+        id: 'q-1',
+        text: '允许修改第一章？',
+        scope,
+        expectedRevision: 0,
+      },
+    };
+    const submissions = new Map<string, Record<string, unknown>>([
+      [
+        'workbench-question:q-1',
+        {
+          type: 'write',
+          status: 'done',
+          entry: 10,
+          conversationId: 7,
+          requestId: 'workbench-question:q-1',
+        },
+      ],
+      [
+        'workbench-answer:a-1',
+        {
+          type: 'write',
+          status: 'done',
+          entry: 11,
+          conversationId: 7,
+          requestId: 'workbench-answer:a-1',
+        },
+      ],
+      [
+        'workbench-mode:sw-1',
+        {
+          type: 'write',
+          status: 'done',
+          entry: 12,
+          conversationId: 7,
+          requestId: 'workbench-mode:sw-1',
+        },
+      ],
+    ]);
+    const tx = {
+      allSync: () => [{ business_id: 'session-1' }],
+      getSync: (_sql: string, _convId: number, requestId: string) => {
+        const rec = submissions.get(requestId);
+        return rec ? { record: JSON.stringify(rec) } : undefined;
+      },
+    };
+    const rows = [
+      {
+        id: 10,
+        record: JSON.stringify({
+          id: 10,
+          conversationId: 7,
+          kind: 'closure.workbench-execution-question',
+          data: {
+            workId: 'work-1',
+            sessionId: 'session-1',
+            requestId: 'q-1',
+            text: '允许修改第一章？',
+            scope,
+          },
+        }),
+      },
+      {
+        id: 11,
+        record: JSON.stringify({
+          id: 11,
+          conversationId: 7,
+          kind: 'closure.workbench-execution-answer',
+          data: {
+            workId: 'work-1',
+            sessionId: 'session-1',
+            requestId: 'a-1',
+            questionId: 'q-1',
+            text: '本会话都允许',
+            allow: true,
+            scope,
+          },
+        }),
+      },
+      {
+        id: 12,
+        record: JSON.stringify({
+          id: 12,
+          conversationId: 7,
+          kind: 'closure.workbench-mode-switch',
+          data: {
+            workId: 'work-1',
+            sessionId: 'session-1',
+            switchId: 'sw-1',
+            state: 'execution',
+            scope: manualScope,
+          },
+        }),
+      },
+      {
+        id: 13,
+        record: JSON.stringify({
+          id: 13,
+          conversationId: 7,
+          kind: 'pi.tool-result',
+          model: [
+            {
+              role: 'toolResult',
+              toolCallId: 'call-1',
+              toolName: 'workbench_request_execution',
+              isError: false,
+              content: [{ type: 'text', text: JSON.stringify(finalAuthority) }],
+            },
+          ],
+        }),
+      },
+    ];
+    expect(() =>
+      assertWorkbenchExecutionSuccessor(tx as never, {
+        rows,
+        calls: [call],
+        conversationId: '7',
+        originalRequestId: 'write-1',
+        projectPath: 'fixture-project',
+        authority: finalAuthority,
+      }),
+    ).not.toThrow();
+
+    // Unanchored mode switch without a preceding allowed answer must fail closed
+    expect(() =>
+      assertWorkbenchExecutionSuccessor(tx as never, {
+        rows: [rows[2]!],
+        calls: [],
+        conversationId: '7',
+        originalRequestId: 'write-1',
+        projectPath: 'fixture-project',
+        authority: finalAuthority,
+      }),
+    ).toThrow('native-http-successor-execution-metadata-kind');
   });
 
   it('guards workbench:cancel-message with mainFrame, strict schema, sandbox policy, and project authority', async () => {

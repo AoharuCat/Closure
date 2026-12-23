@@ -26,6 +26,8 @@ workbench:
   stateNew: 准备讨论
   stateUnavailable: 状态暂不可用
   stateHelp: 正式修改前，助手会先问清目标和许可范围。
+  stateHelpExecution: "当前：执行模式（本会话写入免反复确认）· 点击可切回讨论模式"
+  stateHelpDiscussion: "当前：讨论模式（写入前需确认）· 点击切换为执行模式免反复弹窗"
   discussion: 讨论
   execution: 执行
   executionQuestion: 开始前确认
@@ -34,6 +36,9 @@ workbench:
   allow: 允许开始
   decline: 继续讨论
   allowAnswer: 同意，按照这个范围开始：{goal}
+  allowSession: "本会话都允许"
+  allowSessionHint: "允许本次操作并切换为执行模式，本会话后续写入不再反复弹窗"
+  allowSessionAnswer: "同意，并在本会话切换为执行模式：{goal}"
   declineAnswer: 先不要动手，继续讨论。
   requestInChat: 请在对话中告诉助手要写入的内容（例如「按草案正式落盘」），助手发起许可确认后点击「允许开始」即可进入执行态。
   confirmPendingQuestion: "当前已有待确认的「开始前确认」卡片，请在下方卡片中点击「允许开始」即可进入执行态。"

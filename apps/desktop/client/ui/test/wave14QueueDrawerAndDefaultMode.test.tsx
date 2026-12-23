@@ -135,8 +135,9 @@ describe('Wave 14 Addendum — Top Docked Queue Drawer, Re-edit/Cancel & Default
     cleanup();
   });
 
-  it('Fix 4: newAgentSession resets non-sandbox projects to execution and preserves 00000 sandbox mode', () => {
+  it('Fix 4: newAgentSession respects defaultWorkbenchMode (remember/execution/discussion) and locks 00000 sandbox to discussion', () => {
     localStorage.setItem('closure_agentMode', 'discussion');
+    useAppStore.getState().setDefaultWorkbenchMode('remember');
     useAppStore.setState({
       currentProject: {
         projectId: 'p-normal',
@@ -146,18 +147,46 @@ describe('Wave 14 Addendum — Top Docked Queue Drawer, Re-edit/Cancel & Default
         isSandboxShowcase: false,
       },
       agentSessionId: 'old-discussion-session',
-      agentMode: 'discussion',
+      agentMode: 'execution',
     } as never);
 
+    // default 'remember' restores persisted 'discussion' choice
     useAppStore.getState().newAgentSession();
     expect(useAppStore.getState().agentSessionId).toBeNull();
-    expect(useAppStore.getState().agentMode).toBe('execution');
-
-    // Manual override on draft session still works
-    useAppStore.getState().setAgentMode('discussion');
     expect(useAppStore.getState().agentMode).toBe('discussion');
 
-    // Sandbox 00000 via isSandboxShowcase preserves discussion mode on newAgentSession
+    // Manual override on draft session updates last choice and persists for 'remember'
+    useAppStore.getState().setAgentMode('execution');
+    expect(useAppStore.getState().agentMode).toBe('execution');
+    useAppStore.getState().newAgentSession();
+    expect(useAppStore.getState().agentMode).toBe('execution');
+
+    // Explicit 'execution' overrides persisted 'discussion'
+    useAppStore.getState().recordWorkbenchModeChoice('discussion', 'session-abc');
+    useAppStore.getState().setDefaultWorkbenchMode('execution');
+    useAppStore.getState().newAgentSession();
+    expect(useAppStore.getState().agentMode).toBe('execution');
+
+    // Explicit 'discussion' overrides persisted 'execution'
+    useAppStore.getState().recordWorkbenchModeChoice('execution', 'session-abc');
+    useAppStore.getState().setDefaultWorkbenchMode('discussion');
+    useAppStore.getState().newAgentSession();
+    expect(useAppStore.getState().agentMode).toBe('discussion');
+
+    // Updating defaultWorkbenchMode while on an open empty draft immediately syncs agentMode
+    // without overwriting the persisted last choice ('execution') in AGENT_MODE_KEY.
+    expect(localStorage.getItem('closure_agentMode')).toBe('execution');
+    useAppStore.getState().setDefaultWorkbenchMode('execution');
+    expect(useAppStore.getState().agentMode).toBe('execution');
+    useAppStore.getState().setDefaultWorkbenchMode('discussion');
+    expect(useAppStore.getState().agentMode).toBe('discussion');
+    expect(localStorage.getItem('closure_agentMode')).toBe('execution');
+
+    // Reset back to default 'remember' restores persisted 'execution' on the empty draft
+    useAppStore.getState().setDefaultWorkbenchMode('remember');
+    expect(useAppStore.getState().agentMode).toBe('execution');
+
+    // Sandbox 00000 via isSandboxShowcase always locks to discussion mode on newAgentSession
     useAppStore.setState({
       currentProject: {
         projectId: 'sandbox-flag',
@@ -167,12 +196,12 @@ describe('Wave 14 Addendum — Top Docked Queue Drawer, Re-edit/Cancel & Default
         isSandboxShowcase: true,
       },
       agentSessionId: 'sandbox-s1',
-      agentMode: 'discussion',
+      agentMode: 'execution',
     } as never);
     useAppStore.getState().newAgentSession();
     expect(useAppStore.getState().agentMode).toBe('discussion');
 
-    // Sandbox 00000 via projectId === '00000' also preserves discussion mode
+    // Sandbox 00000 via projectId === '00000' also locks to discussion mode
     useAppStore.setState({
       currentProject: {
         projectId: '00000',
@@ -181,7 +210,7 @@ describe('Wave 14 Addendum — Top Docked Queue Drawer, Re-edit/Cancel & Default
         type: 'novel',
       },
       agentSessionId: 'sandbox-s2',
-      agentMode: 'discussion',
+      agentMode: 'execution',
     } as never);
     useAppStore.getState().newAgentSession();
     expect(useAppStore.getState().agentMode).toBe('discussion');
@@ -625,11 +654,11 @@ describe('Wave 14 Addendum — Top Docked Queue Drawer, Re-edit/Cancel & Default
     );
     const trigger = screen.getByRole('button', { name: '工作状态' });
     expect(trigger).toHaveTextContent('执行');
-    expect(trigger).toBeDisabled();
+    expect(trigger).toBeEnabled();
     expect(trigger).toHaveAttribute('data-workbench-state', 'none');
     expect(trigger).toHaveAttribute('data-draft-mode', 'execution');
 
-    // Sandbox 00000 ignores execution draftMode and preserves stateNew
+    // Sandbox 00000 ignores execution draftMode, locks disabled, and shows discussion without inventing a host grant
     rerender(
       <WorkbenchStateControl
         locale="zh-CN"
@@ -641,8 +670,11 @@ describe('Wave 14 Addendum — Top Docked Queue Drawer, Re-edit/Cancel & Default
         onStateRequest={onStateRequest}
       />,
     );
-    expect(screen.getByRole('button', { name: '工作状态' })).toHaveTextContent('准备讨论');
-    expect(screen.getByRole('button', { name: '工作状态' })).not.toHaveAttribute('data-draft-mode');
+    const sandboxTrigger = screen.getByRole('button', { name: '工作状态' });
+    expect(sandboxTrigger).toHaveTextContent('讨论');
+    expect(sandboxTrigger).toBeDisabled();
+    expect(sandboxTrigger).toHaveAttribute('data-workbench-state', 'none');
+    expect(sandboxTrigger).not.toHaveAttribute('data-draft-mode');
   });
 
   it('resolves new queue drawer i18n keys cleanly across locales', async () => {

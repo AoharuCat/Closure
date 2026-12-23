@@ -607,6 +607,12 @@ export const workbenchDraftDiscoverySchema: z.ZodType<WorkbenchDraftDiscovery> =
   })
   .strict();
 const session = { projectPath: path, sessionId: id };
+const draftQuery = {
+  ...session,
+  query: z.string().max(500),
+  offset: revision.optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+};
 export const workbenchRequestSchemas = {
   read: z.object(session).strict(),
   requestExecution: z
@@ -629,6 +635,7 @@ export const workbenchRequestSchemas = {
       scope: workbenchScopeSchema.optional(),
       expectedRevision: revision,
       readContext: readContextSelectionSchema.optional(),
+      persistSessionExecution: z.boolean().optional(),
     })
     .strict()
     .refine((value) => !value.allow || value.scope !== undefined, {
@@ -651,22 +658,8 @@ export const workbenchRequestSchemas = {
     })
     .strict(),
   cancelMessage: workbenchCancelMessageInputSchema,
-  browseDrafts: z
-    .object({
-      ...session,
-      query: z.string().max(500),
-      offset: revision.optional(),
-      limit: z.number().int().min(1).max(100).optional(),
-    })
-    .strict(),
-  discoverDrafts: z
-    .object({
-      ...session,
-      query: z.string().max(500),
-      offset: revision.optional(),
-      limit: z.number().int().min(1).max(100).optional(),
-    })
-    .strict(),
+  browseDrafts: z.object(draftQuery).strict(),
+  discoverDrafts: z.object(draftQuery).strict(),
   message: workbenchMessageInputSchema,
   control: workbenchControlInputSchema,
 } as const;

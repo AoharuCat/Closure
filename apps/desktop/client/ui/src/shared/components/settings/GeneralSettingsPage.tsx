@@ -5,6 +5,7 @@ import {
   GaugeRegular,
   InfoRegular,
   LocalLanguageRegular,
+  ShieldRegular,
   WindowRegular,
 } from '@fluentui/react-icons';
 import {
@@ -18,7 +19,7 @@ import {
   getLocaleMeta,
   normalizeLocaleTag,
 } from '../../i18n/useI18n';
-import type { LocaleSetting } from '../../store/types';
+import type { DefaultWorkbenchModePreference, LocaleSetting } from '../../store/types';
 import { Button, Select, Slider, Switch } from '../fluent';
 import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
 
@@ -37,6 +38,8 @@ type Props = {
   setShowTrayIcon?: (value: boolean) => void;
   closeBehavior?: CloseBehavior;
   setCloseBehavior?: (value: CloseBehavior) => void;
+  defaultWorkbenchMode?: DefaultWorkbenchModePreference;
+  setDefaultWorkbenchMode?: (value: DefaultWorkbenchModePreference) => void;
 };
 
 /** 红线滑杆界（含两端）；setter（slice 内）负责钳制。 */
@@ -57,9 +60,12 @@ export function GeneralSettingsPage({
   setShowTrayIcon,
   closeBehavior = CLOSE_BEHAVIOR_DEFAULT,
   setCloseBehavior,
+  defaultWorkbenchMode = 'remember',
+  setDefaultWorkbenchMode,
 }: Props) {
   const languageSelectId = useId();
   const closeBehaviorSelectId = useId();
+  const defaultWorkbenchModeSelectId = useId();
   const systemMeta = getLocaleMeta(detectSystemLocale());
   const selectedLocaleValue = locale === 'system' ? 'system' : normalizeLocaleTag(locale);
 
@@ -89,6 +95,33 @@ export function GeneralSettingsPage({
                   {entry.nativeName}
                 </option>
               ))}
+            </Select>
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title={t('settings.defaultWorkbenchModeGroup')}
+        description={t('settings.defaultWorkbenchModeGroupDesc')}
+      >
+        <SettingsCard
+          icon={<ShieldRegular />}
+          header={t('settings.defaultWorkbenchMode')}
+          description={t('settings.defaultWorkbenchModeDesc')}
+          labelFor={defaultWorkbenchModeSelectId}
+          action={
+            <Select
+              id={defaultWorkbenchModeSelectId}
+              className="general-language-select"
+              aria-label={t('settings.defaultWorkbenchMode')}
+              value={defaultWorkbenchMode}
+              onChange={(_, data) =>
+                setDefaultWorkbenchMode?.(data.value as DefaultWorkbenchModePreference)
+              }
+            >
+              <option value="remember">{t('settings.defaultWorkbenchModeRemember')}</option>
+              <option value="execution">{t('settings.defaultWorkbenchModeExecution')}</option>
+              <option value="discussion">{t('settings.defaultWorkbenchModeDiscussion')}</option>
             </Select>
           }
         />

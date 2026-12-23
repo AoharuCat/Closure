@@ -14,7 +14,7 @@ interface Props {
   locale: string;
   question: ExecutionQuestion;
   pending: boolean;
-  onAnswer: (allow: boolean, text: string) => void;
+  onAnswer: (allow: boolean, text: string, options?: { persistSessionExecution?: boolean }) => void;
 }
 
 function formatQuestionParagraphs(text: string): string {
@@ -83,6 +83,19 @@ export function WorkbenchExecutionQuestion({ locale, question, pending, onAnswer
           onClick={() => onAnswer(false, t('workbench.declineAnswer'))}
         >
           {t('workbench.decline')}
+        </Button>
+        <Button
+          appearance="secondary"
+          size="small"
+          disabled={pending}
+          title={t('workbench.allowSessionHint')}
+          onClick={() =>
+            onAnswer(true, t('workbench.allowSessionAnswer', { goal: scope.goal }), {
+              persistSessionExecution: true,
+            })
+          }
+        >
+          {t('workbench.allowSession')}
         </Button>
         <Button
           appearance="primary"

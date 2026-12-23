@@ -74,6 +74,8 @@ const SETTINGS_STORE_KEYS = [
   'setTheme',
   'locale',
   'setLocale',
+  'defaultWorkbenchMode',
+  'setDefaultWorkbenchMode',
   'modelConfig',
   'setModelConfig',
   'loadModelConfig',
@@ -125,9 +127,7 @@ type AppState = ReturnType<typeof useAppStore.getState>;
 type SettingsStoreSlice = Pick<AppState, (typeof SETTINGS_STORE_KEYS)[number]>;
 
 function selectSettingsSlice(state: AppState): SettingsStoreSlice {
-  const out = {} as Record<string, unknown>;
-  for (const key of SETTINGS_STORE_KEYS) out[key] = state[key];
-  return out as SettingsStoreSlice;
+  return Object.fromEntries(SETTINGS_STORE_KEYS.map((k) => [k, state[k]])) as SettingsStoreSlice;
 }
 
 export function SettingsDialog({ onClose, open }: Props) {
@@ -352,21 +352,7 @@ function SettingsDialogContent({
     switch (activePage) {
       case 'general':
         return (
-          <GeneralSettingsPage
-            t={t}
-            locale={s.locale}
-            setLocale={s.setLocale}
-            autoCheckUpdates={s.autoCheckUpdates}
-            setAutoCheckUpdates={s.setAutoCheckUpdates}
-            appVersion={s.appVersion}
-            onCheckForUpdate={() => void s.checkForUpdate()}
-            contextRedlinePercent={s.contextRedlinePercent}
-            setContextRedlinePercent={s.setContextRedlinePercent}
-            showTrayIcon={s.showTrayIcon}
-            setShowTrayIcon={s.setShowTrayIcon}
-            closeBehavior={s.closeBehavior}
-            setCloseBehavior={s.setCloseBehavior}
-          />
+          <GeneralSettingsPage {...s} t={t} onCheckForUpdate={() => void s.checkForUpdate()} />
         );
       case 'appearance':
         return (

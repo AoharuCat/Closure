@@ -2949,7 +2949,7 @@
       "symbol": "cancelAgent->window.closureDesktop",
       "anchor": "312037da86a1f62d",
       "sample": "await window.closureDesktop?.agent?.abortAgentRun?.(sid);",
-      "line": 2791,
+      "line": 2779,
       "count": 1
     },
     {
@@ -2959,7 +2959,7 @@
       "symbol": "createAgentSessionSlice->window.closureDesktop",
       "anchor": "5f2d1ff4622276ce",
       "sample": "titleWin.__agentSessionTitleUnsubscribe = window.closureDesktop.agent.onAgentStreamEvent(",
-      "line": 438,
+      "line": 443,
       "count": 1
     },
     {
@@ -2969,7 +2969,7 @@
       "symbol": "createAgentSessionSlice->window.closureDesktop",
       "anchor": "6b9cd33a223949d6",
       "sample": "typeof window.closureDesktop?.agent?.onAgentStreamEvent === 'function'",
-      "line": 434,
+      "line": 439,
       "count": 1
     },
     {
@@ -2979,7 +2979,7 @@
       "symbol": "deleteAgentSession->window.closureDesktop",
       "anchor": "b610fc2c2be4c2e1",
       "sample": "if (!derivedRow) void window.closureDesktop.agent.abortAgentRun(sessionId);",
-      "line": 3445,
+      "line": 3439,
       "count": 1
     },
     {
@@ -2989,7 +2989,7 @@
       "symbol": "renameAgentSession->window.closureDesktop",
       "anchor": "9e18a0abb7c91efb",
       "sample": "typeof window.closureDesktop?.agent?.renameAgentSession === 'function';",
-      "line": 3524,
+      "line": 3518,
       "count": 1
     },
     {
@@ -4937,10 +4937,10 @@
       "file": "apps/desktop/client/shell/main/ipc/agentIpc.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "4090 lines (limit 800)",
-      "line": 4090,
+      "sample": "4076 lines (limit 800)",
+      "line": 4076,
       "count": 1,
-      "maxLines": 4090
+      "maxLines": 4076
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/agyBridge.ts|<file-lines>|max-lines:800",
@@ -6565,10 +6565,10 @@
       "file": "apps/desktop/client/ui/src/features/agent-panel/AgentPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1173 lines (limit 800)",
-      "line": 1173,
+      "sample": "1166 lines (limit 800)",
+      "line": 1166,
       "count": 1,
-      "maxLines": 1173
+      "maxLines": 1166
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/agent-panel/MethodologyPicker.tsx|<file-lines>|max-lines:800",
@@ -7698,10 +7698,10 @@
       "file": "apps/desktop/client/ui/src/shared/store/agentSessionSlice.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "3559 lines (limit 800)",
-      "line": 3559,
+      "sample": "3553 lines (limit 800)",
+      "line": 3553,
       "count": 1,
-      "maxLines": 3559
+      "maxLines": 3553
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/shared/store/agentSettingsSlice.ts|<file-lines>|max-lines:800",
@@ -14682,10 +14682,10 @@
       "file": "apps/desktop/client/ui/src/shared/api/agent.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "524 lines (limit 500)",
-      "line": 524,
+      "sample": "521 lines (limit 500)",
+      "line": 521,
       "count": 1,
-      "maxLines": 524
+      "maxLines": 521
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/components/enhanced/EnhancedGoalStatusStrip.tsx|<file-lines>|max-lines:500",
@@ -14759,10 +14759,10 @@
       "file": "apps/desktop/client/ui/src/shared/components/SettingsDialog.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "570 lines (limit 500)",
-      "line": 570,
+      "sample": "556 lines (limit 500)",
+      "line": 556,
       "count": 1,
-      "maxLines": 570
+      "maxLines": 556
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/shared/components/VirtualList.tsx|<file-lines>|max-lines:500",
@@ -15232,10 +15232,10 @@
       "file": "packages/shared-contracts/src/contracts/workbench.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "680 lines (limit 500)",
-      "line": 680,
+      "sample": "673 lines (limit 500)",
+      "line": 673,
       "count": 1,
-      "maxLines": 680
+      "maxLines": 673
     },
     {
       "fingerprint": "no-new-file-over-500-lines|packages/shared-contracts/src/contracts/world-sim-presets.ts|<file-lines>|max-lines:500",
@@ -15310,7 +15310,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "280943829ddecac6",
       "sample": "registerGuardedIpc<[unknown?], ListInterruptedWorkResult>(",
-      "line": 2484,
+      "line": 2470,
       "count": 1
     },
     {
@@ -15320,7 +15320,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "30a6b56c947655e5",
       "sample": "registerGuardedIpc<[unknown], ResumeBgTaskResult>(AGENT_RESUMABILITY_CHANNELS.resumeBgTask, {",
-      "line": 2140,
+      "line": 2126,
       "count": 1
     },
     {
@@ -15330,7 +15330,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(<dynamic>)",
       "anchor": "e0b9c371d2ad370f",
       "sample": "registerGuardedIpc<[unknown], RecoverInterruptedWorkResult>(",
-      "line": 2552,
+      "line": 2538,
       "count": 1
     },
     {
@@ -15340,7 +15340,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:abort-run)",
       "anchor": "ab3a17d3d461e66f",
       "sample": "registerGuardedIpc<[string]>('agent:abort-run', {",
-      "line": 3581,
+      "line": 3567,
       "count": 1
     },
     {
@@ -15350,7 +15350,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:bg-tasks)",
       "anchor": "eaff4b27eca648ec",
       "sample": "registerGuardedIpc<[string?]>('agent:bg-tasks', {",
-      "line": 2118,
+      "line": 2104,
       "count": 1
     },
     {
@@ -15360,7 +15360,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:compact-session)",
       "anchor": "a09440a5bca7d45f",
       "sample": "registerGuardedIpc<[string]>('agent:compact-session', {",
-      "line": 3627,
+      "line": 3613,
       "count": 1
     },
     {
@@ -15370,7 +15370,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:create-session)",
       "anchor": "a32b24ee593ed709",
       "sample": "registerGuardedIpc<[CreateSessionInput]>('agent:create-session', {",
-      "line": 1747,
+      "line": 1748,
       "count": 1
     },
     {
@@ -15380,7 +15380,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:delete-session)",
       "anchor": "14811463ef84d78b",
       "sample": "registerGuardedIpc<[string, string?, { cascade?: boolean; deleteDrafts?: boolean }?]>(",
-      "line": 3047,
+      "line": 3033,
       "count": 1
     },
     {
@@ -15390,7 +15390,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:execute-skill)",
       "anchor": "8f12287ab9b2b754",
       "sample": "registerGuardedIpc<[string, string, (string | ExecuteSkillRequest)?]>('agent:execute-skill', {",
-      "line": 3467,
+      "line": 3453,
       "count": 1
     },
     {
@@ -15400,7 +15400,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:get-methodology-recommendation)",
       "anchor": "dd2feae332b98e10",
       "sample": "registerGuardedIpc<[string, string?]>('agent:get-methodology-recommendation', {",
-      "line": 3435,
+      "line": 3421,
       "count": 1
     },
     {
@@ -15410,7 +15410,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:get-session)",
       "anchor": "978c12cb90d611a2",
       "sample": "registerGuardedIpc<[string, string?]>('agent:get-session', {",
-      "line": 1832,
+      "line": 1818,
       "count": 1
     },
     {
@@ -15420,7 +15420,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:list-continuations)",
       "anchor": "841d5e6bcd24aaa8",
       "sample": "registerGuardedIpc<[string]>('agent:list-continuations', {",
-      "line": 3556,
+      "line": 3542,
       "count": 1
     },
     {
@@ -15430,7 +15430,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:list-pending-questions)",
       "anchor": "9c0f7a2f8c6f5c0d",
       "sample": "registerGuardedIpc<[string, string?]>('agent:list-pending-questions', {",
-      "line": 3381,
+      "line": 3367,
       "count": 1
     },
     {
@@ -15440,7 +15440,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:list-sessions)",
       "anchor": "d361728448a78a32",
       "sample": "registerGuardedIpc<[string?, { includeAllRoles?: boolean }?]>('agent:list-sessions', {",
-      "line": 2095,
+      "line": 2081,
       "count": 1
     },
     {
@@ -15450,7 +15450,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:list-skill-packages)",
       "anchor": "f7bec7560c944dfb",
       "sample": "registerGuardedIpc<[string?]>('agent:list-skill-packages', {",
-      "line": 3740,
+      "line": 3726,
       "count": 1
     },
     {
@@ -15460,7 +15460,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:list-skills)",
       "anchor": "fd36aa6043d21eea",
       "sample": "registerGuardedIpc<[string]>('agent:list-skills', {",
-      "line": 3402,
+      "line": 3388,
       "count": 1
     },
     {
@@ -15470,7 +15470,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:native-fork)",
       "anchor": "7491c9593c2e068a",
       "sample": "registerGuardedIpc<[string, string]>('agent:native-fork', {",
-      "line": 3525,
+      "line": 3511,
       "count": 1
     },
     {
@@ -15480,7 +15480,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:native-history)",
       "anchor": "57963ee36170f1b6",
       "sample": "registerGuardedIpc<[string, { cursor?: string; limit?: number }?]>('agent:native-history', {",
-      "line": 3502,
+      "line": 3488,
       "count": 1
     },
     {
@@ -15490,7 +15490,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:rename-session)",
       "anchor": "0c68a97a24c1b993",
       "sample": "registerGuardedIpc<",
-      "line": 3113,
+      "line": 3099,
       "count": 1
     },
     {
@@ -15500,7 +15500,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:resolve-confirmation)",
       "anchor": "95ff5a62ccb15f40",
       "sample": "registerGuardedIpc<[string, string, boolean]>('agent:resolve-confirmation', {",
-      "line": 3159,
+      "line": 3145,
       "count": 1
     },
     {
@@ -15510,7 +15510,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:resolve-question)",
       "anchor": "1fd43cdbbeb1f741",
       "sample": "registerGuardedIpc<[string, string, ResolveQuestionAnswer, string?]>('agent:resolve-question', {",
-      "line": 3177,
+      "line": 3163,
       "count": 1
     },
     {
@@ -15520,7 +15520,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:restore-continuation)",
       "anchor": "2a766676dddf96b8",
       "sample": "registerGuardedIpc<[string, string]>('agent:restore-continuation', {",
-      "line": 3568,
+      "line": 3554,
       "count": 1
     },
     {
@@ -15530,7 +15530,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:session-delete-preview)",
       "anchor": "0c68a97a24c1b993",
       "sample": "registerGuardedIpc<",
-      "line": 3019,
+      "line": 3005,
       "count": 1
     },
     {
@@ -15540,7 +15540,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:set-package-enabled)",
       "anchor": "9137096a23eb9f0d",
       "sample": "registerGuardedIpc<[string, boolean]>('agent:set-package-enabled', {",
-      "line": 3747,
+      "line": 3733,
       "count": 1
     },
     {
@@ -15550,7 +15550,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:set-session-behavior-mode)",
       "anchor": "942acc6d31511842",
       "sample": "registerGuardedIpc<[string, string | undefined, 'normal' | 'discuss' | 'plan']>(",
-      "line": 1977,
+      "line": 1963,
       "count": 1
     },
     {
@@ -15560,7 +15560,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:set-session-creation-mode)",
       "anchor": "db110c713b9c8ef5",
       "sample": "registerGuardedIpc<[string, string | undefined, boolean]>('agent:set-session-creation-mode', {",
-      "line": 2000,
+      "line": 1986,
       "count": 1
     },
     {
@@ -15570,7 +15570,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:set-session-mode)",
       "anchor": "0c68a97a24c1b993",
       "sample": "registerGuardedIpc<",
-      "line": 1934,
+      "line": 1920,
       "count": 1
     },
     {
@@ -15580,7 +15580,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:set-session-participation-gear)",
       "anchor": "0c68a97a24c1b993",
       "sample": "registerGuardedIpc<",
-      "line": 2038,
+      "line": 2024,
       "count": 1
     },
     {
@@ -15590,7 +15590,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:set-skill-enabled)",
       "anchor": "de45344c4feb0586",
       "sample": "registerGuardedIpc<[string, string, boolean]>('agent:set-skill-enabled', {",
-      "line": 3755,
+      "line": 3741,
       "count": 1
     },
     {
@@ -15600,7 +15600,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:stream-message)",
       "anchor": "c327f2543c88974a",
       "sample": "registerGuardedIpc<[Parameters<typeof streamMessage>[1]]>('agent:stream-message', {",
-      "line": 4067,
+      "line": 4053,
       "count": 1
     },
     {
@@ -15610,7 +15610,7 @@
       "symbol": "registerAgentIpc->registerGuardedIpc(agent:truncate-session)",
       "anchor": "de24e563dbc7c77f",
       "sample": "registerGuardedIpc<[string, string]>('agent:truncate-session', {",
-      "line": 3146,
+      "line": 3132,
       "count": 1
     },
     {

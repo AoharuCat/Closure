@@ -71,26 +71,39 @@ describe('host-confirmed workbench state', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('distinguishes a new conversation from an active host read without inventing a grant', () => {
+  it('allows toggling a non-sandbox new conversation before host authority exists without inventing a grant', async () => {
     const request = vi.fn();
+    const user = userEvent.setup();
     const view = render(
       <WorkbenchStateControl
         locale="en-US"
         state={undefined}
         pending={false}
         emptySession
+        draftMode="discussion"
         onStateRequest={request}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Work state' })).toHaveTextContent(
-      'Ready to discuss',
+    const trigger = screen.getByRole('button', { name: 'Work state' });
+    expect(trigger).toHaveTextContent('Discuss');
+    expect(trigger).toBeEnabled();
+    expect(trigger).toHaveAttribute('data-workbench-state', 'none');
+    expect(trigger).toHaveAttribute('data-draft-mode', 'discussion');
+    expect(trigger).toHaveAttribute('title', translate('en-US', 'workbench.stateHelpDiscussion'));
+
+    await user.click(trigger);
+    expect(screen.getByRole('menuitemradio', { name: 'Discuss' })).toHaveAttribute(
+      'aria-checked',
+      'true',
     );
-    expect(screen.getByRole('button', { name: 'Work state' })).toBeDisabled();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Execute' }));
+    expect(request).toHaveBeenCalledExactlyOnceWith('execution');
+
     view.rerender(
       <WorkbenchStateControl locale="en-US" state={undefined} pending onStateRequest={request} />,
     );
     expect(screen.getByRole('button', { name: 'Work state' })).toHaveTextContent('Loading state');
-    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Work state' })).toBeDisabled();
   });
 
   it('blocks duplicate choices while an already-open menu is waiting for the host', async () => {
@@ -139,7 +152,15 @@ describe('host-confirmed workbench state', () => {
 
   it('resolves every state-control label in both locales', () => {
     for (const locale of ['zh-CN', 'en-US']) {
-      for (const key of ['stateMenu', 'stateUnknown', 'stateHelp', 'discussion', 'execution']) {
+      for (const key of [
+        'stateMenu',
+        'stateUnknown',
+        'stateHelp',
+        'stateHelpExecution',
+        'stateHelpDiscussion',
+        'discussion',
+        'execution',
+      ]) {
         expect(translate(locale, `workbench.${key}`)).not.toBe(`workbench.${key}`);
       }
     }

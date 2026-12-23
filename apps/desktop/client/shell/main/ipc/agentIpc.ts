@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
+import { bootstrapWorkbenchModeOnCreateSession } from './agentWorkbenchModeBootstrap';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -1759,28 +1760,13 @@ export function registerAgentIpc(getWin: () => BrowserWindow | null) {
       if (!session.trackScope) session.trackScope = coerced.trackScope;
       if (coerced.boundChapterId && !session.boundChapterId)
         session.boundChapterId = coerced.boundChapterId;
-      if (
-        session.projectPath &&
-        (session.permissionMode === 'execution' || session.permissionMode === 'discussion') &&
-        session.capabilityMode !== 'readonly' &&
-        session.capabilityMode !== 'discuss' &&
-        !isShowcaseSandboxTarget({ projectPath: session.projectPath }) &&
-        nativeDialoguePorts.setNativeWorkbenchMode
-      ) {
-        try {
-          await nativeDialoguePorts.setNativeWorkbenchMode({
-            projectPath: session.projectPath,
-            sessionId: session.id,
-            state: session.permissionMode,
-          });
-        } catch (err) {
-          logger.debug(
-            { err, sessionId: session.id },
-            'best-effort native workbench mode bootstrap skipped on create-session',
-          );
-        }
-      }
-      return session;
+      return bootstrapWorkbenchModeOnCreateSession({
+        coerced,
+        session,
+        runtime,
+        setNativeWorkbenchMode: nativeDialoguePorts.setNativeWorkbenchMode,
+        logger,
+      });
     },
   });
 

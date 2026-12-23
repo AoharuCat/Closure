@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeneralSettingsPage } from '../src/shared/components/settings/GeneralSettingsPage';
 import { LOCALE_REGISTRY } from '../src/shared/i18n/useI18n';
 import { createSettingsSlice, type SettingsSlice } from '../src/shared/store/settingsSlice';
-import type { LocaleSetting } from '../src/shared/store/types';
+import type { DefaultWorkbenchModePreference, LocaleSetting } from '../src/shared/store/types';
 
 const tFake = (key: string, vars?: Record<string, string | number>) =>
   vars ? `${key}:${JSON.stringify(vars)}` : key;
@@ -20,7 +20,12 @@ const tFake = (key: string, vars?: Record<string, string | number>) =>
 function renderGeneralPage(
   redline: number,
   setRedline: (v: number) => void,
-  options?: { locale?: LocaleSetting; setLocale?: (locale: LocaleSetting) => void },
+  options?: {
+    locale?: LocaleSetting;
+    setLocale?: (locale: LocaleSetting) => void;
+    defaultWorkbenchMode?: DefaultWorkbenchModePreference;
+    setDefaultWorkbenchMode?: (mode: DefaultWorkbenchModePreference) => void;
+  },
 ) {
   return render(
     <GeneralSettingsPage
@@ -33,6 +38,8 @@ function renderGeneralPage(
       onCheckForUpdate={() => {}}
       contextRedlinePercent={redline}
       setContextRedlinePercent={setRedline}
+      defaultWorkbenchMode={options?.defaultWorkbenchMode}
+      setDefaultWorkbenchMode={options?.setDefaultWorkbenchMode}
     />,
   );
 }
@@ -67,6 +74,23 @@ describe('GeneralSettingsPage 上下文压缩红线（thinking adapters task S5�
     renderGeneralPage(95, setContextRedlinePercent);
     fireEvent.change(screen.getByLabelText('settings.contextRedline'), { target: { value: '80' } });
     expect(setContextRedlinePercent).toHaveBeenCalledWith(80);
+  });
+
+  it('renders default workbench mode selector with 3 options and forwards changes', () => {
+    const setDefaultWorkbenchMode = vi.fn();
+    renderGeneralPage(95, vi.fn(), {
+      defaultWorkbenchMode: 'remember',
+      setDefaultWorkbenchMode,
+    });
+    const select = screen.getByLabelText('settings.defaultWorkbenchMode') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      'remember',
+      'execution',
+      'discussion',
+    ]);
+    expect(select.value).toBe('remember');
+    fireEvent.change(select, { target: { value: 'execution' } });
+    expect(setDefaultWorkbenchMode).toHaveBeenCalledWith('execution');
   });
 });
 

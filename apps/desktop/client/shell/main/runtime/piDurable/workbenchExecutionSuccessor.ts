@@ -65,8 +65,12 @@ export function assertWorkbenchExecutionSuccessor(
       .map((item) => [item.acceptanceEntryId!, item.acceptanceEntryHash]) ?? [],
   );
   const authority = input.authority;
+  const WORKBENCH_MODE_SWITCH_KIND = 'closure.workbench-mode-switch';
   const mappings = metadata.some(
-    ({ entry }) => entry.kind === WORKBENCH_QUESTION_KIND || entry.kind === WORKBENCH_ANSWER_KIND,
+    ({ entry }) =>
+      entry.kind === WORKBENCH_QUESTION_KIND ||
+      entry.kind === WORKBENCH_ANSWER_KIND ||
+      entry.kind === WORKBENCH_MODE_SWITCH_KIND,
   )
     ? tx.allSync<{ business_id: string }>(
         "SELECT business_id FROM closure_pi_session_map WHERE project_path=? AND conversation_id=? AND map_kind IN ('session','child')",
@@ -78,6 +82,17 @@ export function assertWorkbenchExecutionSuccessor(
     string,
     { id: number; call: ToolCall; data: Record<string, unknown> }
   >();
+  const pendingAnswers: Array<{
+    id: number;
+    data: Record<string, unknown>;
+    question: { id: number; call: ToolCall; data: Record<string, unknown> };
+    request: ReturnType<
+      ReturnType<typeof workbenchRequestSchemas.requestExecution.omit>['parse']
+    > & { expectedRevision: number; readContextChoice?: unknown };
+    answer: ReturnType<typeof workbenchRequestSchemas.answerExecution.parse>;
+    result: { id: number; entry: Record<string, unknown> };
+  }> = [];
+  const modeSwitches: Array<{ id: number; switchId: string; scope: Record<string, unknown> }> = [];
   const answered = new Set<string>();
   for (const { id, entry } of metadata) {
     if (
@@ -107,7 +122,9 @@ export function assertWorkbenchExecutionSuccessor(
         ? 'question'
         : entry.kind === WORKBENCH_ANSWER_KIND
           ? 'answer'
-          : undefined;
+          : entry.kind === WORKBENCH_MODE_SWITCH_KIND
+            ? 'mode'
+            : undefined;
     if (!kind) return fail('metadata-kind');
     if (
       !authority ||
@@ -115,13 +132,14 @@ export function assertWorkbenchExecutionSuccessor(
       authority.sessionId !== mappings[0].business_id ||
       data.workId !== authority.workId ||
       data.sessionId !== authority.sessionId ||
-      typeof data.requestId !== 'string'
+      typeof (kind === 'mode' ? data.switchId : data.requestId) !== 'string'
     )
       return fail('owner');
+    const evidenceId = kind === 'mode' ? (data.switchId as string) : (data.requestId as string);
     const submissionRow = tx.getSync<{ record: string }>(
       'SELECT record FROM submissions WHERE conversation_id=? AND request_id=?',
       Number(input.conversationId),
-      `workbench-${kind}:${data.requestId}`,
+      `workbench-${kind}:${evidenceId}`,
     );
     const submission = submissionRow ? JSON.parse(submissionRow.record) : undefined;
     if (
@@ -130,12 +148,30 @@ export function assertWorkbenchExecutionSuccessor(
       submission.status !== 'done' ||
       submission.entry !== id ||
       submission.conversationId !== Number(input.conversationId) ||
-      submission.requestId !== `workbench-${kind}:${data.requestId}`
+      submission.requestId !== `workbench-${kind}:${evidenceId}`
     )
       return fail('submission');
+    if (kind === 'mode') {
+      if (
+        Object.keys(data).some(
+          (key) => !['workId', 'sessionId', 'switchId', 'state', 'scope'].includes(key),
+        ) ||
+        data.state !== 'execution' ||
+        !isPlainObject(data.scope) ||
+        data.scope.taskId !== 'session-manual' ||
+        !isPlainObject(data.scope.termination) ||
+        data.scope.termination.kind !== 'manual' ||
+        !same(data.scope.toolIds, ['*']) ||
+        !same(data.scope.targets, [{ domain: 'file', id: '*' }]) ||
+        modeSwitches.some((sw) => sw.switchId === evidenceId)
+      )
+        return fail('metadata-kind');
+      modeSwitches.push({ id, switchId: evidenceId, scope: data.scope });
+      continue;
+    }
     if (kind === 'question') {
       if (
-        questions.has(data.requestId) ||
+        questions.has(data.requestId as string) ||
         Object.keys(data).some(
           (key) =>
             !['workId', 'sessionId', 'requestId', 'text', 'scope', 'readContextQuestion'].includes(
@@ -174,7 +210,7 @@ export function assertWorkbenchExecutionSuccessor(
         )
           return fail('read-context');
       } else if (data.readContextQuestion !== undefined) return fail('read-context');
-      questions.set(data.requestId, { id, call, data });
+      questions.set(data.requestId as string, { id, call, data });
     } else {
       const question =
         typeof data.questionId === 'string' ? questions.get(data.questionId) : undefined;
@@ -241,31 +277,68 @@ export function assertWorkbenchExecutionSuccessor(
         models[0].content[0].type !== 'text'
       )
         return fail('answer-result');
-      const returned = workbenchAuthoritySchema.parse(JSON.parse(models[0].content[0].text));
-      if (
-        !same(returned, authority) ||
-        returned.revision !== request.expectedRevision + 2 ||
-        returned.question !== undefined ||
-        returned.state !== (answer.allow ? 'execution' : 'discussion')
-      )
-        return fail('authority');
-      if (answer.allow) {
-        const grant = returned.grant;
-        if (
-          !grant ||
-          grant.questionId !== data.questionId ||
-          grant.questionEntryId !== String(question.id) ||
-          grant.answerEntryId !== String(id) ||
-          grant.answerText !== answer.text ||
-          grant.revokedAtMs !== undefined ||
-          !same(grant.scope, answer.scope) ||
-          !same(grant.readContext ?? null, answer.readContext ?? null)
-        )
-          return fail('grant');
-      } else if (returned.grant !== undefined) return fail('grant');
+      pendingAnswers.push({ id, data, question, request, answer, result });
       answered.add(data.questionId as string);
     }
   }
+  const consumedModeSwitches = new Set<string>();
+  for (const item of pendingAnswers) {
+    const models = item.result.entry.model as Array<{
+      content: Array<{ type: string; text: string }>;
+      isError: boolean;
+    }>;
+    const returned = workbenchAuthoritySchema.parse(JSON.parse(models[0].content[0].text));
+    const followingSwitches = modeSwitches.filter(
+      (sw) => sw.id > item.id && sw.id < item.result.id,
+    );
+    if (followingSwitches.length > 1) return fail('grant');
+    const escalated = followingSwitches[0];
+    if (escalated) {
+      if (!item.answer.allow) return fail('grant');
+      if (
+        !same(returned, authority) ||
+        returned.revision !== item.request.expectedRevision + 3 ||
+        returned.question !== undefined ||
+        returned.state !== 'execution'
+      )
+        return fail('authority');
+      const grant = returned.grant;
+      if (
+        !grant ||
+        grant.questionId !== `manual-mode:${escalated.switchId}` ||
+        grant.questionEntryId !== String(escalated.id) ||
+        grant.answerEntryId !== String(escalated.id) ||
+        grant.revokedAtMs !== undefined ||
+        !same(grant.scope, escalated.scope)
+      )
+        return fail('grant');
+      consumedModeSwitches.add(escalated.switchId);
+      continue;
+    }
+    if (
+      !same(returned, authority) ||
+      returned.revision !== item.request.expectedRevision + 2 ||
+      returned.question !== undefined ||
+      returned.state !== (item.answer.allow ? 'execution' : 'discussion')
+    )
+      return fail('authority');
+    if (item.answer.allow) {
+      const grant = returned.grant;
+      if (
+        !grant ||
+        grant.questionId !== item.data.questionId ||
+        grant.questionEntryId !== String(item.question.id) ||
+        grant.answerEntryId !== String(item.id) ||
+        grant.answerText !== item.answer.text ||
+        grant.revokedAtMs !== undefined ||
+        !same(grant.scope, item.answer.scope) ||
+        !same(grant.readContext ?? null, item.answer.readContext ?? null)
+      )
+        return fail('grant');
+    } else if (returned.grant !== undefined) return fail('grant');
+  }
+  if (modeSwitches.some((sw) => !consumedModeSwitches.has(sw.switchId)))
+    return fail('metadata-kind');
   if (intakes.size) return fail('intake-incomplete');
   if (
     questions.size !== answered.size ||

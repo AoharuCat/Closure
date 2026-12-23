@@ -18,7 +18,7 @@ import {
   coerceAuthoritativeSessionTrackScope,
   type SessionTrackScope,
 } from '@closure/shared-contracts/renderer';
-import type { AgentMode, AgentBehaviorMode } from './types';
+import type { AgentMode, AgentBehaviorMode, DefaultWorkbenchModePreference } from './types';
 import type { Attachment, FileAttachment } from '../types/attachment';
 import {
   createAgentSession,
@@ -145,22 +145,20 @@ import {
   AGENT_GEAR_KEY,
   AGENT_MODE_KEY,
   AGENT_TRUST_KEY,
+  applyDefaultWorkbenchModePref,
   applySessionTitleOverrides,
   extractWorldConstitutionPatchData,
   gearOptionsIfChanged,
   hasOnlyRecoveredPendingQuestions,
   isProjectRunActive,
   isRecoveredPendingQuestion,
-  isSandboxShowcaseProject,
   isWaitingOrPausedSessionStatus,
+  isSandboxShowcaseProject,
   nativeForkTarget,
-  readPersistedBehavior,
-  readPersistedCreation,
-  readPersistedGear,
-  readPersistedGearCategories,
-  readPersistedMode,
-  readPersistedTrust,
+  omitPerRunSessionMaps,
+  readInitialAgentPreferences,
   resolveCompactFailureToast,
+  resolveProjectDraftWorkbenchMode,
   writeSessionTitleOverride,
   type PendingQuestionLike,
 } from './agentSessionHelpers';
@@ -196,6 +194,10 @@ export type InboxUploadEntry = {
 export type AgentSessionSlice = {
   agentMode: AgentMode;
   setAgentMode: (mode: AgentMode) => void;
+  defaultWorkbenchMode: DefaultWorkbenchModePreference;
+  setDefaultWorkbenchMode: (pref: DefaultWorkbenchModePreference) => void;
+  /** Persist the latest explicit author workbench mode choice (for "remember last"). */
+  recordWorkbenchModeChoice: (mode: 'discussion' | 'execution', sessionId?: string | null) => void;
   agentBehaviorMode: AgentBehaviorMode;
   setAgentBehaviorMode: (mode: AgentBehaviorMode) => void;
   agentParticipationGear: ParticipationGear;
@@ -382,12 +384,15 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
   set,
   get,
 ) => {
-  const initialMode = readPersistedMode();
-  const initialBehavior = readPersistedBehavior();
-  const initialCreation = readPersistedCreation();
-  const initialGear = readPersistedGear();
-  const initialGearCategories = readPersistedGearCategories();
-  const initialTrust = readPersistedTrust();
+  const {
+    initialDefaultWorkbenchMode,
+    initialMode,
+    initialBehavior,
+    initialCreation,
+    initialGear,
+    initialGearCategories,
+    initialTrust,
+  } = readInitialAgentPreferences();
   let projectEpoch = 0;
   let lastResetProjectKey = '';
   const pendingSessionTitles = new Map<
@@ -505,7 +510,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
     includeChildren: boolean;
   } | null = null;
   let modeSwitchToken = 0;
-  let confirmedMode = initialMode;
+  let confirmedMode: AgentMode = initialMode;
   let confirmedModeSessionId: string | null = null;
   let behaviorSwitchToken = 0;
   let confirmedBehavior = initialBehavior;
@@ -562,41 +567,6 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
         void get().switchAgentSession(sessionId);
       },
     });
-  };
-
-  const omitRecordKey = <T>(rec: Record<string, T>, key: string): Record<string, T> | undefined => {
-    if (!(key in rec)) return undefined;
-    const next = { ...rec };
-    delete next[key];
-    return next;
-  };
-  const omitPerRunSessionMaps = (s: Deps, sid: string): Partial<AgentSessionSlice> | null => {
-    const modelFallbackNotices = omitRecordKey(s.modelFallbackNotices, sid);
-    const modelSelectionNotices = omitRecordKey(s.modelSelectionNotices, sid);
-    const activeModelBySession = omitRecordKey(s.activeModelBySession, sid);
-    const bridgeNoticesBySession = omitRecordKey(s.bridgeNoticesBySession, sid);
-    const contextUsageBySession = omitRecordKey(s.contextUsageBySession, sid);
-    const runOutcomeBySession = omitRecordKey(s.runOutcomeBySession, sid);
-    const modelRetryBySession = omitSessionRetryKey(s.modelRetryBySession, sid);
-    if (
-      !modelFallbackNotices &&
-      !modelSelectionNotices &&
-      !activeModelBySession &&
-      !bridgeNoticesBySession &&
-      !contextUsageBySession &&
-      !runOutcomeBySession &&
-      !modelRetryBySession
-    )
-      return null;
-    return {
-      ...(modelFallbackNotices ? { modelFallbackNotices } : {}),
-      ...(modelSelectionNotices ? { modelSelectionNotices } : {}),
-      ...(activeModelBySession ? { activeModelBySession } : {}),
-      ...(bridgeNoticesBySession ? { bridgeNoticesBySession } : {}),
-      ...(contextUsageBySession ? { contextUsageBySession } : {}),
-      ...(runOutcomeBySession ? { runOutcomeBySession } : {}),
-      ...(modelRetryBySession ? { modelRetryBySession } : {}),
-    };
   };
 
   const cleanupAfterSessionDeletion = (deletedId: string): void => {
@@ -925,6 +895,24 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
   });
 
   return {
+    defaultWorkbenchMode: initialDefaultWorkbenchMode,
+    setDefaultWorkbenchMode: (pref) => {
+      const { normalized, syncMode } = applyDefaultWorkbenchModePref(pref, get());
+      if (syncMode) {
+        confirmedMode = syncMode;
+        confirmedModeSessionId = null;
+        set({ defaultWorkbenchMode: normalized, agentMode: syncMode });
+        return;
+      }
+      set({ defaultWorkbenchMode: normalized });
+    },
+    recordWorkbenchModeChoice: (mode, sessionId) => {
+      storage.set(AGENT_MODE_KEY, mode);
+      confirmedMode = mode;
+      confirmedModeSessionId = sessionId ?? null;
+      if (sessionId) rememberSessionMode(sessionId, mode);
+      if (!sessionId || get().agentSessionId === sessionId) set({ agentMode: mode });
+    },
     agentMode: initialMode,
     setAgentMode: (mode) => {
       const state = get();
@@ -2964,9 +2952,10 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
     },
 
     async newAgentSession(opts) {
-      const nextMode: AgentMode = isSandboxShowcaseProject(get().currentProject)
-        ? get().agentMode
-        : 'execution';
+      const nextMode = resolveProjectDraftWorkbenchMode(
+        get().currentProject,
+        get().defaultWorkbenchMode,
+      );
       const nextTrackScope = resolveSessionTrackForState(opts?.trackScope);
       const nextBoundChapterId = opts?.boundChapterId?.trim() || null;
       confirmedMode = nextMode;
@@ -3027,7 +3016,11 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
       behaviorSwitchToken += 1;
       creationSwitchToken += 1;
       gearSwitchToken += 1;
-      confirmedMode = get().agentMode;
+      const nextMode = resolveProjectDraftWorkbenchMode(
+        get().currentProject,
+        get().defaultWorkbenchMode,
+      );
+      confirmedMode = nextMode;
       confirmedModeSessionId = null;
       confirmedBehavior = get().agentBehaviorMode;
       confirmedBehaviorSessionId = null;
@@ -3058,6 +3051,7 @@ export const createAgentSessionSlice: StateCreator<Deps, [], [], AgentSessionSli
           agentSessionId: null,
           agentSessionTrackScope: resolveSessionTrackForState(undefined),
           agentSessionBoundChapterId: null,
+          agentMode: nextMode,
           agentChainFallbackHidden: false,
           agentMessages: [],
           activeSessionRunning: false,

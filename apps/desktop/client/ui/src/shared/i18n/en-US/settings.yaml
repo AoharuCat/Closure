@@ -511,6 +511,13 @@ settings:
   contextCompactionDesc: "Controls when agent conversations compact their context; the Agent panel also offers manual compaction."
   contextRedline: "Compaction redline"
   contextRedlineHint: "Below the redline nothing is compacted (thinking history is kept verbatim); at the redline history is auto-compacted; when the window cannot fit the request, compaction is forced regardless."
+  defaultWorkbenchModeGroup: "New conversation execution mode"
+  defaultWorkbenchModeGroupDesc: "Choose the default permission mode for new blank conversations (the read-only showcase project stays locked to Discuss)."
+  defaultWorkbenchMode: "Default work mode"
+  defaultWorkbenchModeDesc: "Choose the default permission mode for new conversations. With Execute or Remember last choice (when last was Execute), editing settings, outlines, and chapters will no longer repeatedly prompt Before work begins. Read-only showcase projects stay locked to Discuss, and irreversible actions such as delete or rollback still require confirmation."
+  defaultWorkbenchModeRemember: "Remember last choice"
+  defaultWorkbenchModeExecution: "Execute mode (skip repeated prompts)"
+  defaultWorkbenchModeDiscussion: "Discuss mode (confirm before writing)"
   # ── 09-29 UI refresh W1: visual effects ──
   visualEffects: "Visual effects"
   visualEffectsDesc: "Theme colors, window material, transparency and animation, and chat text effects."

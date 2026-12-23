@@ -40,32 +40,41 @@ export function WorkbenchStateControl({
 }: WorkbenchStateControlProps) {
   const { t } = useI18n(locale);
   const resolvedDraftMode = !state && emptySession && !sandboxReadonly ? draftMode : undefined;
-  const isExecution = (state ?? resolvedDraftMode) === 'execution';
-  const executionDisabled = pending || !state || sandboxReadonly;
+  const activeMode = sandboxReadonly ? 'discussion' : (state ?? resolvedDraftMode);
+  const isExecution = !sandboxReadonly && activeMode === 'execution';
+  const canToggle = !pending && !sandboxReadonly && (Boolean(state) || emptySession);
+  const optionDisabled = pending || (!state && !emptySession);
+  const executionDisabled = optionDisabled || sandboxReadonly;
   const triggerTitle = sandboxReadonly
     ? t('agent.composerSandboxExecutionDisabled')
-    : t('workbench.stateHelp');
-  const labelKey = state
-    ? `workbench.${state}`
-    : emptySession
-      ? resolvedDraftMode
-        ? `workbench.${resolvedDraftMode}`
-        : 'workbench.stateNew'
-      : pending
-        ? 'workbench.stateUnknown'
-        : 'workbench.stateUnavailable';
+    : activeMode === 'execution'
+      ? t('workbench.stateHelpExecution')
+      : activeMode === 'discussion'
+        ? t('workbench.stateHelpDiscussion')
+        : t('workbench.stateHelp');
+  const labelKey = sandboxReadonly
+    ? 'workbench.discussion'
+    : state
+      ? `workbench.${state}`
+      : emptySession
+        ? resolvedDraftMode
+          ? `workbench.${resolvedDraftMode}`
+          : 'workbench.stateNew'
+        : pending
+          ? 'workbench.stateUnknown'
+          : 'workbench.stateUnavailable';
 
   return (
     <Menu
       positioning={{ position: 'above', align: 'end', offset: { mainAxis: 8 } }}
-      checkedValues={{ state: state ? [state] : [] }}
+      checkedValues={{ state: activeMode ? [activeMode] : [] }}
     >
       <MenuTrigger disableButtonEnhancement>
         <Button
           appearance="subtle"
           size="small"
-          className={`workbench-state-pill workbench-state-pill--${state ?? resolvedDraftMode ?? 'none'}${sandboxReadonly ? ' is-sandbox-readonly' : ''}`}
-          disabled={pending || !state}
+          className={`workbench-state-pill workbench-state-pill--${activeMode ?? 'none'}${sandboxReadonly ? ' is-sandbox-readonly' : ''}`}
+          disabled={!canToggle}
           aria-label={t('workbench.stateMenu')}
           aria-busy={pending}
           title={triggerTitle}
@@ -87,9 +96,9 @@ export function WorkbenchStateControl({
           <MenuItemRadio
             name="state"
             value="discussion"
-            disabled={pending || !state}
+            disabled={optionDisabled}
             onClick={() => {
-              if (state !== 'discussion') onStateRequest('discussion');
+              if (activeMode !== 'discussion') onStateRequest('discussion');
             }}
           >
             {t('workbench.discussion')}
@@ -100,7 +109,7 @@ export function WorkbenchStateControl({
             disabled={executionDisabled}
             title={sandboxReadonly ? t('agent.composerSandboxExecutionDisabled') : undefined}
             onClick={() => {
-              if (!sandboxReadonly && state !== 'execution') onStateRequest('execution');
+              if (!sandboxReadonly && activeMode !== 'execution') onStateRequest('execution');
             }}
           >
             {t('workbench.execution')}

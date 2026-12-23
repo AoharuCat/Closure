@@ -73,7 +73,7 @@ describe('dedicated execution question', () => {
       const actionButtons = Array.from(
         container.querySelectorAll('.agent-question-card-actions button'),
       );
-      expect(actionButtons).toHaveLength(2);
+      expect(actionButtons).toHaveLength(3);
       expect(screen.getByRole('button', { name: /许可范围/ })).toHaveAttribute(
         'aria-expanded',
         'false',
@@ -118,6 +118,24 @@ describe('dedicated execution question', () => {
     expect(answer).toHaveBeenCalledWith(true, '同意，按照这个范围开始：仅修订第一章结尾');
   });
 
+  it('supports one-click allow-for-session execution persistence', () => {
+    const answer = vi.fn();
+    render(
+      <WorkbenchExecutionQuestion
+        locale="zh-CN"
+        question={question}
+        pending={false}
+        onAnswer={answer}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '本会话都允许' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith(
+      true,
+      '同意，并在本会话切换为执行模式：仅修订第一章结尾',
+      { persistSessionExecution: true },
+    );
+  });
+
   it('has an explicit discussion choice and blocks duplicate actions while pending', () => {
     const answer = vi.fn();
     const { rerender } = render(
@@ -139,6 +157,7 @@ describe('dedicated execution question', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: '允许开始' }));
+    fireEvent.click(screen.getByRole('button', { name: '本会话都允许' }));
     fireEvent.click(screen.getByRole('button', { name: '继续讨论' }));
     expect(answer).toHaveBeenCalledOnce();
   });

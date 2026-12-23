@@ -44,7 +44,11 @@ import {
   AgentCocreationOverlays,
 } from '../cocreation/AgentCocreationSlot';
 import './workbench.css';
-import { useWorkbenchAuthority } from './useWorkbenchAuthority';
+import {
+  buildWorkbenchStateControlProps,
+  dispatchWorkbenchAnswer,
+  useWorkbenchAuthority,
+} from './useWorkbenchAuthority';
 import { WorkbenchDraftPanel, type WorkbenchDraftBuffer } from './WorkbenchDraftPanel';
 import { CouncilStatusBanner } from './CouncilStatusBanner';
 import { InterruptedWorkBanner } from './InterruptedWorkBanner';
@@ -68,6 +72,7 @@ import { AgentFluentIcon } from './fluentAgentIcons';
 import { extractPresentResultFallbackSummary } from './toolMeta';
 import { ChildInspectHeader } from './BgTaskBar';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
+import { isSandboxShowcaseProject } from '../../shared/store/agentSessionHelpers';
 import { INBOX_UPLOAD_EXTENSIONS } from '../../shared/api/inboxAttachments';
 import { CHAT_IMAGE_EXT_RE, subscribeImageRelayProgress } from '../../shared/api/chatImages';
 import { COMPOSER_BEAM_PALETTES, useComposerBeamStyle } from './composer/composerBeamPalettes';
@@ -251,9 +256,7 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
 
   const agentMode = useAppStore((s) => s.agentMode);
   const bgHydrateProjectPath = currentProject?.path;
-  const isSandboxShowcase = Boolean(
-    (currentProject as { isSandboxShowcase?: boolean } | null)?.isSandboxShowcase,
-  );
+  const isSandboxShowcase = isSandboxShowcaseProject(currentProject);
   useEffect(() => {
     if (!bgHydrateProjectPath || isSandboxShowcase) return;
     void loadAgentSkills();
@@ -1021,9 +1024,13 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
                   locale={resolvedLocale}
                   question={workbench.authority.question}
                   pending={workbench.busy || workbench.loading}
-                  onAnswer={(allow, text) => {
-                    void workbench.answer(allow, text);
-                  }}
+                  onAnswer={(allow, text, options) =>
+                    dispatchWorkbenchAnswer(allow, text, options, {
+                      sessionId: agentSessionId,
+                      answer: workbench.answer,
+                      recordWorkbenchModeChoice: useAppStore.getState().recordWorkbenchModeChoice,
+                    })
+                  }
                 />
               </div>
             )}
@@ -1034,30 +1041,16 @@ export function AgentPanel({ panelVisible = true }: { panelVisible?: boolean } =
             <AgentInput
               stateControl={
                 <WorkbenchStateControl
-                  locale={resolvedLocale}
-                  state={workbench.authority?.state}
-                  sandboxReadonly={isSandboxShowcase}
-                  draftMode={
-                    !isSandboxShowcase && (agentMode === 'execution' || agentMode === 'auto')
-                      ? 'execution'
-                      : undefined
-                  }
-                  emptySession={
-                    !agentSessionId ||
-                    (!workbench.authority &&
-                      !workbench.readError &&
-                      !activeSessionRunning &&
-                      agentMessages.length === 0)
-                  }
-                  pending={
-                    workbench.loading ||
-                    workbench.busy ||
-                    (!workbench.authority && !workbench.readError && activeSessionRunning)
-                  }
-                  onStateRequest={(state) => {
-                    if (state === 'execution' && isSandboxShowcase) return;
-                    void workbench.setMode(state);
-                  }}
+                  {...buildWorkbenchStateControlProps({
+                    ...useAppStore.getState(),
+                    locale: resolvedLocale,
+                    isSandboxShowcase,
+                    agentMode,
+                    agentSessionId,
+                    activeSessionRunning,
+                    messageCount: agentMessages.length,
+                    workbench,
+                  })}
                 />
               }
             />

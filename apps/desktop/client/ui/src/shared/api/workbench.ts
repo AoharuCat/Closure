@@ -46,7 +46,9 @@ export async function readWorkbench(
   return value === undefined ? undefined : workbenchAuthoritySchema.parse(value);
 }
 export const answerWorkbench = async (
-  input: Parameters<WorkbenchDesktopApi['answerNativeWorkbenchExecution']>[0],
+  input: Parameters<WorkbenchDesktopApi['answerNativeWorkbenchExecution']>[0] & {
+    persistSessionExecution?: boolean;
+  },
 ): Promise<WorkbenchAuthority> =>
   workbenchAuthoritySchema.parse(
     await callDesktop('workbench', 'answerNativeWorkbenchExecution', input),

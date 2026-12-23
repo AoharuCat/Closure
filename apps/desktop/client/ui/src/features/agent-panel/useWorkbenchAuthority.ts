@@ -125,7 +125,7 @@ export function useWorkbenchAuthority(
   );
 
   const answer = useCallback(
-    (allow: boolean, text: string) => {
+    (allow: boolean, text: string, options?: { persistSessionExecution?: boolean }) => {
       if (!authority?.question || !projectPath || !sessionId) return Promise.resolve(false);
       return perform(() =>
         answerWorkbench({
@@ -137,6 +137,7 @@ export function useWorkbenchAuthority(
           allow,
           expectedRevision: authority.revision,
           ...(allow ? { scope: authority.question!.proposedScope } : {}),
+          ...(allow && options?.persistSessionExecution ? { persistSessionExecution: true } : {}),
         }),
       );
     },
@@ -168,5 +169,127 @@ export function useWorkbenchAuthority(
     busy: action.key === key && action.busy,
     readError: projection.key === key && projection.readError,
     actionError: action.key === key && action.error,
+  };
+}
+
+export function derivePanelDraftWorkbenchMode(
+  isSandboxShowcase: boolean,
+  agentMode: string,
+): 'execution' | 'discussion' {
+  return !isSandboxShowcase && (agentMode === 'execution' || agentMode === 'auto')
+    ? 'execution'
+    : 'discussion';
+}
+
+export function deriveWorkbenchControlFlags(args: {
+  agentSessionId: string | null;
+  hasAuthority: boolean;
+  readError: boolean;
+  activeSessionRunning: boolean;
+  loading: boolean;
+  busy: boolean;
+  messageCount: number;
+}): { emptySession: boolean; pending: boolean } {
+  const {
+    agentSessionId,
+    hasAuthority,
+    readError,
+    activeSessionRunning,
+    loading,
+    busy,
+    messageCount,
+  } = args;
+  return {
+    emptySession:
+      !agentSessionId ||
+      (!hasAuthority && !readError && !activeSessionRunning && messageCount === 0),
+    pending: loading || busy || (!hasAuthority && !readError && activeSessionRunning),
+  };
+}
+
+export function dispatchWorkbenchStateRequest(
+  nextState: 'discussion' | 'execution',
+  ctx: {
+    isSandboxShowcase: boolean;
+    sessionId: string | null;
+    setMode: (state: 'discussion' | 'execution') => Promise<boolean>;
+    setAgentMode: (mode: 'discussion' | 'execution') => void;
+    recordWorkbenchModeChoice: (
+      mode: 'discussion' | 'execution',
+      sessionId?: string | null,
+    ) => void;
+  },
+): void {
+  if (nextState === 'execution' && ctx.isSandboxShowcase) return;
+  if (ctx.sessionId) {
+    void ctx.setMode(nextState).then((ok) => {
+      if (ok) ctx.recordWorkbenchModeChoice(nextState, ctx.sessionId);
+    });
+  } else {
+    ctx.setAgentMode(nextState);
+  }
+}
+
+export function dispatchWorkbenchAnswer(
+  allow: boolean,
+  text: string,
+  options: { persistSessionExecution?: boolean } | undefined,
+  ctx: {
+    sessionId: string | null;
+    answer: (
+      allow: boolean,
+      text: string,
+      options?: { persistSessionExecution?: boolean },
+    ) => Promise<boolean>;
+    recordWorkbenchModeChoice: (
+      mode: 'discussion' | 'execution',
+      sessionId?: string | null,
+    ) => void;
+  },
+): void {
+  void ctx.answer(allow, text, options).then((ok) => {
+    if (ok && allow && options?.persistSessionExecution) {
+      ctx.recordWorkbenchModeChoice('execution', ctx.sessionId);
+    }
+  });
+}
+
+export function buildWorkbenchStateControlProps(args: {
+  locale: string;
+  isSandboxShowcase: boolean;
+  agentMode: string;
+  agentSessionId: string | null;
+  activeSessionRunning: boolean;
+  messageCount: number;
+  workbench: Pick<
+    ReturnType<typeof useWorkbenchAuthority>,
+    'authority' | 'readError' | 'loading' | 'busy' | 'setMode'
+  >;
+  setAgentMode: (mode: 'discussion' | 'execution') => void;
+  recordWorkbenchModeChoice: (mode: 'discussion' | 'execution', sessionId?: string | null) => void;
+}) {
+  const { isSandboxShowcase, agentMode, agentSessionId, workbench } = args;
+  return {
+    locale: args.locale,
+    state: workbench.authority?.state,
+    sandboxReadonly: isSandboxShowcase,
+    draftMode: derivePanelDraftWorkbenchMode(isSandboxShowcase, agentMode),
+    ...deriveWorkbenchControlFlags({
+      agentSessionId,
+      hasAuthority: Boolean(workbench.authority),
+      readError: workbench.readError,
+      activeSessionRunning: args.activeSessionRunning,
+      loading: workbench.loading,
+      busy: workbench.busy,
+      messageCount: args.messageCount,
+    }),
+    onStateRequest: (nextState: 'discussion' | 'execution') =>
+      dispatchWorkbenchStateRequest(nextState, {
+        isSandboxShowcase,
+        sessionId: agentSessionId,
+        setMode: workbench.setMode,
+        setAgentMode: args.setAgentMode,
+        recordWorkbenchModeChoice: args.recordWorkbenchModeChoice,
+      }),
   };
 }

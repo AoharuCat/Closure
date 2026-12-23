@@ -15,6 +15,7 @@ export const SETTINGS_PAGES: Array<{
     labelKey: 'settings.general',
     searchKeys: [
       'settings.language',
+      'settings.defaultWorkbenchMode',
       'settings.windowAndTray',
       'settings.showTrayIcon',
       'settings.closeBehavior',

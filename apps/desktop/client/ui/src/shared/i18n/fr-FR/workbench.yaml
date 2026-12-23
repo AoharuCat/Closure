@@ -26,6 +26,8 @@ workbench:
   stateNew: Prêt à discuter
   stateUnavailable: État indisponible
   stateHelp: L'assistant demande d'abord l'objectif et le périmètre avant de modifier votre œuvre.
+  stateHelpExecution: "Actuel : mode Exécuter (sans confirmations répétées dans cette conversation) · Cliquer pour revenir à Discuter"
+  stateHelpDiscussion: "Actuel : mode Discuter (confirmation avant écriture) · Cliquer pour passer en mode Exécuter"
   discussion: Discussion
   execution: Exécution
   executionQuestion: Confirmation avant action
@@ -34,6 +36,9 @@ workbench:
   allow: Autoriser et lancer
   decline: Continuer à discuter
   allowAnswer: "D'accord, commencez dans ce périmètre : {goal}"
+  allowSession: "Autoriser pour la session"
+  allowSessionHint: "Autoriser cette action et passer en mode Exécuter pour éviter les confirmations répétées dans cette conversation"
+  allowSessionAnswer: "D’accord, et passez cette conversation en mode Exécuter : {goal}"
   declineAnswer: Ne modifiez rien pour l'instant. Poursuivons la discussion.
   requestInChat: Indiquez dans le fil ce que l'assistant doit écrire (par ex. « Appliquer le brouillon »). Dès qu'il demande confirmation, cliquez sur « Autoriser et lancer » pour passer en exécution.
   confirmPendingQuestion: "Une carte « Confirmer avant de démarrer » attend déjà ci-dessous. Cliquez sur « Autoriser et démarrer » pour passer en exécution."

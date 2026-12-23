@@ -1,10 +1,15 @@
-import type { BalancedAskCategory, ParticipationGear } from '@closure/shared-contracts';
+import type {
+  BalancedAskCategory,
+  ParticipationGear,
+  WorkbenchState,
+} from '@closure/shared-contracts';
 import {
   BALANCED_ASK_CATEGORIES_DEFAULT,
   PARTICIPATION_GEAR_DEFAULT,
   TRUST_ADJUDICATION_DEFAULT,
 } from '@closure/shared-contracts';
 import type { AgentMessage, AgentSessionMeta, CompactSessionOutcome } from '../api/agent';
+import { omitSessionRetryKey } from './agentModelRetry';
 import { translate } from '../i18n/useI18n';
 import { renderAgentErrorMessage } from '../utils/agentErrorDisplay';
 import {
@@ -15,13 +20,135 @@ import {
 } from './agentEvents';
 import { normalizeProjectPathForCompare, sameProjectPath } from './projectRunBusy';
 import { readTypedStorage, storage, STORAGE_KEYS, writeTypedStorage } from './storage';
-import type { AgentBehaviorMode, AgentMode } from './types';
+import type { AgentBehaviorMode, AgentMode, DefaultWorkbenchModePreference } from './types';
 
 export const AGENT_MODE_KEY = 'agentMode';
 const VALID_MODES: AgentMode[] = ['discussion', 'execution', 'readonly', 'suggest', 'auto'];
 export function readPersistedMode(): AgentMode {
   const v = storage.getString(AGENT_MODE_KEY, 'execution') as AgentMode;
   return VALID_MODES.includes(v) ? v : 'execution';
+}
+
+export const DEFAULT_WORKBENCH_MODE_KEY = 'defaultWorkbenchMode';
+const VALID_DEFAULT_WORKBENCH_MODES: DefaultWorkbenchModePreference[] = [
+  'remember',
+  'execution',
+  'discussion',
+];
+export function readPersistedDefaultWorkbenchMode(): DefaultWorkbenchModePreference {
+  const v = storage.getString(
+    DEFAULT_WORKBENCH_MODE_KEY,
+    'remember',
+  ) as DefaultWorkbenchModePreference;
+  return VALID_DEFAULT_WORKBENCH_MODES.includes(v) ? v : 'remember';
+}
+
+/** Normalize legacy/current agent modes into the two-state workbench shield mode. */
+export function normalizeWorkbenchMode(
+  mode: AgentMode | string | null | undefined,
+): WorkbenchState {
+  if (mode === 'discussion' || mode === 'suggest' || mode === 'readonly') {
+    return 'discussion';
+  }
+  return 'execution';
+}
+
+/** Resolve initial workbench mode for a new empty/draft session. */
+export function resolveNewSessionWorkbenchMode(
+  defaultPref: DefaultWorkbenchModePreference,
+  lastChoice: AgentMode | string | null | undefined,
+): WorkbenchState {
+  if (defaultPref === 'execution') return 'execution';
+  if (defaultPref === 'discussion') return 'discussion';
+  return normalizeWorkbenchMode(lastChoice);
+}
+
+/** Resolve next draft mode for a project, forcing 00000 sandbox to discussion. */
+export function resolveProjectDraftWorkbenchMode(
+  project: unknown,
+  defaultPref: DefaultWorkbenchModePreference,
+): WorkbenchState {
+  return isSandboxShowcaseProject(project)
+    ? 'discussion'
+    : resolveNewSessionWorkbenchMode(defaultPref, readPersistedMode());
+}
+
+/** Persist and compute whether changing defaultWorkbenchMode syncs the open empty draft. */
+export function applyDefaultWorkbenchModePref(
+  pref: DefaultWorkbenchModePreference,
+  state: {
+    agentSessionId: string | null;
+    activeSessionRunning: boolean;
+    agentMessages: ReadonlyArray<unknown>;
+    currentProject: unknown;
+  },
+): { normalized: DefaultWorkbenchModePreference; syncMode?: WorkbenchState } {
+  const normalized: DefaultWorkbenchModePreference =
+    pref === 'execution' || pref === 'discussion' ? pref : 'remember';
+  storage.set(DEFAULT_WORKBENCH_MODE_KEY, normalized);
+  if (
+    !state.agentSessionId &&
+    !state.activeSessionRunning &&
+    state.agentMessages.length === 0 &&
+    !isSandboxShowcaseProject(state.currentProject)
+  ) {
+    return {
+      normalized,
+      syncMode: resolveNewSessionWorkbenchMode(normalized, readPersistedMode()),
+    };
+  }
+  return { normalized };
+}
+
+export function readInitialAgentPreferences() {
+  const initialDefaultWorkbenchMode = readPersistedDefaultWorkbenchMode();
+  return {
+    initialDefaultWorkbenchMode,
+    initialMode: resolveNewSessionWorkbenchMode(initialDefaultWorkbenchMode, readPersistedMode()),
+    initialBehavior: readPersistedBehavior(),
+    initialCreation: readPersistedCreation(),
+    initialGear: readPersistedGear(),
+    initialGearCategories: readPersistedGearCategories(),
+    initialTrust: readPersistedTrust(),
+  };
+}
+
+function omitRecordKey<T>(rec: Record<string, T>, key: string): Record<string, T> | undefined {
+  if (!(key in rec)) return undefined;
+  const next = { ...rec };
+  delete next[key];
+  return next;
+}
+
+export function omitPerRunSessionMaps<
+  T extends {
+    modelFallbackNotices: Record<string, unknown>;
+    modelSelectionNotices: Record<string, unknown>;
+    activeModelBySession: Record<string, unknown>;
+    bridgeNoticesBySession: Record<string, unknown>;
+    contextUsageBySession: Record<string, unknown>;
+    runOutcomeBySession: Record<string, unknown>;
+    modelRetryBySession: Record<string, unknown>;
+  },
+>(s: T, sid: string): Partial<T> | null {
+  const patch: Record<string, unknown> = {};
+  for (const key of [
+    'modelFallbackNotices',
+    'modelSelectionNotices',
+    'activeModelBySession',
+    'bridgeNoticesBySession',
+    'contextUsageBySession',
+    'runOutcomeBySession',
+  ] as const) {
+    const next = omitRecordKey(s[key], sid);
+    if (next) patch[key] = next;
+  }
+  const nextRetry = omitSessionRetryKey(
+    s.modelRetryBySession as Parameters<typeof omitSessionRetryKey>[0],
+    sid,
+  );
+  if (nextRetry) patch.modelRetryBySession = nextRetry;
+  return Object.keys(patch).length > 0 ? (patch as Partial<T>) : null;
 }
 
 export function isSandboxShowcaseProject(project: unknown): boolean {

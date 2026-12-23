@@ -510,6 +510,13 @@ settings:
   contextCompactionDesc: "控制 Agent 对话的上下文压缩时机；Agent 面板可随时手动压缩。"
   contextRedline: "压缩红线"
   contextRedlineHint: "未到红线不压缩（思考等历史完整保留）；到达红线自动压缩；窗口塞不下时无论红线强制压缩兜底。"
+  defaultWorkbenchModeGroup: "新对话执行模式"
+  defaultWorkbenchModeGroupDesc: "控制新建空白对话时默认使用的权限模式（示例只读项目仍始终锁定讨论态）。"
+  defaultWorkbenchMode: "默认工作模式"
+  defaultWorkbenchModeDesc: "选择新建对话时的默认权限模式；选「执行」或「记住上次选择（上次为执行）」后，写设定、大纲和正文将不再反复弹出「开始前确认」（示例只读项目仍始终锁定讨论态，删除/回退等不可逆操作仍需确认）。"
+  defaultWorkbenchModeRemember: "记住上次选择"
+  defaultWorkbenchModeExecution: "执行模式（免反复确认）"
+  defaultWorkbenchModeDiscussion: "讨论模式（写入前确认）"
   # ── 09-29 UI 美化 W1：视觉效果 ──
   visualEffects: "视觉效果"
   visualEffectsDesc: "主题配色、窗口材质、透明与动画，以及对话出字特效。"

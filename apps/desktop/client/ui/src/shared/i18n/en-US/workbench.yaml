@@ -26,6 +26,8 @@ workbench:
   stateNew: Ready to discuss
   stateUnavailable: State unavailable
   stateHelp: The assistant asks about targets and scope before changing your work.
+  stateHelpExecution: "Current: Execute mode (no repeated prompts for writes in this conversation) · Click to switch back to Discuss"
+  stateHelpDiscussion: "Current: Discuss mode (confirms before writing) · Click to switch to Execute and skip repeated prompts"
   discussion: Discuss
   execution: Execute
   executionQuestion: Before work begins
@@ -34,6 +36,9 @@ workbench:
   allow: Allow and begin
   decline: Keep discussing
   allowAnswer: "I agree. Begin within this scope: {goal}"
+  allowSession: "Allow for session"
+  allowSessionHint: "Allow this action and switch to Execute mode so later writes in this conversation stop prompting"
+  allowSessionAnswer: "I agree, and switch this conversation to Execute mode: {goal}"
   declineAnswer: Do not make changes yet. Keep discussing.
   requestInChat: Tell the assistant what to write in chat (e.g. "Apply the draft"). Once it posts a scope confirmation, click "Allow and begin" to enter Execution mode.
   confirmPendingQuestion: "There is already a pending \"Confirm before starting\" card below. Click \"Allow and start\" there to enter execution mode."

@@ -30,6 +30,18 @@ function assertNotReadonlyWorkbenchSession(
   }
 }
 
+function assertNotRestrictedWorkbenchEscalation(
+  runtime: Pick<WorkflowRuntime, 'refreshWorkbenchAuthority' | 'resolveQuestion'> &
+    Partial<Pick<WorkflowRuntime, 'getSession'>>,
+  sessionId: string,
+  projectPath: string,
+): void {
+  const session = runtime.getSession?.(sessionId, projectPath);
+  if (session && (session.capabilityMode === 'discuss' || session.capabilityMode === 'plan')) {
+    throw new Error('workbench-restricted-session-cannot-escalate');
+  }
+}
+
 /** Registration is inert; project/session construction occurs only on a qualified invoke. */
 export function registerWorkbenchIpc(deps: {
   runtime: () => Pick<WorkflowRuntime, 'refreshWorkbenchAuthority' | 'resolveQuestion'> &
@@ -135,7 +147,26 @@ export function registerWorkbenchIpc(deps: {
     async (input) => {
       const runtime = deps.runtime();
       assertNotReadonlyWorkbenchSession(runtime, input.sessionId, input.projectPath);
+      const persistSessionExecution =
+        input.allow === true && input.persistSessionExecution === true;
+      let setModePort: typeof nativeDialoguePorts.setNativeWorkbenchMode | undefined;
+      if (persistSessionExecution) {
+        assertNotRestrictedWorkbenchEscalation(runtime, input.sessionId, input.projectPath);
+        setModePort = requireCapability(nativeDialoguePorts.setNativeWorkbenchMode);
+      }
       await requireCapability(nativeDialoguePorts.answerNativeWorkbenchExecution)(input);
+      let modeSwitchError: unknown;
+      if (setModePort) {
+        try {
+          await setModePort({
+            projectPath: input.projectPath,
+            sessionId: input.sessionId,
+            state: 'execution',
+          });
+        } catch (error) {
+          modeSwitchError = error;
+        }
+      }
       // The host records the genuine author answer first. Re-read it into the
       // running session before waking its existing question-channel waiter.
       const authority = await runtime.refreshWorkbenchAuthority(input.sessionId);
@@ -146,6 +177,7 @@ export function registerWorkbenchIpc(deps: {
         input.projectPath,
       );
       if (resolved.fallback === true) throw new Error('workbench:answer-continuation-recovery');
+      if (modeSwitchError !== undefined) throw modeSwitchError;
       return authority;
     },
   );
@@ -166,7 +198,9 @@ export function registerWorkbenchIpc(deps: {
     (input) => input.projectPath,
     async (input) => {
       if (input.state === 'execution') {
-        assertNotReadonlyWorkbenchSession(deps.runtime(), input.sessionId, input.projectPath);
+        const runtime = deps.runtime();
+        assertNotReadonlyWorkbenchSession(runtime, input.sessionId, input.projectPath);
+        assertNotRestrictedWorkbenchEscalation(runtime, input.sessionId, input.projectPath);
       }
       const authority = await requireCapability(nativeDialoguePorts.setNativeWorkbenchMode)(input);
       try {

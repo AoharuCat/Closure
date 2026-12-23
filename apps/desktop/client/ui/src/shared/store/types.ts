@@ -69,6 +69,9 @@ export type TaskEntry = {
 /** Legacy labels are read compatibility only; visible state comes from native authority. */
 export type AgentMode = WorkbenchState | 'auto' | 'suggest' | 'readonly';
 
+/** Global default permission mode preference for newly created empty/draft sessions. */
+export type DefaultWorkbenchModePreference = 'remember' | 'execution' | 'discussion';
+
 export type AgentRunPhase = 'running' | 'idle' | 'error';
 
 export type AgentRunStatePatch = {

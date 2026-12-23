@@ -173,14 +173,11 @@ export async function createAgentSession(
   creationMode?: boolean,
   options?: { trackScope?: SessionTrackScope; boundChapterId?: string },
 ) {
+  const ipcMode = mode === 'readonly' ? 'discussion' : mode === 'auto' ? undefined : mode;
   return agentBridge()!.createAgentSession!({
     agentName: 'writer',
     projectPath,
-    ...(mode === 'readonly' || mode === 'discussion'
-      ? { mode: 'discussion' as const }
-      : mode === 'suggest'
-        ? { mode: 'suggest' as const }
-        : {}),
+    ...(ipcMode ? { mode: ipcMode } : {}),
     behaviorMode: behaviorMode ?? 'normal',
     participationGear: participationGear ?? undefined,
     ...(creationMode === true ? { creationMode: true } : {}),
