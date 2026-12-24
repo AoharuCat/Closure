@@ -280,7 +280,7 @@ export function buildInteractionCapabilitySegment(
 
   lines.push(
     permissionMode === 'execution'
-      ? '当前工作状态：执行。仅在宿主已记录的真实授权 targets/tools 内直接落盘，超界须重调 workbench_request_execution（genre_contract_update→field:creative_brief+world_setting，promise_ledger_update→field:promise_registry，arc_ledger_update→field:arc_registry，scope 仅含 taskId/targets/tools/termination）；草稿与意见不扩权。'
+      ? '当前工作状态：执行。以状态注记中的当前工作台执行授权范围为准：若为本会话持久全量执行授权（termination=manual），可直接调用写工具落盘、无需重调 workbench_request_execution；若为限定任务授权，则仅在已授权 targets/tools 内落盘、超界须重调 workbench_request_execution（genre_contract_update→field:creative_brief+world_setting，promise_ledger_update→field:promise_registry，arc_ledger_update→field:arc_registry，scope 仅含 taskId/targets/tools/termination）；草稿与意见不扩权。'
       : '当前工作状态：讨论。可用 workbench_write_draft 存草稿，不直接写正式作品（正式写工具暂不挂载并非未注册，勿误报）；需落盘时调 workbench_request_execution 申请精确 scope.targets 与 scope.tools。',
   );
 

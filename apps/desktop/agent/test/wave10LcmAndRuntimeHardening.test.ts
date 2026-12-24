@@ -16,6 +16,7 @@ import {
   evictSession,
   getSession,
   loadSession,
+  updateSessionPermissionMode,
 } from '../src/agent/session';
 import { persistSession } from '../src/agent/persistence';
 import {
@@ -30,6 +31,7 @@ import {
   buildSessionStateSnapshot,
   syncDialogueSettingPrefix,
 } from '../src/runtime/workflow/sessionStateNote';
+import { buildInteractionCapabilitySegment } from '../src/runtime/workflow/systemPrompt';
 import { buildSyncToolReceiptDigest, createSubagentRuntime } from '../src/runtime/subagent';
 import {
   buildBoundedBgResumeTranscript,
@@ -342,6 +344,79 @@ describe('Wave 10 — S2-P0-7, S2-P1-4, S2-P1-7 & S3-P0-5: Leader prefix, ADR or
     expect(snapshot).not.toMatch(/\bdiagnose_impacts\b/);
     expect(snapshot).toContain('search_craft');
     expect(snapshot).toContain('inspect_world({ mode: "impacts" })');
+  });
+
+  it('declares persistent full execution authority for manual termination without restricting targets to file:*', () => {
+    const projectPath = makeTempProject('closure-w10-manual-auth-');
+    const session = createSession({
+      projectPath,
+      agentName: 'writer',
+      permissionMode: 'execution',
+    });
+    createdSessionIds.push(session.id);
+
+    const authority: WorkbenchAuthority = {
+      version: 1,
+      revision: 3,
+      workId: 'work-1',
+      sessionId: session.id,
+      state: 'execution',
+      grant: {
+        questionId: 'q-manual',
+        questionEntryId: 'e-1',
+        answerEntryId: 'e-2',
+        answerText: '切换为持久执行模式',
+        grantedAtMs: Date.now(),
+        scope: {
+          taskId: 'session-manual',
+          goal: '本会话持久执行授权',
+          targets: [{ domain: 'file', id: '*' }],
+          toolIds: ['*'],
+          termination: { kind: 'manual' },
+        },
+      },
+    };
+
+    const snapshot = buildSessionStateSnapshot({
+      session,
+      workbenchAuthority: authority,
+      staleFields: [],
+      staleTotal: 0,
+      pipelineStage: {
+        facts: {
+          coldStart: false,
+          hasInspirationRecorded: true,
+          characterCardCount: 2,
+          worldEntryCount: 1,
+          hasWorldSetting: true,
+          outlinePhaseCount: 1,
+          sceneNodeCount: 2,
+          growthCurveCount: 1,
+          episodeCount: 1,
+          writeReadyLikely: true,
+          preferencesSet: false,
+        },
+        genreTags: ['悬疑'],
+        commitments: [],
+        briefParseFailed: false,
+        preferencesParseFailed: false,
+      },
+    });
+
+    expect(snapshot).toContain('taskId=session-manual');
+    expect(snapshot).toContain('本会话已处于持久全量执行授权');
+    expect(snapshot).toContain('无需再调用 workbench_request_execution');
+    expect(snapshot).toContain('终止边界=manual');
+    expect(snapshot).not.toContain('已授权对象(targets)=[file:*]');
+    expect(snapshot).not.toContain('仅限以上 targets 与 toolIds 内直接落盘');
+
+    updateSessionPermissionMode(session.id, 'execution');
+    const promptSegment = buildInteractionCapabilitySegment(session, false);
+    expect(promptSegment).toContain(
+      '若为本会话持久全量执行授权（termination=manual），可直接调用写工具落盘、无需重调 workbench_request_execution',
+    );
+    expect(promptSegment).toContain('若为限定任务授权，则仅在已授权 targets/tools 内落盘');
+    expect(promptSegment).toContain('草稿与意见不扩权');
   });
 });
 

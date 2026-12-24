@@ -1692,21 +1692,21 @@ export function buildSessionStateSnapshot(input: {
       workbenchAuthority.grant.revokedAtMs === undefined
     ) {
       const scope = workbenchAuthority.grant.scope;
-      const targetsText = scope.targets
-        .slice(0, 16)
-        .map((t) => `${t.domain}:${sanitizeInline(t.id)}`)
-        .join(', ');
-      const targetsSuffix = scope.targets.length > 16 ? ` …(共 ${scope.targets.length} 项)` : '';
-      const toolsText = scope.toolIds.slice(0, 24).map(sanitizeInline).join(', ');
-      const toolsSuffix = scope.toolIds.length > 24 ? ` …(共 ${scope.toolIds.length} 项)` : '';
+      const head = `【当前工作台执行授权范围（WorkbenchAuthority · 压缩保活）】taskId=${sanitizeInline(scope.taskId)}；目标=${sanitizeInline(scope.goal).slice(0, 200)}；`;
       const termText =
         scope.termination.kind === 'task'
           ? `task:${sanitizeInline(scope.termination.taskId)}`
           : scope.termination.kind === 'continuing'
             ? `continuing(${sanitizeInline(scope.termination.condition).slice(0, 120)})`
             : `manual${scope.termination.condition ? `(${sanitizeInline(scope.termination.condition).slice(0, 120)})` : ''}`;
+      const fmt = <T>(arr: T[], max: number, fn: (v: T) => string): string => {
+        const suffix = arr.length > max ? ` …(共 ${arr.length} 项)` : '';
+        return `${arr.slice(0, max).map(fn).join(', ')}${suffix}`;
+      };
       lines.push(
-        `【当前工作台执行授权范围（WorkbenchAuthority · 压缩保活）】taskId=${sanitizeInline(scope.taskId)}；目标=${sanitizeInline(scope.goal).slice(0, 200)}；已授权对象(targets)=[${targetsText}${targetsSuffix}]；已授权工具(toolIds)=[${toolsText}${toolsSuffix}]；终止边界=${termText}。仅限以上 targets 与 toolIds 内直接落盘，超界必须重调 workbench_request_execution 申请。`,
+        scope.termination.kind === 'manual'
+          ? `${head}本会话已处于持久全量执行授权（已覆盖全部章节、设定、大纲、字段与写工具，终止边界=${termText}）。可直接调用对应写工具落盘，无需再调用 workbench_request_execution 重复申请授权。`
+          : `${head}已授权对象(targets)=[${fmt(scope.targets, 16, (t) => `${t.domain}:${sanitizeInline(t.id)}`)}]；已授权工具(toolIds)=[${fmt(scope.toolIds, 24, sanitizeInline)}]；终止边界=${termText}。仅限以上 targets 与 toolIds 内直接落盘，超界必须重调 workbench_request_execution 申请。`,
       );
     }
     if (workbenchAuthority.question) {
