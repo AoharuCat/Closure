@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { sceneGraphSchema, sceneNodeSchema, type SceneGraph } from './creative-fields';
+import { sceneGraphSchema, sceneNodeSchema, type SceneGraph } from './creativeFields/sceneGraph';
 
 const structuralNodeSchema = sceneNodeSchema
   .extend({ timePlanRef: z.never().optional() })

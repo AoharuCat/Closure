@@ -2,7 +2,7 @@
  * Zero-LLM deterministic multi-culture morphological name candidate generator.
  * Pure TypeScript; zero external dependencies. Character names strictly pass `nameAudit`.
  */
-import type { CharacterNamingTier } from '../contracts/creative-fields';
+import type { CharacterNamingTier } from '../contracts/creativeFields/assetCardDomainFields';
 import {
   auditCandidateCharacterName,
   type NameAuditCardSummary,

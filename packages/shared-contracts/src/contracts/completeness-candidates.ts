@@ -1,16 +1,14 @@
 import { z } from 'zod';
 import {
   resolvePromiseFulfillment,
-  type EmotionCurve,
-  type GrowthCurve,
   type PromiseBeat,
   type PromiseEntry,
   type PromiseRegistry,
   type PromiseStatus,
-  type SceneGraph,
-  type SceneLine,
-  type StructureStrictness,
-} from './creative-fields';
+} from './creativeFields/promiseRegistry';
+import type { EmotionCurve, GrowthCurve } from './creativeFields/curvesAndInfoRelease';
+import type { SceneGraph, SceneLine } from './creativeFields/sceneGraph';
+import type { StructureStrictness } from './creativeFields/fieldMetadata';
 import { readGrowthCurves } from './arc-coverage';
 import type { ReusableAgentNodeContract } from './agent-contract';
 import type { EmotionVerifyResult } from './emotion-verify';

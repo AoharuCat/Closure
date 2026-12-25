@@ -15,26 +15,22 @@
 // prose 重生成 + isomorphic-git 落地 + 护栏联动 = Story 7.4 范围（design §5）。
 
 import { z } from 'zod';
-import type {
-  PromiseAction,
-  PromiseRegistry,
-  SceneGraph,
-  SceneGraphAction,
-} from './creative-fields';
+import type { PromiseAction } from './creativeFields/promiseActions';
+import type { PromiseRegistry } from './creativeFields/promiseRegistry';
+import type { SceneGraph, SceneGraphAction } from './creativeFields/sceneGraph';
+import { promiseActionSchema } from './creativeFields/promiseActions';
+import { promiseBeatKindSchema, promiseRegistrySchema } from './creativeFields/promiseRegistry';
 import {
-  promiseActionSchema,
-  promiseBeatKindSchema,
-  promiseRegistrySchema,
   sceneGraphActionSchema,
   sceneGraphSchema,
   sceneNodeSchema,
-} from './creative-fields';
+} from './creativeFields/sceneGraph';
 import {
   applySceneGraphActions,
   validateSceneGraph,
   type SceneGraphIssue,
 } from './scene-graph-analytics';
-import { patchShapeOf } from './creative-fields';
+import { patchShapeOf } from './creativeFields/fieldMetadata';
 
 // ── 共用 partial shape（复用既有 schema，保持 single source of truth）──
 //
@@ -1154,18 +1150,12 @@ export function parseDirectorAtomicEdits(content: string): AtomicEditProposal[] 
 }
 
 // ── 重导出既有类型供 dispatch helper 便利（mirror revision-intent.ts 风格）──
-export type {
-  PromiseRegistry,
-  SceneGraph,
-  SceneGraphAction,
-  PromiseAction,
-} from './creative-fields';
+export type { PromiseRegistry } from './creativeFields/promiseRegistry';
+export type { SceneGraph, SceneGraphAction } from './creativeFields/sceneGraph';
+export type { PromiseAction } from './creativeFields/promiseActions';
 export type { SceneGraphIssue } from './scene-graph-analytics';
 
 // 防御：导出既有 schema 供 dispatch helper 做信任边界 safeParse（mirror 既有 handler 模式）。
-export {
-  sceneGraphSchema,
-  promiseRegistrySchema,
-  promiseActionSchema,
-  promiseBeatKindSchema,
-} from './creative-fields';
+export { sceneGraphSchema } from './creativeFields/sceneGraph';
+export { promiseRegistrySchema, promiseBeatKindSchema } from './creativeFields/promiseRegistry';
+export { promiseActionSchema } from './creativeFields/promiseActions';

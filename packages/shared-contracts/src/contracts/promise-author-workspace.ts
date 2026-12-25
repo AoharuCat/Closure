@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { sourceRefSchema } from './source-lifecycle';
 import { promiseLifecycleActionSchema } from './promise-projection';
 import type { SourceRef } from './source-lifecycle';
-import type { EpisodeOutline, PromiseRegistry, SceneGraph } from './creative-fields';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
+import type { PromiseRegistry } from './creativeFields/promiseRegistry';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 import type { PromiseProjectedEntry } from './promise-projection';
 import type { PublishedSourceSpan } from './grounded-beat';
 
@@ -58,8 +60,7 @@ export interface PromiseWorkspaceSourceTarget {
   };
 }
 export type PromiseWorkspaceOpenSourceResult =
-  | { ok: true; target: PromiseWorkspaceSourceTarget }
-  | PromiseWorkspaceFailure;
+  { ok: true; target: PromiseWorkspaceSourceTarget } | PromiseWorkspaceFailure;
 export interface PromiseAuthorProgress {
   /** Fixed author overview; never a native model H/T/POV grant or whole-line fulfillment certificate. */
   status: 'partial' | 'unknown';
@@ -81,8 +82,7 @@ export interface PromiseWorkspaceFailure {
   effect: 'none' | 'unknown';
 }
 export type PromiseWorkspaceReadResult =
-  | ({ ok: true } & PromiseWorkspaceSnapshot)
-  | PromiseWorkspaceFailure;
+  ({ ok: true } & PromiseWorkspaceSnapshot) | PromiseWorkspaceFailure;
 export type PromiseAuthorCommitResult =
   | ({
       ok: true;

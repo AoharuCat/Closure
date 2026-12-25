@@ -367,7 +367,7 @@ import type {
   DeconScopeInput,
   DeconTier,
 } from './contracts/closure-decon';
-import type { AssetCard } from './contracts/creative-fields';
+import type { AssetCard } from './contracts/creativeFields/assetCardUnionSchema';
 import type {
   BuiltinCardPresetPack,
   CardSchemaSpec,
@@ -868,15 +868,10 @@ export type ExportManuscriptPdfResult = {
 };
 
 export type ProjectLifecycleError =
-  | 'invalid-name'
-  | 'name-exists'
-  | 'not-found'
-  | 'protected-path'
-  | 'operation-failed';
+  'invalid-name' | 'name-exists' | 'not-found' | 'protected-path' | 'operation-failed';
 
 export type ProjectLifecycleResult =
-  | { ok: true; project?: RegisteredProject }
-  | { ok: false; error: ProjectLifecycleError };
+  { ok: true; project?: RegisteredProject } | { ok: false; error: ProjectLifecycleError };
 
 /* ── Shared types ── */
 
@@ -909,8 +904,7 @@ export { estimateUsageCost } from './contracts/usage';
  * handler 只做清空；db 错误内部 catch + warn 后返 'operation-failed'（不上抛 renderer）。
  */
 export type UsageClearResult =
-  | { ok: true; deleted: number }
-  | { ok: false; error: 'operation-failed' };
+  { ok: true; deleted: number } | { ok: false; error: 'operation-failed' };
 
 /**
  * Request to list models from a remote endpoint. `customHeaders`/`verifySsl`/`localService`
@@ -949,9 +943,7 @@ export type ListCliModelsRequest = {
  * `discovery-failed` (everything else, `detail` carries the stderr excerpt).
  */
 export type CliModelDiscoveryErrorCode =
-  | 'not-logged-in'
-  | 'executable-not-found'
-  | 'discovery-failed';
+  'not-logged-in' | 'executable-not-found' | 'discovery-failed';
 
 /** Legacy envelope. The detected executable is readonly metadata; empty settings retain auto selection. */
 export type CliModelDiscoveryResult = (
@@ -1003,8 +995,7 @@ export type AgyBridgeStatusView = {
  * 成功附写后状态视图（consent=allowed 而用户 deny/ask 压制时 UI 即时见 conflict 态）。
  */
 export type AgyBridgeConsentResult =
-  | { ok: true; view: AgyBridgeStatusView }
-  | { ok: false; error: 'operation-failed' };
+  { ok: true; view: AgyBridgeStatusView } | { ok: false; error: 'operation-failed' };
 
 /**
  * agy-bridge:revoke 结果（关闭回收 = 状态翻转回未配置；用户真实全局零写入——无条目
@@ -1041,16 +1032,14 @@ export type AgyTextAgentStatusView = {
  * operation-failed = 同意存储写失败（warn 记日志不上抛）。成功附写后状态视图。
  */
 export type AgyTextAgentEnableResult =
-  | { ok: true; view: AgyTextAgentStatusView }
-  | { ok: false; error: 'operation-failed' };
+  { ok: true; view: AgyTextAgentStatusView } | { ok: false; error: 'operation-failed' };
 
 /**
  * agy-text-agent:disable 结果（09-25 通道切换后 = 纯同意翻转）：记 declined（后续
  * spawn 恒走无 agent 车道），无文件副作用。
  */
 export type AgyTextAgentDisableResult =
-  | { ok: true; view: AgyTextAgentStatusView }
-  | { ok: false; error: 'operation-failed' };
+  { ok: true; view: AgyTextAgentStatusView } | { ok: false; error: 'operation-failed' };
 
 /* ── Generation IPC payloads ── */
 
@@ -1693,8 +1682,7 @@ export interface SessionDeletePreviewResult {
 }
 
 export type DeleteAgentSessionResult =
-  | { ok: true; deleted: string[] }
-  | { ok: false; reason: 'chain-run-active' };
+  { ok: true; deleted: string[] } | { ok: false; reason: 'chain-run-active' };
 
 export type SessionTitleSource = 'fallback' | 'auto' | 'manual';
 
@@ -1943,8 +1931,7 @@ export interface StoreAttachmentDescriptionInput {
 }
 
 export type StoreAttachmentDescriptionResult =
-  | { ok: true; contentHash: string }
-  | { ok: false; error: string };
+  { ok: true; contentHash: string } | { ok: false; error: string };
 
 /* ── Story 10.1 Wave D（E10.1 摄取基座）：材料库管理面 IPC 载荷契约 ──
  *
@@ -2050,12 +2037,7 @@ export interface MaterialsImportInput {
  * - `missing`：源 stat 失败/已消失（拖拽列表与拷入之间的 TOCTOU）。
  */
 export type MaterialImportRejectionKind =
-  | 'unsupported-format'
-  | 'too-large'
-  | 'batch-overflow'
-  | 'stem-conflict'
-  | 'sensitive'
-  | 'missing';
+  'unsupported-format' | 'too-large' | 'batch-overflow' | 'stem-conflict' | 'sensitive' | 'missing';
 
 export type MaterialImportRejectedItem = {
   /** 原文件名（拒收回报对位）。 */
@@ -2261,10 +2243,7 @@ export interface CraftDistillRunInput {
  * - `hash-unchanged`：双 hash 门控命中（已蒸馏且原件未变——材料级幂等，AC7）。
  */
 export type CraftDistillSkipReason =
-  | 'not-found'
-  | 'not-ready'
-  | 'already-running'
-  | 'hash-unchanged';
+  'not-found' | 'not-ready' | 'already-running' | 'hash-unchanged';
 
 /** `craft:distill-run` 结果（模式 A；部分成功语义——跳过项逐份回报原因）。 */
 export type CraftDistillRunResult =
@@ -2990,8 +2969,7 @@ export interface WorldCustomTableDetailRequest {
 }
 
 export type WorldCustomTableDetailResponse =
-  | (CustomWorldTableDetail & { asOf?: CustomWorldTableAsOfSnapshot })
-  | null;
+  (CustomWorldTableDetail & { asOf?: CustomWorldTableAsOfSnapshot }) | null;
 
 export interface WorldCustomTableUpsertRequest {
   projectId: string;
@@ -3084,9 +3062,7 @@ export interface GitBranchSwitchResult {
 }
 
 export type ExtendedChapterDeletePolicy =
-  | ChapterRollbackPolicy
-  | 'renumber_shift'
-  | 'preserve_gap_freeze';
+  ChapterRollbackPolicy | 'renumber_shift' | 'preserve_gap_freeze';
 
 export interface PreviewDeleteImpactInput {
   projectPath: string;
@@ -3231,13 +3207,7 @@ export interface DeleteDeepReadingSessionResult {
 export type * from './ipc/deepInquiryIpcTypes';
 
 export type DeepInquiryBranchRulingAction =
-  | 'approve'
-  | 'reject'
-  | 'override'
-  | 'reframe'
-  | 'defer'
-  | 'reopen'
-  | 'intentionally_blank';
+  'approve' | 'reject' | 'override' | 'reframe' | 'defer' | 'reopen' | 'intentionally_blank';
 
 export interface DeepInquiryBranchRulingInput {
   projectPath: string;

@@ -2,14 +2,14 @@ import { z } from 'zod';
 import { extractAtlasBindingTargetId } from '../atlas/bindingTargetId';
 import type { AtlasWorkspace } from '../atlas/types';
 import { computeReadiness, type BriefReadiness, type ChapterBrief } from './chapter-brief';
+import type { AssetCard } from './creativeFields/assetCardUnionSchema';
 import type {
-  AssetCard,
   creativeBriefSchema,
-  EpisodeOutline,
-  OutlineDepthAxis,
-  SceneGraph,
   worldSettingSchema,
-} from './creative-fields';
+} from './creativeFields/creativeBriefAndWorld';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
+import type { OutlineDepthAxis } from './creative-preferences';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 type CreativeBrief = z.infer<typeof creativeBriefSchema>;
 type WorldSetting = z.infer<typeof worldSettingSchema>;
 import { isSceneInEpisode } from './scene-graph-analytics';

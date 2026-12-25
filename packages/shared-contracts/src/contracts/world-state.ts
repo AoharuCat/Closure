@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { parseJsonLoose } from '../utils/llmJsonExtractor';
 import { hasForbiddenJsonPointerSegment } from '../utils/pureHelpers';
 import { spatialWorldIssueSchema } from './spatial-world-issue';
-import { promiseBeatKindSchema, promiseDerivedStageSchema } from './creative-fields';
+import { promiseBeatKindSchema, promiseDerivedStageSchema } from './creativeFields/promiseRegistry';
 import { sourceRefSchema } from './source-lifecycle';
 import {
   sourceBoundAnnotationsSchema,

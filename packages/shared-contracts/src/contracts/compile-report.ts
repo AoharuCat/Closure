@@ -1,7 +1,7 @@
 import type { ChapterBrief } from './chapter-brief';
 import type { PinnedPrefixItem } from './setting-prefix';
 import { selectScenesForEpisode } from './scene-graph-analytics';
-import type { SceneGraph } from './creative-fields';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 import type { CompileReport, CompileReportDegraded, CompileReportSegment } from './research-brief';
 
 // ── Story 8.4 B1/B2（design §2.1/§2.2/§2.3）：热层度量 + 三级降级梯（纯代码核心）──

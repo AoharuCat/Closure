@@ -1,7 +1,7 @@
 import type { GenreAxis } from './genre-taxonomy';
 import { findGenreValueOfTag, resolveActivePlaybookRefs } from './genre-taxonomy';
 import type { GuardrailPresetPackId } from './world-guardrail-presets';
-import type { GenrePlotRulerPresetKey, StructurePattern } from './creative-fields';
+import type { GenrePlotRulerPresetKey, StructurePattern } from './creativeFields/fieldMetadata';
 import type { InquiryGenrePreset } from './deepInquiry';
 import { BUILTIN_CARD_PRESET_PACKS } from './card-schema';
 import { BUILT_IN_STYLE_SUITES, BUILTIN_TITLE_PRESETS } from './writing-rules-presets';

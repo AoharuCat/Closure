@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { promiseBeatKindSchema, promiseSemanticClaimSchema } from './creative-fields';
+import {
+  promiseBeatKindSchema,
+  promiseSemanticClaimSchema,
+} from './creativeFields/promiseRegistry';
 import { epistemicPatchMetaSchema } from './epistemic-gating';
 import { publishedSourceSpanSchema } from './grounded-beat';
 import { sourceRefSchema } from './source-lifecycle';

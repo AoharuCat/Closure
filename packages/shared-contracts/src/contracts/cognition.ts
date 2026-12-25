@@ -1,6 +1,6 @@
 import type { ReducedState, WorldPatch } from './world-state';
 import { applyPatches, reduceSubject } from './world-state-reduce';
-import type { SceneNode } from './creative-fields';
+import type { SceneNode } from './creativeFields/sceneGraph';
 import { isPlainRecord } from '../utils/pureHelpers';
 import {
   extractConflictRumorsFromReducedState,

@@ -1,12 +1,9 @@
 import { z } from 'zod';
 import { craftCardCategorySchema } from './closure-craft-card';
 import { deconCanonDomainSchema, deconReportKindSchema } from './closure-decon';
-import {
-  type EpisodeOutline,
-  type GrowthCurve,
-  type PacingCurve,
-  type SceneGraph,
-} from './creative-fields';
+import type { EpisodeOutline } from './creativeFields/outlineV2SchemaAndHelpers';
+import type { GrowthCurve, PacingCurve } from './creativeFields/curvesAndInfoRelease';
+import type { SceneGraph } from './creativeFields/sceneGraph';
 import type { NativeReadContext } from './read-context';
 
 /** Task 4：长篇世界状态默认最大读取 patch 窗口（替代旧硬编码 512）。 */

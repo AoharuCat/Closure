@@ -2,14 +2,15 @@ import { z } from 'zod';
 import { projectDocumentSchema } from './project';
 import {
   assetCardSchema,
-  assetCardTypeSchema,
-  isAssetCardLocked,
-  resolveAssetCardLockScope,
-  type CharacterNpcAutonomy,
   type GoldenFingerSuppressionArc,
-  type RelationshipGraph,
-  type WorldGuardrails,
-} from './creative-fields';
+} from './creativeFields/assetCardUnionSchema';
+import {
+  assetCardTypeSchema,
+  type CharacterNpcAutonomy,
+} from './creativeFields/assetCardDomainFields';
+import { isAssetCardLocked, resolveAssetCardLockScope } from './creativeFields/assetCardLockGuard';
+import type { RelationshipGraph } from './creativeFields/relationshipGraph';
+import type { WorldGuardrails } from './creativeFields/creativeBriefAndWorld';
 import {
   formatCustomFieldValue,
   normalizeCardCategoryId,

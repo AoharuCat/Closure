@@ -14,20 +14,22 @@ import {
   normalizeUnitPhase,
   resolveEpisodeUnitRef,
   type EpisodeOutline,
-  type LineTopologyRole,
-  type LineWeavingMode,
   type OutlineStoryUnitContainer,
   type OutlineV2,
-  type PlotLineFamily,
-  type SceneArtOverride,
-  type SceneEdge,
-  type SceneGraph,
-  type SceneGraphAction,
-  type SceneLine,
-  type SceneNode,
-  type SpatialTransition,
-  type StructureStrictness,
-} from './creative-fields';
+} from './creativeFields/outlineV2SchemaAndHelpers';
+import type {
+  LineTopologyRole,
+  LineWeavingMode,
+  PlotLineFamily,
+  SceneArtOverride,
+  SceneEdge,
+  SceneGraph,
+  SceneGraphAction,
+  SceneLine,
+  SceneNode,
+} from './creativeFields/sceneGraph';
+import type { SpatialTransition } from './creativeFields/creativeBriefAndWorld';
+import type { StructureStrictness } from './creativeFields/fieldMetadata';
 import {
   mergeSceneCraftBlueprint,
   type SceneAuthoredBy,
@@ -1740,9 +1742,7 @@ const CANONICAL_LINE_FUNCTION_TO_FAMILY: ReadonlyMap<string, PlotLineFamily> = n
 );
 
 export type PlotLineFamilyInferenceInput =
-  | Pick<Partial<SceneLine>, 'line_family' | 'line_function'>
-  | null
-  | undefined;
+  Pick<Partial<SceneLine>, 'line_family' | 'line_function'> | null | undefined;
 
 /**
  * 纯代码确定性推导剧情线的网文五族归属（Wave 8 V3）：
@@ -1783,13 +1783,7 @@ export interface FiveFamilyPlotLineIssue extends SceneGraphIssue {
 }
 
 export type PrerequisiteSupplyStatus =
-  | 'not_applicable'
-  | 'supplied'
-  | 'pending'
-  | 'dangling'
-  | 'cycle'
-  | 'orphan'
-  | 'too_late';
+  'not_applicable' | 'supplied' | 'pending' | 'dangling' | 'cycle' | 'orphan' | 'too_late';
 
 export interface FiveFamilyLineReport {
   lineId: string;
