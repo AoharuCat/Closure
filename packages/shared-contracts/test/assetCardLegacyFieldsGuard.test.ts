@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyAssetCardActionsWithGuard,
-  assetCardsSchema,
-  type AssetCard,
-} from '../src/contracts/creative-fields';
+import { applyAssetCardActionsWithGuard, assetCardsSchema, type AssetCard } from '../src';
 
 function makeCharacterCard(overrides: Partial<AssetCard> = {}): AssetCard {
   return assetCardsSchema.parse([

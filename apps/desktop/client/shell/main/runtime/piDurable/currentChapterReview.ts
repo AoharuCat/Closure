@@ -1,15 +1,14 @@
-import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '../../db';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import { CHAPTER_CHECKPOINT_STAGES, summarizeRunSnapshot } from '@closure/desktop-agent';
 import {
   AUTHENTICITY_FLAG_VALUES,
   FINDING_BASIS_VALUES,
   REVIEW_ATTRIBUTION_VALUES,
+  WORKSPACE_DIRECTORY_NAME,
   currentChapterReviewSchema,
   currentChapterReviewUnavailableSchema,
   researchSuspensionSchema,
@@ -19,6 +18,7 @@ import {
   type Json,
   type PiNativeOperationRef,
 } from '@closure/shared-contracts';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import { chapterBriefSchema } from '@closure/shared-contracts/agent-tools';
 import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
 import { canonicalJsonHash } from '../../core/storeRuntimeCore';
@@ -588,29 +588,22 @@ export function readCurrentChapterReview(input: {
       return absent();
     const raw: unknown = JSON.parse(row.snapshot_json);
     if (canonicalJsonHash(raw as Json) !== row.snapshot_hash) return absent();
+    const rawObj =
+      raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+        ? (raw as Record<string, unknown>)
+        : null;
+    const isRowRaw = rawObj?.runId === row.run_id && rawObj?.projectPath === row.project_path;
     // Resumable error/aborted checkpoints reuse pointerStatus='paused' for durable recovery,
     // not as a corrupted human-review pause. Return clean absence without unavailable flag.
     if (
-      raw !== null &&
-      typeof raw === 'object' &&
-      !Array.isArray(raw) &&
-      ((raw as Record<string, unknown>).status === 'error' ||
-        (raw as Record<string, unknown>).status === 'aborted') &&
-      (raw as Record<string, unknown>).resumable === true &&
-      (raw as Record<string, unknown>).runId === row.run_id &&
-      (raw as Record<string, unknown>).projectPath === row.project_path
+      isRowRaw &&
+      (rawObj?.status === 'error' || rawObj?.status === 'aborted') &&
+      rawObj?.resumable === true
     ) {
       unavailable = null;
       return absent();
     }
-    if (
-      raw !== null &&
-      typeof raw === 'object' &&
-      !Array.isArray(raw) &&
-      (raw as Record<string, unknown>).status === 'aborted' &&
-      (raw as Record<string, unknown>).runId === row.run_id &&
-      (raw as Record<string, unknown>).projectPath === row.project_path
-    ) {
+    if (isRowRaw && rawObj?.status === 'aborted') {
       if (unavailable) {
         unavailable = currentChapterReviewUnavailableSchema.parse({
           ...unavailable,
@@ -688,7 +681,13 @@ export function readCurrentChapterReview(input: {
       .object({ episodeId: z.string().min(1) })
       .parse(snapshot.artifacts.chapter_brief_input).episodeId;
     // Unlike loadProject(), this read never quarantines/repairs project files.
-    const project = projectSchema.parse(yaml.parse(readFileSync(projectFile, 'utf8')));
+    const project = projectSchema.parse(
+      readProjectDocumentRecordSync(physical, {
+        throwOnError: true,
+        throwOnMissing: true,
+        assertPath: (fp) => assertWithinProject(physical, fp),
+      }),
+    );
     const chapterId = resolveChapterIdForEpisode(
       project.episode_outlines,
       project.novel.chapters,

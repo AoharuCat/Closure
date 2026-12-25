@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { compileDialogueAndInquiryRulesSummary, getAgentSession } from '@closure/desktop-agent';
 import { loadProject } from '../../sync';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import {
   assetCardsSchema,
   CAUSAL_RIPPLE_CHANNEL_FACTORS,
@@ -356,16 +356,8 @@ function readRawAssetCardsForTrack(projectRoot: string): unknown[] {
   } catch {
     /* fallback */
   }
-  try {
-    const yamlPath = path.join(projectRoot, 'project.yaml');
-    if (!existsSync(yamlPath)) return [];
-    const raw = yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')) as {
-      asset_cards?: unknown;
-    } | null;
-    return Array.isArray(raw?.asset_cards) ? raw.asset_cards : [];
-  } catch {
-    return [];
-  }
+  const raw = readProjectDocumentRecordSync(projectRoot) as { asset_cards?: unknown } | null;
+  return Array.isArray(raw?.asset_cards) ? raw.asset_cards : [];
 }
 const DERIVED_MEDIA_ID_PREFIX = 'derived-media-id:';
 export function matchesAdultMaterialRef(

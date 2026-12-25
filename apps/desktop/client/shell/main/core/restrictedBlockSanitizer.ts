@@ -7,6 +7,10 @@ import path from 'node:path';
 import * as yaml from 'yaml';
 import { foldPathForDenyOrKey, normalizeUnicodePath } from '@closure/shared-contracts';
 import {
+  readProjectDocumentRecordSync,
+  readProjectDocumentSnapshotSync,
+} from '../sync/projectShardedReader';
+import {
   ADULT_ONLY_BLOCK_MARKER,
   DEFAULT_ADULT_FRONTMATTER_OPTS,
   hasAdultRestrictedTextContent,
@@ -372,12 +376,15 @@ export function isWriteTargetAdultRestricted(input: {
  * Checks whether `project.yaml` contains adult-only chapters, cards, or markers when `!allowAdult`.
  */
 export function isProjectYamlAdultRestricted(projectDir: string): boolean {
-  const yamlPath = path.resolve(projectDir, 'project.yaml');
-  // sync-fs-allow: moved-security-guard
-  if (!existsSync(yamlPath)) return false;
+  const resolvedDir = path.resolve(projectDir);
   try {
+    const snapshot = readProjectDocumentSnapshotSync(resolvedDir, {
+      includeRawTexts: true,
+      throwOnError: true,
+    });
+    if (!snapshot) return false;
     const adultCategories = new Set<string>();
-    const schemaPath = path.resolve(projectDir, 'settings', 'card-schema.yaml');
+    const schemaPath = path.resolve(resolvedDir, 'settings', 'card-schema.yaml');
     // sync-fs-allow: moved-security-guard
     if (existsSync(schemaPath)) {
       try {
@@ -400,13 +407,18 @@ export function isProjectYamlAdultRestricted(projectDir: string): boolean {
         // ignore schema parse error
       }
     }
-    // sync-fs-allow: moved-security-guard
-    const raw = readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '');
-    if (ADULT_ONLY_BLOCK_MARKER.test(raw)) return true;
-    const parsed = yaml.parse(raw) as unknown;
-    return recordContainsAdultSignal(parsed, adultCategories);
+    if (ADULT_ONLY_BLOCK_MARKER.test(snapshot.rawRootText)) return true;
+    if (
+      snapshot.rawShardTexts &&
+      Object.values(snapshot.rawShardTexts).some(
+        (raw) => typeof raw === 'string' && ADULT_ONLY_BLOCK_MARKER.test(raw),
+      )
+    ) {
+      return true;
+    }
+    return recordContainsAdultSignal(snapshot.doc, adultCategories);
   } catch {
-    return true; // Fail-Closed on unreadable project.yaml
+    return true; // Fail-Closed on unreadable project.yaml or canon shards
   }
 }
 
@@ -418,17 +430,10 @@ export function collectRestrictedTitlesFromProjectYaml(
   restrictedIds: ReadonlySet<string>,
 ): string[] {
   if (restrictedIds.size === 0) return [];
-  const yamlPath = path.resolve(projectDir, 'project.yaml');
-  // sync-fs-allow: moved-security-guard
-  if (!existsSync(yamlPath)) return [];
   const out: string[] = [];
   try {
-    // sync-fs-allow: moved-security-guard
-    const doc = yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')) as Record<
-      string,
-      unknown
-    > | null;
-    if (!doc || typeof doc !== 'object') return [];
+    const doc = readProjectDocumentRecordSync(path.resolve(projectDir));
+    if (!doc) return [];
     const novel =
       doc.novel && typeof doc.novel === 'object'
         ? (doc.novel as Record<string, unknown>)

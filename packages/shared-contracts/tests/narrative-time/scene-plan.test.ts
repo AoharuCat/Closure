@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sceneGraphSchema } from '../../src/contracts/creative-fields';
+import { sceneGraphSchema } from '../../src';
 import {
   applySceneGraphActions,
   canonDiff,

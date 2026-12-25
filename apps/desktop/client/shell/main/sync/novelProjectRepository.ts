@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { isUtf8 } from 'node:buffer';
 import path from 'node:path';
-import YAML from 'yaml';
 import { loadProject, saveProject } from './localProjectRepository';
+import { ProjectDocumentReadError, readProjectDocumentRecordSync } from './projectShardedReader';
 import { snapshotToLocalHistory } from '../fs/localHistory';
 import {
   commitChapterDiskWriteSync,
@@ -97,12 +96,18 @@ export function acceptChapterCandidate(
   }
   let beforeProject: Record<string, unknown> | undefined;
   if (captureSource) {
-    const bytes = readFileSync(path.join(projectPath, 'project.yaml'));
-    if (!isUtf8(bytes)) throw new Error('native-chapter-source-project-invalid-utf8');
-    const original = YAML.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
-    if (original === null || typeof original !== 'object' || Array.isArray(original))
-      throw new Error('native-chapter-source-project-unreadable');
-    beforeProject = original as Record<string, unknown>;
+    try {
+      beforeProject = readProjectDocumentRecordSync(projectPath, {
+        requireUtf8: true,
+        throwOnError: true,
+        throwOnMissing: true,
+      })!;
+    } catch (err) {
+      if (err instanceof ProjectDocumentReadError && err.code === 'invalid-utf8') {
+        throw new Error('native-chapter-source-project-invalid-utf8', { cause: err });
+      }
+      throw new Error('native-chapter-source-project-unreadable', { cause: err });
+    }
   }
 
   const nowISO = new Date().toISOString();
@@ -172,15 +177,14 @@ export function acceptChapterCandidate(
   const captureAfter = (
     before: ChapterCandidateSourceTransition['before'],
   ): ChapterCandidateSourceTransition => {
-    const saved = YAML.parse(readFileSync(projectYamlPath, 'utf8').replace(/^\uFEFF/, ''));
-    if (saved === null || typeof saved !== 'object' || Array.isArray(saved))
-      throw new Error('native-chapter-source-post-project-unavailable');
+    const saved = readProjectDocumentRecordSync(projectPath);
+    if (!saved) throw new Error('native-chapter-source-post-project-unavailable');
     return {
       chapterId,
       relativePath: result.mdPath,
       before,
       after: {
-        project: saved as unknown as Record<string, unknown>,
+        project: saved,
         fileBytes: readFileSync(mdPath),
       },
     };

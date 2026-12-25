@@ -1,9 +1,9 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '../../db';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import {
   resolveChapterIdForEpisode,
   type InterruptedWorkItem,
@@ -221,19 +221,18 @@ export function listInterruptedChapterChainEntriesDetached(input: {
       .all() as ChapterPointerRow[];
 
     let projectMeta: ProjectYamlLite | null = null;
-    const projectFile = path.join(physical, 'project.yaml');
-    if (existsSync(projectFile)) {
-      try {
-        assertWithinProject(physical, projectFile);
-        const loaded = yaml.parse(readFileSync(projectFile, 'utf8'));
-        if (isPlainObject(loaded)) projectMeta = loaded as ProjectYamlLite;
-      } catch (err) {
-        getLogger().warn(
-          { projectPath: input.projectPath, err: err instanceof Error ? err.message : String(err) },
-          'interruptedChapterChains: failed reading project.yaml metadata for chapter title lookup',
-        );
-        projectMeta = null;
-      }
+    try {
+      const loaded = readProjectDocumentRecordSync(physical, {
+        throwOnError: true,
+        assertPath: (filePath) => assertWithinProject(physical, filePath),
+      });
+      if (isPlainObject(loaded)) projectMeta = loaded as ProjectYamlLite;
+    } catch (err) {
+      getLogger().warn(
+        { projectPath: input.projectPath, err: err instanceof Error ? err.message : String(err) },
+        'interruptedChapterChains: failed reading project.yaml metadata for chapter title lookup',
+      );
+      projectMeta = null;
     }
 
     const items: InterruptedChapterChainEntry[] = [];

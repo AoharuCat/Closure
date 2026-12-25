@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetCardsSchema, applyAssetCardActions } from '../src/contracts/creative-fields';
+import { assetCardsSchema, applyAssetCardActions } from '../src';
 import {
   migrateNarrativeDomainProject,
   preserveNarrativeLegacyFields,

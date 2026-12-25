@@ -24,6 +24,7 @@ import {
 } from '../../core/restrictedBlockSanitizer';
 import { compileEffectiveAuthorOpinionsBlock } from '../hindsight/recall';
 import { resolveProjectHindsightDbPath } from '../hindsight/store';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 
 /**
  * Wave 20B Lane 2: 100% Leader Knowledge/Skill/Materials/Hindsight/Story Parity
@@ -444,16 +445,7 @@ export async function handleBranchSkillTool(
 }
 
 function readProjectYamlSafe(dirPath: string): Record<string, unknown> | null {
-  const yamlPath = path.join(dirPath, 'project.yaml');
-  if (!fs.existsSync(yamlPath)) return null;
-  try {
-    const parsed = YAML.parse(fs.readFileSync(yamlPath, 'utf-8').replace(/^\uFEFF/, ''));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
+  return readProjectDocumentRecordSync(dirPath);
 }
 
 function extractPinnedCraftGuideIds(doc: Record<string, unknown> | null): string[] {

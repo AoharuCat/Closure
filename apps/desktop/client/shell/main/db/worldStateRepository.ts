@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
 import {
   applyPatches,
   assembleWorldSnapshot,
@@ -2241,16 +2241,10 @@ const chapterEpRefs = (ch: Record<string, unknown>): string[] => [
         .map((v) => v.trim())
     : []),
 ];
-const readProjectYamlForRadar = (projectPath?: string): Record<string, unknown> | undefined => {
-  if (!projectPath?.trim()) return undefined;
-  const yamlPath = path.resolve(projectPath, 'project.yaml');
-  if (!existsSync(yamlPath)) return undefined;
-  try {
-    return asObj(yaml.parse(readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '')));
-  } catch {
-    return undefined;
-  }
-};
+const readProjectYamlForRadar = (projectPath?: string): Record<string, unknown> | undefined =>
+  projectPath?.trim()
+    ? (readProjectDocumentRecordSync(path.resolve(projectPath)) ?? undefined)
+    : undefined;
 const isAdultWorldText = (text?: string): boolean =>
   Boolean(text && stripRestrictedTextBlocks(text, WORLD_RADAR_ADULT_PRUNE) !== text);
 

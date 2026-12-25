@@ -11,11 +11,11 @@ import {
   creativeBriefSchema,
   episodeOutlinesSchema,
   projectDocumentSchema,
+  sceneGraphSchema,
   slotAssignmentSchema,
   type ModelConfig,
   type PiNativePreparationWitness,
 } from '@closure/shared-contracts';
-
 const fixture = await vi.hoisted(async () => {
   const fs = await import('node:fs'),
     p = await import('node:path'),
@@ -58,6 +58,7 @@ import { closeDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { installToolGatewayShellCore } from '../../main/ipc/toolGatewayInstall';
+import '../../main/ipc/modelGatewayIpc';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,
@@ -74,7 +75,6 @@ import {
 } from '../../main/runtime/piDurable/nativeOperationTool';
 import { readSessionPresentationHistory } from '../../main/runtime/piDurable/sessionPresentationHistory';
 import { authorCarrier } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
-import { sceneGraphSchema } from '../../../../../../packages/shared-contracts/src/contracts/creative-fields';
 import { exactLoopbackFetch, listenLoopback, terminalTurn } from './ownerScopeBindingFixture';
 import { finishAuthorityFixture } from './ordinaryAuthorityFixture';
 import { rmBestEffort } from '../rmBestEffort';

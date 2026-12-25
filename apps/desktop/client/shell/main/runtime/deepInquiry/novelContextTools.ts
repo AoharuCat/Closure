@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { readBufferOrNullAsync, readTextOrNullAsync } from '../../fs/asyncAtomicFs';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
@@ -432,17 +433,12 @@ function parseChapterFrontmatterMeta(rawMarkdown: string): {
 }
 
 function readProjectYamlSafe(root: string): Record<string, unknown> | undefined {
-  const yamlPath = path.join(root, 'project.yaml');
-  if (!existsSync(yamlPath)) return undefined;
-  try {
-    assertWithinProject(root, yamlPath);
-    const parsed = yaml.parse(decodeFileToUtf8(readFileSync(yamlPath)));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
+  return (
+    readProjectDocumentRecordSync(root, {
+      decodeNonUtf8: true,
+      assertPath: (filePath) => assertWithinProject(root, filePath),
+    }) ?? undefined
+  );
 }
 
 export function resolveDeepInquiryAllowAdult(
@@ -1720,14 +1716,8 @@ export function queryDeepInquiryCurvesContext(
   const maxItems = Math.max(1, Math.min(20, options?.maxItems ?? 6));
 
   try {
-    const yamlPath = path.join(root, 'project.yaml');
-    if (!existsSync(yamlPath)) return { items, lines, isolatedCount };
-    assertWithinProject(root, yamlPath);
-    const parsed = yaml.parse(decodeFileToUtf8(readFileSync(yamlPath)));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { items, lines, isolatedCount };
-    }
-    const doc = parsed as Record<string, unknown>;
+    const doc = readProjectYamlSafe(root);
+    if (!doc) return { items, lines, isolatedCount };
     const gate = createTemporalGate({
       allowedChapterIds: options?.allowedChapterIds,
       cutoffOrder: options?.cutoffOrder,

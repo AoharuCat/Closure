@@ -4,7 +4,7 @@ import {
   markStaleFields,
   clearStaleFields,
 } from '../src/contracts/workflow-sync';
-import type { CreativeFieldKey } from '../src/contracts/creative-fields';
+import type { CreativeFieldKey } from '../src';
 
 describe('workflow-sync DEPENDENCY_EDGES + stale 管理', () => {
   describe('computeAffectedFields（BFS 传递闭包）', () => {

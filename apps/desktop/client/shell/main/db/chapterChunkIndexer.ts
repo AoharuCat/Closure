@@ -12,17 +12,13 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  promises as fsPromises,
   readdirSync,
   readSync,
   realpathSync,
   statSync,
 } from 'node:fs';
-import {
-  lstat as lstatAsync,
-  open as openAsync,
-  realpath as realpathAsync,
-  stat as statAsync,
-} from 'node:fs/promises';
+const { lstat: lstatAsync, open: openAsync, realpath: realpathAsync, stat: statAsync } = fsPromises;
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import { chunkChapterNative } from '@closure/native-core';

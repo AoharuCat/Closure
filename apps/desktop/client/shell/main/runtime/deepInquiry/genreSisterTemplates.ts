@@ -21,6 +21,7 @@ import {
 } from '@closure/shared-contracts';
 import { resolveProjectAllowAdult } from '../../db/craftRatingScope';
 import { stripUtf8Bom } from '../../db/craftMd';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import { getLogger } from '../../logger';
 
 // ── Wave 18B: 2-Layer Lazy-Loaded ExpertProfile Architecture + Pure Security Scan Hook ──
@@ -563,26 +564,17 @@ export function resolveWorldSandboxParameters(setup?: Partial<WorldSandboxSetupI
 
 export function readProjectCreativeBriefGenreTags(projectPath: string | undefined): string[] {
   if (!projectPath || !projectPath.trim()) return [];
-  const yamlPath = path.resolve(projectPath, 'project.yaml');
-  if (!existsSync(yamlPath)) return [];
-  try {
-    const parsed = yaml.parse(stripUtf8Bom(readFileSync(yamlPath, 'utf-8')));
-    const brief =
-      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>).creative_brief
-        : null;
-    const tags =
-      brief && typeof brief === 'object' && !Array.isArray(brief)
-        ? (brief as Record<string, unknown>).genre_tags
-        : null;
-    return Array.isArray(tags)
-      ? tags
-          .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-          .map((t) => t.trim())
-      : [];
-  } catch {
-    return [];
-  }
+  const parsed = readProjectDocumentRecordSync(path.resolve(projectPath));
+  const brief = parsed?.creative_brief;
+  const tags =
+    brief && typeof brief === 'object' && !Array.isArray(brief)
+      ? (brief as Record<string, unknown>).genre_tags
+      : null;
+  return Array.isArray(tags)
+    ? tags
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim())
+    : [];
 }
 
 export const EXTERNAL_LORE_OR_ADAPTATION_SIGNAL_RE =

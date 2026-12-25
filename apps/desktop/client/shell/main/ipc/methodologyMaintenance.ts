@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { hashProjectDocumentOnDiskSync } from '../sync/projectShardedReader';
 import {
   assignmentModelRef,
   type MethodologyRecommendationReadOptions,
@@ -55,8 +54,9 @@ export function createMethodologyMaintenanceRead(input: {
         ) {
           throw new Error('native-methodology-maintenance-source-unavailable');
         }
-        const projectFile = join(input.projectPath, 'project.yaml');
-        assertWithinProject(input.projectPath, projectFile);
+        const projectDigest = hashProjectDocumentOnDiskSync(input.projectPath, {
+          assertPath: (filePath) => assertWithinProject(input.projectPath, filePath),
+        });
         return createHash('sha256')
           .update(
             JSON.stringify([
@@ -64,7 +64,7 @@ export function createMethodologyMaintenanceRead(input: {
               session.projectPath,
               session.messages,
               session.contextState,
-              readFileSync(projectFile, 'utf8'),
+              projectDigest,
               readTaskModelSlots(),
               readModelConfigFromDisk(),
             ]),

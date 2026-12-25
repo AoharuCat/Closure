@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
+import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import {
   resolveChapterIdForEpisode,
@@ -315,13 +315,8 @@ function readProjectChapterContextReadOnly(
   explicitChapterId: string | undefined,
 ): { readonly targetChapterId?: string; readonly orderedChapterIds?: readonly string[] } {
   try {
-    const yamlPath = path.join(projectPath, 'project.yaml');
-    if (!existsSync(yamlPath)) {
-      return explicitChapterId ? { targetChapterId: explicitChapterId } : {};
-    }
-    const raw = readFileSync(yamlPath, 'utf8').replace(/^\uFEFF/, '');
-    const doc = yaml.parse(raw) as Record<string, unknown> | null;
-    if (!doc || typeof doc !== 'object') {
+    const doc = readProjectDocumentRecordSync(projectPath);
+    if (!doc) {
       return explicitChapterId ? { targetChapterId: explicitChapterId } : {};
     }
     if (!isShowcaseSandboxTarget({ projectDir: projectPath })) {

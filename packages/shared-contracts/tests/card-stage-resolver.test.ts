@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetCardSchema, type AssetCard } from '../src/contracts/creative-fields';
+import { assetCardSchema, type AssetCard } from '../src';
 import { cardSchemaSpecSchema } from '../src/contracts/card-schema';
 import { resolveCardAtChapter, resolveCardsAtChapter } from '../src/contracts/card-stage-resolver';
 
