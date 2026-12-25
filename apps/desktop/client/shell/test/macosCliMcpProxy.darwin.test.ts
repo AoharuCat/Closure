@@ -1161,10 +1161,12 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
   });
 
   describe('8. Review hardening regressions (P1-1, P1-4, P2-1, P2-2, P2-4, NIT-3)', () => {
-    it('P1-1: wires setProtocolFetch(systemFetch) in main/index.ts and prioritizes custom undici dispatcher over protocolFetch/explicitFetch', async () => {
+    it('P1-1: wires setProtocolFetch(createPolicyProtocolFetch(...)) in main/index.ts and prioritizes custom undici dispatcher over protocolFetch/explicitFetch', async () => {
       const mainIndexSrc = await readFile(path.resolve(__dirname, '../main/index.ts'), 'utf8');
       expect(mainIndexSrc).toContain('setProtocolFetch');
-      expect(mainIndexSrc).toContain('setProtocolFetch(systemFetch)');
+      expect(mainIndexSrc).toMatch(
+        /setProtocolFetch\(\s*createPolicyProtocolFetch\(\(\) => readModelConfigFromDisk\(\)\.requestTimeoutPolicy\),\s*\)/,
+      );
 
       const globalSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
         new Response(JSON.stringify({ data: [{ id: 'via-global-dispatcher' }] }), {
