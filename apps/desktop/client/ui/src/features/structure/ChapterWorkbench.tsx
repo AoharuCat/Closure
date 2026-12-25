@@ -843,7 +843,9 @@ export function ChapterWorkbench() {
                     （.narrative-timeline-col-add 单类两区共用，hover 显形归 CSS）。gap
                     章轨本就不造头 → 天然无钮（空轨诚实，与因果区同口径）。 */}
                   {!isSandboxShowcase && (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="narrative-timeline-col-add"
                       data-action="add-scene"
@@ -852,7 +854,7 @@ export function ChapterWorkbench() {
                       title={t('structure.ctx.addSceneAt', { col: col.index + 1 })}
                     >
                       ＋
-                    </button>
+                    </Button>
                   )}
                 </div>
               );
@@ -1082,50 +1084,50 @@ export function SceneGraphSaveStatus() {
   const currentScene = readback?.graph?.nodes.find((node) => node.id === selectedId);
   return (
     <AlertBanner role="alert" intent="error">
-{t(
-          !error && readError
-            ? 'structure.save.readFailed'
-            : error === 'scene-graph-episodes-invalid'
-              ? 'structure.save.invalidEpisodes'
-              : error === 'scene-graph-write-result-unknown'
-                ? 'structure.save.writeUnknown'
-                : error === 'scene-graph-unqualified-proposal'
-                  ? 'structure.save.unqualified'
-                  : error?.includes('protected-state') || error?.includes('bound-scene-removal')
-                    ? 'structure.save.unbind'
-                    : 'structure.save.retained',
-        )}
-        {error && readError && <p>{t('structure.save.readFailed')}</p>}
-        {chapterDraft?.phase === 'structure-pending' && <p>{t('structure.save.chapterPartial')}</p>}
-        {retained && readback && (
-          <p>
-            {t('structure.save.current', { count: readback.graph?.nodes.length ?? 0 })}
-            {currentScene?.title
-              ? ` ${t('structure.save.currentTitle', { title: currentScene.title })}`
-              : ''}
-          </p>
-        )}
+      {t(
+        !error && readError
+          ? 'structure.save.readFailed'
+          : error === 'scene-graph-episodes-invalid'
+            ? 'structure.save.invalidEpisodes'
+            : error === 'scene-graph-write-result-unknown'
+              ? 'structure.save.writeUnknown'
+              : error === 'scene-graph-unqualified-proposal'
+                ? 'structure.save.unqualified'
+                : error?.includes('protected-state') || error?.includes('bound-scene-removal')
+                  ? 'structure.save.unbind'
+                  : 'structure.save.retained',
+      )}
+      {error && readError && <p>{t('structure.save.readFailed')}</p>}
+      {chapterDraft?.phase === 'structure-pending' && <p>{t('structure.save.chapterPartial')}</p>}
+      {retained && readback && (
+        <p>
+          {t('structure.save.current', { count: readback.graph?.nodes.length ?? 0 })}
+          {currentScene?.title
+            ? ` ${t('structure.save.currentTitle', { title: currentScene.title })}`
+            : ''}
+        </p>
+      )}
+      <Button
+        size="small"
+        disabled={pending}
+        onClick={() => {
+          void useAppStore.getState().refreshSceneGraph();
+        }}
+      >
+        {t('structure.save.readCurrent')}
+      </Button>
+      {retained && (
         <Button
           size="small"
-          disabled={pending}
+          disabled={pending || !readback}
           onClick={() => {
-            void useAppStore.getState().refreshSceneGraph();
+            useAppStore.getState().discardSceneGraphDraft();
           }}
         >
-          {t('structure.save.readCurrent')}
+          {t('structure.save.discard')}
         </Button>
-        {retained && (
-          <Button
-            size="small"
-            disabled={pending || !readback}
-            onClick={() => {
-              useAppStore.getState().discardSceneGraphDraft();
-            }}
-          >
-            {t('structure.save.discard')}
-          </Button>
-        )}
-</AlertBanner>
+      )}
+    </AlertBanner>
   );
 }
 

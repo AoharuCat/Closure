@@ -25,7 +25,21 @@ import {
   PanelShell,
   PanelToolbar,
 } from '../../shared/components/panel';
-import { Badge, Button, Checkbox, FluentIcon, Input, Select, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TableSelectionCell } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  FluentIcon,
+  Input,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
+  TableSelectionCell,
+} from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -40,7 +54,7 @@ import {
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { SourceUpdateAxisUsageSection } from './SourceUpdateAxisUsageSection';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const LazyFocusedRepairSection = lazy(() =>
   import('./FocusedRepairSection').then((m) => ({ default: m.FocusedRepairSection })),
@@ -359,9 +373,7 @@ export function SourceUpdatesWorkspace() {
                 stageList(row)
               )}
               {row && row.sourceState.status !== 'current' && (
-                <AlertBanner intent="warning">
-{t('sourceUpdates.sourceUnavailable')}
-</AlertBanner>
+                <AlertBanner intent="warning">{t('sourceUpdates.sourceUnavailable')}</AlertBanner>
               )}
               <p className="source-updates-note">{t('sourceUpdates.diagnosticsReadOnly')}</p>
               <Button
@@ -412,9 +424,15 @@ export function SourceUpdatesWorkspace() {
           {state.view ? (
             <>
               {state.busy && (
-                <p role="status" className="source-updates-note">
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
+                  role="status"
+                  className="source-updates-note"
+                >
                   {t('sourceUpdates.awaitingReceipt')}
-                </p>
+                </InlineNotice>
               )}
               <Badge appearance="tint">{t(`sourceUpdates.taskStates.${state.view.state}`)}</Badge>
               <p className="source-updates-identity">
@@ -518,9 +536,15 @@ export function SourceUpdatesWorkspace() {
                 {axisUsage ? (
                   <SourceUpdateAxisUsageSection axisUsage={axisUsage} t={t} />
                 ) : (
-                  <p role="status" className="source-updates-note">
+                  <InlineNotice
+                    intent="neutral"
+                    compact
+                    animated={false}
+                    role="status"
+                    className="source-updates-note"
+                  >
                     {t('sourceUpdates.axisUsage.unavailable')}
-                  </p>
+                  </InlineNotice>
                 )}
               </section>
               <section
@@ -531,9 +555,15 @@ export function SourceUpdatesWorkspace() {
                 {state.view.lastResult ? (
                   <>
                     {(viewResumePending || state.view.latestResume?.state === 'unfinished') && (
-                      <p role="status" className="source-updates-note">
+                      <InlineNotice
+                        intent="neutral"
+                        compact
+                        animated={false}
+                        role="status"
+                        className="source-updates-note"
+                      >
                         {t('sourceUpdates.previousReceipt')}
-                      </p>
+                      </InlineNotice>
                     )}
                     <p className="source-updates-identity">
                       {t('sourceUpdates.receiptIdentity', { id: state.view.lastResult.actionId })}
@@ -609,41 +639,41 @@ export function SourceUpdatesWorkspace() {
           )}
           {(state.pending || state.resume) && (
             <AlertBanner intent="warning">
-{t('sourceUpdates.pendingNotice')}
+              {t('sourceUpdates.pendingNotice')}
+              <Button
+                disabled={state.busy || state.controlBusy}
+                onClick={() => {
+                  void useSourceUpdatesStore.getState().checkPendingSourceUpdate();
+                }}
+              >
+                {t('sourceUpdates.check')}
+              </Button>
+              {(!state.pending?.operation || state.resume) && (
                 <Button
                   disabled={state.busy || state.controlBusy}
                   onClick={() => {
-                    void useSourceUpdatesStore.getState().checkPendingSourceUpdate();
+                    void useSourceUpdatesStore.getState().resendSourceUpdate();
                   }}
                 >
-                  {t('sourceUpdates.check')}
+                  {t('sourceUpdates.resend')}
                 </Button>
-                {(!state.pending?.operation || state.resume) && (
-                  <Button
-                    disabled={state.busy || state.controlBusy}
-                    onClick={() => {
-                      void useSourceUpdatesStore.getState().resendSourceUpdate();
-                    }}
-                  >
-                    {t('sourceUpdates.resend')}
-                  </Button>
-                )}
-</AlertBanner>
+              )}
+            </AlertBanner>
           )}
           <h3 className="source-updates-subtitle">{t('sourceUpdates.recent')}</h3>
           {state.historyReadFailed && (
             <AlertBanner intent="error">
-{t('sourceUpdates.errors.historyReadFailed')}
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  onClick={() => {
-                    void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
-                  }}
-                >
-                  {t('sourceUpdates.refresh')}
-                </Button>
-</AlertBanner>
+              {t('sourceUpdates.errors.historyReadFailed')}
+              <Button
+                appearance="subtle"
+                size="small"
+                onClick={() => {
+                  void useSourceUpdatesStore.getState().loadSourceUpdatesTasks();
+                }}
+              >
+                {t('sourceUpdates.refresh')}
+              </Button>
+            </AlertBanner>
           )}
           {state.tasks.map((task) => (
             <Button
@@ -803,14 +833,26 @@ export function SourceUpdatesWorkspace() {
         <PanelBody className="source-updates-table-body">
           {error}
           {selectionCleared && (
-            <p className="source-updates-note" role="status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="source-updates-note"
+              role="status"
+            >
               {t('sourceUpdates.selectionCleared')}
-            </p>
+            </InlineNotice>
           )}
           {scanning && (
-            <p className="source-updates-note" role="status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="source-updates-note"
+              role="status"
+            >
               {t('sourceUpdates.scanning')}
-            </p>
+            </InlineNotice>
           )}
           <CollapseMotion visible={rangeOpen}>
             <div className="closure-collapsible__motion">

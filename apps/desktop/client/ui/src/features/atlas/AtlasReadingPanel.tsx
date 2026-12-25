@@ -12,7 +12,14 @@ import type {
   AtlasQualifiedScene,
   AtlasSelectedRead,
 } from '@closure/shared-contracts/contracts/atlas-workspace';
-import { Button, Checkbox, Field, FluentIcon, Select, ToggleButton } from '../../shared/components/fluent';
+import {
+  Button,
+  Checkbox,
+  Field,
+  FluentIcon,
+  Select,
+  ToggleButton,
+} from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { CollapseMotion } from '../../shared/components/motion';
 import { PanelBody, PanelHeader, PanelLoading, PanelShell } from '../../shared/components/panel';
@@ -33,7 +40,7 @@ import {
   type ReadingCollection,
   type ReadingPages,
 } from './atlasReadingModel';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 function Evidence({
   value,
@@ -425,16 +432,10 @@ export function AtlasReadingPanel({
         <p id={help} className="atlas-reading-help">
           {r.help}
         </p>
-        {!enabled && (
-          <AlertBanner intent="warning">
-{r.unavailable}
-</AlertBanner>
-        )}
+        {!enabled && <AlertBanner intent="warning">{r.unavailable}</AlertBanner>}
         {optionsLoading && enabled && <PanelLoading label={r.loadingOptions} rows={2} />}
         {error && enabled && (
-          <AlertBanner intent="warning">
-{m.linkLabel(r.error, error)}
-</AlertBanner>
+          <AlertBanner intent="warning">{m.linkLabel(r.error, error)}</AlertBanner>
         )}
         <div className="atlas-reading-scope-bar">
           <div className="atlas-reading-scope-fields">
@@ -535,7 +536,11 @@ export function AtlasReadingPanel({
         {enabled && optionsToken === invalidationToken && options && (
           <Evidence value={options} messages={m} />
         )}
-        {busy && <p role="status">{r.loading}</p>}
+        {busy && (
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {r.loading}
+          </InlineNotice>
+        )}
         {!current && !busy && (
           <div className="atlas-reading-empty-guide">
             <FluentIcon name="book" />
@@ -544,9 +549,7 @@ export function AtlasReadingPanel({
         )}
         {current && (
           <section aria-label={r.result}>
-            <AlertBanner intent="info">
-{r.readonly}
-</AlertBanner>
+            <AlertBanner intent="info">{r.readonly}</AlertBanner>
             <div className="atlas-reading-collections">
               {readingCollections.map((collection) => {
                 const page: ReadPage<unknown> | undefined = pages[collection];

@@ -1,6 +1,15 @@
 import { DeepCreativeTrackField, READING_ACTIONS } from './DeepCreativeTrackField';
 import { useDeepReadSessionState } from './useDeepReadSessionState';
-import { Badge, Button, Field, FluentIcon, Input, Select, Textarea, ToggleButton } from '../../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Field,
+  FluentIcon,
+  Input,
+  Select,
+  Textarea,
+  ToggleButton,
+} from '../../../shared/components/fluent';
 import { InlineNotice, AlertBanner } from '../../../shared/components/feedback';
 import { renderAgentMessageMarkdown } from '../../../shared/utils/markdown';
 import { renderAgentErrorMessage } from '../../../shared/utils/agentErrorDisplay';
@@ -60,10 +69,10 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
   return (
     <div className="di-read-workspace" data-testid="di-deep-read-workspace">
       {diReadingError && (
-        <AlertBanner intent="error">
-<MessageBarBody>{renderAgentErrorMessage(diReadingError, t)}</MessageBarBody>
-          {lastRetryAction && (
-            <MessageBarActions>
+        <AlertBanner
+          intent="error"
+          extraActions={
+            lastRetryAction ? (
               <Button
                 size="small"
                 appearance="primary"
@@ -73,9 +82,11 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
               >
                 {t('agent.retry')}
               </Button>
-            </MessageBarActions>
-          )}
-</AlertBanner>
+            ) : undefined
+          }
+        >
+          {renderAgentErrorMessage(diReadingError, t)}
+        </AlertBanner>
       )}
 
       {handoffBanner && (
@@ -170,7 +181,9 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
               <div className="di-run-list">
                 {diReadingSessions.map((sess) => (
                   <div key={sess.sessionId} className="di-read-session-row-wrap">
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       key={sess.sessionId}
                       type="button"
                       className="di-run-row"
@@ -182,7 +195,7 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
                       <Badge appearance="outline" size="small">
                         {sess.turnCount}
                       </Badge>
-                    </button>
+                    </Button>
                     <Button
                       size="small"
                       appearance="subtle"
@@ -279,20 +292,24 @@ export function DeepReadWorkspace({ initialDocIds, initialFocusPrompt }: DeepRea
             </div>
           </div>
           <div className="di-read-mobile-tabs">
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className={`di-pill-btn${mobilePane === 'source' ? ' is-active' : ''}`}
               onClick={() => setMobilePane('source')}
             >
               {t('deepCreative.v2.readWorkspace.tabSource')}
-            </button>
-            <button
+            </Button>
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className={`di-pill-btn${mobilePane === 'notes' ? ' is-active' : ''}`}
               onClick={() => setMobilePane('notes')}
             >
               {t('deepCreative.v2.readWorkspace.tabNotes')}
-            </button>
+            </Button>
           </div>
           <div
             className="di-read-action-bar"

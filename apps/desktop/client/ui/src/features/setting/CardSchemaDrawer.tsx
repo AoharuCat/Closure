@@ -36,6 +36,7 @@ import { ASSET_CARD_TYPES, type AssetCardType } from './cardList';
 import { tierLabelFor, typeLabelFor, type Translate } from './fieldSpec';
 import { FormChipsControl } from './formControls';
 import { SettingFluentIcon } from './settingIcons';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 export interface CardSchemaDrawerProps {
   open: boolean;
@@ -435,21 +436,28 @@ export function CardSchemaDrawer({
             </p>
 
             {combinedError && (
-              <div className="setting-schema-banner is-error" role="alert" data-schema-drawer-error>
+              <FieldError
+                className="setting-schema-banner is-error"
+                role="alert"
+                data-schema-drawer-error
+              >
                 <FluentIcon name="warning" />
                 <span>{t('settingPage.schemaDrawer.errorPrefix', { message: combinedError })}</span>
-              </div>
+              </FieldError>
             )}
 
             {combinedStatus && !combinedError && (
-              <div
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
                 className="setting-schema-banner is-status"
                 role="status"
                 data-schema-drawer-status
               >
                 <FluentIcon name="check" />
                 <span>{combinedStatus}</span>
-              </div>
+              </InlineNotice>
             )}
 
             <TabList

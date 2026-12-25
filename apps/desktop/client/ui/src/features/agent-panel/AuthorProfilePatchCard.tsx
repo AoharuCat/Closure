@@ -12,10 +12,11 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { decideAuthorProposal } from '../../shared/api/researchAuthorApplication';
 import { applyNativeAuthorProfileNote } from '../../shared/api/authorProfile';
 import { randomUUID } from '../../shared/util/id';
-import { FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon, Button } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { toolPresentation } from './toolMeta';
 import { CardFluentIcon } from './fluentCardIcons';
+import { InlineNotice } from '../../shared/components/feedback';
 
 export interface AuthorProfilePatchMeta {
   note: string;
@@ -255,32 +256,48 @@ export function AuthorProfilePatchCard({ result }: { result: ToolResultLike }) {
       </CollapseMotion>
       {!outcome && (
         <div className="agent-diff-card-actions">
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-diff-btn agent-diff-btn-accept"
             disabled={!canAct || agentLoading || busy}
             onClick={() => void act('approved')}
           >
             {t('agent.accept')}
-          </button>
-          <button
+          </Button>
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-diff-btn agent-diff-btn-reject"
             disabled={!canAct || busy}
             onClick={() => void act('rejected')}
           >
             {t('agent.reject')}
-          </button>
+          </Button>
         </div>
       )}
       {!ref && <div className="agent-diff-card-body">{t('agent.authorProfile.unsupported')}</div>}
       {proposalId && !view && !error && (
-        <div className="agent-diff-card-body" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-diff-card-body"
+          role="status"
+        >
           {t('agent.authorProfile.loading')}
-        </div>
+        </InlineNotice>
       )}
       {(error || stale || waiting || conflict || (view && !exact)) && (
-        <div className="agent-diff-card-body" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-diff-card-body"
+          role="status"
+        >
           {t('agent.authorProfile.needsAttention', {
             reason:
               error ||
@@ -291,10 +308,12 @@ export function AuthorProfilePatchCard({ result }: { result: ToolResultLike }) {
                   ? 'effect-conflict'
                   : 'exact-publication-unavailable'),
           })}
-        </div>
+        </InlineNotice>
       )}
       {error && proposalId && project && (
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="agent-diff-btn"
           disabled={busy}
@@ -310,7 +329,7 @@ export function AuthorProfilePatchCard({ result }: { result: ToolResultLike }) {
           }}
         >
           {t('agent.authorProfile.retry')}
-        </button>
+        </Button>
       )}
       {result.output && <div className="agent-diff-card-body">{result.output}</div>}
     </div>

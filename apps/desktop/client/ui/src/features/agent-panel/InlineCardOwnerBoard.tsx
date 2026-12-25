@@ -128,7 +128,9 @@ export function InlineCardOwnerBoard({ board }: InlineCardOwnerBoardProps) {
     const preview = streamDelta || card.summaryExcerpt || card.streamingText || card.question;
 
     return (
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         key={card.cardId}
         type="button"
         className={`di-kanban-tile di-kanban-tile--${card.status}${isSelected ? ' is-selected' : ''}`}
@@ -142,7 +144,7 @@ export function InlineCardOwnerBoard({ board }: InlineCardOwnerBoardProps) {
           )}
         </div>
         <div className="di-kanban-tile__preview">{preview}</div>
-      </button>
+      </Button>
     );
   };
 

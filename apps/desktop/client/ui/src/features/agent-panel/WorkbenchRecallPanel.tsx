@@ -16,6 +16,7 @@ import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { AgentFluentIcon } from './fluentAgentIcons';
 import { useWorkbenchRecall } from './useWorkbenchRecall';
 import './workbench.css';
+import { InlineNotice } from '../../shared/components/feedback';
 
 export type RecallContextOption = { entryId: string; label: string };
 type Category = 'inputs' | 'lead' | 'omitted' | 'gap';
@@ -245,13 +246,13 @@ export function WorkbenchRecallPanel({
           </>
         ) : (
           detail.result && (
-            <p role="status">
+            <InlineNotice intent="neutral" compact animated={false} role="status">
               {t(
                 which === 'historical'
                   ? 'workbench.recall.historicalUnavailable'
                   : 'workbench.recall.currentUnavailable',
               )}
-            </p>
+            </InlineNotice>
           )
         )}
       </section>
@@ -471,7 +472,9 @@ export function WorkbenchRecallPanel({
               {mode === 'query' &&
                 (recall.query.phase === 'cancelled' ||
                   recall.query.phase === 'cancel-unconfirmed') && (
-                  <p role="status">{t(`workbench.recall.${recall.query.phase}`)}</p>
+                  <InlineNotice intent="neutral" compact animated={false} role="status">
+                    {t(`workbench.recall.${recall.query.phase}`)}
+                  </InlineNotice>
                 )}
               {mode === 'query' &&
                 recall.query.result &&
@@ -522,7 +525,9 @@ export function WorkbenchRecallPanel({
                   ) : (
                     <>
                       {result.worldFieldEvidence.truncated && (
-                        <p role="status">{t('workbench.recall.worldTruncated')}</p>
+                        <InlineNotice intent="neutral" compact animated={false} role="status">
+                          {t('workbench.recall.worldTruncated')}
+                        </InlineNotice>
                       )}
                       {result.worldFieldEvidence.fields.map((field) => (
                         <Collapsible
@@ -669,7 +674,11 @@ export function WorkbenchRecallPanel({
                         {t('workbench.recall.addNext')}
                       </Button>
                       {stageError && <PanelError message={t('workbench.recall.stageFailed')} />}
-                      {staged && <p role="status">{t('workbench.recall.staged')}</p>}
+                      {staged && (
+                        <InlineNotice intent="neutral" compact animated={false} role="status">
+                          {t('workbench.recall.staged')}
+                        </InlineNotice>
+                      )}
                     </>
                   ) : (
                     <p>{t('workbench.recall.noHandle')}</p>

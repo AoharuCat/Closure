@@ -21,7 +21,14 @@ import {
   useDismissedEnhancedGoalIds,
 } from '../../../shared/components/enhanced';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import { Badge, Button, FluentIcon, Spinner, Tab, TabList } from '../../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  Spinner,
+  Tab,
+  TabList,
+} from '../../../shared/components/fluent';
 import { FieldError, AlertBanner } from '../../../shared/components/feedback';
 import { PanelLoading } from '../../../shared/components/panel';
 import { ContentTransition } from '../../../shared/components/motion';
@@ -602,168 +609,181 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
             )}
             {diDetailError && (
               <AlertBanner intent="error">
-{formatInquiryErrorDisplay(diDetailError, t)}
-</AlertBanner>
+                {formatInquiryErrorDisplay(diDetailError, t)}
+              </AlertBanner>
             )}
             {showLeaseUnhealthyBanner && activeRun && (
-              <AlertBanner intent="warning" data-testid="di-lease-unhealthy-banner" extraActions={<Button
+              <AlertBanner
+                intent="warning"
+                data-testid="di-lease-unhealthy-banner"
+                extraActions={
+                  <Button
                     size="small"
                     onClick={() => void diControlRun({ runId: activeRun.runId, action: 'resume' })}
                   >
                     {t('deepCreative.v2.controls.resume')}
-                  </Button>}>
-{t('deepCreative.v2.leaseUnhealthyBanner')}
-</AlertBanner>
+                  </Button>
+                }
+              >
+                {t('deepCreative.v2.leaseUnhealthyBanner')}
+              </AlertBanner>
             )}
             {showPartialErrorBanner && activeRun && activeRunHealth && (
-              <AlertBanner intent="warning" data-testid="di-partial-error-banner">
-<MessageBarBody style={DI_WRAP_TEXT_STYLE}>
-                  {activeRunHealth.errorCards > 0
-                    ? t('deepCreative.v2.partialErrorBanner', {
-                        failed: activeRunHealth.errorCards,
-                        total: Math.max(activeRunHealth.totalCards, activeRunHealth.errorCards),
-                        reason: formatInquiryErrorDisplay(activeRunHealth.firstErrorReason, t),
-                      })
-                    : activeRunHealth.firstErrorReason
-                      ? formatInquiryErrorDisplay(activeRunHealth.firstErrorReason, t)
-                      : t('deepCreative.v2.leaseUnhealthyBanner')}
-                </MessageBarBody>
-                {(isActiveRunPartial ||
-                  hasRetryableErrorCards ||
-                  activeRunHealth.firstErrorCard) && (
-                  <MessageBarActions style={DI_BANNER_ACTIONS_STYLE}>
-                    {isActiveRunPartial && (
-                      <Button
-                        size="small"
-                        appearance="primary"
-                        data-testid="di-partial-resume-btn"
-                        onClick={() =>
-                          void diControlRun({ runId: activeRun.runId, action: 'resume' })
-                        }
-                      >
-                        {t('deepCreative.v2.controls.resume')}
-                      </Button>
-                    )}
-                    {hasRetryableErrorCards && (
-                      <Button
-                        size="small"
-                        appearance={isActiveRunPartial ? 'secondary' : 'primary'}
-                        icon={
-                          retryingAllErrors ? (
-                            <Spinner size="extra-tiny" />
-                          ) : (
-                            <FluentIcon name="refresh" />
-                          )
-                        }
-                        disabled={retryingAllErrors}
-                        data-testid="di-retry-error-cards-btn"
-                        onClick={() => void handleRetryErrorCards()}
-                      >
-                        {retryingAllErrors
-                          ? t('deepCreative.v2.retryingErrorCardsBtn')
-                          : t('deepCreative.v2.retryErrorCardsBtn')}
-                      </Button>
-                    )}
-                    {activeRunHealth.firstErrorCard && (
-                      <Button
-                        size="small"
-                        appearance="secondary"
-                        data-testid="di-jump-first-error-card"
-                        onClick={() => {
-                          setSelectedNodeId(null);
-                          setFocusedCardId(activeRunHealth.firstErrorCard!.cardId);
-                          setDetailTab('sisters');
-                        }}
-                      >
-                        {t('deepCreative.v2.jumpToErrorCardBtn')}
-                      </Button>
-                    )}
-                  </MessageBarActions>
-                )}
-</AlertBanner>
+              <AlertBanner
+                intent="warning"
+                data-testid="di-partial-error-banner"
+                extraActions={
+                  isActiveRunPartial || hasRetryableErrorCards || activeRunHealth.firstErrorCard ? (
+                    <>
+                      {isActiveRunPartial && (
+                        <Button
+                          size="small"
+                          appearance="primary"
+                          data-testid="di-partial-resume-btn"
+                          onClick={() =>
+                            void diControlRun({ runId: activeRun.runId, action: 'resume' })
+                          }
+                        >
+                          {t('deepCreative.v2.controls.resume')}
+                        </Button>
+                      )}
+                      {hasRetryableErrorCards && (
+                        <Button
+                          size="small"
+                          appearance={isActiveRunPartial ? 'secondary' : 'primary'}
+                          icon={
+                            retryingAllErrors ? (
+                              <Spinner size="extra-tiny" />
+                            ) : (
+                              <FluentIcon name="refresh" />
+                            )
+                          }
+                          disabled={retryingAllErrors}
+                          data-testid="di-retry-error-cards-btn"
+                          onClick={() => void handleRetryErrorCards()}
+                        >
+                          {retryingAllErrors
+                            ? t('deepCreative.v2.retryingErrorCardsBtn')
+                            : t('deepCreative.v2.retryErrorCardsBtn')}
+                        </Button>
+                      )}
+                      {activeRunHealth.firstErrorCard && (
+                        <Button
+                          size="small"
+                          appearance="secondary"
+                          data-testid="di-jump-first-error-card"
+                          onClick={() => {
+                            setSelectedNodeId(null);
+                            setFocusedCardId(activeRunHealth.firstErrorCard!.cardId);
+                            setDetailTab('sisters');
+                          }}
+                        >
+                          {t('deepCreative.v2.jumpToErrorCardBtn')}
+                        </Button>
+                      )}
+                    </>
+                  ) : undefined
+                }
+              >
+                {activeRunHealth.errorCards > 0
+                  ? t('deepCreative.v2.partialErrorBanner', {
+                      failed: activeRunHealth.errorCards,
+                      total: Math.max(activeRunHealth.totalCards, activeRunHealth.errorCards),
+                      reason: formatInquiryErrorDisplay(activeRunHealth.firstErrorReason, t),
+                    })
+                  : activeRunHealth.firstErrorReason
+                    ? formatInquiryErrorDisplay(activeRunHealth.firstErrorReason, t)
+                    : t('deepCreative.v2.leaseUnhealthyBanner')}
+              </AlertBanner>
             )}
             {retryCardsError && (
               <FieldError data-testid="di-retry-error-cards-error">{retryCardsError}</FieldError>
             )}
             {activeRun && activeRunErrorDetail && !diDetailError && (
-              <AlertBanner intent="error" data-testid="di-run-error-banner" extraActions={<Button
+              <AlertBanner
+                intent="error"
+                data-testid="di-run-error-banner"
+                extraActions={
+                  <Button
                     size="small"
                     onClick={() => void diControlRun({ runId: activeRun.runId, action: 'resume' })}
                   >
                     {t('deepCreative.v2.controls.resume')}
-                  </Button>}>
-{activeRunErrorDetail}
-</AlertBanner>
+                  </Button>
+                }
+              >
+                {activeRunErrorDetail}
+              </AlertBanner>
             )}
             {isAwaitingAuthor && activeRun && (Boolean(diCurrentDetail) || !diDetailError) && (
-              <AlertBanner intent="warning" data-testid="di-awaiting-author-banner" data-awaiting-phase={awaitingPhase ?? ''}>
-<MessageBarBody>
-                  {isAwaitingDispose
-                    ? t('deepCreative.v2.awaitingBanner.disposeBody', {
-                        count: displayBlockingCount,
-                      })
-                    : isAwaitingDivergence
-                      ? t('deepCreative.v2.awaitingBanner.divergenceBody', {
-                          count: Math.max(1, divergenceOptionCount),
-                        })
-                      : isAwaitingPlan
-                        ? t('deepCreative.v2.awaitingBanner.planBody')
-                        : t('deepCreative.v2.awaitingBanner.genericBody', {
-                            count: Math.max(1, activeRun.pendingAuthorDecisionCount),
-                          })}
-                </MessageBarBody>
-                {isAwaitingDispose && (
-                  <MessageBarActions>
-                    <Button
-                      size="small"
-                      appearance={detailTab === 'contradictions' ? 'secondary' : 'primary'}
-                      data-testid="di-awaiting-banner-action"
-                      onClick={
-                        detailTab === 'contradictions'
-                          ? scrollToFirstBlockingCard
-                          : handleJumpToBlockingContradiction
-                      }
-                    >
-                      {detailTab === 'contradictions'
-                        ? t('deepCreative.v2.awaitingBanner.disposeLocateAction')
-                        : t('deepCreative.v2.awaitingBanner.disposeAction')}
-                    </Button>
-                  </MessageBarActions>
-                )}
-                {isAwaitingDivergence && (
-                  <MessageBarActions>
-                    <Button
-                      size="small"
-                      appearance={detailTab === 'divergence' ? 'secondary' : 'primary'}
-                      data-testid="di-awaiting-banner-action"
-                      onClick={() => {
-                        setSistersFallbackNotice(false);
-                        if (detailTab !== 'divergence') {
-                          setDetailTab('divergence');
+              <AlertBanner
+                intent="warning"
+                data-testid="di-awaiting-author-banner"
+                data-awaiting-phase={awaitingPhase ?? ''}
+                extraActions={
+                  <>
+                    {isAwaitingDispose && (
+                      <Button
+                        size="small"
+                        appearance={detailTab === 'contradictions' ? 'secondary' : 'primary'}
+                        data-testid="di-awaiting-banner-action"
+                        onClick={
+                          detailTab === 'contradictions'
+                            ? scrollToFirstBlockingCard
+                            : handleJumpToBlockingContradiction
                         }
-                        scrollToDetailTarget('[data-testid="di-divergence-section"]');
-                      }}
-                    >
-                      {t('deepCreative.v2.awaitingBanner.divergenceAction')}
-                    </Button>
-                  </MessageBarActions>
-                )}
-                {isAwaitingPlan && (
-                  <MessageBarActions>
-                    <Button
-                      size="small"
-                      appearance="primary"
-                      disabled={submittingPlanApproval}
-                      data-testid="di-awaiting-banner-action"
-                      onClick={() => void handleApprovePlan()}
-                    >
-                      {submittingPlanApproval
-                        ? t('deepCreative.v2.awaitingBanner.planApprovingAction')
-                        : t('deepCreative.v2.awaitingBanner.planAction')}
-                    </Button>
-                  </MessageBarActions>
-                )}
-</AlertBanner>
+                      >
+                        {detailTab === 'contradictions'
+                          ? t('deepCreative.v2.awaitingBanner.disposeLocateAction')
+                          : t('deepCreative.v2.awaitingBanner.disposeAction')}
+                      </Button>
+                    )}
+                    {isAwaitingDivergence && (
+                      <Button
+                        size="small"
+                        appearance={detailTab === 'divergence' ? 'secondary' : 'primary'}
+                        data-testid="di-awaiting-banner-action"
+                        onClick={() => {
+                          setSistersFallbackNotice(false);
+                          if (detailTab !== 'divergence') {
+                            setDetailTab('divergence');
+                          }
+                          scrollToDetailTarget('[data-testid="di-divergence-section"]');
+                        }}
+                      >
+                        {t('deepCreative.v2.awaitingBanner.divergenceAction')}
+                      </Button>
+                    )}
+                    {isAwaitingPlan && (
+                      <Button
+                        size="small"
+                        appearance="primary"
+                        disabled={submittingPlanApproval}
+                        data-testid="di-awaiting-banner-action"
+                        onClick={() => void handleApprovePlan()}
+                      >
+                        {submittingPlanApproval
+                          ? t('deepCreative.v2.awaitingBanner.planApprovingAction')
+                          : t('deepCreative.v2.awaitingBanner.planAction')}
+                      </Button>
+                    )}
+                  </>
+                }
+              >
+                {isAwaitingDispose
+                  ? t('deepCreative.v2.awaitingBanner.disposeBody', {
+                      count: displayBlockingCount,
+                    })
+                  : isAwaitingDivergence
+                    ? t('deepCreative.v2.awaitingBanner.divergenceBody', {
+                        count: Math.max(1, divergenceOptionCount),
+                      })
+                    : isAwaitingPlan
+                      ? t('deepCreative.v2.awaitingBanner.planBody')
+                      : t('deepCreative.v2.awaitingBanner.genericBody', {
+                          count: Math.max(1, activeRun.pendingAuthorDecisionCount),
+                        })}
+              </AlertBanner>
             )}
 
             {planApproveError && (
@@ -984,11 +1004,7 @@ export function DeepInquiryWorkbench({ refreshTick }: DeepInquiryWorkbenchProps)
           </div>
         ) : (
           <div className="di-home">
-            {diRunsError && (
-              <AlertBanner intent="error">
-{diRunsError}
-</AlertBanner>
-            )}
+            {diRunsError && <AlertBanner intent="error">{diRunsError}</AlertBanner>}
 
             {!showingLauncher ? (
               <section className="di-runs-section" data-testid="di-runs-list">

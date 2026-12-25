@@ -333,7 +333,9 @@ export function NarrativeReadUsageDetail({ usage, toolName, compact = false }: D
         >
           <span>{sdkDetailText}</span>
           {sdkSummary.mode === 'index-required' && (
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               type="button"
               className="narrative-read-usage__action-link"
               data-narrative-sdk-open-index-action=""
@@ -343,7 +345,7 @@ export function NarrativeReadUsageDetail({ usage, toolName, compact = false }: D
               }}
             >
               {t('agent.sdkActionBuildNow')}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -619,13 +621,15 @@ export function NarrativeTurnReadSummaryView({
 
             <div className="agent-narrative-turn-locator">
               {recallEntryId && onOpenRecall ? (
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   type="button"
                   className="agent-narrative-turn-recall-btn"
                   onClick={(event) => onOpenRecall(recallEntryId, event.currentTarget)}
                 >
                   {t('agent.narrativeRead.openRecallEvidence', { entryId: recallEntryId })}
-                </button>
+                </Button>
               ) : (
                 <span className="agent-narrative-turn-no-locator">
                   {t('agent.narrativeRead.noRecallLocator')}

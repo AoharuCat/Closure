@@ -178,7 +178,13 @@ export function DeepInquiryRunListCard({
         data-archived={archived ? 'true' : 'false'}
         onContextMenu={handleContextMenu}
       >
-        <button type="button" className="di-run-row__trigger" onClick={() => onOpen(run.runId)}>
+        <Button
+          appearance="transparent"
+          size="small"
+          type="button"
+          className="di-run-row__trigger"
+          onClick={() => onOpen(run.runId)}
+        >
           <span className={lamp.lampClass} aria-hidden="true" />
           <div className="di-run-row__main">
             <strong className="di-run-row__title">{run.title}</strong>
@@ -200,7 +206,7 @@ export function DeepInquiryRunListCard({
             </Badge>
           )}
           <span className="di-run-row__status">{lamp.label}</span>
-        </button>
+        </Button>
 
         <div className="di-run-row__actions">
           <Tooltip label={archiveLabel}>

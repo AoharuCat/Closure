@@ -38,6 +38,7 @@ import {
   appendDesirePresetValue,
   patternI18nSuffix,
 } from './plotRulerHelpers';
+import { InlineNotice } from '../../shared/components/feedback';
 
 type CreativeBrief = z.infer<typeof creativeBriefSchema>;
 
@@ -448,14 +449,17 @@ export function CommercialCompassSection({
         </div>
 
         {overSoftLimit ? (
-          <div
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
             role="status"
             className="overview-compass__soft-warning"
             data-testid="plot-modes-soft-warning"
           >
             <WarningRegular aria-hidden="true" className="overview-compass__soft-warning-icon" />
             <span>{t('overviewSetup.compassPlotModesSoftWarning')}</span>
-          </div>
+          </InlineNotice>
         ) : null}
       </div>
     </div>

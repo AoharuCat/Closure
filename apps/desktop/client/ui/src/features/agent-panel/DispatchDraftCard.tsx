@@ -7,6 +7,7 @@ import { toolPresentation, toolLabel } from './toolMeta';
 import { renderMarkdown } from './markdown';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
 import { AgentFluentIcon } from './fluentAgentIcons';
+import { Button } from '../../shared/components/fluent';
 
 type ToolResultLike = { toolId?: string; toolName?: string; output?: string; metadata?: unknown };
 
@@ -84,13 +85,15 @@ export function DispatchDraftCard({
           草案只是可读文档），带焦点会跳到一个不存在的新增卷锚点。── */}
       {toolId === 'dispatch_story_planner' && (
         <div className="agent-dispatch-draft-footer">
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="agent-dispatch-draft-jump"
             onClick={() => setActivePage('outline')}
           >
             {t('agent.patchGoToOutline')}
-          </button>
+          </Button>
         </div>
       )}
     </Collapsible>

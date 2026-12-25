@@ -17,10 +17,15 @@ function bridge(): PromiseWorkspaceDesktopApi {
   if (!setting || typeof setting.readPromiseWorkspace !== 'function') {
     throw new Error('promise-workspace-bridge-unavailable');
   }
+  const readFn = setting.readPromiseWorkspace;
+  const commitFn = setting.commitPromiseWorkspace;
   const openSourceFn = setting.openPromiseSource;
+  if (typeof readFn !== 'function' || typeof commitFn !== 'function') {
+    throw new Error('promise-workspace-bridge-unavailable');
+  }
   return {
-    read: (input) => setting.readPromiseWorkspace(input),
-    commit: (input) => setting.commitPromiseWorkspace(input),
+    read: (input) => readFn(input),
+    commit: (input) => commitFn(input),
     openSource: typeof openSourceFn === 'function' ? (input) => openSourceFn(input) : undefined,
   };
 }

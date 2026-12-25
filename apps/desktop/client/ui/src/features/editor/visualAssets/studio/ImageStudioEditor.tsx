@@ -59,6 +59,7 @@ import {
   snapVisualDimensionToMultipleOf64,
 } from './visualStudioWave6Helpers';
 import './visualStudio.css';
+import { InlineNotice } from '../../../../shared/components/feedback';
 
 export {
   buildAtlasStudioPrefillPrompt,
@@ -104,7 +105,9 @@ export function ImageStudioEditor({
       context={context}
     />
   ) : (
-    <p role="status">{t('imageStudio.noProject')}</p>
+    <InlineNotice intent="neutral" compact animated={false} role="status">
+      {t('imageStudio.noProject')}
+    </InlineNotice>
   );
 }
 

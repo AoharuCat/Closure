@@ -1,5 +1,6 @@
 import { Sparkle, StaggerGroup } from '../../shared/components/motion';
 import { AgentAvatar } from './AgentAvatar';
+import { Button } from '../../shared/components/fluent';
 
 /**
  * 09-29 UI 美化 W3（design §7.2 / PRD R4.4）：新会话空态欢迎卡——头像 + 问候 + 阶段文案 +
@@ -39,14 +40,16 @@ export function AgentWelcome({ locale, greeting, title, hint, chips, onChip }: A
         <div className="agent-messages-empty-chips">
           <StaggerGroup key={locale ?? 'default'}>
             {chips.map((chip, index) => (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={index}
                 type="button"
                 className="agent-empty-chip"
                 onClick={() => onChip(chip)}
               >
                 {chip}
-              </button>
+              </Button>
             ))}
           </StaggerGroup>
         </div>

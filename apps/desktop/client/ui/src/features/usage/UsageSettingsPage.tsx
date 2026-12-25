@@ -49,6 +49,7 @@ import {
   protocolLabel,
   sumUsageTaskBucket,
 } from './usageFormatters';
+import { FieldError } from '../../shared/components/feedback';
 
 export { formatCost, formatLatency, formatTime, isEnhancedUsageTaskType };
 
@@ -637,14 +638,14 @@ export function UsageSettingsPage({ t }: Props) {
           title={t('settings.usage')}
           description={t('usagePanel.pageSubtitle')}
         />
-        <div className="usage-state-block" role="alert">
+        <FieldError className="usage-state-block" role="alert">
           <FluentIcon name="cloudOff" />
           <p className="usage-hint">{t('usagePanel.loadFailed')}</p>
           <Button type="button" className="usage-retry-button" onClick={() => void load()}>
             <FluentIcon name="refresh" />
             {t('usagePanel.refresh')}
           </Button>
-        </div>
+        </FieldError>
       </div>
     );
   }

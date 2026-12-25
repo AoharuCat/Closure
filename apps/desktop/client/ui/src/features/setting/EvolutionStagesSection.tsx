@@ -15,6 +15,7 @@ import { registerCloseSaveParticipant } from '../../shared/hooks/closeSavePartic
 import { randomUUID } from '../../shared/util/id';
 import { FIELD_SPEC, labelFor, type Translate } from './fieldSpec';
 import { FormChipsControl } from './formControls';
+import { InlineNotice } from '../../shared/components/feedback';
 
 const EVOLUTION_DEBOUNCE_MS = 400;
 
@@ -460,7 +461,9 @@ function OverrideMapEditor({
               onBlur={() => emitRows(rows)}
             />
             {!readOnly && (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 type="button"
                 className="card-form-kv-delete"
                 aria-label={t('settingLocksTimeline.evolution.removeOverrideAria', {
@@ -474,12 +477,14 @@ function OverrideMapEditor({
                 }}
               >
                 ×
-              </button>
+              </Button>
             )}
           </div>
         ))}
         {!readOnly && (
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="card-form-kv-add"
             data-evolution-override-add={dataKind}
@@ -488,7 +493,7 @@ function OverrideMapEditor({
             }}
           >
             {addLabel}
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -731,7 +736,10 @@ export function EvolutionStagesSection({
       </div>
 
       {previewSummaryLine && (
-        <div
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
           className="card-form-suppression-banner card-form-evolution-banner"
           role="status"
           data-evolution-active-banner
@@ -740,7 +748,7 @@ export function EvolutionStagesSection({
           <span>
             {t('settingLocksTimeline.evolution.activeBanner', { summary: previewSummaryLine })}
           </span>
-        </div>
+        </InlineNotice>
       )}
 
       {stages.length === 0 ? (

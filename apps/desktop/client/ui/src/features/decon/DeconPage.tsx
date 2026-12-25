@@ -337,7 +337,9 @@ export function DeconPage() {
                 renderItem={(job) => {
                   const active = selectedJobId === job.jobId;
                   return (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       key={job.jobId}
                       type="button"
                       role="listitem"
@@ -378,7 +380,7 @@ export function DeconPage() {
                             </span>
                           );
                         })()}
-                    </button>
+                    </Button>
                   );
                 }}
               />

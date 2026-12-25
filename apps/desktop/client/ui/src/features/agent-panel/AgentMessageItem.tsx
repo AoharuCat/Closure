@@ -729,7 +729,9 @@ function AgentMessageItemImpl({
   const forking = useAppStore((state) => state.forkingSessionId !== null);
   const canFork = useAppStore((state) => nativeForkTarget(state, message).ok);
   const forkButton = canFork ? (
-    <button
+    <Button
+      appearance="transparent"
+      size="small"
       key="fork"
       type="button"
       className="agent-msg-meta-btn agent-msg-fork"
@@ -741,11 +743,13 @@ function AgentMessageItemImpl({
       }}
     >
       {t(forking ? 'agent.forkCreating' : 'agent.meta.fork')}
-    </button>
+    </Button>
   ) : null;
   const truncateButton =
     canTruncateFrom && onTruncateFrom ? (
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         key="truncate"
         type="button"
         className="agent-msg-meta-btn agent-msg-truncate"
@@ -754,7 +758,7 @@ function AgentMessageItemImpl({
         onClick={() => onTruncateFrom(message.id)}
       >
         {t('agent.meta.truncate')}
-      </button>
+      </Button>
     ) : null;
   const requestedModelName = message.generatedBy
     ? modelDisplayName(modelConfigForBadge, message.generatedBy)
@@ -1128,14 +1132,16 @@ function AgentMessageItemImpl({
   const recallEntryId = onOpenRecall ? recallNativeEntryId(message) : undefined;
   const recallButton =
     onOpenRecall && recallEntryId ? (
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         key="recall"
         type="button"
         className="agent-msg-meta-btn workbench-recall-entry"
         onClick={() => onOpenRecall(recallEntryId)}
       >
         {t('workbench.recall.title')}
-      </button>
+      </Button>
     ) : null;
 
   const assistantInfo: ReactNode[] = [];
@@ -1361,7 +1367,13 @@ function AgentMessageItemImpl({
         <AuthorOpinionReceiptPill receipt={effectiveOpinionReceipt} />
       )}
       {!proseOnly && isStreaming && message.streamingToolName && (
-        <div className="agent-tool-call-badge agent-tool-call-badge--live" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="agent-tool-call-badge agent-tool-call-badge--live"
+          role="status"
+        >
           <StatusIndicator status="running" />
           {t('agent.toolCalling', { name: toolLabel(message.streamingToolName, t) })}
           {bridgeLaneActive && !childTag ? (
@@ -1369,7 +1381,7 @@ function AgentMessageItemImpl({
               {t('agent.bridgeToolBadge')}
             </span>
           ) : null}
-        </div>
+        </InlineNotice>
       )}
       {!proseOnly &&
         message.toolCalls

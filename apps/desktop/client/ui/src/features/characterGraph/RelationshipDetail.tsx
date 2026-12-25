@@ -4,7 +4,20 @@ import type {
   WorldDisplayOrigin,
   WorldSimV2OverrideAction,
 } from '@closure/shared-contracts';
-import { Button, DangerButton, Field, FluentIcon, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from '../../shared/components/fluent';
+import {
+  Button,
+  DangerButton,
+  Field,
+  FluentIcon,
+  Input,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Select,
+} from '../../shared/components/fluent';
 import { DetailPane } from '../../shared/components/detail-pane';
 import { PanelSection } from '../../shared/components/panel';
 import type {
@@ -21,7 +34,7 @@ import {
   type DualTrackEnrichedEdge,
 } from './GraphViewState';
 import type { GraphNavigationPort, GraphTranslator } from './uiTypes';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const EMPTY: GraphCommandSnapshot = { operations: [], layouts: [] };
 const emptySnapshot = () => EMPTY;
@@ -241,11 +254,7 @@ export function RelationshipDetail({
       onTabSelect={setTab}
       tabsLabel={t('details')}
     >
-      {notice && (
-        <AlertBanner intent="info">
-{t(notice)}
-</AlertBanner>
-      )}
+      {notice && <AlertBanner intent="info">{t(notice)}</AlertBanner>}
       {tab === 'evidence' ? (
         <>
           {showContrastCard && (
@@ -434,9 +443,15 @@ export function RelationshipDetail({
               }}
             />
           </Field>
-          {dirty && <p role="status">{t('draft')}</p>}
+          {dirty && (
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t('draft')}
+            </InlineNotice>
+          )}
           {unresolved && (
-            <p role="status">{t(unresolved.status === 'pending' ? 'saving' : 'unknownResult')}</p>
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t(unresolved.status === 'pending' ? 'saving' : 'unknownResult')}
+            </InlineNotice>
           )}
           <div className="closure-character-graph__actions">
             <Button

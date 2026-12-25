@@ -16,7 +16,22 @@ import {
   type WorldSimV2OverrideAction,
   type WorldSimV2OverrideItemKind,
 } from '@closure/shared-contracts';
-import { Badge, Button, FluentIcon, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Popover, PopoverSurface, PopoverTrigger, Tooltip } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  FluentIcon,
+  Input,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  Tooltip,
+} from '../../shared/components/fluent';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { useAppStore } from '../../shared/store/appStore';
 import { normalizeProjectPathForCompare } from '../../shared/store/projectRunBusy';
@@ -38,7 +53,7 @@ import {
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import type { Translate } from './worldLabels';
 import { WorldErrorStrip, toggleInSet } from './worldParts';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 const AUTONOMY_MODES: readonly WorldSimAutonomyMode[] = [
   'passive_ledger',
@@ -599,9 +614,13 @@ export function WorldUndercurrentView(props: WorldUndercurrentViewProps) {
     >
       {error && dashboard && <WorldErrorStrip error={error} onRetry={onRetry} t={t} />}
       {sandboxReadonly && !hideSandboxBanner && (
-        <AlertBanner intent="info" className="world-error-strip" data-testid="world-sim-sandbox-readonly-banner">
-{t('worldState.undercurrent.sandboxReadonlyBanner')}
-</AlertBanner>
+        <AlertBanner
+          intent="info"
+          className="world-error-strip"
+          data-testid="world-sim-sandbox-readonly-banner"
+        >
+          {t('worldState.undercurrent.sandboxReadonlyBanner')}
+        </AlertBanner>
       )}
 
       {/* 顶部紧致控制卡：三档自主度开关 + 推演/回退按钮 */}
@@ -625,7 +644,9 @@ export function WorldUndercurrentView(props: WorldUndercurrentViewProps) {
           }))}
           renderOption={({ option, buttonProps }) => (
             <Tooltip key={option.value} label={t(autonomyModeTipKey(option.value))}>
-              <button {...buttonProps}>{option.label}</button>
+              <Button appearance="transparent" size="small" {...buttonProps}>
+                {option.label}
+              </Button>
             </Tooltip>
           )}
         />
@@ -1152,14 +1173,17 @@ export function WorldUndercurrentView(props: WorldUndercurrentViewProps) {
       >
         {/* 作者锁/硬约束拦截温和提示条 */}
         {totalBlockedCount > 0 && (
-          <div
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
             className="world-sim-blocked-strip"
             role="status"
             data-world-sim-blocked-strip="true"
           >
             <FluentIcon name="warning" />
             <span>{t('worldState.sim.auditBlockedBanner', { count: totalBlockedCount })}</span>
-          </div>
+          </InlineNotice>
         )}
 
         {feedCount === 0 && mutedTotal === 0 ? (

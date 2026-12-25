@@ -438,14 +438,16 @@ export function PhaseDetailPane({
                         >
                           <span className="outline-story-unit-cast-chip__name">{info.label}</span>
                           {!outlineLocked && (
-                            <button
+                            <Button
+                              appearance="transparent"
+                              size="small"
                               type="button"
                               className="outline-story-unit-cast-chip__remove"
                               aria-label={`${t('outlinePage.remove')}: ${info.label}`}
                               onClick={() => handleRemovePhaseLocation(ref)}
                             >
                               ×
-                            </button>
+                            </Button>
                           )}
                         </span>
                       );

@@ -5,6 +5,7 @@ import {
   openCodexSecuritySettings,
 } from '../../shared/api/codexLogin';
 import { useCodexLogin } from './useCodexLogin';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   providerId: string | null;
@@ -56,7 +57,11 @@ export function CodexLoginSection({
         {t('settings.codexLogin.openSecuritySettings')}
       </Button>
       {!enabled ? <p>{t('settings.codexLogin.saveFirst')}</p> : null}
-      {login.starting ? <p role="status">{t('settings.codexLogin.starting')}</p> : null}
+      {login.starting ? (
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t('settings.codexLogin.starting')}
+        </InlineNotice>
+      ) : null}
       {login.view?.state === 'authorizing' ? (
         <div role="status">
           <p>{t('settings.codexLogin.enterCode')}</p>
@@ -79,9 +84,13 @@ export function CodexLoginSection({
       ) : null}
       {login.view &&
       ['finishing', 'connected', 'cancelled', 'expired'].includes(login.view.state) ? (
-        <p role="status">{t(`settings.codexLogin.${login.view.state}`)}</p>
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t(`settings.codexLogin.${login.view.state}`)}
+        </InlineNotice>
       ) : null}
-      {failure ? <p role="alert">{t(`settings.codexLogin.failures.${failure}`)}</p> : null}
+      {failure ? (
+        <FieldError role="alert">{t(`settings.codexLogin.failures.${failure}`)}</FieldError>
+      ) : null}
     </SettingsCard>
   );
 }

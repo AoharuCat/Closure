@@ -1,5 +1,5 @@
 import { Button, Dropdown, FluentIcon, Option, OptionGroup } from '../fluent';
-import { AlertBanner } from '../feedback';
+import { AlertBanner, InlineNotice } from '../feedback';
 
 export type FontOption = {
   /** CSS font-family value applied when picked. */
@@ -106,9 +106,16 @@ export function FontPicker({
         )}
       </div>
       {loadingLabel && (
-        <p className="font-picker-hint" role="status" data-testid="font-picker-loading">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="font-picker-hint"
+          role="status"
+          data-testid="font-picker-loading"
+        >
           {loadingLabel}
-        </p>
+        </InlineNotice>
       )}
       {hint && (
         <p className="font-picker-hint" data-testid="font-picker-hint">
@@ -116,9 +123,13 @@ export function FontPicker({
         </p>
       )}
       {notice && (
-        <AlertBanner intent={notice.intent} className="font-picker-notice" data-testid="font-picker-notice">
-{notice.message}
-</AlertBanner>
+        <AlertBanner
+          intent={notice.intent}
+          className="font-picker-notice"
+          data-testid="font-picker-notice"
+        >
+          {notice.message}
+        </AlertBanner>
       )}
     </div>
   );

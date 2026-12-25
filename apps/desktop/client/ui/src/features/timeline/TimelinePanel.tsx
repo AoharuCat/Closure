@@ -14,7 +14,15 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useToastStore } from '../../shared/store/toastStore';
-import { Button, Checkbox, FluentIcon, Input, Select, Spinner, useRestoreFocusTarget } from '../../shared/components/fluent';
+import {
+  Button,
+  Checkbox,
+  FluentIcon,
+  Input,
+  Select,
+  Spinner,
+  useRestoreFocusTarget,
+} from '../../shared/components/fluent';
 import type { FluentIconName } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { DEFAULT_VIRTUAL_THRESHOLD, VirtualList } from '../../shared/components/VirtualList';
@@ -53,7 +61,7 @@ import { useProjectCloudSync, cloudSyncErrorKey } from '../cloud-sync/useCloudSy
 import * as gitApi from '../../shared/api/git';
 import './timeline-w7.css';
 import { callDesktopOptional, hasDesktopMethod } from '../../shared/api/callDesktop';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, FieldError } from '../../shared/components/feedback';
 const TimelineCloudSyncSection = lazy(() =>
   import('../cloud-sync/TimelineCloudSyncSection').then((m) => ({
     default: m.TimelineCloudSyncSection,
@@ -691,8 +699,7 @@ export function TimelinePanel() {
   const supportsSafeBranchSwitch = () =>
     'gitSwitchBranch' in gitApi &&
     typeof gitApi.gitSwitchBranch === 'function' &&
-    (hasDesktopMethod('git', 'gitSwitchBranch') ||
-      !hasDesktopMethod('git', 'gitCheckoutBranch'));
+    (hasDesktopMethod('git', 'gitSwitchBranch') || !hasDesktopMethod('git', 'gitCheckoutBranch'));
 
   const handleCheckout = useCallback(
     async (name: string) => {
@@ -812,10 +819,7 @@ export function TimelinePanel() {
     const normalizedTarget = normalizeIfSlug(branchName, ensureIfPrefix);
     if (!normalizedTarget) return;
 
-    if (
-      supportsSafeBranchSwitch() &&
-      hasDesktopMethod('git', 'gitSwitchBranch')
-    ) {
+    if (supportsSafeBranchSwitch() && hasDesktopMethod('git', 'gitSwitchBranch')) {
       const confirmed = await useConfirmStore.getState().requestConfirm({
         title: t('timeline.createAndSwitchConfirmTitle'),
         message: t('timeline.createAndSwitchConfirmMsg', {
@@ -1194,9 +1198,7 @@ export function TimelinePanel() {
 
       {isSandboxShowcase && (
         <div className="timeline-sandbox-notice" data-testid="timeline-sandbox-readonly-notice">
-          <AlertBanner intent="info">
-{t('timeline.sandboxReadonlyNotice')}
-</AlertBanner>
+          <AlertBanner intent="info">{t('timeline.sandboxReadonlyNotice')}</AlertBanner>
         </div>
       )}
       {projectDir && (
@@ -1256,29 +1258,29 @@ export function TimelinePanel() {
       )}
       {restoreRequest && (
         <AlertBanner intent={restoreRequest.result?.state === 'restored' ? 'success' : 'warning'}>
-<p>
-              {t(
-                restoreRequest.pending
-                  ? 'timeline.restoreInProgress'
-                  : restoreRequest.uncertain
-                    ? 'timeline.restoreUnknown'
-                    : restoreRequest.result?.state === 'restored'
-                      ? 'timeline.restoreSuccess'
-                      : 'timeline.restoreNotStarted',
-              )}
+          <p>
+            {t(
+              restoreRequest.pending
+                ? 'timeline.restoreInProgress'
+                : restoreRequest.uncertain
+                  ? 'timeline.restoreUnknown'
+                  : restoreRequest.result?.state === 'restored'
+                    ? 'timeline.restoreSuccess'
+                    : 'timeline.restoreNotStarted',
+            )}
+          </p>
+          {restoreRequest.result && (
+            <p>{t(`timeline.restorePhases.${restoreRequest.result.phase}`)}</p>
+          )}
+          {restoreRequest.result?.protection && (
+            <p>
+              {t('timeline.restoreProtected', {
+                path: restoreRequest.result.protection.manifestPath,
+              })}
             </p>
-            {restoreRequest.result && (
-              <p>{t(`timeline.restorePhases.${restoreRequest.result.phase}`)}</p>
-            )}
-            {restoreRequest.result?.protection && (
-              <p>
-                {t('timeline.restoreProtected', {
-                  path: restoreRequest.result.protection.manifestPath,
-                })}
-              </p>
-            )}
-            {restoreRequest.uncertain && <p>{t('timeline.restoreDoNotRepeat')}</p>}
-</AlertBanner>
+          )}
+          {restoreRequest.uncertain && <p>{t('timeline.restoreDoNotRepeat')}</p>}
+        </AlertBanner>
       )}
       {/* Create node form */}
       {showCreateNode && (
@@ -1589,9 +1591,9 @@ export function TimelinePanel() {
             <p className="timeline-diff-hint">{t('timeline.compareLimit')}</p>
             {selectedOid && diffLoading && <Spinner size="tiny" label={t('timeline.loading')} />}
             {selectedOid && diffError && (
-              <p role="alert" className="timeline-onboard-error">
+              <FieldError role="alert" className="timeline-onboard-error">
                 {diffError}
-              </p>
+              </FieldError>
             )}
             {selectedOid && !diffLoading && !diffError && visibleDiff.length === 0 && (
               <p className="timeline-diff-hint">{t('timeline.noChangedFiles')}</p>

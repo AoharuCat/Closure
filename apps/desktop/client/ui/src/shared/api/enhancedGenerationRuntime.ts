@@ -54,10 +54,7 @@ export type EnhancedRuntimeWhitelistedErrorCode =
   (typeof ENHANCED_RUNTIME_WHITELISTED_CONTROL_ERRORS)[number];
 
 export type EnhancedRuntimeEntryError =
-  | 'control-failed'
-  | 'control-refused'
-  | 'ratings-failed'
-  | EnhancedRuntimeWhitelistedErrorCode;
+  'control-failed' | 'control-refused' | 'ratings-failed' | EnhancedRuntimeWhitelistedErrorCode;
 
 const SANITIZED_PROCESS_KEYS = new Set<string>([
   'executionMode',
@@ -240,8 +237,18 @@ export function getEnhancedGoalProcessMeta(
 
 function bridge(): EnhancedGenerationRuntimeApi {
   const api = getDesktopNamespace('chapter');
-  if (!api) throw new Error('enhanced-generation:bridge-unavailable');
-  return api;
+  if (
+    !api ||
+    typeof api.resolveGoals !== 'function' ||
+    typeof api.listGoals !== 'function' ||
+    typeof api.readGoal !== 'function' ||
+    typeof api.readContentRatings !== 'function' ||
+    typeof api.continueGoal !== 'function' ||
+    typeof api.cancelGoal !== 'function'
+  ) {
+    throw new Error('enhanced-generation:bridge-unavailable');
+  }
+  return api as EnhancedGenerationRuntimeApi;
 }
 
 export const enhancedGenerationRuntimeApi: EnhancedGenerationRuntimeApi = {

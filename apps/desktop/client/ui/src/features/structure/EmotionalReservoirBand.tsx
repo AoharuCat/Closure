@@ -153,7 +153,9 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
                     data-reservoir-diag={diag.kind}
                   >
                     <Tooltip label={diag.summary} multiline>
-                      <button
+                      <Button
+                        appearance="transparent"
+                        size="small"
                         type="button"
                         className="structure-reservoir-capsule__trigger"
                         onClick={() => {
@@ -161,7 +163,7 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
                         }}
                       >
                         <FluentIcon name={diag.icon} width={12} height={12} /> {diag.badge}
-                      </button>
+                      </Button>
                     </Tooltip>
                     {reasonInputOpen ? (
                       <span className="structure-reservoir-variance-inline">
@@ -207,7 +209,9 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
 
               return (
                 <Tooltip key={diag.id} label={diag.summary} multiline>
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className={`structure-reservoir-capsule structure-reservoir-capsule--${diag.severity}`}
                     data-reservoir-diag={diag.kind}
@@ -221,7 +225,7 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
                     <span className="structure-reservoir-capsule__cta">
                       {t('structure.reservoir.jumpOutline')}
                     </span>
-                  </button>
+                  </Button>
                 </Tooltip>
               );
             })}

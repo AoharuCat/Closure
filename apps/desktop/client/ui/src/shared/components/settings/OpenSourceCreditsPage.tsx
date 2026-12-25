@@ -25,6 +25,7 @@ import { SettingsGroup, SettingsPageHeader } from './SettingsCard';
 import { CreditLicenseTexts, type CreditProject } from './CreditLicenseTexts';
 import closureLicense from '../../../../../../../../LICENSE?raw';
 import closureNotice from '../../../../../../../../NOTICE?raw';
+import { FieldError, InlineNotice } from '../feedback';
 
 type Scope = 'all' | 'runtime' | 'development' | 'references' | 'resources';
 const PAGE_SIZE = 40;
@@ -191,9 +192,15 @@ export default function OpenSourceCreditsPage({
             ))}
           </TabList>
         </div>
-        <p className="credits-summary" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="credits-summary"
+          role="status"
+        >
           {t('settings.creditsScopeNote')}
-        </p>
+        </InlineNotice>
         {references.length > 0 && (
           <SettingsGroup
             title={t('settings.creditsScope_references')}
@@ -250,12 +257,12 @@ export default function OpenSourceCreditsPage({
         )}
         {showPackagesScope && !inventory && inventoryError && (
           <SettingsGroup title={t('settings.creditsPackages')}>
-            <div className="credits-load-error" role="alert">
+            <FieldError className="credits-load-error" role="alert">
               <p>{t('settings.creditsLoadError')}</p>
               <Button onClick={() => setInventoryAttempt((value) => value + 1)}>
                 {t('settings.creditsRetry')}
               </Button>
-            </div>
+            </FieldError>
           </SettingsGroup>
         )}
         {packages.length > 0 && (

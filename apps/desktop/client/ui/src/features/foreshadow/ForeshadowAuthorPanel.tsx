@@ -25,7 +25,7 @@ import {
   type NormalizedPromiseRegistry,
   type PromiseRead,
 } from './promiseUiModel';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 export interface ForeshadowStructureBridge {
   open: boolean;
@@ -266,42 +266,50 @@ export function ForeshadowAuthorPanel({ children }: { children: ReactNode }) {
         inert={!open}
       >
         {read.status === 'available' && (
-          <p className="closure-foreshadow__author-scope" role="status">
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            className="closure-foreshadow__author-scope"
+            role="status"
+          >
             {t(
               read.authorProgress?.status === 'partial'
                 ? 'authorOverviewPartial'
                 : 'authorOverviewUnknown',
             )}
-          </p>
+          </InlineNotice>
         )}
         {canCommit && snapshot.commitState === 'idle' && (
           <AlertBanner intent="warning" data-foreshadow-uncommitted-banner="true">
-<p>
-                <strong>{t('local')}</strong>
-                {t('separator')}
-                {t('commitHelp')}
-              </p>
-</AlertBanner>
+            <p>
+              <strong>{t('local')}</strong>
+              {t('separator')}
+              {t('commitHelp')}
+            </p>
+          </AlertBanner>
         )}
         {current && snapshot.commitState !== 'idle' && (
-          <AlertBanner intent={
+          <AlertBanner
+            intent={
               snapshot.commitState === 'saving'
                 ? 'info'
                 : snapshot.commitState === 'unknown'
                   ? 'warning'
                   : 'error'
-            }>
-<p>
-                {t(
-                  snapshot.commitState === 'saving'
-                    ? 'saving'
-                    : snapshot.commitState === 'unknown'
-                      ? 'commitUnknown'
-                      : 'commitFailed',
-                )}
-              </p>
-              {snapshot.error && <p>{snapshot.error}</p>}
-</AlertBanner>
+            }
+          >
+            <p>
+              {t(
+                snapshot.commitState === 'saving'
+                  ? 'saving'
+                  : snapshot.commitState === 'unknown'
+                    ? 'commitUnknown'
+                    : 'commitFailed',
+              )}
+            </p>
+            {snapshot.error && <p>{snapshot.error}</p>}
+          </AlertBanner>
         )}
         <ForeshadowWorkspace
           hostedInStructure

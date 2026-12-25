@@ -20,6 +20,7 @@ import {
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
+import { FieldError } from '../../shared/components/feedback';
 
 /**
  * agy MCP 工具桥知情同意对话框（09-12 子4 W6，design §4.3/§8 交付清单 1）。
@@ -234,7 +235,7 @@ export function AgyBridgeConsentDialog() {
 
             <div className="agybridge-consent-body">
               {inConflict ? (
-                <div className="agybridge-consent-conflict" role="alert">
+                <FieldError className="agybridge-consent-conflict" role="alert">
                   <span className="agybridge-consent-conflict-title">
                     {t(legacy ? 'agyBridge.conflictTitle' : 'settings.cliConsentConflict')}
                   </span>
@@ -251,7 +252,7 @@ export function AgyBridgeConsentDialog() {
                   <span className="agybridge-consent-hint">
                     {t(legacy ? 'agyBridge.conflictHint' : 'settings.cliConsentConflictHint')}
                   </span>
-                </div>
+                </FieldError>
               ) : legacy ? (
                 <>
                   <dl className="agybridge-disclosure">

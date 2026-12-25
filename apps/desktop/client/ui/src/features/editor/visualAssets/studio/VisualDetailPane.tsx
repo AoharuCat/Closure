@@ -7,7 +7,15 @@ import {
   type PngTextParseResult,
   type StealthPngExtractionResult,
 } from '@closure/shared-contracts/utils/novelAiStealthPng';
-import { Badge, Button, Checkbox, Field, FluentIcon, Input, Select } from '../../../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Field,
+  FluentIcon,
+  Input,
+  Select,
+} from '../../../../shared/components/fluent';
 import {
   DetailPane,
   type DetailPaneTab,
@@ -23,7 +31,7 @@ import {
   readVisualAssetMetadataRecord,
 } from './visualStudioWave6Helpers';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
-import { AlertBanner } from '../../../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../../../shared/components/feedback';
 
 export interface ParsedStealthInspection {
   readonly fileName: string;
@@ -459,8 +467,8 @@ export function VisualDetailPane({
 
               {overviewError && (
                 <AlertBanner intent="error" data-testid="vs-detail-overview-error">
-{overviewError}
-</AlertBanner>
+                  {overviewError}
+                </AlertBanner>
               )}
 
               {(savedPositivePrompt || onLoadIntoComposerTab || onApplyExtractedDna) && (
@@ -534,8 +542,8 @@ export function VisualDetailPane({
                   </div>
                   {dnaError && (
                     <AlertBanner intent="error" data-testid="vs-detail-reverse-dna-error">
-{dnaError}
-</AlertBanner>
+                      {dnaError}
+                    </AlertBanner>
                   )}
                   {extractedDnaTags !== null && (
                     <div className="vs-stack-sm" data-testid="vs-detail-reverse-dna-result">
@@ -713,11 +721,7 @@ export function VisualDetailPane({
             />
           </div>
 
-          {inspectError && (
-            <AlertBanner intent="error">
-{inspectError}
-</AlertBanner>
-          )}
+          {inspectError && <AlertBanner intent="error">{inspectError}</AlertBanner>}
 
           {inspection && (
             <div className="vs-surface-subtle" data-testid="vs-stealth-result">
@@ -838,13 +842,20 @@ export function VisualDetailPane({
           </Button>
           {effectiveSaveError && (
             <AlertBanner intent="error" data-testid="vs-spoiler-save-error">
-{effectiveSaveError}
-</AlertBanner>
+              {effectiveSaveError}
+            </AlertBanner>
           )}
           {effectiveSavedNotice && (
-            <p className="vs-muted" role="status" data-testid="vs-spoiler-save-status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="vs-muted"
+              role="status"
+              data-testid="vs-spoiler-save-status"
+            >
               {effectiveSavedNotice}
-            </p>
+            </InlineNotice>
           )}
         </div>
       )}

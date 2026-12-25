@@ -9,6 +9,7 @@ import { useAppStore } from '../../../shared/store/appStore';
 import { resolveTheme } from '../../../shared/themes/fluentTheme';
 import { withViewTransition } from '../../../shared/utils/viewTransition';
 import { formatCommandError } from '../../observability/observabilityFormatters';
+import { FieldError } from '../../../shared/components/feedback';
 
 const THEME_OPTIONS: ReadonlyArray<{
   id: ThemeSetting;
@@ -274,9 +275,9 @@ export function Step1AppearancePersona({ t, onOpenSettings }: Step1AppearancePer
           </Button>
         </div>
         {privacyError && (
-          <p className="closure-onb-inline-error" role="alert">
+          <FieldError className="closure-onb-inline-error" role="alert">
             {privacyError}
-          </p>
+          </FieldError>
         )}
       </section>
     </div>

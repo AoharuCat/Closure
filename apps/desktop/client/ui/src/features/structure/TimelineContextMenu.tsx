@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Menu, MenuDivider, MenuList, MenuPopover } from '../../shared/components/fluent';
+import { Menu, MenuDivider, MenuList, MenuPopover, Button } from '../../shared/components/fluent';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
 
@@ -191,7 +191,9 @@ export function TimelineContextMenu({ x, y, items, onClose, ariaLabel }: Timelin
             item.kind === 'separator' ? (
               <MenuDivider key={item.key} className="timeline-ctx-sep" />
             ) : (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={item.key}
                 type="button"
                 role="menuitem"
@@ -205,7 +207,7 @@ export function TimelineContextMenu({ x, y, items, onClose, ariaLabel }: Timelin
               >
                 <span className="timeline-ctx-item-label">{item.label}</span>
                 {item.hint && <span className="timeline-ctx-item-hint">{item.hint}</span>}
-              </button>
+              </Button>
             ),
           )}
         </MenuList>

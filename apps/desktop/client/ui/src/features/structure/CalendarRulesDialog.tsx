@@ -37,6 +37,7 @@ import {
   type CalendarMigrationMode,
   type CalendarRulesDraft,
 } from './calendarRulesModel';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 type Snapshot = NonNullable<ReturnType<typeof useAppStore.getState>['sceneGraphCommitted']>;
 type Editor = {
@@ -279,7 +280,11 @@ function CalendarRulesEditor({ open, onOpenChange }: Props) {
           <DialogTitle id={title}>{t('authorCalendar.title')}</DialogTitle>
           <DialogContent className="calendar-rules-content">
             <p className="closure-dialog-description">{t('authorCalendar.description')}</p>
-            {!snapshot && <p role="status">{t('authorCalendar.notReady')}</p>}
+            {!snapshot && (
+              <InlineNotice intent="neutral" compact animated={false} role="status">
+                {t('authorCalendar.notReady')}
+              </InlineNotice>
+            )}
             <div className="calendar-rules-actions">
               <Button disabled={!snapshot || busy || pending || !!editor} onClick={() => start()}>
                 {t('authorCalendar.create')}
@@ -303,7 +308,11 @@ function CalendarRulesEditor({ open, onOpenChange }: Props) {
                 </Select>
               </Field>
             </div>
-            {saved && <p role="status">{t('authorCalendar.saved')}</p>}
+            {saved && (
+              <InlineNotice intent="neutral" compact animated={false} role="status">
+                {t('authorCalendar.saved')}
+              </InlineNotice>
+            )}
             {editor && (
               <fieldset disabled={busy || pending} className="calendar-rules-fields">
                 <legend>
@@ -671,9 +680,13 @@ function CalendarRulesEditor({ open, onOpenChange }: Props) {
                     />
                   </div>
                   <Button onClick={inspectDate}>{t('authorCalendar.checkDate')}</Button>
-                  {dateAnswer && <p role="status">{dateAnswer}</p>}
+                  {dateAnswer && (
+                    <InlineNotice intent="neutral" compact animated={false} role="status">
+                      {dateAnswer}
+                    </InlineNotice>
+                  )}
                 </Collapsible>
-                {stale && <p role="alert">{t('authorCalendar.stale')}</p>}
+                {stale && <FieldError role="alert">{t('authorCalendar.stale')}</FieldError>}
                 <Button
                   disabled={busy || pending}
                   onClick={() => {
@@ -687,15 +700,15 @@ function CalendarRulesEditor({ open, onOpenChange }: Props) {
               </fieldset>
             )}
             {preview && (
-              <p role="status">
+              <InlineNotice intent="neutral" compact animated={false} role="status">
                 {t('authorCalendar.previewSummary', {
                   anchors: preview.result.graph.narrativeTime?.anchors.length ?? 0,
                   plans: preview.result.graph.narrativeTime?.plans.length ?? 0,
                   calendars: preview.result.graph.narrativeTime?.calendars.length ?? 0,
                 })}
-              </p>
+              </InlineNotice>
             )}
-            {(error || saveError) && <p role="alert">{error ?? saveError}</p>}
+            {(error || saveError) && <FieldError role="alert">{error ?? saveError}</FieldError>}
           </DialogContent>
           <DialogActions>
             <Button disabled={busy} onClick={() => onOpenChange(false)}>

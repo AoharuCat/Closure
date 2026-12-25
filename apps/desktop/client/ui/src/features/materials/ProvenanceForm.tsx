@@ -43,6 +43,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { MATERIAL_MEDIUM_OPTIONS } from './MaterialRow';
+import { InlineNotice } from '../../shared/components/feedback';
 
 type TierValue = 'original' | 'community' | 'criticism' | 'unspecified';
 
@@ -434,9 +435,15 @@ export function ProvenanceForm({
         <span className="materials-form-title">{t('materials.provenance.title')}</span>
       </div>
       {writesDisabled && (
-        <div className="materials-form-loading" role="status">
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
+          className="materials-form-loading"
+          role="status"
+        >
           {t('materials.library.metadataUnavailable')}
-        </div>
+        </InlineNotice>
       )}
       {detailLoading && draft === null && (
         <div className="materials-form-loading">{t('materials.provenance.loading')}</div>

@@ -8,7 +8,15 @@ import {
   type OpenRouterErrorCode,
   type OpenRouterSnapshot,
 } from '@closure/shared-contracts';
-import { Badge, Button, Checkbox, FluentIcon, Select, Spinner, Tooltip } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  FluentIcon,
+  Select,
+  Spinner,
+  Tooltip,
+} from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
 import { createDefaultOpenRouterSnapshot, openRouterApi } from '../../shared/api/openrouter';
 import { useAppStore } from '../../shared/store/appStore';
@@ -497,25 +505,19 @@ export function OpenRouterOAuthSection({
       description={t('openrouter.description')}
     >
       {feedback ? (
-        <AlertBanner intent={feedback.intent} role="status" className="provider-message">
-<MessageBarBody>{feedback.text}</MessageBarBody>
-          <MessageBarActions
-            containerAction={
-              <Button
-                type="button"
-                appearance="transparent"
-                size="small"
-                icon={<FluentIcon name="close" />}
-                aria-label={t('settings.dismiss')}
-                onClick={() => setFeedback(null)}
-              />
-            }
-          />
-</AlertBanner>
+        <AlertBanner
+          intent={feedback.intent}
+          role="status"
+          className="provider-message"
+          onDismiss={() => setFeedback(null)}
+          dismissLabel={t('settings.dismiss')}
+        >
+          {feedback.text}
+        </AlertBanner>
       ) : snapshotErrorMessage ? (
         <AlertBanner intent="error" role="alert" className="provider-message">
-{snapshotErrorMessage}
-</AlertBanner>
+          {snapshotErrorMessage}
+        </AlertBanner>
       ) : null}
 
       <SettingsCard

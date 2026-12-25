@@ -1,5 +1,6 @@
 import { Badge, Button } from '../../../../shared/components/fluent';
 import type { SpatialCharPoint } from './ComposerStudioWorkspace';
+import { FieldError } from '../../../../shared/components/feedback';
 
 export function computeMinCharDistance(chars: readonly SpatialCharPoint[]): number {
   let min = Infinity;
@@ -63,14 +64,14 @@ export function ComposerSpatialGridSection({
       </div>
 
       {hasBleedRisk && (
-        <div className="vs-seam-warning" role="alert" data-testid="vs-bleed-warning">
+        <FieldError className="vs-seam-warning" role="alert" data-testid="vs-bleed-warning">
           <div className="vs-row-between">
             <span>{t('imageStudio.workbench.compose.coordsBleedWarning')}</span>
             <Button size="small" appearance="secondary" onClick={onAutoSeparate}>
               {t('imageStudio.workbench.compose.coordsAutoSeparate')}
             </Button>
           </div>
-        </div>
+        </FieldError>
       )}
 
       <div className="vs-spatial-grid">
@@ -84,7 +85,9 @@ export function ComposerSpatialGridSection({
           );
           const cellLabel = `${String.fromCharCode(65 + col)}${row + 1}`;
           return (
-            <button
+            <Button
+              appearance="transparent"
+              size="small"
               key={cellLabel}
               type="button"
               className={[
@@ -102,7 +105,7 @@ export function ComposerSpatialGridSection({
                   {occupants.map((o) => o.label).join('/')}
                 </Badge>
               )}
-            </button>
+            </Button>
           );
         })}
       </div>

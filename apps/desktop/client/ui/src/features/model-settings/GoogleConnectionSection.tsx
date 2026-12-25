@@ -14,6 +14,7 @@ import { RequestTimeoutField } from './RequestTimeoutField';
 import { emptyModelDefaults, emptyModelPricing, type KeyDraft } from './utils';
 import { selectGoogleCredential } from '../../shared/api/google';
 import { resolveSecretVaultErrorMessage } from '../../shared/utils/secretVaultError';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   draft: KeyDraft;
@@ -100,7 +101,7 @@ export function GoogleConnectionSection({ draft, onChange, requestTimeoutPolicy,
   };
   return (
     <>
-      <p role="status">
+      <InlineNotice intent="neutral" compact animated={false} role="status">
         {t(
           channel === 'vertex'
             ? 'settings.googleVertexNote'
@@ -108,7 +109,7 @@ export function GoogleConnectionSection({ draft, onChange, requestTimeoutPolicy,
               ? 'settings.googleStudioNote'
               : 'settings.googleDeveloperNote',
         )}
-      </p>
+      </InlineNotice>
       {field('settings.googleIdentity', google.identity, (identity) => update({ identity }))}
       {google.channel === 'vertex' ? (
         <>
@@ -234,7 +235,7 @@ export function GoogleConnectionSection({ draft, onChange, requestTimeoutPolicy,
           />
         </SettingsCard>
       ) : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <FieldError role="alert">{error}</FieldError> : null}
       <RequestTimeoutField
         draft={draft}
         onChange={onChange}

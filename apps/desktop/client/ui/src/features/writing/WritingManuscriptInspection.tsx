@@ -12,6 +12,7 @@ import {
   returnFromManuscriptInspection,
   type ManuscriptInspectionFailure,
 } from './manuscriptInspection';
+import { InlineNotice } from '../../shared/components/feedback';
 
 /** Retained text has no file tab, save hook or continuation action. */
 export function WritingManuscriptInspection({
@@ -119,7 +120,9 @@ export function WritingManuscriptInspection({
           )}
         </p>
         {selection.incompleteOutput && (
-          <p role="status">{t('workbench.continuation.partialSaved')}</p>
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t('workbench.continuation.partialSaved')}
+          </InlineNotice>
         )}
         <p className="writing-inspection-boundary">{t('workbench.manuscript.boundary')}</p>
         <Collapsible

@@ -7,7 +7,12 @@ import { runProjectResets } from './resetRegistry';
 import { notifySandboxReadonly } from '../../features/tour/sandboxGuard';
 import { gitIsRepo, gitStatusCount } from '../api/git';
 import type { ProjectHydrationProgressEvent } from './chapterDiskDerivation';
-import { callDesktop, callDesktopOptional, getDesktopBridge, getDesktopNamespace } from '../api/callDesktop';
+import {
+  callDesktop,
+  callDesktopOptional,
+  getDesktopBridge,
+  getDesktopNamespace,
+} from '../api/callDesktop';
 
 let worktreeReloadHandler: ((projectPath: string) => Promise<void>) | null = null;
 
@@ -263,10 +268,9 @@ export const createProjectSlice: StateCreator<ProjectSlice, [], [], ProjectSlice
         persistLastProject(project);
         if (project.path) {
           void callDesktopOptional('project', 'touchProjectRegistration', {
-              localFingerprint: project.path,
-              coverImage: project.coverImage,
-            })
-            .catch(() => {});
+            localFingerprint: project.path,
+            coverImage: project.coverImage,
+          })?.catch(() => {});
         }
       }
       return { opened: true, failed: [] };

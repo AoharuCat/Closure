@@ -64,7 +64,9 @@ const ChapterRow = memo(function ChapterRow({
       data-chain-dot={chainDot ?? 'none'}
       data-derivation-stale={derivation?.stale === true ? 'true' : 'false'}
     >
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         type="button"
         className="writing-chapter-open"
         aria-current={selected ? 'true' : undefined}
@@ -83,7 +85,7 @@ const ChapterRow = memo(function ChapterRow({
             aria-hidden="true"
           />
         ) : null}
-      </button>
+      </Button>
       {derivation?.stale === true && staleLabel !== undefined ? (
         <Tooltip label={staleLabel}>
           <span className="writing-chapter-stale" aria-label={staleLabel}>

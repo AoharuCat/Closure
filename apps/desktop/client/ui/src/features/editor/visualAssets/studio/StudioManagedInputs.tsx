@@ -20,6 +20,7 @@ import {
   Textarea,
 } from '../../../../shared/components/fluent';
 import { Collapsible } from '../../../../shared/components/Collapsible';
+import { InlineNotice } from '../../../../shared/components/feedback';
 
 export type ManagedReferenceEdit =
   | { kind: 'base'; assetId: string | null; strength: number; noise: number }
@@ -141,8 +142,16 @@ export function StudioManagedReferences(
     >
       <div className={styles.stack}>
         <p className={styles.muted}>{t('imageStudio.managed.savedRecipeHint')}</p>
-        {!caps && <p role="status">{t('imageStudio.managed.prepareFirst')}</p>}
-        {!tab?.project && <p role="status">{t('imageStudio.selectWork')}</p>}
+        {!caps && (
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t('imageStudio.managed.prepareFirst')}
+          </InlineNotice>
+        )}
+        {!tab?.project && (
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t('imageStudio.selectWork')}
+          </InlineNotice>
+        )}
         <Field label={t('imageStudio.managed.referenceImage')}>
           <Select
             value={assetId}
@@ -228,7 +237,9 @@ export function StudioManagedReferences(
           </Button>
         </div>
         {caps && (caps.vibe || caps.precise) && !draftReferences && (
-          <p role="status">{t('imageStudio.managed.draftReferenceRestriction')}</p>
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t('imageStudio.managed.draftReferenceRestriction')}
+          </InlineNotice>
         )}
         {refs?.base && (
           <div>
@@ -372,7 +383,11 @@ export function StudioManagedRefine(
           </option>
         </Select>
       </Field>
-      {!modeConfigured && <p role="status">{t('imageStudio.operation.referenceUnverified')}</p>}
+      {!modeConfigured && (
+        <InlineNotice intent="neutral" compact animated={false} role="status">
+          {t('imageStudio.operation.referenceUnverified')}
+        </InlineNotice>
+      )}
       {modeConfigured && (
         <p className={styles.muted}>{t('imageStudio.managed.configuredRemoteUnknown')}</p>
       )}
@@ -457,7 +472,11 @@ export function StudioManagedRefine(
               ))}
             </div>
           )}
-          {!inpaintValid && <p role="status">{t('imageStudio.managed.invalidMask')}</p>}
+          {!inpaintValid && (
+            <InlineNotice intent="neutral" compact animated={false} role="status">
+              {t('imageStudio.managed.invalidMask')}
+            </InlineNotice>
+          )}
         </div>
       )}
       <Button

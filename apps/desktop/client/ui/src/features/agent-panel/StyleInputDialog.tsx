@@ -16,6 +16,7 @@ import {
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useRetainedOpenValue } from '../../shared/hooks/useDialogExitLifecycle';
+import { FieldError } from '../../shared/components/feedback';
 
 /**
  * 风格片段对话框（风格卡片 MVP，08-28 C 路；F5 09-27-fluent2 迁 Fluent Dialog）。
@@ -180,9 +181,9 @@ export function StyleInputDialog() {
                 <GlidingTextareaOverlay textareaRef={notesRef} value={draft.notes} />
               </div>
               {markerError && (
-                <div className="style-input-dialog-error" role="alert">
+                <FieldError className="style-input-dialog-error" role="alert">
                   {t('agent.styleInputMarkerError')}
-                </div>
+                </FieldError>
               )}
             </div>
           </DialogContent>

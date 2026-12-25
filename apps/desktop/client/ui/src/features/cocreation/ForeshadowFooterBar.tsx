@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, FluentIcon } from '../../shared/components/fluent';
+import { Badge, FluentIcon, Button } from '../../shared/components/fluent';
 import {
   getForeshadowFooterReminder,
   hasWorldContinuityBridge,
@@ -71,7 +71,9 @@ export function ForeshadowFooterBar({
   const infoGaps = reminder?.messageParams?.activeInfoGapCount ?? reminder?.activeInfoGapCount ?? 0;
 
   return (
-    <button
+    <Button
+      appearance="transparent"
+      size="small"
       type="button"
       className="cc-foreshadow-footer"
       data-testid="cocreation-foreshadow-footer-bar"
@@ -102,7 +104,7 @@ export function ForeshadowFooterBar({
         )}
         <FluentIcon name="chevronRight" />
       </span>
-    </button>
+    </Button>
   );
 }
 

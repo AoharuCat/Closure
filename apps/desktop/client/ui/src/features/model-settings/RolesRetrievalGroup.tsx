@@ -19,6 +19,7 @@ import { isLocalEmbeddingAvailableOrActive } from '../kb-index/sdkNwmController'
 import { refValue, retrievalModelKeys, staleOption, type RolesT } from './rolesModel';
 import type { CliModelDiscoveries } from './useCliModelDiscovery';
 import { hasDesktopMethod } from '../../shared/api/callDesktop';
+import { FieldError } from '../../shared/components/feedback';
 
 type Props = {
   t: RolesT;
@@ -163,10 +164,7 @@ export function RolesRetrievalGroup({
 
   useEffect(() => {
     if (localEmbeddingStatus) return;
-    if (
-      typeof window === 'undefined' ||
-      !hasDesktopMethod('localMl', 'embeddingRead')
-    ) {
+    if (typeof window === 'undefined' || !hasDesktopMethod('localMl', 'embeddingRead')) {
       return;
     }
     void readLocalEmbedding();
@@ -354,10 +352,10 @@ export function RolesRetrievalGroup({
           </span>
         ) : null}
         {canary.status === 'strip' || canary.status === 'fail' ? (
-          <span className="research-status is-fail" role="alert">
+          <FieldError className="research-status is-fail" role="alert">
             <span className="research-status-dot is-fail" aria-hidden="true" />
             {canary.message}
-          </span>
+          </FieldError>
         ) : null}
         <span className="model-roles-hint">
           {modelConfig.visionModel

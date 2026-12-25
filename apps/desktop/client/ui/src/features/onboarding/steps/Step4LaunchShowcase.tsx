@@ -1,4 +1,5 @@
 import { Button, FluentIcon, Spinner } from '../../../shared/components/fluent';
+import { FieldError } from '../../../shared/components/feedback';
 
 export interface Step4LaunchShowcaseProps {
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -70,13 +71,13 @@ export function Step4LaunchShowcase({
           </Button>
         </div>
         {launchError && (
-          <p
+          <FieldError
             className="closure-onb-inline-error"
             role="alert"
             data-testid="onboarding-launch-error"
           >
             {launchError}
-          </p>
+          </FieldError>
         )}
       </section>
 

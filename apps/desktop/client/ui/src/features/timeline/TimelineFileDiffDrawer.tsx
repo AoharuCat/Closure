@@ -16,6 +16,7 @@ import { ContentTransition, CopyIconButton } from '../../shared/components/motio
 import { useToastStore } from '../../shared/store/toastStore';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
+import { FieldError } from '../../shared/components/feedback';
 
 type DrawerTab = 'diff' | 'content' | 'parent';
 
@@ -186,9 +187,9 @@ export function TimelineFileDiffDrawer(props: {
               )}
 
               {error && (
-                <p role="alert" className="timeline-onboard-error">
+                <FieldError role="alert" className="timeline-onboard-error">
                   {error}
-                </p>
+                </FieldError>
               )}
 
               {!loading && !error && detail && (

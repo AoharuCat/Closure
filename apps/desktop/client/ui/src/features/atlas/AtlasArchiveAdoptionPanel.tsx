@@ -17,7 +17,7 @@ import {
 } from '../../shared/components/panel';
 import type { AtlasEditorPort } from './ports';
 import type { AtlasMessages } from './messages';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Slot = Exclude<AtlasArchiveMappingItem, { kind: 'option' }>;
 type Option = Extract<AtlasArchiveMappingItem, { kind: 'option' }>;
@@ -311,7 +311,11 @@ export function AtlasArchiveAdoptionPanel({
               </Select>
             </Field>
             <PanelSection title={a.slots}>
-              {!review.slotsComplete && <p role="status">{a.incomplete}</p>}
+              {!review.slotsComplete && (
+                <InlineNotice intent="neutral" compact animated={false} role="status">
+                  {a.incomplete}
+                </InlineNotice>
+              )}
               {visibleSlots.map((slot) => {
                 const value = selection?.choices[slot.slotId] ?? '';
                 const selectedOption = review.options.find((option) => option.choiceId === value);
@@ -416,7 +420,11 @@ export function AtlasArchiveAdoptionPanel({
               >
                 {a.moreOptions}
               </Button>
-              {review.optionCursor && <p role="status">{a.incompleteOptions}</p>}
+              {review.optionCursor && (
+                <InlineNotice intent="neutral" compact animated={false} role="status">
+                  {a.incompleteOptions}
+                </InlineNotice>
+              )}
             </PanelSection>
             {review.basis.diagnostics.length > 0 && (
               <ul aria-label={m.query.diagnostics}>
@@ -440,13 +448,13 @@ export function AtlasArchiveAdoptionPanel({
         )}
         {currentPreparation && (
           <AlertBanner intent="warning">
-<p>
-                {currentPreparation.status === 'needs-mapping' ? m.files.needsMapping : m.rejected}
-              </p>
-              {currentPreparation.diagnostics.map((item, index) => (
-                <p key={`${item.code}:${index}`}>{m.historyFieldLabel(item.code, item.message)}</p>
-              ))}
-</AlertBanner>
+            <p>
+              {currentPreparation.status === 'needs-mapping' ? m.files.needsMapping : m.rejected}
+            </p>
+            {currentPreparation.diagnostics.map((item, index) => (
+              <p key={`${item.code}:${index}`}>{m.historyFieldLabel(item.code, item.message)}</p>
+            ))}
+          </AlertBanner>
         )}
       </PanelBody>
     </PanelShell>

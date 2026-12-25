@@ -30,6 +30,7 @@ import {
   type PlanDraft,
 } from './storyTimeModel';
 import { commitAuthorTimeEdit } from './useAuthorTimeEdit';
+import { FieldError, InlineNotice } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 type RetainedEditor = {
@@ -561,7 +562,7 @@ function PlanForm({
               })}
             </p>
           ) : (
-            <p role="alert">{t('structure.time.referenceMissing')}</p>
+            <FieldError role="alert">{t('structure.time.referenceMissing')}</FieldError>
           )}
           {relativeProblem && existingCombination && (
             <p role="note">
@@ -570,7 +571,9 @@ function PlanForm({
               })}
             </p>
           )}
-          {relativeProblem && !existingCombination && <p role="alert">{relativeProblem}</p>}
+          {relativeProblem && !existingCombination && (
+            <FieldError role="alert">{relativeProblem}</FieldError>
+          )}
           <div className="closure-time-editor__pair">
             <Field label={t('structure.time.offset')}>
               <Input
@@ -677,13 +680,15 @@ function PlanForm({
           )}
         </>
       )}
-      {stale && <p role="alert">{t('structure.time.sourceChanged')}</p>}
-      {(error || saveError) && <p role="alert">{error || t('structure.time.reconcile')}</p>}
-      <p role="status" aria-live="polite">
+      {stale && <FieldError role="alert">{t('structure.time.sourceChanged')}</FieldError>}
+      {(error || saveError) && (
+        <FieldError role="alert">{error || t('structure.time.reconcile')}</FieldError>
+      )}
+      <InlineNotice intent="neutral" compact animated={false} role="status" aria-live="polite">
         {pending
           ? t('structure.time.saving')
           : feedback || (dirty ? t('structure.time.unsaved') : '')}
-      </p>
+      </InlineNotice>
       <div className="closure-time-editor__actions">
         <Button
           appearance="primary"

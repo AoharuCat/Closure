@@ -9,6 +9,7 @@ import { sameProjectPath, isChainStubSession } from '../../shared/store/projectR
 import type { AgentBgTaskStatus, AgentBgTaskView } from '../../shared/store/agentEvents';
 // F4（fluent2 §5）：Material 字形 → Fluent SVG 的域内翻译层（图标单源）。
 import { AgentFluentIcon } from './fluentAgentIcons';
+import { Button } from '../../shared/components/fluent';
 
 // ── W4（09-21-subagent-bg-decouple §6.2 U5/U7 + §6.1 检视态标注）──
 //
@@ -176,7 +177,9 @@ export function ChildInspectHeader() {
         </>
       )}
       {(status === 'interrupted' || status === 'failed') && resumeTaskId && (
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="agent-child-inspect-resume"
           disabled={isResuming}
@@ -186,9 +189,11 @@ export function ChildInspectHeader() {
         >
           <AgentFluentIcon name="play_arrow" />
           {isResuming ? t('agent.bgTaskResuming') : t('agent.bgTaskResume')}
-        </button>
+        </Button>
       )}
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         type="button"
         className="agent-child-inspect-back"
         onClick={() => returnToParentSession()}
@@ -196,7 +201,7 @@ export function ChildInspectHeader() {
       >
         <AgentFluentIcon name="undo" />
         {t('agent.childViewBack')}
-      </button>
+      </Button>
     </div>
   );
 }

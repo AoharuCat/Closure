@@ -8,6 +8,7 @@ import {
   type Step2ProviderJumpTarget,
 } from '../../model-settings/modelProviderJump';
 import { isReadyTextModelKey, type GuideReadinessItem } from '../readiness';
+import { InlineNotice } from '../../../shared/components/feedback';
 
 export interface ModelReadinessSummary {
   ready: boolean;
@@ -140,7 +141,10 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
 
       {/* Live readiness status strip (hidden when idle offline to avoid repeating the subtitle) */}
       {(summary.ready || summary.loading) && (
-        <div
+        <InlineNotice
+          intent="neutral"
+          compact
+          animated={false}
           className={`closure-onb-model-status${summary.ready ? ' is-ready' : ''}`}
           data-testid="onboarding-model-readiness"
           role="status"
@@ -158,7 +162,7 @@ export function Step2ModelConnect({ t, byId, onOpenSettings, onRefresh }: Step2M
                 : t('guide.v3.step2.statusLoading')}
             </span>
           </div>
-        </div>
+        </InlineNotice>
       )}
 
       {/* 3 Compact Channel Rows */}

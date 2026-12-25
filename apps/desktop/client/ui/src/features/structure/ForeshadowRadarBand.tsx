@@ -358,7 +358,9 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
             >
               <div className="structure-radar-row__label" style={{ gridColumn: 1 }}>
                 <div className="structure-radar-row__top">
-                  <button
+                  <Button
+                    appearance="transparent"
+                    size="small"
                     type="button"
                     className="structure-radar-row__title"
                     title={row.summary || row.title}
@@ -375,7 +377,7 @@ export function ForeshadowRadarBand({ chapterTrackCount }: ForeshadowRadarBandPr
                     }}
                   >
                     {row.title}
-                  </button>
+                  </Button>
                   {row.overdueBy > 0 && (
                     <span
                       className="structure-radar-overdue-pill"

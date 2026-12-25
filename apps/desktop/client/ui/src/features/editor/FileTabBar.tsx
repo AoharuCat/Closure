@@ -247,14 +247,16 @@ export function FileTabBar() {
                     </span>
                   )}
                   {!isPinned && (
-                    <button
+                    <Button
+                      appearance="transparent"
+                      size="small"
                       type="button"
                       className="file-tab-close"
                       aria-label={t('editor.closeTab', { name: file.name })}
                       onClick={(e) => handleCloseClick(e, file)}
                     >
                       <FluentIcon name="close" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               );

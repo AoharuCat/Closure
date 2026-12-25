@@ -7,6 +7,7 @@ import { GlidingTextareaOverlay } from '../../shared/components/motion';
 import type { EscalateFindingsEntry } from '../../shared/store/chainTimeline';
 import { findingToneOf, severityLabel } from './chainTimelineView';
 import { synthesizeEscalateFeedback, synthesizePlanEscalateFeedback } from './reviewPhase';
+import { Button } from '../../shared/components/fluent';
 
 /**
  * 09-13 子3 W5（design §4.2 / D-d）：escalate 灰区裁决卡——写作页审阅相位的 escalate 形态。
@@ -201,15 +202,19 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
           </span>
         ) : null}
         <span className="writing-final-grow" />
-        <button
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="writing-final-btn writing-final-btn--danger"
           onClick={() => void reviewAbort(sessionId, entry)}
           disabled={inFlight}
         >
           {t('writing.review.escalate.abort')}
-        </button>
-        <button
+        </Button>
+        <Button
+          appearance="transparent"
+          size="small"
           type="button"
           className="writing-final-btn writing-final-btn--primary"
           onClick={handleSubmit}
@@ -221,7 +226,7 @@ export function EscalateAdjudicationCard({ sessionId }: { sessionId: string }) {
               )
             : t('writing.review.escalate.submit')}
           {t('writing.review.escalate.submitCounts', { accept: acceptCount, revise: reviseCount })}
-        </button>
+        </Button>
       </footer>
     </section>
   );

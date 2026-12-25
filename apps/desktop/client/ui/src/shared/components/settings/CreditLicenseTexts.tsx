@@ -5,6 +5,7 @@ import {
   loadElectronCreditNotice,
   type CreditNotice,
 } from '../../api/credits';
+import { FieldError } from '../feedback';
 
 type Notice = CreditNotice;
 export type CreditProject = {
@@ -73,12 +74,12 @@ export function CreditLicenseTexts({
 
   if (project.noticeBundle === 'electron' && !loaded) {
     return failed ? (
-      <div className="credits-load-error" role="alert">
+      <FieldError className="credits-load-error" role="alert">
         <p>{t('settings.creditsLoadError')}</p>
         <Button onClick={() => setAttempt((value) => value + 1)}>
           {t('settings.creditsRetry')}
         </Button>
-      </div>
+      </FieldError>
     ) : (
       <Spinner size="small" label={t('settings.creditsLoading')} />
     );

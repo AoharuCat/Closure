@@ -29,6 +29,7 @@ import type {
   ReferenceHorizonMode,
 } from './useChapterAlignedReference';
 import { callDesktop, hasDesktopMethod } from '../../../shared/api/callDesktop';
+import { FieldError } from '../../../shared/components/feedback';
 
 const DRAWER_WIDTH_STORAGE_KEY = STORAGE_KEYS.writingReferenceDrawerWidth;
 const DRAWER_WIDTH_DEFAULT = 328;
@@ -739,12 +740,15 @@ export function WritingReferenceDrawer({
                                   const ev = rel.graphEvidence;
                                   void (async () => {
                                     try {
-                                      const navRes =
-                                        await callDesktop('characterGraph', 'openCharacterGraphEvidence', {
-                                            requestId: randomUUID(),
-                                            context: ctx,
-                                            evidence: ev,
-                                          });
+                                      const navRes = await callDesktop(
+                                        'characterGraph',
+                                        'openCharacterGraphEvidence',
+                                        {
+                                          requestId: randomUUID(),
+                                          context: ctx,
+                                          evidence: ev,
+                                        },
+                                      );
                                       if (navRes && activeProjectId && activeProjectPath) {
                                         characterGraphNavigationRoute(
                                           activeProjectId,
@@ -789,7 +793,11 @@ export function WritingReferenceDrawer({
                       data-testid="suppression-hard-alert"
                     >
                       {activeSuppressions.map((alert) => (
-                        <div key={alert.id} className="writing-ref-suppression-banner" role="alert">
+                        <FieldError
+                          key={alert.id}
+                          className="writing-ref-suppression-banner"
+                          role="alert"
+                        >
                           <div className="writing-ref-suppression-head">
                             <FluentIcon name="warning" width={14} height={14} />
                             <strong>
@@ -823,7 +831,7 @@ export function WritingReferenceDrawer({
                               )}
                             </p>
                           )}
-                        </div>
+                        </FieldError>
                       ))}
                     </div>
                   )}

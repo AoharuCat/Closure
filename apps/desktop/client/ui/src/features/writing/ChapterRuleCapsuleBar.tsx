@@ -19,7 +19,16 @@ import { buildInterludeChapterId } from '../../shared/store/novelChapterSlice';
 import { useToastStore } from '../../shared/store/toastStore';
 import { restoreFrontmatter, splitFrontmatter } from '../../shared/utils/frontmatter';
 import { LocationRegular, OpenRegular } from '@fluentui/react-icons';
-import { Button, FluentIcon, Input, Popover, PopoverSurface, PopoverTrigger, PresenceBadge, Select } from '../../shared/components/fluent';
+import {
+  Button,
+  FluentIcon,
+  Input,
+  Popover,
+  PopoverSurface,
+  PopoverTrigger,
+  PresenceBadge,
+  Select,
+} from '../../shared/components/fluent';
 import type { SpatialContinuityIssue } from '../../shared/api/atlasEcosystem';
 import { normalizePath } from '../../shared/utils/paths';
 import { canonicalProjectPath } from '../../shared/store/canonicalProjectPath';
@@ -42,7 +51,12 @@ import {
   type ChapterPositionInfo,
   type ExtendedNovelChapterMeta,
 } from './referenceDrawer/useChapterAlignedReference';
-import { callDesktop, getDesktopBridge, getDesktopNamespace, hasDesktopMethod } from '../../shared/api/callDesktop';
+import {
+  callDesktop,
+  getDesktopBridge,
+  getDesktopNamespace,
+  hasDesktopMethod,
+} from '../../shared/api/callDesktop';
 import { AlertBanner } from '../../shared/components/feedback';
 
 const CONSULTATION_MODES_REL_PATH = 'settings/chapter-consultation-modes.json';
@@ -520,7 +534,11 @@ export function ChapterRuleCapsuleBar({
             getDesktopNamespace('fs')?.readFile
           ) {
             try {
-              const raw = await callDesktop('fs', 'readFile', `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`);
+              const raw = await callDesktop(
+                'fs',
+                'readFile',
+                `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
+              );
               if (raw) {
                 mergedMap = { ...normalizeConsultationModesMap(JSON.parse(raw)), ...mergedMap };
               }
@@ -546,7 +564,12 @@ export function ChapterRuleCapsuleBar({
               if (hasDesktopMethod('fs', 'createEntry')) {
                 await callDesktop('fs', 'createEntry', settingsDir, true);
               }
-              await callDesktop('fs', 'writeFile', `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`, JSON.stringify(mergedMap, null, 2));
+              await callDesktop(
+                'fs',
+                'writeFile',
+                `${normalizePath(targetProject)}/${CONSULTATION_MODES_REL_PATH}`,
+                JSON.stringify(mergedMap, null, 2),
+              );
             } catch {
               // Keep in-memory + localStorage state even if read-only in tests
             }
@@ -719,11 +742,7 @@ export function ChapterRuleCapsuleBar({
           const updatedContent = upsertFrontmatterCandidateTitles(headingSwapped, nextCandidates);
           if (updatedContent !== currentTab.content) {
             store.updateFileContent(currentTab.path, updatedContent);
-            if (
-              wasClean &&
-              activeProjectPath &&
-              hasDesktopMethod('fs', 'writeFile')
-            ) {
+            if (wasClean && activeProjectPath && hasDesktopMethod('fs', 'writeFile')) {
               void store.saveFile(currentTab.path);
             }
           }
@@ -811,11 +830,7 @@ export function ChapterRuleCapsuleBar({
         );
         if (updatedContent !== currentTab.content) {
           store.updateFileContent(currentTab.path, updatedContent);
-          if (
-            wasClean &&
-            activeProjectPath &&
-            hasDesktopMethod('fs', 'writeFile')
-          ) {
+          if (wasClean && activeProjectPath && hasDesktopMethod('fs', 'writeFile')) {
             void store.saveFile(currentTab.path);
           }
         }
@@ -1693,23 +1708,18 @@ export function ChapterRuleCapsuleBar({
         </Popover>
       </div>
       {activeWarningText && (
-        <AlertBanner intent="warning" className="writing-capsule-guard-bar" data-testid="internal-copy-guard-banner">
-<MessageBarBody>{activeWarningText}</MessageBarBody>
-          <MessageBarActions
-            containerAction={
-              <Button
-                appearance="subtle"
-                size="small"
-                icon={<FluentIcon name="close" width={12} height={12} />}
-                aria-label={t('chapterRuleCapsule.dismissNotice')}
-                onClick={() => {
-                  setWarningBanner(null);
-                  onDismissExternalCopyGuard?.();
-                }}
-              />
-            }
-          />
-</AlertBanner>
+        <AlertBanner
+          intent="warning"
+          className="writing-capsule-guard-bar"
+          data-testid="internal-copy-guard-banner"
+          dismissLabel={t('chapterRuleCapsule.dismissNotice')}
+          onDismiss={() => {
+            setWarningBanner(null);
+            onDismissExternalCopyGuard?.();
+          }}
+        >
+          {activeWarningText}
+        </AlertBanner>
       )}
     </div>
   );

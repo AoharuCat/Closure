@@ -52,6 +52,7 @@ import { useMaterialsStore } from '../../shared/store/materialsStore';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { importOnlineMaterial, searchOnlineSources } from '../../shared/api/materials';
+import { InlineNotice } from '../../shared/components/feedback';
 /** 类别 → 预填出处提示（纯展示镜像，权威见模块头注）。 */
 const CATEGORY_PREFILL_HINT: Record<MaterialOnlineCategory, { medium: string; tier: string }> = {
   'community-wiki': { medium: 'wiki', tier: 'community' },
@@ -352,13 +353,16 @@ export function OnlineImportDialog({
 
             <div className="materials-online-body">
               {globalImportBlocked && (
-                <div
+                <InlineNotice
+                  intent="neutral"
+                  compact
+                  animated={false}
                   className="materials-online-warn"
                   role="status"
                   data-online-global-unavailable="true"
                 >
                   {t('materials.library.importUnavailable')}
-                </div>
+                </InlineNotice>
               )}
               {projectLaneDead && (
                 <div className="materials-online-warn" data-online-project-dead="true">

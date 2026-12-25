@@ -14,6 +14,7 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { searchProject, readFile, type ProjectSearchResult } from '../../shared/api/filesystem';
 import './SearchPanel.css';
+import { InlineNotice } from '../../shared/components/feedback';
 
 type SearchCategory = 'chapters' | 'otherFiles' | 'metadata';
 
@@ -338,14 +339,20 @@ export function SearchPanel() {
       </PanelToolbar>
       {/* CR-17：精简 live region——此前 aria-live 挂整组结果容器，每次渲染全量重播。
           现只由独立 visually-hidden status 承载结果集摘要，仅在结果集变化时播报。 */}
-      <div className="search-panel-live" role="status">
+      <InlineNotice
+        intent="neutral"
+        compact
+        animated={false}
+        className="search-panel-live"
+        role="status"
+      >
         {!searching &&
           !error &&
           searchedQuery &&
           (results.length === 0
             ? t('workspaceSearch.noResults')
             : t('workspaceSearch.resultCount', { count: results.length }))}
-      </div>
+      </InlineNotice>
       <PanelBody
         className="search-panel-results"
         data-stale={isStale ? 'true' : undefined}

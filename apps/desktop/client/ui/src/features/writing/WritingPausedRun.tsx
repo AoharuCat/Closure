@@ -24,6 +24,7 @@ import {
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { EscalateAdjudicationCard } from './EscalateAdjudicationCard';
 import './writingWave4Sync.css';
+import { InlineNotice } from '../../shared/components/feedback';
 
 // Both mounted entry surfaces share only the in-flight readonly checkpoint read.
 const checkpointReads = new WeakMap<ChainRunState, ReturnType<typeof fetchAgentSession>>();
@@ -329,7 +330,7 @@ export function WritingPausedRun({
         )}
       />
       <PanelBody>
-        <p role="status">
+        <InlineNotice intent="neutral" compact animated={false} role="status">
           {t(
             paused && checkpointStatus !== 'available'
               ? checkpointStatus === 'loading'
@@ -345,7 +346,7 @@ export function WritingPausedRun({
                     ? 'workbench.legacyApprovalStopped'
                     : 'workbench.continuation.unavailable',
           )}
-        </p>
+        </InlineNotice>
         {isBriefStage && briefSummaryText && (
           <p className="writing-paused-brief-summary" data-testid="writing-paused-brief-summary">
             {briefSummaryText}
@@ -617,7 +618,9 @@ export function WritingPausedRun({
           )}
         </div>
         {meta && retainedResume === meta && (
-          <p role="status">{t('workbench.continuation.notConfirmed')}</p>
+          <InlineNotice intent="neutral" compact animated={false} role="status">
+            {t('workbench.continuation.notConfirmed')}
+          </InlineNotice>
         )}
         {failure?.run === run && (
           <PanelError message={t(`workbench.manuscript.failure.${failure.reason}`)} />

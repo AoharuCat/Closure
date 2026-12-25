@@ -5,7 +5,7 @@ import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import { resolveLocalRuntimeOpenAiBaseUrl } from './localLoopback';
 import './local-runtime-probe.css';
 import { getDesktopNamespace } from '../../shared/api/callDesktop';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -100,21 +100,25 @@ export function LocalRuntimeProbeBar({ t, onSelectRuntime }: Props) {
       {showBody ? (
         <div className="local-runtime-probe-list">
           {unavailable && (
-            <AlertBanner intent="info">
-{t('settings.localRuntimeProbe.unavailable')}
-</AlertBanner>
+            <AlertBanner intent="info">{t('settings.localRuntimeProbe.unavailable')}</AlertBanner>
           )}
 
           {probeError && (
             <AlertBanner intent="error" role="alert">
-{probeError}
-</AlertBanner>
+              {probeError}
+            </AlertBanner>
           )}
 
           {probedOnce && !unavailable && !probeError && items.length === 0 && (
-            <p className="local-runtime-probe-empty" role="status">
+            <InlineNotice
+              intent="neutral"
+              compact
+              animated={false}
+              className="local-runtime-probe-empty"
+              role="status"
+            >
               {t('settings.localRuntimeProbe.empty')}
-            </p>
+            </InlineNotice>
           )}
 
           {items.map((item) => {

@@ -6,13 +6,24 @@ import type {
   PlotRulerBand,
   PlotRulerProfile,
 } from '@closure/shared-contracts';
-import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon, Spinner } from '../../shared/components/fluent';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  FluentIcon,
+  Spinner,
+} from '../../shared/components/fluent';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
 import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { formatBandCore, formatBandOuter } from './plotRulerHelpers';
 import { getDesktopBridge } from '../../shared/api/callDesktop';
-import { AlertBanner } from '../../shared/components/feedback';
+import { AlertBanner, InlineNotice } from '../../shared/components/feedback';
 
 export interface DeconPlotRulerImportDialogProps {
   open: boolean;
@@ -309,22 +320,28 @@ export function DeconPlotRulerImportDialog({
             </p>
 
             {loadingSources ? (
-              <div className="decon-ruler-dialog__state" role="status">
+              <InlineNotice
+                intent="neutral"
+                compact
+                animated={false}
+                className="decon-ruler-dialog__state"
+                role="status"
+              >
                 <Spinner size="small" label={t('overviewSetup.deconImportLoadingSources')} />
-              </div>
+              </InlineNotice>
             ) : sourcesError ? (
-              <AlertBanner intent="error">
-<MessageBarBody>{sourcesError}</MessageBarBody>
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  onClick={() => {
+              <AlertBanner
+                intent="error"
+                action={{
+                  label: t('overviewSetup.deconImportRetryBtn'),
+                  appearance: 'subtle',
+                  onClick: () => {
                     void loadSources();
-                  }}
-                >
-                  {t('overviewSetup.deconImportRetryBtn')}
-                </Button>
-</AlertBanner>
+                  },
+                }}
+              >
+                {sourcesError}
+              </AlertBanner>
             ) : sources.length === 0 ? (
               <div className="decon-ruler-dialog__empty" data-testid="decon-ruler-empty">
                 <p className="decon-ruler-dialog__empty-title">
@@ -406,13 +423,17 @@ export function DeconPlotRulerImportDialog({
 
                 <div className="decon-ruler-dialog__preview">
                   {loadingPreview ? (
-                    <div className="decon-ruler-dialog__state" role="status">
+                    <InlineNotice
+                      intent="neutral"
+                      compact
+                      animated={false}
+                      className="decon-ruler-dialog__state"
+                      role="status"
+                    >
                       <Spinner size="small" label={t('overviewSetup.deconImportLoadingPreview')} />
-                    </div>
+                    </InlineNotice>
                   ) : exportException ? (
-                    <AlertBanner intent="error">
-{exportException}
-</AlertBanner>
+                    <AlertBanner intent="error">{exportException}</AlertBanner>
                   ) : !exportResult ? (
                     <p className="overview-empty-hint">
                       {t('overviewSetup.deconImportSelectHint')}
@@ -461,18 +482,18 @@ export function DeconPlotRulerImportDialog({
                       className="decon-ruler-preview"
                       data-testid={`decon-ruler-error-${exportResult.error}`}
                     >
-                      <AlertBanner intent={exportResult.error === 'p3-metrics-missing' ? 'warning' : 'error'}>
-{exportResult.error === 'p3-metrics-missing' ? (
-                            <>
-                              <MessageBarTitle>
-                                {t('overviewSetup.deconImportMissingMetricsTitle')}
-                              </MessageBarTitle>
-                              {t('overviewSetup.deconImportMissingMetricsBody')}
-                            </>
-                          ) : (
-                            exportResult.message
-                          )}
-</AlertBanner>
+                      <AlertBanner
+                        intent={exportResult.error === 'p3-metrics-missing' ? 'warning' : 'error'}
+                        title={
+                          exportResult.error === 'p3-metrics-missing'
+                            ? t('overviewSetup.deconImportMissingMetricsTitle')
+                            : undefined
+                        }
+                      >
+                        {exportResult.error === 'p3-metrics-missing'
+                          ? t('overviewSetup.deconImportMissingMetricsBody')
+                          : exportResult.message}
+                      </AlertBanner>
 
                       {fallbackPreset ? renderPresetComparisonRows(null, fallbackPreset) : null}
                     </div>

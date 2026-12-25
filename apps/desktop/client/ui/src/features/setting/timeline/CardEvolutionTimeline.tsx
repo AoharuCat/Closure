@@ -27,6 +27,7 @@ import {
   type TimelineEpisodeMeta,
 } from './buildCardEvolutionTimelineModel';
 import { getDesktopBridge } from '../../../shared/api/callDesktop';
+import { InlineNotice } from '../../../shared/components/feedback';
 
 const DEFAULT_GRAPH_BUDGET = Object.freeze({
   maxNodes: 24,
@@ -340,10 +341,17 @@ export function CardEvolutionTimeline({
         </header>
 
         {jumpFeedback && (
-          <div className="card-timeline-feedback" role="status" data-timeline-jump-feedback>
+          <InlineNotice
+            intent="neutral"
+            compact
+            animated={false}
+            className="card-timeline-feedback"
+            role="status"
+            data-timeline-jump-feedback
+          >
             <FluentIcon name="info" />
             <span>{jumpFeedback}</span>
-          </div>
+          </InlineNotice>
         )}
 
         {loading ? (

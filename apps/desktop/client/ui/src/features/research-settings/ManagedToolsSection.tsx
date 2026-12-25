@@ -13,6 +13,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { useManagedToolsController } from './managedToolsClient';
 import './research-settings.css';
+import { FieldError } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -136,9 +137,9 @@ function DownloadableToolRow({
             </span>
           ) : null}
           {status.errorMessage ? (
-            <span className="research-inline-warn" role="alert">
+            <FieldError className="research-inline-warn" role="alert">
               {status.errorMessage}
-            </span>
+            </FieldError>
           ) : null}
         </div>
 

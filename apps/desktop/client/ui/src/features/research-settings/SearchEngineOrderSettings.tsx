@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import { SEARCH_ENGINE_IDS } from '@closure/shared-contracts';
 import { Button, FluentIcon, Input } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
+import { FieldError } from '../../shared/components/feedback';
 
 export type SearchSelectionMode = 'automatic' | 'manual';
 
@@ -137,9 +138,9 @@ export function SearchEngineOrderSettings({
             {t('searchBoostSettings.manualHint', { engines: SEARCH_ENGINE_IDS.join(', ') })}
           </span>
           {validationError ? (
-            <span id={errorId} className="form-field-hint" role="alert">
+            <FieldError id={errorId} className="form-field-hint" role="alert">
               {validationError}
-            </span>
+            </FieldError>
           ) : null}
         </div>
       ) : null}

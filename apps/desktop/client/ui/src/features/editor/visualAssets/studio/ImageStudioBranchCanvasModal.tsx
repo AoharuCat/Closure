@@ -438,7 +438,9 @@ export function ImageStudioBranchCanvasModal({
         </button>
 
         {ln.childCount > 0 && (
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className="vs-branch-collapse-pill"
             data-testid={`vs-branch-collapse-${ln.id}`}
@@ -454,7 +456,7 @@ export function ImageStudioBranchCanvasModal({
             }}
           >
             {ln.collapsed ? `+${ln.hiddenDescendantCount}` : '−'}
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -527,8 +529,8 @@ export function ImageStudioBranchCanvasModal({
 
         {notice && (
           <AlertBanner intent={notice.intent} data-testid="vs-branch-canvas-notice">
-{notice.text}
-</AlertBanner>
+            {notice.text}
+          </AlertBanner>
         )}
 
         {/* Interactive Swimlane Canvas Viewport */}

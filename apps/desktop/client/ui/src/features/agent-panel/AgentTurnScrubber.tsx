@@ -5,6 +5,7 @@ import {
   PopoverSurface,
   PopoverTrigger,
   makeStyles,
+  Button,
 } from '../../shared/components/fluent';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { isAuthorUserMessage, isHiddenSystemUserMessage } from './messageGrouping';
@@ -216,7 +217,9 @@ export function AgentTurnScrubber({
               positioning={{ position: 'before', align: 'center', offset: 10 }}
             >
               <PopoverTrigger disableButtonEnhancement>
-                <button
+                <Button
+                  appearance="transparent"
+                  size="small"
                   type="button"
                   className="agent-turn-scrubber-btn"
                   aria-label={t('workbench.turnRail.turnOf', {
@@ -229,7 +232,7 @@ export function AgentTurnScrubber({
                   onClick={() => handleJump(turn.id)}
                 >
                   <span className="agent-turn-scrubber-dot" />
-                </button>
+                </Button>
               </PopoverTrigger>
               <PopoverSurface className={styles.previewCard} role="tooltip">
                 <div className="agent-turn-scrubber-q">{turn.userText}</div>

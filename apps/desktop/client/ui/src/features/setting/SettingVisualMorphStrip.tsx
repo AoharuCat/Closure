@@ -131,7 +131,9 @@ export function SettingVisualHeadAvatar({ card, projectPath }: SettingVisualHead
 
   return (
     <Tooltip label={label}>
-      <button
+      <Button
+        appearance="transparent"
+        size="small"
         type="button"
         className="card-visual-c-avatar"
         data-setting-visual-c-avatar={card.id}
@@ -149,7 +151,7 @@ export function SettingVisualHeadAvatar({ card, projectPath }: SettingVisualHead
         ) : (
           <FluentIcon name="image" width={14} height={14} />
         )}
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -283,7 +285,9 @@ export function SettingVisualMorphStrip({
         </Button>
 
         <div className="card-visual-morph-strip__anchors" data-setting-visual-anchors="true">
-          <button
+          <Button
+            appearance="transparent"
+            size="small"
             type="button"
             className={`card-visual-anchor-chip${baseThumbUrl ? ' has-media' : ''}`}
             data-setting-base-anchor={card.id}
@@ -304,7 +308,7 @@ export function SettingVisualMorphStrip({
             <span className="card-visual-anchor-chip__label">
               {t('settingPage.visualMorph.baseSheetLabel')}
             </span>
-          </button>
+          </Button>
 
           {stages.slice(0, 4).map((stage) => {
             const stageAsset = matchAssetForSubject(visualAssets, card.id, stage.stageId);
@@ -313,7 +317,9 @@ export function SettingVisualMorphStrip({
                 ? studioMediaUrl(effectivePath, stageAsset.relativePath)
                 : undefined;
             return (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={stage.stageId}
                 type="button"
                 className={`card-visual-anchor-chip${stageUrl ? ' has-media' : ''}`}
@@ -333,7 +339,7 @@ export function SettingVisualMorphStrip({
                   <FluentIcon name="history" width={14} height={14} />
                 )}
                 <span className="card-visual-anchor-chip__label">{stage.label}</span>
-              </button>
+              </Button>
             );
           })}
 
@@ -344,7 +350,9 @@ export function SettingVisualMorphStrip({
                 ? studioMediaUrl(effectivePath, masqAsset.relativePath)
                 : undefined;
             return (
-              <button
+              <Button
+                appearance="transparent"
+                size="small"
                 key={masq.personaId}
                 type="button"
                 className={`card-visual-anchor-chip is-masquerade${masqUrl ? ' has-media' : ''}`}
@@ -366,7 +374,7 @@ export function SettingVisualMorphStrip({
                 <span className="card-visual-anchor-chip__label">
                   {t('settingPage.visualMorph.masqChipLabel', { codename: masq.codename })}
                 </span>
-              </button>
+              </Button>
             );
           })}
         </div>
