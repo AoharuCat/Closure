@@ -106,7 +106,7 @@ import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerCraftKbAndPresetHubIpc } from '../main/ipc/craftKbAndPresetHubIpc';
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
-import { executeSafeDelete } from '../main/ipc/safeDeleteCoordinator';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
 import { CREDITS_READ_ELECTRON_NOTICE_CHANNEL, registerCreditsIpc } from '../main/ipc/creditsIpc';
 import { _setCraftKbLocaleReindexForTest, registerConfigIpc } from '../main/ipc/configIpc';
 import { authorizeLocalCodexPath } from '../main/imageStudio/personalCodexImporter';

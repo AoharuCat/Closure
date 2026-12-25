@@ -84,7 +84,7 @@ import {
 } from '../main/core/pathGuard';
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
 import { registerWindowIpc } from '../main/ipc/windowIpc';
-import { executeSafeDelete } from '../main/ipc/safeDeleteCoordinator';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
 import {
   dismissStaleFieldsHandler,
   saveProjectWithLockGuard,

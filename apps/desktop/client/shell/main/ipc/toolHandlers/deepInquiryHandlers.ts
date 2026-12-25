@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from 'node:fs';
+import { promises as fsPromises } from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+} from '../../fs/asyncAtomicFs';
 import path from 'node:path';
 import { z } from 'zod';
 import { formatDeepInquiryReadOutput } from './deepInquiryReadFormatter';
@@ -144,7 +152,7 @@ import {
 import { mergeWorldGuardrails } from './genreContractHandlers';
 import {
   hasAdultRestrictedTextContent,
-  hasRestrictedFrontmatterFileSync,
+  hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
 } from '../../core/restrictedBlockSanitizer';
@@ -165,13 +173,13 @@ function assertNotInChapterChain(): void {
   }
 }
 
-function resolveSnapshotId(projectRoot: string, runSlice: string): string {
+async function resolveSnapshotIdAsync(projectRoot: string, runSlice: string): Promise<string> {
   const histDir = path.join(projectRoot, WORKSPACE_DIRECTORY_NAME, 'history', 'project.yaml');
-  if (existsSync(histDir)) {
-    try {
-      const files = readdirSync(histDir).sort();
-      if (files.length > 0) return `snap-${files[files.length - 1]!.replace(/\.(yaml|yml)$/i, '')}`;
-    } catch {}
+  try {
+    const files = (await fsPromises.readdir(histDir)).sort();
+    if (files.length > 0) return `snap-${files[files.length - 1]!.replace(/\.(yaml|yml)$/i, '')}`;
+  } catch {
+    /* No history directory yet. */
   }
   return `snap-${new Date().toISOString().replace(/[:.]/g, '-')}-${runSlice}`;
 }
@@ -896,7 +904,8 @@ export async function executeDeepInquiryDirectApply(input: {
     }
 
     const projectYamlPath = path.join(projectRoot, 'project.yaml');
-    if (!existsSync(projectYamlPath)) {
+    const originalProjectBytes = await readBufferOrNullAsync(projectYamlPath);
+    if (originalProjectBytes === null) {
       return { ok: false, runId, error: `缺少项目主档案：${projectYamlPath}` };
     }
 
@@ -938,13 +947,12 @@ export async function executeDeepInquiryDirectApply(input: {
       }
     }
 
-    // Snapshot raw bytes of project.yaml and create pre-write .orison/history entry
-    const originalProjectBytes = readFileSync(projectYamlPath);
+    // Snapshot pre-write .closure/history entry
     snapshotToLocalHistory(projectRoot, projectYamlPath);
     const appliedAtMs = Date.now();
     const nowIso = new Date(appliedAtMs).toISOString();
     const runSlice = sanitizeDiskName(runId.slice(0, 8)) || 'run';
-    const snapshotId = resolveSnapshotId(projectRoot, runSlice);
+    const snapshotId = await resolveSnapshotIdAsync(projectRoot, runSlice);
 
     const nextDoc = structuredClone(currentProject) as Record<string, any>;
     const skippedLockedItems: LandingSkippedLockedItem[] = [];
@@ -958,15 +966,14 @@ export async function executeDeepInquiryDirectApply(input: {
     let staleFields: CreativeFieldKey[] = [];
 
     // Helper: capture raw bytes of an existing setting markdown file before mutating
-    const captureSettingOriginal = (absPath: string): string | null => {
+    const captureSettingOriginal = async (absPath: string): Promise<string | null> => {
       if (!preWriteSettingBytes.has(absPath)) {
-        if (existsSync(absPath)) {
-          const buf = readFileSync(absPath);
-          preWriteSettingBytes.set(absPath, buf);
+        const buf = await readBufferOrNullAsync(absPath);
+        preWriteSettingBytes.set(absPath, buf);
+        if (buf !== null) {
           snapshotToLocalHistory(projectRoot, absPath);
           return decodeFileToUtf8(buf);
         }
-        preWriteSettingBytes.set(absPath, null);
         return null;
       }
       const cached = preWriteSettingBytes.get(absPath);
@@ -1905,15 +1912,17 @@ export async function executeDeepInquiryDirectApply(input: {
         const rawTarget = item.filePath || item.settingId || item.title || `inquiry-${runSlice}`;
         const { absPath, relPath } = safeSettingRelativePath(projectRoot, rawTarget);
         if (!allowAdult) {
+          const isRestrictedRel =
+            isRestrictedAdultRelativePath(rawTarget) || isRestrictedAdultRelativePath(relPath);
+          const existingText = isRestrictedRel ? null : await readTextOrNullAsync(absPath);
           if (
-            isRestrictedAdultRelativePath(rawTarget) ||
-            isRestrictedAdultRelativePath(relPath) ||
-            (existsSync(absPath) && hasRestrictedFrontmatterFileSync(absPath))
+            isRestrictedRel ||
+            (existingText !== null && hasRestrictedFrontmatterDocument(existingText))
           ) {
             throw new Error('dual-track-isolated: 全龄/公开轨禁止写入或修改成人受限设定文档');
           }
         }
-        const currentMd = captureSettingOriginal(absPath);
+        const currentMd = await captureSettingOriginal(absPath);
         let nextMd: string;
         if (item.actions && item.actions.length > 0) {
           const acts: SettingMdAction[] = item.actions.map((a) => settingMdActionSchema.parse(a));
@@ -1955,7 +1964,7 @@ export async function executeDeepInquiryDirectApply(input: {
       const reportFileRelPath = buildInquiryReportSettingRelPath(summary.title, runId, appliedAtMs);
       const reportFileAbsPath = path.resolve(projectRoot, reportFileRelPath);
       assertWithinProject(projectRoot, reportFileAbsPath);
-      captureSettingOriginal(reportFileAbsPath);
+      await captureSettingOriginal(reportFileAbsPath);
 
       // 8. story_decisions (+ Archival Place 3 ADR entry)
       if (!nextDoc.novel || typeof nextDoc.novel !== 'object') {
@@ -2122,9 +2131,9 @@ export async function executeDeepInquiryDirectApply(input: {
 
       try {
         for (const item of pendingSettingWrites.values()) {
-          mkdirSync(path.dirname(item.absPath), { recursive: true });
+          await ensureDirAsync(path.dirname(item.absPath));
           registerSelfWrite(item.absPath);
-          atomicWriteFileSync(item.absPath, item.content);
+          await atomicWriteFileAsync(item.absPath, item.content);
         }
 
         if (beforeProjectSaveFaultHookForTest) {
@@ -2140,9 +2149,10 @@ export async function executeDeepInquiryDirectApply(input: {
           'LANDING_REPORT.md',
         );
         landingReportArtifactAbsPath = existingLandingArtifact;
-        if (existsSync(existingLandingArtifact)) {
+        const priorBuf = await readBufferOrNullAsync(existingLandingArtifact);
+        if (priorBuf !== null) {
           landingReportHadPriorBytes = true;
-          landingReportPriorBytes = readFileSync(existingLandingArtifact);
+          landingReportPriorBytes = priorBuf;
         }
         store.updateRun(runId, { landingExecutionReport: executionReport });
         sqliteUpdated = true;
@@ -2150,7 +2160,7 @@ export async function executeDeepInquiryDirectApply(input: {
       } catch (commitErr) {
         // Restore project.yaml exact original bytes
         try {
-          atomicWriteFileSync(projectYamlPath, originalProjectBytes);
+          await atomicWriteFileAsync(projectYamlPath, originalProjectBytes);
           invalidateParsedProjectDocumentCache(projectRoot);
         } catch {
           // Best-effort secondary guard during rollback.
@@ -2159,9 +2169,9 @@ export async function executeDeepInquiryDirectApply(input: {
         for (const [absPath, origBytes] of preWriteSettingBytes.entries()) {
           try {
             if (origBytes === null) {
-              if (existsSync(absPath)) unlinkSync(absPath);
+              await removeIfExistsAsync(absPath);
             } else {
-              atomicWriteFileSync(absPath, origBytes);
+              await atomicWriteFileAsync(absPath, origBytes);
             }
           } catch {
             // Continue restoring remaining files.
@@ -2171,9 +2181,9 @@ export async function executeDeepInquiryDirectApply(input: {
         if (landingReportArtifactAbsPath) {
           try {
             if (landingReportHadPriorBytes && landingReportPriorBytes !== null) {
-              atomicWriteFileSync(landingReportArtifactAbsPath, landingReportPriorBytes);
-            } else if (existsSync(landingReportArtifactAbsPath)) {
-              unlinkSync(landingReportArtifactAbsPath);
+              await atomicWriteFileAsync(landingReportArtifactAbsPath, landingReportPriorBytes);
+            } else if (await existsAsync(landingReportArtifactAbsPath)) {
+              await removeIfExistsAsync(landingReportArtifactAbsPath);
             }
           } catch {
             // Ignore cleanup race.

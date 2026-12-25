@@ -1,7 +1,13 @@
 import { showOpenDialogForEvent } from '../platform/macosDialog';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  readTextOrNullAsync,
+  removeIfExistsAsync,
+} from '../fs/asyncAtomicFs';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import {
   assertNotInternalProjectMetadataPath,
@@ -358,8 +364,8 @@ export async function markImportedChapterStaleNoLlm(
             : `chapters/${chapterId}.md`;
         const absFile = path.resolve(projectDir, relFile);
         assertWithinProject(projectDir, absFile);
-        if (existsSync(absFile)) {
-          const raw = readFileSync(absFile, 'utf-8');
+        const raw = await readTextOrNullAsync(absFile);
+        if (raw !== null) {
           const body = raw
             .replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '')
             .trim();
@@ -541,7 +547,7 @@ export async function registerImportedChapterUnderLock(
 
   if (!registered) {
     try {
-      if (existsSync(destFilePath)) rmSync(destFilePath, { force: true });
+      await removeIfExistsAsync(destFilePath);
     } catch {
       // Best-effort cleanup of orphan imported markdown file.
     }
@@ -615,7 +621,7 @@ export function registerProjectMetaIpc(): void {
       assertWithinProject(projectDir, chaptersDir);
 
       const imported = await withProjectLock(projectDir, async () => {
-        if (!existsSync(chaptersDir)) mkdirSync(chaptersDir, { recursive: true });
+        await ensureDirAsync(chaptersDir);
         const targetPath = uniqueMarkdownPath(chaptersDir, safeStem);
         assertWithinProject(projectDir, targetPath);
         try {
@@ -623,7 +629,7 @@ export function registerProjectMetaIpc(): void {
         } catch {
           /* headless tests */
         }
-        atomicWriteFileSync(targetPath, markdown, 'utf-8');
+        await atomicWriteFileAsync(targetPath, markdown, 'utf-8');
         const reg = await registerImportedChapterUnderLock(
           projectDir,
           targetPath,
@@ -659,13 +665,16 @@ export function registerProjectMetaIpc(): void {
     handler: async ({ event }, fullPath) => {
       const boundRoot = assertSenderBoundToPath(event, fullPath, 'project:docx-to-html');
       assertNotInternalProjectMetadataPath(fullPath, boundRoot ?? undefined);
-      if (!existsSync(fullPath) || path.extname(fullPath).toLowerCase() !== '.docx') return null;
+      if (!(await existsAsync(fullPath)) || path.extname(fullPath).toLowerCase() !== '.docx')
+        return null;
       try {
+        const buf = await readBufferOrNullAsync(fullPath);
+        if (!buf) return null;
         const mammothMod = await import('mammoth');
         const mammoth = (mammothMod as { default?: unknown }).default ?? mammothMod;
         const { value } = await (
           mammoth as { convertToHtml: (i: { buffer: Buffer }) => Promise<{ value: string }> }
-        ).convertToHtml({ buffer: readFileSync(fullPath) });
+        ).convertToHtml({ buffer: buf });
         return value;
       } catch {
         return null;
@@ -682,16 +691,17 @@ export function registerProjectMetaIpc(): void {
       assertSafePath(fullPath);
       assertWithinProject(projectDir, fullPath);
       assertNotInternalProjectMetadataPath(fullPath, projectDir);
-      if (!existsSync(fullPath) || path.extname(fullPath).toLowerCase() !== '.docx') return null;
+      if (!(await existsAsync(fullPath)) || path.extname(fullPath).toLowerCase() !== '.docx')
+        return null;
       const markdown = await convertDocxToMarkdown(fullPath);
       const dir = path.dirname(fullPath),
         baseName = path.basename(fullPath, path.extname(fullPath));
-      const dest = await withProjectLock(projectDir, () => {
+      const dest = await withProjectLock(projectDir, async () => {
         const target = uniqueMarkdownPath(dir, baseName);
         assertWithinProject(projectDir, target);
         assertNotInternalProjectMetadataPath(target, projectDir);
         assertWritableSafePath(target);
-        atomicWriteFileSync(target, markdown, 'utf-8');
+        await atomicWriteFileAsync(target, markdown, 'utf-8');
         return target;
       });
       notifyUI({ type: 'file:changed', projectPath: projectDir, path: dest });
@@ -853,9 +863,9 @@ export function registerProjectMetaIpc(): void {
     auth: 'frame-only',
     pathScope: 'read',
     resolveProjectTarget: pathArgTarget,
-    handler: ({ event }, projectDir, maxDepth = 5) => {
+    handler: async ({ event }, projectDir, maxDepth = 5) => {
       assertSenderBoundToPath(event, projectDir, 'project:read-directory');
-      if (!existsSync(projectDir)) return [];
+      if (!(await existsAsync(projectDir))) return [];
       return readDirectoryRecursive(projectDir, projectDir, Math.min(Math.max(maxDepth, 1), 8));
     },
   });

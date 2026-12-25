@@ -12,7 +12,7 @@
  * can consume unified projections without opening a full Atlas editor session.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { atomicWriteFileAsync, ensureDirAsync, readTextOrNullAsync } from '../fs/asyncAtomicFs';
 import path from 'node:path';
 import * as electron from 'electron';
 import { app, type BrowserWindow } from 'electron';
@@ -86,7 +86,6 @@ import {
   type SpatialObject,
   type TerritoryControlStatus,
 } from '@closure/shared-contracts/atlas';
-import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { getProject } from '../db/projectRepository';
 import { findVisualAssetBySha256 } from '../db/visualRegistryRepository';
 import { aggregateCustomWorldTablesByLocation } from '../db/worldCustomTablesRepository';
@@ -624,7 +623,8 @@ export async function readAtlasProjectSnapshot(
   const episodeOrderMap = buildEpisodeOrderMap(doc);
   const syncInboxCount = readAtlasSyncConflictInbox(root).openCount;
 
-  if (!existsSync(atlasPath)) {
+  const atlasRaw = await readTextOrNullAsync(atlasPath);
+  if (atlasRaw === null) {
     const unmappedLocations: AtlasSnapshotUnmappedLocation[] = locationCards.map((card) => ({
       locationId: card.id,
       name: card.name,
@@ -664,7 +664,7 @@ export async function readAtlasProjectSnapshot(
     return allowAdult ? emptySnapshot : pruneRestrictedJsonValue(emptySnapshot, ATLAS_ADULT_PRUNE);
   }
 
-  const parsedDoc = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), resolvedProjectId);
+  const parsedDoc = readAtlasDocument(atlasRaw, resolvedProjectId);
   if (parsedDoc.status !== 'ok') {
     throw new Error(`atlas-ecosystem:corrupt-workspace:${parsedDoc.status}`);
   }
@@ -1567,7 +1567,7 @@ export async function bootstrapAtlasFromProjectWork(
   assertAtlasWriteGateOpen(root);
   const capturedEpoch = getAtlasSessionRevisionEpoch(root);
 
-  return withProjectLock(root, () => {
+  return withProjectLock(root, async () => {
     const doc = readProjectDocSafe(root);
     const metaObj =
       doc.meta && typeof doc.meta === 'object' ? (doc.meta as Record<string, unknown>) : {};
@@ -1585,7 +1585,8 @@ export async function bootstrapAtlasFromProjectWork(
     let workspace: AtlasWorkspace;
     let newlyInitialized = false;
 
-    if (!existsSync(atlasPath)) {
+    const atlasRaw = await readTextOrNullAsync(atlasPath);
+    if (atlasRaw === null) {
       const title =
         opts.title?.trim() ||
         (typeof metaObj.name === 'string' && metaObj.name.trim()
@@ -1615,7 +1616,7 @@ export async function bootstrapAtlasFromProjectWork(
       workspace = applied.workspace;
       newlyInitialized = true;
     } else {
-      const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), expectedProjectId);
+      const parsed = readAtlasDocument(atlasRaw, expectedProjectId);
       if (parsed.status !== 'ok') {
         return { ok: false, createdCount: 0, message: `现有图册文件解析失败（${parsed.status}）` };
       }
@@ -1839,13 +1840,11 @@ export async function bootstrapAtlasFromProjectWork(
       assertProjectRestoreAdmissionOpen(root);
       assertAtlasWriteGateOpen(root);
       assertAtlasSessionRevisionCurrent(root, capturedEpoch);
-      if (!existsSync(path.dirname(atlasPath))) {
-        mkdirSync(path.dirname(atlasPath), { recursive: true });
-      }
+      await ensureDirAsync(path.dirname(atlasPath));
       const serialized = serializeAtlasDocument(workspace);
       snapshotToLocalHistory(root, atlasPath, serialized, { force: true });
       registerSelfWrite(atlasPath);
-      atomicWriteFileSync(atlasPath, serialized, 'utf-8');
+      await atomicWriteFileAsync(atlasPath, serialized, 'utf-8');
       notifyUI({
         type: 'file:changed',
         projectPath: root,
@@ -1878,12 +1877,13 @@ export async function computeProjectSpatialContinuityIssues(
   const root = path.resolve(projectPath);
   const atlasPath = path.join(root, 'maps', 'atlas.json');
   assertWithinProject(root, atlasPath);
-  if (!existsSync(atlasPath)) return [];
+  const atlasRaw = await readTextOrNullAsync(atlasPath);
+  if (atlasRaw === null) return [];
   const doc = readProjectDocSafe(root);
   const expectedProjectId = resolveExpectedAtlasProjectId(root, doc);
   const allowAdult = resolveAtlasEcosystemAllowAdult(root, expectedProjectId);
   const adultEpisodeIds = allowAdult ? new Set<string>() : collectAdultProjectEpisodeIds(root);
-  const parsedAtlas = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), expectedProjectId);
+  const parsedAtlas = readAtlasDocument(atlasRaw, expectedProjectId);
   if (parsedAtlas.status !== 'ok') return [];
   const episodeOrderMap = buildEpisodeOrderMap(doc);
   const rawCardsAll = Array.isArray(doc.asset_cards) ? doc.asset_cards : [];
@@ -2136,11 +2136,12 @@ export async function adoptProjectAssetAsBaseImage(
   assertOrdinaryAtlasPath(resolvedSource, 'file');
 
   return withProjectLock(root, async () => {
-    if (!existsSync(atlasPath)) {
+    const atlasRaw = await readTextOrNullAsync(atlasPath);
+    if (atlasRaw === null) {
       return { ok: false, mapId: input.mapId, message: '项目尚未初始化世界图册' };
     }
     const expectedProjectId = resolveExpectedAtlasProjectId(root, readProjectDocSafe(root));
-    const parsed = readAtlasDocument(readFileSync(atlasPath, 'utf-8'), expectedProjectId);
+    const parsed = readAtlasDocument(atlasRaw, expectedProjectId);
     if (parsed.status !== 'ok') {
       return { ok: false, mapId: input.mapId, message: `图册文件损坏（${parsed.status}）` };
     }
@@ -2268,15 +2269,13 @@ export async function adoptProjectAssetAsBaseImage(
     assertProjectRestoreAdmissionOpen(root);
     assertAtlasWriteGateOpen(root);
     assertAtlasSessionRevisionCurrent(root, capturedEpoch);
-    if (!existsSync(path.dirname(managedDest))) {
-      mkdirSync(path.dirname(managedDest), { recursive: true });
-    }
+    await ensureDirAsync(path.dirname(managedDest));
     const serialized = serializeAtlasDocument(applied.workspace);
     snapshotToLocalHistory(root, atlasPath, serialized, { force: true });
     registerSelfWrite(managedDest);
-    atomicWriteFileSync(managedDest, sanitizedBytes);
+    await atomicWriteFileAsync(managedDest, sanitizedBytes);
     registerSelfWrite(atlasPath);
-    atomicWriteFileSync(atlasPath, serialized, 'utf-8');
+    await atomicWriteFileAsync(atlasPath, serialized, 'utf-8');
     notifyUI({
       type: 'file:changed',
       projectPath: root,

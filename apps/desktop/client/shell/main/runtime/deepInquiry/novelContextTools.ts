@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readBufferOrNullAsync, readTextOrNullAsync } from '../../fs/asyncAtomicFs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
@@ -2666,17 +2667,18 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
 
       if (mode === 'memory') {
         const memoryPath = path.join(root, 'story-memory.yaml');
-        if (existsSync(memoryPath)) {
-          try {
-            assertWithinProject(root, memoryPath);
-            const rawMem = decodeFileToUtf8(readFileSync(memoryPath));
+        try {
+          assertWithinProject(root, memoryPath);
+          const rawBuf = await readBufferOrNullAsync(memoryPath);
+          if (rawBuf !== null) {
+            const rawMem = decodeFileToUtf8(rawBuf);
             if (filterItemPov('story-memory.yaml', rawMem)) {
               extraLines.push(`### story-memory.yaml（只读）\n${rawMem.slice(0, 24_000)}`);
               extraCount += 1;
             }
-          } catch {
-            // Ignore malformed story-memory.yaml
           }
+        } catch {
+          // Ignore malformed story-memory.yaml
         }
       }
     }
@@ -2790,7 +2792,8 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
         }
         try {
           assertWithinProject(root, visibleEp.fullPath);
-          const raw = readFileSync(visibleEp.fullPath, 'utf8');
+          const raw = await readTextOrNullAsync(visibleEp.fullPath);
+          if (raw === null) continue;
           const { body, isAdultOnly } = parseChapterFrontmatterMeta(raw);
           if (!allowAdult && isAdultOnly) {
             filteredAdultCount += 1;

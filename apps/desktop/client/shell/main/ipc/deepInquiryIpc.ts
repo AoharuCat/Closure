@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, lstatSync, promises as fsPromises, readdirSync, readFileSync } from 'node:fs';
+import {
+  ensureDirAsync,
+  existsAsync,
+  lstatOrNullAsync,
+  readDirEntriesAsync,
+  readTextOrNullAsync,
+} from '../fs/asyncAtomicFs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -695,18 +702,17 @@ async function safeTrashPath(
   const resolvedProject = path.resolve(projectPath);
   const resolvedTarget = path.resolve(absTarget);
   assertStrictlyInside(resolvedProject, resolvedTarget);
-  const targetStat = lstatSafe(resolvedTarget);
+  const targetStat = await lstatOrNullAsync(resolvedTarget);
   if (!targetStat) return;
-  if (targetStat.isSymbolicLink()) {
+  if (targetStat.isSymbolicLink())
     throw new Error(
       `DEEP_INQUIRY_SYMLINK_FORBIDDEN: ${path.relative(resolvedProject, resolvedTarget)}`,
     );
-  }
 
   const trashItem = await resolveElectronTrashItem();
   if (trashItem) {
     await trashItem(resolvedTarget);
-    if (!existsSync(resolvedTarget)) {
+    if (!(await existsAsync(resolvedTarget))) {
       return;
     }
   }
@@ -714,7 +720,7 @@ async function safeTrashPath(
   const wsRoot = path.join(resolvedProject, WORKSPACE_DIRECTORY_NAME);
   const trashRoot = path.join(wsRoot, 'trash');
   for (const ancestor of [wsRoot, trashRoot]) {
-    if (lstatSafe(ancestor)?.isSymbolicLink()) {
+    if ((await lstatOrNullAsync(ancestor))?.isSymbolicLink()) {
       throw new Error(
         `DEEP_INQUIRY_SYMLINK_FORBIDDEN: ${path.relative(resolvedProject, ancestor)}`,
       );
@@ -723,10 +729,10 @@ async function safeTrashPath(
   const safePrefix = labelPrefix.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 64) || 'inquiry';
   const bucketDir = path.join(trashRoot, `${safePrefix}-${Date.now()}-${randomUUID().slice(0, 6)}`);
   assertStrictlyInside(resolvedProject, bucketDir);
-  mkdirSync(bucketDir, { recursive: true });
+  await ensureDirAsync(bucketDir);
   const dest = path.join(bucketDir, path.basename(resolvedTarget));
   assertStrictlyInside(resolvedProject, dest);
-  renameSync(resolvedTarget, dest);
+  await fsPromises.rename(resolvedTarget, dest);
 }
 
 function collectSafeInquiryArtifactCandidates(
@@ -842,28 +848,26 @@ async function removeStagedApplicationsForRun(
     const inquiryRoot = path.resolve(wsRoot, 'inquiry');
     const stagedDir = path.resolve(inquiryRoot, 'staged-applications');
     for (const ancestor of [wsRoot, inquiryRoot, stagedDir]) {
-      if (lstatSafe(ancestor)?.isSymbolicLink()) {
+      if ((await lstatOrNullAsync(ancestor))?.isSymbolicLink()) {
         throw new Error(`DEEP_INQUIRY_SYMLINK_FORBIDDEN: ${wsDir}/inquiry/staged-applications`);
       }
     }
-    const dirStat = lstatSafe(stagedDir);
+    const dirStat = await lstatOrNullAsync(stagedDir);
     if (!dirStat || !dirStat.isDirectory()) continue;
-    let entries: string[];
-    try {
-      entries = readdirSync(stagedDir);
-    } catch {
-      continue;
-    }
-    for (const name of entries) {
+    const dirents = await readDirEntriesAsync(stagedDir).catch(() => []);
+    for (const dirent of dirents) {
+      const name = dirent.name;
       if (!name.endsWith('.json')) continue;
       const fullPath = path.resolve(stagedDir, name);
       if (path.dirname(fullPath) !== stagedDir) continue;
       assertStrictlyInside(stagedDir, fullPath);
-      const st = lstatSafe(fullPath);
+      const st = await lstatOrNullAsync(fullPath);
       if (!st || st.isSymbolicLink() || !st.isFile()) continue;
       let parsed: unknown;
       try {
-        parsed = JSON.parse(readFileSync(fullPath, 'utf8'));
+        const raw = await readTextOrNullAsync(fullPath);
+        if (raw === null) continue;
+        parsed = JSON.parse(raw);
       } catch {
         continue;
       }
@@ -1010,7 +1014,7 @@ export async function deleteDeepInquiryRun(
     (r) => r.runId === runId,
   );
 
-  if (existsSync(dbPath)) {
+  if (await existsAsync(dbPath)) {
     // Read artifact_dir_rel_path & branchMetadata BEFORE deleting DB rows.
     if (isDeepInquiryStoreOpen(projectPath)) {
       const store = getDeepInquiryStore(projectPath);
@@ -1156,7 +1160,7 @@ export async function deleteDeepReadingSession(
   let removedDbRows = 0;
   let hadSessionRow = false;
 
-  if (existsSync(dbPath)) {
+  if (await existsAsync(dbPath)) {
     // Read artifact_dir_rel_path & validate workspace target BEFORE deleting DB rows.
     if (isDeepInquiryStoreOpen(projectPath)) {
       const store = getDeepInquiryStore(projectPath);

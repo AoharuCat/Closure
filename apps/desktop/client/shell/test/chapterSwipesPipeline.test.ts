@@ -29,7 +29,8 @@ import {
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { COPY_EXCLUDED_PATHS } from '../main/ipc/projectLifecycle';
-import { executeSafeDelete, restoreTrashEntry } from '../main/ipc/safeDeleteCoordinator';
+import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
+import { restoreTrashEntry } from '../main/ipc/safeDelete/trashListAndRestore';
 import { acceptChapterCandidate } from '../main/sync/novelProjectRepository';
 import { loadProject } from '../main/sync/localProjectRepository';
 import { isChapterDerivationStale } from '../main/db/chapterDerivationState';
@@ -338,7 +339,6 @@ describe('Draft Swipes cross-layer production pipeline', () => {
 
   it('integrates with COPY_EXCLUDED_PATHS and safeDeleteCoordinator delete + restore', async () => {
     expect(COPY_EXCLUDED_PATHS).toContain('.closure/chapter-swipes');
-
     const projectDir = createTestProject();
     appendChapterSwipe({
       projectPath: projectDir,

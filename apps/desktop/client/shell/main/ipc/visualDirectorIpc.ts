@@ -2,6 +2,13 @@
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import {
+  atomicWriteFileAsync,
+  ensureDirAsync,
+  existsAsync,
+  readBufferOrNullAsync,
+  statOrNullAsync,
+} from '../fs/asyncAtomicFs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -412,7 +419,7 @@ function resolveStylePackStorePath(
   return path.join(profileDir, 'visual-style-packs.json');
 }
 
-function extractImageMetadataFromPayload(
+async function extractImageMetadataFromPayload(
   payload: Record<string, unknown>,
   event?: Electron.IpcMainInvokeEvent,
 ) {
@@ -509,10 +516,11 @@ function extractImageMetadataFromPayload(
     assertSafePath(resolved);
     assertStrictlyInside(anchoredDir, resolved);
     assertNotInternalProjectMetadataPath(resolved, anchoredDir);
-    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
-      throw new Error(`Image file not found: ${payload.filePath}`);
-    }
-    bytes = fs.readFileSync(resolved);
+    const st = await statOrNullAsync(resolved);
+    if (!st || !st.isFile()) throw new Error(`Image file not found: ${payload.filePath}`);
+    const readBuf = await readBufferOrNullAsync(resolved);
+    if (!readBuf) throw new Error(`Image file not found: ${payload.filePath}`);
+    bytes = readBuf;
     if (resolvedProjectId && !resolveAllowAdultForAnchored()) {
       const { byRelPath } = loadProjectVisualPathAuthorityMap(resolvedProjectId);
       const lexicalRel = path.relative(anchoredDir, resolved).replace(/\\/g, '/').toLowerCase();
@@ -1060,8 +1068,8 @@ export function registerVisualDirectorIpc(
     return upsertResult;
   });
 
-  handle(VISUAL_STUDIO_IPC_CHANNELS.assetExtractMetadata, (event, raw) => {
-    return extractImageMetadataFromPayload(asRecord(raw), event);
+  handle(VISUAL_STUDIO_IPC_CHANNELS.assetExtractMetadata, async (event, raw) => {
+    return await extractImageMetadataFromPayload(asRecord(raw), event);
   });
 
   handle(
@@ -1100,7 +1108,7 @@ export function registerVisualDirectorIpc(
           assertWritableSafePath(safeProjectDir);
           const absFile = path.resolve(safeProjectDir, existing.relativePath);
           assertStrictlyInside(safeProjectDir, absFile);
-          if (fs.existsSync(absFile)) {
+          if (await existsAsync(absFile)) {
             if (!shell || typeof shell.trashItem !== 'function') {
               return failDel(
                 'System trash is unavailable; refusing silent permanent file deletion.',
@@ -1676,7 +1684,11 @@ export function registerVisualDirectorIpc(
     }
 
     const storePath = resolveStylePackStorePath(getProfileDir(), projectDir, 'write');
-    const persistStylePack = (): { saved: true; pack: VisualStylePack; storePath: string } => {
+    const persistStylePack = async (): Promise<{
+      saved: true;
+      pack: VisualStylePack;
+      storePath: string;
+    }> => {
       const currentPacks = readStylePacksFile(storePath);
       const existingSameId = currentPacks.find((p) => p.packId === pack.packId);
       const existingIsAdult = existingSameId ? isVisualStylePackAdultOnly(existingSameId) : false;
@@ -1695,18 +1707,16 @@ export function registerVisualDirectorIpc(
       };
       const nextPacks = currentPacks.filter((p) => p.packId !== normalizedPack.packId);
       nextPacks.unshift(normalizedPack);
-      fs.mkdirSync(path.dirname(storePath), { recursive: true });
-      if (projectDir) {
-        registerSelfWrite(storePath);
-      }
-      atomicWriteFileSync(storePath, JSON.stringify(nextPacks, null, 2));
+      await ensureDirAsync(path.dirname(storePath));
+      if (projectDir) registerSelfWrite(storePath);
+      await atomicWriteFileAsync(storePath, JSON.stringify(nextPacks, null, 2));
       return { saved: true, pack: normalizedPack, storePath };
     };
 
     if (projectDir) {
       return isProjectLockHeld(projectDir)
-        ? persistStylePack()
-        : await withProjectLock(projectDir, async () => persistStylePack());
+        ? await persistStylePack()
+        : await withProjectLock(projectDir, async () => await persistStylePack());
     }
     return persistStylePack();
   });
@@ -1963,9 +1973,9 @@ export function registerVisualDirectorIpc(
     };
   });
 
-  handle(VISUAL_STUDIO_IPC_CHANNELS.reverseExtractDna, (event, raw) => {
+  handle(VISUAL_STUDIO_IPC_CHANNELS.reverseExtractDna, async (event, raw) => {
     const req = asRecord(raw);
-    const extracted = extractImageMetadataFromPayload(req, event);
+    const extracted = await extractImageMetadataFromPayload(req, event);
     const rawPrompt =
       extracted.normalized?.prompt ??
       extracted.normalized?.v4Prompt?.baseCaption ??
@@ -2527,8 +2537,9 @@ export function registerVisualDirectorIpc(
           inheritedRail = bgAsset.rail ?? 'general';
           const bgAbs = path.resolve(projectPath, bgAsset.relativePath);
           assertWithinProject(projectPath, bgAbs);
-          if (!fs.existsSync(bgAbs)) return failCover(`封面底图文件缺失：${bgAsset.relativePath}`);
-          backgroundBytes = fs.readFileSync(bgAbs);
+          const bgBuf = await readBufferOrNullAsync(bgAbs);
+          if (!bgBuf) return failCover(`封面底图文件缺失：${bgAsset.relativePath}`);
+          backgroundBytes = bgBuf;
           backgroundMimeType = bgAsset.mimeType;
         }
 
@@ -2572,16 +2583,16 @@ export function registerVisualDirectorIpc(
           cleanBaseOutputPath = candidateBasePath;
         }
 
-        fs.mkdirSync(path.dirname(targetOutputPath), { recursive: true });
-        atomicWriteFileSync(targetOutputPath, pngBytes);
-        if (!fs.existsSync(targetOutputPath) || fs.statSync(targetOutputPath).size === 0) {
+        await ensureDirAsync(path.dirname(targetOutputPath));
+        await atomicWriteFileAsync(targetOutputPath, pngBytes);
+        const writtenCoverStat = await statOrNullAsync(targetOutputPath);
+        if (!writtenCoverStat || writtenCoverStat.size === 0)
           return failCover('封面文件落盘核验失败（文件缺失或为空）。');
-        }
         if (cleanBaseOutputPath && cleanBaseBytes) {
-          atomicWriteFileSync(cleanBaseOutputPath, cleanBaseBytes);
-          if (!fs.existsSync(cleanBaseOutputPath) || fs.statSync(cleanBaseOutputPath).size === 0) {
+          await atomicWriteFileAsync(cleanBaseOutputPath, cleanBaseBytes);
+          const writtenBaseStat = await statOrNullAsync(cleanBaseOutputPath);
+          if (!writtenBaseStat || writtenBaseStat.size === 0)
             return failCover('纯底图封面文件落盘核验失败（文件缺失或为空）。');
-          }
         }
 
         let registeredAssetId: string | undefined;
@@ -2969,8 +2980,8 @@ export function registerVisualDirectorIpc(
         slots: renderSlots,
         projectPath: resolvedProjectDir,
       });
-      fs.mkdirSync(path.dirname(targetOutputPath), { recursive: true });
-      atomicWriteFileSync(targetOutputPath, rendered.bytes);
+      await ensureDirAsync(path.dirname(targetOutputPath));
+      await atomicWriteFileAsync(targetOutputPath, rendered.bytes);
       const relativePath =
         resolvedProjectDir && insideProject
           ? path.relative(resolvedProjectDir, targetOutputPath).replace(/\\/g, '/')

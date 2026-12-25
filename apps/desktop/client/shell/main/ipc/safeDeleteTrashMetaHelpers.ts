@@ -13,7 +13,7 @@ import type {
   TrashBackedUpFile,
   TrashBackedUpSqliteTableRows,
   TrashManifest,
-} from './safeDeleteCoordinator';
+} from './safeDelete/typesAndSchemas';
 
 export interface TrashEntryRestoreRiskMeta {
   isNonLatest: boolean;
