@@ -53,6 +53,7 @@ import { openWriting } from '../editor/openWriting';
 import { characterGraphNavigationRoute } from '../characterGraph/characterGraphNavigation';
 import { buildSnapshotEntries, type WorldSnapshotEntry } from '../world-state/worldPatchValue';
 import { makeSceneJumpResolver } from '../world-state/worldSceneJump';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export { CARD_TEMPORAL_STATE_LIMITS };
 
@@ -517,7 +518,7 @@ export function CardTemporalEvidenceSection({
   const activeCharRequestIdRef = useRef<string | null>(null);
 
   const readDesktop = useCallback(
-    () => (typeof window !== 'undefined' ? window.closureDesktop : undefined),
+    () => (typeof window !== 'undefined' ? getDesktopBridge() : undefined),
     [],
   );
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useManagedTick } from '../hooks/useManagedTick';
 import {
   classifyModelRetryReasonCode,
   classifyModelTerminalErrorCode,
@@ -123,20 +124,12 @@ export function useRetryCountdownSeconds(nextRetryAt: number | null | undefined)
   );
 
   useEffect(() => {
-    const initial = computeRetryRemainingSeconds(nextRetryAt);
-    setRemaining(initial);
-    if (initial <= 0 || typeof nextRetryAt !== 'number') return;
-
-    const timer = window.setInterval(() => {
-      const next = computeRetryRemainingSeconds(nextRetryAt);
-      setRemaining(next);
-      if (next <= 0) {
-        window.clearInterval(timer);
-      }
-    }, 500);
-
-    return () => window.clearInterval(timer);
+    setRemaining(computeRetryRemainingSeconds(nextRetryAt));
   }, [nextRetryAt]);
+
+  useManagedTick(500, remaining > 0 && typeof nextRetryAt === 'number', () => {
+    setRemaining(computeRetryRemainingSeconds(nextRetryAt));
+  });
 
   return remaining;
 }

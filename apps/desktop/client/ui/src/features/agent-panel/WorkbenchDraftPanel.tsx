@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 import {
   type PiNativeChapterCheckpointRef,
   type WorkbenchDraft,
@@ -703,18 +704,14 @@ export function WorkbenchDraftPanel({
   useEffect(() => {
     if (hidden || !projectPath) return;
     let cancelled = false;
-    const desktop = (
-      window as unknown as {
-        closureDesktop?: {
-          agent?: {
-            listAgentSessions?: (
-              path: string,
-              opts?: { includeAllRoles?: boolean },
-            ) => Promise<Array<{ id: string; title?: string; updatedAt?: string | number }>>;
-          };
-        };
-      }
-    ).closureDesktop;
+    const desktop = getDesktopBridge() as unknown as {
+      agent?: {
+        listAgentSessions?: (
+          path: string,
+          opts?: { includeAllRoles?: boolean },
+        ) => Promise<Array<{ id: string; title?: string; updatedAt?: string | number }>>;
+      };
+    } | undefined;
     if (typeof desktop?.agent?.listAgentSessions === 'function') {
       void desktop.agent
         .listAgentSessions(projectPath, { includeAllRoles: true })

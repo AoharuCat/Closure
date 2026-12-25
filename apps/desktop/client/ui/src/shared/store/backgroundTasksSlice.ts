@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand';
 import { registerProjectReset } from './resetRegistry';
+import { callDesktop, callDesktopOptional, getDesktopNamespace } from '../api/callDesktop';
 
 // ── Types ──
 
@@ -54,7 +55,7 @@ function persistTask(task: BgTask, projectId: string) {
     failed: 'failed',
     cancelled: 'failed',
   };
-  window.closureDesktop?.assets?.upsertTask({
+  callDesktopOptional('assets', 'upsertTask', {
     taskId: task.id,
     projectId,
     taskType: task.type,
@@ -82,12 +83,12 @@ export const createBackgroundTasksSlice: StateCreator<Deps, [], [], BackgroundTa
     async loadBgTasks() {
       const token = ++loadToken;
       const projectId = get().currentProject?.projectId;
-      if (!projectId || !window.closureDesktop?.assets?.listTasks) {
+      if (!projectId || !getDesktopNamespace('assets')?.listTasks) {
         if (token === loadToken) set({ bgTasks: [] });
         return;
       }
       try {
-        const records = await window.closureDesktop.assets.listTasks(projectId, MAX_HISTORY);
+        const records = await callDesktop('assets', 'listTasks', projectId, MAX_HISTORY);
         if (token !== loadToken || get().currentProject?.projectId !== projectId) return;
         const tasks: BgTask[] = records.map((r) => ({
           id: r.taskId,
@@ -190,14 +191,14 @@ export const createBackgroundTasksSlice: StateCreator<Deps, [], [], BackgroundTa
 
     dismissBgTask(taskId) {
       set((s) => ({ bgTasks: s.bgTasks.filter((t) => t.id !== taskId) }));
-      window.closureDesktop?.assets?.deleteTask(taskId);
+      callDesktopOptional('assets', 'deleteTask', taskId);
     },
 
     clearFinishedBgTasks() {
       const finished = get().bgTasks.filter((t) => t.status !== 'running');
       set((s) => ({ bgTasks: s.bgTasks.filter((t) => t.status === 'running') }));
       for (const t of finished) {
-        window.closureDesktop?.assets?.deleteTask(t.id);
+        callDesktopOptional('assets', 'deleteTask', t.id);
       }
     },
   };

@@ -8,21 +8,7 @@ import {
   type VisualPipelineJob,
   type VisualProviderEngine,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  ProgressBar,
-  Select,
-  Tab,
-  TabList,
-  Textarea,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, ProgressBar, Select, Tab, TabList, Textarea } from '../../../../shared/components/fluent';
 import { AppDialog } from '../../../../shared/components/shells';
 import { useRetainedOpenValue } from '../../../../shared/hooks/useDialogExitLifecycle';
 import { AnimatedMetric, ContentTransition } from '../../../../shared/components/motion';
@@ -44,6 +30,7 @@ import {
 } from './visualStudioWave6Helpers';
 import { readProjectVisualDraft, useVisualStudioDraftStore } from './visualStudioDraftStore';
 import { BatchPausedQueueBar } from './BatchPausedQueueBar';
+import { AlertBanner } from '../../../../shared/components/feedback';
 const TERMINAL_JOB_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
 export interface BatchQueueWorkspaceProps {
@@ -890,18 +877,14 @@ export function BatchQueueWorkspace({
         </div>
 
         {queueError && (
-          <MessageBar intent="error">
-            <MessageBarBody>{queueError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error">
+{queueError}
+</AlertBanner>
         )}
         {statusNotice && (
-          <MessageBar
-            intent={statusNotice.intent}
-            data-testid="vs-batch-status-notice"
-            data-status-intent={statusNotice.intent}
-          >
-            <MessageBarBody>{statusNotice.message}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={statusNotice.intent} data-testid="vs-batch-status-notice" data-status-intent={statusNotice.intent}>
+{statusNotice.message}
+</AlertBanner>
         )}
 
         <ContentTransition transitionKey={innerTab} className="vs-stack">

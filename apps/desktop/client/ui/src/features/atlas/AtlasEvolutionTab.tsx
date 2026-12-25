@@ -18,28 +18,14 @@ import {
 } from '@closure/shared-contracts/atlas';
 import type { AtlasStoryEventPage } from '@closure/shared-contracts/contracts/atlas-workspace';
 import type { AssetCard, EpisodeOutline } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Select,
-  Textarea,
-  ToggleButton,
-  makeStyles,
-  shorthands,
-  tokens,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Input, Select, Textarea, ToggleButton, makeStyles, shorthands, tokens } from '../../shared/components/fluent';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { ContentTransition } from '../../shared/components/motion';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import type { AtlasWorkspaceHost } from './atlasWorkspaceHost';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export type EvolutionActionKind = 'damage' | 'seal' | 'territory' | 'reveal' | 'rename';
 export type TerritoryControlStatus = 'controlled' | 'contested' | 'besieged' | 'fallen' | 'ruins';
@@ -1043,19 +1029,14 @@ export function AtlasEvolutionTab({
   return (
     <div className={styles.root} data-atlas-tab="evolution">
       {feedback && (
-        <MessageBar intent={feedback.intent}>
-          <MessageBarBody>{feedback.text}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={feedback.intent}>
+{feedback.text}
+</AlertBanner>
       )}
 
       {/* AuthorLock guidance & one-click unlock */}
       {isLocked && (
-        <MessageBar intent="warning" layout="multiline" data-author-lock-banner="true">
-          <MessageBarBody>
-            {t('atlasDetail.evolution.lockActiveNotice', { reason: lockReason })}
-          </MessageBarBody>
-          <MessageBarActions>
-            <Button
+        <AlertBanner intent="warning" data-author-lock-banner="true" extraActions={<Button
               size="small"
               appearance="primary"
               disabled={busy}
@@ -1063,9 +1044,9 @@ export function AtlasEvolutionTab({
               onClick={() => void handleUnlock()}
             >
               {t('atlasDetail.evolution.unlockAction')}
-            </Button>
-          </MessageBarActions>
-        </MessageBar>
+            </Button>}>
+{t('atlasDetail.evolution.lockActiveNotice', { reason: lockReason })}
+</AlertBanner>
       )}
 
       {/* Appearance, faction tint & base image alignment */}

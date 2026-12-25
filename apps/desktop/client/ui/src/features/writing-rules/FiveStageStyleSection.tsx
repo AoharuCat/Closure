@@ -8,15 +8,7 @@ import {
   type WritingPreset,
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input, Select } from '../../shared/components/fluent';
 import { AutoGrowTextarea } from '../outline/AutoGrowTextarea';
 import { isAdultRestrictedWritingPreset } from '../../shared/api/presetHubApi';
 import {
@@ -34,6 +26,7 @@ import {
   resolveStageCard,
   swapSingleSlotCard,
 } from './builtInSuites';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface FiveStageStyleSectionProps {
   config: WritingRulesConfig;
@@ -513,9 +506,9 @@ export function FiveStageStyleSection({
         </div>
 
         {displayedPresetError && (
-          <MessageBar intent="error" layout="multiline" data-testid="personal-preset-error">
-            <MessageBarBody>{displayedPresetError}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" data-testid="personal-preset-error">
+{displayedPresetError}
+</AlertBanner>
         )}
 
         {visiblePresets.length === 0 ? (

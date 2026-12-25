@@ -63,6 +63,7 @@ import { CraftPackDetail } from './CraftPackDetail';
 import { NewCraftCardDialog } from './NewCraftCardDialog';
 import { LearnSkillDialog } from './LearnSkillDialog';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 type AnyCraftPageTab = CraftTab | CraftHubExtraTab;
 const CRAFT_ALL_TABS: ReadonlyArray<{ id: AnyCraftPageTab; labelKey: string }> = [
@@ -275,7 +276,7 @@ export function CraftPage() {
   }, []);
   const loadExpertProfiles = useCallback(async () => {
     const reqSeq = ++expertsReqSeqRef.current;
-    const listFn = window.closureDesktop?.deepInquiry?.listExpertProfiles;
+    const listFn = getDesktopNamespace('deepInquiry')?.listExpertProfiles;
     if (typeof listFn !== 'function') {
       setExpertProfiles([]);
       setExpertsError(null);

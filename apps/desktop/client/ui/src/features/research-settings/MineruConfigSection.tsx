@@ -7,20 +7,7 @@ import {
   type DocParserV2View,
   type NativeOcrCapability,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  Checkbox,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  Select,
-  Spinner,
-  Switch,
-  makeStyles,
-  tokens,
-} from '../../shared/components/fluent';
+import { Button, Checkbox, FluentIcon, Input, Select, Spinner, Switch, makeStyles, tokens } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
 import { SegmentedControl } from '../../shared/components/SegmentedControl';
 import { CopyIconButton } from '../../shared/components/motion';
@@ -30,6 +17,8 @@ import { isMacPlatform } from '../../shared/platform/macosShortcuts';
 import { useToastStore } from '../../shared/store/toastStore';
 import { KeyInputRow } from './KeyInputRow';
 import { MineruLocalRuntimeCard } from './MineruLocalRuntimeCard';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type T = (key: string, vars?: Record<string, string | number>) => string;
 const BUILTIN_FORMAT_CAPS = ['pdf', 'docx', 'xlsx', 'pptx', 'epub', 'html', 'subtitle'] as const;
@@ -243,7 +232,7 @@ export function buildMineruSave(draft: MineruDraft): DocParserV2Save | undefined
 
 function isLinuxPlatform(): boolean {
   const explicit =
-    typeof window !== 'undefined' ? window.closureDesktop?.system?.platform : undefined;
+    typeof window !== 'undefined' ? getDesktopNamespace('system')?.platform : undefined;
   if (typeof explicit === 'string' && explicit.length > 0)
     return explicit.toLowerCase() === 'linux';
   return (
@@ -963,37 +952,15 @@ export function MineruConfigSection({
               </div>
 
               {probeState.status === 'ok' ? (
-                <MessageBar
-                  intent="success"
-                  layout="multiline"
-                  className={styles.probeResultBar}
-                  data-testid="mineru-self-hosted-probe-result"
-                  data-status="ok"
-                >
-                  <MessageBarBody>
-                    <MessageBarTitle>
-                      {t('researchSettings.mineruSelfHostedProbeOkTitle')}
-                    </MessageBarTitle>
-                    {t('researchSettings.mineruSelfHostedProbeOk', {
+                <AlertBanner intent="success" className={styles.probeResultBar} data-testid="mineru-self-hosted-probe-result" data-status="ok" title={<>{t('researchSettings.mineruSelfHostedProbeOkTitle')}</>}>
+{t('researchSettings.mineruSelfHostedProbeOk', {
                       url: `${savedSelfHostedBaseUrl}/v1/health`,
                     })}
-                  </MessageBarBody>
-                </MessageBar>
+</AlertBanner>
               ) : probeState.status === 'error' ? (
-                <MessageBar
-                  intent="error"
-                  layout="multiline"
-                  className={styles.probeResultBar}
-                  data-testid="mineru-self-hosted-probe-result"
-                  data-status="error"
-                >
-                  <MessageBarBody>
-                    <MessageBarTitle>
-                      {t('researchSettings.mineruSelfHostedProbeFailedTitle')}
-                    </MessageBarTitle>
-                    {formatSelfHostedProbeError(probeState.detail, probeState.bridgeUnavailable, t)}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error" className={styles.probeResultBar} data-testid="mineru-self-hosted-probe-result" data-status="error" title={<>{t('researchSettings.mineruSelfHostedProbeFailedTitle')}</>}>
+{formatSelfHostedProbeError(probeState.detail, probeState.bridgeUnavailable, t)}
+</AlertBanner>
               ) : null}
             </div>
           )}

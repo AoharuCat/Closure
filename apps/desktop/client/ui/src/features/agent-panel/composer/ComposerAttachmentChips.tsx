@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { FieldError, StatusIndicator } from '../../../shared/components/feedback';
 import { AgentFluentIcon } from '../fluentAgentIcons';
 import type { Attachment } from '../../../shared/types/attachment';
-import type { InboxUploadEntry } from '../../../shared/store/agentSessionSlice';
+import type { InboxUploadEntry } from '../../../shared/store/agentSession/types';
 
 export interface ComposerAttachmentChipsProps {
   pendingAttachments: Attachment[];

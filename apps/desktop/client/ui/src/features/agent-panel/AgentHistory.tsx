@@ -13,6 +13,7 @@ import { AgentFluentIcon } from './fluentAgentIcons';
 import { isDualTrackHybridProject, SessionTrackBadge } from './SessionTrackControls';
 import { isChainStubSession, deriveOrphanSessionIds } from '../../shared/store/projectRunBusy';
 import { AgentHistoryDeleteDialog, useAgentHistoryDelete } from './AgentHistoryDeleteDialog';
+import { callDesktop } from '../../shared/api/callDesktop';
 
 type Props = {
   onClose: () => void;
@@ -153,7 +154,7 @@ export function AgentHistory({ onClose, keepOpenOnQuote = false }: Props) {
     useAppStore.setState((s) => ({
       runOutcomeBySession: { ...s.runOutcomeBySession, [sessionId]: 'aborted' },
     }));
-    void window.closureDesktop.agent.abortAgentRun(sessionId);
+    void callDesktop('agent', 'abortAgentRun', sessionId);
   };
 
   const handleQuoteSession = (s: {

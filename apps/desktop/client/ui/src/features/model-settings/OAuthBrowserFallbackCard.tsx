@@ -1,17 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Text,
-  makeStyles,
-  shorthands,
-  tokens,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input, Text, makeStyles, shorthands, tokens } from '../../shared/components/fluent';
 import { CopyIconButton, FadeRise, useCopyFeedback } from '../../shared/components/motion';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export type OAuthBrowserFallbackData = {
   readonly reasonCode: string;
@@ -273,7 +264,7 @@ export function OAuthBrowserFallbackCard({
     setOpening(true);
     try {
       const opener =
-        typeof window !== 'undefined' ? window.closureDesktop?.system?.openExternal : undefined;
+        typeof window !== 'undefined' ? getDesktopNamespace('system')?.openExternal : undefined;
       if (typeof opener !== 'function') {
         if (mountedRef.current && seq === openSeqRef.current) {
           setFeedback({
@@ -388,14 +379,9 @@ export function OAuthBrowserFallbackCard({
         </div>
 
         {feedback ? (
-          <MessageBar
-            layout="multiline"
-            intent={feedback.intent}
-            role={feedback.intent === 'error' ? 'alert' : 'status'}
-            className={styles.feedback}
-          >
-            <MessageBarBody>{feedback.text}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={feedback.intent} role={feedback.intent === 'error' ? 'alert' : 'status'} className={styles.feedback}>
+{feedback.text}
+</AlertBanner>
         ) : null}
       </section>
     </FadeRise>

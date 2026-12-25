@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  Divider,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  Select,
-  Textarea,
-} from '../../shared/components/fluent';
+import { Badge, Button, Divider, Field, FluentIcon, Input, Select, Textarea } from '../../shared/components/fluent';
 import { PanelBody, PanelHeader, PanelShell } from '../../shared/components/panel';
 import {
   AppDrawer,
@@ -39,6 +27,7 @@ import { canonicalProjectKey } from '../../shared/store/canonicalProjectPath';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { localizeCocreationError, parseRetrospectivePayload } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 interface VolumePhaseOption {
   readonly volumeId: string;
@@ -474,9 +463,9 @@ export function VolumeRetrospectivePanel({
       <PanelBody>
         <div className="cc-stack">
           {error && (
-            <MessageBar intent="error" layout="multiline" role="alert">
-              <MessageBarBody>{error}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
           )}
 
           {!bridgeReady || !projectPath ? (
@@ -789,19 +778,14 @@ export function VolumeRetrospectivePanel({
 
                 {povResult && (
                   <div className="cc-stack cc-stack--tight" data-testid="retro-pov-audit-result">
-                    <MessageBar intent={povResult.ok ? 'success' : 'error'} layout="multiline">
-                      <MessageBarBody>
-                        <MessageBarTitle>
-                          {povResult.ok
+                    <AlertBanner intent={povResult.ok ? 'success' : 'error'} title={<>{povResult.ok
                             ? t('cocreation.pov.passTitle')
-                            : t('cocreation.pov.leakTitle', { count: povResult.findings.length })}
-                        </MessageBarTitle>
-                        {t('cocreation.pov.checkedSummary', {
+                            : t('cocreation.pov.leakTitle', { count: povResult.findings.length })}</>}>
+{t('cocreation.pov.checkedSummary', {
                           checked: povResult.checkedClaims,
                           skipped: povResult.skippedUnverifiedQuotes,
                         })}
-                      </MessageBarBody>
-                    </MessageBar>
+</AlertBanner>
 
                     {povResult.findings.map((finding, idx) => (
                       <article key={`${finding.characterId}-${idx}`} className="cc-pov-finding">

@@ -1,10 +1,4 @@
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Spinner,
-} from '../../../shared/components/fluent';
+import { Button, FluentIcon, Spinner } from '../../../shared/components/fluent';
 import { PanelError } from '../../../shared/components/panel';
 import { Collapsible } from '../../../shared/components/Collapsible';
 import { FadeRise } from '../../../shared/components/motion';
@@ -14,6 +8,7 @@ import { geometryDeltas } from '../editorModel';
 import type { AtlasMessages } from '../messages';
 import type { useAtlasSession } from '../useAtlasSession';
 import { pretty } from './atlasEditorTypes';
+import { AlertBanner } from '../../../shared/components/feedback';
 
 export interface AtlasSessionDiagnosticsProps {
   session: ReturnType<typeof useAtlasSession>;
@@ -43,9 +38,8 @@ export function AtlasSessionDiagnostics({
   return (
     <>
       {session.recovery && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            <strong>
+        <AlertBanner intent="warning">
+<strong>
               {session.recovery.kind === 'not-found' ? m.originalNotFound : m.outcomeUnknown}
             </strong>
             {session.recovery.reason && <p>{session.recovery.reason}</p>}
@@ -79,32 +73,25 @@ export function AtlasSessionDiagnostics({
                 </Button>
               </>
             )}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {session.managedImageStorageError && (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {m.files.recoveryUnavailable}
+        <AlertBanner intent="error">
+{m.files.recoveryUnavailable}
             <p>{session.managedImageStorageError}</p>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {session.storyStorageError && (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {m.story.storageError}
+        <AlertBanner intent="error">
+{m.story.storageError}
             <p>{session.storyStorageError}</p>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {session.archiveStorageError && (
-        <MessageBar intent="error">
-          <MessageBarBody>
-            {m.archive.storageError}
+        <AlertBanner intent="error">
+{m.archive.storageError}
             <p>{session.archiveStorageError}</p>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {session.generating && (
         <div className="atlas-diagnostic" role="status">
@@ -116,27 +103,23 @@ export function AtlasSessionDiagnostics({
         </div>
       )}
       {session.generationRecovery && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            <strong>{m.generation.unknown}</strong>
+        <AlertBanner intent="warning">
+<strong>{m.generation.unknown}</strong>
             <p>{session.generationRecovery.reason}</p>
             <Button disabled={retryBlocked} onClick={() => void session.retryGeneration()}>
               {m.generation.replay}
             </Button>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {session.warnings.length > 0 && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            <strong>{m.deliveryWarnings}</strong>
+        <AlertBanner intent="warning">
+<strong>{m.deliveryWarnings}</strong>
             <ul>
               {session.warnings.map((warning, index) => (
                 <li key={`${warning.code}:${index}`}>{warning.message}</li>
               ))}
             </ul>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {session.error && (
         <PanelError

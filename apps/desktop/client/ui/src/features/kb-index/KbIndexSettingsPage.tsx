@@ -1,11 +1,5 @@
 import { DatabaseRegular } from '@fluentui/react-icons';
-import {
-  Button,
-  FluentIcon,
-  Badge,
-  MessageBar,
-  MessageBarBody,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Badge } from '../../shared/components/fluent';
 import {
   SettingsCard,
   SettingsGroup,
@@ -26,6 +20,7 @@ import {
   formatEmbeddingModelDisplayName,
   resolveStoryVectorModelDisplay,
 } from './sdkNwmController';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -494,17 +489,20 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
   useEffect(() => {
     if (!rebuilding) return;
     let disposed = false;
-    let pollInFlight = false;
-    const timer = setInterval(() => {
-      if (disposed || pollInFlight) return;
-      pollInFlight = true;
-      void Promise.resolve(fetchIndexStatus()).finally(() => {
-        pollInFlight = false;
-      });
-    }, 2000);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (disposed) return;
+      timer = setTimeout(() => {
+        if (disposed) return;
+        void Promise.resolve(fetchIndexStatus()).finally(() => {
+          schedule();
+        });
+      }, 2000);
+    };
+    schedule();
     return () => {
       disposed = true;
-      clearInterval(timer);
+      if (timer !== null) clearTimeout(timer);
     };
   }, [rebuilding, fetchIndexStatus]);
 
@@ -531,22 +529,20 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
           </>
         }
       />
-      <MessageBar intent="info">
-        <MessageBarBody>{t('embeddingSettings.indexSeparate')}</MessageBarBody>
-      </MessageBar>
+      <AlertBanner intent="info">
+{t('embeddingSettings.indexSeparate')}
+</AlertBanner>
       {sweepInflight ? (
-        <MessageBar intent="info" data-kb-rebuilding-banner="true">
-          <MessageBarBody>
-            {totalPending > 0
+        <AlertBanner intent="info" data-kb-rebuilding-banner="true">
+{totalPending > 0
               ? `${t('kbIndex.errorSweepInProgress')} (${t('kbIndex.pendingHint', { n: totalPending })})`
               : t('kbIndex.errorSweepInProgress')}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : null}
       {indexError ? (
-        <MessageBar intent="error">
-          <MessageBarBody>{t('kbIndex.statusLoadFailed', { reason: indexError })}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{t('kbIndex.statusLoadFailed', { reason: indexError })}
+</AlertBanner>
       ) : null}
 
       {indexLoading && !indexStatus ? (
@@ -582,26 +578,22 @@ export function KbIndexSettingsPage({ t, onOpenModels }: Props) {
         }
       >
         {embeddingStatus?.activation.phase === 'retiring' ? (
-          <MessageBar intent="info">
-            <MessageBarBody>{t('embeddingSettings.retiringHint')}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="info">
+{t('embeddingSettings.retiringHint')}
+</AlertBanner>
         ) : null}
         {embeddingStatus?.activation.phase === 'cleanup-failed' ? (
-          <MessageBar intent="error">
-            <MessageBarBody>
-              {t('embeddingSettings.cleanupFailedHint', {
+          <AlertBanner intent="error">
+{t('embeddingSettings.cleanupFailedHint', {
                 reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
               })}
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         ) : embeddingStatus?.activation.errorCode ? (
-          <MessageBar intent="error">
-            <MessageBarBody>
-              {t('embeddingSettings.activationError', {
+          <AlertBanner intent="error">
+{t('embeddingSettings.activationError', {
                 reason: formatEmbeddingErrorCode(t, embeddingStatus.activation.errorCode),
               })}
-            </MessageBarBody>
-          </MessageBar>
+</AlertBanner>
         ) : null}
       </SettingsCard>
 

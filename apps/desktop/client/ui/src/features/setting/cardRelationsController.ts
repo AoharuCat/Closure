@@ -38,6 +38,7 @@ import type {
   RelationshipAssertionKind,
   RelationshipDirection,
 } from './relationshipProjection';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export const RELATION_TYPE_OPTIONS: ReadonlyArray<RelationshipEdge['relationType']> = [
   'family',
@@ -125,7 +126,7 @@ export interface CardRelationsDesktopBridge {
 }
 
 export function bindCardRelationsBridge(): CardRelationsDesktopBridge | null {
-  const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+  const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
   if (
     !desktop ||
     typeof desktop.characterGraph?.readCardRelations !== 'function' ||

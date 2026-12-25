@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useManagedTick } from '../../shared/hooks/useManagedTick';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../shared/store/appStore';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -124,11 +125,7 @@ export function ChildInspectHeader() {
   );
   // hooks 须先于早返（rules of hooks）——非 child 视图时下方 return null 只裁 JSX。
   const [, tick] = useState(0);
-  useEffect(() => {
-    if (!isRunning) return;
-    const timer = setInterval(() => tick((v) => v + 1), 30_000);
-    return () => clearInterval(timer);
-  }, [isRunning]);
+  useManagedTick(30_000, isRunning, () => tick((v) => v + 1));
 
   if (!agentViewSessionRole || agentViewSessionRole !== 'child' || !agentSessionId) return null;
 

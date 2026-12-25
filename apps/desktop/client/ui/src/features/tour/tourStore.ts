@@ -11,6 +11,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import type { NavPage, ProjectMeta } from '../../shared/store/types';
 import { TOUR_STEPS } from './tourSteps';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from './sandboxGuard';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export { notifySandboxReadonly };
 
@@ -43,7 +44,7 @@ interface DesktopSandboxBridge {
 
 function getDesktopSandboxBridge(): DesktopSandboxBridge | undefined {
   if (typeof window === 'undefined') return undefined;
-  return window.closureDesktop as unknown as DesktopSandboxBridge | undefined;
+  return getDesktopBridge() as unknown as DesktopSandboxBridge | undefined;
 }
 
 export function isSandboxShowcaseProject(project: ProjectMeta | null | undefined): boolean {
@@ -150,7 +151,7 @@ export interface TourStoreState {
 
 function hasDocumentHydrationBridge(): boolean {
   if (typeof window === 'undefined') return false;
-  const desktop = window.closureDesktop as unknown as
+  const desktop = getDesktopBridge() as unknown as
     | {
         project?: {
           openProjectShell?: unknown;

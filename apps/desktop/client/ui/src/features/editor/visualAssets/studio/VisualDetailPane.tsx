@@ -7,17 +7,7 @@ import {
   type PngTextParseResult,
   type StealthPngExtractionResult,
 } from '@closure/shared-contracts/utils/novelAiStealthPng';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, Select } from '../../../../shared/components/fluent';
 import {
   DetailPane,
   type DetailPaneTab,
@@ -33,6 +23,7 @@ import {
   readVisualAssetMetadataRecord,
 } from './visualStudioWave6Helpers';
 import type { LoadIntoComposerTabPayload } from './visualStudioDraftStore';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export interface ParsedStealthInspection {
   readonly fileName: string;
@@ -467,9 +458,9 @@ export function VisualDetailPane({
               </div>
 
               {overviewError && (
-                <MessageBar intent="error" data-testid="vs-detail-overview-error">
-                  <MessageBarBody>{overviewError}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error" data-testid="vs-detail-overview-error">
+{overviewError}
+</AlertBanner>
               )}
 
               {(savedPositivePrompt || onLoadIntoComposerTab || onApplyExtractedDna) && (
@@ -542,9 +533,9 @@ export function VisualDetailPane({
                     </Button>
                   </div>
                   {dnaError && (
-                    <MessageBar intent="error" data-testid="vs-detail-reverse-dna-error">
-                      <MessageBarBody>{dnaError}</MessageBarBody>
-                    </MessageBar>
+                    <AlertBanner intent="error" data-testid="vs-detail-reverse-dna-error">
+{dnaError}
+</AlertBanner>
                   )}
                   {extractedDnaTags !== null && (
                     <div className="vs-stack-sm" data-testid="vs-detail-reverse-dna-result">
@@ -723,9 +714,9 @@ export function VisualDetailPane({
           </div>
 
           {inspectError && (
-            <MessageBar intent="error">
-              <MessageBarBody>{inspectError}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error">
+{inspectError}
+</AlertBanner>
           )}
 
           {inspection && (
@@ -846,9 +837,9 @@ export function VisualDetailPane({
             {t('imageStudio.workbench.detail.saveAnnotation')}
           </Button>
           {effectiveSaveError && (
-            <MessageBar intent="error" data-testid="vs-spoiler-save-error">
-              <MessageBarBody>{effectiveSaveError}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" data-testid="vs-spoiler-save-error">
+{effectiveSaveError}
+</AlertBanner>
           )}
           {effectiveSavedNotice && (
             <p className="vs-muted" role="status" data-testid="vs-spoiler-save-status">

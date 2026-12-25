@@ -75,6 +75,7 @@ import {
   countUnitTacticalItems,
 } from './OutlineUnitTacticalDisclosure';
 import './outlineMirrorPrecheck.css';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -214,7 +215,7 @@ export function OutlineSandboxView({
 
   useEffect(() => {
     if (!projectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     if (atlasSnapshotProjectPath === projectPath && atlasSnapshot !== null) return;
     void refreshAtlasSnapshot(projectPath);
   }, [projectPath, atlasSnapshotProjectPath, atlasSnapshot, refreshAtlasSnapshot]);

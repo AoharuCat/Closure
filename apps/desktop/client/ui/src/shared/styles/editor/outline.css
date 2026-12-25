@@ -538,17 +538,6 @@
   animation: closure-outline-pulse 2s var(--curve-easy-ease);
 }
 
-@keyframes closure-outline-pulse {
-  0%,
-  100% {
-    box-shadow: none;
-  }
-  20%,
-  60% {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-}
-
 .outline-phase-pane__title.outline-phase-pane__title {
   width: 100%;
 }

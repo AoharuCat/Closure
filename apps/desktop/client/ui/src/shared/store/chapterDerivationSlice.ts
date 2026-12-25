@@ -19,6 +19,7 @@ import {
 } from './projectRunBusy';
 import { translate } from '../i18n/useI18n';
 import type { ActivePage } from './types';
+import { getDesktopBridge, getDesktopNamespace, hasDesktopMethod } from '../api/callDesktop';
 
 /** 2A Layer 2: per-chapter leave-prompt cooldown window (10 minutes). */
 export const STALE_LEAVE_PROMPT_COOLDOWN_MS = 10 * 60 * 1000;
@@ -206,7 +207,7 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
       return [];
     }
     const listFn =
-      typeof window !== 'undefined' ? window.closureDesktop?.chapter?.listStaleChapters : undefined;
+      typeof window !== 'undefined' ? getDesktopNamespace('chapter')?.listStaleChapters : undefined;
     if (typeof listFn !== 'function') {
       return get().staleChapters;
     }
@@ -296,9 +297,9 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
     try {
       const fetchStatus =
         typeof window !== 'undefined' &&
-        typeof window.closureDesktop?.chapter?.chapterDerivationStatus === 'function'
+        hasDesktopMethod('chapter', 'chapterDerivationStatus')
           ? (input: Parameters<typeof chapterDerivationStatus>[0]) =>
-              window.closureDesktop!.chapter.chapterDerivationStatus(input)
+              getDesktopBridge()!.chapter.chapterDerivationStatus(input)
           : chapterDerivationStatus;
       const result = await fetchStatus({ projectPath });
       if (!isCurrentStatusReq()) return; // stale resolve 丢弃
@@ -372,9 +373,9 @@ export const createChapterDerivationSlice: StateCreator<Deps, [], [], ChapterDer
       }
       const invokeReExtract =
         typeof window !== 'undefined' &&
-        typeof window.closureDesktop?.chapter?.reExtractChapter === 'function'
+        hasDesktopMethod('chapter', 'reExtractChapter')
           ? (input: Parameters<typeof reExtractChapter>[0]) =>
-              window.closureDesktop!.chapter.reExtractChapter(input)
+              getDesktopBridge()!.chapter.reExtractChapter(input)
           : reExtractChapter;
       const result = await invokeReExtract({ projectPath, chapterId });
       // Legacy producers have no archive ingress. Retain their complete reply even

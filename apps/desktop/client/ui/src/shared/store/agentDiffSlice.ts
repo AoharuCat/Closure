@@ -17,6 +17,7 @@ import { recoverSelectionAnchorFromMessages, type PassageAnchorMessage } from '.
 import { getSessionProject, type AgentRunState } from './agentEvents';
 import { useToastStore } from './toastStore';
 import { translate } from '../i18n/useI18n';
+import { getDesktopBridge } from '../api/callDesktop';
 
 /** Whole-chapter rewrite (existing behaviour). Applied by replacing chapter content wholesale. */
 export type ChapterPendingDiff = {
@@ -1081,7 +1082,7 @@ function applyPassage(
  * or deletes the file if the write created it. Keeps any open editor tab in sync.
  */
 async function restoreRejectedWrite(state: Deps, diff: ChapterPendingDiff): Promise<void> {
-  const api = window.closureDesktop;
+  const api = getDesktopBridge();
   if (!api) return;
   // write_file targets an arbitrary path (diff.filePath); chapter writes resolve
   // to chapters/<id>.md.

@@ -1,12 +1,5 @@
-import {
-  Button,
-  Dropdown,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Option,
-  OptionGroup,
-} from '../fluent';
+import { Button, Dropdown, FluentIcon, Option, OptionGroup } from '../fluent';
+import { AlertBanner } from '../feedback';
 
 export type FontOption = {
   /** CSS font-family value applied when picked. */
@@ -123,14 +116,9 @@ export function FontPicker({
         </p>
       )}
       {notice && (
-        <MessageBar
-          intent={notice.intent}
-          layout="multiline"
-          className="font-picker-notice"
-          data-testid="font-picker-notice"
-        >
-          <MessageBarBody>{notice.message}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={notice.intent} className="font-picker-notice" data-testid="font-picker-notice">
+{notice.message}
+</AlertBanner>
       )}
     </div>
   );

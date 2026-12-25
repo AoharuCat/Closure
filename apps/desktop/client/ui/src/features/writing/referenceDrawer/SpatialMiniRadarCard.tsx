@@ -15,6 +15,7 @@ import type {
   AtlasSnapshotNeighborSummary,
 } from '../../../shared/api/atlasEcosystem';
 import type { ChapterAlignedReferenceResult } from './useChapterAlignedReference';
+import { getDesktopNamespace } from '../../../shared/api/callDesktop';
 
 export interface SpatialMiniRadarCardProps {
   chapterId?: string;
@@ -100,7 +101,7 @@ export function SpatialMiniRadarCard({
 
   useEffect(() => {
     if (!projectPath) return;
-    if (typeof window === 'undefined' || !window.closureDesktop?.atlas) return;
+    if (typeof window === 'undefined' || !getDesktopNamespace('atlas')) return;
     if (atlasSnapshot !== null) return;
     void refreshAtlasSnapshot(projectPath, {
       asOfChapterOrdinal,

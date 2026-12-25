@@ -12,6 +12,7 @@ import {
   type EnhancedRuntimeGoalResult,
   type EnhancedRuntimeListResult,
 } from '@closure/shared-contracts';
+import { getDesktopNamespace } from './callDesktop';
 
 export type EnhancedGoalExecutionMode = 'tvd' | 'tagged-direct';
 
@@ -238,7 +239,7 @@ export function getEnhancedGoalProcessMeta(
 }
 
 function bridge(): EnhancedGenerationRuntimeApi {
-  const api = window.closureDesktop?.chapter;
+  const api = getDesktopNamespace('chapter');
   if (!api) throw new Error('enhanced-generation:bridge-unavailable');
   return api;
 }

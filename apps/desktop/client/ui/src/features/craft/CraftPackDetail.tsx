@@ -4,16 +4,8 @@
  */
 import { useMemo, useState } from 'react';
 import type { PresetHubPackRecord } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  DangerButton,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Tooltip,
-} from '../../shared/components/fluent';
-import { InlineNotice } from '../../shared/components/feedback';
+import { Badge, Button, DangerButton, FluentIcon, Tooltip } from '../../shared/components/fluent';
+import { InlineNotice, AlertBanner } from '../../shared/components/feedback';
 import { CopyIconButton } from '../../shared/components/motion';
 import { presetHubApi } from '../../shared/api/presetHubApi';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -232,9 +224,9 @@ export function CraftPackDetail({ pack, onDeleted }: CraftPackDetailProps) {
         </InlineNotice>
       )}
 
-      <MessageBar intent="info">
-        <MessageBarBody>{t(reuseHintKey)}</MessageBarBody>
-      </MessageBar>
+      <AlertBanner intent="info">
+{t(reuseHintKey)}
+</AlertBanner>
 
       {isBundle ? (
         <CraftPackBundleSummary pack={pack} t={t} />

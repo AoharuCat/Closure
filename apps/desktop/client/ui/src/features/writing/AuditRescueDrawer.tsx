@@ -22,16 +22,7 @@ import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
 import { useToastStore } from '../../shared/store/toastStore';
-import {
-  Button,
-  Checkbox,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Textarea,
-} from '../../shared/components/fluent';
+import { Button, Checkbox, FluentIcon, Input, Select, Textarea } from '../../shared/components/fluent';
 import { PanelBody, PanelShell } from '../../shared/components/panel';
 import { SlideIn } from '../../shared/components/motion';
 import { normalizePath } from '../../shared/utils/paths';
@@ -66,6 +57,8 @@ import {
   STATIC_OFFLINE_TEMPLATE_SIGNATURES,
 } from './auditRescueRules';
 import './writingWave4Sync.css';
+import { callDesktop, getDesktopBridge, hasDesktopMethod } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export {
   computeCharLcsDiff,
@@ -510,7 +503,7 @@ export async function readLatestPreAuditUncutSnapshot(
   chapterId: string,
 ): Promise<LoadedPreAuditUncutSnapshot | null> {
   if (!chapterId) return null;
-  const desktop = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+  const desktop = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
   const normProj = projectPath ? normalizePath(projectPath) : null;
   const safeStem = chapterId.replace(/[^a-zA-Z0-9_-]/g, '_');
 
@@ -739,8 +732,8 @@ export function AuditRescueDrawer({
       let resolvedManualIntervention: { required: boolean; notice?: string } | null = null;
       let explicitScanError: string | null = null;
 
-      if (activeProjectPath && typeof window !== 'undefined' && window.closureDesktop) {
-        const desktop = window.closureDesktop as unknown as Record<string, unknown>;
+      if (activeProjectPath && typeof window !== 'undefined' && getDesktopBridge()) {
+        const desktop = getDesktopBridge() as unknown as Record<string, unknown>;
         const ipcFn =
           (desktop.setting as Record<string, unknown> | undefined)?.runAuditRescue ??
           desktop.auditRescue;
@@ -1012,8 +1005,8 @@ export function AuditRescueDrawer({
       if (!chapter) return '';
       let snapshotRel = `chapters/.snapshots/${chapter.id}.pre_audit_uncut.md`;
       let savedViaShellIpc = false;
-      if (activeProjectPath && typeof window !== 'undefined' && window.closureDesktop) {
-        const desktop = window.closureDesktop as unknown as Record<string, unknown>;
+      if (activeProjectPath && typeof window !== 'undefined' && getDesktopBridge()) {
+        const desktop = getDesktopBridge() as unknown as Record<string, unknown>;
         const ipcFn =
           (desktop.setting as Record<string, unknown> | undefined)?.runAuditRescue ??
           desktop.auditRescue;
@@ -1062,17 +1055,14 @@ export function AuditRescueDrawer({
       if (
         !savedViaShellIpc &&
         activeProjectPath &&
-        typeof window.closureDesktop?.fs?.writeFile === 'function'
+        hasDesktopMethod('fs', 'writeFile')
       ) {
         const fullSnapPath = `${normalizePath(activeProjectPath)}/${snapshotRel}`;
         try {
-          if (typeof window.closureDesktop.fs.createEntry === 'function') {
-            await window.closureDesktop.fs.createEntry(
-              `${normalizePath(activeProjectPath)}/chapters/.snapshots`,
-              true,
-            );
+          if (hasDesktopMethod('fs', 'createEntry')) {
+            await callDesktop('fs', 'createEntry', `${normalizePath(activeProjectPath)}/chapters/.snapshots`, true);
           }
-          await window.closureDesktop.fs.writeFile(fullSnapPath, uncutSourceText);
+          await callDesktop('fs', 'writeFile', fullSnapPath, uncutSourceText);
         } catch {
           // Keep localStorage snapshot when mock writeFile does not write hidden folders
         }
@@ -1300,7 +1290,7 @@ export function AuditRescueDrawer({
 
       const store = useAppStore.getState();
       store.updateFileContent(manuscriptPath, nextText);
-      if (typeof window.closureDesktop?.fs?.writeFile === 'function') {
+      if (hasDesktopMethod('fs', 'writeFile')) {
         try {
           await store.saveFile(manuscriptPath);
         } catch {
@@ -1411,7 +1401,7 @@ export function AuditRescueDrawer({
     // 2. Apply strictly anchor-bounded replacement to open manuscript
     const store = useAppStore.getState();
     store.updateFileContent(manuscriptPath, nextText);
-    if (typeof window.closureDesktop?.fs?.writeFile === 'function') {
+    if (hasDesktopMethod('fs', 'writeFile')) {
       try {
         await store.saveFile(manuscriptPath);
       } catch {
@@ -1613,25 +1603,14 @@ export function AuditRescueDrawer({
             </section>
 
             {errorBanner && (
-              <MessageBar
-                intent="error"
-                layout="multiline"
-                className="audit-rescue-feedback-bar"
-                data-testid="audit-rescue-feedback"
-              >
-                <MessageBarBody>{errorBanner}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="error" className="audit-rescue-feedback-bar" data-testid="audit-rescue-feedback">
+{errorBanner}
+</AlertBanner>
             )}
 
             {manualIntervention?.required && (
-              <MessageBar
-                intent="warning"
-                layout="multiline"
-                className="audit-rescue-feedback-bar"
-                data-testid="audit-rescue-manual-intervention"
-              >
-                <MessageBarBody>
-                  <div className="audit-rescue-manual-intervention__content">
+              <AlertBanner intent="warning" className="audit-rescue-feedback-bar" data-testid="audit-rescue-manual-intervention">
+<div className="audit-rescue-manual-intervention__content">
                     <strong>{t('auditRescue.manualInterventionTitle')}</strong>
                     <span>
                       {manualIntervention.notice || t('auditRescue.manualInterventionNotice')}
@@ -1650,8 +1629,7 @@ export function AuditRescueDrawer({
                       </Button>
                     </div>
                   </div>
-                </MessageBarBody>
-              </MessageBar>
+</AlertBanner>
             )}
 
             {latestSnapshot && (

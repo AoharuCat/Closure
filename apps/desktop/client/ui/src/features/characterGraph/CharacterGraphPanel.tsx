@@ -30,22 +30,7 @@ import { useVisualStudioStore } from '../../shared/store/visualStudioStore';
 import { useToastStore } from '../../shared/store/toastStore';
 
 const GRAPH_LAYOUT_AUTOSAVE_DEBOUNCE_MS = 1200;
-import {
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  Menu,
-  MenuItem,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Tab,
-  TabList,
-} from '../../shared/components/fluent';
+import { Button, Field, FluentIcon, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, Tab, TabList } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -105,6 +90,7 @@ import type {
   GraphNavigationPort,
   GraphTranslator,
 } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const GraphCanvas = lazy(() => import('./GraphCanvas').then((m) => ({ default: m.GraphCanvas })));
 
@@ -1600,25 +1586,23 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
       </PanelToolbar>
       {props.workspaceNotices}
       {posterNotice && (
-        <MessageBar intent="info" layout="multiline" data-testid="character-poster-notice">
-          <MessageBarBody>{posterNotice}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" data-testid="character-poster-notice">
+{posterNotice}
+</AlertBanner>
       )}
       {notice && (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t(notice)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info">
+{t(notice)}
+</AlertBanner>
       )}
       {commands && <GraphRecovery commands={commands} projectId={context.projectId} t={t} />}
       {(!props.draftsAvailable || Object.keys(props.drafts).length >= MAX_EDGE_DRAFTS) && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            {t('draftCapacity')}
+        <AlertBanner intent="warning">
+{t('draftCapacity')}
             <Button size="small" onClick={props.onDiscardDrafts}>
               {t('discardRetainedDrafts')}
             </Button>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {props.localLayout.issue && (
         <p className="closure-character-graph__status" role="status">
@@ -1626,9 +1610,8 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
         </p>
       )}
       {props.localLayout.needsRebase && (
-        <MessageBar intent="warning" layout="multiline">
-          <MessageBarBody>
-            {t(props.onRefreshLayout ? 'layoutRebaseRequired' : 'layoutReadUnavailable')}
+        <AlertBanner intent="warning">
+{t(props.onRefreshLayout ? 'layoutRebaseRequired' : 'layoutReadUnavailable')}
             {props.onRefreshLayout && (
               <Button
                 size="small"
@@ -1640,8 +1623,7 @@ function GraphWorkspace(props: CharacterGraphPanelProps & DraftProps & LayoutPro
                 {t('layoutRefresh')}
               </Button>
             )}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {(
         dualActive

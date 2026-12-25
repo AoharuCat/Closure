@@ -20,6 +20,7 @@ import {
   type ThemePresetId,
 } from './paletteRules';
 import { MONOSPACE_FONT_FAMILY, uiFontFamily } from './fontFamilies';
+import { getDesktopNamespace } from '../api/callDesktop';
 
 export { uiFontFamily } from './fontFamilies';
 
@@ -30,7 +31,7 @@ export type { ThemePaletteId, ThemePresetId } from './paletteRules';
 export { THEME_PALETTE_IDS } from './paletteRules';
 
 function currentPlatform(): string {
-  return typeof window === 'undefined' ? '' : (window.closureDesktop?.system?.platform ?? '');
+  return typeof window === 'undefined' ? '' : (getDesktopNamespace('system')?.platform ?? '');
 }
 
 /** Bundled defaults with the running platform's missing-glyph fallbacks. */

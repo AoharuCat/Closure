@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { MessageBar, MessageBarBody, MessageBarTitle } from '../fluent';
 import { getKeyEncryptionDiagnostics, type KeyEncryptionDiagnostics } from '../../api/settings';
 import {
   resolveSecretVaultDiagnosticMessage,
   type SecretVaultTranslateFn,
 } from '../../utils/secretVaultError';
+import { AlertBanner } from '../feedback';
 
 type Props = {
   t: SecretVaultTranslateFn;
@@ -33,18 +33,10 @@ export function SecretVaultWarningBanner({ t, className }: Props) {
   if (!notice) return null;
 
   return (
-    <MessageBar
-      intent="warning"
-      layout="multiline"
-      politeness="polite"
-      className={
+    <AlertBanner intent="warning" politeness="polite" className={
         className ? `secret-vault-warning-banner ${className}` : 'secret-vault-warning-banner'
-      }
-      data-testid="secret-vault-warning-banner"
-    >
-      <MessageBarBody>
-        <MessageBarTitle>{notice.title}</MessageBarTitle> {notice.body}
-      </MessageBarBody>
-    </MessageBar>
+      } data-testid="secret-vault-warning-banner" title={<>{notice.title}</>}>
+{notice.body}
+</AlertBanner>
   );
 }

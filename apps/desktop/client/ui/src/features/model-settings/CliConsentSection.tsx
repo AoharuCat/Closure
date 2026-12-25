@@ -7,9 +7,10 @@ import type {
 import { getCliBridgeConsent, setCliBridgeConsent } from '../../shared/api/cliBridge';
 import { fetchAgyBridgeStatus } from '../../shared/api/agyBridge';
 import { useAgyBridgeStore } from '../../shared/store/agyBridgeStore';
-import { Button, FluentIcon, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button, FluentIcon } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import { PROTOCOL_LABEL_KEYS } from './providerLabels';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Props = {
   protocol: CliProtocol;
@@ -105,14 +106,13 @@ export function CliConsentSection({ protocol, hideWhenUnconfigured = false, t }:
         {busy ? t('settings.cliConsentLoading') : view ? t(STATE_KEYS[view.state]) : null}
       </p>
       {error ? (
-        <MessageBar layout="multiline" intent="error" role="alert">
-          <MessageBarBody>{t('settings.cliConsentFailed')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" role="alert">
+{t('settings.cliConsentFailed')}
+</AlertBanner>
       ) : null}
       {view?.state === 'conflict' ? (
-        <MessageBar layout="multiline" intent="warning" role="alert">
-          <MessageBarBody>
-            {t('settings.cliConsentConflictHint')}
+        <AlertBanner intent="warning" role="alert">
+{t('settings.cliConsentConflictHint')}
             {view.conflicts.length > 0 ? (
               <ul>
                 {view.conflicts.map((conflict, index) => (
@@ -120,8 +120,7 @@ export function CliConsentSection({ protocol, hideWhenUnconfigured = false, t }:
                 ))}
               </ul>
             ) : null}
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       ) : null}
       <div className="agy-bridge-actions">
         {view && view.state !== 'ok' && view.state !== 'conflict' ? (

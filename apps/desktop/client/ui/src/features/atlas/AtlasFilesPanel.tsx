@@ -11,19 +11,7 @@ import {
   type AtlasImageControlPoint,
   type MapDocument,
 } from '@closure/shared-contracts/atlas';
-import {
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Select,
-  Spinner,
-} from '../../shared/components/fluent';
+import { Button, Field, FluentIcon, Input, Popover, PopoverSurface, PopoverTrigger, Select, Spinner } from '../../shared/components/fluent';
 import { AtlasPngExportContext } from './editor/atlasPngExport';
 import {
   AtlasPngExportMenuItems,
@@ -32,6 +20,7 @@ import {
 } from './editor/AtlasPngExportMenuItems';
 import type { AtlasMessages } from './messages';
 import type { AtlasFilePort } from './ports';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type PointInput = { pixelX: string; pixelY: string; planeX: string; planeY: string };
 const emptyPoints = (): [PointInput, PointInput, PointInput] => [
@@ -463,35 +452,29 @@ export function AtlasFilesFeedback({ controller }: { controller: AtlasFilesContr
         <p role="status">{f.cancelled}</p>
       )}
       {save?.status === 'rejected' && (
-        <MessageBar intent="warning">
-          <MessageBarBody>
-            {save.writeCompleted ? f.writeCompleted : f.rejected}
+        <AlertBanner intent="warning">
+{save.writeCompleted ? f.writeCompleted : f.rejected}
             <p>{save.message}</p>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {preview?.status === 'rejected' && (
-        <MessageBar intent="warning">
-          <MessageBarBody>
-            {f.rejected}
+        <AlertBanner intent="warning">
+{f.rejected}
             <p>{preview.message}</p>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {unknown && (
-        <MessageBar intent="warning">
-          <MessageBarBody>
-            <p>{f.unknown}</p>
+        <AlertBanner intent="warning">
+<p>{f.unknown}</p>
             <Button size="small" disabled={busy} onClick={() => setUnknown(false)}>
               {f.checkedDestination}
             </Button>
-          </MessageBarBody>
-        </MessageBar>
+</AlertBanner>
       )}
       {error && (
-        <MessageBar intent="error">
-          <MessageBarBody>{error}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{error}
+</AlertBanner>
       )}
       {enabled && preview && 'previewId' in preview && (
         <div className="atlas-preview-card" role="region" aria-label={f.preview}>

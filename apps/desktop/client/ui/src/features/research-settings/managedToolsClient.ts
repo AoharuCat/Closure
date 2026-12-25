@@ -3,11 +3,12 @@ import type {
   ResearchManagedToolActionInput,
   ResearchManagedToolsSnapshot,
 } from '@closure/shared-contracts';
+import { getDesktopBridge, getDesktopNamespace } from '../../shared/api/callDesktop';
 
 const managedToolsSnapshotCache = new WeakMap<object, ResearchManagedToolsSnapshot>();
 
 function getManagedToolsCacheOwner(): object | null {
-  const bridge = window.closureDesktop;
+  const bridge = getDesktopBridge();
   if (!bridge || typeof bridge !== 'object') return null;
   return typeof bridge.research?.getResearchManagedToolsStatus === 'function' ? bridge : null;
 }
@@ -50,7 +51,7 @@ export function createFallbackManagedToolsSnapshot(): ResearchManagedToolsSnapsh
 }
 
 export async function fetchManagedToolsSnapshot(): Promise<ResearchManagedToolsSnapshot> {
-  const fn = window.closureDesktop?.research?.getResearchManagedToolsStatus;
+  const fn = getDesktopNamespace('research')?.getResearchManagedToolsStatus;
   if (typeof fn !== 'function') {
     return createFallbackManagedToolsSnapshot();
   }
@@ -71,7 +72,7 @@ export async function dispatchManagedToolAction(
   input: ResearchManagedToolActionInput,
   current: ResearchManagedToolsSnapshot,
 ): Promise<ResearchManagedToolsSnapshot> {
-  const fn = window.closureDesktop?.research?.runResearchManagedToolAction;
+  const fn = getDesktopNamespace('research')?.runResearchManagedToolAction;
   if (typeof fn !== 'function') {
     if (input.action === 'set-asr-mode') {
       return { ...current, asrMode: input.asrMode };
@@ -89,7 +90,7 @@ export async function dispatchManagedToolAction(
 export function subscribeManagedToolsProgress(
   onProgress: (snapshot: ResearchManagedToolsSnapshot) => void,
 ): () => void {
-  const fn = window.closureDesktop?.research?.onResearchManagedToolsProgress;
+  const fn = getDesktopNamespace('research')?.onResearchManagedToolsProgress;
   if (typeof fn !== 'function') {
     return () => {};
   }

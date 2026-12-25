@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button } from '../../shared/components/fluent';
 import type { GraphCommandController } from './domain/types';
 import type { GraphTranslator } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /** Captured request metadata identifies actions without disclosing source labels. */
 export function GraphRecovery({
@@ -72,9 +73,8 @@ export function GraphRecovery({
   };
   if (!rows.length && !settled.length && !notice) return null;
   return (
-    <MessageBar intent={rows.length ? 'warning' : 'info'} layout="multiline">
-      <MessageBarBody>
-        {notice && <p role="status">{t(notice)}</p>}
+    <AlertBanner intent={rows.length ? 'warning' : 'info'}>
+{notice && <p role="status">{t(notice)}</p>}
         <div className="closure-character-graph__recovery-rows">
           {rows.map((item) => {
             const action = item.status === 'not-found' ? 'retrySameOperation' : 'reconcile';
@@ -152,7 +152,6 @@ export function GraphRecovery({
             {t('forgetSettled')}
           </Button>
         )}
-      </MessageBarBody>
-    </MessageBar>
+</AlertBanner>
   );
 }

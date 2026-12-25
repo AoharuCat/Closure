@@ -13,17 +13,7 @@ import { useDeepInquiryStore } from '../../../shared/store/deepInquiryStore';
 import { useToastStore } from '../../../shared/store/toastStore';
 import { sameProjectPath } from '../../../shared/store/projectRunBusy';
 import { useI18n } from '../../../shared/i18n/useI18n';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-} from '../../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Popover, PopoverSurface, PopoverTrigger } from '../../../shared/components/fluent';
 import { CollapseMotion } from '../../../shared/components/motion';
 import { renderAgentMessageMarkdown } from '../../../shared/utils/markdown';
 import {
@@ -31,6 +21,7 @@ import {
   hasAuthorApplicationBridge,
 } from '../../../shared/api/deepInquiryApi';
 import { AuthorApplicationSection } from '../AuthorApplicationSection';
+import { AlertBanner } from '../../../shared/components/feedback';
 
 export interface SandboxBranchPlanView {
   branchId: string;
@@ -934,19 +925,16 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
 
       <div className="di-report-paper">
         {hasIncomingAtlasHandoff && (
-          <MessageBar intent="info" data-testid="di-report-atlas-handoff-bar">
-            <MessageBarBody>{t('deepCreative.v2.spatial.reportIncomingHandoff')}</MessageBarBody>
-            <MessageBarActions>
-              <Button
+          <AlertBanner intent="info" data-testid="di-report-atlas-handoff-bar" extraActions={<Button
                 size="small"
                 appearance="primary"
                 data-testid="di-report-return-launcher-btn"
                 onClick={() => diCloseRun?.()}
               >
                 {t('deepCreative.v2.spatial.reportReturnToLauncher')}
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
+              </Button>}>
+{t('deepCreative.v2.spatial.reportIncomingHandoff')}
+</AlertBanner>
         )}
         {detectedRoute && projectPath && (
           <div className="di-report-atlas-bar" data-testid="di-atlas-route-preview-bar">
@@ -1001,8 +989,7 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
         </div>
         {stageFeedback && (
           <div className="di-stage-outcome" data-testid="di-stage-apply-feedback">
-            <MessageBar
-              intent={
+            <AlertBanner intent={
                 !stageFeedback.ok || stageFeedback.errors.length > 0
                   ? stageFeedback.error !== 'author-application-lane-unavailable' &&
                     (stageFeedback.applied.some((a) => a.ok) || stageFeedback.stagedCount > 0)
@@ -1011,11 +998,8 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
                   : stageFeedback.applied.length === 0 && stageFeedback.stagedCount === 0
                     ? 'warning'
                     : 'success'
-              }
-              layout="multiline"
-            >
-              <MessageBarBody>
-                {stageFeedback.ok && stageFeedback.errors.length === 0
+              }>
+{stageFeedback.ok && stageFeedback.errors.length === 0
                   ? stageFeedback.applied.length === 0 &&
                     stageFeedback.stagedCount === 0 &&
                     stageFeedback.staged.length === 0
@@ -1032,8 +1016,7 @@ export function DualStyleReportReader({ detail, onJumpToReadingDoc }: DualStyleR
                         staged: stageFeedback.stagedCount || stageFeedback.staged.length,
                       })
                     : t('deepCreative.v2.report.stageOutcomeFailed')}
-              </MessageBarBody>
-            </MessageBar>
+</AlertBanner>
 
             {stageFeedback.applied.length > 0 && (
               <div className="di-stage-outcome__group">

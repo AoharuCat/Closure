@@ -13,6 +13,7 @@ import {
 import { useToastStore } from '../store/toastStore';
 import { requestConfirm } from '../components/shells/requestConfirm';
 import { translate, translateOr } from '../i18n/useI18n';
+import { getDesktopBridge } from '../api/callDesktop';
 
 export const FLUSH_PENDING_EDITS_EVENT = 'closure:flush-pending-edits';
 
@@ -71,7 +72,7 @@ export async function flushAllBeforeSaveOrCommit(options?: { restoreFocus?: bool
  */
 export function useCloseGuard() {
   useEffect(() => {
-    const api = window.closureDesktop;
+    const api = getDesktopBridge();
     if (!api?.system?.onBeforeClose) return;
 
     let preparing = false;

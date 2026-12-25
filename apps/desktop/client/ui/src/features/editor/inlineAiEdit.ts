@@ -34,6 +34,7 @@ import {
   matchesSectionFile,
   stripOuterMarkdownFence,
 } from './inlineStyleContext';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 
 export { resolveChapterAwareEnhancedPolicyTrack, stripOuterMarkdownFence };
 
@@ -640,7 +641,7 @@ export async function requestInlineAiGeneration(
     conditionalFeedbackBlock?: string;
   },
 ): Promise<string> {
-  const bridge = typeof window !== 'undefined' ? window.closureDesktop : undefined;
+  const bridge = typeof window !== 'undefined' ? getDesktopBridge() : undefined;
   if (!bridge || typeof bridge.models?.generateText !== 'function') {
     throw new Error('inline-ai-bridge-unavailable');
   }

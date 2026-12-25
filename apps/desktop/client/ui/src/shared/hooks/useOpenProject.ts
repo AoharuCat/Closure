@@ -4,7 +4,7 @@ import { ensureProjectRegistration } from '../api/projects';
 import { useConfirmStore } from '../store/confirmStore';
 import { useToastStore } from '../store/toastStore';
 import { useI18n } from '../i18n/useI18n';
-import { callDesktop } from '../api/callDesktop';
+import { callDesktop, callDesktopOptional } from '../api/callDesktop';
 
 export function useOpenProject(): () => Promise<void> {
   const openProject = useAppStore((s) => s.openProject);
@@ -24,7 +24,7 @@ export function useOpenProject(): () => Promise<void> {
     }
     if (!dir) return;
 
-    const meta = await window.closureDesktop?.project?.loadProjectMeta(dir);
+    const meta = await callDesktopOptional('project', 'loadProjectMeta', dir);
     let project: ProjectMeta;
     if (meta) {
       project = {
@@ -98,14 +98,14 @@ export function useOpenProject(): () => Promise<void> {
     try {
       if (project.projectId && project.projectId !== meta?.projectId) {
         // Obtained/changed a projectId → persist it (also creates the file if absent).
-        await window.closureDesktop?.project?.saveProjectMeta(dir, {
+        await callDesktopOptional('project', 'saveProjectMeta', dir, {
           ...metaBase,
           projectId: project.projectId,
         });
       } else {
         // Otherwise just guarantee the file exists, without rewriting or bumping
         // the version of an existing project.yaml.
-        await window.closureDesktop?.project?.ensureProjectDocument(dir, metaBase);
+        await callDesktopOptional('project', 'ensureProjectDocument', dir, metaBase);
       }
     } catch {
       // A failed write must not block opening the project.

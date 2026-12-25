@@ -904,18 +904,6 @@
   opacity: 0.5;
 }
 
-@keyframes closure-writing-breathe {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.85);
-  }
-}
-
 .writing-node-row {
   display: flex;
   align-items: center;

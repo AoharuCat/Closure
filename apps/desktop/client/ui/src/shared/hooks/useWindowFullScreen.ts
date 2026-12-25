@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getDesktopNamespace } from '../api/callDesktop';
 
 /**
  * Subscribe to the desktop window's native full-screen state (`isFullScreen` +
@@ -10,7 +11,7 @@ export function useWindowFullScreen(): boolean {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const system = window.closureDesktop?.system;
+    const system = getDesktopNamespace('system');
     if (!system) {
       setIsFullScreen(false);
       return;

@@ -7,7 +7,7 @@ import { useStructureStore } from '../../shared/store/structureStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { useWorldStateStore } from '../../shared/store/worldStateStore';
 import { hasActiveBlockingModal, useModalStackStore } from '../../shared/store/modalStackStore';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useI18n } from '../../shared/i18n/useI18n';
 import {
   Button,

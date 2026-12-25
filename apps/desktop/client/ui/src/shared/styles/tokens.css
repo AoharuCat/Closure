@@ -186,12 +186,8 @@
   --composer-capsule-border: rgba(31, 41, 55, 0.09);
   --composer-capsule-border-focus: rgba(31, 41, 55, 0.17);
   --composer-capsule-outer-ring: rgba(15, 23, 42, 0.035);
-  --composer-capsule-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.055),
-    0 16px 38px rgba(15, 23, 42, 0.035);
-  --composer-capsule-shadow-focus:
-    0 2px 4px rgba(15, 23, 42, 0.05), 0 10px 26px rgba(15, 23, 42, 0.075),
-    0 18px 42px rgba(15, 23, 42, 0.045);
+  --composer-capsule-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.055), 0 16px 38px rgba(15, 23, 42, 0.035);
+  --composer-capsule-shadow-focus: 0 2px 4px rgba(15, 23, 42, 0.05), 0 10px 26px rgba(15, 23, 42, 0.075), 0 18px 42px rgba(15, 23, 42, 0.045);
   --composer-capsule-wallpaper-bg: rgba(255, 255, 255, 0.94);
   --composer-send-bg: #1f2328;
   --composer-send-bg-hover: #32383f;
@@ -225,13 +221,31 @@
   --composer-beam-nebula-2: #a855f7;
   --composer-beam-nebula-3: #ec4899;
   --composer-beam-nebula-4: #4f46e5;
+  --viz-line-0: hsl(218 45% 58%);
+  --viz-line-1: hsl(248 45% 58%);
+  --viz-line-2: hsl(278 45% 58%);
+  --viz-line-3: hsl(308 45% 58%);
+  --viz-line-4: hsl(338 45% 58%);
+  --viz-line-5: hsl(8 45% 58%);
+  --viz-line-6: hsl(38 45% 58%);
+  --viz-line-7: hsl(68 45% 58%);
+  --viz-line-8: hsl(98 45% 58%);
+  --viz-line-9: hsl(128 45% 58%);
+  --viz-line-10: hsl(158 45% 58%);
+  --viz-line-11: hsl(188 45% 58%);
+  --viz-pacing-heat: #e88c3c;
+  --structure-grid-line: rgba(30, 34, 30, 0.05);
+  --structure-pin-shadow: -6px 0 12px -6px rgba(0, 0, 0, 0.18);
+  --structure-darken-base: #000000;
+  --world-axis-physical: hsl(170 45% 32%);
+  --world-axis-cognitive: hsl(230 48% 56%);
+  --world-axis-emotional: hsl(348 62% 50%);
+  --world-axis-relational: hsl(40 75% 42%);
+  --world-axis-factional: hsl(282 45% 55%);
 
-  --font-ui:
-    "Google Sans", "Noto Sans SC", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", sans-serif;
+  --font-ui: "Google Sans", "Noto Sans SC", "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", sans-serif;
   --font-display: var(--font-ui);
-  --font-mono:
-    "Google Sans Code", "Closure CJK Code", ui-monospace, "SFMono-Regular", Consolas,
-    "Noto Sans Mono CJK SC", "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --font-mono: "Google Sans Code", "Closure CJK Code", ui-monospace, "SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", "DejaVu Sans Mono", "Liberation Mono", monospace;
   --inspector-width: 300px;
 }
 
@@ -412,10 +426,8 @@
   --composer-capsule-border: rgba(255, 255, 255, 0.11);
   --composer-capsule-border-focus: rgba(255, 255, 255, 0.22);
   --composer-capsule-outer-ring: rgba(255, 255, 255, 0.045);
-  --composer-capsule-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.36), 0 18px 42px rgba(0, 0, 0, 0.22);
-  --composer-capsule-shadow-focus:
-    0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 30px rgba(0, 0, 0, 0.44), 0 22px 48px rgba(0, 0, 0, 0.26);
+  --composer-capsule-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.36), 0 18px 42px rgba(0, 0, 0, 0.22);
+  --composer-capsule-shadow-focus: 0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 30px rgba(0, 0, 0, 0.44), 0 22px 48px rgba(0, 0, 0, 0.26);
   --composer-capsule-wallpaper-bg: rgba(26, 29, 28, 0.92);
   --composer-send-bg: #f0f2f1;
   --composer-send-bg-hover: #ffffff;
@@ -449,6 +461,24 @@
   --composer-beam-nebula-2: #c084fc;
   --composer-beam-nebula-3: #f472b6;
   --composer-beam-nebula-4: #818cf8;
+  --viz-line-0: hsl(218 45% 66%);
+  --viz-line-1: hsl(248 45% 66%);
+  --viz-line-2: hsl(278 45% 66%);
+  --viz-line-3: hsl(308 45% 66%);
+  --viz-line-4: hsl(338 45% 66%);
+  --viz-line-5: hsl(8 45% 66%);
+  --viz-line-6: hsl(38 45% 66%);
+  --viz-line-7: hsl(68 45% 66%);
+  --viz-line-8: hsl(98 45% 66%);
+  --viz-line-9: hsl(128 45% 66%);
+  --viz-line-10: hsl(158 45% 66%);
+  --viz-line-11: hsl(188 45% 66%);
+  --structure-grid-line: rgba(235, 240, 235, 0.05);
+  --world-axis-physical: hsl(170 45% 60%);
+  --world-axis-cognitive: hsl(230 48% 72%);
+  --world-axis-emotional: hsl(348 62% 68%);
+  --world-axis-relational: hsl(40 80% 60%);
+  --world-axis-factional: hsl(282 45% 72%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -629,11 +659,8 @@
     --composer-capsule-border: rgba(255, 255, 255, 0.11);
     --composer-capsule-border-focus: rgba(255, 255, 255, 0.22);
     --composer-capsule-outer-ring: rgba(255, 255, 255, 0.045);
-    --composer-capsule-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.36), 0 18px 42px rgba(0, 0, 0, 0.22);
-    --composer-capsule-shadow-focus:
-      0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 30px rgba(0, 0, 0, 0.44),
-      0 22px 48px rgba(0, 0, 0, 0.26);
+    --composer-capsule-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.36), 0 18px 42px rgba(0, 0, 0, 0.22);
+    --composer-capsule-shadow-focus: 0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 30px rgba(0, 0, 0, 0.44), 0 22px 48px rgba(0, 0, 0, 0.26);
     --composer-capsule-wallpaper-bg: rgba(26, 29, 28, 0.92);
     --composer-send-bg: #f0f2f1;
     --composer-send-bg-hover: #ffffff;
@@ -667,6 +694,24 @@
     --composer-beam-nebula-2: #c084fc;
     --composer-beam-nebula-3: #f472b6;
     --composer-beam-nebula-4: #818cf8;
+    --viz-line-0: hsl(218 45% 66%);
+    --viz-line-1: hsl(248 45% 66%);
+    --viz-line-2: hsl(278 45% 66%);
+    --viz-line-3: hsl(308 45% 66%);
+    --viz-line-4: hsl(338 45% 66%);
+    --viz-line-5: hsl(8 45% 66%);
+    --viz-line-6: hsl(38 45% 66%);
+    --viz-line-7: hsl(68 45% 66%);
+    --viz-line-8: hsl(98 45% 66%);
+    --viz-line-9: hsl(128 45% 66%);
+    --viz-line-10: hsl(158 45% 66%);
+    --viz-line-11: hsl(188 45% 66%);
+    --structure-grid-line: rgba(235, 240, 235, 0.05);
+    --world-axis-physical: hsl(170 45% 60%);
+    --world-axis-cognitive: hsl(230 48% 72%);
+    --world-axis-emotional: hsl(348 62% 68%);
+    --world-axis-relational: hsl(40 80% 60%);
+    --world-axis-factional: hsl(282 45% 72%);
   }
 }
 

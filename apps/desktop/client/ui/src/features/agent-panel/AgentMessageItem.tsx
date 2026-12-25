@@ -30,7 +30,7 @@ import { readFile } from '../../shared/api/filesystem';
 import { normalizePath } from '../../shared/utils/paths';
 import { parseSafeAgentMarkdownHref } from './agentMarkdownLinks';
 import type { AgentMessage } from '../../shared/store/agentSlice';
-import { nativeForkTarget } from '../../shared/store/agentSessionSlice';
+import { nativeForkTarget } from '../../shared/store/agentSessionHelpers';
 import type { ImageAttachment } from '@closure/shared-contracts';
 import type { Attachment, SelectionAttachment } from '../../shared/types/attachment';
 import { chatImageAbsolutePath } from '../../shared/api/chatImages';
@@ -88,6 +88,7 @@ import {
   type TurnWriteEntryDto,
 } from '../../shared/api/cocreationKernel';
 import { AgentMessageUndoSlot } from '../cocreation/AgentCocreationSlot';
+import { callDesktopOptional } from '../../shared/api/callDesktop';
 
 type Props = {
   manuscriptSessionId?: string;
@@ -404,7 +405,7 @@ function ImageReferenceThumb({
     const fullPath = chatImageAbsolutePath(projectPath, image.path);
     void (async () => {
       try {
-        const payload = await window.closureDesktop?.fs?.readFileBinary?.(fullPath);
+        const payload = await callDesktopOptional('fs', 'readFileBinary', fullPath);
         if (cancelled) return;
         if (payload?.base64) {
           setLoadedUrl(`data:${payload.mimeType};base64,${payload.base64}`);

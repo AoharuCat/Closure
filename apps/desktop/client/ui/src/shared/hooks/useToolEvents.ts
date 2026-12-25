@@ -21,6 +21,7 @@ import { refreshProjectDocument } from '../store/projectSubscription';
 import { removeTypedStorage, STORAGE_KEYS } from '../store/storage';
 import { gitCurrentBranch } from '../api/git';
 import { clearCachedStyleExemplars } from '../api/styleExemplarsApi';
+import { getDesktopBridge } from '../api/callDesktop';
 
 const lazyClearCachedWritingRules = (projectPath: string) => {
   void import('../../features/writing-rules/writingRulesApi').then((m) =>
@@ -118,7 +119,7 @@ export function resolveToolEventFilePath(
 
 export function useToolEvents() {
   useEffect(() => {
-    const api = (window as any).closureDesktop;
+    const api = getDesktopBridge();
     if (!api?.agent?.onToolEvent) return;
 
     let wordCountTimer: ReturnType<typeof setTimeout> | null = null;

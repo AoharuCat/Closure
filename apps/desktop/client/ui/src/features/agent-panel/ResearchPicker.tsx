@@ -12,7 +12,7 @@ import {
 } from '../../shared/components/panel';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { agentSkillSourceBadgeKey } from '../../shared/store/agentSkillSlice';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
 import { AgentFluentIcon } from './fluentAgentIcons';

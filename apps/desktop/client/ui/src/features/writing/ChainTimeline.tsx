@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useManagedTick } from '../../shared/hooks/useManagedTick';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { useI18n } from '../../shared/i18n/useI18n';
@@ -663,11 +664,7 @@ export function ChainRunMetaBar({
   const [tickNow, setTickNow] = useState(() => Date.now());
   const status = run?.status ?? 'running';
   const running = status === 'running';
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setTickNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [running]);
+  useManagedTick(1000, running, () => setTickNow(Date.now()));
   const now = nowProp ?? tickNow;
   const terminal = status === 'completed' || status === 'error' || status === 'aborted';
   const elapsedEnd = terminal && run !== undefined ? run.updatedAt : now;

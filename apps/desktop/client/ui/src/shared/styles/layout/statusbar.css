@@ -123,15 +123,6 @@
   text-decoration: underline;
 }
 
-@keyframes closure-status-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .status-bar-git-dirty {
   border: none;
   background: transparent;

@@ -18,6 +18,7 @@ import {
 import { isLocalEmbeddingAvailableOrActive } from '../kb-index/sdkNwmController';
 import { refValue, retrievalModelKeys, staleOption, type RolesT } from './rolesModel';
 import type { CliModelDiscoveries } from './useCliModelDiscovery';
+import { hasDesktopMethod } from '../../shared/api/callDesktop';
 
 type Props = {
   t: RolesT;
@@ -164,7 +165,7 @@ export function RolesRetrievalGroup({
     if (localEmbeddingStatus) return;
     if (
       typeof window === 'undefined' ||
-      typeof window.closureDesktop?.localMl?.embeddingRead !== 'function'
+      !hasDesktopMethod('localMl', 'embeddingRead')
     ) {
       return;
     }

@@ -1,5 +1,5 @@
 import type { AgentDiffSlice } from './agentDiffSlice';
-import type { AgentSessionSlice } from './agentSessionSlice';
+import type { AgentSessionSlice } from './agentSession/types';
 import type { ChapterDerivationSlice } from './chapterDerivationSlice';
 import type { ChapterReviewState } from './chapterReviewTypes';
 import type { CreativeFieldsSlice } from './creativeFieldsSlice';

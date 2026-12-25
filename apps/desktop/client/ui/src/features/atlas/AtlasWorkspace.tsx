@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AtlasWorkspaceSession } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { atlasWorkspaceApi } from '../../shared/api/atlasWorkspace';
 import { atlasToolEventSource } from '../../shared/api/atlasEvents';
-import { Button, FluentIcon, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button, FluentIcon } from '../../shared/components/fluent';
 import {
   PanelBody,
   PanelEmpty,
@@ -25,6 +25,7 @@ import { createAtlasWorkspaceHost } from './atlasWorkspaceHost';
 import { AtlasReadingPanel } from './AtlasReadingPanel';
 import { useAtlasMessages } from './messages';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const KNOWN_ORIGIN_PAGES = new Set([
   'overview',
@@ -194,9 +195,9 @@ function AtlasAuthorWorkspace({
               <PanelLoading label={t('atlas.workspace.opening')} />
             ) : (
               <>
-                <MessageBar intent="warning" layout="multiline">
-                  <MessageBarBody>{t('atlas.workspace.unavailable')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning">
+{t('atlas.workspace.unavailable')}
+</AlertBanner>
                 <Button onClick={() => void open()}>{t('atlas.workspace.retry')}</Button>
               </>
             )}

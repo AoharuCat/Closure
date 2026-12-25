@@ -17,6 +17,7 @@ import {
 import { normalizeProjectPathForCompare, sameProjectPath } from './projectRunBusy';
 import { registerProjectReset } from './resetRegistry';
 import { storage } from './storage';
+import { getDesktopBridge } from '../api/callDesktop';
 
 const loadWritingRulesApi = () => import('../../features/writing-rules/writingRulesApi');
 
@@ -48,7 +49,7 @@ const projectLeaderPersonaMutationSeqByPath = new Map<string, number>();
 
 function getDesktopBridge(): Record<string, any> | undefined {
   if (typeof window === 'undefined') return undefined;
-  return window.closureDesktop as unknown as Record<string, any> | undefined;
+  return getDesktopBridge() as unknown as Record<string, any> | undefined;
 }
 
 export function contentModeFromProfile(profile: BookDistributionProfile): ProjectContentMode {

@@ -25,23 +25,7 @@ import {
   PanelShell,
   PanelToolbar,
 } from '../../shared/components/panel';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
-  TableSelectionCell,
-} from '../../shared/components/fluent';
+import { Badge, Button, Checkbox, FluentIcon, Input, Select, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TableSelectionCell } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
@@ -56,6 +40,7 @@ import {
 import { useEnhancedGenerationRuntime } from '../../shared/hooks/useEnhancedGenerationRuntime';
 import { isSandboxShowcaseMeta } from '../tour/sandboxGuard';
 import { SourceUpdateAxisUsageSection } from './SourceUpdateAxisUsageSection';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const LazyFocusedRepairSection = lazy(() =>
   import('./FocusedRepairSection').then((m) => ({ default: m.FocusedRepairSection })),
@@ -374,9 +359,9 @@ export function SourceUpdatesWorkspace() {
                 stageList(row)
               )}
               {row && row.sourceState.status !== 'current' && (
-                <MessageBar intent="warning">
-                  <MessageBarBody>{t('sourceUpdates.sourceUnavailable')}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning">
+{t('sourceUpdates.sourceUnavailable')}
+</AlertBanner>
               )}
               <p className="source-updates-note">{t('sourceUpdates.diagnosticsReadOnly')}</p>
               <Button
@@ -623,9 +608,8 @@ export function SourceUpdatesWorkspace() {
             />
           )}
           {(state.pending || state.resume) && (
-            <MessageBar intent="warning">
-              <MessageBarBody>
-                {t('sourceUpdates.pendingNotice')}
+            <AlertBanner intent="warning">
+{t('sourceUpdates.pendingNotice')}
                 <Button
                   disabled={state.busy || state.controlBusy}
                   onClick={() => {
@@ -644,14 +628,12 @@ export function SourceUpdatesWorkspace() {
                     {t('sourceUpdates.resend')}
                   </Button>
                 )}
-              </MessageBarBody>
-            </MessageBar>
+</AlertBanner>
           )}
           <h3 className="source-updates-subtitle">{t('sourceUpdates.recent')}</h3>
           {state.historyReadFailed && (
-            <MessageBar intent="error">
-              <MessageBarBody>
-                {t('sourceUpdates.errors.historyReadFailed')}
+            <AlertBanner intent="error">
+{t('sourceUpdates.errors.historyReadFailed')}
                 <Button
                   appearance="subtle"
                   size="small"
@@ -661,8 +643,7 @@ export function SourceUpdatesWorkspace() {
                 >
                   {t('sourceUpdates.refresh')}
                 </Button>
-              </MessageBarBody>
-            </MessageBar>
+</AlertBanner>
           )}
           {state.tasks.map((task) => (
             <Button

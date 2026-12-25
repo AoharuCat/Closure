@@ -26,6 +26,7 @@ import {
   type TimelineChapterMeta,
   type TimelineEpisodeMeta,
 } from './buildCardEvolutionTimelineModel';
+import { getDesktopBridge } from '../../../shared/api/callDesktop';
 
 const DEFAULT_GRAPH_BUDGET = Object.freeze({
   maxNodes: 24,
@@ -36,7 +37,7 @@ const DEFAULT_GRAPH_BUDGET = Object.freeze({
 
 function readDesktop() {
   if (typeof window === 'undefined') return undefined;
-  return window.closureDesktop;
+  return getDesktopBridge();
 }
 
 export interface CardEvolutionTimelineProps {

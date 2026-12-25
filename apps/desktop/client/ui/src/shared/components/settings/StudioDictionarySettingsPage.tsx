@@ -8,6 +8,7 @@
  * (zero inline `style={{}}`, zero raw colors, zero raw `<select>`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { getDesktopNamespace } from '../../api/callDesktop';
 import {
   BUILTIN_COMMUNITY_DICTIONARY_PACK_CATALOG,
   BUILTIN_VISUAL_CREDIT_ATTRIBUTIONS,
@@ -26,22 +27,7 @@ import {
   type VisualDictionaryScopePreferences,
   type VisualTagCategory,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  ProgressBar,
-  Select,
-  Spinner,
-  Switch,
-  Tab,
-  TabList,
-  Textarea,
-} from '../fluent';
+import { Badge, Button, Field, FluentIcon, Input, ProgressBar, Select, Spinner, Switch, Tab, TabList, Textarea } from '../fluent';
 import { OptionalVisualToolsSection } from './OptionalVisualToolsSection';
 import { ContentTransition } from '../motion';
 import { SettingsCard, SettingsExpander, SettingsGroup, SettingsPageHeader } from './SettingsCard';
@@ -60,6 +46,7 @@ import { useAppStore } from '../../store/appStore';
 import { useVisualStudioStore } from '../../store/visualStudioStore';
 import { sameProjectPath } from '../../store/projectRunBusy';
 import './studioDictionarySettings.css';
+import { AlertBanner } from '../feedback';
 
 // ── Backward-compatible public exports preserved for external callers/tests ──
 
@@ -254,8 +241,8 @@ function formatNumber(n: number): string {
 function getFileLocalPath(file: File): string {
   try {
     const fn = (
-      window as unknown as { closureDesktop?: { fs?: { pathForFile?: (f: File) => string } } }
-    ).closureDesktop?.fs?.pathForFile;
+      getDesktopNamespace('fs') as { pathForFile?: (f: File) => string } | undefined
+    )?.pathForFile;
     if (typeof fn === 'function') {
       const resolved = fn(file);
       if (resolved) return resolved;
@@ -872,9 +859,9 @@ export function StudioDictionarySettingsPage({ t }: Props) {
       />
 
       {notice && (
-        <MessageBar intent={notice.intent} data-testid="visual-settings-notice">
-          <MessageBarBody>{notice.text}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={notice.intent} data-testid="visual-settings-notice">
+{notice.text}
+</AlertBanner>
       )}
 
       <TabList

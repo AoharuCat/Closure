@@ -6,9 +6,10 @@ import type {
   GlobalMaterialRunBudgetSnapshot,
   GlobalMaterialRunBudgetUpdate,
 } from '@closure/shared-contracts';
+import { getDesktopNamespace } from './callDesktop';
 
 function api() {
-  const bridge = window.closureDesktop?.localMl;
+  const bridge = getDesktopNamespace('localMl');
   if (!bridge) throw new Error('embedding-settings-unavailable');
   return bridge;
 }

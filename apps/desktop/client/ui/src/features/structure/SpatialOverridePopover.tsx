@@ -14,6 +14,7 @@ import { translate, useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { isSceneGraphLike } from './layout';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export const SPATIAL_OVERRIDE_REASON_KEYS = [
   'omit_travel',
@@ -141,7 +142,7 @@ export async function persistSpatialArtOverride(
   });
   const saved = await state.saveSceneGraph(nextGraph);
   const projectPath = useAppStore.getState().currentProject?.path;
-  if (projectPath && typeof window !== 'undefined' && window.closureDesktop?.atlas) {
+  if (projectPath && typeof window !== 'undefined' && getDesktopNamespace('atlas')) {
     void useAtlasEcosystemStore.getState().refreshAtlasContinuityIssues(projectPath);
   }
   return saved;
@@ -155,7 +156,7 @@ export async function revokeSpatialArtOverride(issue: SpatialContinuityIssue): P
   const nextGraph = removeSpatialArtOverride(raw as SceneGraph, issue);
   const saved = await state.saveSceneGraph(nextGraph);
   const projectPath = useAppStore.getState().currentProject?.path;
-  if (projectPath && typeof window !== 'undefined' && window.closureDesktop?.atlas) {
+  if (projectPath && typeof window !== 'undefined' && getDesktopNamespace('atlas')) {
     void useAtlasEcosystemStore.getState().refreshAtlasContinuityIssues(projectPath);
   }
   return saved;

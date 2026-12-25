@@ -35,19 +35,12 @@ import {
   OUTLINE_UNDO_SCOPE,
   type EpisodeUpdatePatch,
 } from './outlinePanelModel';
-import { isProjectRunActive } from '../../shared/store/agentSessionSlice';
+import { isProjectRunActive } from '../../shared/store/agentSessionHelpers';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { isOutlineEditableTarget, useOutlineHistoryBinding } from './outlineHistoryRegistration';
 import { EmptyState } from '../../shared/components/EmptyState';
 import { PanelLoading } from '../../shared/components/panel';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { dispatchDeepCreativeHandoff } from '../../shared/utils/deepCreativeEntryBridge';
 import { useRetainedItem } from '../../shared/components/detail-pane';
 import { isReducedMotion } from '../../shared/components/motion';
@@ -81,6 +74,7 @@ import {
   type KeyedItem,
   type KeyedTurningPoint,
 } from '../outline/OutlineListSections';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type OutlineV2 = z.infer<typeof outlineV2Schema>;
 type OutlinePhase = z.infer<typeof outlinePhaseSchema>;
@@ -1595,31 +1589,15 @@ export function OutlineEditor() {
             className={`outline-content${activeViewMode === 'sandbox' ? ' outline-content--sandbox' : ''}`}
           >
             {isSandboxShowcase ? (
-              <MessageBar
-                intent="info"
-                layout="multiline"
-                className="outline-lockbar"
-                role="status"
-                data-testid="outline-sandbox-readonly-banner"
-                data-outline-locked
-              >
-                <MessageBarBody>{t('outlinePage.sandboxReadonlyBanner')}</MessageBarBody>
-              </MessageBar>
+              <AlertBanner intent="info" className="outline-lockbar" role="status" data-testid="outline-sandbox-readonly-banner" data-outline-locked>
+{t('outlinePage.sandboxReadonlyBanner')}
+</AlertBanner>
             ) : outlineLocked ? (
-              <MessageBar
-                intent="warning"
-                layout="multiline"
-                className="outline-lockbar"
-                role="status"
-                data-outline-locked
-              >
-                <MessageBarBody>{t('outlinePage.lockedBanner')}</MessageBarBody>
-                <MessageBarActions>
-                  <Button size="small" onClick={() => toggleFieldLock('outline')}>
+              <AlertBanner intent="warning" className="outline-lockbar" role="status" data-outline-locked extraActions={<Button size="small" onClick={() => toggleFieldLock('outline')}>
                     {t('outlinePage.unlock')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
+                  </Button>}>
+{t('outlinePage.lockedBanner')}
+</AlertBanner>
             ) : null}
 
             <Ch13DualModeStrip

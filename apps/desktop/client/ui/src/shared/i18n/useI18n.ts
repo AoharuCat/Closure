@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getDesktopNamespace } from '../api/callDesktop';
 import {
   availableLocales as manifestLocales,
   i18nFeatureDomains as manifestFeatureDomains,
@@ -401,13 +402,9 @@ export function translateOr(
 
 /* ── 检测系统语言（精准映射全部 10 大主流 LTR 语言） ── */
 export function detectSystemLocale(): SupportedLocale {
-  const win =
-    typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : undefined;
-  const electronLocale = win?.closureDesktop as
-    | { system?: { getLocale?: () => string } }
-    | undefined;
+  const sys = getDesktopNamespace('system') as { getLocale?: () => string } | undefined;
   const navLang = typeof navigator !== 'undefined' ? navigator.language : undefined;
-  const raw = electronLocale?.system?.getLocale?.() ?? navLang ?? DEFAULT_FALLBACK_LOCALE;
+  const raw = sys?.getLocale?.() ?? navLang ?? DEFAULT_FALLBACK_LOCALE;
   return normalizeLocaleTag(raw, availableLocales);
 }
 

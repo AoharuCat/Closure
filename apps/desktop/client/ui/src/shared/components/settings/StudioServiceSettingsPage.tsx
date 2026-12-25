@@ -1,14 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Spinner,
-} from '../fluent';
+import { Badge, Button, FluentIcon, Input, Select, Spinner } from '../fluent';
 import { useAppStore } from '../../store/appStore';
 import { writeTypedJsonStorage } from '../../store/storage';
 import { SettingsCard, SettingsGroup, SettingsPageHeader } from './SettingsCard';
@@ -29,6 +20,7 @@ import {
   type UsageStats,
   type VerifiedSubscription,
 } from './studioServiceClient';
+import { AlertBanner } from '../feedback';
 
 export {
   NOVELAI_OFFICIAL_BASE_URL,
@@ -470,13 +462,9 @@ export function StudioServiceSettingsPage({ t }: Props) {
         </SettingsCard>
 
         {serviceNotice ? (
-          <MessageBar
-            intent={serviceNotice.intent}
-            role={serviceNotice.intent === 'error' ? 'alert' : 'status'}
-            layout="multiline"
-          >
-            <MessageBarBody>{serviceNotice.text}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={serviceNotice.intent} role={serviceNotice.intent === 'error' ? 'alert' : 'status'}>
+{serviceNotice.text}
+</AlertBanner>
         ) : null}
       </SettingsGroup>
 

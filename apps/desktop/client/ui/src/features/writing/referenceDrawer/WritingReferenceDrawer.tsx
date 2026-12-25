@@ -28,6 +28,7 @@ import type {
   ChapterAlignedReferenceResult,
   ReferenceHorizonMode,
 } from './useChapterAlignedReference';
+import { callDesktop, hasDesktopMethod } from '../../../shared/api/callDesktop';
 
 const DRAWER_WIDTH_STORAGE_KEY = STORAGE_KEYS.writingReferenceDrawerWidth;
 const DRAWER_WIDTH_DEFAULT = 328;
@@ -721,8 +722,7 @@ export function WritingReferenceDrawer({
                           )}
                           {((rel.graphContext &&
                             rel.graphEvidence?.navigationRef &&
-                            typeof window.closureDesktop?.characterGraph
-                              ?.openCharacterGraphEvidence === 'function') ||
+                            hasDesktopMethod('characterGraph', 'openCharacterGraphEvidence')) ||
                             Boolean(rel.sourceChapterId)) && (
                             <Button
                               type="button"
@@ -733,21 +733,18 @@ export function WritingReferenceDrawer({
                                 if (
                                   rel.graphContext &&
                                   rel.graphEvidence?.navigationRef &&
-                                  typeof window.closureDesktop?.characterGraph
-                                    ?.openCharacterGraphEvidence === 'function'
+                                  hasDesktopMethod('characterGraph', 'openCharacterGraphEvidence')
                                 ) {
                                   const ctx = rel.graphContext;
                                   const ev = rel.graphEvidence;
                                   void (async () => {
                                     try {
                                       const navRes =
-                                        await window.closureDesktop.characterGraph.openCharacterGraphEvidence(
-                                          {
+                                        await callDesktop('characterGraph', 'openCharacterGraphEvidence', {
                                             requestId: randomUUID(),
                                             context: ctx,
                                             evidence: ev,
-                                          },
-                                        );
+                                          });
                                       if (navRes && activeProjectId && activeProjectPath) {
                                         characterGraphNavigationRoute(
                                           activeProjectId,

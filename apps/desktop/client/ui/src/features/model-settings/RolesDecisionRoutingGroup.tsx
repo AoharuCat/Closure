@@ -9,17 +9,7 @@ import {
   type ModelRef,
   type OptionalFallbackDecisionStage,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Select,
-  Switch,
-  type FluentIconName,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Select, Switch, type FluentIconName } from '../../shared/components/fluent';
 import { SettingsCard, SettingsGroup } from '../../shared/components/settings/SettingsCard';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
 import { localizeDecisionRoutingIssue } from './providerLabels';
@@ -33,6 +23,7 @@ import {
   type RolesT,
 } from './rolesModel';
 import type { RolesSave } from './useRolesSave';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export type RolesDecisionRoutingGroupProps = {
   t: RolesT;
@@ -311,40 +302,32 @@ export function RolesDecisionRoutingGroup({
         </div>
 
         {!validation.ok ? (
-          <MessageBar layout="multiline" intent="warning" role="alert">
-            <MessageBarBody>
-              <span>{t('modelRoles.decisionRoutingStaleHint')}</span>
-              <ul className="model-roles-issue-list">
-                {uniqueIssues.map((msg) => (
-                  <li key={msg}>{msg}</li>
-                ))}
-              </ul>
-            </MessageBarBody>
-            <MessageBarActions>
-              <Button
+          <AlertBanner intent="warning" role="alert" extraActions={<Button
                 type="button"
                 size="small"
                 appearance="secondary"
                 onClick={clearStaleDecisionRefs}
               >
                 {t('modelRoles.decisionClearStaleAction')}
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
+              </Button>}>
+<span>{t('modelRoles.decisionRoutingStaleHint')}</span>
+              <ul className="model-roles-issue-list">
+                {uniqueIssues.map((msg) => (
+                  <li key={msg}>{msg}</li>
+                ))}
+              </ul>
+</AlertBanner>
         ) : hasUnpersistedEdit ? (
-          <MessageBar layout="multiline" intent="info" role="status">
-            <MessageBarBody>{t('modelRoles.enhancedReadyToSaveHint')}</MessageBarBody>
-            <MessageBarActions>
-              <Button
+          <AlertBanner intent="info" role="status" extraActions={<Button
                 type="button"
                 size="small"
                 appearance="primary"
                 onClick={() => applyDraft(draft)}
               >
                 {t('settings.save')}
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
+              </Button>}>
+{t('modelRoles.enhancedReadyToSaveHint')}
+</AlertBanner>
         ) : null}
 
         <SettingsCard

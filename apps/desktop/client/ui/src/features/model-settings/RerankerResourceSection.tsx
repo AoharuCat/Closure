@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ModelConfig } from '@closure/shared-contracts';
-import { Button, MessageBar, MessageBarBody } from '../../shared/components/fluent';
+import { Button } from '../../shared/components/fluent';
 import { modelDisplayName } from '../../shared/model/modelDisplay';
 import { useAppStore } from '../../shared/store/appStore';
 import { useRerankerResourceStore } from '../../shared/store/rerankerResourceStore';
@@ -11,6 +11,7 @@ import {
   formatRerankerDisplayModel,
   formatRerankerErrorCode,
 } from './RerankerResourceCard';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Props = {
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -89,9 +90,9 @@ export function RerankerResourceSection({ t, modelConfig, onOpenAssignments }: P
         }
         alertSlot={
           error ? (
-            <MessageBar intent="error" layout="multiline">
-              <MessageBarBody>{formatRerankerErrorCode(t, error)}</MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error">
+{formatRerankerErrorCode(t, error)}
+</AlertBanner>
           ) : undefined
         }
         detailsLabel={t('rerankerResource.details')}

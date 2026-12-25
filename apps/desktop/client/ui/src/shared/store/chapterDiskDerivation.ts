@@ -12,6 +12,7 @@ import type { ChapterRuleOverrides } from '@closure/shared-contracts';
 import type { ChapterStatus, NovelChapterMeta, SectionMeta } from './novelChapterTypes';
 import { normalizePath } from '../utils/paths';
 import { stripFrontmatter } from '../utils/frontmatter';
+import { getDesktopBridge } from '../api/callDesktop';
 
 export type ProjectShellSnapshot = {
   projectId: string;
@@ -63,7 +64,7 @@ export type DesktopAsyncShellBridge = {
 
 export function getAsyncShellBridge(): typeof window.closureDesktop | undefined {
   if (typeof window === 'undefined') return undefined;
-  return window.closureDesktop;
+  return getDesktopBridge();
 }
 
 export type NovelChapterWithOverrides = NovelChapterMeta & {
@@ -396,7 +397,7 @@ async function deriveChaptersFromDiskFallback(
   projectPath: string,
   existingChapters: NovelChapterWithOverrides[] = [],
 ): Promise<NovelChapterWithOverrides[]> {
-  const api = window.closureDesktop;
+  const api = getDesktopBridge();
   if (!projectPath || !api?.fs?.readDirectory) return existingChapters;
 
   let entries: FileTreeEntry[];

@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import {
-  Badge,
-  Button,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Textarea,
-} from '../../shared/components/fluent';
+import { Badge, Button, Field, FluentIcon, Input, Select, Textarea } from '../../shared/components/fluent';
 import { AppDrawer, EmptyState, LoadingState, showAppToast } from '../../shared/components/shells';
 import {
   getForeshadowGantt,
@@ -26,6 +16,7 @@ import type { NovelChapterMeta } from '../../shared/store/novelChapterTypes';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { clampPercent, localizeCocreationError } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface ForeshadowGanttChartProps {
   projectPath?: string;
@@ -416,9 +407,9 @@ export function ForeshadowGanttChart({
       </div>
 
       {error && (
-        <MessageBar intent="error" layout="multiline" role="alert">
-          <MessageBarBody>{error}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
       )}
 
       {showForm && !readOnly && (

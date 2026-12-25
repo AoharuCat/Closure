@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  Button,
-  Combobox,
-  Field,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Option,
-  Select,
-} from '../../shared/components/fluent';
+import { Button, Combobox, Field, Input, Option, Select } from '../../shared/components/fluent';
 import { DetailPane } from '../../shared/components/detail-pane';
 import { buildCharacterChoiceLabelMap } from './characterDisplayLabels';
 import type { AuthoredGraphEdge, GraphCommandController, GraphContext } from './domain/types';
 import type { GraphCharacterChoices, GraphTranslator } from './uiTypes';
+import { AlertBanner } from '../../shared/components/feedback';
 
 const RELATION_TYPES = [
   'family',
@@ -187,9 +179,9 @@ export function AddRelationshipForm({
       meta={t('sourceCharacter', { name: source?.card.name ?? draft.sourceNodeId })}
     >
       {notice && (
-        <MessageBar intent="info" layout="multiline">
-          <MessageBarBody>{t(notice)}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info">
+{t(notice)}
+</AlertBanner>
       )}
       {!writable && (
         <p>{t(context.mode !== 'authored' ? 'readOnly' : 'currentCharactersUnavailable')}</p>

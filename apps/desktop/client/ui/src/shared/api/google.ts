@@ -5,6 +5,7 @@ import {
   type GoogleCredentialView,
   type GoogleCredentialSelection,
 } from '@closure/shared-contracts';
+import { getDesktopBridge } from './callDesktop';
 
 /** Main owns the picker, secret import and encrypted storage; renderer receives only this reference. */
 export async function selectGoogleCredential(
@@ -12,7 +13,7 @@ export async function selectGoogleCredential(
 ): Promise<GoogleCredentialView | null> {
   const selection = googleCredentialSelectionSchema.parse(input);
   const result = await (
-    window.closureDesktop as typeof window.closureDesktop & GoogleDesktopApi
+    getDesktopBridge() as typeof window.closureDesktop & GoogleDesktopApi
   ).settings.selectGoogleCredential(selection);
   if (result === null) return null;
   const view = googleCredentialViewSchema.parse(result);

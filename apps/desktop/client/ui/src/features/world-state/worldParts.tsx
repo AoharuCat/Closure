@@ -17,20 +17,13 @@ import type {
   WorldPatchAxis,
   WorldSimPatch,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  ToggleButton,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, ToggleButton, Tooltip } from '../../shared/components/fluent';
 import { CollapseMotion } from '../../shared/components/motion';
 import { WORLD_AXES, type WorldAxisToggles } from '../../shared/store/worldStateStore';
 import { WorldPatchValue } from './worldPatchValue';
 import type { WorldSceneChapterTarget } from './worldSceneJump';
 import { axisLabel, humanizeWorldPath, worldOpLabel, type Translate } from './worldLabels';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /**
  * 窗口化行高模型估计（px）——保守偏大吸收换行方差，配合 overscan 兜住可见区。**改行高 /
@@ -258,19 +251,16 @@ export function WorldErrorStrip({
   t: Translate;
 }) {
   return (
-    <MessageBar intent="error" layout="multiline" className="world-error-strip">
-      <MessageBarBody>{error}</MessageBarBody>
-      <MessageBarActions>
-        <Button
+    <AlertBanner intent="error" className="world-error-strip" extraActions={<Button
           size="small"
           appearance="subtle"
           icon={<FluentIcon name="refresh" />}
           onClick={onRetry}
         >
           {t('worldState.retry')}
-        </Button>
-      </MessageBarActions>
-    </MessageBar>
+        </Button>}>
+{error}
+</AlertBanner>
   );
 }
 

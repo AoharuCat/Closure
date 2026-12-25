@@ -3,12 +3,13 @@ import type {
   ChatGPTActionResult,
   ChatGPTDesktopApi,
 } from '@closure/shared-contracts/contracts/chatgpt';
+import { getDesktopNamespace } from './callDesktop';
 
 async function invoke<K extends keyof ChatGPTDesktopApi>(
   method: K,
   ...args: Parameters<ChatGPTDesktopApi[K]>
 ): Promise<ChatGPTActionResult> {
-  const api = window.closureDesktop?.models;
+  const api = getDesktopNamespace('models');
   if (!api?.[method]) return { ok: false, error: 'integration-unavailable' };
   try {
     const call = api[method] as (...input: Parameters<ChatGPTDesktopApi[K]>) => Promise<unknown>;

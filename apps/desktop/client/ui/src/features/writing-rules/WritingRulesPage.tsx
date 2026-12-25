@@ -18,16 +18,7 @@ import { presetHubApi } from '../../shared/api/presetHubApi';
 import { WritingRulesTavernBadge } from './WritingRulesTavernBadge';
 import { isR18UnlockedProfile, isWritingStyleEstablished } from './builtInSuites';
 import { ContentModeSwitchConfirmDialog } from '../overview/ContentModeSwitchConfirmDialog';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Select,
-  Tab,
-  TabList,
-  Tooltip,
-} from '../../shared/components/fluent';
+import { Button, FluentIcon, Select, Tab, TabList, Tooltip } from '../../shared/components/fluent';
 import { PanelEmpty, PanelHeader } from '../../shared/components/panel';
 import { ContentTransition } from '../../shared/components/motion';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
@@ -65,6 +56,7 @@ import {
   type StyleMdComplementStatus,
 } from './writingRulesApi';
 import './WritingRulesPage.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export { extractGenreTags };
 
@@ -927,13 +919,9 @@ export function WritingRulesPage() {
       </TabList>
 
       {isSandboxShowcase && (
-        <MessageBar
-          intent="info"
-          layout="multiline"
-          data-testid="writing-rules-sandbox-readonly-banner"
-        >
-          <MessageBarBody>{t('writingRulesStudio.page.sandboxReadonlyBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" data-testid="writing-rules-sandbox-readonly-banner">
+{t('writingRulesStudio.page.sandboxReadonlyBanner')}
+</AlertBanner>
       )}
 
       <div className="wr-scroll-body">

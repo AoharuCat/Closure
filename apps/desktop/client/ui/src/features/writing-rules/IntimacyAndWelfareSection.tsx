@@ -8,20 +8,8 @@ import {
   type PlatformCompliantWelfareConfig,
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
-import {
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-  Radio,
-  RadioGroup,
-  Select,
-  Switch,
-  Textarea,
-} from '../../shared/components/fluent';
-import { InlineNotice } from '../../shared/components/feedback';
+import { Button, FluentIcon, Radio, RadioGroup, Select, Switch, Textarea } from '../../shared/components/fluent';
+import { InlineNotice, AlertBanner } from '../../shared/components/feedback';
 import { useAppStore } from '../../shared/store/appStore';
 import {
   evaluateEnhancedReadiness,
@@ -225,17 +213,7 @@ export function IntimacyAndWelfareSection({
           </div>
 
           {isAdultNativeMode && !enhancedReadiness.r18ReadyForAdultMode ? (
-            <MessageBar
-              layout="multiline"
-              intent="warning"
-              data-testid="intimacy-r18-enhanced-guide"
-            >
-              <MessageBarBody>
-                <MessageBarTitle>{t('modelRoles.r18ReadinessBannerTitle')}</MessageBarTitle>{' '}
-                {t('modelRoles.r18ReadinessMissingDesc')}
-              </MessageBarBody>
-              <MessageBarActions>
-                <Button
+            <AlertBanner intent="warning" data-testid="intimacy-r18-enhanced-guide" title={<>{t('modelRoles.r18ReadinessBannerTitle')}</>} extraActions={<Button
                   type="button"
                   size="small"
                   appearance="secondary"
@@ -247,9 +225,10 @@ export function IntimacyAndWelfareSection({
                   }}
                 >
                   {t('modelRoles.r18ReadinessJumpAction')}
-                </Button>
-              </MessageBarActions>
-            </MessageBar>
+                </Button>}>
+{' '}
+                {t('modelRoles.r18ReadinessMissingDesc')}
+</AlertBanner>
           ) : null}
 
           <div className="wr-title-controls-grid">

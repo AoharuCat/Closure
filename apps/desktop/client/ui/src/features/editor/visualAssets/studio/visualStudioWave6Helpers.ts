@@ -24,6 +24,7 @@ import type {
 import type { VisualStudioApiResult } from '../../../../shared/api/visualStudioApi';
 import { normalizeProjectPathForCompare } from '../../../../shared/store/projectRunBusy';
 import type { CoverKonvaLayoutDraft } from './visualStudioDraftStore';
+import { getDesktopBridge } from '../../../../shared/api/callDesktop';
 
 const OPUS_FREE_MAX_PIXELS = 1_048_576;
 const OPUS_FREE_MAX_STEPS = 28;
@@ -97,7 +98,7 @@ interface ExtendedVisualStudioPreloadBridge {
 
 function readExtendedVisualBridge(): ExtendedVisualStudioPreloadBridge | undefined {
   if (typeof window === 'undefined') return undefined;
-  return (window.closureDesktop as { visualStudio?: ExtendedVisualStudioPreloadBridge } | undefined)
+  return (getDesktopBridge() as { visualStudio?: ExtendedVisualStudioPreloadBridge } | undefined)
     ?.visualStudio;
 }
 

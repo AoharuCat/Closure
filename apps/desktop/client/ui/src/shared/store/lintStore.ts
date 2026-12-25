@@ -14,6 +14,7 @@ import { flushPendingEditorContent } from './editorContentFlush';
 import { translate } from '../i18n/useI18n';
 import { lintApplyFix, lintClassify, lintModelProbe, lintScanFull } from '../api/lint';
 import { useAppStore } from './appStore';
+import { callDesktop, getDesktopNamespace } from '../api/callDesktop';
 
 export type LintSeverityFilter = 'all' | 'high' | 'medium' | 'low';
 
@@ -139,10 +140,10 @@ async function reloadWrittenFilesSafely(
       if (
         typeof state.reconcileExternalFile === 'function' &&
         typeof window !== 'undefined' &&
-        window.closureDesktop?.fs?.readFile
+        getDesktopNamespace('fs')?.readFile
       ) {
         try {
-          const disk = await window.closureDesktop.fs.readFile(openTab.path);
+          const disk = await callDesktop('fs', 'readFile', openTab.path);
           if (isStillCurrent && !isStillCurrent()) return;
           if (typeof disk === 'string') {
             useAppStore

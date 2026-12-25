@@ -14,6 +14,7 @@ import {
 } from './chapterReviewTypes';
 import { createRunResumeHandler } from './chapterReviewResumeAction';
 import { useAppStore } from './appStore';
+import { getDesktopBridge, hasDesktopMethod } from '../api/callDesktop';
 
 export {
   isUnavailableReviewCurrent,
@@ -285,9 +286,9 @@ export const useChapterReviewStore = create<ChapterReviewState>()((set, get) => 
               : undefined;
         const compileFn =
           typeof window !== 'undefined' &&
-          typeof window.closureDesktop?.chapter?.compileRevisionIntent === 'function'
+          hasDesktopMethod('chapter', 'compileRevisionIntent')
             ? (input: Parameters<typeof compileRevisionIntent>[0]) =>
-                window.closureDesktop!.chapter.compileRevisionIntent(input)
+                getDesktopBridge()!.chapter.compileRevisionIntent(input)
             : compileRevisionIntent;
         const res = await compileFn({
           projectPath,

@@ -23,6 +23,7 @@ import { AlertBanner, FieldError, InlineNotice } from '../../shared/components/f
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useToastStore } from '../../shared/store/toastStore';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 export interface LearnSkillDialogProps {
   open: boolean;
@@ -187,7 +188,7 @@ export function LearnSkillDialog({
       return;
     }
 
-    const apiFn = window.closureDesktop?.craft?.crystallizeLearnedSkill;
+    const apiFn = getDesktopNamespace('craft')?.crystallizeLearnedSkill;
     if (typeof apiFn !== 'function') {
       setTransportError(t('craft.hub.learn.bridgeUnavailable'));
       return;

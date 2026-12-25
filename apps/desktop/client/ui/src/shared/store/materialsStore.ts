@@ -22,6 +22,7 @@ import {
   updateMaterialProvenance,
 } from '../api/materials';
 import { useAppStore } from './appStore';
+import { getDesktopBridge } from '../api/callDesktop';
 
 type MaterialScope = 'project' | 'global';
 
@@ -333,7 +334,7 @@ export const useMaterialsStore = create<MaterialsState>()((set, get) => {
 
     subscribeMaterialEvents: () => {
       if (get().materialsEventsSubscribed) return;
-      const bridge = window.closureDesktop;
+      const bridge = getDesktopBridge();
       if (!bridge?.assets?.onMaterialChanged) return;
       try {
         bridge.assets.onMaterialChanged((event) => {

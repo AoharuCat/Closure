@@ -8,6 +8,7 @@ import {
   HUGE_DOC_WINDOW_CHARS,
 } from '../../shared/store/documentBufferRegistry';
 import { isCaseInsensitivePathPlatform } from '../../shared/store/canonicalProjectPath';
+import { callDesktopOptional, getDesktopNamespace } from '../../shared/api/callDesktop';
 
 const INITIAL_MANUSCRIPT_CHUNK_BYTES = 512 * 1024;
 const STREAM_STEP_CHUNK_BYTES = 512 * 1024;
@@ -159,7 +160,7 @@ export async function openWriting(
   const name = filePath.slice(filePath.lastIndexOf('/') + 1);
   pendingManuscriptPath = filePath;
   try {
-    const readChunkFn = window.closureDesktop?.fs?.readFileChunk;
+    const readChunkFn = getDesktopNamespace('fs')?.readFileChunk;
     let content: string | null | undefined;
     let firstChunkResult: Awaited<ReturnType<NonNullable<typeof readChunkFn>>> = null;
     if (typeof readChunkFn === 'function') {
@@ -171,7 +172,7 @@ export async function openWriting(
       });
       content = firstChunkResult ? firstChunkResult.chunk : null;
     } else {
-      content = await window.closureDesktop?.fs?.readFile(filePath);
+      content = await callDesktopOptional('fs', 'readFile', filePath);
     }
     const fresh = useAppStore.getState();
     // 竞态守卫：读盘期间切了项目，或又点了别的章 → 丢弃本次结果。

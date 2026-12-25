@@ -105,18 +105,6 @@
   gap: var(--space-3xs);
 }
 
-@keyframes closure-di-lamp-pulse {
-  0%,
-  100% {
-    opacity: 0.68;
-    transform: scale(0.95);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
-}
-
 .closure-di-lamp-running {
   animation: closure-di-lamp-pulse 2.2s var(--ease-standard) infinite;
 }

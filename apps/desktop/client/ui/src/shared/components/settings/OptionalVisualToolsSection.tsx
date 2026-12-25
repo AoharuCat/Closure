@@ -3,20 +3,7 @@ import type {
   OptionalLocalVisualToolDescriptor,
   OptionalLocalVisualToolId,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  makeStyles,
-  MessageBar,
-  MessageBarBody,
-  MessageBarTitle,
-  ProgressBar,
-  shorthands,
-} from '../fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, makeStyles, ProgressBar, shorthands } from '../fluent';
 import { SettingsCard, SettingsGroup } from './SettingsCard';
 import {
   formatRedactedExecutablePath,
@@ -35,6 +22,7 @@ import { showItemInFolder } from '../../api/assets';
 import { useAppStore } from '../../store/appStore';
 
 import { useVisualStudioStore } from '../../store/visualStudioStore';
+import { AlertBanner } from '../feedback';
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 
 const DEFAULT_TOOL_DOWNLOAD_DRAFTS: Record<
@@ -361,9 +349,9 @@ export function OptionalVisualToolsSection({
         title={t('visualSettings.toolsGroupTitle')}
         description={t('visualSettings.toolsGroupDesc')}
       >
-        <MessageBar intent="info" data-testid="local-tools-not-bundled-banner">
-          <MessageBarBody>{t('visualSettings.toolsNotBundledBanner')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="info" data-testid="local-tools-not-bundled-banner">
+{t('visualSettings.toolsNotBundledBanner')}
+</AlertBanner>
 
         {visibleOptionalTools.map((tool) => {
           const liveProg = toolProgress[tool.toolId];
@@ -542,21 +530,11 @@ export function OptionalVisualToolsSection({
               </div>
 
               {isVulkanBlocked && (
-                <MessageBar
-                  intent="warning"
-                  layout="multiline"
-                  className={localToolStyles.banner}
-                  data-testid={`local-tool-vulkan-warning-${tool.toolId}`}
-                >
-                  <MessageBarBody>
-                    <MessageBarTitle>
-                      {t('imageStudio.workbench.publish.vulkanPrecheckTitle', {
+                <AlertBanner intent="warning" className={localToolStyles.banner} data-testid={`local-tool-vulkan-warning-${tool.toolId}`} title={<>{t('imageStudio.workbench.publish.vulkanPrecheckTitle', {
                         name: tool.meta.name,
-                      })}
-                    </MessageBarTitle>
-                    {t(resolveVulkanPrecheckReasonKey(tool.vulkanPrecheck?.reasonCode))}
-                  </MessageBarBody>
-                </MessageBar>
+                      })}</>}>
+{t(resolveVulkanPrecheckReasonKey(tool.vulkanPrecheck?.reasonCode))}
+</AlertBanner>
               )}
 
               {supportsCustomPick && hasCustomPath && (
@@ -591,16 +569,9 @@ export function OptionalVisualToolsSection({
               )}
 
               {isCustomPathInvalid && (
-                <MessageBar
-                  intent="error"
-                  layout="multiline"
-                  className={localToolStyles.banner}
-                  data-testid={`local-tool-custom-invalid-${tool.toolId}`}
-                >
-                  <MessageBarBody>
-                    {t('imageStudio.workbench.publish.toolCustomPathInvalidNotice')}
-                  </MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error" className={localToolStyles.banner} data-testid={`local-tool-custom-invalid-${tool.toolId}`}>
+{t('imageStudio.workbench.publish.toolCustomPathInvalidNotice')}
+</AlertBanner>
               )}
 
               {isPendingCalibration && (

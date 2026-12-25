@@ -1,17 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Badge,
-  Button,
-  Divider,
-  Field,
-  FluentIcon,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Tab,
-  TabList,
-  Textarea,
-} from '../../shared/components/fluent';
+import { Badge, Button, Divider, Field, FluentIcon, Input, Tab, TabList, Textarea } from '../../shared/components/fluent';
 import {
   AppDrawer,
   EmptyState,
@@ -38,6 +26,7 @@ import { canonicalProjectKey } from '../../shared/store/canonicalProjectPath';
 import { sameProjectPath } from '../../shared/store/projectRunBusy';
 import { computeHighlightDiff, localizeCocreationError, localizeStyleTrait } from './helpers';
 import './cocreation.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 export interface StyleLearningDrawerProps {
   open: boolean;
@@ -416,8 +405,8 @@ export function StyleLearningDrawer({
     >
       <div className="cc-stack">
         {!readiness.textModel.ready && (
-          <MessageBar intent="info" layout="multiline">
-            <MessageBarBody>{t('cocreation.style.modelStandbyHint')}</MessageBarBody>
+          <AlertBanner intent="info">
+<MessageBarBody>{t('cocreation.style.modelStandbyHint')}</MessageBarBody>
             <Button
               size="small"
               appearance="transparent"
@@ -425,13 +414,13 @@ export function StyleLearningDrawer({
             >
               {t('cocreation.common.openModelSettings')}
             </Button>
-          </MessageBar>
+</AlertBanner>
         )}
 
         {error && (
-          <MessageBar intent="error" layout="multiline" role="alert">
-            <MessageBarBody>{error}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent="error" role="alert">
+{error}
+</AlertBanner>
         )}
 
         {!bridgeReady || !projectPath ? (

@@ -30,6 +30,7 @@ import { useAppStore } from '../store/appStore';
 import { useLocalEmbeddingStore } from '../store/localEmbeddingStore';
 import { useRerankerResourceStore } from '../store/rerankerResourceStore';
 import type { SettingsSection } from '../store/panelsSlice';
+import { hasDesktopMethod } from '../api/callDesktop';
 
 export type ModelReadinessOverall = 'ready' | 'degraded' | 'missing' | 'loading';
 
@@ -282,7 +283,7 @@ export function useModelReadiness(options?: UseModelReadinessOptions): ModelRead
 
   useEffect(() => {
     if (!observeLocalLlama || typeof window === 'undefined') return;
-    if (typeof window.closureDesktop?.localMl?.llamaGetStatus !== 'function') return;
+    if (!hasDesktopMethod('localMl', 'llamaGetStatus')) return;
 
     let active = true;
     void getLocalLlamaStatus().then((status) => {

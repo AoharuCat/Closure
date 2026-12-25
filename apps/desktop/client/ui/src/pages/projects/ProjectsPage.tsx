@@ -23,6 +23,7 @@ import { AnimatedMetric, ContentTransition, StaggerGroup } from '../../shared/co
 import { dispatchOnboardingAction } from '../../features/tour/tourStore';
 import { greetingKey } from './greeting';
 import './ProjectsPage.css';
+import { callDesktop, callDesktopOptional, getDesktopNamespace } from '../../shared/api/callDesktop';
 
 type ProjectContextMenu = { project: ProjectMeta; x: number; y: number };
 type ProjectNameAction = { mode: 'duplicate' | 'rename'; project: ProjectMeta };
@@ -91,7 +92,7 @@ export function ProjectsPage() {
     return filtered;
   }, [normalizedQuery, recentProjects, resolvedLocale, sortMode]);
   const refreshRecentProjects = useCallback(async () => {
-    if (!window.closureDesktop?.fs?.pathExists || refreshing || mutatingPath) return;
+    if (!getDesktopNamespace('fs')?.pathExists || refreshing || mutatingPath) return;
     const refreshVersion = ++refreshVersionRef.current;
     setRefreshing(true);
     try {
@@ -196,7 +197,7 @@ export function ProjectsPage() {
         }
         clearLastProject();
         try {
-          await window.closureDesktop?.project?.unwatchProject?.();
+          await callDesktopOptional('project', 'unwatchProject');
         } catch {
           // Main-process lifecycle handler also tears down watchers/handles.
         }
@@ -549,7 +550,7 @@ function getProjectOperationError(
 
 async function checkPathExists(path: string): Promise<boolean | null> {
   try {
-    return await window.closureDesktop.fs.pathExists(path);
+    return await callDesktop('fs', 'pathExists', path);
   } catch {
     return null;
   }
@@ -569,9 +570,9 @@ async function listRegistered(): Promise<{
   }>;
 }> {
   try {
-    if (!window.closureDesktop?.project?.listRegisteredProjects)
+    if (!getDesktopNamespace('project')?.listRegisteredProjects)
       return { available: false, projects: [] };
-    const rows = await window.closureDesktop.project.listRegisteredProjects();
+    const rows = await callDesktop('project', 'listRegisteredProjects');
     return {
       available: true,
       projects: rows.map((r) => {
@@ -599,7 +600,7 @@ async function listRegistered(): Promise<{
 
 async function safeLoadProjectMeta(path: string): Promise<Record<string, unknown> | null> {
   try {
-    return await window.closureDesktop.project.loadProjectMeta(path);
+    return await callDesktop('project', 'loadProjectMeta', path);
   } catch {
     return null;
   }

@@ -11,31 +11,7 @@ import {
   type VisualStylePack,
 } from '@closure/shared-contracts';
 import type { DuplicateSectionInput } from '@closure/novelai-core/duplicateTags';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  FluentIcon,
-  Input,
-  Menu,
-  MenuItem,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Select,
-  Slider,
-  Tab,
-  TabList,
-  Textarea,
-  Tooltip,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, FluentIcon, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Popover, PopoverSurface, PopoverTrigger, Select, Slider, Tab, TabList, Textarea, Tooltip } from '../../../../shared/components/fluent';
 import { AlertBanner, StatusIndicator } from '../../../../shared/components/feedback';
 import type { SettingsSection } from '../../../../shared/store/panelsSlice';
 import { CollapseMotion, ContentTransition } from '../../../../shared/components/motion';
@@ -588,12 +564,7 @@ export function ImageStudioPromptCabin({
 
             {/* Live AI draft edit banner with one-click Undo (from #338) */}
             {lastAiEdit && (
-              <MessageBar intent="info" data-testid="vs-ai-draft-banner">
-                <MessageBarBody>
-                  {t('imageStudio.workbench.aiDraft.bannerPrefix', { summary: lastAiEdit.summary })}
-                </MessageBarBody>
-                <MessageBarActions>
-                  <Button
+              <AlertBanner intent="info" data-testid="vs-ai-draft-banner" extraActions={<><Button
                     size="small"
                     appearance="secondary"
                     icon={<FluentIcon name="undo" />}
@@ -609,9 +580,9 @@ export function ImageStudioPromptCabin({
                     onClick={onDismissAiEdit}
                   >
                     {t('imageStudio.atlas.dismissBanner')}
-                  </Button>
-                </MessageBarActions>
-              </MessageBar>
+                  </Button></>}>
+{t('imageStudio.workbench.aiDraft.bannerPrefix', { summary: lastAiEdit.summary })}
+</AlertBanner>
             )}
 
             {/* Primary Positive Prompt: Draggable Tag Blocks <-> Multi-line Text */}
@@ -1195,19 +1166,15 @@ export function ImageStudioPromptCabin({
 
       {/* Shared Live Feedback Area */}
       {compileError && (
-        <MessageBar intent="error">
-          <MessageBarBody>{compileError}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="error">
+{compileError}
+</AlertBanner>
       )}
 
       {actionNotice && (
-        <MessageBar
-          intent={actionNotice.intent}
-          data-testid="vs-compose-action-notice"
-          data-status-intent={actionNotice.intent}
-        >
-          <MessageBarBody>{actionNotice.message}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent={actionNotice.intent} data-testid="vs-compose-action-notice" data-status-intent={actionNotice.intent}>
+{actionNotice.message}
+</AlertBanner>
       )}
 
       {compiledPreviewText && (

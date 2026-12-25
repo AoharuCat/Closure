@@ -34,6 +34,7 @@ import { useModalStackRegistration } from '../../shared/store/modalStackStore';
 import type { LintFixPatch, LintIssue } from '@closure/shared-contracts';
 import { getCachedWritingRules } from '../writing-rules/writingRulesApi';
 import './LintPanel.css';
+import { callDesktop, getDesktopBridge, hasDesktopMethod } from '../../shared/api/callDesktop';
 
 type Props = { t: (key: string, vars?: Record<string, string | number>) => string };
 
@@ -696,18 +697,14 @@ export function LintPanel({ t }: Props) {
   const handleConfirmSingleCandidate = async () => {
     if (!pendingCandidate || applyingCandidate) return;
     const projectPath = currentProject?.path;
-    const bridge = (
-      window as unknown as {
-        closureDesktop?: {
-          lint?: {
-            lintApplyFix?: (input: {
-              projectPath: string;
-              patches: LintFixPatch[];
-            }) => Promise<unknown>;
-          };
-        };
-      }
-    ).closureDesktop;
+    const bridge = getDesktopBridge() as unknown as {
+      lint?: {
+        lintApplyFix?: (input: {
+          projectPath: string;
+          patches: LintFixPatch[];
+        }) => Promise<unknown>;
+      };
+    } | undefined;
 
     const patch: LintFixPatch = {
       chapterId: pendingCandidate.issue.chapterId,
@@ -819,9 +816,9 @@ export function LintPanel({ t }: Props) {
             !refreshedTab.unloaded
           ) {
             if (refreshedTab.content !== refreshedTab.savedContent) {
-              if (typeof window.closureDesktop?.fs?.readFile === 'function') {
+              if (hasDesktopMethod('fs', 'readFile')) {
                 try {
-                  const disk = await window.closureDesktop.fs.readFile(refreshedTab.path);
+                  const disk = await callDesktop('fs', 'readFile', refreshedTab.path);
                   if (typeof disk === 'string') {
                     fresh.reconcileExternalFile(refreshedTab.path, disk, refreshedTab.savedContent);
                   }

@@ -1,14 +1,4 @@
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  MessageBarTitle,
-  Spinner,
-  Switch,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Spinner, Switch } from '../../shared/components/fluent';
 import { SettingsCard } from '../../shared/components/settings/SettingsCard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -28,6 +18,8 @@ import {
 } from '../../shared/api/agyBridge';
 import { discoverCliProvider } from '../../shared/api/cliBridge';
 import { invalidateCliDiscoverySnapshotCache } from './useCliModelDiscovery';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
+import { AlertBanner } from '../../shared/components/feedback';
 
 /**
  * 设置页「MCP 工具桥」小节（09-12 子4 W6，design §4.4/§8 交付清单 2）。挂在模型
@@ -93,7 +85,7 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
   const probeCliVersion = useCallback(
     async (forceRefresh = false) => {
       if (cliVersionProp !== undefined) return;
-      if (!window.closureDesktop?.models?.discoverCliProvider) {
+      if (!getDesktopNamespace('models')?.discoverCliProvider) {
         setProbedCliVersion(undefined);
         return;
       }
@@ -242,19 +234,7 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
       <AgyCliUpgradeAdvisory version={detectedCliVersion} t={t} />
 
       {showFourXWarning && detectedCliVersion ? (
-        <MessageBar
-          intent="warning"
-          layout="multiline"
-          politeness="polite"
-          className="agy-quota-version-warning"
-          data-testid="agy-quota-version-warning"
-        >
-          <MessageBarBody>
-            <MessageBarTitle>{t('agyBridge.quotaVersionWarningTitle')}</MessageBarTitle>{' '}
-            {t('agyBridge.quotaVersionWarningBody', { version: detectedCliVersion })}
-          </MessageBarBody>
-          <MessageBarActions>
-            <Button
+        <AlertBanner intent="warning" politeness="polite" className="agy-quota-version-warning" data-testid="agy-quota-version-warning" title={<>{t('agyBridge.quotaVersionWarningTitle')}</>} extraActions={<Button
               type="button"
               appearance="secondary"
               size="small"
@@ -262,9 +242,10 @@ export function AgyBridgeSection({ t, cliVersion: cliVersionProp }: Props) {
               onClick={() => setAgyAcpQuotaSaver(true)}
             >
               {t('agyBridge.quotaVersionWarningAction')}
-            </Button>
-          </MessageBarActions>
-        </MessageBar>
+            </Button>}>
+{' '}
+            {t('agyBridge.quotaVersionWarningBody', { version: detectedCliVersion })}
+</AlertBanner>
       ) : null}
 
       <SettingsCard

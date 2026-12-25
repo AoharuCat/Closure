@@ -19,6 +19,7 @@ import type {
   NovelChapterNumberingEntry,
   NovelCrossChapterContextView,
 } from './novelChapterTypes';
+import { callDesktop, getDesktopNamespace } from '../api/callDesktop';
 
 export type {
   ChapterStatus,
@@ -438,7 +439,7 @@ async function persistChaptersMeta(
   projectPath?: string,
   baseChapterIds?: string[],
 ) {
-  if (!projectPath || !window.closureDesktop?.project?.syncChaptersMeta) {
+  if (!projectPath || !getDesktopNamespace('project')?.syncChaptersMeta) {
     return { ok: false, error: 'chapter metadata bridge unavailable' } as const;
   }
   const serializedChapters = chapters.map((ch) => ({
@@ -471,13 +472,9 @@ async function persistChaptersMeta(
       : {}),
     ...(ch.episodeRefs && ch.episodeRefs.length > 0 ? { episode_refs: ch.episodeRefs } : {}),
   }));
-  return window.closureDesktop.project.syncChaptersMeta(
-    projectPath,
-    serializedChapters as Parameters<
+  return callDesktop('project', 'syncChaptersMeta', projectPath, serializedChapters as Parameters<
       NonNullable<typeof window.closureDesktop.project.syncChaptersMeta>
-    >[1],
-    baseChapterIds,
-  );
+    >[1], baseChapterIds);
 }
 
 export const createNovelChapterSlice: StateCreator<

@@ -5,6 +5,7 @@ import { mergeOptionalVisualToolStatus } from '../api/optionalVisualToolHelpers'
 import { sameProjectPath } from './projectRunBusy';
 import { useAppStore } from './appStore';
 import type { VisualStudioState } from './visualStudioTypes';
+import { getDesktopBridge } from '../api/callDesktop';
 
 let profileResourcesReqSeq = 0;
 const toolPickSeq = new Map<OptionalLocalVisualToolId, number>();
@@ -215,7 +216,7 @@ export function ensureVisualStudioEventSubscription(
 ): void {
   const currentBridge =
     typeof window !== 'undefined'
-      ? ((window.closureDesktop as { visualStudio?: unknown } | undefined)?.visualStudio ?? null)
+      ? ((getDesktopBridge() as { visualStudio?: unknown } | undefined)?.visualStudio ?? null)
       : null;
 
   if (currentBridge === activeVisualBridgeRef) return;

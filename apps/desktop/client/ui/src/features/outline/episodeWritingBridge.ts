@@ -12,6 +12,7 @@ import { normalizePath } from '../../shared/utils/paths';
 import { openWriting } from '../editor/openWriting';
 import { isSandboxShowcaseMeta, notifySandboxReadonly } from '../tour/sandboxGuard';
 import { usePreWriteReadinessStore } from './preWriteReadinessStore';
+import { callDesktop, hasDesktopMethod } from '../../shared/api/callDesktop';
 
 export type EpisodeWritingActionKind = 'open' | 'create' | 'ai_draft';
 
@@ -160,11 +161,11 @@ export async function openOrCreateChapterForEpisode(params: {
   if (
     !skipReadinessValve &&
     typeof window !== 'undefined' &&
-    typeof window.closureDesktop?.chapter?.checkPreWriteReadiness === 'function'
+    hasDesktopMethod('chapter', 'checkPreWriteReadiness')
   ) {
     let valveResult: PreWriteReadinessIpcResult;
     try {
-      valveResult = await window.closureDesktop.chapter.checkPreWriteReadiness({
+      valveResult = await callDesktop('chapter', 'checkPreWriteReadiness', {
         projectPath,
         episodeId: episode.id,
         ...(existing?.id ? { chapterId: existing.id } : {}),

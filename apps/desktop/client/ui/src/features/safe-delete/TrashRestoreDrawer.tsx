@@ -1,19 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RestoreTrashEntryResult, TrashManifest } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogBody,
-  DialogContent,
-  DialogSurface,
-  DialogTitle,
-  FluentIcon,
-  MessageBar,
-  MessageBarBody,
-  Spinner,
-} from '../../shared/components/fluent';
+import { Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, FluentIcon, Spinner } from '../../shared/components/fluent';
 import { listDeleteTrash, restoreDeleteTrash } from '../../shared/api/safeDelete';
 import { Collapsible } from '../../shared/components/Collapsible';
 import { useDialogMotion } from '../../shared/components/settings/useDialogMotion';
@@ -26,6 +13,7 @@ import { useToastStore } from '../../shared/store/toastStore';
 import { syncWorkspaceAfterSafeDeleteMutation, useSafeDeleteStore } from './safeDeleteStore';
 import { formatTrashManifestSummary } from './safeDeleteI18n';
 import './safeDelete.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type TrashEntryWithRiskMeta = TrashManifest & {
   isNonLatest?: boolean;
@@ -339,14 +327,8 @@ export function TrashRestoreDrawer() {
               </p>
 
               {restoreFeedback && (
-                <MessageBar
-                  intent="success"
-                  layout="multiline"
-                  role="status"
-                  data-testid="trash-restore-success-banner"
-                >
-                  <MessageBarBody>
-                    <span>{restoreFeedback.message}</span>
+                <AlertBanner intent="success" role="status" data-testid="trash-restore-success-banner">
+<span>{restoreFeedback.message}</span>
                     {restoreFeedback.shortOid && (
                       <>
                         {' '}
@@ -361,30 +343,19 @@ export function TrashRestoreDrawer() {
                         </Badge>
                       </>
                     )}
-                  </MessageBarBody>
-                </MessageBar>
+</AlertBanner>
               )}
 
               {restoreFeedback?.warning && (
-                <MessageBar
-                  intent="warning"
-                  layout="multiline"
-                  role="status"
-                  data-testid="trash-restore-anchor-warning"
-                >
-                  <MessageBarBody>{restoreFeedback.warning}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="warning" role="status" data-testid="trash-restore-anchor-warning">
+{restoreFeedback.warning}
+</AlertBanner>
               )}
 
               {errorText && (
-                <MessageBar
-                  intent="error"
-                  layout="multiline"
-                  role="alert"
-                  data-testid="trash-restore-error-banner"
-                >
-                  <MessageBarBody>{errorText}</MessageBarBody>
-                </MessageBar>
+                <AlertBanner intent="error" role="alert" data-testid="trash-restore-error-banner">
+{errorText}
+</AlertBanner>
               )}
 
               {loading ? (
@@ -594,13 +565,11 @@ export function TrashRestoreDrawer() {
             <DialogBody>
               <DialogTitle>{t('overviewSetup.safeDelete_trashNonLatestConfirmTitle')}</DialogTitle>
               <DialogContent className="safe-delete-content">
-                <MessageBar intent="warning" layout="multiline" role="alert">
-                  <MessageBarBody>
-                    {t('overviewSetup.safeDelete_trashNonLatestConfirmLead', {
+                <AlertBanner intent="warning" role="alert">
+{t('overviewSetup.safeDelete_trashNonLatestConfirmLead', {
                       title: confirmRetained.value.displayTitle,
                     })}
-                  </MessageBarBody>
-                </MessageBar>
+</AlertBanner>
 
                 {(confirmRetained.value.entry.newerEntriesCount ?? 0) > 0 && (
                   <p

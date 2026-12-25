@@ -48,6 +48,7 @@ import { buildPromiseSceneFilter } from './promiseSceneFilter';
 import { samePlanSource, storyItems } from './storyTimeModel';
 import { undoAuthorTimeEdit } from './useAuthorTimeEdit';
 import type { StoryTimeFilterState } from './StoryTimeCanvas';
+import { getDesktopNamespace } from '../../shared/api/callDesktop';
 
 type PrimaryStructureLens = 'chapter' | 'story' | 'promises';
 
@@ -531,7 +532,7 @@ export function StructureToolbar({
               }
               const nextSpatial = next.has(SPATIAL_OVERLAY_MENU_KEY);
               setSpatialValidationEnabled(nextSpatial);
-              if (nextSpatial && currentProject?.path && window.closureDesktop?.atlas) {
+              if (nextSpatial && currentProject?.path && getDesktopNamespace('atlas')) {
                 void refreshAtlasContinuityIssues(currentProject.path);
               }
               const nextUndercurrent = next.has(UNDERCURRENT_OVERLAY_MENU_KEY);

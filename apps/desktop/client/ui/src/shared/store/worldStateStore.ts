@@ -25,6 +25,7 @@ import {
 } from './worldStateTypes';
 import { createWorldSimActionGroup } from './worldStateSimActions';
 import { createWorldCustomTableActionGroup } from './worldStateCustomTableActions';
+import { getDesktopBridge, getDesktopNamespace } from '../api/callDesktop';
 
 export {
   WORLD_AXES,
@@ -73,7 +74,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
   const refreshCustomTablesIfActive = (force: boolean) => {
     const s = get();
     if (s.worldActiveTab !== 'tables') return;
-    if (!window.closureDesktop?.world?.worldCustomTablesList) return;
+    if (!getDesktopNamespace('world')?.worldCustomTablesList) return;
     void get().loadWorldCustomTables(force);
     if (s.selectedCustomTableId !== null) {
       void get().loadWorldCustomTableDetail(
@@ -349,7 +350,7 @@ export const useWorldStateStore = create<WorldStateStoreState>()((set, get) => {
 
     subscribeWorldEvents: () => {
       if (get().worldEventsSubscribed) return;
-      const bridge = window.closureDesktop;
+      const bridge = getDesktopBridge();
       if (!bridge?.world?.onWorldChanged) return;
       try {
         bridge.world.onWorldChanged((event) => get().handleWorldChanged(event));

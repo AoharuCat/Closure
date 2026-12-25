@@ -9,16 +9,7 @@ import {
   type CoverPlatformPreset,
   type CoverTitlePosition,
 } from '@closure/shared-contracts';
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Field,
-  Input,
-  MessageBar,
-  MessageBarBody,
-  Select,
-} from '../../../../shared/components/fluent';
+import { Badge, Button, Checkbox, Field, Input, Select } from '../../../../shared/components/fluent';
 import { PanelBody, PanelShell } from '../../../../shared/components/panel';
 import {
   visualStudioApi,
@@ -48,6 +39,7 @@ import {
   resolveEffectiveTitleSafeZone,
   type CoverFontPreset,
 } from './CoverKonvaStage';
+import { AlertBanner } from '../../../../shared/components/feedback';
 
 export { COVER_FONT_FAMILIES };
 
@@ -640,13 +632,9 @@ export function CoverStudioPanel({
         </div>
 
         {statusNotice && (
-          <MessageBar
-            intent={statusNotice.intent}
-            data-testid="vs-cover-status-notice"
-            data-status-intent={statusNotice.intent}
-          >
-            <MessageBarBody>{statusNotice.message}</MessageBarBody>
-          </MessageBar>
+          <AlertBanner intent={statusNotice.intent} data-testid="vs-cover-status-notice" data-status-intent={statusNotice.intent}>
+{statusNotice.message}
+</AlertBanner>
         )}
 
         {lastDualOutputs && (

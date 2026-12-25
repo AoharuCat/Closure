@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { getDesktopBridge } from '../../shared/api/callDesktop';
 import { LocationRegular, MapRegular } from '@fluentui/react-icons';
 import {
   EPISODE_BATCH_CORE_DIMENSIONS,
@@ -25,25 +26,7 @@ import {
 } from '@closure/shared-contracts';
 import { findFirstSceneIdForChapter, type EpisodeUpdatePatch } from '../editor/outlinePanelModel';
 import { readTypedStorage, STORAGE_KEYS, writeTypedStorage } from '../../shared/store/storage';
-import {
-  Badge,
-  Button,
-  FluentIcon,
-  Input,
-  Menu,
-  MenuDivider,
-  MenuItem,
-  MenuList,
-  MenuPopover,
-  MenuTrigger,
-  MessageBar,
-  MessageBarBody,
-  Popover,
-  PopoverSurface,
-  PopoverTrigger,
-  Select,
-  useRestoreFocusTarget,
-} from '../../shared/components/fluent';
+import { Badge, Button, FluentIcon, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Popover, PopoverSurface, PopoverTrigger, Select, useRestoreFocusTarget } from '../../shared/components/fluent';
 import { useAppStore } from '../../shared/store/appStore';
 import { useAtlasEcosystemStore } from '../../shared/store/atlasEcosystemStore';
 import { SpringCollapse } from '../../shared/components/motion';
@@ -60,6 +43,7 @@ import {
 } from './episodePrecheckPersistence';
 import { findChapterForEpisode, openOrCreateChapterForEpisode } from './episodeWritingBridge';
 import './outlineMirrorPrecheck.css';
+import { AlertBanner } from '../../shared/components/feedback';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -555,8 +539,7 @@ async function invokeEpisodeBatchPrecheckIpc(
   request: EpisodeBatchReviewRequest,
 ): Promise<BatchIpcOutcome> {
   if (typeof window === 'undefined') return { kind: 'unavailable' };
-  const desktop = (window as unknown as { closureDesktop?: Record<string, unknown> })
-    .closureDesktop;
+  const desktop = getDesktopBridge() as unknown as Record<string, unknown> | undefined;
   if (!desktop) return { kind: 'unavailable' };
   const settingBridge = desktop.setting as Record<string, unknown> | undefined;
   const parseEnvelope = (raw: unknown): BatchIpcOutcome => {
@@ -964,14 +947,9 @@ export function PhaseEpisodes({
   return (
     <section className="outline-pane-section outline-ep-sub" data-section="episodes">
       {episodesLocked && (
-        <MessageBar
-          intent="warning"
-          layout="multiline"
-          className="outline-ep-lockbar"
-          role="status"
-        >
-          <MessageBarBody>{t('outline.episodesLockedHint')}</MessageBarBody>
-        </MessageBar>
+        <AlertBanner intent="warning" className="outline-ep-lockbar" role="status">
+{t('outline.episodesLockedHint')}
+</AlertBanner>
       )}
       <div className="outline-ep-header">
         <h3 className="outline-pane-section-title">{t('outline.phaseEpisodes')}</h3>
@@ -1083,11 +1061,9 @@ export function PhaseEpisodes({
           )}
 
           {precheckError && (
-            <MessageBar intent="error" layout="multiline" role="alert">
-              <MessageBarBody>
-                {t('outlineMirrorPrecheck.precheck.errorBanner', { message: precheckError })}
-              </MessageBarBody>
-            </MessageBar>
+            <AlertBanner intent="error" role="alert">
+{t('outlineMirrorPrecheck.precheck.errorBanner', { message: precheckError })}
+</AlertBanner>
           )}
 
           {report && (
