@@ -1,6 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -235,6 +246,69 @@ describe('Wave 3C: Memory Slimming & Dev Branding Guardrails', () => {
         outDir: path.dirname(srcElectron),
       }),
     ).toThrow(/outDir must not equal electronDistDir/);
+  });
+
+  it('replaces same-size ZIP-epoch v8_context_snapshot.bin and prunes stale files when upgrading Electron dist', async () => {
+    const repoRoot = path.resolve(__dirname, '../../../../..');
+    const scriptPath = path.join(repoRoot, 'scripts', 'prepare-dev-electron-brand.mjs');
+    const srcElectron = path.join(
+      repoRoot,
+      'apps/desktop/client/shell/node_modules/electron/dist/electron.exe',
+    );
+    if (process.platform !== 'win32' || !existsSync(srcElectron)) return;
+    const mod = (await import(pathToFileURL(scriptPath).href)) as {
+      DEV_BRAND_SCHEMA_VERSION: number;
+      prepareDevElectronBrand: (opts: Record<string, unknown>) => {
+        ok: boolean;
+        skipped: boolean;
+        reason: string;
+        fingerprintPath: string;
+      };
+    };
+    expect(mod.DEV_BRAND_SCHEMA_VERSION).toBe(2);
+    const zipEpoch = new Date('1980-01-01T00:00:00Z');
+    const makeDist = (version: string, snapFill: number, extraFile?: string) => {
+      const dist = makeTempDir(`closure-electron-${version}-`);
+      const exePath = path.join(dist, 'electron.exe');
+      copyFileSync(srcElectron, exePath);
+      utimesSync(exePath, zipEpoch, zipEpoch);
+      writeFileSync(path.join(dist, 'version'), `${version}\n`, 'utf8');
+      const snapPath = path.join(dist, 'v8_context_snapshot.bin');
+      writeFileSync(snapPath, Buffer.alloc(1024, snapFill));
+      utimesSync(snapPath, zipEpoch, zipEpoch);
+      mkdirSync(path.join(dist, 'locales'), { recursive: true });
+      writeFileSync(path.join(dist, 'locales', 'en-US.pak'), `locale-${version}`, 'utf8');
+      if (extraFile) writeFileSync(path.join(dist, extraFile), 'stale', 'utf8');
+      return dist;
+    };
+    const v1Dir = makeDist('45.8.0', 0x41, 'stale-v1-only.pak');
+    const v2Dir = makeDist('45.8.2', 0x42);
+    const outDir = makeTempDir('closure-dev-brand-upgrade-');
+
+    const first = mod.prepareDevElectronBrand({ repoRoot, electronDistDir: v1Dir, outDir });
+    expect(first.ok && !first.skipped && first.reason === 'patched').toBe(true);
+    expect(readFileSync(path.join(outDir, 'v8_context_snapshot.bin'))).toEqual(
+      Buffer.alloc(1024, 0x41),
+    );
+    expect(existsSync(path.join(outDir, 'stale-v1-only.pak'))).toBe(true);
+    expect(JSON.parse(readFileSync(first.fingerprintPath, 'utf8'))).toMatchObject({
+      schemaVersion: 2,
+      electronVersion: '45.8.0',
+      sourceElectronRealPath: realpathSync(path.join(v1Dir, 'electron.exe')),
+    });
+
+    const second = mod.prepareDevElectronBrand({ repoRoot, electronDistDir: v2Dir, outDir });
+    expect(second.ok && !second.skipped && second.reason === 'patched').toBe(true);
+    expect(readFileSync(path.join(outDir, 'v8_context_snapshot.bin'))).toEqual(
+      Buffer.alloc(1024, 0x42),
+    );
+    expect(readFileSync(path.join(outDir, 'locales', 'en-US.pak'), 'utf8')).toBe('locale-45.8.2');
+    expect(existsSync(path.join(outDir, 'stale-v1-only.pak'))).toBe(false);
+    expect(JSON.parse(readFileSync(second.fingerprintPath, 'utf8'))).toMatchObject({
+      schemaVersion: 2,
+      electronVersion: '45.8.2',
+      sourceElectronRealPath: realpathSync(path.join(v2Dir, 'electron.exe')),
+    });
   });
 
   it('[3C-1] serializes acquireLocalRerankBackend against closeRerankRuntime and tracks loaded reranker calls across unloadForIdle', async () => {
