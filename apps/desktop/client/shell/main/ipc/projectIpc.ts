@@ -992,12 +992,10 @@ export function registerProjectIpc() {
       const projectDir = path.resolve(projectDirInput);
       if (!existsSync(projectDir)) return null;
       const hasYaml = existsSync(path.join(projectDir, 'project.yaml'));
-      const hasLegacyJson = existsSync(path.join(projectDir, 'project.json'));
-      if (!hasYaml && !hasLegacyJson) return null;
+      if (!hasYaml) return null;
 
       const registration = getProject(projectDir);
-      const { loadProject, readProjectDocumentReadOnly, migrateLegacyProjectJsonWithQuarantine } =
-        await import('../sync');
+      const { loadProject, readProjectDocumentReadOnly } = await import('../sync');
       if (isCancelledOrDestroyed()) return null;
 
       let doc: Record<string, any> | null = null;
@@ -1014,7 +1012,6 @@ export function registerProjectIpc() {
         }
         if (
           !registration.identityBackfillPending &&
-          !hasLegacyJson &&
           fastRead.document &&
           fastRead.document.meta.project_id === registration.projectId &&
           fastRead.document.narrative_domain !== undefined
@@ -1030,17 +1027,8 @@ export function registerProjectIpc() {
           doc = (verified.document as Record<string, any> | null) ?? null;
         }
       } else {
-        if (hasLegacyJson) {
-          const migrated = await withProjectLock(projectDir, () =>
-            migrateLegacyProjectJsonWithQuarantine(projectDir),
-          );
-          if (isCancelledOrDestroyed()) return null;
-          if (migrated.quarantined) notifyProjectQuarantined(projectDir, migrated.quarantined);
-          doc = (migrated.document as Record<string, any> | null) ?? null;
-        } else {
-          // Pure read path: never quarantine/rename project.yaml on open-shell.
-          doc = (loadProject(projectDir) as Record<string, any> | null) ?? null;
-        }
+        // Pure read path: never quarantine/rename project.yaml on open-shell.
+        doc = (loadProject(projectDir) as Record<string, any> | null) ?? null;
         if (doc && typeof doc.meta?.project_id === 'string') {
           projectId = doc.meta.project_id;
         }

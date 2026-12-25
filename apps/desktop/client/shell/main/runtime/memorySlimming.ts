@@ -19,8 +19,6 @@ export {
 
 /** Default idle timeout before unloading local ONNX embedding/reranker utility process (5 minutes). */
 export const DEFAULT_LOCAL_MODEL_IDLE_UNLOAD_MS = 5 * 60 * 1000;
-/** Default idle timeout before recycling the idle compute utility worker (5 minutes). */
-export const DEFAULT_COMPUTE_WORKER_IDLE_UNLOAD_MS = 5 * 60 * 1000;
 /** Default periodic interval for trimming SQLite native page caches & registered RAM caches (5 minutes). */
 export const DEFAULT_MAIN_MEMORY_TRIM_INTERVAL_MS = 5 * 60 * 1000;
 

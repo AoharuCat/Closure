@@ -102,50 +102,37 @@ function createFakeMacAppOut(label: string) {
 
   // Populate cross-platform native modules inside app.asar.unpacked/node_modules
   const nm = path.join(unpackedRoot, 'node_modules');
-  writeFixtureFile(nm, 'better-sqlite3/prebuilds/darwin-arm64.node', 'macho-arm64');
-  writeFixtureFile(nm, 'better-sqlite3/prebuilds/darwin-x64.node', 'macho-x64');
-  writeFixtureFile(nm, 'better-sqlite3/prebuilds/win32-x64.node', 'pe-x64');
-  writeFixtureFile(nm, 'better-sqlite3/prebuilds/linux-x64.node', 'elf-x64');
-  writeFixtureFile(nm, 'better-sqlite3/build/Release/better_sqlite3.node', 'macho-host-rebuilt');
-
-  writeFixtureFile(
-    nm,
-    '@photostructure/sqlite-vec/dist/darwin-arm64/vec0.dylib',
-    'macho-arm64-dylib',
-  );
-  writeFixtureFile(nm, '@photostructure/sqlite-vec/dist/darwin-x64/vec0.dylib', 'macho-x64-dylib');
-  writeFixtureFile(nm, '@photostructure/sqlite-vec/dist/win32-x64/vec0.dll', 'pe-x64-dll');
-  writeFixtureFile(nm, '@photostructure/sqlite-vec/dist/win32-arm64/vec0.dll', 'pe-arm64-dll');
-  writeFixtureFile(nm, '@photostructure/sqlite-vec/dist/linux-x64/vec0.so', 'elf-x64-so');
-  writeFixtureFile(nm, '@photostructure/sqlite-vec/dist/linux-x64-musl/vec0.so', 'elf-x64-musl-so');
-
-  writeFixtureFile(
-    nm,
-    'onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node',
-    'macho-arm64',
-  );
-  writeFixtureFile(
-    nm,
-    'onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.31.1.dylib',
-    'macho-arm64-dylib',
-  );
-  writeFixtureFile(
-    nm,
-    'onnxruntime-node/bin/napi-v3/darwin/x64/onnxruntime_binding.node',
-    'macho-x64',
-  );
-  writeFixtureFile(
-    nm,
-    'onnxruntime-node/bin/napi-v3/darwin/x64/libonnxruntime.1.31.1.dylib',
-    'macho-x64-dylib',
-  );
-  writeFixtureFile(nm, 'onnxruntime-node/bin/napi-v3/win32/x64/onnxruntime.dll', 'pe-x64-dll');
-  writeFixtureFile(nm, 'onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime.so', 'elf-x64-so');
-
-  writeFixtureFile(nm, '@node-rs/jieba/index.js', 'module.exports = {};');
-  writeFixtureFile(nm, '@node-rs/jieba-darwin-arm64/jieba.darwin-arm64.node', 'macho-arm64');
-  writeFixtureFile(nm, '@node-rs/jieba-darwin-x64/jieba.darwin-x64.node', 'macho-x64');
-  writeFixtureFile(nm, '@node-rs/jieba-win32-x64-msvc/jieba.win32-x64-msvc.node', 'pe-x64');
+  for (const [pkg, file, sig] of [
+    ['better-sqlite3/prebuilds', 'darwin-arm64.node', 'macho-arm64'],
+    ['better-sqlite3/prebuilds', 'darwin-x64.node', 'macho-x64'],
+    ['better-sqlite3/prebuilds', 'win32-x64.node', 'pe-x64'],
+    ['better-sqlite3/prebuilds', 'linux-x64.node', 'elf-x64'],
+    ['@closure/native-core-darwin-arm64', 'closure-native-core.darwin-arm64.node', 'macho-arm64'],
+    ['@closure/native-core-darwin-x64', 'closure-native-core.darwin-x64.node', 'macho-x64'],
+    ['@closure/native-core-win32-x64-msvc', 'closure-native-core.win32-x64-msvc.node', 'pe-x64'],
+    ['@closure/native-core-linux-x64-gnu', 'closure-native-core.linux-x64-gnu.node', 'elf-x64'],
+  ] as const)
+    writeFixtureFile(nm, `${pkg}/${file}`, sig);
+  for (const [rel, sig] of [
+    ['@photostructure/sqlite-vec/dist/darwin-arm64/vec0.dylib', 'macho-arm64-dylib'],
+    ['@photostructure/sqlite-vec/dist/darwin-x64/vec0.dylib', 'macho-x64-dylib'],
+    ['@photostructure/sqlite-vec/dist/win32-x64/vec0.dll', 'pe-x64-dll'],
+    ['@photostructure/sqlite-vec/dist/win32-arm64/vec0.dll', 'pe-arm64-dll'],
+    ['@photostructure/sqlite-vec/dist/linux-x64/vec0.so', 'elf-x64-so'],
+    ['@photostructure/sqlite-vec/dist/linux-x64-musl/vec0.so', 'elf-x64-musl-so'],
+    ['onnxruntime-node/bin/napi-v3/darwin/arm64/onnxruntime_binding.node', 'macho-arm64'],
+    ['onnxruntime-node/bin/napi-v3/darwin/arm64/libonnxruntime.1.31.1.dylib', 'macho-arm64-dylib'],
+    ['onnxruntime-node/bin/napi-v3/darwin/x64/onnxruntime_binding.node', 'macho-x64'],
+    ['onnxruntime-node/bin/napi-v3/darwin/x64/libonnxruntime.1.31.1.dylib', 'macho-x64-dylib'],
+    ['onnxruntime-node/bin/napi-v3/win32/x64/onnxruntime.dll', 'pe-x64-dll'],
+    ['onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime.so', 'elf-x64-so'],
+    ['@node-rs/jieba/index.js', 'module.exports = {};'],
+    ['@node-rs/jieba-darwin-arm64/jieba.darwin-arm64.node', 'macho-arm64'],
+    ['@node-rs/jieba-darwin-x64/jieba.darwin-x64.node', 'macho-x64'],
+    ['@node-rs/jieba-win32-x64-msvc/jieba.win32-x64-msvc.node', 'pe-x64'],
+    ['better-sqlite3/build/Release/better_sqlite3.node', 'macho-host-rebuilt'],
+  ] as const)
+    writeFixtureFile(nm, rel, sig);
   writeFixtureFile(nm, '@node-rs/jieba-linux-x64-gnu/jieba.linux-x64-gnu.node', 'elf-x64');
 
   writeFixtureFile(nm, '@napi-rs/canvas-darwin-arm64/skia.darwin-arm64.node', 'macho-arm64');
@@ -414,6 +401,14 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
     );
     writeFixtureFile(winUnpacked, 'node_modules/@node-rs/jieba-win32-x64-msvc/jieba.node', 'pe');
     writeFixtureFile(winUnpacked, 'node_modules/@node-rs/jieba-darwin-arm64/jieba.node', 'macho');
+    const ncWin = 'node_modules/@closure/native-core';
+    for (const [rel, sig] of [
+      [`${ncWin}-win32-x64-msvc/closure-native-core.win32-x64-msvc.node`, 'pe'],
+      [`${ncWin}-darwin-arm64/closure-native-core.darwin-arm64.node`, 'macho'],
+      [`${ncWin}/closure-native-core.win32-x64-msvc.node`, 'pe'],
+      [`${ncWin}/closure-native-core.darwin-arm64.node`, 'macho'],
+    ] as const)
+      writeFixtureFile(winUnpacked, rel, sig);
 
     pruneSqliteVecBinaries(winUnpacked, 'win32', 'x64');
     pruneNodeRsForeignPlatforms(winUnpacked, 'win32', 'x64');
@@ -422,17 +417,16 @@ describe('afterPackSlim & afterPackMacHelpers (mocked darwin arm64/x64/universal
         path.join(winUnpacked, 'node_modules/@photostructure/sqlite-vec/dist/win32-x64/vec0.dll'),
       ),
     ).toBe(true);
-    expect(
-      existsSync(
-        path.join(winUnpacked, 'node_modules/@photostructure/sqlite-vec/dist/darwin-arm64'),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(path.join(winUnpacked, 'node_modules/@node-rs/jieba-win32-x64-msvc/jieba.node')),
-    ).toBe(true);
-    expect(existsSync(path.join(winUnpacked, 'node_modules/@node-rs/jieba-darwin-arm64'))).toBe(
-      false,
-    );
+    for (const [rel, expected] of [
+      ['node_modules/@photostructure/sqlite-vec/dist/darwin-arm64', false],
+      ['node_modules/@node-rs/jieba-win32-x64-msvc/jieba.node', true],
+      ['node_modules/@node-rs/jieba-darwin-arm64', false],
+      [`${ncWin}-win32-x64-msvc/closure-native-core.win32-x64-msvc.node`, true],
+      [`${ncWin}-darwin-arm64`, false],
+      [`${ncWin}/closure-native-core.win32-x64-msvc.node`, true],
+      [`${ncWin}/closure-native-core.darwin-arm64.node`, false],
+    ] as const)
+      expect(existsSync(path.join(winUnpacked, rel))).toBe(expected);
 
     const linuxUnpacked = makeTempDir('closure-linux-vec-');
     writeFixtureFile(

@@ -111,7 +111,6 @@ import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import {
   nativeGlobalMaterialBindingSchema,
-  MATERIAL_CHUNK_STRATEGIES,
   MATERIAL_FORMATS,
   MATERIAL_STATUSES,
   chapterChunkSchema,
@@ -122,6 +121,7 @@ import {
   foldPathForDenyOrKey,
   isMacosSystemJunkName,
 } from '@closure/shared-contracts';
+import { MATERIAL_CHUNK_STRATEGIES } from './materialChunkStrategies';
 import {
   buildChunkIndexText,
   parseChapterMarkers,

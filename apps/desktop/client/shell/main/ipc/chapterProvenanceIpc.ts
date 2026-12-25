@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { mergeTextCharLevelThreeWay } from '@closure/native-core';
 import {
-  mergeTextCharLevelThreeWay,
   withChapterAuthorProvenance,
   type ChapterAuthorProvenance,
   type CharThreeWayMergeResult,

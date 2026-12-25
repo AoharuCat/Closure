@@ -1,7 +1,6 @@
+import { applyMinimalWindowResolution, mergeTextCharLevelThreeWay } from '@closure/native-core';
 import {
   DEFAULT_MINIMAL_CONFLICT_WINDOW_CHARS as WIN_MAX,
-  applyMinimalWindowResolution,
-  mergeTextCharLevelThreeWay,
   parseSettingMdLockedSegments,
   sealSettingMdLockedSections,
   type BranchMergeResolutionEntry,
@@ -161,7 +160,13 @@ function applyConflicts(
     }
   }
   const merged = rm.size
-    ? applyMinimalWindowResolution(t[0], t[1], t[2], rm, { baseLockedSpans: locks }).mergedText
+    ? applyMinimalWindowResolution(
+        t[0],
+        t[1],
+        t[2],
+        Array.from(rm, ([index, replacement]) => ({ index, replacement })),
+        { baseLockedSpans: locks ? [...locks] : undefined },
+      ).mergedText
     : cRes.mergedText;
   return { text: whole ?? merged, conflicts, resolvedConflicts };
 }
@@ -239,7 +244,9 @@ export function tryMergeLongStringFieldWithCharWindow(
   if (res?.action !== 'custom_value' || cRes.conflicts.length !== 1)
     return { kind: 'conflict' as const, minimalWindow };
   const [isW, txt] = resolveCustom(b, cw, minimalWindow, res.customValue);
-  const spliced = applyMinimalWindowResolution(b, m, br, new Map([[cw.index, txt]])).mergedText;
+  const spliced = applyMinimalWindowResolution(b, m, br, [
+    { index: cw.index, replacement: txt },
+  ]).mergedText;
   return { kind: 'conflict' as const, minimalWindow, resolvedCustomValue: isW ? txt : spliced };
 }
 

@@ -1,10 +1,9 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
+import { computeBoundedCharDiffHunks, preserveAuthorEditsOnRederive } from '@closure/native-core';
 import {
-  computeBoundedCharDiffHunks,
   parseSettingMdLockedSegments,
-  preserveAuthorEditsOnRederive,
   validateAndApplySurgicalSettingMdActions,
   type BlindRefVaultHandle,
   type MinimalOverlapConflictWindow,
@@ -226,10 +225,11 @@ export function mergeSettingMdPatchWithAuthorPreserve(
   const opts = { baseLockedSpans: lock.baseLockedSpans };
   const pr = preserveAuthorEditsOnRederive(nBase, nCur, normLf(bRes.content), opts);
   if (pr.status === 'conflict_needs_review') {
-    const code = pr.conflicts.some((c) => c.locked)
+    const conflicts = pr.conflicts ?? [];
+    const code = conflicts.some((c) => c.locked)
       ? 'locked_section_violation'
       : 'author_edit_conflict_needs_review';
-    return fail(code, conflictReason(`settings/${id}.md`, pr.conflicts));
+    return fail(code, conflictReason(`settings/${id}.md`, conflicts));
   }
   const segOk =
     parseSettingMdLockedSegments(pr.mergedText).segments.length === lock.mainSegments.length;
@@ -365,7 +365,7 @@ export function mergeObjectStringsWithAuthorPreserve(
       if (diff && Math.max(bv.length, cv.length, iv.length) >= 16) {
         const r = preserveAuthorEditsOnRederive(bv, cv, iv);
         if (r.status === 'conflict_needs_review')
-          return { ok: false, reason: conflictReason(`${label}.${k}`, r.conflicts) };
+          return { ok: false, reason: conflictReason(`${label}.${k}`, r.conflicts ?? []) };
         out[k] = r.mergedText;
       } else if (isObj(cv) && isObj(iv)) {
         const n = mergeObjectStringsWithAuthorPreserve(

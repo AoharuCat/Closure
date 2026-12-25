@@ -13,6 +13,11 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import {
+  scanAndHashDirectoryAsync,
+  searchProjectContentAsync,
+  searchProjectContentSync,
+} from '@closure/native-core';
+import {
   WORKSPACE_DIRECTORY_NAME,
   LEGACY_WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
@@ -789,20 +794,46 @@ export const searchHandler: ToolHandler = async ({ params, projectDir, readConte
   const classify = createRawOperandClassifier(projectDir, readContext);
   const filteredReasons = new Set<string>();
   const filteredBuckets = new Set<string>();
-  const { results, skipped } = searchProjectFilesWithStats(
+  const globalAllowAdult = resolveProjectEffectiveRatingTrack(projectDir, {
+    readContext,
+  }).allowAdult;
+  const stripAuthorOnly =
+    readContext?.pov?.kind === 'character' || readContext?.pov?.kind === 'reader';
+  const scannedEntries = await scanAndHashDirectoryAsync({
+    rootDir: projectDir,
+    excludeTopDirs: ['node_modules'],
+    computeSha256: false,
+  });
+  const deniedRelPaths: string[] = [];
+  let stripAdultOnly = !globalAllowAdult;
+  for (const entry of scannedEntries) {
+    if (entry.relPath.split('/').some((seg) => seg.startsWith('.'))) continue;
+    const fullPath = path.join(projectDir, entry.relPath);
+    const decision = classify(fullPath);
+    if (!decision.eligible) {
+      deniedRelPaths.push(entry.relPath);
+      recordScopeFilter(projectDir, fullPath, decision.reason, filteredReasons, filteredBuckets);
+      continue;
+    }
+    if (!stripAdultOnly) {
+      const chId = resolveOperand(projectDir, fullPath).chapterId;
+      if (
+        chId &&
+        !resolveProjectEffectiveRatingTrack(projectDir, { targetChapterId: chId }).allowAdult
+      ) {
+        stripAdultOnly = true;
+      }
+    }
+  }
+  const { results, skipped } = await searchProjectFilesWithStatsAsync(
     projectDir,
     query,
     maxResults,
     globPattern,
     {
-      maySearch: (fullPath) => {
-        const decision = classify(fullPath);
-        if (decision.eligible) return true;
-        recordScopeFilter(projectDir, fullPath, decision.reason, filteredReasons, filteredBuckets);
-        return false;
-      },
-      sanitizeContent: (fullPath, rawContent) =>
-        sanitizeRawContentForRatingTrack(projectDir, fullPath, rawContent, readContext),
+      deniedRelPaths,
+      stripAdultOnly,
+      stripAuthorOnly,
     },
   );
   const lines = results.map((h) => `${h.path}:${h.line}: ${h.text}`);
@@ -1235,91 +1266,88 @@ export function searchProjectFiles(
   return searchProjectFilesWithStats(projectDir, query, maxResults, globPattern).results;
 }
 
-/** `searchProjectFiles` 的带统计形态：越界跳过项数经返回值透出（跳过二进制/超大文件，支持可靠 glob 匹配）。 */
+/** `searchProjectFiles` 的带统计形态：越界跳过项数经返回值透出（单源 Rust R4 `searchProjectContentSync`）。 */
 export function searchProjectFilesWithStats(
   projectDir: string,
   query: string,
   maxResults = 50,
   globPattern?: string,
   options?: {
-    maySearch?: (fullPath: string) => boolean;
-    sanitizeContent?: (fullPath: string, rawContent: string) => string;
+    deniedRelPaths?: string[];
+    stripAdultOnly?: boolean;
+    stripAuthorOnly?: boolean;
   },
 ): { results: ProjectSearchResult[]; skipped: number } {
   if (typeof query !== 'string' || query.length === 0)
     throw new Error('search: query must be a non-empty string');
   if (query.length > 1000) throw new Error('search: query too long (max 1000 chars)');
+  const out = searchProjectContentSync({
+    rootDir: projectDir,
+    query,
+    isRegex: true,
+    caseSensitive: false,
+    maxResults,
+    maxFileBytes: MAX_SEARCH_FILE_BYTES,
+    ...(globPattern ? { globPattern } : {}),
+    skipBinaryExtensions: [...SEARCH_BINARY_EXTENSIONS],
+    ...(options?.deniedRelPaths?.length ? { deniedRelPaths: options.deniedRelPaths } : {}),
+    ...(options?.stripAdultOnly !== undefined ? { stripAdultOnly: options.stripAdultOnly } : {}),
+    ...(options?.stripAuthorOnly !== undefined ? { stripAuthorOnly: options.stripAuthorOnly } : {}),
+  });
+  if (out instanceof Error) throw out;
+  return {
+    results: out.results.map((hit) => ({
+      path: path.normalize(hit.path),
+      line: hit.line,
+      text: hit.text,
+    })),
+    skipped: out.skipped,
+  };
+}
 
-  const results: ProjectSearchResult[] = [];
-  let skipped = 0;
-  let regex: RegExp;
-  try {
-    regex = new RegExp(query, 'i');
-  } catch (err) {
-    throw new Error(
-      `search: invalid regular expression: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-  const matchesGlob = compileSearchGlob(globPattern, isCaseInsensitiveVolumeSync(projectDir));
-
-  function searchDir(dir: string) {
-    if (results.length >= maxResults) return;
-    let entries: string[];
-    try {
-      entries = readdirSync(dir);
-    } catch {
-      skipped += 1;
-      return;
-    }
-    for (const name of entries) {
-      if (results.length >= maxResults) return;
-      if (name.startsWith('.') || name === 'node_modules' || isMacosSystemJunkName(name)) continue;
-      const fp = path.join(dir, name);
-      let lstat: ReturnType<typeof lstatSync>;
-      try {
-        lstat = lstatSync(fp);
-      } catch {
-        skipped += 1;
-        continue;
-      }
-      if (lstat.isSymbolicLink()) {
-        skipped += 1;
-        continue;
-      }
-      if (lstat.isDirectory()) {
-        if (!entryWithinProject(projectDir, dir, name)) {
-          skipped += 1;
-          continue;
-        }
-        searchDir(fp);
-      } else if (lstat.isFile()) {
-        if (lstat.size > MAX_SEARCH_FILE_BYTES) continue;
-        if (SEARCH_BINARY_EXTENSIONS.has(path.extname(name).toLowerCase())) continue;
-        const relPath = path.relative(projectDir, fp);
-        if (matchesGlob && !matchesGlob(name, relPath.replace(/\\/g, '/'))) continue;
-        if (options?.maySearch && !options.maySearch(fp)) continue;
-        try {
-          const buf = readFileSync(fp);
-          if (buf.byteLength > MAX_SEARCH_FILE_BYTES || buf.includes(0)) continue;
-          const rawContent = buf.toString('utf-8');
-          const content = options?.sanitizeContent
-            ? options.sanitizeContent(fp, rawContent)
-            : rawContent;
-          const fileLines = content.split('\n');
-          for (let i = 0; i < fileLines.length; i++) {
-            if (regex.test(fileLines[i])) {
-              results.push({ path: relPath, line: i + 1, text: fileLines[i].trim() });
-              if (results.length >= maxResults) return;
-            }
-          }
-        } catch {
-          /* skip unreadable files */
-        }
-      }
-    }
-  }
-  searchDir(projectDir);
-  return { results, skipped };
+/** 异步并行内容搜索（单源 Rust R4 `searchProjectContentAsync`，零主线程阻塞）。 */
+export async function searchProjectFilesWithStatsAsync(
+  projectDir: string,
+  query: string,
+  maxResults = 50,
+  globPattern?: string,
+  options?: {
+    deniedRelPaths?: string[];
+    stripAdultOnly?: boolean;
+    stripAuthorOnly?: boolean;
+    signal?: AbortSignal;
+  },
+): Promise<{ results: ProjectSearchResult[]; skipped: number }> {
+  if (typeof query !== 'string' || query.length === 0)
+    throw new Error('search: query must be a non-empty string');
+  if (query.length > 1000) throw new Error('search: query too long (max 1000 chars)');
+  const out = await searchProjectContentAsync(
+    {
+      rootDir: projectDir,
+      query,
+      isRegex: true,
+      caseSensitive: false,
+      maxResults,
+      maxFileBytes: MAX_SEARCH_FILE_BYTES,
+      ...(globPattern ? { globPattern } : {}),
+      skipBinaryExtensions: [...SEARCH_BINARY_EXTENSIONS],
+      ...(options?.deniedRelPaths?.length ? { deniedRelPaths: options.deniedRelPaths } : {}),
+      ...(options?.stripAdultOnly !== undefined ? { stripAdultOnly: options.stripAdultOnly } : {}),
+      ...(options?.stripAuthorOnly !== undefined
+        ? { stripAuthorOnly: options.stripAuthorOnly }
+        : {}),
+    },
+    options?.signal,
+  );
+  if (out instanceof Error) throw out;
+  return {
+    results: out.results.map((hit) => ({
+      path: path.normalize(hit.path),
+      line: hit.line,
+      text: hit.text,
+    })),
+    skipped: out.skipped,
+  };
 }
 
 // ── Wave 6B: Unified Material Library + Global Materials + Scheme C Research Cache Pool ──
@@ -1456,8 +1484,8 @@ function normalizeArtifactRelKey(relPath: string): string {
 function loadActiveInquiryArtifactDirs(projectDir: string): Set<string> {
   const active = new Set<string>();
   const dbCandidates = [
-    path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite'),
-    path.join(projectDir, LEGACY_WORKSPACE_DIRECTORY_NAME, 'inquiry', 'inquiry.sqlite'),
+    path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'workspace.sqlite'),
+    path.join(projectDir, LEGACY_WORKSPACE_DIRECTORY_NAME, 'workspace.sqlite'),
   ];
   for (const dbPath of dbCandidates) {
     if (!existsSync(dbPath)) continue;

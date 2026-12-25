@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MATERIAL_CHUNK_STRATEGIES,
   MATERIAL_DESCRIPTION_MAX_CHARS,
   MATERIAL_FORMATS,
   MATERIAL_ONLINE_CATEGORIES,
   MATERIAL_ONLINE_IMPORT_FAILURE_KINDS,
   MATERIAL_STATUSES,
-  chapterChunkSchema,
   desktopIpcSchema,
   materialChapterDetectionSchema,
   materialChapterSpanSchema,
   materialChunkSpanSchema,
   materialSchema,
 } from '../src';
-import { chunkChapter, splitChapters } from '../src/server';
+import { splitChapters } from '../src/server';
 import type { ChapterMarker } from '../src';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -149,18 +147,6 @@ describe('materialSchema — 开放性三预留（D6 / AC9）', () => {
         sampleMaterial({ provenance: { ...SAMPLE_PROVENANCE, tier: 'fanfiction' } }),
       ),
     ).toThrow();
-  });
-
-  it('分块策略 seam：V1 仅注册 prose 且即 chunkChapter（语义分块红线复用，禁另写切分器）', () => {
-    expect(Object.keys(MATERIAL_CHUNK_STRATEGIES)).toEqual(['prose']);
-    expect(MATERIAL_CHUNK_STRATEGIES.prose).toBe(chunkChapter);
-  });
-
-  it('策略产物满足 chapterChunkSchema（seam 输出可直接落章源七列）', () => {
-    const text = `第一段。\n\n${'雨'.repeat(300)}。\n\n${'墨'.repeat(300)}。`;
-    const chunks = MATERIAL_CHUNK_STRATEGIES.prose(text);
-    expect(chunks.length).toBeGreaterThan(0);
-    for (const c of chunks) expect(() => chapterChunkSchema.parse(c)).not.toThrow();
   });
 });
 

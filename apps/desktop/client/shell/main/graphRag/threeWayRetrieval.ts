@@ -1,4 +1,11 @@
 import type Database from 'better-sqlite3';
+import {
+  batchCosineTopK,
+  computeResidualQueryVector as computeResidualQueryVectorNative,
+  fuseRrfRankings,
+  normalizeVectorL2 as normalizeVectorL2Native,
+  type RrfArmInput,
+} from '@closure/native-core';
 import type { EffectiveRatingTrack, RatingScope } from '@closure/shared-contracts';
 import { resolveAllowedRatingScopes } from '../db/projectLedgerEvents';
 import { resolveNarrativeOrderMap } from '../db/projectLedgerTemporal';
@@ -191,27 +198,10 @@ export function interleaveByChapterRoundRobin<T extends { readonly chapterId: st
 
 function normalizeVectorL2(vec: Float32Array | readonly number[]): Float32Array | null {
   if (vec.length === 0) return null;
-  let normSq = 0;
-  for (let i = 0; i < vec.length; i++) {
-    const v = vec[i]!;
-    if (!Number.isFinite(v)) return null;
-    normSq += v * v;
-  }
-  if (normSq <= 1e-12) return null;
-  const inv = 1 / Math.sqrt(normSq);
-  const out = new Float32Array(vec.length);
-  for (let i = 0; i < vec.length; i++) out[i] = vec[i]! * inv;
-  return out;
+  return normalizeVectorL2Native(vec instanceof Float32Array ? vec : Float32Array.from(vec));
 }
 
-function dotProduct(a: Float32Array, b: Float32Array): number {
-  const len = Math.min(a.length, b.length);
-  let sum = 0;
-  for (let i = 0; i < len; i++) sum += a[i]! * b[i]!;
-  return sum;
-}
-
-/** Clean-room Residual Second-Hop Query Vector: `r = normalize(q - alpha * max(0, dot(q, centroid)) * centroid)`. */
+/** Clean-room Residual Second-Hop Query Vector backed by Rust `@closure/native-core`. */
 export function computeResidualQueryVector(
   queryUnit: Float32Array,
   primaryVectors: readonly Float32Array[],
@@ -219,32 +209,8 @@ export function computeResidualQueryVector(
   minResidualNorm = 0.12,
 ): Float32Array | null {
   if (primaryVectors.length === 0) return null;
-  const dim = queryUnit.length;
-  const centroidRaw = new Float32Array(dim);
-  let validCount = 0;
-  for (const vec of primaryVectors) {
-    if (vec.length !== dim) continue;
-    const unit = normalizeVectorL2(vec);
-    if (!unit) continue;
-    for (let i = 0; i < dim; i++) centroidRaw[i] = centroidRaw[i]! + unit[i]!;
-    validCount += 1;
-  }
-  if (validCount === 0) return null;
-  const centroidUnit = normalizeVectorL2(centroidRaw);
-  if (!centroidUnit) return null;
-  const proj = Math.max(0, dotProduct(queryUnit, centroidUnit));
-  const clampedAlpha = Math.min(1, Math.max(0.1, alpha));
-  const residual = new Float32Array(dim);
-  let normSq = 0;
-  for (let i = 0; i < dim; i++) {
-    const val = queryUnit[i]! - clampedAlpha * proj * centroidUnit[i]!;
-    residual[i] = val;
-    normSq += val * val;
-  }
-  const norm = Math.sqrt(normSq);
-  if (norm < minResidualNorm) return null;
-  for (let i = 0; i < dim; i++) residual[i] = residual[i]! / norm;
-  return residual;
+  const primaryBlobs = primaryVectors.map((vec) => encodeFloat32Blob(vec));
+  return computeResidualQueryVectorNative(queryUnit, primaryBlobs, alpha, minResidualNorm);
 }
 
 function resolveActiveGenerationId(db: Database.Database, explicitGen?: number): number {
@@ -496,29 +462,73 @@ function scanVectorsInDb(
   }
 
   const scored: ScoredVecCandidate[] = [];
-  for (const r of rows) {
-    if (opts.excludeKeys?.has(r.chunk_key)) continue;
-    const check = isWithinHorizon(r.chapter_id, opts.orderOf, opts.horizon, opts.excludedChapters);
-    if (!check.allowed) continue;
-    const decoded = decodeFloat32Blob(r.embedding_blob, r.embedding_dim);
-    if (!decoded || decoded.length !== opts.targetUnit.length) continue;
-    const unit = normalizeVectorL2(decoded);
-    if (!unit) continue;
-    const cosine =
-      !usedJsFallback && typeof r.distance === 'number' && Number.isFinite(r.distance)
-        ? 1 - r.distance
-        : dotProduct(opts.targetUnit, unit);
-    if (cosine < opts.minCosine) continue;
-    scored.push({
-      chunkKey: r.chunk_key,
-      chapterId: r.chapter_id,
-      chapterOrder: check.chapterOrder,
-      vector: unit,
-      cosine,
-    });
-  }
   if (usedJsFallback) {
+    const eligible: Array<{ row: LightweightVecRow; chapterOrder: number | null; blob: Buffer }> =
+      [];
+    for (const r of rows) {
+      if (opts.excludeKeys?.has(r.chunk_key)) continue;
+      const check = isWithinHorizon(
+        r.chapter_id,
+        opts.orderOf,
+        opts.horizon,
+        opts.excludedChapters,
+      );
+      if (!check.allowed || !r.embedding_blob || r.embedding_dim !== opts.targetUnit.length) {
+        continue;
+      }
+      eligible.push({
+        row: r,
+        chapterOrder: check.chapterOrder,
+        blob: r.embedding_blob,
+      });
+    }
+    const topHits = batchCosineTopK(
+      opts.targetUnit,
+      eligible.map((e) => e.blob),
+      opts.targetUnit.length,
+      Math.max(1, opts.topK * 6),
+      opts.minCosine,
+      false,
+    );
+    for (const hit of topHits) {
+      const entry = eligible[hit.index]!;
+      const decoded = decodeFloat32Blob(entry.blob, entry.row.embedding_dim);
+      const unit = decoded ? normalizeVectorL2(decoded) : null;
+      if (!unit) continue;
+      scored.push({
+        chunkKey: entry.row.chunk_key,
+        chapterId: entry.row.chapter_id,
+        chapterOrder: entry.chapterOrder,
+        vector: unit,
+        cosine: hit.cosine,
+      });
+    }
     scored.sort((a, b) => b.cosine - a.cosine || a.chunkKey.localeCompare(b.chunkKey));
+  } else {
+    for (const r of rows) {
+      if (opts.excludeKeys?.has(r.chunk_key)) continue;
+      const check = isWithinHorizon(
+        r.chapter_id,
+        opts.orderOf,
+        opts.horizon,
+        opts.excludedChapters,
+      );
+      if (!check.allowed) continue;
+      if (typeof r.distance !== 'number' || !Number.isFinite(r.distance)) continue;
+      const cosine = 1 - r.distance;
+      if (cosine < opts.minCosine) continue;
+      const decoded = decodeFloat32Blob(r.embedding_blob, r.embedding_dim);
+      if (!decoded || decoded.length !== opts.targetUnit.length) continue;
+      const unit = normalizeVectorL2(decoded);
+      if (!unit) continue;
+      scored.push({
+        chunkKey: r.chunk_key,
+        chapterId: r.chapter_id,
+        chapterOrder: check.chapterOrder,
+        vector: unit,
+        cosine,
+      });
+    }
   }
   return { candidates: scored, usedJsFallback };
 }
@@ -728,15 +738,14 @@ export async function executeThreeWayRetrieval(
   };
   const graphWeight = diffusion.health.degradedFallback ? 0 : 0.85 * diffusion.health.omega;
   const fusedByKey = new Map<string, ThreeWayRetrievedHit>();
-  const accumulate = (
+  const register = (
     row: ChunkDbRow,
     chapterOrder: number | null,
     channel: RetrievalChannelTag,
-    rrfDelta: number,
     extras?: { vector?: Float32Array | null; cosineScore?: number; graphScore?: number },
   ) => {
     const sanitizedText = sanitizeHitText(row.text_content);
-    if (!sanitizedText.trim()) return;
+    if (!sanitizedText.trim()) return false;
     const existing = fusedByKey.get(row.chunk_key);
     const decodedVec =
       extras?.vector ??
@@ -744,11 +753,8 @@ export async function executeThreeWayRetrieval(
         ? decodeFloat32Blob(row.embedding_blob, row.embedding_dim)
         : null);
     if (existing) {
-      const nextScore = existing.rrfScore + rrfDelta;
       fusedByKey.set(row.chunk_key, {
         ...existing,
-        score: nextScore,
-        rrfScore: nextScore,
         channels: existing.channels.includes(channel)
           ? existing.channels
           : [...existing.channels, channel],
@@ -767,43 +773,73 @@ export async function executeThreeWayRetrieval(
         charEnd: row.char_end,
         text: sanitizedText,
         ratingScope: normalizeScope(row.rating_scope),
-        score: rrfDelta,
-        rrfScore: rrfDelta,
+        score: 0,
+        rrfScore: 0,
         channels: [channel],
         vector: decodedVec,
         cosineScore: extras?.cosineScore,
         graphScore: extras?.graphScore,
       });
     }
+    return true;
   };
 
-  for (const hit of ftsHits)
-    accumulate(hit.row, hit.chapterOrder, 'fts5', 1.0 / (THREE_WAY_RRF_K + hit.rank));
+  const rrfArms: RrfArmInput[] = [];
+  const ftsKeys: string[] = [];
+  for (const hit of ftsHits) {
+    if (register(hit.row, hit.chapterOrder, 'fts5')) ftsKeys.push(hit.row.chunk_key);
+  }
+  if (ftsKeys.length > 0) rrfArms.push({ weight: 1.0, keys: ftsKeys });
+
+  const vecPrimaryKeys: string[] = [];
   for (const hit of vecPrimaryHits) {
     const row = vecChunkMap.get(hit.chunkKey);
-    if (row)
-      accumulate(row, hit.chapterOrder, 'vec_primary', 1.0 / (THREE_WAY_RRF_K + hit.rank), {
+    if (
+      row &&
+      register(row, hit.chapterOrder, 'vec_primary', {
         vector: hit.vector,
         cosineScore: hit.cosine,
-      });
+      })
+    ) {
+      vecPrimaryKeys.push(hit.chunkKey);
+    }
   }
+  if (vecPrimaryKeys.length > 0) rrfArms.push({ weight: 1.0, keys: vecPrimaryKeys });
+
+  const vecResidualKeys: string[] = [];
   for (const hit of vecResidualHits) {
     const row = vecChunkMap.get(hit.chunkKey);
-    if (row)
-      accumulate(row, hit.chapterOrder, 'vec_residual', 0.65 / (THREE_WAY_RRF_K + hit.rank), {
+    if (
+      row &&
+      register(row, hit.chapterOrder, 'vec_residual', {
         vector: hit.vector,
         cosineScore: hit.cosine,
-      });
+      })
+    ) {
+      vecResidualKeys.push(hit.chunkKey);
+    }
   }
+  if (vecResidualKeys.length > 0) rrfArms.push({ weight: 0.65, keys: vecResidualKeys });
+
   if (graphWeight > 0) {
-    for (const hit of graphChunkRows.values()) {
-      accumulate(
-        hit.row,
-        hit.chapterOrder,
-        'story_graph',
-        graphWeight / (THREE_WAY_RRF_K + hit.rank),
-        { graphScore: hit.graphScore },
-      );
+    const orderedGraphHits = [...graphChunkRows.values()].sort((a, b) => a.rank - b.rank);
+    const graphKeys: string[] = [];
+    for (const hit of orderedGraphHits) {
+      if (register(hit.row, hit.chapterOrder, 'story_graph', { graphScore: hit.graphScore })) {
+        graphKeys.push(hit.row.chunk_key);
+      }
+    }
+    if (graphKeys.length > 0) rrfArms.push({ weight: graphWeight, keys: graphKeys });
+  }
+
+  for (const fused of fuseRrfRankings(rrfArms, THREE_WAY_RRF_K)) {
+    const item = fusedByKey.get(fused.key);
+    if (item) {
+      fusedByKey.set(fused.key, {
+        ...item,
+        score: fused.score,
+        rrfScore: fused.score,
+      });
     }
   }
 

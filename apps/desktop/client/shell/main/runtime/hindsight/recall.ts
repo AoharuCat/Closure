@@ -1,3 +1,4 @@
+import { fuseRrfRankings, type RrfArmInput } from '@closure/native-core';
 import {
   hindsightRecallInputSchema,
   type CompiledAuthorOpinionsBlock,
@@ -300,16 +301,34 @@ export async function recallHindsightMemories(
     }
 
     const candidates = [...accumulators.values()];
+    const vecKeys = candidates
+      .filter((acc) => acc.vectorRank !== undefined)
+      .sort((a, b) => a.vectorRank! - b.vectorRank!)
+      .map((acc) => acc.unit.unitId);
+    const ftsKeys = candidates
+      .filter((acc) => acc.ftsRank !== undefined)
+      .sort((a, b) => a.ftsRank! - b.ftsRank!)
+      .map((acc) => acc.unit.unitId);
+    const graphKeys = candidates
+      .filter((acc) => acc.graphRank !== undefined)
+      .sort((a, b) => a.graphRank! - b.graphRank!)
+      .map((acc) => acc.unit.unitId);
+    const arms: RrfArmInput[] = [];
+    if (vecKeys.length > 0) arms.push({ weight: 1.15, keys: vecKeys });
+    if (ftsKeys.length > 0) arms.push({ weight: 1.1, keys: ftsKeys });
+    if (graphKeys.length > 0) arms.push({ weight: 1.05, keys: graphKeys });
+    const multipliers = candidates.map((acc) => ({
+      key: acc.unit.unitId,
+      multiplier: acc.scopeRecencyScore,
+    }));
+    const rrfScoreByKey = new Map(
+      fuseRrfRankings(arms, HINDSIGHT_RRF_K, multipliers).map((e) => [e.key, e.score]),
+    );
     for (const acc of candidates) {
-      let rrf = 0;
-      if (acc.vectorRank !== undefined) rrf += 1.15 / (HINDSIGHT_RRF_K + acc.vectorRank + 1);
-      if (acc.ftsRank !== undefined) rrf += 1.1 / (HINDSIGHT_RRF_K + acc.ftsRank + 1);
-      if (acc.graphRank !== undefined) rrf += 1.05 / (HINDSIGHT_RRF_K + acc.graphRank + 1);
-      if (rrf === 0) {
-        rrf = 0.25 / (HINDSIGHT_RRF_K + 1);
-      }
       acc.channels.add('scope_recency');
-      acc.rrfScore = rrf * acc.scopeRecencyScore;
+      acc.rrfScore =
+        rrfScoreByKey.get(acc.unit.unitId) ??
+        (0.25 / (HINDSIGHT_RRF_K + 1)) * acc.scopeRecencyScore;
     }
 
     const dedupedByUnitId = new Map<string, CandidateAccumulator>();

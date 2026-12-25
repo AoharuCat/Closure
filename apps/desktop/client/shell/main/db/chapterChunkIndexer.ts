@@ -17,8 +17,15 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
+import {
+  lstat as lstatAsync,
+  open as openAsync,
+  realpath as realpathAsync,
+  stat as statAsync,
+} from 'node:fs/promises';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
+import { chunkChapterNative } from '@closure/native-core';
 import type { RatingScope, ResolvedModel } from '@closure/shared-contracts';
 import {
   chapterChunkSchema,
@@ -29,7 +36,7 @@ import {
   sameWorkIdentity,
   shouldExcludeChapterFromTrack,
 } from '@closure/shared-contracts';
-import { buildChunkIndexText, chunkChapter } from '@closure/shared-contracts/server';
+import { buildChunkIndexText } from '@closure/shared-contracts/server';
 
 import { vectorWriterDb as getDb } from './vectorIntegration';
 import { getProject, getProjectById } from './projectRepository';
@@ -293,6 +300,303 @@ export type ChapterSourceReadOutcome =
  *  7. gate-v4：`absent` 只保留给「根仍合格前提下的单章确认 ENOENT」——项目根/chapters 根缺失
  *     或不可建立（root-unavailable）一律 `unavailable`，不据此清行。
  */
+export async function readChapterSourceCheckedAsync(
+  projectDir: string,
+  chapterId: string,
+  observeRaw?: (
+    bytes: Buffer,
+    source: import('@closure/shared-contracts').PiNativeConsumedFileState,
+    sourcePath: string,
+  ) => void,
+  signal?: AbortSignal,
+): Promise<ChapterSourceReadOutcome> {
+  signal?.throwIfAborted();
+  if (!chapterSourceIdLexical(chapterId)) {
+    return {
+      kind: 'unavailable',
+      reason: 'guard-refused',
+      detail: `chapter id fails lexical containment (traversal/separator/ADS/control-char${process.platform === 'win32' ? '/reserved device name' : ''})`,
+    };
+  }
+  const fold = winFoldPath();
+  let realChapters: string;
+  let chaptersIdentity: string;
+  {
+    let realProject: string;
+    try {
+      realProject = await realpathAsync(projectDir);
+    } catch (err) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          kind: 'unavailable',
+          reason: 'boundary',
+          detail:
+            'registered project root missing/unresolvable - chapter absence not provable (root-unavailable)',
+        };
+      }
+      return {
+        kind: 'unavailable',
+        reason: 'unreadable',
+        detail: `project root resolution failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    try {
+      const resolved = await realpathAsync(path.resolve(projectDir, 'chapters'));
+      const foldedProject = fold(realProject);
+      if (
+        !fold(resolved).startsWith(
+          foldedProject.endsWith('/') ? foldedProject : `${foldedProject}/`,
+        )
+      ) {
+        return {
+          kind: 'unavailable',
+          reason: 'boundary',
+          detail:
+            'resolved chapters directory escapes the registered project root (chapters-only junction/alias is not a whole-project alias)',
+        };
+      }
+      realChapters = resolved;
+    } catch (err) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {
+          kind: 'unavailable',
+          reason: 'boundary',
+          detail:
+            'chapters root missing under the registered project - chapter absence not provable (root-unavailable)',
+        };
+      }
+      return {
+        kind: 'unavailable',
+        reason: 'unreadable',
+        detail: `chapters root resolution failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+    let chaptersStat;
+    try {
+      chaptersStat = await statAsync(realChapters, { bigint: true });
+    } catch {
+      return {
+        kind: 'unavailable',
+        reason: 'race-detected',
+        detail:
+          'chapters root vanished after resolution (rename/swap detected) - chapter absence not proven',
+      };
+    }
+    if (!chaptersStat.isDirectory()) {
+      return {
+        kind: 'unavailable',
+        reason: 'boundary',
+        detail: 'resolved chapters path is not a directory',
+      };
+    }
+    const provenChaptersIdentity = provenStatIdentity(chaptersStat);
+    if (provenChaptersIdentity === undefined) {
+      return {
+        kind: 'unavailable',
+        reason: 'unreadable',
+        detail:
+          'chapters root file identity not provable on this platform/filesystem (dev/ino unavailable) - refusing approximate boundary proof',
+      };
+    }
+    chaptersIdentity = provenChaptersIdentity;
+  }
+  const target = path.join(realChapters, `${chapterId}.md`);
+  let fh: Awaited<ReturnType<typeof openAsync>> | undefined;
+  let closeFailure: string | undefined;
+  let observerThrew = false;
+  let mutableOutcome:
+    | { kind: 'text'; text: string; closeWarning?: string }
+    | {
+        kind: 'unavailable';
+        reason: 'guard-refused' | 'boundary' | 'unreadable' | 'race-detected';
+        detail: string;
+      }
+    | undefined;
+  const refuse = (
+    reason: 'boundary' | 'unreadable' | 'race-detected',
+    detail: string,
+  ): ChapterSourceReadOutcome => {
+    const outcome: ChapterSourceReadOutcome = { kind: 'unavailable', reason, detail };
+    mutableOutcome = outcome;
+    return outcome;
+  };
+  try {
+    let targetStat;
+    try {
+      targetStat = await lstatAsync(target, { bigint: true });
+    } catch (err) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+        try {
+          if (
+            provenStatIdentity(await statAsync(realChapters, { bigint: true })) !== chaptersIdentity
+          ) {
+            return refuse(
+              'race-detected',
+              'chapters root changed while reading (rename/swap detected) - source absence not proven',
+            );
+          }
+        } catch {
+          return refuse(
+            'race-detected',
+            'chapters root vanished while reading (rename/swap detected) - source absence not proven',
+          );
+        }
+        return { kind: 'absent' };
+      }
+      throw err;
+    }
+    if (!targetStat.isFile()) {
+      return refuse(
+        'boundary',
+        `final chapter path is a ${targetStat.isSymbolicLink() ? 'symlink/junction' : 'non-regular entry'} (reparse alias refused)`,
+      );
+    }
+    const targetIdentity = provenStatIdentity(targetStat);
+    if (targetIdentity === undefined) {
+      return refuse(
+        'unreadable',
+        'chapter file identity not provable on this platform/filesystem (dev/ino unavailable) - refusing approximate boundary proof',
+      );
+    }
+    fh = await openAsync(target, 'r');
+    const fdStat = await fh.stat({ bigint: true });
+    if (!fdStat.isFile()) {
+      return refuse('boundary', 'opened chapter source is not a regular file');
+    }
+    const fdIdentity = provenStatIdentity(fdStat);
+    if (fdIdentity === undefined) {
+      return refuse(
+        'unreadable',
+        'opened chapter file identity not provable on this platform/filesystem (dev/ino unavailable) - refusing approximate boundary proof',
+      );
+    }
+    if (fdIdentity !== targetIdentity || fdStat.size !== targetStat.size) {
+      return refuse(
+        'race-detected',
+        'opened file identity differs from the validated target (path swapped between check and open)',
+      );
+    }
+    try {
+      const realChaptersNow = await realpathAsync(path.resolve(projectDir, 'chapters'));
+      if (
+        fold(realChaptersNow) !== fold(realChapters) ||
+        provenStatIdentity(await statAsync(realChaptersNow, { bigint: true })) !== chaptersIdentity
+      ) {
+        return refuse(
+          'race-detected',
+          'chapters root was replaced after validation (rename/junction swap) - refusing pathname-derived read',
+        );
+      }
+      if (provenStatIdentity(await lstatAsync(target, { bigint: true })) !== fdIdentity) {
+        return refuse(
+          'race-detected',
+          'chapter target identity changed after open (path swapped) - refusing pathname-derived read',
+        );
+      }
+    } catch {
+      return refuse(
+        'race-detected',
+        'post-open identity revalidation failed (rename/swap detected)',
+      );
+    }
+    const intendedSize = checkedSizeNumber(fdStat.size);
+    if (intendedSize === undefined) {
+      return refuse(
+        'unreadable',
+        `chapter source size not exactly convertible/allocatable (corrupt or absurd stat witness: ${fdStat.size}B)`,
+      );
+    }
+    const buffer = Buffer.alloc(Math.max(intendedSize, 1));
+    let total = 0;
+    for (;;) {
+      signal?.throwIfAborted();
+      const { bytesRead } = await fh.read(
+        buffer,
+        total,
+        Math.min(64 * 1024, buffer.length - total),
+        total,
+      );
+      signal?.throwIfAborted();
+      if (bytesRead === 0) break;
+      total += bytesRead;
+      if (total === buffer.length) break;
+    }
+    const postStat = await fh.stat({ bigint: true });
+    const postIdentity = provenStatIdentity(postStat);
+    const timestampWitnessChanged =
+      postStat.mtimeNs !== fdStat.mtimeNs || postStat.ctimeNs !== fdStat.ctimeNs;
+    if (
+      postIdentity !== fdIdentity ||
+      postStat.size !== fdStat.size ||
+      timestampWitnessChanged ||
+      total !== intendedSize
+    ) {
+      return refuse(
+        'race-detected',
+        `chapter source changed while being read from the pinned FD (intended ${intendedSize}B, consumed ${total}B, fd now ${postStat.size}B${timestampWitnessChanged ? ', same-FD mtimeNs/ctimeNs witness changed (in-place rewrite detected)' : ''}) - unstable snapshot refused before any raw consumption`,
+      );
+    }
+    signal?.throwIfAborted();
+    const bytes = buffer.subarray(0, total);
+    try {
+      observeRaw?.(
+        bytes,
+        {
+          sha256: createHash('sha256').update(bytes).digest('hex'),
+          fingerprint: {
+            dev: String(postStat.dev),
+            ino: String(postStat.ino),
+            size: String(postStat.size),
+            mtimeNs: String(postStat.mtimeNs),
+            ctimeNs: String(postStat.ctimeNs),
+          },
+        },
+        target,
+      );
+    } catch (err) {
+      observerThrew = true;
+      throw err;
+    }
+    signal?.throwIfAborted();
+    const raw = bytes.toString('utf-8');
+    const stripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+    const textOutcome: { kind: 'text'; text: string; closeWarning?: string } = {
+      kind: 'text',
+      text: stripped.replace(/\r\n/g, '\n'),
+    };
+    mutableOutcome = textOutcome;
+    return textOutcome;
+  } catch (err) {
+    if (observerThrew) throw err;
+    signal?.throwIfAborted();
+    const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
+    if (code === 'ENOENT')
+      return refuse('race-detected', 'chapter source vanished mid-read (absence not proven)');
+    return refuse(
+      'unreadable',
+      `chapter source read failed (${code ?? 'unknown'}): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  } finally {
+    if (fh !== undefined) {
+      try {
+        await fh.close();
+      } catch (err) {
+        closeFailure = `fd close failed: ${err instanceof Error ? err.message : String(err)}`;
+        getLogger().warn(
+          `chapterSourceReadAsync close failure (${projectDir} chapters/${chapterId}.md): ${closeFailure}`,
+        );
+      }
+      if (closeFailure !== undefined && mutableOutcome !== undefined) {
+        if (mutableOutcome.kind === 'text') {
+          mutableOutcome.closeWarning = closeFailure;
+        } else {
+          mutableOutcome.detail = `${mutableOutcome.detail}; ${closeFailure}`;
+        }
+      }
+    }
+  }
+}
+
 export function readChapterSourceChecked(
   projectDir: string,
   chapterId: string,
@@ -852,8 +1156,9 @@ function deleteChapterChunkRows(
     if (premise === 'empty') {
       if (
         source.kind !== 'text' ||
-        chunkChapter(resolveChapterIndexContent(projectDir, chapterId, source.text).indexableText)
-          .length !== 0
+        chunkChapterNative(
+          resolveChapterIndexContent(projectDir, chapterId, source.text).indexableText,
+        ).length !== 0
       )
         return 'superseded';
     } else {
@@ -922,7 +1227,7 @@ async function reindexAdmittedChapter(
   // 1. 读源文件（归一后全文——分块/hash 基准一致；围界+FD 校验见 readChapterSourceChecked）。
   //    gate-v3 E4：确认 ENOENT（absent）→ orphan 清行；围界拒/越界/不可读/竞态检出
   //    （unavailable）→ **不清行**（读失败 ≠ 已证缺席），outcome 'unavailable' 如实上报。
-  const source = readChapterSourceChecked(projectDir, chapterId, undefined, deps.signal);
+  const source = await readChapterSourceCheckedAsync(projectDir, chapterId, undefined, deps.signal);
   if (source.kind === 'unavailable') {
     getLogger().warn(
       { projectId, chapterId, reason: source.reason, detail: source.detail },
@@ -988,7 +1293,7 @@ async function reindexAdmittedChapter(
   if (afterMetadata !== undefined) return { outcome: afterMetadata, chunkCount: 0 };
 
   // 3. 分块（S2 纯函数）+ schema 校验。
-  const chunks = chunkChapter(indexableText, { synopsis }).map((c, i) => {
+  const chunks = chunkChapterNative(indexableText).map((c, i) => {
     const parsed = chapterChunkSchema.safeParse(c);
     if (!parsed.success) {
       throw new Error(

@@ -311,6 +311,9 @@ importers:
       '@closure/model-protocols':
         specifier: workspace:*
         version: link:../../../../packages/model-protocols
+      '@closure/native-core':
+        specifier: workspace:*
+        version: link:../../../../packages/native-core
       '@closure/novelai-core':
         specifier: workspace:*
         version: link:../../../../packages/novelai-core

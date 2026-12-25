@@ -84,6 +84,11 @@
       "project": "src/**/*.ts",
       "ignore": ["src/**/*.test.ts"]
     },
+    "packages/native-core": {
+      "entry": ["index.js", "index.d.ts", "scripts/build-native.mjs"],
+      "project": ["**/*.{ts,js,mjs}"],
+      "ignore": ["test/**/*.ts"]
+    },
     "packages/novelai-core": {
       "entry": [
         "src/index.ts",
