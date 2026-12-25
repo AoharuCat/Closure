@@ -27,10 +27,10 @@
 - **写章链 / 审校 / 写后沉淀 / WorldSim 内部专职 Agent（21 份）**：
   - 写前与执导：`director-agent`、`retrieval-agent`、`brief-reviewer-agent`、`adjudicator-agent`；
   - 起草与审改：`draft-writer-agent`、`revision-optimizer-agent`、`revision-guard-agent`、`multi-review-agent`、`reader-audit`、`completeness-verify-agent`、`route-agent`；
-  - 写后五轴与涌现：`event-extractor-{physical,cognitive,emotional,relational,factional}`、`promise-emergence-agent`、`arc-emergence-agent`、`arc-audit-agent`；
+  - 写后五轴、涌现与宏审：`event-extractor-{physical,cognitive,emotional,relational,factional}`、`promise-emergence-agent`、`arc-emergence-agent`、`macro-prose-reader-judge`；
   - 世界推演：`world-sim-tick-agent`、`world-sim-auditor-agent`。
 - **`adjudicator-agent` 零工具单轮硬契约**：`adjudicator-agent` 严格保持 **`allowedTools: []`、`maxRounds: 1`** 纯文本单轮裁决，**严禁列入 `M2_SPECIALIST_LOOP_ROLES`**；其职责仅为基于上游 findings + brief + draft 产出结构化裁决建议，禁止自行开循环拉工具。
-- **已退役清零清单**：`intake-agent`、`asset-loader-agent`、`chapter-task-agent`、`continuity-memory-agent`、`targeted-revision-agent` 均已物理删除，YAML / `YAML_PROMPT_ROLE_MAP` / `agentRoleLabel` / 10 语 `agent.yaml` 保持清零。
+- **已退役清零清单**：`intake-agent`、`asset-loader-agent`、`chapter-task-agent`、`continuity-memory-agent`、`targeted-revision-agent`、`arc-audit-agent` 均已物理删除，YAML / `YAML_PROMPT_ROLE_MAP` / `agentRoleLabel` / 10 语 `agent.yaml` 保持清零。
 
 ---
 

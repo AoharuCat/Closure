@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: Aktion fehlgeschlagen. Bitte später erneut versuchen.
@@ -31,10 +29,10 @@ cocreation:
     safeRename: Sicheres Umbenennen
     safeRenameTooltip: Benennt Entitäten kapitel- und datenübergreifend mit Konfliktschutz und 1-Klick-Undo um
     styleLearning: Stil-Lernen
-    volumeRetrospective: Band-Rückblick & POV-Audit
     writingMenu: Co-Creation
     writingMenuTooltip: Stil-Lernen, Lokale Erinnerungsvorschau, Spannungs-Gantt, Band-Rückblick und Variantenvergleich öffnen
-    contextDelivery: "Kontextübergabe"
+    contextDelivery: Kontextübergabe
+    macroReview: Etappen-Check-Center
   style:
     afterTextLabel: Autorenfassung
     afterTextPlaceholder: Überarbeitete Endfassung hier einfügen oder eingeben…
@@ -129,7 +127,7 @@ cocreation:
       L3: L3 Abruf
     tiersTitle: Geschichtetes Kapazitätsbudget
     title: Lokale Erinnerungsvorschau
-    totalTokensBadge: "Ca. {tokens} Kontingent"
+    totalTokensBadge: Ca. {tokens} Kontingent
     trackBadge: "Spur: {track}"
     truncated: Gekürzt
     zeroCostHint: Läuft rein auf lokalen Indizes ohne Modellaufrufe oder Kosten.
@@ -161,13 +159,13 @@ cocreation:
       cleared: Kontext-Snapshot-Slots dieser Sitzung geleert
     turnMeta: Runde {turnId} · SHA {sha}
     exemplars:
-      title: "Übersicht überlieferter Stilproben"
+      title: Übersicht überlieferter Stilproben
       densityBadge: "Dichte: {tier}"
-      abstractMutedBadge: "Abstrakte Stilvorgaben stummgeschaltet"
-      pinnedStat: "Angeheftet {count} ({chars} Z.)"
-      dynamicStat: "Dynamisch {count} ({chars} Z.)"
-      slotPinned: "Angeheftet"
-      slotDynamic: "Dynamisch"
+      abstractMutedBadge: Abstrakte Stilvorgaben stummgeschaltet
+      pinnedStat: Angeheftet {count} ({chars} Z.)
+      dynamicStat: Dynamisch {count} ({chars} Z.)
+      slotPinned: Angeheftet
+      slotDynamic: Dynamisch
   foreshadow:
     addButton: Faden hinzufügen
     badge:
@@ -224,58 +222,12 @@ cocreation:
     threadColumn: Spannungsfaden
     toast:
       saved: Spannungsfaden gespeichert
-  retro:
-    buildButton: Band-Rückblick erstellen
-    carryOverCount: "{count} offene Fäden"
-    field:
-      endChapter: Endkapitel
-      startChapter: Startkapitel
-      volumeIndex: "Band #"
-      volumeTitle: Bandtitel (optional)
-      volumeTitlePlaceholder: "z. B. Band 1: Aufziehende Schatten"
-    growthTitle: Figurenentwicklungen im Band
-    handoffTitle: Vorschau Übergabepaket für nächsten Band
-    kpi:
-      fulfillment: Erfüllungsquote
-      growthCount: Figurensprünge
-      infoGaps: Offene Lücken
-      unresolved: Offene Fäden
-    loadNextOpening: Nächsten Bandstart ansehen
-    nextOpeningTitle: Eröffnungskontext für Band {volume}
-    pacing:
-      empty: Für diesen Kapitelbereich liegen noch keine archivierten Wortzahlen vor.
-      summary: "{chapterCount} Kapitel, Ø {avgWordCountPerChapter} Wörter ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} offene Fäden."
-    pacingTitle: Strukturierte Tempo-Auswertung
-    subtitle: "Bündelt offene Vorausdeutungen, Figurenwechsel, Erfüllungsrate und die Übergabe an den nächsten Band"
-    title: Band-Rückblick & Kontinuität
-    toast:
-      built: Band-Rückblick erstellt und gespeichert
-      noOpeningContext: Kein Übergabepaket aus dem vorherigen Band gefunden
-    unresolvedListTitle: Offene Fäden für den nächsten Band
-  pov:
-    chapterTextLabel: Zu prüfender Kapiteltext
-    chapterTextPlaceholder: Kapiteltext zur Prüfung auf Allwissend-Leaks einfügen…
-    characterLabel: Figurenname
-    characterPlaceholder: z. B. Cheng Yuan
-    checkedSummary: "{checked} Wissensaussage(n) geprüft; {skipped} nicht verortete Zitate übersprungen."
-    knowledgeKeyLabel: Verborgener Hinweis / Geheimnis
-    knowledgeKeyPlaceholder: z. B. geheimer Glockenturm-Mechanismus
-    leakTitle: "{count} POV-Allwissend-Verstoß/-Verstöße erkannt"
-    leakType:
-      mistaken-belief-violation: Widerspruch zu Irrglauben
-      unacquired-knowledge: Vorzeitiges Wissen geleakt
-    passTitle: Keine POV-Allwissend-Leaks gefunden
-    quoteLabel: Wörtliches Zitat (optional)
-    quotePlaceholder: Leer lassen für automatische Stichprobe aus dem Kapiteltext
-    runButton: POV-Spoiler-Prüfung starten
-    subtitle: Prüft Wissensgrenzen (bekannt/unbekannt/Irrglaube) am Kapitelhorizont gegen Perspektivbrüche.
-    title: POV-Spoiler-Prüfung
   draw:
     addDirection: Richtung hinzufügen
     adoptAction: Diese Fassung nutzen
     adoptConfirmMessage: „{label}“ übernehmen und ins Zielkapitel schreiben? Andere Varianten werden verworfen.
     adoptConfirmTitle: Variante übernehmen?
-    adoptedLabel: "Übernommen & gespeichert"
+    adoptedLabel: Übernommen & gespeichert
     avgSentence: Ø {value} Z./Satz
     basePromptLabel: Szenen-Kernanweisung
     basePromptPlaceholder: Beschreibe Hauptkonflikt, beteiligte Figuren und Szenenpunkte…
@@ -306,11 +258,11 @@ cocreation:
     removeDirection: Richtung entfernen
     resultsTitle: Variantenvergleich ({count})
     runButton: "{count} Varianten ziehen"
-    subtitle: "Erzeuge 2–10 Varianten, vergleiche Anfänge oder teste mehrere Blickwinkel — dann direkt speichern oder mischen"
+    subtitle: Erzeuge 2–10 Varianten, vergleiche Anfänge oder teste mehrere Blickwinkel — dann direkt speichern oder mischen
     textOnlyBadge: Nur Text · Keine Bildgen.
     title: Variantenvergleich
     toast:
-      adopted: "„{label}“ gespeichert ({chars} Zeichen)"
+      adopted: „{label}“ gespeichert ({chars} Zeichen)
     winnerBadge: Gewählt
     targetChapterLabel: Zielkapitel
     targetChapterPlaceholder: Zielkapitel auswählen
@@ -359,9 +311,9 @@ cocreation:
       hybridSelectedBadge: "{count} gewählt (min. 2)"
       hybridInstructionsLabel: Mix- & Takt-Anweisungen (optional)
       hybridInstructionsPlaceholder: z. B. Den Spannungs-Einstieg von Variante 1 behalten und mit dem trockenen Dialogtempo aus Variante 3 verbinden…
-      hybridHint: "Wähle mindestens 2 Entwürfe, um sie zu einer Fassung zu verschmelzen und direkt zu speichern."
+      hybridHint: Wähle mindestens 2 Entwürfe, um sie zu einer Fassung zu verschmelzen und direkt zu speichern.
       hybridSubmit: Synthetisieren & schreiben
-      hybridSuccessToast: "Mischfassung gespeichert ({chars} Zeichen)"
+      hybridSuccessToast: Mischfassung gespeichert ({chars} Zeichen)
       critiqueAction: Kritisieren & neu ziehen
       critiqueTitle: Kritik → Präferenz merken & neu generieren
       critiqueLabel: Was in der nächsten Runde korrigiert werden soll
@@ -468,35 +420,133 @@ cocreation:
       compacted: Verdichtet
       other: Nach Richtlinie gekürzt
   delivery:
-    title: "Kontextübergabe"
-    subtitle: "Schreibgeschützte Ansicht der in dieser Schreibrunde genutzten Textblöcke und des Budgets"
-    refreshBtn: "Aktualisieren"
-    readOnlyNotice: "Nur zur Einsicht. Anweisungen können hier nicht bearbeitet oder gespeichert werden."
-    loading: "Übergabeprotokoll wird geladen…"
-    emptyTitle: "Noch kein Übergabeprotokoll"
-    emptyDesc: "Nach einem abgeschlossenen Kapitelentwurf sehen Sie hier alle verwendeten und gekürzten Blöcke."
-    slotSelectAria: "Schnappschuss-Stapel wählen"
+    title: Kontextübergabe
+    subtitle: Schreibgeschützte Ansicht der in dieser Schreibrunde genutzten Textblöcke und des Budgets
+    refreshBtn: Aktualisieren
+    readOnlyNotice: Nur zur Einsicht. Anweisungen können hier nicht bearbeitet oder gespeichert werden.
+    loading: Übergabeprotokoll wird geladen…
+    emptyTitle: Noch kein Übergabeprotokoll
+    emptyDesc: Nach einem abgeschlossenen Kapitelentwurf sehen Sie hier alle verwendeten und gekürzten Blöcke.
+    slotSelectAria: Schnappschuss-Stapel wählen
     slotOption: "Schnappschuss #{seq} ({tokens} Token)"
     episodeBadge: "Kapiteleinheit: {episode}"
-    episodeFallback: "Aktuelles Kapitel"
-    budgetBadge: "Gesch. {tokens} / {window} Token"
+    episodeFallback: Aktuelles Kapitel
+    budgetBadge: Gesch. {tokens} / {window} Token
     statusCount:
-      selected: "Gewählt {count}"
-      compressed: "Komprimiert {count}"
-      dropped: "Gekürzt {count}"
-      missing_required: "Pflicht fehlt {count}"
+      selected: Gewählt {count}
+      compressed: Komprimiert {count}
+      dropped: Gekürzt {count}
+      missing_required: Pflicht fehlt {count}
     mutedSlotsNotice: "Stummgeschaltete Nebenplätze: {slots}"
-    blockMetrics: "Gesch. {tokens} Token · {chars} Zeichen"
-    requiredTag: "Pflicht"
-    reasonToggle: "Hinweise anzeigen"
+    blockMetrics: Gesch. {tokens} Token · {chars} Zeichen
+    requiredTag: Pflicht
+    reasonToggle: Hinweise anzeigen
     status:
-      selected: "Gewählt"
-      compressed: "Komprimiert"
-      dropped: "Gekürzt"
-      missing_required: "Pflicht fehlt"
+      selected: Gewählt
+      compressed: Komprimiert
+      dropped: Gekürzt
+      missing_required: Pflicht fehlt
     block:
-      chapterNodes: "Kapitelknoten & Umriss"
-      spatialWorldSim: "Raum- & Weltzustand"
-      writingRulesContract: "Schreibregeln & Vorgaben"
-      climaxDirective: "Spannungskurven-Hinweis"
-      activeDecisions: "Aktive Entscheidungen"
+      chapterNodes: Kapitelknoten & Umriss
+      spatialWorldSim: Raum- & Weltzustand
+      writingRulesContract: Schreibregeln & Vorgaben
+      climaxDirective: Spannungskurven-Hinweis
+      activeDecisions: Aktive Entscheidungen
+  macroReview:
+    title: Etappen-Check-Center
+    subtitle: Erst kostenlos lokal prüfen, dann bei Bedarf tief lesen – für Korrekturen, Übergaben und Highlights
+    scope:
+      unit: Einheiten-Check
+      volume: Band-Check
+      milestone: Gesamt-Meilenstein
+    action:
+      runUnit: Einheit prüfen
+      runVolume: Band prüfen
+      runMilestone: Meilenstein prüfen
+      cancelKeepChunks: Stopp (fertige Teile behalten)
+      historyLabel: Gespeicherte Berichte
+    status:
+      backfillProgress: Verlauf wird ergänzt {done}/{total}
+      runningPulse: Kostenloser Lokalcheck läuft…
+      runningLayer2: Tiefenlesung läuft…
+      staleNotice: Kapitel oder Einstellungen haben sich geändert. Bitte erneut kurz prüfen.
+    empty:
+      title: Noch keine Prüfberichte
+      desc: Starte oben einen kostenlosen Lokalcheck für Einheit, Band oder Gesamtwerk.
+    pulse:
+      title: Kostenloser Schnellcheck & Kostenschätzung
+      subtitle: Der lokale Scan ist fertig. Starte die Tiefenlesung manuell für Leser-Feedback und Highlight-Vorschläge.
+      freeBadge: Kostenloser Check
+      cachedBadge: Unverändert (Cache)
+      kpiChapters: Kapitel
+      kpiFindings: Hinweise
+      kpiMainRatio: Handlungsanteil
+      kpiBreathingRatio: Freiraumanteil
+      coldStreakNotice: "{count} Kapitel in Folge waren rein handlungsgetrieben. Gönn dir bald einen persönlichen Moment."
+      sandboxReadonlyNotice: "Schreibgeschütztes Demobuch: nur kostenloser Check ohne Abrechnung."
+      costEstimate: Ca. {chunks} Blöcke · ~{tokens} Token · {usd}
+      resumableChunks: "{count} fertige Blöcke fortsetzbar"
+      startLayer2Btn: Tiefenlesung starten
+      resumeLayer2Btn: Fortsetzen
+    severity:
+      info: Hinweis
+      warning: Achtung
+      blocker: Beheben
+    issue:
+      homogenizedPlotSolution: Mehrere Lösungen ähneln sich stark.
+      powerCostInflation: Stärke oder Gefahr steigt schneller als der Preis.
+      resourceScarcityEvaporation: Knappe Ressourcen verlieren ihren Druck.
+      characterGrowthStagnation: Hauptfiguren entwickeln sich kaum weiter.
+      characterToolization: Einige Figuren wirken zu funktional.
+      characterVoiceDrift: Die Stimmlage von Figuren hat sich verschoben.
+      worldAmnesiaZeroAftermath: Große Ereignisse zeigen kaum Nachwirkungen.
+      zombieSettingAsset: Wichtige Elemente werden nicht mehr genutzt.
+      suspenseShelfLifeExpired: Offene Rätsel ruhen zu lange.
+      epistemicGapStall: Wichtige Informationsvorsprünge stagnieren.
+      timelineDensityDistortion: Erzählzeit und Ereignisdichte passen nicht zusammen.
+      proseStyleDrift: Der Tonfall driftet langsam ab.
+      crossChapterAiClicheNgram: Floskeln wiederholen sich über mehrere Kapitel.
+      depictionRepetitionFatigue: Bekannte Äußerlichkeiten wiederholen sich zu oft.
+      depictionLongForgetGap: Wichtige Figuren oder Merkmale fehlen lange.
+      volumeSettlementWeak: Das Bandende wirkt etwas zu schwach aufgelöst.
+      postVolumeSagRisk: Der Antrieb für den nächsten Band ist gering.
+      authorFlowColdStreak: Mehrere Kapitel ohne persönliche Wärme.
+      inkAllocationInverted: Hintergrund verdrängt den eigentlichen Kern.
+    col1:
+      title: Fehler & Vorwärtsbrücken
+      empty: Keine objektiven Fehler gefunden.
+      retconBridge: Folgekapitel vorhanden · nach vorn überbrücken
+      jumpToFix: Zum Kapitel
+    col2:
+      title: Übergabe & Überarbeitung
+      autoFactsTitle: Automatische Faktenhinweise
+      autoFactsEmpty: Keine automatischen Hinweise.
+      mandatesTitle: Vorgeschlagene Änderungen (per Haken aktivieren)
+      mandatesEmpty: Keine offenen Vorschläge.
+      notesLabel: Notizen & Lieblingsstellen
+      notesPlaceholder: Ein Eintrag pro Zeile…
+    col3:
+      title: Sog, Vorlieben & Highlights
+      refusalDegraded: Einige Blöcke wurden aus Sicherheitsgründen abgeschwächt.
+      pullTitle: Lesesog & Wendepunkt
+      tasteTitle: Vorlieben erfüllt
+      livingTitle: Lebendigkeit vs. Routine
+      emotionFlowTitle: Emotionale Balance
+      layer2Pending: Tiefenlesung wurde noch nicht gestartet.
+      conflictsTitle: Widersprüchliche Signale – du entscheidest
+      layer1Label: Objektives Signal
+      layer2Label: Leseeindruck
+      pickLayer1: Objektiv folgen
+      pickLayer2: Leseeindruck folgen
+      highlightsTitle: Highlight-Passagen
+      promoteBtn: In Beispiele speichern
+      promoted: Gespeichert
+    telemetry:
+      title: Erweiterte Diagnose · Systemverfolgung
+      empty: Noch keine Systemdaten vorhanden.
+    toast:
+      layer2Done: Tiefenlesung abgeschlossen
+      cancelled: Gestoppt; fertige Teile bleiben erhalten
+      jumped: Zu Kapitel {order} gewechselt
+      notesSaved: Notizen gespeichert
+      highlightPromoted: Highlight in Beispielbibliothek gespeichert

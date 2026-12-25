@@ -1100,25 +1100,6 @@ const reviewOutputSchema = z.object({
 /** review artifact shape（review.latest；route 节点读 verdict + dimensions + reasons 路由）。 */
 export type ReviewArtifact = z.infer<typeof reviewOutputSchema>;
 
-/** trope-staleness 的 severity 机械钳制为 warn（保留 finding，不触发 escalate）。 */
-function clampTropeStalenessSeverity(review: ReviewArtifact, nodeId: string): ReviewArtifact {
-  let downgraded = false;
-  for (const dim of review.dimensions) {
-    for (const finding of dim.findings) {
-      if (finding.subClass?.trim() !== 'trope-staleness') continue;
-      if (finding.severity === 'block') downgraded = true;
-      finding.severity = 'warn';
-    }
-  }
-  if (downgraded) {
-    logger.warn(
-      { nodeId },
-      'reader-audit: trope-staleness severity block → clamped to warn（yaml 恒 warn 契约机械钳，不触发 escalate）',
-    );
-  }
-  return review;
-}
-
 /** authenticity 维 needs-verification 标记的 severity 机械钳制为 info（保留 finding 供查证）。 */
 function clampAuthenticityFlagSeverity(review: ReviewArtifact, nodeId: string): ReviewArtifact {
   let downgraded = false;
@@ -1198,7 +1179,7 @@ export async function fetchPlaybookRefsForAudit(
   if (!tool) {
     logger.warn(
       { nodeId },
-      'reader-audit: query_craft not registered → playbookRefs degrade to empty (trope-staleness 无对照材料)',
+      'reader-audit: query_craft not registered → playbookRefs degrade to empty',
     );
     return '';
   }
@@ -1702,6 +1683,14 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
         buildAntiCollapseAuditContext(run.artifacts, episodeId, run.projectPath) +
         (proseDiagSummary ? `\n\n${proseDiagSummary}` : '') +
         (styleYieldNotice ? `\n\n${styleYieldNotice}` : '') +
+        (typeof run.artifacts['reviewer_memory_window_markdown'] === 'string' &&
+        run.artifacts['reviewer_memory_window_markdown'].trim()
+          ? `\n\n${run.artifacts['reviewer_memory_window_markdown']}`
+          : '') +
+        (typeof run.artifacts['authorial_review_context_block'] === 'string' &&
+        run.artifacts['authorial_review_context_block'].trim()
+          ? `\n\n${run.artifacts['authorial_review_context_block']}`
+          : '') +
         (visualAudit.textBlock ? `\n\n${visualAudit.textBlock}` : '');
       const messages: SessionMessage[] = [
         {
@@ -1737,10 +1726,7 @@ export function createReaderAuditNode(deps: ChapterLlmNodeDeps): AgentNode {
           });
           const parsed = reviewOutputSchema.parse(JSON.parse(extractJson(result.content)));
           const clampReview = (review: ReviewArtifact): ReviewArtifact =>
-            clampAuthenticityFlagSeverity(
-              clampSycophancySeverity(clampTropeStalenessSeverity(review, nodeId), nodeId),
-              nodeId,
-            );
+            clampAuthenticityFlagSeverity(clampSycophancySeverity(review, nodeId), nodeId);
           const initialArtifact = clampReview(parsed);
 
           // Wave 6 Block 6B Part 2（方案 C · 激活点 3 & 4）：外层组合节点写后自动触发 + 审稿主动会诊 + 修订争议环仲裁

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { authorTasteProfileSchema, commitmentRevisionEntrySchema } from '../author-taste';
 import { creativePhilosophySchema } from '../screenwritingBlueprint';
 import {
   commitmentEntrySchema,
@@ -53,6 +54,8 @@ export const creativeBriefSchema = z.object({
   selling_point_keywords: z.array(z.string()).optional(),
   // L1 全书构思哲学与开局/光源锚点（100% additive optional）。
   creative_philosophy: creativePhilosophySchema.optional(),
+  author_taste_profile: authorTasteProfileSchema.optional(),
+  commitment_revisions: z.array(commitmentRevisionEntrySchema).optional(),
 });
 
 // ── Creative Preferences 创作深度偏好（Story 8.6 R3，design D3/D4）──

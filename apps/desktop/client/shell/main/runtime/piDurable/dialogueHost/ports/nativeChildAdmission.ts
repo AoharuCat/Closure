@@ -2,7 +2,6 @@ import * as localOnlyAdapters from '@closure/pi-runtime-host/runtime/modelGatewa
 import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
 import { ATLAS_STEP_REVISION } from '../../atlasHostProxy';
-import { ARC_RECIPE_REVISION } from '../../nativeArcCompletion';
 import { ATLAS_SYNC_RECIPE_REVISION } from '../../nativeAtlasSyncReview';
 import { currentNativeEnhancedSolverVisibility } from '../../nativeEnhancedVisibility';
 import {
@@ -189,14 +188,11 @@ export async function admitNativeChildTurn(
     | undefined;
   if (Object.hasOwn(input.sourceRevisions ?? {}, chapterExecutionRevision))
     return { status: 'error' as const, error: 'native-chapter-checkpoint-origin-reserved' };
-  if (Object.hasOwn(input.sourceRevisions ?? {}, ARC_RECIPE_REVISION))
-    return { status: 'error' as const, error: 'native-arc-recipe-reserved' };
   if ((input.role === 'atlas-sync-review-agent') !== (input.atlasSyncReview !== undefined))
     return { status: 'error' as const, error: 'native-atlas-sync-configured-role-required' };
   if (
     input.atlasSyncReview &&
     (!input.operation ||
-      input.arcAudit ||
       input.origin ||
       input.discussionClaim ||
       input.contextContinuation ||
@@ -216,8 +212,6 @@ export async function admitNativeChildTurn(
     Object.hasOwn(input.operation?.sourceRevisions ?? {}, ATLAS_SYNC_RECIPE_REVISION)
   )
     return { status: 'error' as const, error: 'native-atlas-sync-reserved-recipe' };
-  if (input.arcAudit !== undefined && input.role !== 'arc-audit-agent')
-    return { status: 'error' as const, error: 'native-arc-configured-role-required' };
   if (input.discussionClaim !== undefined) {
     try {
       if (

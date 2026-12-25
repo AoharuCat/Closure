@@ -92,7 +92,6 @@ import {
   normalizeStoryUnitSixSteps,
   normalizeUnitPhase,
   resolveEpisodeUnitRef,
-  type PiNativeArcAuditRequest,
 } from '../src';
 import { projectFieldPatchSchema } from '../src/server';
 import { cardSchemaSpecSchema } from '../src/contracts/card-schema';
@@ -3516,7 +3515,7 @@ describe('Wave 8 P0-04 — StoryUnit 单源归一化与历史字段兼容', () =
   });
 });
 
-describe('Wave 8 P0-10a & P0-08 — episodeOutlineSchema.expectation_anchor_refs 透传与 PiNativeArcAuditRequest unit 对齐', () => {
+describe('Wave 8 P0-10a — episodeOutlineSchema.expectation_anchor_refs 透传', () => {
   it('episodeOutlineSchema 默认缺省不物化 expectation_anchor_refs，向后兼容既有字面量', () => {
     const legacyEp = episodeOutlineSchema.parse({ id: 'ep_legacy', index: 0, title: '旧集纲' });
     expect(legacyEp.expectation_anchor_refs).toBeUndefined();
@@ -3594,16 +3593,6 @@ describe('Wave 8 P0-10a & P0-08 — episodeOutlineSchema.expectation_anchor_refs
         episode: { id: 'ep_bad', index: 2, title: 'bad', expectation_anchor_refs: null },
       }),
     ).toThrow();
-  });
-
-  it('P0-08：PiNativeArcAuditRequest.arcKind 支持 volume / line / growth / unit 四种弧', () => {
-    const unitAuditReq: PiNativeArcAuditRequest = {
-      auditKind: 'closure',
-      arcRef: 'unit_1',
-      arcKind: 'unit',
-      span: { fromEpisodeIndex: 1, toEpisodeIndex: 4 },
-    };
-    expect(unitAuditReq.arcKind).toBe('unit');
   });
 });
 

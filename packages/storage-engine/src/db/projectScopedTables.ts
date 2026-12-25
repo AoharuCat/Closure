@@ -62,9 +62,8 @@ export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec
   { table: 'closure_visual_derivations', strategy: 'project_id' },
   { table: 'closure_visual_assets', strategy: 'project_id' },
 
-  // 7. Chapter / Arc Summaries, Feedback Ledger, Mentions
+  // 7. Chapter Summaries, Feedback Ledger, Mentions
   { table: 'closure_chapter_summary', strategy: 'project_id' },
-  { table: 'closure_arc_summary', strategy: 'project_id' },
   { table: 'closure_feedback_ledger', strategy: 'project_id' },
   { table: 'closure_mention_signals', strategy: 'project_id' },
   { table: 'closure_mention', strategy: 'project_id' },
@@ -110,6 +109,9 @@ export const PROJECT_SCOPED_SQLITE_TABLES: readonly ProjectScopedSqliteTableSpec
   { table: 'project_knowledge_events', strategy: 'project_id' },
   { table: 'project_foreshadow_items', strategy: 'project_id' },
   { table: 'project_volume_retrospectives', strategy: 'project_id' },
+  { table: 'project_depiction_exposure', strategy: 'project_id' },
+  { table: 'project_macro_review_chunks', strategy: 'optional_project_id' },
+  { table: 'project_macro_reviews', strategy: 'project_id' },
   { table: 'project_visual_configs', strategy: 'project_id' },
   { table: 'chapter_derivation_state', strategy: 'project_id' },
   { table: 'epistemic_belief_vectors', strategy: 'project_id' },

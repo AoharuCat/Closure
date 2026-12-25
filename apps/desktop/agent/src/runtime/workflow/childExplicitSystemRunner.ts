@@ -12,7 +12,6 @@ import { registry } from '../../tool/registry';
 import { logger } from '../../logger';
 import type {
   ModelRef,
-  PiNativeArcAuditRequest,
   PiNativeAtlasSyncReviewRequest,
   PiNativeChildInput,
   PiNativeToolSpec,
@@ -94,7 +93,6 @@ export function createRunChildAgentWithExplicitSystem(
       onTerminal?: (terminal: ExplicitChildTerminal) => void;
       onModelSelected?: (modelRef: ModelRef) => void;
       researchTools?: ExplicitChildInvokeOptions['researchTools'];
-      arcAudit?: PiNativeArcAuditRequest;
       atlasSyncReview?: PiNativeAtlasSyncReviewRequest;
       recoveredPromptSuffix?: string;
     },
@@ -144,7 +142,7 @@ export function createRunChildAgentWithExplicitSystem(
           )
         : [...(solverScope?.tools ?? registry.all())];
     const effectiveChildMode =
-      options.arcAudit || argsHasAtlasSync(options) || isChainConsultationChild
+      argsHasAtlasSync(options) || isChainConsultationChild
         ? 'readonly'
         : options.discussionClaim || options.operation?.source === 'chapter-chain'
           ? 'discussion'
@@ -201,7 +199,6 @@ export function createRunChildAgentWithExplicitSystem(
       !solverScope &&
       Boolean(options.recoveredPromptSuffix?.trim()) &&
       !options.atlasSyncReview &&
-      !options.arcAudit &&
       !options.discussionClaim &&
       !options.operation;
     const enrichedPrompt = canInjectRecoveredReceipts
@@ -330,7 +327,6 @@ export function createRunChildAgentWithExplicitSystem(
       isStrictOneshotRole(role) &&
       !options.operation &&
       !options.discussionClaim &&
-      !options.arcAudit &&
       !options.atlasSyncReview &&
       !solverScope &&
       effectiveTools.length === 0 &&
@@ -417,7 +413,6 @@ export function createRunChildAgentWithExplicitSystem(
               terminal = value;
               options.onTerminal?.(value);
             },
-            ...(options.arcAudit ? { arcAudit: options.arcAudit } : {}),
             ...(options.atlasSyncReview ? { atlasSyncReview: options.atlasSyncReview } : {}),
           });
         } catch (childErr) {
@@ -475,6 +470,6 @@ export function createRunChildAgentWithExplicitSystem(
   };
 }
 
-function argsHasAtlasSync(options: { atlasSyncReview?: PiNativeArcAuditRequest | unknown }) {
+function argsHasAtlasSync(options: { atlasSyncReview?: unknown }) {
   return Boolean(options.atlasSyncReview);
 }

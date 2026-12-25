@@ -13,6 +13,12 @@ import {
   buildReservoirBandModel,
   type ReservoirDiagnosticCapsule,
 } from './reservoirBandModel';
+import {
+  deriveAuthorPulseTint,
+  resolveEmotionCurve,
+  resolveEmotionPointsForTimeline,
+} from './EmotionOverlay';
+import { computeAuthorialFlowTips, readWritingOrientationFromBrief } from './authorPulseHelpers';
 
 type EmotionalReservoirBandProps = {
   chapterTrackCount: number;
@@ -58,8 +64,22 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
   const isSandboxShowcase = isSandboxShowcaseMeta(currentProject);
   const [reasonDraft, setReasonDraft] = useState('');
   const [reasonInputOpen, setReasonInputOpen] = useState(false);
+  const [dismissedTips, setDismissedTips] = useState<Record<string, boolean>>({});
+  const [prevProjectPath, setPrevProjectPath] = useState(currentProject?.path);
+  if (prevProjectPath !== currentProject?.path) {
+    setPrevProjectPath(currentProject?.path);
+    setDismissedTips({});
+  }
 
   const sceneGraph = isSceneGraphLike(rawSceneGraph) ? (rawSceneGraph as SceneGraph) : undefined;
+  const visibleTrackCountBase = chapterTrackCount;
+
+  const pulseByChapter = useMemo(() => {
+    const curve = resolveEmotionCurve(rawEmotionCurve);
+    const phases = (rawOutline as { phases?: never[] } | null | undefined)?.phases;
+    const rawEpArr = Array.isArray(rawEpisodes) ? rawEpisodes : undefined;
+    return resolveEmotionPointsForTimeline(curve, sceneGraph?.nodes, rawEpArr, phases).byChapter;
+  }, [rawEmotionCurve, rawOutline, rawEpisodes, sceneGraph]);
 
   const model = useMemo(
     () =>
@@ -112,7 +132,23 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
       ? t('structure.reservoir.granularityNone')
       : t(`structure.reservoir.granularity.${model.granularity}`);
 
-  const visibleTrackCount = Math.max(chapterTrackCount, model.samples.length);
+  const visibleTrackCount = Math.max(visibleTrackCountBase, model.samples.length);
+  const flowTips = useMemo(
+    () =>
+      computeAuthorialFlowTips({
+        chapterCount: visibleTrackCount,
+        emotionByChapter: pulseByChapter,
+        writingOrientation: readWritingOrientationFromBrief(rawCreativeBrief),
+        rawOutline,
+        rawEpisodes,
+      }),
+    [visibleTrackCount, pulseByChapter, rawCreativeBrief, rawOutline, rawEpisodes],
+  );
+  const dismissTip = (tipId: string) => setDismissedTips((prev) => ({ ...prev, [tipId]: true }));
+  const showColdCraftTip = flowTips.coldCraftStreak !== null && !dismissedTips['cold_craft_streak'];
+  const visibleQuotaTips = flowTips.quotaImbalanceUnits.filter(
+    (u) => !dismissedTips[`quota:${u.unitId}`],
+  );
 
   return (
     <section
@@ -242,11 +278,59 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
               </Tooltip>
             ))}
 
-            {model.diagnostics.length === 0 && model.activeOverrides.length === 0 && (
-              <span className="structure-reservoir-band__calm" data-reservoir-healthy="true">
-                {t('structure.reservoir.balancedHint')}
-              </span>
+            {showColdCraftTip && (
+              <div
+                className="structure-reservoir-capsule structure-reservoir-capsule--soft"
+                data-reservoir-diag="cold_craft_streak"
+              >
+                <span>
+                  {t('structure.reservoir.coldCraftTip', {
+                    count: flowTips.coldCraftStreak!,
+                  })}
+                </span>
+                <Button
+                  size={controlSize.compact}
+                  appearance="subtle"
+                  icon={<FluentIcon name="close" width={12} height={12} />}
+                  aria-label={t('structure.reservoir.dismissTipAria')}
+                  data-action="dismiss-cold-craft-tip"
+                  onClick={() => dismissTip('cold_craft_streak')}
+                />
+              </div>
             )}
+
+            {visibleQuotaTips.map((tip) => (
+              <div
+                key={`quota-${tip.unitId}`}
+                className="structure-reservoir-capsule structure-reservoir-capsule--soft"
+                data-reservoir-diag="quota_imbalance"
+              >
+                <span>
+                  {t('structure.reservoir.quotaImbalanceTip', {
+                    unit: tip.unitTitle,
+                    used: tip.used,
+                    cap: tip.cap,
+                  })}
+                </span>
+                <Button
+                  size={controlSize.compact}
+                  appearance="subtle"
+                  icon={<FluentIcon name="close" width={12} height={12} />}
+                  aria-label={t('structure.reservoir.dismissTipAria')}
+                  data-action={`dismiss-quota-tip-${tip.unitId}`}
+                  onClick={() => dismissTip(`quota:${tip.unitId}`)}
+                />
+              </div>
+            ))}
+
+            {model.diagnostics.length === 0 &&
+              model.activeOverrides.length === 0 &&
+              !showColdCraftTip &&
+              visibleQuotaTips.length === 0 && (
+                <span className="structure-reservoir-band__calm" data-reservoir-healthy="true">
+                  {t('structure.reservoir.balancedHint')}
+                </span>
+              )}
           </div>
         </div>
       </div>
@@ -279,10 +363,17 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
             ? Math.max(8, Math.min(92, Math.round(((arousal + 1) / 2) * 100)))
             : null;
 
+        const chapterPoint = pulseByChapter.get(c);
+        const pulseTint = deriveAuthorPulseTint(chapterPoint?.authorPulse);
+        const pulseLabel = pulseTint
+          ? t(`structure.reservoir.pulse_${pulseTint.pulse}`)
+          : undefined;
         const tooltipParts = [
           t('structure.workbench.chapterColumn', { n: c + 1 }),
           sample?.episodeTitle,
           sample?.moodLabel,
+          pulseLabel,
+          chapterPoint?.authorImpulseNote?.trim(),
           valence !== null
             ? `V ${valence > 0 ? `+${valence.toFixed(2)}` : valence.toFixed(2)}`
             : undefined,
@@ -348,6 +439,13 @@ export function EmotionalReservoirBand({ chapterTrackCount }: EmotionalReservoir
                 className="structure-reservoir-arousal-dot"
                 style={{ bottom: `${arousalBottomPct}%` }}
                 data-reservoir-arousal={arousal?.toFixed(2)}
+                aria-hidden="true"
+              />
+            )}
+            {pulseTint && (
+              <span
+                className={`structure-reservoir-pulse-mark structure-reservoir-pulse-mark--${pulseTint.pulse}`}
+                data-reservoir-pulse={pulseTint.pulse}
                 aria-hidden="true"
               />
             )}

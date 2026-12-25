@@ -1170,6 +1170,7 @@ writingRulesStudio:
     domain_world_canon: Канон мира
     domain_opening_hook: Стартовый крючок
     domain_global_habit: Общая привычка
+    domain_author_taste: "Авторские предпочтения"
     scope_chapter: Глава
     scope_project: Проект
     scope_global: Глобальный

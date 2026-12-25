@@ -20,19 +20,6 @@ import {
   runWithNativeChapterOperation,
 } from '../src/nodes/native-chapter-operation';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Story 5.3 R2：emotion-verify-node 集成测（design §1-§3 / §10 graceful）。
-//
-// 不测 runEmotionVerify 内部数学（R1 单测已覆盖：setpoint 衰减 / topology / DTW / payoff 联动 / refId dedupe）。
-// 测四块（implement.md R2.5）：
-// 1. derivePayoffEvents：promise_registry + episodeOutlines → PayoffEvent[]（resolvePromiseFulfillment 派生）。
-// 2. extractCharacterCards：asset_cards → CharacterCardForEmotion[]（type='character' + emotionElasticity）。
-// 3. 节点 run() artifact 流转：emotion_curve → emotion_verify_result（shape + flag 路径）。
-// 4. 🔑 graceful（design §10）：emotion_curve 缺/空 / patches 缺 / payoff 缺 / asset_cards 缺 → 降级不崩链。
-//
-// 范式（creative-vs-mechanical）：节点是纯代码机械组装（取 4 源 + 调 runEmotionVerify 纯函数），无 LLM。
-// ─────────────────────────────────────────────────────────────────────────────
-
 function makeRun(artifacts: Record<string, unknown>): RunSnapshot {
   return {
     runId: 'run_emotion_verify',
@@ -151,9 +138,7 @@ afterEach(() => {
   registry.__clearForTest();
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 1. derivePayoffEvents（纯函数：promise_registry → PayoffEvent[]）
-// ════════════════════════════════════════════════════════════════════════════
+// 1. derivePayoffEvents
 
 describe('derivePayoffEvents', () => {
   const episodeOutlines = [
@@ -315,9 +300,7 @@ describe('derivePayoffEvents', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// 2. extractCharacterCards（纯函数：asset_cards → CharacterCardForEmotion[]）
-// ════════════════════════════════════════════════════════════════════════════
+// 2. extractCharacterCards
 
 describe('extractCharacterCards', () => {
   it('character 卡带 emotionElasticity → 抽 {id, personality:{emotionElasticity}}', () => {
@@ -362,9 +345,7 @@ describe('extractCharacterCards', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
 // 3. 节点 run() artifact 流转 + shape
-// ════════════════════════════════════════════════════════════════════════════
 
 describe('createEmotionVerifyNode — run() artifact 流转', () => {
   it('emotion_curve present → 产 emotion_verify_result artifact（stateKey + 形态）', async () => {
@@ -548,121 +529,5 @@ describe('createEmotionVerifyNode — graceful（design §10 不阻断链）', (
     expect(art.chapterDtwDistance).toBeDefined();
     expect(typeof art.chapterDtwDistance).toBe('number');
     expect(art.chapterDtwDistance!).toBeGreaterThanOrEqual(0);
-  });
-});
-
-// ════════════════════════════════════════════════════════════════════════════
-// 5. 🔑 多章 patches filter（design §2.1 章级偏离指纹 + sliceId prefix 约定）
-//
-// R2 fresh-verify 抓到的 bug：fetchWorldPatchesViaTool 取**跨章**全集（无 subjectIds/type/at 过滤），
-// DTW 在本章 emotion_curve（本章目标 per-scene）vs actual patches 比对——actual 必须限本章，否则跨章
-// actual vs 本章 target = 多章项目语义错位（DTW 距离无意义）。fix = node 侧 filter sliceId prefix
-// `${currentEpisodeId}:`（不改共用 fetchWorldPatchesViaTool / runEmotionVerify 签名）。
-// ════════════════════════════════════════════════════════════════════════════
-
-describe('createEmotionVerifyNode — 多章 patches filter（design §2.1 章级偏离指纹）', () => {
-  // 合成单点 emotion_curve（char-1 vad = baseline），便于 DTW 精确断言（单点 target vs 单点 actual = 精确距离）。
-  function makeSinglePointCurve(char1Vad: { v: number; a: number; d: number }): EmotionCurve {
-    return {
-      unit: 'scene',
-      points: [
-        {
-          refId: 'scene-1',
-          sceneMood: '压抑',
-          sceneVad: char1Vad,
-          characters: [{ characterId: 'char-1', emotion: '恐惧', vad: char1Vad }],
-        },
-      ],
-      emotional_promises: [],
-      catharsis_points: [],
-    };
-  }
-
-  // 注册 mock query_world_slice 返跨章 patches（slice 集合，patches 跨 episode 不同 sliceId prefix）。
-  async function registerCrossChapterMock(patches: WorldPatch[]) {
-    const z = (await import('zod')).z;
-    registry.register({
-      id: 'query_world_slice',
-      description: 'mock cross-chapter emotional patches',
-      parameters: z.object({}).passthrough(),
-      async execute() {
-        return {
-          title: 'mock',
-          output: '',
-          metadata: {
-            ok: true,
-            // 按 sliceId 分组slice（fetchWorldPatchesViaTool 展平时忽略 slice 维度，只取 patches）；
-            // 这里每 patch 一 slice 简化（sliceId 不同 → 模拟跨章）。
-            slices: patches.map((p) => ({ storyTime: p.storyTime, patches: [p] })),
-          },
-        };
-      },
-    });
-  }
-
-  it('currentEpisodeId present → DTW 只用本章 patches（历史章 sliceId 不同 prefix 被滤掉）', async () => {
-    // 目标 char-1 vad = baseline；本章 ep2 patch vad = baseline（精确匹配 → DTW=0）。
-    const baseline = { v: -0.7, a: 0.8, d: -0.3 };
-    const currentPatch = emotionalPatch('char-1', baseline, 5, 'ep2:5');
-    // 历史章 ep1 patch vad 狂偏（若混入 DTW，距离激增）。
-    const historyPatch = emotionalPatch('char-1', { v: 0.9, a: -0.9, d: 0.9 }, 5, 'ep1:5');
-    await registerCrossChapterMock([currentPatch, historyPatch]);
-
-    const node = createEmotionVerifyNode();
-    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
-      node.run({
-        // chapter_brief_input.episodeId = 'ep2' → node filter sliceId.startsWith('ep2:')
-        run: makeRun({
-          emotion_curve: makeSinglePointCurve(baseline),
-          chapter_brief_input: { episodeId: 'ep2' },
-        }),
-        requirement: '',
-      }),
-    );
-    const art = result.artifact as { chapterDtwDistance?: number };
-    // 只用本章 ep2 patch（vad 精确匹配目标）→ DTW=0。历史 ep1 被滤掉（若混入距离 >0）。
-    expect(art.chapterDtwDistance).toBe(0);
-  });
-
-  it('currentEpisodeId 缺（chapter_brief_input 无 episodeId）→ 不 filter（全集，graceful）', async () => {
-    // 同上数据集，但不传 chapter_brief_input → currentEpisodeId undefined → 不 filter → 全集 patches 进 DTW。
-    const baseline = { v: -0.7, a: 0.8, d: -0.3 };
-    const currentPatch = emotionalPatch('char-1', baseline, 5, 'ep2:5');
-    const historyPatch = emotionalPatch('char-1', { v: 0.9, a: -0.9, d: 0.9 }, 5, 'ep1:5');
-    await registerCrossChapterMock([currentPatch, historyPatch]);
-
-    const node = createEmotionVerifyNode();
-    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
-      node.run({
-        run: makeRun({ emotion_curve: makeSinglePointCurve(baseline) }), // 无 chapter_brief_input
-        requirement: '',
-      }),
-    );
-    const art = result.artifact as { chapterDtwDistance?: number };
-    // 不 filter → ep1 + ep2 都进 DTW（char-1 actual = 2 点，含狂偏 ep1）→ 距离 >0（历史章混入致偏离）。
-    expect(art.chapterDtwDistance).toBeDefined();
-    expect(art.chapterDtwDistance!).toBeGreaterThan(0);
-  });
-
-  it('currentEpisodeId present + 本章无 patches（全在历史章）→ filter 后空，DTW 跳过（graceful）', async () => {
-    // 目标 char-1 vad，但 mock 返的 patches 全是历史章 ep1（本章 ep2 无 patches）→ filter 后空 → DTW 跳过。
-    const baseline = { v: -0.7, a: 0.8, d: -0.3 };
-    const historyPatch1 = emotionalPatch('char-1', { v: 0.9, a: -0.9, d: 0.9 }, 5, 'ep1:5');
-    const historyPatch2 = emotionalPatch('char-1', { v: 0.8, a: -0.8, d: 0.8 }, 6, 'ep1:6');
-    await registerCrossChapterMock([historyPatch1, historyPatch2]);
-
-    const node = createEmotionVerifyNode();
-    const result = await runWithNativeChapterOperation(makeQualifiedOperation(), () =>
-      node.run({
-        run: makeRun({
-          emotion_curve: makeSinglePointCurve(baseline),
-          chapter_brief_input: { episodeId: 'ep2' },
-        }),
-        requirement: '',
-      }),
-    );
-    const art = result.artifact as { chapterDtwDistance?: number };
-    // 本章 ep2 filter 后无 patches → DTW 跳过（chapterDtwDistance undefined），不崩。
-    expect(art.chapterDtwDistance).toBeUndefined();
   });
 });

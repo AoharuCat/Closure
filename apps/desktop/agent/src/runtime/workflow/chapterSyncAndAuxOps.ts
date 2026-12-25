@@ -29,7 +29,6 @@ export function createChapterSyncAndAuxOps(
   | 'publishReadContextQuestion'
   | 'planWorkbenchDiscussion'
   | 'readWorkbenchDiscussion'
-  | 'runChapterArcAuditAction'
   | 'atlasSyncPropose'
   | 'atlasSyncReview'
   | 'atlasSyncApply'
@@ -261,110 +260,6 @@ export function createChapterSyncAndAuxOps(
         `${actionKey}:${params.chapterId}:${params.runId}`,
         params,
         execute,
-      );
-    },
-
-    async runChapterArcAuditAction(sessionId, params, execute) {
-      const operation = chapterOperations.get(sessionId);
-      const locator = params.nativeCompletedInput;
-      if (
-        !operation ||
-        !locator ||
-        !operation.operation ||
-        JSON.stringify(operation.operation) !== JSON.stringify(locator.operation)
-      )
-        throw new Error('native-arc-original-chapter-operation-required');
-      return operation.runAction(
-        'record_arc_audit',
-        `arc-audit:${locator.conversationId}:${locator.requestId}:${locator.answerEntryId}`,
-        params,
-        async (occurrence) => {
-          const control = chapterOperationControls.get(sessionId);
-          if (control?.manual) {
-            const session = getSession(sessionId),
-              abort = control.abort;
-            if (!session || !abort) throw new Error('native-manual-arc-owner-unavailable');
-            const ports = await requireNativeDialogue(session.projectPath, []);
-            if (
-              !ports.readNativeWorkbench ||
-              !ports.requestNativeWorkbenchExecution ||
-              !ports.assertNativeWorkbenchEffect
-            )
-              throw new Error('native-manual-arc-author-port-unavailable');
-            await occurrence.assertCurrent();
-            abort.throwIfAborted();
-            const questionId = `manual-arc:${createHash('sha256').update(occurrence.occurrenceKey).digest('hex')}`;
-            const scope: WorkbenchScope = {
-              taskId: control.manual.operation.originalRequestId,
-              goal: `仅留存本次弧审 ${params.result.arcRef}（${params.auditKind}，#${params.result.span.fromEpisodeIndex}-#${params.result.span.toEpisodeIndex}）；不扩大章节授权。`,
-              targets: [{ domain: 'derived', id: params.result.arcRef }],
-              toolIds: ['record_arc_audit'],
-              termination: { kind: 'task', taskId: control.manual.operation.originalRequestId },
-            };
-            const fullId = `${WORKBENCH_EXECUTION_QUESTION_PREFIX}${questionId}`;
-            const waiter = questionChannel.register(
-              sessionId,
-              {
-                questionId: fullId,
-                projectPath: session.projectPath,
-                createdAt: Date.now(),
-                question: `是否允许留存弧审「${params.result.arcRef}」？仅授权 record_arc_audit 写入该弧的派生摘要；不会修改正文或创作决策。`,
-              },
-              abort,
-            );
-            try {
-              const previous = await ports.readNativeWorkbench({
-                projectPath: session.projectPath,
-                sessionId,
-              });
-              abort.throwIfAborted();
-              const proposed = await ports.requestNativeWorkbenchExecution({
-                projectPath: session.projectPath,
-                sessionId,
-                id: questionId,
-                text: `请求本次弧审的独立作者授权：${params.result.arcRef}`,
-                scope,
-                expectedRevision: previous?.revision ?? 0,
-              });
-              if (proposed.question?.id !== questionId)
-                throw new Error('native-manual-arc-question-unavailable');
-              questionChannel.refresh(sessionId, fullId);
-              const answer = await waiter;
-              abort.throwIfAborted();
-              if (answer.kind === 'aborted')
-                throw new DOMException('Manual Arc author question cancelled', 'AbortError');
-              const current = await runtime.refreshWorkbenchAuthority(sessionId);
-              if (
-                current.state !== 'execution' ||
-                current.grant?.questionId !== questionId ||
-                current.grant.questionEntryId !== proposed.question.entryId ||
-                JSON.stringify(current.grant.scope) !== JSON.stringify(scope)
-              )
-                throw new Error('native-manual-arc-fresh-author-answer-required');
-              await ports.assertNativeWorkbenchEffect({
-                projectPath: session.projectPath,
-                sessionId,
-                originalRequestId: scope.taskId,
-                effect: {
-                  taskId: scope.taskId,
-                  toolId: 'record_arc_audit',
-                  targets: scope.targets,
-                },
-              });
-              await occurrence.assertCurrent();
-              abort.throwIfAborted();
-            } finally {
-              if (
-                questionChannel
-                  .listPending(sessionId)
-                  .some((question) => question.questionId === fullId)
-              )
-                questionChannel.resolve(sessionId, fullId, { kind: 'aborted' });
-              await waiter;
-            }
-          }
-          return execute(occurrence);
-        },
       );
     },
   };

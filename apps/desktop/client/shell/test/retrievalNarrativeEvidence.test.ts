@@ -1,9 +1,3 @@
-import {
-  createNativeChapterOperation,
-  runWithNativeChapterOperation,
-} from '../../../agent/src/nodes/native-chapter-operation';
-import { queryArcSummaryHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
-import { upsertArcSummary } from '../main/db/arcSummaryRepository';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import {
   queryChapterSummaryHandler,
@@ -2174,60 +2168,5 @@ ${body}`,
     expect(cognition.metadata).toHaveProperty('researchArchiveRead');
     const missing = await getEntryHandler({ ...ctx, params: { entry_id: 'missing' } });
     expect(missing.metadata).not.toHaveProperty('researchArchiveRead');
-  });
-
-  it('ACQ5 followup arc-summary empty selection tracks matching membership and refuses legacy or malformed rows', async () => {
-    const ctx = host('author', undefined, true);
-    ctx.params = { arcRef: 'selected-arc' };
-    // Producer qualification only: no native dispatch, delivery, or archive-completeness claim.
-    const native = createNativeChapterOperation({
-      ports: {} as NativeDialoguePorts,
-      projectPath: projectDir,
-      parentSessionId: ctx.sessionId,
-      artifacts: {},
-      resuming: false,
-      control: {
-        readContext: ctx.readContext,
-        abort: ctx.abort,
-        original: { sessionId: ctx.sessionId, originalRequestId: 'original' },
-      },
-    });
-    native.beginResearchArchiveCapture();
-    const captures = vi.spyOn(native, 'recordResearchArchiveRead');
-    const first = await runWithNativeChapterOperation(native, () => queryArcSummaryHandler(ctx));
-    expect(first.metadata).toMatchObject({ ok: true, count: 0, historyCount: 0 });
-    expect(first.metadata).toHaveProperty('researchArchiveRead');
-    expect(captures.mock.calls[0]![2]).toBe(first);
-    const assertSelection = captures.mock.calls[0]![1];
-    const legacy = (arcRef: string) => ({
-      arcRef,
-      arcKind: 'volume' as const,
-      auditKind: 'closure' as const,
-      fromEpisodeIndex: 0,
-      toEpisodeIndex: 1,
-      result: {
-        arcRef,
-        arcKind: 'volume' as const,
-        span: { fromEpisodeIndex: 0, toEpisodeIndex: 1 },
-        findings: [],
-        degraded: false,
-      },
-    });
-    upsertArcSummary(projectId, legacy('unrelated-arc'));
-    expect(assertSelection).not.toThrow();
-    expect((await queryArcSummaryHandler({ ...ctx })).metadata?.researchArchiveRead).toEqual(
-      first.metadata?.researchArchiveRead,
-    );
-    upsertArcSummary(projectId, legacy('selected-arc'));
-    expect(assertSelection).toThrow('arc-summary-selection-changed');
-    const unproved = await queryArcSummaryHandler({ ...ctx });
-    expect(unproved.metadata).toMatchObject({ qualified: false, count: 0, historyCount: 1 });
-    expect(unproved.metadata).not.toHaveProperty('researchArchiveRead');
-    getDb()
-      .prepare('UPDATE closure_arc_summary SET result=? WHERE project_id=? AND arc_ref=?')
-      .run('{', projectId, 'selected-arc');
-    const malformed = await queryArcSummaryHandler({ ...ctx });
-    expect(malformed.metadata).toMatchObject({ qualified: false, count: 0, historyCount: 1 });
-    expect(malformed.metadata).not.toHaveProperty('researchArchiveRead');
   });
 });

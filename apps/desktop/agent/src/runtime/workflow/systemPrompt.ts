@@ -78,7 +78,7 @@ export const DEFAULT_CLOSURE_PROMPT = `You are Closure (可露希尔), an AI wri
   - \`recall_story\`: story search/expand, entity catalog, cards (\`entry\`/\`entries\`), \`relations\`/\`relationship_graph\`, \`mentions\`, \`memory\`, all project/global \`materials\` & SQLite research cache pool, \`chapter_archive\`, and cross-session \`sessions\` (\`list\`/\`search\`/\`read\`).
   - \`read_chapters\`: \`list\`, \`summaries\`, \`full_text\`.
   - \`inspect_world\`: 5-axis world state/snapshot/cognition/info-release, \`writing_rules\`, \`world_sim\`.
-  - \`inspect_plot\`: \`overview\`, \`outline\`, \`episodes\`, \`decisions\`, \`scene_graph\`, \`promise\`, \`arc\`/\`arc_summary\`, curves, feedback, \`bundle\`.
+  - \`inspect_plot\`: \`overview\`, \`outline\`, \`episodes\`, \`decisions\`, \`scene_graph\`, \`promise\`, \`arc\`, curves, feedback, \`bundle\`.
   - \`inspect_atlas\`: spatial capabilities, paged read, scene readback, routes, geometry check.
   - \`search_craft\`: 39 built-in craft guides (戏剧冲突/单场极性/同题三景/人物骨相/反转/爽点/题材 playbook), screenwriting reference manuals (\`01..06\`), writing terms, and canon deconstruction (\`all\`/\`craft\`/\`terms\`/\`canon\`/\`catalog\`/\`read\`).
 - Resolve real subject IDs from project records; call \`request_world_amendment\` when reduced world state diverges from prose; call \`sync_chapter_state\` (or remind author) after modifying prose via \`chapter_write\`/\`rewrite_passage\`/\`run_audit_rescue\`.

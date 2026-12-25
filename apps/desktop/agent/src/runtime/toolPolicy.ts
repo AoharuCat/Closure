@@ -108,7 +108,6 @@ const WRITE_TOOLS = new Set([
   'amend_world_state',
   'request_world_amendment',
   'materialize_chapter_summary',
-  'record_arc_audit',
   'dismiss_stale_fields',
   // Wave 6B: deep_inquiry_start 仅发起只读研究推演并产出提案（零业务资产落盘），归类为 'read'；
   // 真正修改 project.yaml / settings/*.md 的单锁原子落盘仅在 deep_inquiry_apply，保持严格 WRITE_TOOLS。

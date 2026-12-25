@@ -60,7 +60,6 @@ import { queryDeconReportSummaries } from '@closure/storage-engine/db/closure-de
 import { formatDeconCanonSearchLines } from '@closure/creative-domains/runtime/deepInquiry/deconCanonSearchSummary';
 import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { getDb, isDbOpen } from '@closure/storage-engine/db';
-import { listLatestArcSummaries } from '../../db/arcSummaryRepository';
 import { readFeedbackLedger } from '@closure/storage-engine/db/feedbackLedgerRepository';
 import { listChapterArchives } from '@closure/storage-engine/db/projectLedgerEvents';
 import { searchRelations } from '../../db/relationRetrieval';
@@ -3327,27 +3326,6 @@ export async function executeDeepInquiryReadonlyRetrievalTool(
           plotLines.push(`- **[arc_registry]** ${text.slice(0, 800)}`);
           itemsCount += 1;
         }
-      }
-    }
-
-    if (
-      (mode === 'arc' || mode === 'arc_summary' || mode === 'bundle') &&
-      projectId &&
-      isDbOpen()
-    ) {
-      try {
-        const arcSummaries = listLatestArcSummaries(projectId);
-        for (const arcSum of arcSummaries.slice(0, limit)) {
-          const text = JSON.stringify(arcSum);
-          if (!filterItemPov(arcSum.arcRef ?? 'arc_summary', text)) {
-            isolatedAuthorSecretCount += 1;
-            continue;
-          }
-          plotLines.push(`- **[arc_summary ${arcSum.arcRef ?? ''}]** ${text.slice(0, 1000)}`);
-          itemsCount += 1;
-        }
-      } catch {
-        // Uninitialized arc summary table degrades cleanly.
       }
     }
 

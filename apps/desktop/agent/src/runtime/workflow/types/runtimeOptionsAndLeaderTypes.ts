@@ -8,7 +8,6 @@ import type {
   ModelRef,
   NativeDialoguePorts,
   NativeReadContext,
-  PiNativeArcAuditRequest,
   PiNativeAtlasSyncReviewRequest,
   PiNativeChapterCheckpointClaim,
   PiNativeChapterCheckpointRef,
@@ -217,7 +216,6 @@ export type NativeDialogueTurnArgs = {
   maxRounds?: number;
   onToolErrorStop?: () => void;
   onChildTerminal?: (terminal: ExplicitChildTerminal) => void;
-  arcAudit?: PiNativeArcAuditRequest;
   atlasSyncReview?: PiNativeAtlasSyncReviewRequest;
   runPlan?: { readonly planId: string };
   childRoundActionId?: string;
@@ -249,7 +247,6 @@ export type NativeDialogueToolBridgeArgs = Pick<
   | 'lane'
   | 'childConversationId'
   | 'parentSessionId'
-  | 'arcAudit'
   | 'atlasSyncReview'
   | 'discussionClaim'
   | 'operation'

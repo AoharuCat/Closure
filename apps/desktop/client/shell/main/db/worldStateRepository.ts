@@ -1529,11 +1529,7 @@ export function resetWorldState(projectId: string): void {
     // 检索行跨会话存活同样违 DERIVED 契约）。
     deleteChapterSummaryRetrievalRows(projectId, 'project_id = ?', [projectId]);
     db.prepare('DELETE FROM closure_chapter_summary WHERE project_id = ?').run(projectId);
-    // ── Story 8.2：弧摘要级联清理（mirror 8.1 summary 级联点位，design §4）──
-    // 正文重写（reset = 全量重提取）则弧审读的正文失真 → 摘要/findings 全失依据，保守清弧摘要行
-    // （DERIVED 可重跑大审重建）。beats 本体住 project.yaml arc_registry——归用户/写手管理，不自动清。
-    db.prepare('DELETE FROM closure_arc_summary WHERE project_id = ?').run(projectId);
-    // ── Story 8.7：mention 账级联清理（mirror 8.1 summary / 8.2 弧摘要同点位）──
+    // ── Story 8.7：mention 账级联清理（mirror 8.1 summary 同点位）──
     // patches/slices 全删 → 在场升格/状态对拍两通道依据清零（申报通道本就章级，重提取后下次写章重收）
     // → 留着即 stale。保守清全账（DERIVED：record_episode_mentions 保守重扫 / 下次写章重收重建）。
     db.prepare('DELETE FROM closure_mention WHERE project_id = ?').run(projectId);

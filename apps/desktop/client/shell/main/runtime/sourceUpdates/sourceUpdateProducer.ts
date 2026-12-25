@@ -294,17 +294,11 @@ function qualifyExtendedStages(
     'promise ledger aligned with current world generation',
   );
 
-  const hasArcAuditSummary = safeCheckTableRowExists(
-    'SELECT 1 FROM closure_arc_summary WHERE project_id = ? LIMIT 1',
-    projectId,
-  );
   const arc = deriveWorldDependent(
     'arc',
-    () => (hasArcAuditSummary || summaryRow !== undefined) && degradedNote === undefined,
+    () => summaryRow !== undefined && degradedNote === undefined,
     'arc ledger not yet verified for current chapter generation',
-    hasArcAuditSummary
-      ? 'arc audit summary aligned with current world generation'
-      : 'arc ledger aligned with current chapter generation (no arc boundary audit triggered yet)',
+    'arc ledger aligned with current chapter generation',
   );
 
   const storySync = deriveWorldDependent(

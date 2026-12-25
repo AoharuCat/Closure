@@ -82,7 +82,6 @@ export const LEGACY_SCATTERED_READ_TOOL_IDS = [
   'scene_graph_read',
   'query_promise',
   'query_arc',
-  'query_arc_summary',
   'emotion_curve_read',
   'growth_curve_read',
   'pacing_curve_read',
@@ -536,7 +535,6 @@ export const INSPECT_PLOT_MODES = [
   'scene_graph',
   'promise',
   'arc',
-  'arc_summary',
   'emotion_curve',
   'growth_curve',
   'pacing_curve',
@@ -566,7 +564,7 @@ export const inspectPlotInputSchema = z.object({
   mode: inspectPlotModeSchema
     .default('scene_graph')
     .describe(
-      '情节与结构查验模式：overview（项目总览、核心简介、题材标签与世界法则）| outline（总大纲与分卷结构）| episodes（完整集大纲规划，按集列出主线目标与章序）| decisions（完整创作决策记录，含已拍板/待定/历史替代链）| scene_graph（多线场景结构，默认带 chapterTimeHorizon:true 守卫有界时间视野）| promise（伏笔账本/正文推进证据）| arc（弧节拍账本）| arc_summary（卷弧审快照）| emotion_curve（情绪目标弧）| growth_curve（角色成长弧）| pacing_curve（节奏曲线）| feedback_ledger（跨章反馈账本）| bundle（一次汇总当前大纲+场景+伏笔+三曲线）。',
+      '情节与结构查验模式：overview（项目总览、核心简介、题材标签与世界法则）| outline（总大纲与分卷结构）| episodes（完整集大纲规划，按集列出主线目标与章序）| decisions（完整创作决策记录，含已拍板/待定/历史替代链）| scene_graph（多线场景结构，默认带 chapterTimeHorizon:true 守卫有界时间视野）| promise（伏笔账本/正文推进证据）| arc（弧节拍账本）| emotion_curve（情绪目标弧）| growth_curve（角色成长弧）| pacing_curve（节奏曲线）| feedback_ledger（跨章反馈账本）| bundle（一次汇总当前大纲+场景+伏笔+三曲线）。',
     ),
   chapterTimeHorizon: z
     .boolean()
@@ -594,7 +592,7 @@ export const inspectPlotInputSchema = z.object({
     .optional()
     .describe('按集 ID 过滤（promise / arc / feedback_ledger / bundle）。'),
   sceneId: z.string().min(1).optional().describe('按场景 ID 过滤（promise / emotion_curve）。'),
-  arcRef: z.string().min(1).optional().describe('按弧引用 ID 过滤（arc / arc_summary）。'),
+  arcRef: z.string().min(1).optional().describe('按弧引用 ID 过滤（arc）。'),
   characterId: z.string().min(1).optional().describe('growth_curve 按角色卡 ID 过滤。'),
   refId: z.string().min(1).optional().describe('pacing_curve 按集/场/卷引用 ID 过滤。'),
   promiseProjection: z

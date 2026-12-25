@@ -43,7 +43,6 @@ import { extractEmbeddedPdfImages } from '../platform/electronPdfRenderer';
 import { tryAutoParseWebPdf } from '../research/mineruAutoRoute';
 import { evaluateResearchUrlSync, getResearchSession } from '../research/researchSession';
 import { captureNativeOperationForAuthor } from '../runtime/piDurable/dialogueHostRegistry';
-import { recordArcHttpInputInTx } from '../runtime/piDurable/nativeArcCompletion';
 import { recordAtlasSyncHttpInputInTx } from '../runtime/piDurable/nativeAtlasSyncReview';
 import {
   adaptElectronRenderWindow,
@@ -86,8 +85,6 @@ export function registerElectronDomainPorts(): void {
     readPackageBOrdinalDomainRegistrations: (projectPath, signal) =>
       readPackageBOrdinalDomainRegistrations(projectPath, signal) as never,
     piDurableHttpInputObservers: {
-      recordArcHttpInputInTx: (tx, witness, protocol, body, prepared) =>
-        recordArcHttpInputInTx(tx as never, witness, protocol, body, prepared as never),
       recordAtlasSyncHttpInputInTx: (tx, witness, protocol, body, prepared) =>
         recordAtlasSyncHttpInputInTx(tx as never, witness, protocol, body, prepared as never),
     },

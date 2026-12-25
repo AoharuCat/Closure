@@ -533,4 +533,65 @@ describe('Wave 7 M4/M5/M10 — setting-prefix 自定义字段注入、防改锁�
     expect(relReader?.content).toContain('夺剑死仇');
     expect(relReader?.content).not.toContain('暗中血祭炉鼎计划');
   });
+
+  it('supports deltaViewEnabled (moves visualSignature & coreTraits out) and compressedBridgeMode (compact 1-line spatial anchor)', () => {
+    const hero = {
+      id: 'c-delta',
+      name: '顾沉',
+      type: 'character',
+      characterTier: 'S',
+      desireAndBottomline: {
+        coreDesire: '查清真相',
+        coreFear: '失去同伴',
+        oocAnchors: ['绝不出卖'],
+      },
+      personality: { coreTraits: ['孤傲', '偏执'] },
+      voice: { speechStyle: '冷峻短句' },
+      appearance: { visualSignature: '黑大衣缠布长刀' },
+    } as never;
+    const loc = {
+      id: 'loc-bridge',
+      name: '青石渡口',
+      type: 'location',
+      basics: { type: '渡口', region: '北境', scale: '小型' },
+      environment: {
+        terrain: '碎石滩',
+        climate: '阴雨',
+        lighting: '暗青',
+        sound: '水声',
+        smell: '铁锈',
+        palette: '冷灰',
+      },
+      history: { currentSituation: '封锁中' },
+      worldAndCanon: { localRules: ['夜间禁渡'] },
+    } as never;
+
+    const splitItems = compileSettingPrefix(
+      { asset_cards: [hero, loc] },
+      {
+        activeCardIds: ['c-delta', 'loc-bridge'],
+        deltaViewEnabled: true,
+        compressedBridgeMode: true,
+      },
+    );
+    const heroItem = splitItems.find((i) => i.label.startsWith('顾沉（'));
+    expect(heroItem?.content).toContain('冷峻短句');
+    expect(heroItem?.content).toContain('查清真相');
+    expect(heroItem?.content).not.toContain('黑大衣缠布长刀');
+    expect(heroItem?.content).not.toContain('核心性格：');
+    expect(heroItem?.content).not.toContain('孤傲');
+
+    const locItem = splitItems.find((i) => i.label.startsWith('青石渡口（'));
+    expect(locItem?.content).toContain('空间定位锚：青石渡口 · 方位=北境 · 基调=冷灰');
+    expect(locItem?.content).not.toContain('碎石滩');
+    expect(locItem?.content).not.toContain('铁锈');
+    expect(locItem?.content).not.toContain('夜间禁渡');
+    expect(locItem?.content).not.toContain('- 地形：');
+
+    // Non-delta mode still retains coreTraits and visualSignature
+    const fullItems = compileSettingPrefix({ asset_cards: [hero] });
+    const heroFull = fullItems.find((i) => i.label.startsWith('顾沉（'));
+    expect(heroFull?.content).toContain('核心性格：孤傲、偏执');
+    expect(heroFull?.content).toContain('黑大衣缠布长刀');
+  });
 });

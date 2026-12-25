@@ -164,10 +164,6 @@ function deriveToolSemanticResources(
       ? [`derived:deep-inquiry:${runId}`]
       : [`derived:deep-inquiry:${runId}`, 'git:project'];
   }
-  if (toolId === 'record_arc_audit') {
-    const arcRef = trimStr(asRec(rec.result).arcRef) ?? trimStr(rec.arcRef) ?? 'arc';
-    return [`derived:arc-audit:${arcRef}`];
-  }
   if (
     toolId === 'write_world_events' ||
     toolId === 'amend_world_state' ||

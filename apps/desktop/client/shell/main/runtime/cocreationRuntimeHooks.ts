@@ -5,13 +5,17 @@ import {
   getDefaultProposalOverlayManager,
   getDefaultRunSteeringManager,
   getDefaultTurnWriteJournal,
-  isShowcaseSandboxPath,
   runWithProjectSnapshot,
   type ContextTierId,
   type FinalContextPrunedEntry,
   type TurnWriteTargetKind,
   type WorkflowRuntime,
 } from '@closure/desktop-agent';
+import { installDepictionExposurePort } from './depictionExposurePortImpl';
+import {
+  injectAuthorOpinionsArtifactIfMissing,
+  triggerChapterMacroBoundaryPulseIfNeeded,
+} from './cocreationAuthorialHooks';
 import {
   doesEffectiveRatingTrackAllowAdult,
   estimateTextTokens,
@@ -28,10 +32,7 @@ import type {
 } from '@earendil-works/pi-ai';
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
 import { assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
-import {
-  isShowcaseSandboxTarget,
-  resolveProjectEffectiveRatingTrack,
-} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { loadNextVolumeRetrospectiveHandoffForProject } from '../foreshadow/volumeRetrospectiveEngine';
 import type { ToolExecuteRequest } from '../ipc/toolExecution';
 import type { ToolExecuteResponse } from '../ipc/toolHandlers/types';
@@ -458,18 +459,13 @@ export async function runAgentStreamTurnWithCocreationHooks<T>(
   execute: (effectiveContent: string) => Promise<T>,
 ): Promise<T> {
   let effectiveContent = input.content;
-  const steering = getDefaultRunSteeringManager();
+  const s = getDefaultRunSteeringManager();
   try {
-    const consumed = steering.consumeAtSafeBoundary(
-      input.sessionId,
-      input.turnId,
-      input.projectPath,
-    );
-    if (consumed.consumed && consumed.injectedPrompt) {
-      effectiveContent = `${consumed.injectedPrompt}\n\n${effectiveContent}`;
-    }
+    const c = s.consumeAtSafeBoundary(input.sessionId, input.turnId, input.projectPath);
+    if (c.consumed && c.injectedPrompt)
+      effectiveContent = `${c.injectedPrompt}\n\n${effectiveContent}`;
   } catch {
-    // Best-effort steering boundary consumption; never blocks turn start.
+    /* best-effort */
   }
 
   if (input.projectPath?.trim()) {
@@ -580,6 +576,13 @@ export async function wrapToolExecutionWithCocreationHooks(
             beforeSnapshot: before.content,
             afterContent: after.content,
           });
+          if (target.targetKind === 'chapter' && res.metadata?.applied !== false) {
+            triggerChapterMacroBoundaryPulseIfNeeded({
+              projectDir: req.projectDir,
+              relPath: target.relPath,
+              ratingDecision,
+            });
+          }
         } else if (
           typeof res.metadata?.content === 'string' &&
           res.metadata.content !== before.content &&
@@ -679,6 +682,7 @@ function extractStyleInjectionTargets(artifacts: Record<string, unknown>): {
 export function installStyleRevisionPairsChainArtifactInjector(
   runtime: Pick<WorkflowRuntime, 'runChapterChain' | 'getSession'> | null | undefined,
 ): void {
+  installDepictionExposurePort();
   if (!runtime || typeof runtime !== 'object') return;
   if (typeof runtime.runChapterChain !== 'function') return;
   if (wrappedStyleChainRuntimes.has(runtime)) return;
@@ -720,30 +724,13 @@ export function installStyleRevisionPairsChainArtifactInjector(
             const pairs = loadApprovedStyleRevisionPairsForTrack(projectPath, ratingDecision.track);
             if (pairs.length > 0) patches.style_revision_pairs = pairs;
           }
-          if (
-            artifactsRec.effective_author_opinions_block === undefined &&
-            artifactsRec.hindsight_author_opinions_block === undefined &&
-            !isShowcaseSandboxPath(projectPath) &&
-            !isShowcaseSandboxTarget(projectPath)
-          ) {
-            try {
-              const { compileEffectiveAuthorOpinionsBlock } = await import(
-                '@closure/storage-engine/runtime/hindsight'
-              );
-              const opinions = await compileEffectiveAuthorOpinionsBlock({
-                projectPath,
-                chapterId: targets.targetChapterId ?? null,
-                effectiveAllowAdult: ratingDecision.allowAdult,
-                maxChars: 2400,
-              });
-              if (!opinions.sandboxShortCircuited && opinions.markdown.trim()) {
-                patches.effective_author_opinions_block = opinions.markdown;
-                patches.hindsight_author_opinions_block = opinions.markdown;
-              }
-            } catch {
-              // Non-blocking best-effort fresh Hindsight opinion injection.
-            }
-          }
+          await injectAuthorOpinionsArtifactIfMissing({
+            projectPath,
+            artifactsRec,
+            targetChapterId: targets.targetChapterId,
+            allowAdult: ratingDecision.allowAdult,
+            patches,
+          });
           if (artifactsRec.volume_retrospective_handoff === undefined) {
             chainVolumeHandoff = loadNextVolumeRetrospectiveHandoffForProject(projectPath, {
               ...targets,

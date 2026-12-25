@@ -1172,6 +1172,7 @@ writingRulesStudio:
     domain_world_canon: 世界考據
     domain_opening_hook: 開篇鉤子
     domain_global_habit: 全域習慣
+    domain_author_taste: "創作偏愛"
     scope_chapter: 本章
     scope_project: 本書
     scope_global: 跨書全域

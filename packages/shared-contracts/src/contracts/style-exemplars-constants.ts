@@ -27,6 +27,15 @@ export const STYLE_EXEMPLAR_SCENE_TYPES = [
 ] as const;
 export type StyleExemplarSceneType = (typeof STYLE_EXEMPLAR_SCENE_TYPES)[number];
 
+export const STYLE_EXEMPLAR_ORIGINS = [
+  'decon_auto',
+  'decon_manual_pick',
+  'author_paste',
+  'style_reference',
+  'author_taste_highlight',
+] as const;
+export type StyleExemplarOrigin = (typeof STYLE_EXEMPLAR_ORIGINS)[number];
+
 export const STYLE_EXEMPLAR_DENSITY_TIERS = ['compact', 'standard', 'deep', 'custom'] as const;
 export type StyleExemplarDensityTier = (typeof STYLE_EXEMPLAR_DENSITY_TIERS)[number];
 

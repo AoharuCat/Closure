@@ -7,7 +7,7 @@
  * atomic write），fixture 是磁盘上真 project.yaml，回读断言用真 loadProject。唯一 mock = logger
  * （telemetry 非数据路径，mirror 既有 handler 套件）。
  *
- * 真跑命令（Story 8.1 testing-discipline Pattern，mirror arcSummaryRepository.test.ts）：
+ * 真跑命令：
  *   ELECTRON_RUN_AS_NODE=1 <electron.exe> node_modules/vitest/vitest.mjs run test/arcPipelineRealrun.test.ts
  * （cwd = shell 包）。本 suite 无 native addon 依赖（纯 yaml/FS I/O），plain-Node vitest 同样可跑
  * （无 ABI skip 门——不造新门，mirror 8.2 哲学：只有 native 依赖才需要门）。

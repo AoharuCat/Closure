@@ -62,7 +62,6 @@ export function createChapterCheckpointsAndOperations(
     | 'publishReadContextQuestion'
     | 'planWorkbenchDiscussion'
     | 'readWorkbenchDiscussion'
-    | 'runChapterArcAuditAction'
     | 'atlasSyncPropose'
     | 'atlasSyncReview'
     | 'atlasSyncApply'
@@ -123,7 +122,6 @@ export function createChapterCheckpointsAndOperations(
         'promise_ledger_update',
         'arc_ledger_update',
         'record_episode_mentions',
-        'record_arc_audit',
       ];
       const pickAvailable = (ids: readonly string[]) =>
         ids.flatMap((id) => {

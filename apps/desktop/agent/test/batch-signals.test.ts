@@ -401,4 +401,40 @@ describe('Wave 8A.2 — scanGoldenOpeningCastBudget（黄金前三章具名人�
       true,
     );
   });
+
+  it('reads authorPulse across episode granularity and overrides sparse outlineRichness for obsessed scenes', () => {
+    const signals = assembleSceneWeightSignals(
+      {
+        sceneGraph: makeGraph(),
+        episodeOutlines: [
+          {
+            ...FULL_EPISODE,
+            summary: '',
+            purpose: '',
+            core_event: '',
+            hook: '',
+            emotional_beats: [],
+            pacing_beats: [],
+            foreshadowing: [],
+          },
+        ],
+        emotionCurve: {
+          unit: 'episode',
+          points: [
+            {
+              refId: 'ep1',
+              sceneMood: '执念质问',
+              authorPulse: 'obsessed',
+              characters: [],
+            } as never,
+          ],
+          emotional_promises: [],
+          catharsis_points: [],
+        },
+      },
+      ['s-plain'],
+    );
+    expect(signals[0]?.outlineRichness).toBe('rich');
+    expect(signals[0]?.lineTags).toContain('author_pulse:obsessed');
+  });
 });

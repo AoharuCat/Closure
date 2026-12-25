@@ -954,36 +954,6 @@ export async function executeGrantedTool(
           : { status: 'unknown' };
       }
     }
-    if (native !== undefined && input.toolId === 'record_arc_audit') {
-      // This derived writer carries its own main-owned publication, rather than
-      // a creative-field effect. Preserve it for the native owner's strict
-      // publication/result/producer check; never turn a real write into no-effect.
-      const publication = result.metadata?.nativeArcPublication;
-      const disposition = result.metadata?.nativeLeafDisposition as
-        | { status?: unknown; evidence?: unknown }
-        | undefined;
-      const expected = {
-        kind: 'native-arc-audit-publication',
-        version: 1,
-        operation: native.operation,
-        occurrenceKey: native.occurrenceKey,
-        toolId: native.toolId,
-        paramsHash: native.paramsHash,
-        manifestRevision: native.manifestRevision,
-        publication,
-      };
-      nativeDisposition =
-        effectSettled &&
-        externalManifest === undefined &&
-        result.metadata?.ok === true &&
-        result.metadata.recorded === true &&
-        result.metadata.qualified === true &&
-        publication !== undefined &&
-        disposition?.status === 'confirmed' &&
-        canonicalJsonString(disposition.evidence) === canonicalJsonString(expected)
-          ? { status: 'confirmed', evidence: expected }
-          : { status: 'unknown' };
-    }
     if (native !== undefined && nativeDisposition === undefined)
       nativeDisposition = { status: 'failed-no-effect' };
     return nativeDisposition === undefined

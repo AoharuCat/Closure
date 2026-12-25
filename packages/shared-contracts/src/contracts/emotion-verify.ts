@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FREEFORM_EXEMPT_SOURCES, type FreeformExemptSource } from './author-taste-constants';
 import {
   structureStrictnessSchema,
   type StructureStrictness,
@@ -132,12 +133,8 @@ export interface EmotionPlotRulerInput {
 }
 
 /** 自由破格/刻意变奏豁免来源。 */
-export const freeformExemptSourceSchema = z.enum([
-  'freeform_override',
-  'literary_freeform',
-  'intentional_variance_reason',
-]);
-export type FreeformExemptSource = z.infer<typeof freeformExemptSourceSchema>;
+export const freeformExemptSourceSchema = z.enum(FREEFORM_EXEMPT_SOURCES);
+export type { FreeformExemptSource };
 
 /** 实际生效的分布区间压爽比记录（透传给 UI 与下游诊断）。 */
 export const appliedRatioBandSchema = z.object({

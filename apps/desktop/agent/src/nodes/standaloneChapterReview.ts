@@ -5,6 +5,7 @@ import type { QualityReviewArtifact } from './anchorQualityReview';
 import type { ReviewArtifact } from './chapter-nodes';
 import type { GenerateFn } from './llm-node';
 import { formatProseDiagnosticsForReview } from './proseDiagnosticsReviewBridge';
+import { buildCrossChapterReviewerMemoryWindow } from './reviewerAcpBudget';
 import type { ScreenwritingProseAuditResult } from './screenwritingProseAuditor';
 
 export type StandaloneChapterReviewMode = 'full_dual_review' | 'fast_zero_tool';
@@ -105,6 +106,7 @@ export function buildStandaloneReviewContext(input: StandaloneChapterReviewInput
   const a: Record<string, unknown> = {
     ...(input.artifacts ?? {}),
     allow_adult: allowAdult,
+    standalone_readonly_review: true,
     include_ephemeral_revision_note: true,
     revision_scope: scope,
     'draft.initial': { text: draftText, chapterId },
@@ -198,6 +200,42 @@ export function buildStandaloneReviewContext(input: StandaloneChapterReviewInput
     hasEphemeral: cf.ephemeralApplied,
     hasOpinions: !!opinions,
   };
+}
+
+/**
+ * Strictly read-only enrichment for E9 standalone chapter review:
+ * attaches the widened L1 Cross-Chapter Reviewer Memory Window (Top-K similarity echoes +
+ * recent 5-10 chapter summaries under reviewerAcpBudget) with ZERO writes to exposure or Hindsight.
+ */
+export async function enrichStandaloneExplicitVarsWithMemoryWindow(
+  input: StandaloneChapterReviewInput,
+  ctx: ReturnType<typeof buildStandaloneReviewContext>,
+): Promise<void> {
+  const allowAdult = input.allowAdult === true;
+  const briefInput = asRec(ctx.run.artifacts['chapter_brief_input']);
+  const onStageEntityIds = Array.isArray(briefInput?.characterIds)
+    ? (briefInput!.characterIds as string[])
+    : [];
+  const { budget } = await buildCrossChapterReviewerMemoryWindow({
+    run: ctx.run,
+    projectPath: input.projectPath,
+    chapterId: input.chapterId,
+    episodeId: input.episodeId,
+    draftText: input.draftText,
+    onStageEntityIds,
+    ratingScope: allowAdult ? 'adult_only' : 'general',
+    artifacts: ctx.run.artifacts,
+    modelRef: input.modelRef,
+    readContext: input.readContext,
+    signal: input.signal,
+  });
+  if (budget.memoryWindowMarkdown) {
+    ctx.run.artifacts['reviewer_memory_window_markdown'] = budget.memoryWindowMarkdown;
+    ctx.explicitVars.reviewerMemoryWindow = budget.memoryWindowMarkdown;
+    ctx.explicitVars.lintReport = [ctx.explicitVars.lintReport, budget.memoryWindowMarkdown]
+      .filter(Boolean)
+      .join('\n\n');
+  }
 }
 
 export function formatDualReviewMarkdown(

@@ -453,6 +453,17 @@ outlinePage:
       lensCountHint: 已選 {count}/{max}
       lensShiftReasonLabel: 本集切換理由（選填）
       lensShiftReasonPlaceholder: 說明本集為何局部切換創作觀（如：本集集中衝刺名場面靶心或情緒爆點）…
+      pulseLabel: "執筆熱力"
+      pulse_skip: "略過過場"
+      pulse_craft: "穩妥主幹"
+      pulse_fond: "順手偏愛"
+      pulse_obsessed: "傾注執念"
+      impulseNoteLabel: "執筆衝動備註（可選）"
+      impulseNotePlaceholder: "用一句話記下這一處最想寫透的質感或畫面…"
+      dualClimaxTitle: "關鍵雙重點 · 章內策略"
+      dualClimax_split_beats: "章內分拍"
+      dualClimax_intertwined: "交織推進"
+      expandWordBudgetLabel: "放寬本章節字數預算（約 1.4–1.6 倍）"
     ch13Strip:
       title: 開篇節奏與長篇容量標尺
       expand: 展開
@@ -1664,6 +1675,12 @@ structure:
     axisLegend: "0 基準"
     compressLegend: "-1 蓄水池"
     arousalLegend: "● 喚醒度"
+    pulse_skip: "略過過場"
+    pulse_fond: "順手偏愛"
+    pulse_obsessed: "傾注執念"
+    coldCraftTip: "連續 {count} 章都是純主幹推進，可在下個自然縫隙加一點偏愛呼吸。"
+    quotaImbalanceTip: "單元「{unit}」筆墨留白偏多（{used}/{cap} 章），留意主線推進節奏。"
+    dismissTipAria: "忽略此提示"
   radar:
     overdueSummary: "{n} 條斷草超期"
     lifelineLegend: "埋設 — 餵草 — 回收／反轉"

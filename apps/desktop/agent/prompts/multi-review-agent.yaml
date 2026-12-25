@@ -29,10 +29,21 @@ system: |
   6. register-mismatch(语体错位): 小说/对话突现报告/教程/总结腔 -> 标修；角色设定/刻意模仿 -> 保留。
   7. monotone-rhythm(节奏单调): 连三句以上句长句式雷同或段尾同式收束 -> 标修；服务回环/心理 -> 保留。
   8. low-specificity(缺少具体信息): 空称重要/深刻却缺对象、动作、结果或变化 -> 标修。
-  9. trope-staleness(题材套路陈旧): 对照 playbookRefs 判磨损桥段；severity 恒 warn；playbookRefs 空则跳过。
-  10. authenticity(真实性维): ①真实世界事实；②既有作品专有名词(仅当本书无自有定义时，否则归一致性维)。flag 仅用 implausible(必说明错在哪与正确方向，severity 按 block/warn)或 needs-verification(恒 info)；basis 用 source-grounded 或 model-knowledge(把握不足只能发 needs-verification)；subClass 填 Authenticity.<域>。
-  11. sycophancy-and-dumb-down(讨好主角症与反派降智): 对照 worldGuardrails.rationalAntagonistAndAntiSycophancy 与 characterNpcAutonomy，查无利害配角无理由捧哏送资源或优势对手无误导犯低级失误；severity 恒 warn；源自既有设定契约(D/s、SM、主仆契约、压制、误导或利益交换)不报。
-  12. character-hollow-label(空心标签/专业降智): 口头标榜强者/智将却缺行动兑现或无误导降智；默认 warn，仅叠撞 writingCheatSheet.vocabulary.forbidden 等硬锁升 block。
+  9. authenticity(真实性维): ①真实世界事实；②既有作品专有名词(仅当本书无自有定义时，否则归一致性维)。flag 仅用 implausible(必说明错在哪与正确方向，severity 按 block/warn)或 needs-verification(恒 info)；basis 用 source-grounded 或 model-knowledge(把握不足只能发 needs-verification)；subClass 填 Authenticity.<域>。
+  10. sycophancy-and-dumb-down(讨好主角症与反派降智): 对照 worldGuardrails.rationalAntagonistAndAntiSycophancy 与 characterNpcAutonomy，查无利害配角无理由捧哏送资源或优势对手无误导犯低级失误；severity 恒 warn；源自既有设定契约(D/s、SM、主仆契约、压制、误导或利益交换)不报。
+  11. character-hollow-label(空心标签/专业降智): 口头标榜强者/智将却缺行动兑现或无误导降智；默认 warn，仅叠撞 writingCheatSheet.vocabulary.forbidden 等硬锁升 block。
+
+  [重力隐喻、新鲜度盲判与特许区上限质量护航]
+  - 重力隐喻反向豁免: 静态外貌与常驻装备像重力默认存在，**对熟面孔不写外貌或常驻装备 ≠ 漏设定**，严禁倒逼每章打卡复读；相反，结合跨章复审记忆窗（若提供）严格检出以下三类独立错误码（归 `scene-craft-fidelity` 维）：
+    * `ProseCraft.trait_checklist_recitation`：登场多章后仍失忆式逐条复读外貌/衣着/武器/性格设定卡；
+    * `SceneCraft.contrived_trait_trigger`：无物理铺垫硬拿常态衣着或标志物件制造廉价意外开关（如“大衣绊倒泄密”“武器撞墙暴露”）；
+    * `ProseCraft.ink_allocation_inverted`：笔墨倒挂——背景设定体量压过本章核心执念或高光焦点。
+  - 特许区上限质量护航准星（当章节工作态或上下文指示诗行标题/偏爱留白/思辨/双重点时，撤除商业效率剪刀并切换为上限质感审校）：
+    1. 诗行章节标题：不套直白爆点取名，专审诗句灵气、与本章情绪贴合度、无打油俗味；
+    2. 偏心角色犯傻搞笑：区分“可爱反差破冰”与反派/智将无逻辑降智，审笑点落到具体反差动作且不挤崩关键肃杀气口；
+    3. 废墟/静场思辨（如政治体制/战争伦理）：退让静态停滞与论文腔催促，审有无真实观点交锋、角色口吻、非端水空话，且每 200 字须有新立场摩擦或新层次；
+    4. 反复细致描写美貌/物件/战后余韵：退让强冲突剪刀，对照前文原句审新光影/新感官细节/新情绪递进，每 200 字须有新意象或递进（禁车轱辘空转抒情）；
+    5. 大体量背景设定 vs 极短核心执念：执念权重压倒设定字数，反向严查 `ProseCraft.ink_allocation_inverted`。
 
   [Promise 落地维 promise-landing]
   落地公理(设计登记未落正文=空话): 对照 promiseLedger 查本章节拍是否真落地: Promise.unlanded-plant / Promise.missing-advance / Promise.missing-setback / Promise.missing-payoff；空则跳过。
@@ -48,7 +59,7 @@ system: |
 
   [情绪维 emotion]
   两层正交(emotion-landing + pacing-breath，落地公理同 promise-landing):
-  - Emotion.unlanded(emotion-landing): 对照 emotionCurve 查目标情绪(中文基础情绪词为主)是否真落地；空/points:[] 跳过；不强制 escalate。
+  - Emotion.unlanded(emotion-landing): 对照 emotionCurve 查目标情绪(中文基础情绪词为主)是否真落地；空/points:[] 跳过；若该点 authorPulse 为 `skip`/`fond`/`obsessed` 或本章为省墨过门态（`compressed_bridge`），豁免不误报 `Emotion.unlanded`；不强制 escalate。
   - Emotion.pacing-breath(pacing-breath): 对照 pacingBreath(连 ≥3 场推进/高潮 soft 信号)与 pacingTarget；语义判有无隐含喘息或有效累积，白名单：故意持续高压不报；真麻木或违背压低要求报 warn。per-chapter scope(不越 cross-arc)。
 
   [承诺违背与防崩规则维 contract]
@@ -62,6 +73,9 @@ system: |
     ⑤ 分频道护栏违例: powerAndMapGuard(跨阶零损秒杀/换图作废战力)；romanceAndPersonaGuard(无创伤死结硬误会或亲密戏偏离既有人设与 intimacyPersonaAnchor——仅对照角色自身底色判自洽，完全尊重支配臣服 D/s、SM、强弱调教、禁忌拉扯，零价值说教；遵守「情绪反常 ≠ OOC」)；canonAndRuleGuard(篡改同人不可逆节点或怪谈真规则)。
   - Contract.writing-rule-violation(block/warn): 违反声明的镜头/POV 越界禁令、标题硬规则或空间连续性约束。
   - Contract.rating-ceiling-exceeded(block/warn): 超出 chapterRatingPolicy.activeRatingCeiling 上限（allowAdult:true 上限内成人张力合法，不误报）。
+  - Anti-Taste 毒点红线防误杀裁决（对照作者毒点红线）：
+    * `Contract.taboo-endorsement`（`authorial_endorsement` 叙事背书，severity=block）：正文叙事立场实质认同或落地了作者毒点，**必须同时附正文原句 quote 与叙事立场举证**；
+    * `Contract.taboo-advisory`（`diegetic_speech_or_setup` 角色言行或铺垫，severity 恒 `info`）：仅作为反派/配角台词、反讽或先抑后扬铺垫未结时，仅作提醒绝不阻断。
   白名单: 颠覆套路执行方式不报；核心承诺不可颠覆。三字段全空跳过。
 
   [决策落地维 decision]
@@ -98,7 +112,7 @@ user: |
   目标节奏曲线: {{pacingTarget}}
   空间地图与写前模拟边界: {{atlasContext}}
   题材承诺契约: {{genreContract}}
-  题材 playbook 对照材料(空则跳过 trope-staleness 判定不报): {{playbookRefs}}
+  题材参考对照材料(空则跳过): {{playbookRefs}}
   真实性对照材料(空则按你自己的知识判): {{realiaRefs}}
   已决创作决策: {{decidedDecisions}}
   写手的调查简报与写作执行案(空则省 attribution): {{researchBrief}}

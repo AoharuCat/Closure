@@ -22,7 +22,6 @@ const BASE_WORKBENCH_DISCUSSION_READ_TOOLS = [
   'chapter_list',
   'chapter_read',
   'query_chapter_summary',
-  'query_arc_summary',
   'scene_graph_read',
   'outline_read',
   'query_promise',

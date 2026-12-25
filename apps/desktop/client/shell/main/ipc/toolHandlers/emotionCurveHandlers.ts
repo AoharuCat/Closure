@@ -59,6 +59,12 @@ import {
 import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import { effectApplied } from './effectEvidence';
 import {
+  EMOTION_ADULT_PRUNE_OPTS,
+  sanitizeEmotionCurvePointForWrite,
+  sanitizeEmotionCurvePointsForRead,
+  sanitizePacingCurveForRead,
+} from './emotionCurveSanitizer';
+import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
@@ -68,7 +74,7 @@ import {
   readNativeChapterProjectDocumentWithSha,
 } from '../../runtime/nativeChapterSourceReceipt';
 
-const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
+const ADULT_PRUNE_OPTS = EMOTION_ADULT_PRUNE_OPTS;
 
 function collectAdultAndBoundedSceneContext(
   doc: Record<string, unknown>,
@@ -247,26 +253,13 @@ export const emotionCurveReadHandler: ToolHandler = async ({ params, projectDir,
   const { adultEpisodeIds, adultSceneIds, adultCardIds, allowedSceneIds } =
     collectAdultAndBoundedSceneContext(result.doc, projectDir, allowAdult, allowedEpisodeIds);
 
-  let points = result.curve.points;
-  if (!allowAdult) {
-    points = points
-      .filter(
-        (p) =>
-          !adultSceneIds.has(p.refId) &&
-          !adultEpisodeIds.has(p.refId) &&
-          !isRestrictedJsonRecord(p as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-      )
-      .map((p) => {
-        const nextChars = Array.isArray(p.characters)
-          ? p.characters.filter(
-              (c) =>
-                !adultCardIds.has(c.characterId) &&
-                !isRestrictedJsonRecord(c as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-            )
-          : p.characters;
-        return pruneRestrictedJsonValue({ ...p, characters: nextChars }, ADULT_PRUNE_OPTS);
-      });
-  }
+  let points = sanitizeEmotionCurvePointsForRead(result.curve.points, {
+    allowAdult,
+    povKind: readContext?.pov.kind,
+    adultSceneIds,
+    adultEpisodeIds,
+    adultCardIds,
+  });
   if (bounded && allowedEpisodeIds !== null) {
     points = points.filter((p) =>
       result.curve.unit === 'scene'
@@ -302,6 +295,7 @@ export const emotionCurveReadHandler: ToolHandler = async ({ params, projectDir,
 async function computeProjectedCurve(
   projectDir: string,
   actions: EmotionCurveAction[],
+  allowAdult: boolean,
 ): Promise<{ ok: true; curve: EmotionCurve } | { ok: false; message: string }> {
   const readResult = await readEmotionCurve(projectDir);
   if (readResult.status === 'corrupt') {
@@ -313,10 +307,16 @@ async function computeProjectedCurve(
   const current = readResult.curve; // 'absent' -> fresh empty curve; 'ok' -> loaded curve
 
   const projected = applyEmotionCurveActions(current, actions);
+  const sanitizedProjected = allowAdult
+    ? projected
+    : {
+        ...projected,
+        points: projected.points.map((p) => sanitizeEmotionCurvePointForWrite(p, false)),
+      };
 
   // Trust-boundary defense：revalidate 投影。applyEmotionCurveActions 纯机械 by-refId，但坏 point（如 add_point 带
   // 缺 refId 的 point 会在 actionSchema.parse 阶段已拒）。safeParse belt-and-suspenders + 防 projector drift。
-  const validated = emotionCurveSchema.safeParse(projected);
+  const validated = emotionCurveSchema.safeParse(sanitizedProjected);
   if (!validated.success) {
     return {
       ok: false,
@@ -409,7 +409,11 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
     let hasNative = false;
     try {
       return await withProjectLock(projectDir, async () => {
-        const result = await computeProjectedCurve(projectDir, actions);
+        const result = await computeProjectedCurve(
+          projectDir,
+          actions,
+          emotionTrackGuard.allowAdult,
+        );
         if (!result.ok) {
           return { title: 'emotion_curve_update', output: result.message };
         }
@@ -464,7 +468,7 @@ export const emotionCurveUpdateHandler: ToolHandler = async ({
       };
     }
   }
-  const result = await computeProjectedCurve(projectDir, actions);
+  const result = await computeProjectedCurve(projectDir, actions, emotionTrackGuard.allowAdult);
   if (!result.ok) return { title: 'emotion_curve_update', output: result.message };
   const projectedCurve = result.curve;
 
@@ -702,36 +706,7 @@ export const pacingCurveReadHandler: ToolHandler = async ({
       false,
       null,
     );
-    const filteredPoints = safeCurve.points.filter(
-      (pt) =>
-        !adultEpisodeIds.has(pt.refId) &&
-        !adultSceneIds.has(pt.refId) &&
-        !isRestrictedJsonRecord(pt as unknown as Record<string, unknown>, ADULT_PRUNE_OPTS),
-    );
-    const adultRefTokenRe =
-      adultEpisodeIds.size > 0 || adultSceneIds.size > 0
-        ? new RegExp(
-            `(?:^|[^A-Za-z0-9_-])(?:${[...adultEpisodeIds, ...adultSceneIds].map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=$|[^A-Za-z0-9_-])`,
-          )
-        : null;
-    const filteredRisks = Array.isArray(safeCurve.risks)
-      ? safeCurve.risks.filter((r) => {
-          if (typeof r === 'string') return !(adultRefTokenRe && adultRefTokenRe.test(r));
-          const rec = r as unknown as Record<string, unknown>;
-          if (isRestrictedJsonRecord(rec, ADULT_PRUNE_OPTS)) return false;
-          const refs = [
-            ...(typeof rec.refId === 'string' ? [rec.refId] : []),
-            ...(Array.isArray(rec.refIds)
-              ? rec.refIds.filter((v): v is string => typeof v === 'string')
-              : []),
-          ];
-          return !refs.some((id) => adultEpisodeIds.has(id) || adultSceneIds.has(id));
-        })
-      : safeCurve.risks;
-    safeCurve = pruneRestrictedJsonValue(
-      { ...safeCurve, points: filteredPoints, risks: filteredRisks },
-      ADULT_PRUNE_OPTS,
-    );
+    safeCurve = sanitizePacingCurveForRead(safeCurve, adultEpisodeIds, adultSceneIds);
   }
 
   return {

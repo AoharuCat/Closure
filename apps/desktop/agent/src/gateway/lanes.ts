@@ -251,7 +251,6 @@ export async function executeChainToolCall(input: {
       'query_mentions',
       'query_promise',
       'query_arc',
-      'query_arc_summary',
       'find_world_refs',
       'catalog_entries',
       'get_entry',

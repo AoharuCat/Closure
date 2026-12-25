@@ -41,7 +41,7 @@ ClosureFluentProvider (FluentProvider + <html lang>/data-* 同步 + installHover
     │           │   │   ├── StructurePage ('structure')
     │           │   │   ├── WritingPage ('writing')
     │           │   │   │   ├── WritingChapterSidebar (左侧章节列，预留 writingExtraFloor=196)
-    │           │   │   │   ├── WritingCocreationToolbarSlot (懒加载 StyleLearningDrawer / RecallPreviewDrawer / ForeshadowGanttDrawer / VolumeRetrospectiveDrawer / DrawVariantsModal)
+    │           │   │   │   ├── WritingCocreationToolbarSlot (懒加载 StyleLearningDrawer / RecallPreviewDrawer / ForeshadowGanttDrawer / MacroReviewCenter / DrawVariantsModal)
     │           │   │   │   ├── EmbeddedFileEditor / ManuscriptInspection (含 2A 同步本章状态按钮)
     │           │   │   │   ├── WritingCocreationFooterSlot (懒加载 ForeshadowFooterBar)
     │           │   │   │   ├── ChainSessionBar + 真实模型芯片

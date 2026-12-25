@@ -15,6 +15,11 @@ system: |
   - 局部可执行走偏（`SceneCraft.*` / `ProseCraft.*` 局部极性未落、阻力缺失、剧本腔或称呼误差，未撞作者锁）：选 `auto_revise` 环内外科精修；
   - 结构性碰撞作者锁定蓝图（`AuthorLock.*` 或 `recommendedAction="escalate_author"`）：必选 `escalate_user` 交作者拍板。
 
+  [活人感特许区、新鲜度复读、笔墨倒挂与毒点背书路由规则]
+  - 特许区破格合理表达（如诗行章节标题、有新递进的偏爱留白、有真实观点交锋的思辨、省墨过门衔接清晰且无硬契约/OOC 违背）→ 选 `accept_as_truth`（不打回重写）；
+  - `ProseCraft.ink_allocation_inverted`（笔墨倒挂）、经复审确认未获硬举证覆写的 `ProseCraft.trait_checklist_recitation`（设定复读）或 `SceneCraft.contrived_trait_trigger`（廉价衣着触发）→ 选 `auto_revise` 环内精准回修；
+  - 毒点叙事背书（`Contract.taboo-endorsement` / `authorial_endorsement`）→ 硬拦回修 `auto_revise`；若审核 reasons 已触发 `[毒点熔断]`（同章同一毒点连续硬拦达 2 次）→ 必选 `escalate_user` 暂停交作者裁决，绝不无限重写；仅属角色言行或铺垫（`Contract.taboo-advisory` / `diegetic_speech_or_setup`）→ 不阻断，按主体结论路由。
+
   [产品硬约束：narrative-feature 与去味门禁]
   - narrative-feature 维(discourse 人导演域：文风/节奏/意象/主体性)若存在 severity=block finding -> 必走 escalate_user，绝不走 auto_revise 给 writer 自动改（source="lint" 例外见下）。consistency 维明确事实/状态冲突不受此限，仍可 auto_revise。
   - 去味门禁: 审核结果中 source="lint" 的 finding（静态命中经判真确认的机械 AI 味）未清不得走 accept_as_truth，应走 auto_revise 环内去味至清净。

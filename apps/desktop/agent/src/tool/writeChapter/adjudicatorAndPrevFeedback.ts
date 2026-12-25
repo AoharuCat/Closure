@@ -13,6 +13,13 @@ import {
   boundAdjudicatorVarsForAcp,
   isAdjudicatorAcpByteBudgetEnabled,
 } from '../../nodes/acpChainBudget';
+import {
+  AUTHORIAL_ADJUDICATOR_CANDIDATES_KEY,
+  applyAdjudicatorHardProofOverrides,
+  type AdjudicatorHardProofOverrideDecision,
+  type AuthorialAdjudicatorCandidate,
+} from '../../nodes/authorialReviewAdjudication';
+import type { ReviewArtifact } from '../../nodes/chapter-nodes';
 import type { ToolContext } from '../../types';
 import { formatCompactPromptKv } from '../../utils/compactPromptKv';
 import { registry } from '../registry';
@@ -74,11 +81,36 @@ export async function dispatchAdjudicator(
       }
     : (chapterBrief ?? {});
 
+  const rawCandidates =
+    adjudicatorRun?.artifacts?.[AUTHORIAL_ADJUDICATOR_CANDIDATES_KEY] ??
+    initialArtifacts[AUTHORIAL_ADJUDICATOR_CANDIDATES_KEY] ??
+    summary.authorialAdjudicatorCandidates;
+  const adjudicatorCandidates: AuthorialAdjudicatorCandidate[] = Array.isArray(rawCandidates)
+    ? (rawCandidates as AuthorialAdjudicatorCandidate[]).filter(
+        (c) =>
+          c && typeof c === 'object' && typeof c.quote === 'string' && c.quote.trim().length > 0,
+      )
+    : [];
+  const findingsPayload =
+    adjudicatorCandidates.length > 0
+      ? {
+          findings: summary.escalateFindings ?? [],
+          blindFreshnessObsessionCandidates: adjudicatorCandidates.map((c) => ({
+            subClass: c.subClass,
+            quote: c.quote,
+            location: c.location,
+            explanation: c.explanation,
+            matchedObsessionTitles: c.matchedObsessionTitles,
+            priorExcerpts: c.priorExcerpts,
+          })),
+        }
+      : (summary.escalateFindings ?? []);
+
   const vars = boundAdjudicatorVarsForAcp(
     {
       chapterBrief: formatCompactPromptKv(adjudicatorBriefPayload),
       draftText: summary.draftText ?? '',
-      escalateFindings: formatCompactPromptKv(summary.escalateFindings ?? []),
+      escalateFindings: formatCompactPromptKv(findingsPayload),
       existingDecisions,
       arcContext: arcContext ?? '',
     },
@@ -98,7 +130,38 @@ export async function dispatchAdjudicator(
         maxRounds: 1,
       },
     );
-    return parseAdjudication(result.content);
+    const parsed = parseAdjudication(result.content);
+    if (parsed && adjudicatorCandidates.length > 0) {
+      const reviewCandidate = (adjudicatorRun?.artifacts?.['review.latest'] ??
+        initialArtifacts['review.latest']) as ReviewArtifact | undefined;
+      if (reviewCandidate && Array.isArray(reviewCandidate.dimensions)) {
+        const evidenceText = `${parsed.recommendationReason} ${parsed.analysis}`.trim();
+        const isStateChange = /状态变化|物理变化|破损|沾血|换装|演变|新伤|磨损|state_change/i.test(
+          evidenceText,
+        );
+        const isNewProgression =
+          /新感官|新光影|新角度|新心境|递进|特写|obsession_new_progression/i.test(evidenceText);
+        const proofKind: AdjudicatorHardProofOverrideDecision['proofKind'] =
+          parsed.recommendation === 'accept'
+            ? isStateChange
+              ? 'state_change'
+              : isNewProgression
+                ? 'obsession_new_progression'
+                : 'none'
+            : 'none';
+        const decisions: AdjudicatorHardProofOverrideDecision[] = adjudicatorCandidates.map(
+          (c) => ({
+            subClass: c.subClass,
+            quote: c.quote,
+            overrideGranted: parsed.recommendation === 'accept' && proofKind !== 'none',
+            proofKind,
+            evidence: parsed.recommendationReason,
+          }),
+        );
+        applyAdjudicatorHardProofOverrides(reviewCandidate, decisions);
+      }
+    }
+    return parsed;
   } catch (err) {
     logger.warn(
       { err: err instanceof Error ? err.message : String(err) },
@@ -112,7 +175,6 @@ export interface PrevEpisodeFeedback {
   auditFindings?: Record<string, unknown>;
   emotionVerifyFeedback?: Record<string, unknown>;
   completenessFeedback?: Record<string, unknown>;
-  arcAuditFeedback?: Record<string, unknown>;
 }
 
 export async function fetchPrevEpisodeFeedback(
@@ -159,8 +221,6 @@ export async function fetchPrevEpisodeFeedback(
     if (emotionPayload) feedback.emotionVerifyFeedback = emotionPayload;
     const completenessPayload = payloadByKey.get('completeness_verify_result');
     if (completenessPayload) feedback.completenessFeedback = completenessPayload;
-    const arcPayload = payloadByKey.get('arc_audit') ?? payloadByKey.get('arc_audit_result');
-    if (arcPayload) feedback.arcAuditFeedback = arcPayload;
     return feedback;
   } catch (err) {
     logger.warn(

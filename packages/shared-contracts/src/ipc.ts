@@ -1336,10 +1336,8 @@ export type RunChapterChainSummary = {
    */
   chapterPersisted?: true;
   /**
-   * Story 8.2：本章写时声明的弧节拍（arc-emergence-node 产经 arcRegistry 透传；无则空数组）。
-   * 供入口层关口判定（卷弧 close beat → arc-audit-agent 大审）+ 停滞检测。镜像 agent
-   * RunSnapshotSummary.arcEmergenceBeats（两处平行 type 同步，B01 纪律——arc-registry.ts
-   * ArcBeat 单源）。
+   * 本章写时声明的弧节拍（arc-emergence-node 产经 arcRegistry 透传；无则空数组）。
+   * 镜像 agent RunSnapshotSummary.arcEmergenceBeats（arc-registry.ts ArcBeat 单源）。
    */
   arcEmergenceBeats?: ArcBeat[];
   /**

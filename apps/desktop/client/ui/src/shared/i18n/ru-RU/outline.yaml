@@ -453,6 +453,17 @@ outlinePage:
       lensCountHint: "Активно: {count}/{max}"
       lensShiftReasonLabel: Причина переключения главы (опционально)
       lensShiftReasonPlaceholder: "Поясните, зачем эта глава локально меняет оптику (напр.: фокус на ударной сцене-мишени или пике эмоций)…"
+      pulseLabel: "Накал автора"
+      pulse_skip: "Лёгкий переход"
+      pulse_craft: "Крепкая основа"
+      pulse_fond: "Тёплый акцент"
+      pulse_obsessed: "Полное погружение"
+      impulseNoteLabel: "Короткая заметка (необязательно)"
+      impulseNotePlaceholder: "Одна фраза о том, какой образ хочется передать…"
+      dualClimaxTitle: "Двойной фокус · Внутри главы"
+      dualClimax_split_beats: "Разбить такты"
+      dualClimax_intertwined: "Переплетённо"
+      expandWordBudgetLabel: "Расширить объём (около 1,4–1,6×)"
     ch13Strip:
       title: Режим старта и шкала объёма крупной формы
       expand: Развернуть
@@ -1662,6 +1673,12 @@ structure:
     axisLegend: "0 Ось"
     compressLegend: "-1 Сжатие"
     arousalLegend: "● Накал"
+    pulse_skip: "Лёгкий переход"
+    pulse_fond: "Тёплый акцент"
+    pulse_obsessed: "Полное погружение"
+    coldCraftTip: "Подряд {count} глав строгой основы — можно добавить личную передышку."
+    quotaImbalanceTip: "В блоке «{unit}» много свободных глав ({used}/{cap})."
+    dismissTipAria: "Скрыть подсказку"
   radar:
     overdueSummary: "Просрочено: {n}"
     lifelineLegend: "Закладка — Подпитка — Выстрел/Твист"

@@ -197,8 +197,8 @@ export const YAML_AGENT_SLOT: Readonly<Record<string, TaskModelSlot>> = {
   'adjudicator-agent': 'route-judge',
   'reader-audit': 'review-judge',
   'reader-audit-agent': 'review-judge',
-  'arc-audit-agent': 'review-judge',
   'atlas-sync-review-agent': 'review-judge',
+  'macro-prose-reader-judge': 'multi-review',
   // 读正文裁判世界状态修补一致性（nodes/world-amender.ts）——语义裁判族；
   // 当前无 leader tool 挂载（无活调用面），入表防未来接线时静默落自动选择。
   'world-amender-agent': 'review-judge',

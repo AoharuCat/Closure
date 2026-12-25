@@ -1172,6 +1172,7 @@ writingRulesStudio:
     domain_world_canon: Weltkanon
     domain_opening_hook: Auftakt-Hook
     domain_global_habit: Globale Gewohnheit
+    domain_author_taste: "Schreibvorlieben"
     scope_chapter: Kapitel
     scope_project: Werk
     scope_global: Global

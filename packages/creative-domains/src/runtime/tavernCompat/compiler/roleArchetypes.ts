@@ -60,6 +60,9 @@ export const ROLE_ARCHETYPE_SPECS: Readonly<Record<TavernRoleArchetype, RoleArch
         'chapter_outline_plot_goals',
         'character_address_matrix',
         'chapter_author_handwritten_notes',
+        'author_taste_profile',
+        'author_pulse',
+        'depiction_memory_coordinates',
       ]),
       negotiableSlots: PROSE_WRITER_NEGOTIABLE_SLOTS,
       allowReplace: true,
@@ -180,8 +183,8 @@ export const ROLE_ARCHETYPE_SPECS: Readonly<Record<TavernRoleArchetype, RoleArch
  */
 export const YAML_PROMPT_ROLE_MAP: Readonly<Record<string, TavernRoleArchetype>> = Object.freeze({
   'adjudicator-agent': 'review_auditor',
-  'arc-audit-agent': 'review_auditor',
   'arc-emergence-agent': 'structured_extractor',
+  'macro-prose-reader-judge': 'review_auditor',
   'asset-architect-agent': 'planner_director',
   'atlas-sync-review-agent': 'review_auditor',
   'brief-reviewer-agent': 'review_auditor',
@@ -271,7 +274,6 @@ const EXTRA_RUNTIME_ROLE_MAP: Readonly<Record<string, TavernRoleArchetype>> = Ob
 
   // Review / Auditor aliases & slots (including screenwriting-prose-auditor from taskModelRouting.ts)
   adjudicator: 'review_auditor',
-  'arc-audit': 'review_auditor',
   'atlas-sync-review': 'review_auditor',
   'brief-reviewer': 'review_auditor',
   'completeness-verify': 'review_auditor',

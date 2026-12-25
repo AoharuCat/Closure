@@ -1419,10 +1419,7 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
     expect(dims[0].findings[0].severity).toBe('warn');
   });
 
-  it('CR-7：LLM 发 trope-staleness block/info → 输出解析处机械钳恒 warn（yaml 契约对齐，不删 finding）', async () => {
-    // yaml 自述「severity 恒 warn、不触发 escalate」只是 prompt 约束——LLM 违约发 block 时 dim 名
-    // （narrative-feature）会被 hasNarrativeFeatureBlock 强制 escalate，违 yaml 自述。机械钳只钳
-    // severity 不删 finding（红线：语义判断完整呈现，仅机械控制信号对齐契约档位）。
+  it('trope-staleness 上移 L3 后：L1 不再机械钳制其 severity（原样保留 finding）', async () => {
     const generate = vi.fn<GenerateFn>(async () =>
       makeOkResult({
         verdict: 'pass',
@@ -1436,14 +1433,14 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
                 severity: 'block',
                 quote: '反派挑衅，主角一巴掌把他扇飞',
                 location: '段2',
-                explanation: 'LLM 违约发 block',
+                explanation: '原样保留 severity',
               },
               {
                 subClass: 'trope-staleness ',
                 severity: 'info',
                 quote: '敌人排队送经验',
                 location: '段3',
-                explanation: 'subClass 带尾空白（trim 后命中）且 severity info 同钳',
+                explanation: '原样保留 info',
               },
             ],
           },
@@ -1460,9 +1457,9 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
         dimensions: Array<{ findings: Array<{ subClass?: string; severity: string }> }>;
       }
     ).dimensions;
-    expect(dims[0].findings).toHaveLength(2); // finding 不删（只钳 severity）
-    expect(dims[0].findings[0].severity).toBe('warn'); // block → warn
-    expect(dims[0].findings[1].severity).toBe('warn'); // info → warn（恒 warn 契约）+ subClass trim 命中
+    expect(dims[0].findings).toHaveLength(2);
+    expect(dims[0].findings[0].severity).toBe('block');
+    expect(dims[0].findings[1].severity).toBe('info');
   });
 
   // ── Story 5.4：情绪维注入（Reader-Audit emotion-landing + pacing-breath 数据源，mirror 6.2/6.5 pattern）──
@@ -1845,7 +1842,7 @@ describe('Story 9.4：playbookRefs 代码侧 fetch 注入（B1 路线 (i)）', (
     expect(result.stateKey).toBe('review.latest');
     const userContent = generate.mock.calls[0][0][0]?.content ?? '';
     // playbookRefs 段注入——命中 playbook 正文（markdown 块）进 prompt。
-    expect(userContent).toContain('题材 playbook 对照材料');
+    expect(userContent).toContain('题材参考对照材料');
     expect(userContent).toContain('悬疑推理题材 playbook');
     expect(userContent).toContain('证据链断裂');
     // renderTemplate 无残留模板标记。
@@ -1970,7 +1967,7 @@ describe('Story 9.4：playbookRefs 代码侧 fetch 注入（B1 路线 (i)）', (
     expect(result1.stateKey).toBe('review.latest');
     expect(result2.stateKey).toBe('review.latest');
     const userContent = generate.mock.calls[0][0][0]?.content ?? '';
-    expect(userContent).toContain('题材 playbook 对照材料'); // 段渲染但空串（trope-staleness 任务跳过）
+    expect(userContent).toContain('题材参考对照材料');
     expect(userContent).not.toContain('{{playbookRefs}}');
     expect(userContent).not.toContain('{{');
   });

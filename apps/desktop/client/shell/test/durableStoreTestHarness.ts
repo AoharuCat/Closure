@@ -8,7 +8,7 @@ import {
   openStoreBase,
 } from '@closure/shell-core/core/storeRuntimeCore';
 
-// better-sqlite3 ABI gate（mirror arcSummaryRepository.test.ts）：plain-Node vitest 下
+// better-sqlite3 ABI gate：plain-Node vitest 下
 // native addon 装载失败时整族 skip 而非假红；Electron-as-Node 真跑自然放行：
 //   ELECTRON_RUN_AS_NODE=1 <electron.exe> node_modules/vitest/vitest.mjs run test/durableStore*.test.ts
 //   （cwd = shell 包）

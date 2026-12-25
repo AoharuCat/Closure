@@ -9,8 +9,13 @@ import {
 } from './index';
 import { getProject } from './projectRepository';
 import { resolveSqliteVecExtensionPath } from './sqliteVecLoader';
-import { EPISTEMIC_BELIEF_VECTORS_DDL } from './epistemicDistortedVectorIndex';
-import { VECTOR_SPACE_ALIASES_DDL } from './vectorSpaceProbe';
+import {
+  AUTHORIAL_DERIVED_RESET_TABLES,
+  LEGACY_PROJECT_ID_MIGRATION_TABLES,
+  initAuthorialProjectTables,
+  migrateLegacyProjectIdForAuthorialTables,
+  resetAuthorialMacroReviewDerivedState,
+} from './projectDatabaseAuthorialTables';
 import {
   WORKSPACE_SQLITE_FILENAME,
   consolidateProjectDerivedDbsSyncIfNeeded,
@@ -39,29 +44,7 @@ export function resolveProjectIdReadCandidates(projectDir: string, explicitId?: 
   return basename && basename !== primary ? [primary, basename] : [primary];
 }
 
-const LEGACY_PROJECT_ID_MIGRATION_TABLES = [
-  'derived_index_generations',
-  'derived_index_files',
-  'derived_index_chunks',
-  'epistemic_belief_vectors',
-  'project_setting_links',
-  'project_graph_nodes',
-  'project_graph_edges',
-  'project_ledger_entries',
-  'project_visual_configs',
-  'project_chapter_archives',
-  'project_ledger_events',
-  'project_temporal_facts',
-  'project_knowledge_events',
-  'project_foreshadow_items',
-  'project_story_graph_edges',
-  'chapter_derivation_state',
-] as const;
-
-/**
- * Smoothly migrates legacy `path.basename`-keyed rows in `<projectDir>/.closure/project.sqlite`
- * to the authoritative 5-digit registry `projectId`. Safe & idempotent; no-op when already aligned.
- */
+/** Idempotently migrates legacy project_id rows to the authoritative 5-digit registry projectId. */
 export function migrateLegacyProjectIdInProjectDb(
   db: Database.Database,
   projectDir: string,
@@ -95,21 +78,8 @@ export function migrateLegacyProjectIdInProjectDb(
           .prepare(`UPDATE "${table}" SET project_id = ? WHERE project_id = ?`)
           .run(targetId, legacyId).changes;
       }
-      // `project_volume_retrospectives` has UNIQUE(project_id, volume_id, rating_scope):
-      // migrate non-conflicting legacy rows, leaving newer authoritative rows intact.
-      const retroExists = db
-        .prepare(
-          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'project_volume_retrospectives' LIMIT 1",
-        )
-        .get();
-      if (retroExists) {
-        migrated += db
-          .prepare(
-            `UPDATE OR IGNORE project_volume_retrospectives
-             SET project_id = ? WHERE project_id = ?`,
-          )
-          .run(targetId, legacyId).changes;
-      }
+      // UNIQUE(project_id, ...) tables migrate via UPDATE OR IGNORE so authoritative rows stay intact.
+      migrated += migrateLegacyProjectIdForAuthorialTables(db, targetId, legacyId);
     }
     db.prepare('UPDATE project_meta SET project_id = ?, updated_at_ms = ? WHERE singleton = 1').run(
       targetId,
@@ -131,11 +101,7 @@ interface CachedProjectDb {
   readonly db: Database.Database;
 }
 
-/**
- * Unified table catalog hosted inside each project's single `<projectDir>/.closure/project.sqlite`.
- * Every table here is strictly derived / rebuildable from `project.yaml + chapters/*.md`
- * (C3 single-DB architecture; zero legacy multi-DB migration shells).
- */
+/** Unified table catalog hosted inside each project's single `<projectDir>/.closure/workspace.sqlite`. */
 export const PROJECT_SQLITE_TABLE_NAMES = Object.freeze([
   'project_meta',
   'derived_index_generations',
@@ -147,7 +113,6 @@ export const PROJECT_SQLITE_TABLE_NAMES = Object.freeze([
   'project_graph_edges',
   'project_ledger_entries',
   'project_visual_configs',
-  // W3A extensions (schema v2)
   'project_chapter_archives',
   'project_ledger_events',
   'project_temporal_facts',
@@ -158,6 +123,9 @@ export const PROJECT_SQLITE_TABLE_NAMES = Object.freeze([
   'chapter_derivation_state',
   'epistemic_belief_vectors',
   'vector_space_aliases',
+  'project_depiction_exposure',
+  'project_macro_reviews',
+  'project_macro_review_chunks',
 ] as const);
 
 const openProjectDbs = new Map<string, CachedProjectDb>();
@@ -528,8 +496,7 @@ const PROJECT_SQLITE_SCHEMA_DDL = `
 
 export function initProjectDatabaseSchema(db: Database.Database): void {
   db.exec(PROJECT_SQLITE_SCHEMA_DDL);
-  db.exec(EPISTEMIC_BELIEF_VECTORS_DDL);
-  db.exec(VECTOR_SPACE_ALIASES_DDL);
+  initAuthorialProjectTables(db);
   const now = Date.now();
   db.prepare(
     `INSERT OR IGNORE INTO project_meta (
@@ -698,8 +665,7 @@ export function resetProjectDerivedTables(db: Database.Database): {
     'project_volume_retrospectives',
     'project_visual_configs',
     'chapter_derivation_state',
-    'epistemic_belief_vectors',
-    'vector_space_aliases',
+    ...AUTHORIAL_DERIVED_RESET_TABLES,
   ] as const;
 
   const clearedTables: string[] = [];
@@ -715,6 +681,7 @@ export function resetProjectDerivedTables(db: Database.Database): {
       clearedTables.push(table);
       totalDeletedRows += res.changes;
     }
+    totalDeletedRows += resetAuthorialMacroReviewDerivedState(db);
     db.prepare(
       'UPDATE project_meta SET active_generation = 0, graph_generation = 0, updated_at_ms = ? WHERE singleton = 1',
     ).run(Date.now());

@@ -453,6 +453,17 @@ outlinePage:
       lensCountHint: "{count}/{max} 選択中"
       lensShiftReasonLabel: 本章の切替理由（任意）
       lensShiftReasonPlaceholder: 本章で創作観を局所的に切り替える理由（例：名場面の標的や感情の爆発点へ集中するため）…
+      pulseLabel: "執筆の熱量"
+      pulse_skip: "さっと流す"
+      pulse_craft: "堅実な本筋"
+      pulse_fond: "さりげない好み"
+      pulse_obsessed: "徹底的なこだわり"
+      impulseNoteLabel: "執筆メモ（任意）"
+      impulseNotePlaceholder: "ここで描き切りたい質感や場面を一言で…"
+      dualClimaxTitle: "重要二重場面・章内方針"
+      dualClimax_split_beats: "拍を分ける"
+      dualClimax_intertwined: "織り交ぜる"
+      expandWordBudgetLabel: "この章の文字数枠を広げる（約 1.4〜1.6 倍）"
     ch13Strip:
       title: 冒頭ペースと長編マイルストーン尺
       expand: 展開
@@ -1664,6 +1675,12 @@ structure:
     axisLegend: "0 基準線"
     compressLegend: "-1 蓄積"
     arousalLegend: "● 覚醒度"
+    pulse_skip: "さっと流す"
+    pulse_fond: "さりげない好み"
+    pulse_obsessed: "徹底的なこだわり"
+    coldCraftTip: "堅実な本筋が {count} 章続いています。次の隙間で好みの余韻を入れても良さそうです。"
+    quotaImbalanceTip: "ユニット「{unit}」は余白寄りの章が多めです（{used}/{cap} 章）。"
+    dismissTipAria: "このヒントを閉じる"
   radar:
     overdueSummary: "{n} 件の餌切れ超過"
     lifelineLegend: "仕込み — 餌やり — 回収／反転"

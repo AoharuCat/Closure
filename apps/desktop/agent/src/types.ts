@@ -114,7 +114,6 @@ export interface BgTaskUpdateEventData {
 /** Observation of the native child terminal; never an admission or billing grant. */
 export interface ExplicitChildTerminal {
   nativeAtlasSyncReviewLocator?: import('@closure/shared-contracts').PiNativeCompletedAtlasSyncReviewLocator;
-  nativeArcLocator?: import('@closure/shared-contracts').PiNativeCompletedArcAuditLocator;
   status: 'completed' | 'stopped' | 'aborted' | 'error';
   reason?: 'max-rounds' | 'tool-error-limit' | 'output-limit' | 'provider-stop';
   content: string;
@@ -135,7 +134,6 @@ export interface ExplicitChildResult extends ExplicitChildExecution {
   content: string;
   terminal?: ExplicitChildTerminal;
   nativeAtlasSyncReviewLocator?: import('@closure/shared-contracts').PiNativeCompletedAtlasSyncReviewLocator;
-  nativeArcLocator?: import('@closure/shared-contracts').PiNativeCompletedArcAuditLocator;
 }
 
 export interface ExplicitChildInvokeOptions extends SkillExecutorInvokeOptions {
@@ -144,7 +142,6 @@ export interface ExplicitChildInvokeOptions extends SkillExecutorInvokeOptions {
     original: NativeTurnReference;
     selection: import('@closure/shared-contracts').AtlasSyncProposalSelection;
   };
-  arcAudit?: import('@closure/shared-contracts').PiNativeArcAuditRequest;
   discussionMember?: {
     plan: import('../../../../packages/shared-contracts/src/contracts/workbench-discussion').WorkbenchDiscussionPlanRef;
     memberId: string;
@@ -210,13 +207,6 @@ export interface SkillExecutorRef {
     original: NativeTurnReference,
     signal: AbortSignal,
   ): Promise<import('@closure/shared-contracts').Json>;
-  runChapterArcAuditAction?<T>(
-    sessionId: string,
-    params: import('@closure/shared-contracts').RecordArcAuditRequest,
-    execute: (
-      occurrence: import('@closure/shared-contracts').PiNativeOccurrenceContext,
-    ) => Promise<T>,
-  ): Promise<T>;
   publishReadContextQuestion?(
     sessionId: string,
     params: unknown,
@@ -857,8 +847,7 @@ export interface NativeTurnReference {
   readonly toolOccurrence?: PiNativeLiveToolOccurrence;
 }
 export type ChapterAuthorReference =
-  | NativeTurnReference
-  | import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
+  NativeTurnReference | import('@closure/shared-contracts').PiNativeManualChapterAuthorRef;
 
 export interface ToolContext {
   /** Native solver-only qualified skill/project reference reader. */

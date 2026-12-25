@@ -5,7 +5,6 @@ import {
   externalAuthorityRowMatches,
 } from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
 import type { GatewayModelHardLimits } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
-import { ARC_RECIPE_REVISION } from '../../nativeArcCompletion';
 import { ATLAS_SYNC_RECIPE_REVISION } from '../../nativeAtlasSyncReview';
 import {
   currentNativeEnhancedSolverVisibility,
@@ -183,7 +182,7 @@ export function createExecuteTurnControlAndDispatch(
           tx,
           conversationId,
           input.parentConversationId,
-          input.sourceRevisions?.[ARC_RECIPE_REVISION] !== undefined,
+          false,
           input.sourceRevisions?.[ATLAS_SYNC_RECIPE_REVISION] !== undefined,
         ),
       );

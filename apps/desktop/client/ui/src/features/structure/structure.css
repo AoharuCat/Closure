@@ -2855,6 +2855,28 @@ html[data-wallpaper]
   pointer-events: none;
 }
 
+.structure-reservoir-pulse-mark {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-2xs);
+  pointer-events: none;
+}
+
+.structure-reservoir-pulse-mark--skip {
+  background: var(--plot-reservoir-override-stroke);
+}
+
+.structure-reservoir-pulse-mark--fond {
+  background: var(--plot-reservoir-rebound-stroke);
+}
+
+.structure-reservoir-pulse-mark--obsessed {
+  background: var(--plot-reservoir-arousal-stroke);
+}
+
 /* ForeshadowRadarBand (compact caps visible rows to 2 without clipping text) */
 
 .structure-foreshadow-radar-band {

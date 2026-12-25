@@ -77,7 +77,6 @@ export async function executeNativeChildLane(input: {
       externalMode,
       childSessionId: args.childConversationId ?? args.sessionId,
       parentSessionId: args.origin?.sessionId ?? args.parentSessionId ?? args.sessionId,
-      arcAudit: args.arcAudit,
       atlasSyncReview: args.atlasSyncReview,
       operation: args.operation,
       origin: args.origin,
@@ -192,7 +191,6 @@ export async function executeNativeChildLane(input: {
         : {}),
     content: childResult.content,
     committedRounds: childResult.committedRounds ?? getAssistantRounds(),
-    ...(childResult.arcAuditLocator ? { nativeArcLocator: childResult.arcAuditLocator } : {}),
     ...(childResult.atlasSyncReviewLocator
       ? { nativeAtlasSyncReviewLocator: childResult.atlasSyncReviewLocator }
       : {}),

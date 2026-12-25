@@ -13,6 +13,7 @@ import {
   MAX_SEGMENT_LENS_ARCHETYPES,
   PhilosophyLensOverrideRow,
 } from './PhilosophyLensOverrideRow';
+import { AuthorPulseControl } from '../structure/AuthorPulseControl';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -226,6 +227,16 @@ export const EpisodeDramaticBudgetSection = memo(function EpisodeDramaticBudgetS
           </p>
         )}
       </div>
+
+      <AuthorPulseControl
+        unit="episode"
+        refId={episode.id}
+        episodeIndex={episode.index}
+        dramaticBudget={activeBudget}
+        locked={locked}
+        testIdPrefix="ep-author-pulse"
+        t={t}
+      />
 
       {/* Silent-by-Default per-episode philosophy lens override */}
       <PhilosophyLensOverrideRow

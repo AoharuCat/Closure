@@ -186,13 +186,11 @@ export function createRunAgentWithExplicitSystemMethod(
                   ? 'director'
                   : childRole === 'revision-optimizer-agent'
                     ? 'dispatch'
-                    : childRole === 'arc-audit-agent'
-                      ? 'review-judge'
-                      : childRole === 'ripple-diagnosis-agent'
-                        ? 'ripple-diagnosis-agent'
-                        : childRole === 'world-amender-agent'
-                          ? 'world-amender-agent'
-                          : undefined);
+                    : childRole === 'ripple-diagnosis-agent'
+                      ? 'ripple-diagnosis-agent'
+                      : childRole === 'world-amender-agent'
+                        ? 'world-amender-agent'
+                        : undefined);
             let operation: NonNullable<PiNativeChildInput['operation']> | undefined;
             let atlasSyncRequest: PiNativeAtlasSyncReviewRequest | undefined;
             if (reportMember && reportRole) {
@@ -311,7 +309,6 @@ export function createRunAgentWithExplicitSystemMethod(
               ...(options?.researchTools === undefined
                 ? {}
                 : { researchTools: options.researchTools }),
-              ...(options?.arcAudit ? { arcAudit: options.arcAudit } : {}),
               ...(atlasSyncRequest ? { atlasSyncReview: atlasSyncRequest } : {}),
               onTerminal: (value) => {
                 terminal = value;
@@ -332,7 +329,6 @@ export function createRunAgentWithExplicitSystemMethod(
           content: dispatched.result.content,
           ...execution,
           ...(terminal === undefined ? {} : { terminal }),
-          ...(terminal?.nativeArcLocator ? { nativeArcLocator: terminal.nativeArcLocator } : {}),
           ...(terminal?.nativeAtlasSyncReviewLocator
             ? { nativeAtlasSyncReviewLocator: terminal.nativeAtlasSyncReviewLocator }
             : {}),

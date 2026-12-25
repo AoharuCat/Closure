@@ -9,7 +9,7 @@
 // 三档（四档模板的档位依据，design §3 归档表）：
 // - writer：唯一——draft-writer（思考 phase 分层 + 调查工具行 + 宽幅正文流）。
 // - analysis：LLM 节点（reasoning 开流 + 五 kind 产出卡）。
-// - quick：纯代码节点 8 位（无思考层，单行摘要；brief-compiler 的 brief-card 紧凑展开）。
+// - quick：纯代码节点 10 位（无思考层，单行摘要；brief-compiler 的 brief-card 紧凑展开）。
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type ChainNodeTier = 'writer' | 'analysis' | 'quick';
@@ -74,7 +74,7 @@ export const CHAIN_NODE_CATALOG: Record<string, ChainNodeCatalogEntry> = {
   'completeness-verify-node': {
     i18nKey: 'chain.node.completeness-verify-node',
     icon: 'rule',
-    tier: 'analysis',
+    tier: 'quick',
     segment: 'loop',
   },
   'route-agent': {

@@ -76,19 +76,6 @@ export function createNativeDialogueToolBridgeFactory(
       sourceMessageId: string,
     ) => string | undefined | Promise<string | undefined>,
   ) {
-    if (args.arcAudit) {
-      const order = new Map<string, number>(
-        WRITER_READONLY_TOOL_IDS.map((id, index) => [id, index]),
-      );
-      args = {
-        ...args,
-        tools: [...args.tools].sort(
-          (a, b) =>
-            (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-            (order.get(b.id) ?? Number.MAX_SAFE_INTEGER),
-        ),
-      };
-    }
     const nativeTurnReference = Object.freeze({
       sessionId:
         args.lane === 'child' ? (args.childConversationId ?? args.sessionId) : args.sessionId,
@@ -132,7 +119,7 @@ export function createNativeDialogueToolBridgeFactory(
         sessionId,
       });
       args.session.permissionMode =
-        args.arcAudit || args.atlasSyncReview || isReadonlyConsultationRole
+        args.atlasSyncReview || isReadonlyConsultationRole
           ? 'readonly'
           : args.discussionClaim || args.operation?.source === 'chapter-chain'
             ? 'discussion'

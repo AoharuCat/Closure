@@ -453,6 +453,17 @@ outlinePage:
       lensCountHint: "{count}/{max} actifs"
       lensShiftReasonLabel: Motif de bascule sur cet épisode (optionnel)
       lensShiftReasonPlaceholder: "Expliquez pourquoi cet épisode change localement de prisme (ex. : concentrer l'effort sur une scène-cible ou un pic émotionnel)…"
+      pulseLabel: "Élan d’écriture"
+      pulse_skip: "Transition vive"
+      pulse_craft: "Trame solide"
+      pulse_fond: "Touche choisie"
+      pulse_obsessed: "Passion pleine"
+      impulseNoteLabel: "Note d’élan (optionnel)"
+      impulseNotePlaceholder: "Une phrase sur la texture ou l’image visée…"
+      dualClimaxTitle: "Double enjeu · Stratégie interne"
+      dualClimax_split_beats: "Temps séparés"
+      dualClimax_intertwined: "Entrelacé"
+      expandWordBudgetLabel: "Élargir le budget mots (env. 1,4–1,6×)"
     ch13Strip:
       title: Cadence d'ouverture & jauge de capacité
       expand: Déplier
@@ -1698,6 +1709,12 @@ structure:
     axisLegend: "0 Base"
     compressLegend: "-1 Compression"
     arousalLegend: "● Intensité"
+    pulse_skip: "Transition vive"
+    pulse_fond: "Touche choisie"
+    pulse_obsessed: "Passion pleine"
+    coldCraftTip: "{count} chapitres de trame pure d’affilée ; une touche personnelle ferait respirer."
+    quotaImbalanceTip: "L’unité « {unit} » contient beaucoup de respiration ({used}/{cap})."
+    dismissTipAria: "Fermer l’avis"
   radar:
     overdueSummary: "{n} en retard"
     lifelineLegend: "Semé — Rappel — Récolte / Twist"

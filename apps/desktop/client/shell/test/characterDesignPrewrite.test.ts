@@ -314,8 +314,8 @@ describe('character design prewrite assembly & budgets', () => {
     expect(byId.get('c1')?.writingCheatSheet).toBeUndefined();
   });
 
-  it('uses 4000-char sectioned budget so relations and phase are never silently cut by character bios', () => {
-    expect(TIER_D_CONTRACT_DEFAULT_MAX_CHARS).toBe(4000);
+  it('uses 4600-char sectioned budget so relations, phase, and authorial cues are never silently cut', () => {
+    expect(TIER_D_CONTRACT_DEFAULT_MAX_CHARS).toBe(4600);
     const heroes = [1, 2, 3, 4].map((n) =>
       makeHeroCard(`h${n}`, {
         dramaticBone: {

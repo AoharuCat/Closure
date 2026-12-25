@@ -8,7 +8,6 @@ import {
   foldPathForDenyOrKey,
   normalizeChapterIdParam,
   shouldExcludeChapterFromTrack,
-  type AuthorOpinionReceiptPill,
   type AuditChapterPovIpcInput,
   type AuditChapterPovIpcResult,
   type BuildVolumeRetrospectiveIpcInput,
@@ -128,11 +127,14 @@ import {
   preserveChapterFrontmatterForWrite,
   readCurrentOverlayHashes,
   resolveSafeRelativeTarget,
-  retainOpeningArenaCritiqueOpinion,
   runChapterPostWriteSyncUnlocked,
   synthesizeHybridDrawVariant,
 } from './cocreationKernelRuntimeHelpers';
 import { buildNextBeatCardsPrompts } from './cocreationDrawAndHindsightHelpers';
+import {
+  appendOpeningArenaAuthorialContext,
+  retainArenaCritiqueWithAuthorTaste,
+} from './openingArenaAuthorialHelper';
 export { createProductionDrawVariantGenerator, resolveSafeRelativeTarget };
 import {
   auditChapterPovOp,
@@ -223,7 +225,7 @@ export type SelectDrawVariantKernelInput = Omit<SelectDrawVariantIpcInput, 'winn
 export type SelectDrawVariantKernelResult = SelectDrawVariantIpcResult & {
   readonly action?: 'adopt' | 'hybrid_synthesize' | 'critique_and_regenerate';
   readonly synthesizedText?: string;
-  readonly opinionReceipt?: AuthorOpinionReceiptPill;
+  readonly opinionReceipt?: ReturnType<typeof retainArenaCritiqueWithAuthorTaste>;
   readonly regeneratedSession?: DrawVariantsSessionDto;
   readonly chapterAutoCreated?: boolean;
   readonly episodeRefs?: readonly string[];
@@ -797,26 +799,21 @@ export class CocreationKernelService {
           includeSceneAnchors: input.includeSceneAnchors,
           globalDbPath: this.hindsightGlobalDbPath,
         });
+    const basePrompt = isShowcase
+      ? input.basePrompt
+      : appendOpeningArenaAuthorialContext(input.basePrompt, {
+          projectPath: input.projectPath,
+          effectiveRatingTrack: scope.ratingTrack.track,
+        });
     const session = await this.drawScheduler.draw({
-      projectPath: input.projectPath,
-      targetChapterId: input.targetChapterId,
-      mode: input.mode,
-      variantCount: input.variantCount,
-      directorConstraints: input.directorConstraints,
-      antiClicheBlacklist: input.antiClicheBlacklist,
-      maxConcurrency: input.maxConcurrency,
-      onVariantProgress: input.onVariantProgress,
+      ...input,
       groundedContext: grounded.markdown || undefined,
       groundedContextTokens: grounded.estimatedTokens,
-      basePrompt: input.basePrompt,
-      baselineText: input.baselineText,
-      directions: input.directions,
+      basePrompt,
       generator: this.getDrawGen(input.projectPath, scope.ratingTrack.track, input.targetChapterId),
       judgeLlmRunner: this.drawJudgeRunner,
-      abort: input.abort,
       isShowcaseSandbox: isShowcase,
       effectiveRatingTrack: scope.ratingTrack.track,
-      requireAdultTrack: input.requireAdultTrack,
     });
     if (!isShowcase) await persistDrawSessionSnapshotBestEffort(session);
     assertNoSecretLeakInDto(session);
@@ -864,7 +861,7 @@ export class CocreationKernelService {
       const critique = input.critique?.trim();
       if (!critique)
         throw new Error('draw-variants: critique is required for critique_and_regenerate');
-      const opinionReceipt = retainOpeningArenaCritiqueOpinion({
+      const opinionReceipt = retainArenaCritiqueWithAuthorTaste({
         projectPath: input.projectPath,
         session,
         critique,

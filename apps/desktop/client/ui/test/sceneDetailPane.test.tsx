@@ -49,6 +49,7 @@ import {
 import { PENDING_CHAPTER_SENTINEL } from '../src/features/structure/workbenchLayout';
 import { StructurePage } from '../src/features/structure/StructurePage';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 // 文件级单 spy（vitest 4 × zustand 快照血缘纪律，见 spec ui/testing）。
@@ -130,24 +131,16 @@ function baseGraph(): SceneGraph {
 
 /** CAUSAL 环 s1→s2→s1 → 两节点均有 causal-cycle 错误。 */
 function cyclicGraph(): SceneGraph {
+  const mkNode = (id: string, storyTime: number, pos: number) => ({
+    id,
+    lineTags: ['l1'],
+    storyTime,
+    role: 'normal',
+    presentationOrder: { chapter: 0, pos },
+  });
   return parseGraph({
     lines: [{ id: 'l1', name: '主线', topology_role: 'converging', is_main_thread: true }],
-    nodes: [
-      {
-        id: 's1',
-        lineTags: ['l1'],
-        storyTime: 1,
-        role: 'normal',
-        presentationOrder: { chapter: 0, pos: 0 },
-      },
-      {
-        id: 's2',
-        lineTags: ['l1'],
-        storyTime: 2,
-        role: 'normal',
-        presentationOrder: { chapter: 0, pos: 1 },
-      },
-    ],
+    nodes: [mkNode('s1', 1, 0), mkNode('s2', 2, 1)],
     edges: [
       { id: 'e1', from: 's1', to: 's2', type: 'CAUSAL' },
       { id: 'e2', from: 's2', to: 's1', type: 'CAUSAL' },
@@ -165,6 +158,21 @@ function seed(overrides: Record<string, unknown> = {}) {
   useAppStore.setState({
     currentProject: { path: 'C:/fixture/scene-detail', name: 'Scene detail', type: 'novel' },
   });
+  const { overlayToggles, selectedNodeId, focusedLineId, drawerTitleFocus, ...appOverrides } =
+    overrides;
+  const defaults = {
+    validation: true,
+    displacement: true,
+    visibility: true,
+    emotion: false,
+    pacing: false,
+  };
+  useStructureStore.setState({
+    overlayToggles: overlayToggles === undefined ? defaults : overlayToggles,
+    selectedNodeId: selectedNodeId === undefined ? 's2' : selectedNodeId,
+    focusedLineId: focusedLineId === undefined ? null : focusedLineId,
+    drawerTitleFocus: drawerTitleFocus === undefined ? false : drawerTitleFocus,
+  } as any);
   useAppStore.setState({
     creativeFields: {
       scene_graph: baseGraph(),
@@ -179,16 +187,6 @@ function seed(overrides: Record<string, unknown> = {}) {
         },
       ],
     },
-    overlayToggles: {
-      validation: true,
-      displacement: true,
-      visibility: true,
-      emotion: false,
-      pacing: false,
-    },
-    selectedNodeId: 's2',
-    focusedLineId: null,
-    drawerTitleFocus: false,
     resolvedLocale: 'en-US',
     currentProject: { path: 'C:/fixture/scene-detail', name: 'Scene detail', type: 'novel' },
     sceneGraphCommitted: {
@@ -197,7 +195,7 @@ function seed(overrides: Record<string, unknown> = {}) {
         baseGraph(),
       source: fixtureSource,
     },
-    ...overrides,
+    ...appOverrides,
   } as any);
 }
 
@@ -675,7 +673,7 @@ describe('SceneDetailPane render', () => {
     expect(container.querySelector('[data-section="edges"]')).not.toBeNull();
     // 换场景也停在同一页。
     act(() => {
-      useAppStore.setState({ selectedNodeId: 's1' } as any);
+      useStructureStore.setState({ selectedNodeId: 's1' } as any);
     });
     expect(pane(container)?.dataset.sceneId).toBe('s1');
     expect(container.querySelector('[data-section="edges"]')).not.toBeNull();
@@ -701,9 +699,9 @@ describe('SceneDetailPane render', () => {
     expect(issues.querySelector('[data-issue-code]')).toBeNull();
     expect(issues.textContent).not.toContain('No issues on this scene');
     fireEvent.click(issues.querySelector('[data-action="enable-validation"]')!);
-    expect(useAppStore.getState().overlayToggles.validation).toBe(true);
+    expect(useStructureStore.getState().overlayToggles.validation).toBe(true);
     // 其余开关原样保留（只写 validation）。
-    expect(useAppStore.getState().overlayToggles.displacement).toBe(true);
+    expect(useStructureStore.getState().overlayToggles.displacement).toBe(true);
     const issue = container.querySelector(
       '[data-section="issues"] [data-issue-code]',
     ) as HTMLElement;
@@ -728,17 +726,17 @@ describe('SceneDetailPane render', () => {
       '[data-field="storyTime"]',
     ]) {
       fireEvent.keyDown(container.querySelector(sel)!, { key: 'Escape' });
-      expect(useAppStore.getState().selectedNodeId, sel).toBe('s2');
+      expect(useStructureStore.getState().selectedNodeId, sel).toBe('s2');
     }
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(useAppStore.getState().selectedNodeId).toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBeNull();
     expect(pane(container)).toBeNull();
 
     act(() => {
-      useAppStore.setState({ selectedNodeId: 's2' } as any);
+      useStructureStore.setState({ selectedNodeId: 's2' } as any);
     });
     fireEvent.click(container.querySelector('[data-action="close"]')!);
-    expect(useAppStore.getState().selectedNodeId).toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBeNull();
     expect(pane(container)).toBeNull();
   });
 
@@ -750,7 +748,7 @@ describe('SceneDetailPane render', () => {
     dialog.appendChild(btn);
     document.body.appendChild(dialog);
     fireEvent.keyDown(btn, { key: 'Escape' });
-    expect(useAppStore.getState().selectedNodeId).toBe('s2');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s2');
     dialog.remove();
   });
 
@@ -759,7 +757,7 @@ describe('SceneDetailPane render', () => {
     const outside = document.createElement('div');
     document.body.appendChild(outside);
     fireEvent.click(outside);
-    expect(useAppStore.getState().selectedNodeId).toBe('s2');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s2');
     outside.remove();
   });
 
@@ -805,7 +803,7 @@ describe('SceneDetailPane render', () => {
       ).toBe('新标题');
       expect(commitGraph).not.toHaveBeenCalled();
       await act(async () => {
-        useAppStore.setState({ selectedNodeId: 's1' } as any);
+        useStructureStore.setState({ selectedNodeId: 's1' } as any);
       });
       expect(
         commitGraph,
@@ -876,7 +874,7 @@ describe('SceneDetailPane render', () => {
       },
     });
     const { container } = render(<SceneDetailPane />);
-    expect(useAppStore.getState().selectedNodeId).toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBeNull();
     expect(pane(container)).toBeNull();
   });
 
@@ -912,7 +910,7 @@ describe('SceneDetailPane render', () => {
   it('drawerTitleFocus focuses + consumes the one-shot flag', () => {
     seed({ drawerTitleFocus: true });
     render(<SceneDetailPane />);
-    expect(useAppStore.getState().drawerTitleFocus).toBe(false);
+    expect(useStructureStore.getState().drawerTitleFocus).toBe(false);
     expect((document.activeElement as HTMLElement)?.dataset?.field).toBe('title');
   });
 });
@@ -945,7 +943,7 @@ describe('SceneDetailPane on the Structure page', () => {
   it('a blank canvas click closes it; toolbar / zone header / lane clicks do not', () => {
     const { container } = render(<StructurePage />);
     fireEvent.click(container.querySelector('[data-skeleton="causal"] [data-node-id="s2"]')!);
-    expect(useAppStore.getState().selectedNodeId).toBe('s2');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s2');
 
     const keepOpen = [
       container.querySelector('[data-zoom-action="in"]'),
@@ -959,14 +957,14 @@ describe('SceneDetailPane on the Structure page', () => {
     expect(keepOpen.length).toBeGreaterThanOrEqual(4);
     for (const el of keepOpen) {
       fireEvent.click(el);
-      expect(useAppStore.getState().selectedNodeId, el.className || el.tagName).toBe('s2');
+      expect(useStructureStore.getState().selectedNodeId, el.className || el.tagName).toBe('s2');
     }
     // 窗格自身（标签切换）也不关。
     clickTab(container, 'reference');
-    expect(useAppStore.getState().selectedNodeId).toBe('s2');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s2');
 
     fireEvent.click(container.querySelector('[data-structure-canvas]')!);
-    expect(useAppStore.getState().selectedNodeId).toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBeNull();
     expect(pane(container)).toBeNull();
   });
 
@@ -1010,7 +1008,7 @@ describe('SceneDetailPane on the Structure page', () => {
     fireEvent.click(s1Card);
     fireEvent.click(container.querySelector('[data-scene-detail] [data-action="close"]')!);
     act(() => {
-      useAppStore.setState({ selectedNodeId: 's2' } as any);
+      useStructureStore.setState({ selectedNodeId: 's2' } as any);
     });
     container
       .querySelectorAll('[data-skeleton="causal"] [data-node-id="s2"]')
@@ -1030,7 +1028,7 @@ describe('SceneDetailPane on the Structure page', () => {
     ) as HTMLElement;
     fireEvent.click(s1Card);
     act(() => {
-      useAppStore.setState({ selectedNodeId: 's2' } as any);
+      useStructureStore.setState({ selectedNodeId: 's2' } as any);
     });
     container
       .querySelectorAll('[data-skeleton="causal"] [data-node-id="s2"]')

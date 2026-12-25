@@ -175,6 +175,148 @@ describe('hindsightJsonlCodec', () => {
     dbA.close();
     dbB.close();
   });
+
+  it('downgrades unknown domains to narrative_craft on parse/import and enforces dual-track filtering for author_taste', () => {
+    // Use v2 schema (CHECK (length(trim(domain)) > 0)) in-memory until storage-engine schema v2 lands.
+    const initV2Db = (db: Database.Database) => {
+      db.exec(`
+        CREATE TABLE hs_meta (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), schema_version INTEGER NOT NULL, bank_kind TEXT NOT NULL, updated_at_ms INTEGER NOT NULL);
+        INSERT INTO hs_meta VALUES (1, 2, 'project', 100);
+        CREATE TABLE hs_memory_units (
+          unit_id TEXT PRIMARY KEY, fact_type TEXT NOT NULL, source TEXT NOT NULL,
+          domain TEXT NOT NULL CHECK (length(trim(domain)) > 0), scope TEXT NOT NULL,
+          rating_scope TEXT NOT NULL DEFAULT 'general' CHECK (rating_scope IN ('general', 'adult_only')),
+          chapter_id TEXT, entity_refs_json TEXT NOT NULL DEFAULT '[]', canonical_key TEXT NOT NULL,
+          content TEXT NOT NULL, positive_replacement TEXT, status TEXT NOT NULL DEFAULT 'active',
+          proof_count INTEGER NOT NULL DEFAULT 1, confidence REAL NOT NULL DEFAULT 0.8,
+          evidence_ids_json TEXT NOT NULL DEFAULT '[]', superseded_by TEXT,
+          locked INTEGER NOT NULL DEFAULT 0, pattern_signature TEXT, avg_counterfactual_delta REAL,
+          created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL
+        );
+        CREATE TABLE hs_memory_links (link_id TEXT PRIMARY KEY, from_unit_id TEXT NOT NULL, to_unit_id TEXT NOT NULL, link_type TEXT NOT NULL, weight REAL NOT NULL, entity_ref TEXT, metadata_json TEXT, created_at_ms INTEGER NOT NULL);
+        CREATE TABLE hs_directives (
+          directive_id TEXT PRIMARY KEY, unit_id TEXT, domain TEXT NOT NULL CHECK (length(trim(domain)) > 0),
+          scope TEXT NOT NULL, rating_scope TEXT NOT NULL DEFAULT 'general', chapter_id TEXT,
+          entity_refs_json TEXT NOT NULL DEFAULT '[]', canonical_key TEXT NOT NULL, content TEXT NOT NULL,
+          positive_replacement TEXT, source TEXT NOT NULL, priority INTEGER NOT NULL DEFAULT 100,
+          status TEXT NOT NULL DEFAULT 'active', superseded_by TEXT, locked INTEGER NOT NULL DEFAULT 0,
+          created_at_ms INTEGER NOT NULL, updated_at_ms INTEGER NOT NULL
+        );
+        CREATE TABLE hs_retracted_fingerprints (fingerprint TEXT PRIMARY KEY, source_unit_id TEXT, reason TEXT, created_at_ms INTEGER NOT NULL);
+        CREATE TABLE hs_mental_models (model_key TEXT NOT NULL, rating_scope TEXT NOT NULL DEFAULT 'general', markdown TEXT NOT NULL DEFAULT '', based_on_unit_ids_json TEXT NOT NULL DEFAULT '[]', token_estimate INTEGER NOT NULL DEFAULT 0, dirty INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL DEFAULT 0, updated_at_ms INTEGER NOT NULL, PRIMARY KEY (model_key, rating_scope));
+      `);
+    };
+    const dbSrc = new Database(':memory:');
+    const dbGeneral = new Database(':memory:');
+    const dbAdult = new Database(':memory:');
+    const dbLegacy = new Database(':memory:');
+    initV2Db(dbSrc);
+    initV2Db(dbGeneral);
+    initV2Db(dbAdult);
+    initHindsightSchema(dbLegacy, 'project');
+
+    dbSrc
+      .prepare(
+        `INSERT INTO hs_memory_units (
+           unit_id, fact_type, source, domain, scope, rating_scope, canonical_key,
+           content, status, proof_count, confidence, evidence_ids_json, pattern_signature,
+           locked, created_at_ms, updated_at_ms
+         ) VALUES
+           ('taste-gen', 'world', 'author_explicit', 'author_taste', 'project', 'general', 'k-gen', 'prefer rainy street reflections', 'active', 1, 0.9, '[]', NULL, 0, 100, 100),
+           ('taste-adult-flag', 'world', 'author_explicit', 'author_taste', 'project', 'adult_only', 'k-af', 'explicit taste flag', 'active', 1, 0.9, '[]', NULL, 0, 100, 100),
+           ('taste-adult-text', 'world', 'author_explicit', 'author_taste', 'project', 'general', 'k-at', 'R18 bedroom fetish detail', 'active', 1, 0.9, '[]', NULL, 0, 100, 100),
+           ('taste-adult-sig', 'world', 'author_explicit', 'author_taste', 'project', 'general', 'k-as', 'neutral note', 'active', 1, 0.9, '[]', 'NSFW fetish motif', 0, 100, 100)`,
+      )
+      .run();
+
+    // Default export (!allowAdult) keeps general author_taste and strips all adult author_taste variants
+    const safeExport = exportHindsightToJsonl(dbSrc);
+    expect(safeExport).toContain('taste-gen');
+    expect(safeExport).toContain('"domain":"author_taste"');
+    expect(safeExport).not.toContain('taste-adult-flag');
+    expect(safeExport).not.toContain('taste-adult-text');
+    expect(safeExport).not.toContain('taste-adult-sig');
+
+    // Full adult export fed to !allowAdult importer still filters all adult author_taste rows
+    const adultExport = exportHindsightToJsonl(dbSrc, { allowAdult: true });
+    expect(adultExport).toContain('taste-adult-flag');
+    const unknownDomainLine = JSON.stringify({
+      type: 'unit',
+      data: {
+        unit_id: 'u-future',
+        fact_type: 'world',
+        source: 'author_explicit',
+        domain: 'future_unreleased_domain',
+        scope: 'project',
+        rating_scope: 'general',
+        chapter_id: null,
+        entity_refs_json: '[]',
+        canonical_key: 'k-future',
+        content: 'future device preference',
+        positive_replacement: null,
+        status: 'active',
+        proof_count: 1,
+        confidence: 0.9,
+        evidence_ids_json: '[]',
+        superseded_by: null,
+        locked: 0,
+        pattern_signature: null,
+        avg_counterfactual_delta: null,
+        created_at_ms: 100,
+        updated_at_ms: 100,
+      },
+    });
+    const merged = mergeHindsightJsonl(adultExport, `${unknownDomainLine}\n`);
+    expect(merged).toContain('"domain":"narrative_craft"');
+    expect(merged).not.toContain('future_unreleased_domain');
+
+    const genSummary = importHindsightFromJsonl(dbGeneral, merged);
+    expect(genSummary.unitsUpserted).toBe(2);
+    const futureRow = dbGeneral
+      .prepare('SELECT domain FROM hs_memory_units WHERE unit_id = ?')
+      .get('u-future') as { domain: string };
+    expect(futureRow.domain).toBe('narrative_craft');
+    const genTasteRow = dbGeneral
+      .prepare('SELECT domain FROM hs_memory_units WHERE unit_id = ?')
+      .get('taste-gen') as { domain: string };
+    expect(genTasteRow.domain).toBe('author_taste');
+    expect(
+      dbGeneral
+        .prepare('SELECT unit_id FROM hs_memory_units WHERE unit_id = ?')
+        .get('taste-adult-flag'),
+    ).toBeUndefined();
+    expect(
+      dbGeneral
+        .prepare('SELECT unit_id FROM hs_memory_units WHERE unit_id = ?')
+        .get('taste-adult-text'),
+    ).toBeUndefined();
+    expect(
+      dbGeneral
+        .prepare('SELECT unit_id FROM hs_memory_units WHERE unit_id = ?')
+        .get('taste-adult-sig'),
+    ).toBeUndefined();
+
+    // Adult-track DB keeps all records and upgrades text/sig-detected adult_only rows
+    const adultSummary = importHindsightFromJsonl(dbAdult, merged, { allowAdult: true });
+    expect(adultSummary.unitsUpserted).toBe(5);
+    const upgraded = dbAdult
+      .prepare('SELECT rating_scope FROM hs_memory_units WHERE unit_id = ?')
+      .get('taste-adult-text') as { rating_scope: string };
+    expect(upgraded.rating_scope).toBe('adult_only');
+
+    // Legacy 6-domain CHECK DB also absorbs unknown domain without crashing the batch transaction
+    const legacySummary = importHindsightFromJsonl(dbLegacy, `${unknownDomainLine}\n`);
+    expect(legacySummary.unitsUpserted).toBe(1);
+    const legacyRow = dbLegacy
+      .prepare('SELECT domain FROM hs_memory_units WHERE unit_id = ?')
+      .get('u-future') as { domain: string };
+    expect(legacyRow.domain).toBe('narrative_craft');
+
+    dbSrc.close();
+    dbGeneral.close();
+    dbAdult.close();
+    dbLegacy.close();
+  });
 });
 
 describe('swipesSyncCodec', () => {

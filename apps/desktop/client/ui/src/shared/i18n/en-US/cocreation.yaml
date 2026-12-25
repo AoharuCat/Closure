@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: Action failed. Please try again.
@@ -31,10 +29,10 @@ cocreation:
     safeRename: Safe Global Rename
     safeRenameTooltip: Safely rename an entity across chapters and settings with conflict guards and one-click undo
     styleLearning: Style Learning
-    volumeRetrospective: Volume Retrospective & POV Audit
     writingMenu: Co-Create
     writingMenuTooltip: Open Style Learning, Local Recall Preview, Suspense Gantt, Volume Retrospective, and Multi-Draft Variants
-    contextDelivery: "Context delivery"
+    contextDelivery: Context delivery
+    macroReview: Stage Health Center
   style:
     afterTextLabel: Author Final
     afterTextPlaceholder: Paste or enter your revised final excerpt...
@@ -129,7 +127,7 @@ cocreation:
       L3: L3 Recall
     tiersTitle: Layered Capacity Budget
     title: Local Recall Preview
-    totalTokensBadge: "Est. {tokens} quota"
+    totalTokensBadge: Est. {tokens} quota
     trackBadge: "Track: {track}"
     truncated: Truncated
     zeroCostHint: Runs purely on local indices with zero LLM calls or billing.
@@ -150,7 +148,7 @@ cocreation:
     payloadTitle: Sanitized Final Context Payload
     prunedTitle: Pruned Items ({count})
     sanitizedBadge: Secrets Redacted
-    savedTokens: "Saved {tokens} quota"
+    savedTokens: Saved {tokens} quota
     slotLabel: "Slot #{seq} · {percent}%"
     slotsAria: Recent context snapshot slots
     subtitle: In-memory ring buffer of the last {maxSlots} final model contexts and tier budgets
@@ -164,8 +162,8 @@ cocreation:
       title: Style Exemplar Delivery Summary
       densityBadge: "Density: {tier}"
       abstractMutedBadge: Abstract prose muted
-      pinnedStat: "Pinned {count} ({chars} chars)"
-      dynamicStat: "Dynamic {count} ({chars} chars)"
+      pinnedStat: Pinned {count} ({chars} chars)
+      dynamicStat: Dynamic {count} ({chars} chars)
       slotPinned: Pinned
       slotDynamic: Dynamic
   foreshadow:
@@ -224,58 +222,12 @@ cocreation:
     threadColumn: Thread
     toast:
       saved: Foreshadowing thread saved
-  retro:
-    buildButton: Build Retrospective
-    carryOverCount: "{count} carry-over item(s)"
-    field:
-      endChapter: End Chapter
-      startChapter: Start Chapter
-      volumeIndex: "Volume #"
-      volumeTitle: Volume Title (Optional)
-      volumeTitlePlaceholder: "e.g., Volume 1: Shadows Rising"
-    growthTitle: Volume Character Growth Transitions
-    handoffTitle: Next-Volume Handoff Prompt Preview
-    kpi:
-      fulfillment: Promise Fulfillment
-      growthCount: Character Shifts
-      infoGaps: Open Info Gaps
-      unresolved: Unresolved Threads
-    loadNextOpening: Preview Next-Volume Opening
-    nextOpeningTitle: Volume {volume} Opening Context
-    pacing:
-      empty: No archived chapter word-count telemetry in this volume range yet.
-      summary: "{chapterCount} chapters, avg {avgWordCountPerChapter} words ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} open thread(s)."
-    pacingTitle: Structured Pacing Summary
-    subtitle: "Aggregate unresolved foreshadowing, character state shifts, fulfillment rate, and next-volume handoff"
-    title: Volume Retrospective & Continuity
-    toast:
-      built: Volume retrospective built and saved
-      noOpeningContext: No previous-volume handoff found for the next volume
-    unresolvedListTitle: Open Threads Carrying Over
-  pov:
-    chapterTextLabel: Chapter Text to Audit
-    chapterTextPlaceholder: Paste chapter prose to inspect for omniscient leaks...
-    characterLabel: Character Name
-    characterPlaceholder: "e.g., Cheng Yuan"
-    checkedSummary: Checked {checked} claim(s); skipped {skipped} unverified quote(s).
-    knowledgeKeyLabel: Hidden Clue / Secret
-    knowledgeKeyPlaceholder: e.g., hidden belltower mechanism
-    leakTitle: "{count} POV Omniscient Leak(s) Detected"
-    leakType:
-      mistaken-belief-violation: Mistaken Belief Violation
-      unacquired-knowledge: Unacquired Knowledge Leak
-    passTitle: No POV Omniscient Leaks Found
-    quoteLabel: Verbatim Quote (Optional)
-    quotePlaceholder: Leave blank to sample from the chapter prose
-    runButton: Run POV Spoiler Audit
-    subtitle: Verifies character knowledge boundaries at the current chapter horizon to block omniscient leaks.
-    title: POV Spoiler Audit
   draw:
     addDirection: Add Direction
     adoptAction: Use this version
     adoptConfirmMessage: Adopt "{label}" and write it to the target chapter? Unselected variants will be discarded.
     adoptConfirmTitle: Adopt Candidate Variant?
-    adoptedLabel: "Used & saved"
+    adoptedLabel: Used & saved
     avgSentence: Avg {value} chars/sent
     basePromptLabel: Base Scene Prompt
     basePromptPlaceholder: Describe the scene conflict, characters, and story beats...
@@ -306,11 +258,11 @@ cocreation:
     removeDirection: Remove direction
     resultsTitle: Candidate Comparison ({count})
     runButton: Draw {count} Variants
-    subtitle: "Generate 2–10 prose variants, compare openings, or try multi-angle takes, then save or blend your favorite"
+    subtitle: Generate 2–10 prose variants, compare openings, or try multi-angle takes, then save or blend your favorite
     textOnlyBadge: Text-Only · No Image Gen
     title: Multi-Draft Variant Comparison
     toast:
-      adopted: "Saved \"{label}\" ({chars} chars)"
+      adopted: Saved "{label}" ({chars} chars)
     winnerBadge: Winner
     targetChapterLabel: Target chapter
     targetChapterPlaceholder: Select a target chapter
@@ -353,7 +305,7 @@ cocreation:
       sideBySideCompare: Side-by-Side Compare
       pickForCompareOrHybrid: Select "{label}" for comparison or hybrid synthesis
       rankBadge: "Rank #{rank}"
-      signingScoreBadge: "Signing {score}"
+      signingScoreBadge: Signing {score}
       hybridAction: Hybrid Blend ({count})
       hybridTitle: Hybrid Multi-Variant Synthesis
       hybridSelectedBadge: "{count} selected (need 2+)"
@@ -361,7 +313,7 @@ cocreation:
       hybridInstructionsPlaceholder: e.g. Keep Variant 1's opening hook and blend in Variant 3's dialogue tempo...
       hybridHint: Pick at least 2 candidates to blend into one draft and save directly.
       hybridSubmit: Synthesize & Write
-      hybridSuccessToast: "Blended draft saved ({chars} chars)"
+      hybridSuccessToast: Blended draft saved ({chars} chars)
       critiqueAction: Critique & Redraw
       critiqueTitle: Critique → Retain Preference & Regenerate
       critiqueLabel: What to fix in the next round
@@ -468,35 +420,133 @@ cocreation:
       compacted: Compacted
       other: Pruned by policy
   delivery:
-    title: "Context delivery"
-    subtitle: "Read-only view of the material blocks and budget used in this drafting round"
-    refreshBtn: "Refresh"
-    readOnlyNotice: "Read-only inspection. Prompts cannot be edited or saved here."
-    loading: "Loading delivery receipt…"
-    emptyTitle: "No delivery receipt yet"
-    emptyDesc: "Complete a chapter draft to inspect which material blocks were included or trimmed."
-    slotSelectAria: "Select snapshot batch"
+    title: Context delivery
+    subtitle: Read-only view of the material blocks and budget used in this drafting round
+    refreshBtn: Refresh
+    readOnlyNotice: Read-only inspection. Prompts cannot be edited or saved here.
+    loading: Loading delivery receipt…
+    emptyTitle: No delivery receipt yet
+    emptyDesc: Complete a chapter draft to inspect which material blocks were included or trimmed.
+    slotSelectAria: Select snapshot batch
     slotOption: "Snapshot #{seq} ({tokens} Token)"
     episodeBadge: "Chapter unit: {episode}"
-    episodeFallback: "Current chapter"
-    budgetBadge: "Est. {tokens} / {window} Token"
+    episodeFallback: Current chapter
+    budgetBadge: Est. {tokens} / {window} Token
     statusCount:
-      selected: "Selected {count}"
-      compressed: "Compressed {count}"
-      dropped: "Dropped {count}"
-      missing_required: "Missing required {count}"
+      selected: Selected {count}
+      compressed: Compressed {count}
+      dropped: Dropped {count}
+      missing_required: Missing required {count}
     mutedSlotsNotice: "Muted helper slots: {slots}"
-    blockMetrics: "Est. {tokens} Token · {chars} chars"
-    requiredTag: "Required"
-    reasonToggle: "View handling notes"
+    blockMetrics: Est. {tokens} Token · {chars} chars
+    requiredTag: Required
+    reasonToggle: View handling notes
     status:
-      selected: "Selected"
-      compressed: "Compressed"
-      dropped: "Dropped"
-      missing_required: "Missing required"
+      selected: Selected
+      compressed: Compressed
+      dropped: Dropped
+      missing_required: Missing required
     block:
-      chapterNodes: "Chapter nodes & outline"
-      spatialWorldSim: "Space & world state"
-      writingRulesContract: "Writing rules & constraints"
-      climaxDirective: "Climax pacing guide"
-      activeDecisions: "Active decisions"
+      chapterNodes: Chapter nodes & outline
+      spatialWorldSim: Space & world state
+      writingRulesContract: Writing rules & constraints
+      climaxDirective: Climax pacing guide
+      activeDecisions: Active decisions
+  macroReview:
+    title: Stage Health Center
+    subtitle: Run a free local quick check first, then start deep reading on demand to fix issues, manage handoffs, and save highlights
+    scope:
+      unit: Unit check
+      volume: Volume check
+      milestone: Full-book milestone
+    action:
+      runUnit: Unit Check
+      runVolume: Volume Check
+      runMilestone: Milestone Check
+      cancelKeepChunks: Stop (keep finished chunks)
+      historyLabel: Saved check reports
+    status:
+      backfillProgress: Backfilling history {done}/{total}
+      runningPulse: Running free local quick check...
+      runningLayer2: Running deep reading review...
+      staleNotice: Chapters or settings changed. Re-run the free quick check for fresh signals.
+    empty:
+      title: No stage check reports yet
+      desc: Run a free local quick check above to inspect your unit, volume, or book-wide health.
+    pulse:
+      title: Free Quick Check & Cost Estimate
+      subtitle: Local scan finished. Launch deep reading manually when you want reader-perspective feedback, pivot ideas, and highlight picks.
+      freeBadge: Free local check
+      cachedBadge: Cached unchanged result
+      kpiChapters: Chapters
+      kpiFindings: Findings
+      kpiMainRatio: Main-plot ratio
+      kpiBreathingRatio: Breathing-room ratio
+      coldStreakNotice: "{count} consecutive chapters leaned strictly on plot mechanics. Consider leaving a small personal moment soon."
+      sandboxReadonlyNotice: "Read-only showcase book: free quick checks are available without billing or writes."
+      costEstimate: Est. {chunks} chunk(s) · ~{tokens} tokens · {usd}
+      resumableChunks: "{count} chunk(s) ready to resume"
+      startLayer2Btn: Start Deep Reading
+      resumeLayer2Btn: Resume Deep Reading
+    severity:
+      info: Note
+      warning: Watch
+      blocker: Fix now
+    issue:
+      homogenizedPlotSolution: Several arcs reuse similar setups or resolutions.
+      powerCostInflation: Power or stakes escalate faster than their real cost.
+      resourceScarcityEvaporation: Key scarce resources lost meaningful pressure over time.
+      characterGrowthStagnation: Core character growth has plateaued across recent chapters.
+      characterToolization: Some characters feel overly functional with fewer independent choices.
+      characterVoiceDrift: Character dialogue voice drifted compared to earlier chapters.
+      worldAmnesiaZeroAftermath: Major events left little visible aftermath in the world.
+      zombieSettingAsset: Previously emphasized settings or items have gone unused.
+      suspenseShelfLifeExpired: Open mysteries have sat idle for too long.
+      epistemicGapStall: Key dramatic irony or info gaps stopped progressing.
+      timelineDensityDistortion: In-story time span feels mismatched with event density.
+      proseStyleDrift: Overall prose tone gradually drifted from earlier chapters.
+      crossChapterAiClicheNgram: Stock phrases recur across multiple chapters.
+      depictionRepetitionFatigue: Familiar appearances repeat too tightly; consider lighter touches.
+      depictionLongForgetGap: Key characters or traits went unmentioned for a long stretch.
+      volumeSettlementWeak: Volume climax payoff feels slightly under-delivered.
+      postVolumeSagRisk: New drive for the next volume feels faint.
+      authorFlowColdStreak: Several straight chapters lacked personal warmth or play.
+      inkAllocationInverted: Background detail crowded out your core hook.
+    col1:
+      title: Fixes & Forward Bridges
+      empty: No objective continuity fixes flagged right now.
+      retconBridge: Later chapters exist; bridge forward
+      jumpToFix: Jump to chapter
+    col2:
+      title: Next-Stage Handoff & Revisions
+      autoFactsTitle: Auto-applied read-only fact notes
+      autoFactsEmpty: No automatic fact reminders yet.
+      mandatesTitle: Proposed outline changes (check to apply)
+      mandatesEmpty: No pending outline proposals.
+      notesLabel: Notes & favorite lines
+      notesPlaceholder: One item per line for reminders or highlights to keep...
+    col3:
+      title: Reader Pull, Core Taste & Highlights
+      refusalDegraded: Some chunks hit safety refusal and were degraded; please review directly.
+      pullTitle: Reading pull & turning point
+      tasteTitle: Core taste fulfillment
+      livingTitle: Voice vitality vs. craft fatigue
+      emotionFlowTitle: Emotional pacing balance
+      layer2Pending: Deep reading has not run yet. Start it from the estimate card above when ready.
+      conflictsTitle: Conflicting signals — you decide
+      layer1Label: Objective signal
+      layer2Label: Reader impression
+      pickLayer1: Follow objective
+      pickLayer2: Follow reader
+      highlightsTitle: Highlight passages
+      promoteBtn: Save to Exemplars
+      promoted: Saved to Exemplars
+    telemetry:
+      title: Advanced Diagnostics · System Tracking
+      empty: No system tracking records found yet.
+    toast:
+      layer2Done: Deep reading review completed
+      cancelled: Stopped; finished chunks were saved for resuming
+      jumped: Jumped to Chapter {order}
+      notesSaved: Notes saved
+      highlightPromoted: Highlight saved to exemplar library

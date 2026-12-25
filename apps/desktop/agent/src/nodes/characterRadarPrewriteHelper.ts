@@ -4,12 +4,10 @@ import {
   formatCharacterPipelineRadarReminders,
   type ArcRegistry,
   type AssetCard,
-  type ChapterChainProjectInput,
   type CharacterPresenceRecord,
   type EpisodeOutline,
   type GrowthCurve,
   type RelationshipGraph,
-  type SceneGraph,
 } from '@closure/shared-contracts';
 import { formatCompactPromptKv } from '../utils/compactPromptKv';
 
@@ -93,47 +91,6 @@ export function buildCharacterRadarRemindersFromRows(params: {
   return { reminders, mentionRows };
 }
 
-export function buildArcAuditCharacterRadarPayload(params: {
-  assetCards?: readonly AssetCard[] | null;
-  growthCurves?: readonly GrowthCurve[] | null;
-  arcBeats?: readonly NonNullable<ArcRegistry['beats']>[number][] | null;
-  relationshipGraph?: RelationshipGraph | null;
-  episodeOutlines?: ReadonlyArray<{ id: string; index: number }> | null;
-  currentOrdinal: number;
-}): Record<string, unknown> | undefined {
-  if (!params.assetCards?.length) return undefined;
-  const radar = deriveCharacterPipelineRadar({
-    assetCards: params.assetCards,
-    growthCurves: params.growthCurves,
-    arcRegistry: params.arcBeats ? { beats: [...params.arcBeats] } : undefined,
-    relationshipGraph: params.relationshipGraph,
-    episodeOutlines: params.episodeOutlines,
-    currentOrdinal: params.currentOrdinal,
-  });
-  if (!radar.characters.length) return undefined;
-  const arcTypeById = new Map<string, string>();
-  for (const card of params.assetCards) {
-    if (card.type === 'character' && card.soulCraft?.arcType) {
-      arcTypeById.set(card.id, card.soulCraft.arcType);
-    }
-  }
-  return {
-    currentOrdinal: radar.currentOrdinal,
-    castSummary: radar.castSummary,
-    characters: radar.characters.map((e) => ({
-      characterId: e.characterId,
-      characterName: e.characterName,
-      tier: e.tier,
-      highestRevealedLayer: e.highestRevealedLayer,
-      plannedNextLayer: e.plannedNextLayer,
-      stagnantAtL1: e.stagnantAtL1,
-      needsL2WarmupBeforeDarkTurn: e.needsL2WarmupBeforeDarkTurn,
-      sunflowerRisk: e.sunflowerRisk,
-      ...(arcTypeById.has(e.characterId) ? { arcType: arcTypeById.get(e.characterId) } : {}),
-    })),
-  };
-}
-
 export function scopeArcRegistryForBrief(
   rawArcLedger: unknown,
   isAuthor: boolean,
@@ -150,75 +107,6 @@ export function scopeArcRegistryForBrief(
       (b) => typeof b?.episodeIndex !== 'number' || b.episodeIndex <= targetOrdinal,
     ),
   };
-}
-
-export function buildArcAuditContextHelper(args: {
-  arcRef: string;
-  arcKind: 'volume' | 'line' | 'growth' | 'unit';
-  span: { fromEpisodeIndex: number; toEpisodeIndex: number };
-  episodeOutlines: ChapterChainProjectInput['episode_outlines'];
-  sceneGraph: SceneGraph | undefined;
-  outlinePhases: unknown;
-  storyUnits?: unknown;
-  chaptersSinceLastBeat?: number;
-  characterPipelineRadar?: Record<string, unknown>;
-}): string {
-  const chapterList = (Array.isArray(args.episodeOutlines) ? args.episodeOutlines : [])
-    .filter(
-      (e) =>
-        typeof e?.index === 'number' &&
-        e.index >= args.span.fromEpisodeIndex &&
-        e.index <= args.span.toEpisodeIndex,
-    )
-    .map((e) => ({ id: e.id, index: e.index, title: e.title }));
-  const structure =
-    args.arcKind === 'volume'
-      ? {
-          phase:
-            (Array.isArray(args.outlinePhases) ? args.outlinePhases : []).find(
-              (p) => p && typeof p === 'object' && (p as { id?: unknown }).id === args.arcRef,
-            ) ?? null,
-        }
-      : args.arcKind === 'unit'
-        ? {
-            unit:
-              collectAllStoryUnits({
-                phases: Array.isArray(args.outlinePhases)
-                  ? (args.outlinePhases as ReadonlyArray<{
-                      id?: string;
-                      story_units?: ReadonlyArray<Record<string, unknown>>;
-                    }>)
-                  : undefined,
-                story_units: Array.isArray(args.storyUnits)
-                  ? (args.storyUnits as ReadonlyArray<Record<string, unknown>>)
-                  : undefined,
-              }).find((u) => u.id === args.arcRef) ?? null,
-          }
-        : args.arcKind === 'growth'
-          ? {
-              characterId: args.arcRef.startsWith('growth:')
-                ? args.arcRef.slice('growth:'.length)
-                : args.arcRef,
-            }
-          : {
-              line:
-                args.sceneGraph?.lines.find(
-                  (l) => l && typeof l === 'object' && l.id === args.arcRef,
-                ) ?? null,
-            };
-  return formatCompactPromptKv({
-    auditTarget: {
-      arcRef: args.arcRef,
-      arcKind: args.arcKind,
-      span: args.span,
-      ...(args.chaptersSinceLastBeat !== undefined
-        ? { chaptersSinceLastBeat: args.chaptersSinceLastBeat }
-        : {}),
-    },
-    structure,
-    chapterList,
-    ...(args.characterPipelineRadar ? { characterPipelineRadar: args.characterPipelineRadar } : {}),
-  });
 }
 
 export async function collectLongAbsentRemindersHelper(params: {

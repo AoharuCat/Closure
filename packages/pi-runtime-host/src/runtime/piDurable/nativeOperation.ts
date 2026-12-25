@@ -76,7 +76,6 @@ export const M2_READONLY_TOOL_IDS = Object.freeze([
   'get_entry',
   'query_mentions',
   'query_chapter_summary',
-  'query_arc_summary',
   'query_arc',
   'scene_graph_read',
   'outline_read',
@@ -146,8 +145,6 @@ export const M2_IN_CHAIN_READONLY_LOOP_ROLES = Object.freeze([
 ] as const);
 /** M2 specialist roles admitted for bounded read-only child loops. */
 export const M2_SPECIALIST_READONLY_LOOP_ROLES = Object.freeze([
-  'arc-audit',
-  'arc-audit-agent',
   'director',
   'director-agent',
   'ripple-diagnosis',
@@ -201,8 +198,6 @@ const M2_ROLE_SLOT_FALLBACKS: Readonly<Record<string, readonly string[]>> = {
   'multi-review-agent': ['multi-review', 'review-judge'],
   'completeness-verify-node': ['multi-review', 'review-judge'],
   'completeness-verify-agent': ['multi-review', 'review-judge'],
-  'arc-audit': ['review-judge'],
-  'arc-audit-agent': ['review-judge'],
   'director-agent': ['director'],
   adjudicator: ['dispatch', 'route-judge'],
   'adjudicator-agent': ['dispatch', 'route-judge'],
@@ -772,8 +767,6 @@ export function captureNativeAuthorOperation(
       'brief-reviewer-agent': 'plan-review',
       'completeness-verify-node': 'multi-review',
       'completeness-verify-agent': 'multi-review',
-      'arc-audit': 'review-judge',
-      'arc-audit-agent': 'review-judge',
       'director-agent': 'dispatch',
       'ripple-diagnosis': 'configured-default',
       'ripple-diagnosis-agent': 'configured-default',

@@ -27,6 +27,10 @@ import {
   splitCandidateClauses,
   stripQuotedDialogueForCraftMatch,
 } from './authorFeedbackSignalFilters';
+import {
+  detectAuthorTasteDialogueSignals,
+  resolveDualConservativeTasteRatingScope,
+} from './authorTasteAutoRetain';
 import { normalizeCanonicalKey } from './store';
 
 export type AuthorCraftCategory =
@@ -136,94 +140,75 @@ const EXPLICIT_REMEMBER_CRAFT_RE =
   /(?:记住以后|以后(?:所有书|写书)?(?:不要|别|都要|尽量|保持|少|多)|跨书记住|全书(?:统一|保持|不要|别|少|多)|from\s+now\s+on|always\s+avoid)/i;
 const FACTUAL_PLOT_SETTING_RE = /(?:叫什么|在哪里|几岁|关系是|设定成|改名叫)/;
 
-interface CraftPatternMatcher {
-  readonly ruleId: string;
-  readonly pattern: RegExp;
-  readonly domain: HindsightDomain;
-  readonly craftCategory: AuthorCraftCategory;
-  readonly topicSlug: string;
-  readonly confidence: number;
-}
+const mkMatcher = (
+  ruleId: string,
+  pattern: RegExp,
+  domain: HindsightDomain,
+  confidence: number,
+  craftCategory: AuthorCraftCategory = domain === 'opening_hook'
+    ? 'opening_craft'
+    : (domain as AuthorCraftCategory),
+  topicSlug = ruleId,
+) => ({ ruleId, pattern, domain, craftCategory, topicSlug, confidence });
 
-const CRAFT_PATTERN_MATCHERS: readonly CraftPatternMatcher[] = [
-  {
-    ruleId: 'character_voice_dialogue',
-    pattern:
-      /(?:说话|台词|对话|语气|声线|口吻|口癖|人设|主角[^，。；\n]{0,10}(?:冷|狠|寡言|毒舌|克制|别解释|少废话)|character\s+voice|dialogue\s+tone)/i,
-    domain: 'character_voice',
-    craftCategory: 'character_voice',
-    topicSlug: 'character_voice_dialogue',
-    confidence: 0.9,
-  },
-  {
-    ruleId: 'psychology_over_analysis',
-    pattern:
-      /(?:心理剖析|心理描写|内心独白|内心戏|心理活动|过度解释|别总解释|不要总解释|少解释|别解释心理|解释潜台词|telling|over-explain)/i,
-    domain: 'prose_style',
-    craftCategory: 'prose_style',
-    topicSlug: 'psychology_over_analysis',
-    confidence: 0.92,
-  },
-  {
-    ruleId: 'purple_prose_white_sketch',
-    pattern:
-      /(?:紫散文|辞藻|华丽辞藻|太腻|堆砌形容词|形容词太多|白描|平实|克制描写|去装饰|purple\s+prose|ornate\s+prose)/i,
-    domain: 'prose_style',
-    craftCategory: 'prose_style',
-    topicSlug: 'purple_prose_white_sketch',
-    confidence: 0.92,
-  },
-  {
-    ruleId: 'banned_filler_words',
-    pattern:
-      /(?:微微|狠狠|顿时|不由得|不禁|一瞬间|嘴角勾起|眼神一凛|瞳孔骤缩|嘴角上扬|高频词|口头禅词|禁用词|套话|陈词滥调|ai味|cliche)/i,
-    domain: 'prose_style',
-    craftCategory: 'prose_style',
-    topicSlug: 'banned_filler_words',
-    confidence: 0.94,
-  },
-  {
-    ruleId: 'summary_ending_lecturing',
-    pattern:
-      /(?:段尾总结|升华说教|说教|鸡汤|反问句结尾|总结句|播音腔|论文腔|检讨书|summary\s+ending)/i,
-    domain: 'prose_style',
-    craftCategory: 'prose_style',
-    topicSlug: 'summary_ending_lecturing',
-    confidence: 0.91,
-  },
-  {
-    ruleId: 'opening_craft_pacing',
-    pattern:
-      /(?:开篇|开头|前三章|黄金三章|首章|第一章开头|慢热|切入太慢|开场钩子|opening\s+(?:pace|hook))/i,
-    domain: 'opening_hook',
-    craftCategory: 'opening_craft',
-    topicSlug: 'opening_pace_and_hook',
-    confidence: 0.92,
-  },
-  {
-    ruleId: 'combat_and_scene_pacing',
-    pattern:
-      /(?:打斗节奏|战斗节奏|冲突节奏|节奏|拖沓|太水|精简描写|少注水|留白|张力|pacing|rhythm)/i,
-    domain: 'narrative_craft',
-    craftCategory: 'pacing_rhythm',
-    topicSlug: 'scene_and_combat_pacing',
-    confidence: 0.9,
-  },
-  {
-    ruleId: 'narrative_structure_craft',
-    pattern:
-      /(?:视角|第三人称|第一人称|全知视角|信息差|伏笔|悬念|章末钩子|镜头感|景别|场面调度|镜头拉远|show\s+don'?t\s+tell)/i,
-    domain: 'narrative_craft',
-    craftCategory: 'narrative_craft',
-    topicSlug: 'narrative_structure_craft',
-    confidence: 0.88,
-  },
+const CRAFT_PATTERN_MATCHERS = [
+  mkMatcher(
+    'character_voice_dialogue',
+    /(?:说话|台词|对话|语气|声线|口吻|口癖|人设|主角[^，。；\n]{0,10}(?:冷|狠|寡言|毒舌|克制|别解释|少废话)|character\s+voice|dialogue\s+tone)/i,
+    'character_voice',
+    0.9,
+  ),
+  mkMatcher(
+    'psychology_over_analysis',
+    /(?:心理剖析|心理描写|内心独白|内心戏|心理活动|过度解释|别总解释|不要总解释|少解释|别解释心理|解释潜台词|telling|over-explain)/i,
+    'prose_style',
+    0.92,
+  ),
+  mkMatcher(
+    'purple_prose_white_sketch',
+    /(?:紫散文|辞藻|华丽辞藻|太腻|堆砌形容词|形容词太多|白描|平实|克制描写|去装饰|purple\s+prose|ornate\s+prose)/i,
+    'prose_style',
+    0.92,
+  ),
+  mkMatcher(
+    'banned_filler_words',
+    /(?:微微|狠狠|顿时|不由得|不禁|一瞬间|嘴角勾起|眼神一凛|瞳孔骤缩|嘴角上扬|高频词|口头禅词|禁用词|套话|陈词滥调|ai味|cliche)/i,
+    'prose_style',
+    0.94,
+  ),
+  mkMatcher(
+    'summary_ending_lecturing',
+    /(?:段尾总结|升华说教|说教|鸡汤|反问句结尾|总结句|播音腔|论文腔|检讨书|summary\s+ending)/i,
+    'prose_style',
+    0.91,
+  ),
+  mkMatcher(
+    'opening_craft_pacing',
+    /(?:开篇|开头|前三章|黄金三章|首章|第一章开头|慢热|切入太慢|开场钩子|opening\s+(?:pace|hook))/i,
+    'opening_hook',
+    0.92,
+    'opening_craft',
+    'opening_pace_and_hook',
+  ),
+  mkMatcher(
+    'combat_and_scene_pacing',
+    /(?:打斗节奏|战斗节奏|冲突节奏|节奏|拖沓|太水|精简描写|少注水|留白|张力|pacing|rhythm)/i,
+    'narrative_craft',
+    0.9,
+    'pacing_rhythm',
+    'scene_and_combat_pacing',
+  ),
+  mkMatcher(
+    'narrative_structure_craft',
+    /(?:视角|第三人称|第一人称|全知视角|信息差|伏笔|悬念|章末钩子|镜头感|景别|场面调度|镜头拉远|show\s+don'?t\s+tell)/i,
+    'narrative_craft',
+    0.88,
+  ),
 ];
 
-function inferScope(clause: string, fullMessage: string): HindsightScope {
-  if (CHAPTER_SCOPE_RE.test(clause) || CHAPTER_SCOPE_RE.test(fullMessage)) return 'chapter';
-  if (GLOBAL_SCOPE_RE.test(clause) || GLOBAL_SCOPE_RE.test(fullMessage)) return 'global';
-  return 'project';
+function inferScope(clause: string, full: string): HindsightScope {
+  if (CHAPTER_SCOPE_RE.test(clause) || CHAPTER_SCOPE_RE.test(full)) return 'chapter';
+  return GLOBAL_SCOPE_RE.test(clause) || GLOBAL_SCOPE_RE.test(full) ? 'global' : 'project';
 }
 
 function extractPositiveReplacement(clause: string): string | null {
@@ -269,12 +254,13 @@ function buildCanonicalKeyForSignal(
   return normalizeCanonicalKey(`author_pref:${domain}:pref_${digest}`, domain, clause);
 }
 
-function mapCategoryToDomain(category: AuthorCraftCategory): HindsightDomain {
-  if (category === 'prose_style') return 'prose_style';
-  if (category === 'character_voice') return 'character_voice';
-  if (category === 'opening_craft') return 'opening_hook';
-  return 'narrative_craft';
-}
+const CATEGORY_TO_DOMAIN: Record<AuthorCraftCategory, HindsightDomain> = {
+  prose_style: 'prose_style',
+  character_voice: 'character_voice',
+  opening_craft: 'opening_hook',
+  narrative_craft: 'narrative_craft',
+  pacing_rhythm: 'narrative_craft',
+};
 
 /** Deterministic, zero-LLM heuristic (+ optional structured extractor) detecting durable craft opinions. */
 export function detectAuthorCraftOpinionSignals(
@@ -301,7 +287,7 @@ export function detectAuthorCraftOpinionSignals(
         const content = item.content?.trim();
         if (!content) continue;
         const craftCategory: AuthorCraftCategory = item.craftCategory ?? 'prose_style';
-        const domain: HindsightDomain = item.domain ?? mapCategoryToDomain(craftCategory);
+        const domain: HindsightDomain = item.domain ?? CATEGORY_TO_DOMAIN[craftCategory];
         const scope: HindsightScope = item.scope ?? inferScope(content, trimmed);
         const canonicalKey = item.canonicalKey?.trim()
           ? normalizeCanonicalKey(item.canonicalKey, domain, content)
@@ -322,6 +308,10 @@ export function detectAuthorCraftOpinionSignals(
     } catch {
       // Never break user turns if optional extractor throws.
     }
+  }
+
+  for (const taste of detectAuthorTasteDialogueSignals(trimmed, { chapterId })) {
+    pushSignal(taste);
   }
 
   for (const clause of splitCandidateClauses(trimmed)) {
@@ -371,19 +361,7 @@ export function detectAuthorCraftOpinionSignals(
   return [...deduped.values()];
 }
 
-function buildReceiptPillLabel(receipts: readonly AuthorOpinionReceiptPill[]): string {
-  if (receipts.length === 0) return '';
-  return receipts.length === 1
-    ? `已记住 1 条偏好：${receipts[0]!.summary}`
-    : `已记住 ${receipts.length} 条创作偏好`;
-}
-
-/**
- * Silent-by-default author feedback auto-crystallization:
- * - Fail-Closed on `00000` sandbox (returns `null`, zero DB writes).
- * - Fail-Closed on `EffectiveRatingTrack` (`adult_only` never promoted to `global`; all-ages never stores `adult_only`).
- * - Retains (`source: 'author_explicit'`) -> reflects bounded Mental Models -> returns secret-checked receipt pill.
- */
+/** Silent-by-default author feedback auto-crystallization (Fail-Closed on 00000 sandbox & dual-track). */
 export function autoRetainAuthorFeedbackTurn(
   params: AutoRetainAuthorFeedbackParams,
 ): AuthorOpinionAutoRetainReceipt | null {
@@ -405,13 +383,13 @@ export function autoRetainAuthorFeedbackTurn(
   const track = resolveProjectEffectiveRatingTrack(projectPath, {
     targetChapterId: params.chapterId ?? undefined,
   });
-  const wantsAdult =
+  const wantScope =
     params.ratingScopeOverride === 'adult_only' ||
     detectConservativeRatingScope({ text: params.userMessage }) === 'adult_only';
-  if (!track.allowAdult && wantsAdult) return null;
+  if (!track.allowAdult && wantScope) return null;
   const effectiveRatingScope: HindsightRatingScope =
     track.allowAdult &&
-    (wantsAdult || (track.ratingScope === 'adult_only' && params.ratingScopeOverride !== 'general'))
+    (wantScope || (track.ratingScope === 'adult_only' && params.ratingScopeOverride !== 'general'))
       ? 'adult_only'
       : 'general';
 
@@ -424,11 +402,16 @@ export function autoRetainAuthorFeedbackTurn(
   let anyGlobal = false;
 
   for (const signal of signals) {
-    let targetScope: HindsightScope = signal.scope;
-    if (effectiveRatingScope === 'adult_only' && targetScope === 'global') {
-      targetScope = 'project';
-      clampedAdultFromGlobal = true;
-    }
+    const dual = resolveDualConservativeTasteRatingScope({
+      texts: [params.userMessage, signal.content, signal.positiveReplacement ?? ''],
+      allowAdult: track.allowAdult,
+      explicitScope: effectiveRatingScope,
+      requestedTargetScope: signal.scope,
+    });
+    if (dual.blocked) continue;
+    const targetScope = dual.effectiveScope;
+    const signalRatingScope = dual.effectiveRatingScope;
+    if (dual.clampedAdultFromGlobal) clampedAdultFromGlobal = true;
     if (targetScope === 'global') anyGlobal = true;
 
     const retained = retainHindsightMemory(
@@ -439,7 +422,7 @@ export function autoRetainAuthorFeedbackTurn(
         source: 'author_explicit',
         domain: signal.domain,
         scope: targetScope,
-        ratingScope: effectiveRatingScope,
+        ratingScope: signalRatingScope,
         chapterId:
           targetScope === 'chapter' ? (signal.chapterId ?? params.chapterId ?? null) : null,
         entityRefs: signal.entityRefs,
@@ -454,7 +437,7 @@ export function autoRetainAuthorFeedbackTurn(
     allReceipts.push(retained.receipt);
     allUnitIds.push(retained.unit.unitId);
     totalSuperseded += retained.supersededUnitIds.length;
-    touchedScopes.add(effectiveRatingScope);
+    touchedScopes.add(signalRatingScope);
     for (const mk of retained.markedDirtyModels) dirtyModels.add(mk);
   }
 
@@ -479,7 +462,10 @@ export function autoRetainAuthorFeedbackTurn(
     allReceipts,
     clampedAdultFromGlobal,
     rebuiltModels: reflected.rebuiltModels.map((m) => m.modelKey),
-    pillLabel: buildReceiptPillLabel(allReceipts),
+    pillLabel:
+      allReceipts.length === 1
+        ? `已记住 1 条偏好：${allReceipts[0]!.summary}`
+        : `已记住 ${allReceipts.length} 条创作偏好`,
   };
   assertNoSecretLeakInDto(receiptPill);
   notifyUI({ type: 'hindsight:changed', projectPath });
@@ -502,12 +488,10 @@ export function tryAutoRetainAuthorFeedbackForTurn(params: {
   if (
     params.permissionMode === 'readonly' ||
     !params.projectPath ||
-    !params.userMessage ||
-    !params.userMessage.trim() ||
+    !params.userMessage?.trim() ||
     params.isResumeTurn
-  ) {
+  )
     return null;
-  }
   try {
     const receipt = autoRetainAuthorFeedbackTurn({
       projectPath: params.projectPath,

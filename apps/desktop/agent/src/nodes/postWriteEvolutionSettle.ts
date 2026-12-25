@@ -22,6 +22,7 @@ import type { SelfRevisionLessonCandidate } from '../prose/types';
 import { isShowcaseSandboxPath } from '../runtime/drawVariants';
 import { isAuthorizedExecutionMode, type SessionPermissionMode } from '../runtime/toolPolicy';
 import { logger } from '../logger';
+import { getDepictionExposurePort } from './depictionExposurePort';
 
 export interface PostWriteSelfEvolutionLessonOutcome {
   lessonId: string;
@@ -71,13 +72,24 @@ export interface PostWriteEvolutionSettleInput {
   permissionMode?: SessionPermissionMode;
   allowAdult?: boolean;
   isShowcaseSandbox?: boolean;
+  isFlashback?: boolean;
+  povTrack?: string;
+  inStoryTimeAnchor?: string;
   lessonCandidates?: readonly unknown[];
   /** Optional per-call override (tests or direct callers); defaults to registered Shell callback. */
   onRecordSelfEvolution?: PostWriteSelfEvolutionCallback;
 }
 
+export interface PostWriteDepictionExposureOutcome {
+  attempted: boolean;
+  recorded: boolean;
+  skippedReason?: 'showcase_sandbox' | 'unauthorized_mode' | 'port_unwired' | 'port_failed';
+  error?: string;
+}
+
 export interface PostWriteEvolutionSettleResult {
   driftLedger: RecordChapterDriftLedgerResult;
+  depictionExposure?: PostWriteDepictionExposureOutcome;
   evolution: {
     attempted: boolean;
     forwardedCount: number;
@@ -160,12 +172,52 @@ export async function settleChapterProseAndEvolution(
     isShowcaseSandbox: sandboxed,
   });
 
-  // 2. Verified positive-delta self-revision lessons -> Hindsight 1->2->3 self-evolution
+  // 2. Record 0-LLM depiction exposures on both full_5axis and compact_budgeted paths
+  //    (strictly respecting 00000 sandbox & execution/auto permission mode).
+  let depictionExposure: PostWriteDepictionExposureOutcome;
+  if (sandboxed) {
+    depictionExposure = { attempted: false, recorded: false, skippedReason: 'showcase_sandbox' };
+  } else if (!isAuthorizedExecutionMode(effectivePermissionMode)) {
+    depictionExposure = { attempted: false, recorded: false, skippedReason: 'unauthorized_mode' };
+  } else {
+    const port = getDepictionExposurePort();
+    if (!port?.recordChapterExposures) {
+      depictionExposure = { attempted: false, recorded: false, skippedReason: 'port_unwired' };
+    } else {
+      try {
+        await port.recordChapterExposures({
+          projectDir: input.projectPath,
+          chapterId: input.chapterId,
+          content: input.text,
+          ratingScope: input.allowAdult ? 'adult_only' : 'general',
+          ...(input.isFlashback !== undefined ? { isFlashback: input.isFlashback } : {}),
+          ...(input.povTrack ? { povTrack: input.povTrack } : {}),
+          ...(input.inStoryTimeAnchor ? { inStoryTimeAnchor: input.inStoryTimeAnchor } : {}),
+        });
+        depictionExposure = { attempted: true, recorded: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        logger.warn(
+          { projectPath: input.projectPath, chapterId: input.chapterId, err: msg },
+          'postWriteEvolutionSettle: recordChapterExposures failed -> skipped gracefully',
+        );
+        depictionExposure = {
+          attempted: true,
+          recorded: false,
+          skippedReason: 'port_failed',
+          error: msg,
+        };
+      }
+    }
+  }
+
+  // 3. Verified positive-delta self-revision lessons -> Hindsight 1->2->3 self-evolution
   const { verified, rejectedCount } = dedupeVerifiedLessons(input.lessonCandidates);
 
   if (sandboxed) {
     return {
       driftLedger,
+      depictionExposure,
       evolution: {
         attempted: false,
         forwardedCount: 0,
@@ -179,6 +231,7 @@ export async function settleChapterProseAndEvolution(
   if (!isAuthorizedExecutionMode(effectivePermissionMode)) {
     return {
       driftLedger,
+      depictionExposure,
       evolution: {
         attempted: false,
         forwardedCount: 0,
@@ -192,6 +245,7 @@ export async function settleChapterProseAndEvolution(
   if (verified.length === 0) {
     return {
       driftLedger,
+      depictionExposure,
       evolution: {
         attempted: false,
         forwardedCount: 0,
@@ -206,6 +260,7 @@ export async function settleChapterProseAndEvolution(
   if (!callback) {
     return {
       driftLedger,
+      depictionExposure,
       evolution: {
         attempted: false,
         forwardedCount: 0,
@@ -227,6 +282,7 @@ export async function settleChapterProseAndEvolution(
     });
     return {
       driftLedger,
+      depictionExposure,
       evolution: {
         attempted: true,
         forwardedCount: res.forwardedCount,
@@ -242,6 +298,7 @@ export async function settleChapterProseAndEvolution(
     );
     return {
       driftLedger,
+      depictionExposure,
       evolution: {
         attempted: true,
         forwardedCount: 0,

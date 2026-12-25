@@ -1,6 +1,7 @@
 import {
   emotionCurveSchema,
   episodeOutlineSchema,
+  type AuthorPulse,
   type EmotionCurve,
   type EmotionPoint,
   type EpisodeOutline,
@@ -66,9 +67,39 @@ export type EmotionTint = {
     | '--plot-reservoir-arousal-stroke';
   /** 条不透明度（arousal 代理；semantic 档固定） */
   opacity: number;
-  /** hover tooltip——原始情绪词原样（sceneMood + 角色对） */
+  /** hover tooltip——原始情绪词原样（sceneMood + 角色对 + 执笔热力兜底） */
   title: string;
+  /** 仅当 authorPulse 非默认 'craft' 时输出轻量语义脉冲微标 */
+  authorPulse?: Exclude<AuthorPulse, 'craft'>;
+  pulseStrokeVar?:
+    | '--plot-reservoir-rebound-stroke'
+    | '--plot-reservoir-override-stroke'
+    | '--plot-reservoir-arousal-stroke';
 };
+
+const AUTHOR_PULSE_STROKE_MAP: Readonly<
+  Record<Exclude<AuthorPulse, 'craft'>, NonNullable<EmotionTint['pulseStrokeVar']>>
+> = {
+  skip: '--plot-reservoir-override-stroke',
+  fond: '--plot-reservoir-rebound-stroke',
+  obsessed: '--plot-reservoir-arousal-stroke',
+};
+
+const AUTHOR_PULSE_FALLBACK_LABELS: Readonly<Record<Exclude<AuthorPulse, 'craft'>, string>> = {
+  skip: '略过过门',
+  fond: '顺手偏爱',
+  obsessed: '倾注执念',
+};
+
+/** 仅当 authorPulse 非默认 'craft' 时返回语义 CSS 变量微标；空态零占位。 */
+export function deriveAuthorPulseTint(
+  pulse?: AuthorPulse,
+):
+  | { pulse: Exclude<AuthorPulse, 'craft'>; strokeVar: NonNullable<EmotionTint['pulseStrokeVar']> }
+  | undefined {
+  if (!pulse || pulse === 'craft') return undefined;
+  return { pulse, strokeVar: AUTHOR_PULSE_STROKE_MAP[pulse] };
+}
 
 export type ResolvedTimelineEmotions = {
   /** SceneNode.id → EmotionPoint（直连场点，或由章/集/卷粒度自动投影至该章内场景） */
@@ -106,7 +137,17 @@ export function deriveEmotionTint(point: EmotionPoint): EmotionTint {
   for (const c of characters) {
     parts.push(c.emotionEnd ? `${c.emotion}→${c.emotionEnd}` : c.emotion);
   }
+  const pulseTint = deriveAuthorPulseTint(point.authorPulse);
+  if (parts.length === 0 && pulseTint) {
+    parts.push(AUTHOR_PULSE_FALLBACK_LABELS[pulseTint.pulse]);
+  }
+  if (point.authorImpulseNote?.trim()) {
+    parts.push(point.authorImpulseNote.trim());
+  }
   const title = parts.join(' · ');
+  const pulseFields = pulseTint
+    ? { authorPulse: pulseTint.pulse, pulseStrokeVar: pulseTint.strokeVar }
+    : {};
 
   // VAD 选择：sceneVad 优先；否则 characters 带 vad 条目的算术平均。
   let v: number | null = null;
@@ -127,6 +168,7 @@ export function deriveEmotionTint(point: EmotionPoint): EmotionTint {
       ...TIER_TO_RESERVOIR.semantic,
       opacity: SEMANTIC_ONLY_OPACITY,
       title,
+      ...pulseFields,
     };
   }
   const tier: EmotionTint['tier'] =
@@ -139,6 +181,7 @@ export function deriveEmotionTint(point: EmotionPoint): EmotionTint {
     ...TIER_TO_RESERVOIR[tier],
     opacity,
     title,
+    ...pulseFields,
   };
 }
 

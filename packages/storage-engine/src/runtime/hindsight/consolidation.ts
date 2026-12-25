@@ -161,7 +161,7 @@ export function domainsForMentalModelKey(modelKey: HindsightMentalModelKey): Hin
     case 'prose_charter':
       return ['prose_style', 'global_habit'];
     case 'narrative_craft_charter':
-      return ['narrative_craft', 'opening_hook', 'world_canon'];
+      return ['narrative_craft', 'opening_hook', 'world_canon', 'author_taste'];
     case 'character_voice_charter':
       return ['character_voice'];
     case 'craft_evolution_ledger':

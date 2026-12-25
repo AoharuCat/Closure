@@ -25,7 +25,6 @@ export const archiveReadHash = (value: unknown) =>
 export const ARCHIVE_QUERY_TOOLS = new Set([
   'query_craft',
   'query_chapter_summary',
-  'query_arc_summary',
   'query_story',
   'query_relations',
   'query_promise',
@@ -143,7 +142,7 @@ export function isArchiveProofExpectedForFacade(toolId: string, params?: unknown
 }
 
 export function isUnprovedResearchArchiveTool(toolId: string, params?: unknown): boolean {
-  if (['query_craft', 'query_chapter_summary', 'query_arc_summary'].includes(toolId)) return true;
+  if (['query_craft', 'query_chapter_summary'].includes(toolId)) return true;
   const parsed = parseArchiveParamsRecord(params);
   const mode = typeof parsed?.mode === 'string' ? parsed.mode : undefined;
   if (toolId === 'search_craft') {
@@ -153,13 +152,7 @@ export function isUnprovedResearchArchiveTool(toolId: string, params?: unknown):
     return mode === 'summaries';
   }
   if (toolId === 'inspect_plot') {
-    return (
-      mode === 'arc' ||
-      mode === 'arcs' ||
-      mode === 'arc_summary' ||
-      mode === 'promise' ||
-      mode === 'bundle'
-    );
+    return mode === 'arc' || mode === 'arcs' || mode === 'promise' || mode === 'bundle';
   }
   return false;
 }

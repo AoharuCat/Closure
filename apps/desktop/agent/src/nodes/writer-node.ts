@@ -96,6 +96,21 @@ import {
 import { resolveRunAllowAdult } from './epistemicWorldPatchFallback';
 import { renderWriterStablePrefixWithAcpBudget } from './acpChainBudget';
 import { resolveWriterDynamicExemplarBlockForRun } from '../writing-rules/styleExemplarCompiler';
+import {
+  AUTHORIAL_TIER_D_BLOCK_ARTIFACT_KEY,
+  AUTHORIAL_TIER_S_BLOCK_ARTIFACT_KEY,
+  preserveFormalTitleInPureProseResult,
+} from './briefAuthorialInjector';
+import {
+  formatContradictionGuardrails,
+  isBlockingContradictionIssue,
+  isNonBlockingContradictionCategory,
+} from './writerNodeAuthorialHelper';
+export {
+  formatContradictionGuardrails,
+  isBlockingContradictionIssue,
+  isNonBlockingContradictionCategory,
+};
 export function buildWriterStablePrefixContent(
   userTemplate: string,
   run: RunSnapshot,
@@ -147,7 +162,14 @@ export function buildWriterStablePrefixContent(
     vars,
     run,
     styleParts: {
-      baseStyle: vars.styleContext,
+      baseStyle: [
+        vars.styleContext,
+        typeof run.artifacts[AUTHORIAL_TIER_S_BLOCK_ARTIFACT_KEY] === 'string'
+          ? run.artifacts[AUTHORIAL_TIER_S_BLOCK_ARTIFACT_KEY].trim()
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       stablePrefixRulesBlock: compiledRules?.stablePrefixRulesBlock ?? '',
       conditionalFeedbackBlock: compileConditionalFeedbackFromRun({
         artifacts: run.artifacts,
@@ -176,8 +198,10 @@ function parseWriterDraftOutputWithCandidates(content: string, run: RunSnapshot)
   if (
     isPureProsePhase2Active(readTavernSovereigntyFromArtifacts(run.artifacts)) &&
     !readRevisionIntent(run.artifacts['revision_intent'])?.scope?.anchor
-  )
+  ) {
+    preserveFormalTitleInPureProseResult(content, result, run);
     return result;
+  }
   try {
     const rawObj = JSON.parse(extractJson(content)) as Record<string, unknown>;
     if (Array.isArray(rawObj.candidateTitles)) {
@@ -330,21 +354,6 @@ export type WriterSuspension = ResearchSuspension;
  *   `poetic_ambiguity`（诗意留白/未解之谜）——不触发强制挂起阻断，转而注入阶段二写作护栏指令。
  * - 阻断事实错误：`fact_error` 或未分类的 `severity === 'contradiction'`（100% 向下兼容既有无分类调用）。
  */
-export function isNonBlockingContradictionCategory(
-  category: ContradictionCategory | undefined,
-): category is Exclude<ContradictionCategory, 'fact_error'> {
-  return (
-    category === 'dramatic_tension' ||
-    category === 'subjective_cognition' ||
-    category === 'poetic_ambiguity'
-  );
-}
-
-export function isBlockingContradictionIssue(issue: ResearchBrief['issues'][number]): boolean {
-  if (issue.severity !== 'contradiction') return false;
-  return issue.contradictionCategory === undefined || issue.contradictionCategory === 'fact_error';
-}
-
 export function applyEscalateBelt(
   brief: ResearchBrief,
   outcome: WriterVerificationOutcome,
@@ -1065,7 +1074,7 @@ function buildPhase1Prompt(
     '【第一步·动笔前自查】本章正文还没开始写。先调查，后动笔：',
     '- 你当前拥有「全量核心只读（6 统一门面 + 世界表/卡结构/文档/识图）+ 2 静默会诊」工具面：',
     '  1) 世界与规则（world / cognition）：`inspect_world`（推荐 `mode="bundle"` 一次联查现态/快照/认知图/信息释放；或 `state`/`slice`/`refs`/`cognition`/`cognition_graph`/`info_release`/`impacts`/`writing_rules`/`world_sim`）+ `query_world_tables` + `card_schema_read`；',
-    '  2) 情节与伏笔（promise / plot）：`inspect_plot`（`overview`/`episodes`/`decisions`/`promise`/`scene_graph`/`outline`/`arc`/`arc_summary`/`emotion_curve`/`growth_curve`/`pacing_curve`/`feedback_ledger`/`bundle`；查场结构默认带 `{ chapterTimeHorizon: true }`）；',
+    '  2) 情节与伏笔（promise / plot）：`inspect_plot`（`overview`/`episodes`/`decisions`/`promise`/`scene_graph`/`outline`/`arc`/`emotion_curve`/`growth_curve`/`pacing_curve`/`feedback_ledger`/`bundle`；查场结构默认带 `{ chapterTimeHorizon: true }`）；',
     '  3) 空间地图（atlas）：`inspect_atlas`（`capabilities`/`read`/`scene_readback`/`route`/`check`）；',
     '  4) 回忆、材料与前章原文：`recall_story`（`search`/`expand`/`catalog`/`entry`/`entries`/`relations`/`relationship_graph`/`mentions`/`memory`/`materials`/`chapter_archive`）、`read_chapters`（`list`/`summaries`/`full_text`）、`parse_document`、`analyze_image`；',
     '  5) 手艺考据：`search_craft`（`all`/`craft`/`terms`/`canon`/`catalog`/`read`）；',
@@ -1128,67 +1137,6 @@ function briefRetryPrompt(errorMessage: string): string {
       PHASE1_STOP_MARKER +
       '。',
   ].join('\n');
-}
-
-/**
- * 矛盾四分法阶段二护栏格式化（Misaka v0.19.29）：
- * 当调查简报或核实结论包含非阻断创作张力（dramatic_tension / subjective_cognition / poetic_ambiguity）时，
- * 输出对应的强制护栏指令注入写手上下文；若无任何非阻断分类项则返空串（保持普通章节提示词逐字节零噪音）。
- */
-export function formatContradictionGuardrails(
-  brief: ResearchBrief,
-  verdict?: VerificationVerdict,
-): string {
-  const byCategory: Record<Exclude<ContradictionCategory, 'fact_error'>, string[]> = {
-    dramatic_tension: [],
-    subjective_cognition: [],
-    poetic_ambiguity: [],
-  };
-  for (const issue of brief.issues) {
-    if (isNonBlockingContradictionCategory(issue.contradictionCategory)) {
-      byCategory[issue.contradictionCategory].push(issue.desc);
-    }
-  }
-  const activeCategories = new Set<Exclude<ContradictionCategory, 'fact_error'>>();
-  for (const key of ['dramatic_tension', 'subjective_cognition', 'poetic_ambiguity'] as const) {
-    if (byCategory[key].length > 0) activeCategories.add(key);
-  }
-  if (verdict && isNonBlockingContradictionCategory(verdict.contradictionCategory)) {
-    activeCategories.add(verdict.contradictionCategory);
-  }
-  if (activeCategories.size === 0) return '';
-
-  const lines: string[] = [
-    '【矛盾四分法·创作护栏指令】以下冲突经核实并非事实吃书，写作时必须严格执行对应护栏：',
-  ];
-  if (activeCategories.has('dramatic_tension')) {
-    const detail =
-      byCategory.dramatic_tension.length > 0
-        ? `（涉及：${byCategory.dramatic_tension.join('；')}）`
-        : '';
-    lines.push(
-      `- [🔥戏剧张力源·保护并放大]${detail}：此冲突是本章结构性戏剧张力源，严禁抹平冲突或强行打圆场，必须在人物行动、交锋与抉择中保护并放大这一张力！`,
-    );
-  }
-  if (activeCategories.has('subjective_cognition')) {
-    const detail =
-      byCategory.subjective_cognition.length > 0
-        ? `（涉及：${byCategory.subjective_cognition.join('；')}）`
-        : '';
-    lines.push(
-      `- [🎭主观认知差·保持视点隔离]${detail}：此差异源于角色主观认知受限、偏见或言不由衷，严格保持当前视点人物的信息隔离，严禁全知串戏或当作吃书修平。`,
-    );
-  }
-  if (activeCategories.has('poetic_ambiguity')) {
-    const detail =
-      byCategory.poetic_ambiguity.length > 0
-        ? `（涉及：${byCategory.poetic_ambiguity.join('；')}）`
-        : '';
-    lines.push(
-      `- [🌙诗意留白·勿强行填死]${detail}：此处属于刻意保留的叙事悬念与诗意留白，保持多义与克制，勿强行编造设定填死留白。`,
-    );
-  }
-  return lines.join('\n');
 }
 
 export function phase2Prompt(
@@ -2652,6 +2600,9 @@ async function completeWriterOutput(
     brief,
   );
   if (exemplarDynamic) revisionSupplements.push(exemplarDynamic);
+  const authorialTierD = run.artifacts[AUTHORIAL_TIER_D_BLOCK_ARTIFACT_KEY];
+  if (typeof authorialTierD === 'string' && authorialTierD.trim())
+    revisionSupplements.push(authorialTierD.trim());
   const briefSimSheet = (
     run.artifacts['chapter_brief'] as
       | { worldSimulationSheet?: Partial<WorldSimulationSheet> }

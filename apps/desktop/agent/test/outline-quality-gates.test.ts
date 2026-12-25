@@ -355,4 +355,29 @@ describe('registry 接线（outline_update 包装工具本体，mock ExecuteTool
     });
     await expect(tool.execute({ outline: {} }, ctx)).rejects.toThrow('shell unreachable');
   });
+
+  it('emits two_chapter_relay_suggested for overloaded turning-point + obsessed episode unless explicit in-chapter mode is set', () => {
+    const issues = validateOutlineQualityGates(COMPLETE_OUTLINE, {
+      episodeOutlines: [
+        {
+          id: 'ep-climax',
+          title: '废墟质问',
+          dramaticBudget: 'heavy_dramatize',
+          authorPulse: 'obsessed',
+          payoffs: ['p1'],
+        },
+        {
+          id: 'ep-split',
+          title: '已分拍章',
+          dramaticBudget: 'heavy_dramatize',
+          authorPulse: 'obsessed',
+          dualClimaxInChapterMode: 'split_beats',
+        },
+      ],
+    });
+    expect(issues.filter((i) => i.code === 'two_chapter_relay_suggested')).toHaveLength(1);
+    expect(issues.find((i) => i.code === 'two_chapter_relay_suggested')?.suggestion).toContain(
+      'episode_outlines_update',
+    );
+  });
 });

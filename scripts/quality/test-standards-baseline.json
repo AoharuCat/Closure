@@ -44,7 +44,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/chain-integration-cr-findings.test.ts",
-      "maxLines": 700
+      "maxLines": 696
     },
     {
       "rule": "max-test-file-lines",
@@ -54,7 +54,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/chain-node-streaming.test.ts",
-      "maxLines": 1908
+      "maxLines": 1875
     },
     {
       "rule": "max-test-file-lines",
@@ -69,7 +69,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/chapter-nodes.test.ts",
-      "maxLines": 4024
+      "maxLines": 4021
     },
     {
       "rule": "max-test-file-lines",
@@ -85,11 +85,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/coldStartWorkingStyleRouting.test.ts",
       "maxLines": 673
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/completeness-verify-node.test.ts",
-      "maxLines": 764
     },
     {
       "rule": "max-test-file-lines",
@@ -110,11 +105,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/dispatch-style-analyzer.test.ts",
       "maxLines": 878
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/emotion-verify-node.test.ts",
-      "maxLines": 669
     },
     {
       "rule": "max-test-file-lines",
@@ -318,11 +308,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/write-chapter-arc-audit.test.ts",
-      "maxLines": 1366
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/write-chapter-director.test.ts",
       "maxLines": 794
     },
@@ -344,7 +329,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/writerArchiveSource.test.ts",
-      "maxLines": 824
+      "maxLines": 817
     },
     {
       "rule": "max-test-file-lines",
@@ -1203,16 +1188,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/manualArcAuthorQuestion.test.ts",
-      "maxLines": 687
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeArcCompletion.test.ts",
-      "maxLines": 2008
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeAxisLifecycle.test.ts",
       "maxLines": 1051
     },
@@ -1584,7 +1559,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/retrievalNarrativeEvidence.test.ts",
-      "maxLines": 2234
+      "maxLines": 2173
     },
     {
       "rule": "max-test-file-lines",
@@ -2064,7 +2039,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/chainTimeline.test.ts",
-      "maxLines": 923
+      "maxLines": 922
     },
     {
       "rule": "max-test-file-lines",
@@ -2329,7 +2304,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/sceneDetailPane.test.tsx",
-      "maxLines": 1082
+      "maxLines": 1080
     },
     {
       "rule": "max-test-file-lines",
@@ -2528,11 +2503,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "packages/shared-contracts/tests/arc-registry.test.ts",
-      "maxLines": 689
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "packages/shared-contracts/tests/atlas-p0-contracts.test.ts",
       "maxLines": 622
     },
@@ -2584,7 +2554,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "packages/shared-contracts/tests/creative-fields.test.ts",
-      "maxLines": 4140
+      "maxLines": 4129
     },
     {
       "rule": "max-test-file-lines",
@@ -3289,21 +3259,6 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/manualArcAuthorQuestion.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeArcCompletion.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeArcDeliveryBoundary.test.ts",
       "maxCount": 4
     },
     {

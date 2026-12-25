@@ -18,12 +18,11 @@ import { isDraftWriterNodeId, isRouteNodeId } from '../nodes/compactChapterChain
 import { isLintSourceMechanicallyConfirmed } from '../nodes/chapter-nodes';
 import { projectStorySyncArtifactForReExtract } from '../nodes/story-sync-agent/settingMdBlindSync';
 import type { PlanReviewFinding } from '../nodes/brief-reviewer-node';
-import type {
-  ArcBeat,
-  EscalateFinding,
-  NeedsVerificationItem,
-  NovelStorySyncPayload,
-} from '@closure/shared-contracts';
+import {
+  extractNeedsVerificationItems,
+  type AuthorialAdjudicatorCandidateSummary,
+} from './chainRunnerAuthorialHelper';
+import type { ArcBeat, EscalateFinding, NovelStorySyncPayload } from '@closure/shared-contracts';
 import {
   arcBeatSchema,
   archiveIssueSchema,
@@ -33,7 +32,6 @@ import {
   REVIEW_ATTRIBUTION_VALUES,
   AUTHENTICITY_FLAG_VALUES,
   FINDING_BASIS_VALUES,
-  isAuthenticityFindingLocator,
 } from '@closure/shared-contracts';
 
 export const FINAL_CHECKPOINT_SUPPLEMENTED_KEY = 'final_checkpoint_supplemented';
@@ -118,27 +116,19 @@ function nativeExecutionState(
   };
 }
 
-/**
- * CR-2a①：escalate-pause 源于**规划环**（A2 灰区 / 规划环 cap 耗尽）时的裁决材料载荷。
- *
- * 自审环灰区走既有 `escalateFindings`（review.latest dimensions 抽取）——规划环灰区的裁决材料是
- * plan_review 的 findings（六维审核发现，保真不截断），入口层（write_chapter gate / IPC 裁决编排）
- * 据 `loopLabel: 'plan'` 识别规划环 pause 并分派。deliverable 豁免 context isolation（同 escalateFindings）。
- */
+/** CR-2a①：escalate-pause 源于规划环（A2 灰区 / cap 耗尽）时的裁决材料载荷（豁免 context isolation）。 */
 export interface PlanEscalatePayload {
   verdict: 'escalate';
-  /** 环标签（当前唯一 'plan'——自审环灰区不产本载荷）。 */
   loopLabel: 'plan';
   summary: string;
   findings: PlanReviewFinding[];
 }
-
 declare module '../contracts/run' {
   interface RunSnapshotSummary {
-    /** CR-2a①：escalate-pause 源于规划环时的裁决材料（入口层 gate 据 loopLabel 分派裁决编排）。 */
     planEscalate?: PlanEscalatePayload;
-    /** CR-11：brief-reviewer graceful 跳过标记（「未审核」≠「审核通过」——leader 引导行/观测面消费）。 */
     planReviewSkipped?: boolean;
+    /** Blind freshness review candidates matched against author-confirmed obsessions for zero-tool adjudicator. */
+    authorialAdjudicatorCandidates?: AuthorialAdjudicatorCandidateSummary[];
   }
 }
 
@@ -903,6 +893,10 @@ export function summarizeRunSnapshot(
   if (routeDecision?.decision === 'escalate_user') {
     const escalateFindings = extractEscalateFindings(review);
     if (escalateFindings) summary.escalateFindings = escalateFindings;
+    const rawAdjCands = snapshot.artifacts['authorial_adjudicator_candidates'];
+    if (Array.isArray(rawAdjCands) && rawAdjCands.length > 0)
+      summary.authorialAdjudicatorCandidates =
+        rawAdjCands as RunSnapshotSummary['authorialAdjudicatorCandidates'];
   }
   {
     const needsVerification = extractNeedsVerificationItems(review);
@@ -1445,68 +1439,6 @@ function extractEscalateFindings(reviewArt: unknown): EscalateFinding[] | undefi
     }
   }
   return findings.length > 0 ? findings : undefined;
-}
-
-/**
- * Story 9.6（复审 B1 选型 b）：「需查证」清单抽取——severity=info ∧ flag='needs-verification' ∧
- * **authenticity 维归属**（09-25 CR 批 CR-10 第三条件，判据 shared isAuthenticityFindingLocator
- * 单源——与 chapter-nodes 钳位同源 trim+lowercase 双条件，防两处漂移）的 finding 机械投影
- * （NeedsVerificationItem：quote + subClass? + explanation? + basis?）。
- *
- * 与 extractEscalateFindings 的分工：需查证是**研究 TODO 非裁决项**——drop-info 的 EscalateFinding
- * 通道不载它（成文决策维持）；本清单**全路径抽取**（auto_revise/accept/escalate 都带——leader 在
- * 任何 route 结果下都要能看见「本章哪些地方建议查证」，W4 查证回路纪律触发面），呈现走 write_chapter
- * 输出文案段。判据纯机械（severity + flag 两字段在场性 + 维归属判据，判源不判义——范式安全）：
- * flag 只由 authenticity 维产出（yaml 契约）+ needs-verification 被节点机械钳恒 info + 维归属门
- * （他维 LLM 误标 flag 不混进查证清单）三条件互为防线。
- *
- * 控量 ≤10（mirror escalateFindings cap 8 精神——防 summary 膨胀，write_chapter 渲染侧再 cap 5）
- * 但**全量扫描计真总数**（09-25 CR 批 CR-7）：两层 cap 叠加会静默缩水真值（15 条真命中 → 抽 10 →
- * 渲染报「共 10」）——返回 `{ items, total }`，渲染头行用 total 如实报数。
- */
-function extractNeedsVerificationItems(
-  reviewArt: unknown,
-): { items: NeedsVerificationItem[]; total: number } | undefined {
-  const review = recordOf(reviewArt);
-  if (!review || !Array.isArray(review.dimensions)) return undefined;
-  const items: NeedsVerificationItem[] = [];
-  let total = 0;
-  for (const dim of review.dimensions) {
-    const d = recordOf(dim);
-    if (!d || !Array.isArray(d.findings)) continue;
-    for (const f of d.findings) {
-      const finding = recordOf(f);
-      if (!finding) continue;
-      if (finding.severity !== 'info' || finding.flag !== 'needs-verification') continue;
-      if (!isAuthenticityFindingLocator(d.name, finding.subClass)) continue;
-      const quote = typeof finding.quote === 'string' ? finding.quote : '';
-      if (!quote) continue; // grounding 硬要求（mirror extractEscalateFindings）
-      total += 1;
-      if (items.length >= 10) continue; // 控量（渲染侧 cap 5）；total 继续计真值
-      const basis = FINDING_BASIS_VALUES.find((v) => v === finding.basis);
-      const explanationRaw =
-        typeof finding.explanation === 'string' ? finding.explanation.trim() : '';
-      const explanation =
-        explanationRaw.length > 0
-          ? truncateNeedsVerificationExplanation(explanationRaw)
-          : undefined;
-      items.push({
-        quote,
-        ...(typeof finding.subClass === 'string' ? { subClass: finding.subClass } : {}),
-        ...(explanation !== undefined ? { explanation } : {}),
-        ...(basis !== undefined ? { basis } : {}),
-      });
-    }
-  }
-  return total > 0 ? { items, total } : undefined;
-}
-
-/** 需查证理由显示截断（CR-6 ~80 字：理由是弹药不是全文复刻，完整 explanation 活在 review.latest）。 */
-const NEEDS_VERIFICATION_EXPLANATION_MAX_CHARS = 80;
-function truncateNeedsVerificationExplanation(explanation: string): string {
-  return explanation.length > NEEDS_VERIFICATION_EXPLANATION_MAX_CHARS
-    ? `${explanation.slice(0, NEEDS_VERIFICATION_EXPLANATION_MAX_CHARS)}……`
-    : explanation;
 }
 
 /** 累积错误到 run.errors（additive，不覆盖）。 */

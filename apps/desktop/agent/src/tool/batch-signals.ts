@@ -18,42 +18,28 @@ import {
   type SceneWeightSignal,
 } from '@closure/shared-contracts';
 import { resolveSceneEpisodeCandidates } from './batch-planning';
+import {
+  readAuthorPulseFromEmotionPoint,
+  resolveEmotionPointsForTimeline,
+} from './emotionTimelineResolver';
 export { encodeBatchSignalsColumnarSnapshot } from '../runtime/columnarKvPromptEncoder';
 
-/** episode_outlines 完整条目（丰富度计数需 summary/beats 等全字段——ResolvableEpisode 只有 id/index）。 */
+/** episode_outlines 完整条目（丰富度计数需 summary/beats 等全字段）。 */
 type EpisodeSignalOutline = z.infer<typeof episodeOutlinesSchema>[number];
-
-// Story 3.5 SceneWeightSignal L1 assembly (pure structural facts, zero semantic scoring).
-
-/** 信号汇编数据源（caller 从 project.yaml / world-state 查询聚齐）。 */
 export interface BatchSignalSources {
   sceneGraph: SceneGraph;
   episodeOutlines?: readonly EpisodeSignalOutline[];
   promiseRegistry?: PromiseRegistry;
   emotionCurve?: EmotionCurve;
   infoReleaseMap?: InfoReleaseMap;
-  /**
-   * 有 world-state 历史的 subject → patch 计数（fetchWorldPatchesViaTool 聚合，纯 id 匹配底料）。
-   * 缺（工具未注册 / 无数据）→ 全场 worldStateSubjects=[]（graceful，不造假）。
-   */
   worldStatePatchCounts?: ReadonlyMap<string, number>;
 }
-
-/** typed 锚点角色（mirror batch-planning ANCHOR_ROLES——本地 Set，避免跨模块私有导出耦合）。 */
 const ANCHOR_ROLES = new Set(['core-anchor', 'secondary-anchor', 'fork-point']);
-
-/** 前向边类型（CAUSAL + SUSPENSE，mirror scene-graph-analytics FORWARD_EDGE_TYPES）。 */
 const FORWARD_EDGE_TYPES = new Set(['CAUSAL', 'SUSPENSE']);
-
-/** 大纲丰富度阈值（机械完整度计数，design §3.1「本场 beat/细节字段完整度」的 bucketing）。 */
 const RICH_EPISODE_SIGNAL_MIN = 5;
 const RICH_SCENE_DETAIL_MIN = 2;
 
-/**
- * 解析本场 episodeId（供丰富度 / Promise 逾期用），CR-016 统一优先级：
- * - 调 batch-planning.resolveSceneEpisodeCandidates（interface-contracts helper 复用先于重造）。
- * - 取候选按 episode.index 升序后的首个（min index——最早承载 episode，与 groupScenesByChapter 一致）。
- */
+/** 解析本场 episodeId（调 batch-planning.resolveSceneEpisodeCandidates，按 episode.index 升序取首）。 */
 function resolveSceneEpisode(
   node: SceneNode,
   outlineById: Map<string, EpisodeSignalOutline>,
@@ -75,13 +61,7 @@ function resolveSceneEpisode(
   return sorted[0];
 }
 
-/**
- * 汇编每场权重信号卡（纯函数）。
- *
- * @param sources   数据源（sceneIds 外的字段全 optional——缺失 → 对应信号缺省 / outlineRichness 降级）。
- * @param sceneIds  有序场列表（batch plan 产物）。
- * @param chapterMap 场→章映射（chapterId 信号；无映射场 chapterId 缺省）。
- */
+/** 汇编每场权重信号卡（纯函数；缺省数据源时优雅降级）。 */
 export function assembleSceneWeightSignals(
   sources: BatchSignalSources,
   sceneIds: readonly string[],
@@ -129,6 +109,11 @@ export function assembleSceneWeightSignals(
       causalEdgeCount.set(edge.to, (causalEdgeCount.get(edge.to) ?? 0) + 1);
   }
 
+  const resolvedEmotions = resolveEmotionPointsForTimeline(
+    emotionCurve,
+    sceneGraph.nodes,
+    episodeOutlines,
+  );
   const signals: SceneWeightSignal[] = [];
   for (const sceneId of sceneIds) {
     const node = nodeById.get(sceneId);
@@ -158,17 +143,19 @@ export function assembleSceneWeightSignals(
           .filter((p) => {
             if (!p.deadlineEpisodeId) return false;
             const deadlineIdx = outlineById.get(p.deadlineEpisodeId)?.index;
-            // 类型卫生：deadlineEpisodeId 未必在 episodeOutlines 中（旧项目可只挂 epId 缺 outline）→ 全等匹配兜底。
-            if (typeof deadlineIdx !== 'number' || typeof sceneEpisodeIndex !== 'number') {
+            if (typeof deadlineIdx !== 'number' || typeof sceneEpisodeIndex !== 'number')
               return p.deadlineEpisodeId === sceneEpisodeId;
-            }
             return deadlineIdx <= sceneEpisodeIndex;
           })
           .map((p) => p.title)
       : [];
 
-    // ── 情绪峰（emotion_curve point 投影：语义词 + 可选 VAD + per-character 目标）──
-    const emotionPoint = emotionCurve?.points.find((p) => p.refId === sceneId);
+    // ── 情绪峰（全粒度 resolveEmotionPointsForTimeline 投影 + authorPulse 偏爱升格）──
+    const sceneEpIdx = sceneEpisodeId ? outlineById.get(sceneEpisodeId)?.index : undefined;
+    const emotionPoint =
+      resolvedEmotions.byNode.get(sceneId) ??
+      (typeof sceneEpIdx === 'number' ? resolvedEmotions.byChapter.get(sceneEpIdx) : undefined);
+    const authorPulse = readAuthorPulseFromEmotionPoint(emotionPoint);
     const emotion = emotionPoint
       ? {
           ...(emotionPoint.sceneMood ? { sceneMood: emotionPoint.sceneMood } : {}),
@@ -214,11 +201,18 @@ export function assembleSceneWeightSignals(
       ((node.assetRefs ?? []).length > 0 ? 1 : 0);
     const episodeCount = sceneEpisodeId ? episodeSignalCount.get(sceneEpisodeId) : undefined;
     const hasOutline = sceneEpisodeId !== undefined && outlineById.has(sceneEpisodeId);
-    const outlineRichness: SceneWeightSignal['outlineRichness'] = !hasOutline
+    const baseRichness: SceneWeightSignal['outlineRichness'] = !hasOutline
       ? 'none'
       : (episodeCount ?? 0) >= RICH_EPISODE_SIGNAL_MIN && sceneDetailCount >= RICH_SCENE_DETAIL_MIN
         ? 'rich'
         : 'sparse';
+    // Author obsession overrides field-count flatness bias so high-emotion scenes are never starved.
+    const outlineRichness: SceneWeightSignal['outlineRichness'] =
+      authorPulse === 'obsessed' ? 'rich' : baseRichness;
+    const pulseTag =
+      authorPulse && authorPulse !== 'craft' ? `author_pulse:${authorPulse}` : undefined;
+    const lineTags =
+      pulseTag && !node.lineTags.includes(pulseTag) ? [...node.lineTags, pulseTag] : node.lineTags;
 
     signals.push({
       sceneId,
@@ -227,7 +221,7 @@ export function assembleSceneWeightSignals(
       ...(node.storyTimeLabel ? { storyTimeLabel: node.storyTimeLabel } : {}),
       role: node.role,
       ...(anchorType ? { anchorType } : {}),
-      lineTags: node.lineTags,
+      lineTags,
       ...(node.outcomeType ? { outcomeType: node.outcomeType } : {}),
       ...(node.pacingRole ? { pacingRole: node.pacingRole } : {}),
       causalEdgeCount: causalEdgeCount.get(sceneId) ?? 0,
@@ -321,12 +315,7 @@ function resolveGoldenOpeningBudgetLimit(input: GoldenOpeningCastScanInput): num
   return DEFAULT_GOLDEN_OPENING_CAST_BUDGET;
 }
 
-/**
- * 扫描黄金前三章去重出场具名人物预算（单源委托 `@closure/shared-contracts` `auditGoldenOpeningNamedCast`）：
- * - 自动排除 Tier C 与无名龙套/群演标记；
- * - 统一采集 `episode.character_progressions`、`scene.assetRefs/pov`、`story_units.functional_cast` 与显式角色列表；
- * - 超出预算（默认 5）发射 `golden_opening_cast_overload` 非阻断建议与可降格背景众清单。
- */
+/** 扫描黄金前三章去重出场具名人物预算，超预算发射非阻断 `golden_opening_cast_overload` 建议。 */
 export function scanGoldenOpeningCastBudget(
   input: GoldenOpeningCastScanInput,
 ): GoldenOpeningCastSignal {
@@ -431,11 +420,7 @@ function isMainlinePromiseRecord(promise: Record<string, unknown> | undefined): 
   );
 }
 
-/**
- * 0 成本纯代码判定本章是否属于重要/高难章（normal / high / critical），用于写前与写后自动触发静默会诊。
- * 综合：① 黄金前三章 ② 卷首/卷末/高潮 ③ 大转折 core-anchor/fork-point ④ 主线伏笔 payoff
- * ⑤ 4+ 人高信息差修罗场 ⑥ UI 覆盖开关（auto | force_on | off）。
- */
+/** 0 成本纯代码判定本章是否属于重要/高难章（normal / high / critical）。 */
 export function assessChapterImportance(
   input: ChapterImportanceInput,
 ): ChapterImportanceAssessment {

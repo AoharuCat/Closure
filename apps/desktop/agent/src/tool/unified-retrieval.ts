@@ -1893,7 +1893,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
     'Modes: overview (project overview, creative brief, genre tags, and world laws), outline (master outline and volume phases), ' +
     'episodes (episode outline plan), decisions (recorded story decisions), ' +
     'scene_graph (multi-line scene structure; reads the full graph in whole-book author mode and applies chapterTimeHorizon protection when chapter-bounded), ' +
-    'promise (foreshadowing and promise ledger), arc (arc beat ledger), arc_summary (volume arc audit summaries), ' +
+    'promise (foreshadowing and promise ledger), arc (arc beat ledger), ' +
     'emotion_curve / growth_curve / pacing_curve (narrative curves), feedback_ledger (cross-chapter review feedback), and ' +
     'bundle (combined read of outline, scene graph, promises, and all three curves).',
   parameters: inspectPlotInputSchema,
@@ -2035,18 +2035,6 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
             ...(params.episodeId ? { episodeId: params.episodeId } : {}),
             ...(params.arcRef ? { arcRef: params.arcRef } : {}),
           },
-        );
-      }
-      case 'arc_summary': {
-        const mapped: Record<string, unknown> = {
-          ...extra,
-          ...(params.arcRef ? { arcRef: params.arcRef } : {}),
-        };
-        return forwardSingleDelegatedResult(
-          'inspect_plot',
-          'arc_summary',
-          await delegateUnderlyingTool('query_arc_summary', mapped, ctx),
-          { ...(params.arcRef ? { arcRef: params.arcRef } : {}) },
         );
       }
       case 'emotion_curve':
@@ -2199,7 +2187,7 @@ export const inspectPlotTool = defineTool<InspectPlotInput>({
           'inspect_plot',
           String(mode),
           'unsupported-mode',
-          `inspect_plot 不支持的 mode="${String(mode)}"。可用 mode：overview / outline / episodes / decisions / scene_graph / promise / arc / arc_summary / emotion_curve / growth_curve / pacing_curve / feedback_ledger / bundle。`,
+          `inspect_plot 不支持的 mode="${String(mode)}"。可用 mode：overview / outline / episodes / decisions / scene_graph / promise / arc / emotion_curve / growth_curve / pacing_curve / feedback_ledger / bundle。`,
         );
     }
   },

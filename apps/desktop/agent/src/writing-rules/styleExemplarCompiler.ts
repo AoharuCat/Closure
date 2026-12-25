@@ -21,17 +21,25 @@ import {
 } from '../runtime/tavernSovereignty';
 import {
   buildMergedStyleProhibitionsBlock,
+  extractActiveTasteItemIds,
   formatStyleExemplarSection,
+  greedyPickByBudget,
+  resolveAcpDowngradeExemplarTiers,
   scoreCraftNoteRelevance,
+  selectAuthorTasteHighlightExemplars,
+  stripStyleCardExcerptAndAppendix,
+  STYLE_EXEMPLAR_HIGHLIGHT_HEADER,
   STYLE_EXEMPLAR_MOODS,
   STYLE_EXEMPLAR_PROHIBITIONS_HEADER,
   STYLE_EXEMPLAR_SCENE_META,
 } from './styleExemplarCompilerHelpers';
 import { stripStructuredRestrictedBlocks } from './dualTrackCanonIsolation';
 
-export { STYLE_EXEMPLAR_PROHIBITIONS_HEADER };
-
-import { parseStyleSections } from '../tool/style-card';
+export {
+  resolveAcpDowngradeExemplarTiers,
+  stripStyleCardExcerptAndAppendix,
+  STYLE_EXEMPLAR_PROHIBITIONS_HEADER,
+};
 export const STYLE_EXEMPLARS_RELATIVE_PATH = 'settings/style-exemplars.json';
 export const STYLE_EXEMPLAR_LIBRARY_ARTIFACT_KEY = 'style_exemplar_library';
 export const STYLE_EXEMPLAR_DELIVERY_SUMMARY_ARTIFACT_KEY = 'style_exemplar_delivery_summary';
@@ -128,13 +136,15 @@ export function filterStyleExemplarLibraryForRatingTrack(
     const excerptText = clean(item.excerptText);
     if (!excerptText) return [];
     const craftNote = item.craftNote ? clean(item.craftNote) : undefined;
-    const { craftNote: _drop, ...rest } = item;
+    const authorNote = item.authorNote ? clean(item.authorNote) : undefined;
+    const { craftNote: _drop, authorNote: _dropNote, ...rest } = item;
     return [
       {
         ...rest,
         title: clean(item.title) || item.title,
         moodTags: item.moodTags.map(clean).filter(Boolean),
         ...(craftNote ? { craftNote } : {}),
+        ...(authorNote ? { authorNote } : {}),
         excerptText,
         charCount: excerptText.length,
       },
@@ -148,37 +158,6 @@ export function filterStyleExemplarLibraryForRatingTrack(
     library: { ...library, exemplars, prohibitions, sourceProperNouns },
     hiddenByTrack: false,
   };
-}
-
-function greedyPickByBudget(
-  primary: readonly StyleExemplarItem[],
-  fallback: readonly StyleExemplarItem[],
-  maxCount: number,
-  maxChars: number,
-  clipFirst: boolean,
-): StyleExemplarItem[] {
-  if (maxCount <= 0 || maxChars <= 0) return [];
-  const out: StyleExemplarItem[] = [];
-  const ids = new Set<string>();
-  const types = new Set<StyleExemplarSceneType>();
-  let used = 0;
-  const pick = (item: StyleExemplarItem) => {
-    if (out.length >= maxCount || ids.has(item.id)) return;
-    let txt = item.excerptText.trim();
-    if (clipFirst && out.length === 0 && txt.length > maxChars) {
-      let end = Math.max(100, maxChars);
-      if (/[\uD800-\uDBFF]$/.test(txt.slice(0, end))) end -= 1;
-      txt = txt.slice(0, end).trim();
-    } else if (used + txt.length > maxChars) return;
-    out.push({ ...item, excerptText: txt, charCount: txt.length });
-    ids.add(item.id);
-    types.add(item.sceneType);
-    used += txt.length;
-  };
-  for (const it of primary) pick(it);
-  for (const it of fallback) if (!types.has(it.sceneType)) pick(it);
-  for (const it of fallback) pick(it);
-  return out;
 }
 
 export function selectPinnedStyleExemplars(
@@ -286,14 +265,6 @@ export function selectDynamicStyleExemplars(
   return greedyPickByBudget([], ordered, budget.dynamicCount, maxChars, false);
 }
 
-export function stripStyleCardExcerptAndAppendix(cardBody: string): string {
-  if (!cardBody.trim()) return '';
-  return parseStyleSections(cardBody)
-    .filter((s) => s.key !== null && s.key !== 'excerpt' && s.key !== 'appendix')
-    .map((s) => (s.content.trim() ? `${s.heading}\n${s.content.trim()}` : s.heading))
-    .join('\n\n');
-}
-
 export function compileStyleExemplarPromptBundle(
   input: CompileStyleExemplarInput,
 ): CompiledStyleExemplarBundle {
@@ -331,16 +302,39 @@ export function compileStyleExemplarPromptBundle(
     return { ...empty, active: true, sourceProperNouns: nouns };
   const abstractStyleMuted = shouldMuteAbstractStyleRules(lib);
   const activeItems = lib.exemplars.filter((it) => it.excluded !== true && it.excerptText.trim());
-  const pinnedItems = selectPinnedStyleExemplars(activeItems, budget);
+  const nonHighlightItems = activeItems.filter(
+    (it) => it.origin !== 'author_taste_highlight' || it.pinned === true,
+  );
+  const pinnedItems = selectPinnedStyleExemplars(nonHighlightItems, budget);
   const pinnedChars = pinnedItems.reduce((s, i) => s + i.charCount, 0);
+  const signals = deriveChapterSceneSignals(input);
   const dynamicItems = selectDynamicStyleExemplars(
-    activeItems,
+    nonHighlightItems,
     new Set(pinnedItems.map((i) => i.id)),
     pinnedChars,
     budget,
-    deriveChapterSceneSignals(input),
+    signals,
   );
   const dynamicChars = dynamicItems.reduce((s, i) => s + i.charCount, 0);
+  const highlightItems = selectAuthorTasteHighlightExemplars({
+    activeItems,
+    excludedIds: new Set([...pinnedItems, ...dynamicItems].map((i) => i.id)),
+    activeTasteItemIds: extractActiveTasteItemIds(input.artifacts),
+    moods: signals.moods,
+    maxCount: 2,
+    maxChars: Math.max(0, budget.totalCharBudget - pinnedChars - dynamicChars),
+  });
+  const highlightBlock = formatStyleExemplarSection(
+    STYLE_EXEMPLAR_HIGHLIGHT_HEADER,
+    highlightItems,
+  );
+  const combinedDynamicItems = [...dynamicItems, ...highlightItems];
+  const combinedDynamicBlock = [
+    formatStyleExemplarSection(STYLE_EXEMPLAR_DYNAMIC_HEADER, dynamicItems),
+    highlightBlock,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
   const toSummaryItem = (slot: 'pinned' | 'dynamic') => (i: StyleExemplarItem) => ({
     id: i.id,
     title: i.title,
@@ -354,22 +348,22 @@ export function compileStyleExemplarPromptBundle(
     hiddenByTrack: false,
     abstractStyleMuted,
     pinnedItems,
-    dynamicItems,
+    dynamicItems: combinedDynamicItems,
     pinnedBlock: formatStyleExemplarSection(STYLE_EXEMPLAR_PINNED_HEADER, pinnedItems),
-    dynamicBlock: formatStyleExemplarSection(STYLE_EXEMPLAR_DYNAMIC_HEADER, dynamicItems),
+    dynamicBlock: combinedDynamicBlock,
     deliverySummary: {
       densityTier,
       pinnedCount: pinnedItems.length,
       pinnedChars,
-      dynamicCount: dynamicItems.length,
-      dynamicChars,
+      dynamicCount: combinedDynamicItems.length,
+      dynamicChars: combinedDynamicItems.reduce((s, i) => s + i.charCount, 0),
       abstractStyleMuted,
       deliveredTitles: [
         ...pinnedItems.map(toSummaryItem('pinned')),
-        ...dynamicItems.map(toSummaryItem('dynamic')),
+        ...combinedDynamicItems.map(toSummaryItem('dynamic')),
       ] as StyleExemplarDeliveredTitle[],
     },
-    injectedExcerpts: [...pinnedItems, ...dynamicItems].map((i) => ({
+    injectedExcerpts: [...pinnedItems, ...combinedDynamicItems].map((i) => ({
       label: `exemplar:${i.id}:${i.title}`,
       text: i.excerptText,
     })),
@@ -408,11 +402,6 @@ export const isAbstractStyleMutedForRun = (
     allowAdult,
     tavernSovereignty,
   }).abstractStyleMuted;
-
-export const resolveAcpDowngradeExemplarTiers = (
-  tier: StyleExemplarDensityTier,
-): Array<Exclude<StyleExemplarDensityTier, 'custom'>> =>
-  tier === 'compact' ? [] : tier === 'standard' ? ['compact'] : ['standard', 'compact'];
 
 export function resolveWriterDynamicExemplarBlockForRun(
   run: { projectPath?: string; artifacts: Record<string, unknown> },

@@ -206,8 +206,7 @@ export function buildDialogueOperationCapture(args: {
             : candidates.filter(
                 (tool) =>
                   mainToolIds.has(tool.id) ||
-                  (role === 'chain-mutation' &&
-                    ['accept_chapter_candidate', 'record_arc_audit'].includes(tool.id)),
+                  (role === 'chain-mutation' && ['accept_chapter_candidate'].includes(tool.id)),
               ),
         ]),
       ),

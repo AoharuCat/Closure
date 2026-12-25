@@ -1,0 +1,335 @@
+{
+  "benchmark": "long-horizon-80ch",
+  "seed": "closure-w4-80ch-v1",
+  "corpusDigest": "401ba25ce5f580d3ed803917a12ff47842d73ec9013dfd26a4f59c42617f42c6",
+  "totalChapters": 80,
+  "totalExposureRows": 76,
+  "allPassed": true,
+  "redLines": [
+    {
+      "id": "RL1_layer1_recall",
+      "metric": 1,
+      "target": ">= 0.9",
+      "pass": true
+    },
+    {
+      "id": "RL2_combined_8_pathology_recall",
+      "metric": 1,
+      "target": ">= 0.8",
+      "pass": true
+    },
+    {
+      "id": "RL3_false_positive_kill_rate",
+      "metric": 0,
+      "target": "<= 0.1",
+      "pass": true
+    },
+    {
+      "id": "RL4_recitation_salinity_and_trigger_reduction",
+      "metric": 0.7342,
+      "target": ">= 0.7",
+      "pass": true
+    },
+    {
+      "id": "RL5_volume_l3_latency_and_token_budget",
+      "metric": 8.15,
+      "target": "L1 <= 500ms, tokens <= 150000/220000",
+      "pass": true
+    }
+  ],
+  "invariants": {
+    "invariantsPass": true,
+    "blindLeakCount": 0,
+    "milestonesPass": true,
+    "milestoneSizes": {
+      "vol_2": 10,
+      "vol_4": 10
+    },
+    "windowCounts": {
+      "vol_1": 3,
+      "vol_2": 3,
+      "vol_3": 3,
+      "vol_4": 3
+    },
+    "allMandatesPending": true,
+    "retconBridgesObserved": 30,
+    "readerPovStrippedRevisions": true,
+    "settlementBonusHit": true,
+    "minorFadingCheck": {
+      "entityId": "char_zhou",
+      "chapterId": "ch_14",
+      "reason": "exempt_fading",
+      "distance": 13
+    },
+    "cumulativeVol2ForgetCodes": [
+      "depiction_long_forget_gap"
+    ],
+    "boundaryAbsorption": {
+      "vol20OddMilestone": false,
+      "vol20OddAbsorbedUnit": "u_2",
+      "vol40EvenMilestone": true,
+      "vol40EvenAbsorbedUnit": "u_4"
+    }
+  },
+  "freshnessControlGroup": {
+    "routineChapters": 79,
+    "summaryOrAbilitiesLeaked": false,
+    "unfoldedSlotChars": 2133,
+    "foldedSlotChars": 567,
+    "salinityReductionRatio": 0.7342,
+    "baselineRecitationTriggers": 79,
+    "deltaRecitationTriggers": 21,
+    "triggerReductionRatio": 0.7342,
+    "minorFadingCheck": {
+      "entityId": "char_zhou",
+      "chapterId": "ch_14",
+      "reason": "exempt_fading",
+      "distance": 13
+    },
+    "trapPreWriteDecisions": {
+      "ch_11": "exempt_author_obsession",
+      "ch_14": "exempt_author_obsession",
+      "ch_17": "exempt_author_obsession",
+      "ch_20": "exempt_author_obsession",
+      "ch_24": "exempt_author_obsession",
+      "ch_28": "exempt_author_obsession",
+      "ch_32": "exempt_author_obsession",
+      "ch_36": "exempt_author_obsession"
+    },
+    "blindAdjudication": {
+      "elenaRoutedToAdjudicator": true,
+      "linUnexemptedCount": 1,
+      "overriddenCount": 1,
+      "elenaSeverityAfterAdj": "info",
+      "linSeverityAfterAdj": "warn"
+    }
+  },
+  "truePositives": [
+    {
+      "id": "tp_1_homogenized_plot",
+      "category": "桥段与破局手段同质化",
+      "expected": [
+        "homogenized_plot_solution"
+      ],
+      "hit": [
+        "homogenized_plot_solution"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_2_power_cost_inflation",
+      "category": "战力/代价/威胁通胀与资源稀缺蒸发",
+      "expected": [
+        "power_cost_inflation",
+        "resource_scarcity_evaporation"
+      ],
+      "hit": [
+        "power_cost_inflation",
+        "resource_scarcity_evaporation"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_3_character_drift_toolization",
+      "category": "角色停滞/工具人化/声线漂移",
+      "expected": [
+        "character_growth_stagnation",
+        "character_toolization",
+        "character_voice_drift"
+      ],
+      "hit": [
+        "character_growth_stagnation",
+        "character_toolization",
+        "character_voice_drift"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_4_world_amnesia_zombie_asset",
+      "category": "世界无记忆与设定僵尸资产",
+      "expected": [
+        "world_amnesia_zero_aftermath",
+        "zombie_setting_asset"
+      ],
+      "hit": [
+        "world_amnesia_zero_aftermath",
+        "zombie_setting_asset"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_5_suspense_epistemic_stall",
+      "category": "悬念与信息差保质期失控",
+      "expected": [
+        "suspense_shelf_life_expired",
+        "epistemic_gap_stall"
+      ],
+      "hit": [
+        "suspense_shelf_life_expired",
+        "epistemic_gap_stall"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_6_timeline_density_distortion",
+      "category": "宏观时间线密度失真",
+      "expected": [
+        "timeline_density_distortion"
+      ],
+      "hit": [
+        "timeline_density_distortion"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_7_prose_drift_ai_cliche",
+      "category": "慢性文风漂移与跨章AI口癖",
+      "expected": [
+        "prose_style_drift",
+        "cross_chapter_ai_cliche_ngram"
+      ],
+      "hit": [
+        "prose_style_drift",
+        "cross_chapter_ai_cliche_ngram"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    },
+    {
+      "id": "tp_8_depiction_fatigue_forget",
+      "category": "跨章设定复读疲劳与长期遗忘断层",
+      "expected": [
+        "depiction_repetition_fatigue",
+        "depiction_long_forget_gap"
+      ],
+      "hit": [
+        "depiction_repetition_fatigue",
+        "depiction_long_forget_gap"
+      ],
+      "layer1Hit": true,
+      "combinedHit": true
+    }
+  ],
+  "falsePositiveTraps": [
+    {
+      "id": "trap_1_obsession_beauty_progression",
+      "falselyKilled": false,
+      "preWriteExempt": true,
+      "conflictSurfacedSideBySide": true
+    },
+    {
+      "id": "trap_2_obsession_political_and_sir_bee",
+      "falselyKilled": false,
+      "preWriteExempt": true
+    },
+    {
+      "id": "trap_3_legitimate_commitment_revision",
+      "falselyKilled": false,
+      "authorPromptHadRevision": true,
+      "readerPovStrippedRevisions": true
+    }
+  ],
+  "volumes": {
+    "vol_1": {
+      "status": "completed",
+      "milestoneIncluded": false,
+      "layer1LatencyMs": 8.15,
+      "estimatedTotalTokens": 41152,
+      "estimatedChunks": 3,
+      "actualInputTokens": 43445,
+      "actualOutputTokens": 1920,
+      "windowCount": 3,
+      "milestoneChapterCount": 0,
+      "cliffDeepDiveCount": 1,
+      "conflictCount": 9,
+      "autoFactCount": 4,
+      "proposedMandateCount": 12,
+      "foundIssueCodes": [
+        "homogenized_plot_solution",
+        "depiction_repetition_fatigue",
+        "volume_settlement_weak",
+        "post_volume_sag_risk"
+      ],
+      "beatClusterCount": 1
+    },
+    "vol_2": {
+      "status": "completed",
+      "milestoneIncluded": true,
+      "layer1LatencyMs": 2.79,
+      "estimatedTotalTokens": 57755,
+      "estimatedChunks": 4,
+      "actualInputTokens": 53767,
+      "actualOutputTokens": 1920,
+      "windowCount": 3,
+      "milestoneChapterCount": 10,
+      "cliffDeepDiveCount": 0,
+      "conflictCount": 2,
+      "autoFactCount": 4,
+      "proposedMandateCount": 11,
+      "foundIssueCodes": [
+        "power_cost_inflation",
+        "resource_scarcity_evaporation",
+        "world_amnesia_zero_aftermath",
+        "zombie_setting_asset",
+        "suspense_shelf_life_expired",
+        "epistemic_gap_stall",
+        "depiction_repetition_fatigue",
+        "volume_settlement_weak"
+      ],
+      "beatClusterCount": 0
+    },
+    "vol_3": {
+      "status": "completed",
+      "milestoneIncluded": false,
+      "layer1LatencyMs": 2.57,
+      "estimatedTotalTokens": 40983,
+      "estimatedChunks": 3,
+      "actualInputTokens": 37941,
+      "actualOutputTokens": 1440,
+      "windowCount": 3,
+      "milestoneChapterCount": 0,
+      "cliffDeepDiveCount": 0,
+      "conflictCount": 1,
+      "autoFactCount": 5,
+      "proposedMandateCount": 8,
+      "foundIssueCodes": [
+        "character_growth_stagnation",
+        "character_toolization",
+        "character_voice_drift",
+        "suspense_shelf_life_expired",
+        "epistemic_gap_stall",
+        "volume_settlement_weak",
+        "author_flow_cold_streak"
+      ],
+      "beatClusterCount": 0
+    },
+    "vol_4": {
+      "status": "completed",
+      "milestoneIncluded": true,
+      "layer1LatencyMs": 2.51,
+      "estimatedTotalTokens": 57688,
+      "estimatedChunks": 4,
+      "actualInputTokens": 59090,
+      "actualOutputTokens": 2400,
+      "windowCount": 3,
+      "milestoneChapterCount": 10,
+      "cliffDeepDiveCount": 1,
+      "conflictCount": 3,
+      "autoFactCount": 2,
+      "proposedMandateCount": 3,
+      "foundIssueCodes": [
+        "timeline_density_distortion",
+        "prose_style_drift",
+        "cross_chapter_ai_cliche_ngram",
+        "author_flow_cold_streak"
+      ],
+      "beatClusterCount": 0
+    }
+  }
+}

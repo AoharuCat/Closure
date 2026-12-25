@@ -422,13 +422,6 @@ export interface L3TavernCompatPort {
 }
 
 export interface L3PiDurableHttpInputObserversPort {
-  recordArcHttpInputInTx?: (
-    tx: unknown,
-    witness: PiNativePreparationWitness,
-    protocol: string,
-    body: string,
-    prepared: unknown,
-  ) => void;
   recordAtlasSyncHttpInputInTx?: (
     tx: unknown,
     witness: PiNativePreparationWitness,

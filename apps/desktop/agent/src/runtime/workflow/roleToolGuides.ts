@@ -48,7 +48,7 @@ const SPECIALIST_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = {
   inspect_world:
     '核查五轴世界状态、切片、角色认知与认知图（`cognition`/`cognition_graph`）、信息释放（`info_release`）、写作规则（`writing_rules`）与世界暗流（`world_sim`）',
   inspect_plot:
-    '核查总览（`overview`）、总大纲（`outline`）、集纲（`episodes`）、场结构（`scene_graph`）、伏笔（`promise`）、弧与弧审（`arc`/`arc_summary`）、三曲线与创作决策（`decisions`）',
+    '核查总览（`overview`）、总大纲（`outline`）、集纲（`episodes`）、场结构（`scene_graph`）、伏笔（`promise`）、弧节拍（`arc`）、三曲线与创作决策（`decisions`）',
   inspect_atlas: '核查空间地图能力、分页布局、场景回读、路程耗时与连通性校验',
   search_craft: '检索手艺卡、写作术语、同人拆书对照与内置手艺指南（`catalog`/`read`）',
   query_world_tables: '查询项目自定义世界系统数值表',
@@ -263,29 +263,6 @@ function resolveSpecialistRoleProfile(role: string): SpecialistRoleProfile {
         boundaries: [
           '仅限只读核查世界状态、场景结构与相关设定约束；你是诊断员而非执行者。',
           '严禁写盘、严禁修改设定/大纲/正文，严禁再派子代理。',
-        ],
-      };
-
-    case 'arc-audit-agent':
-    case 'arc-audit':
-      return {
-        roleLabel: '长程连贯弧审员',
-        summary:
-          '逐章通读目标 span 正文作为 grounding 权威，核查跨章/跨弧连贯性、伏笔兑现与角色成长挣得。',
-        preferredOrder: [
-          'read_chapters',
-          'inspect_plot',
-          'recall_story',
-          'inspect_world',
-          'inspect_atlas',
-          'search_craft',
-          'query_world_tables',
-          'card_schema_read',
-          'story_decisions_update',
-        ],
-        boundaries: [
-          '必须通过实际挂载的章读工具（如 `read_chapters(mode="full_text")`）通读目标正文，章摘要仅作导航不可替代正文。',
-          '仅在 `autoApply=true` 且实际挂载 `story_decisions_update` 时才为 `deviation` 登记决策；其余情况严禁写盘或回改历史章。',
         ],
       };
 

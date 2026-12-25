@@ -1170,6 +1170,7 @@ writingRulesStudio:
     domain_world_canon: 세계관 고증
     domain_opening_hook: 초반 훅
     domain_global_habit: 전역 습관
+    domain_author_taste: "창작 취향"
     scope_chapter: 이번 장
     scope_project: 이 작품
     scope_global: 전체 작품

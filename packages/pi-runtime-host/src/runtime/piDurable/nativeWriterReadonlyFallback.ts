@@ -18,7 +18,6 @@ export const WRITER_FALLBACK_READ_TOOLS = [
   'chapter_read',
   'chapter_list',
   'query_chapter_summary',
-  'query_arc_summary',
   'scene_graph_read',
   'outline_read',
   'query_promise',

@@ -1,16 +1,10 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
-import * as yaml from 'yaml';
 import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
-import {
-  shouldExcludeChapterFromTrack,
-  splitChapterFrontmatter,
-  type ChapterTrackMetadata,
-} from '@closure/shared-contracts';
+import type { ChapterTrackMetadata } from '@closure/shared-contracts';
 import { getLogger } from '@closure/shell-core/logger';
 import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
-import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { resolveProductionThreeWayEmbedder } from '../graphRag/threeWayProductionBridge';
 import { getDb, isDbOpen, registerManagedDbCloser } from '@closure/storage-engine/db';
 import {
@@ -25,11 +19,7 @@ import {
   resolveEquivalentSpaceKeys,
 } from '@closure/storage-engine/db/vectorSpaceProbe';
 import {
-  hasDocumentAdultFrontmatter,
   hasDocumentAuthorOnlyFrontmatter,
-  parseFrontmatterExplicitRatingScope,
-  parseSettingMd,
-  resolveSettingMdRatingScope,
   sanitizeIndexableTextForScope,
 } from '@closure/storage-engine/db/settingMd';
 import {
@@ -60,14 +50,20 @@ import {
   type DerivedIndexScope,
   type DerivedIndexSnapshot,
   type DerivedIndexTarget,
-  type FileStatWitness,
   type PrevFileRow,
   type SourceChangedEvent,
   type StagedDerivedChunk,
   type StagedDerivedFile,
   type TearProofIoAdapter,
-  type TearProofReadResult,
 } from './derivedIndexBusHelpers';
+import {
+  computeDirtyRatio,
+  inferSourceFileRatingScope,
+  isCanonCardsRelPath,
+  isNonMarkdownCanonYamlPath,
+  runPostCommitExposureAndBackfill,
+  stripTornRetrySuffix,
+} from './derivedIndexExposureHelper';
 
 export type * from './derivedIndexBusHelpers';
 export { ALL_DERIVED_INDEX_TARGETS, defaultSplitDerivedChunks, readFileTearProof };
@@ -132,48 +128,6 @@ export type DerivedIndexBusExtendedOptions = DerivedIndexBusOptions & {
 };
 function normalizeRatingScope(raw: EmbeddingRatingScope | undefined): EmbeddingRatingScope {
   return raw === 'adult_only' ? 'adult_only' : 'general';
-}
-
-function inferSourceFileRatingScope(
-  relPath: string,
-  content: string,
-  chapterTrackMap: ReadonlyMap<string, ChapterTrackMetadata>,
-): EmbeddingRatingScope | null {
-  if (isRestrictedAdultRelativePath(relPath) || hasDocumentAdultFrontmatter(content))
-    return 'adult_only';
-  const chapterId = deriveChapterIdFromRelPath(relPath);
-  if (chapterId) {
-    const trackMeta = chapterTrackMap.get(chapterId);
-    if (trackMeta && shouldExcludeChapterFromTrack(trackMeta, 'all_ages')) return 'adult_only';
-    try {
-      const split = splitChapterFrontmatter(content);
-      if (split.frontmatter) {
-        const inner = split.frontmatter
-          .replace(/^\uFEFF?\s*---[ \t]*\r?\n/, '')
-          .replace(/\r?\n---[ \t]*\r?\n?$/, '');
-        const parsed = yaml.parse(inner);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          return parseFrontmatterExplicitRatingScope(parsed as Record<string, unknown>);
-        }
-      }
-    } catch {
-      /* malformed YAML adult signals already caught Fail-Closed above */
-    }
-    return null;
-  }
-  if (relPath.startsWith('settings/')) {
-    const parsed = parseSettingMd(content);
-    if (resolveSettingMdRatingScope(parsed.frontmatter, parsed.body, relPath) === 'adult_only')
-      return 'adult_only';
-    return parsed.frontmatter.rating_scope ?? null;
-  }
-  return null;
-}
-function stripTornRetrySuffix(revision: string): string {
-  return revision.replace(/:torn-retry(?:-\d+)?$/u, '');
-}
-function computeDirtyRatio(dirtyUnits: number, totalUnits: number): number {
-  return dirtyUnits <= 0 ? 0 : totalUnits > 0 ? dirtyUnits / totalUnits : 1;
 }
 export class DerivedIndexBus {
   private readonly batchWindowMs: number;
@@ -552,7 +506,13 @@ export class DerivedIndexBus {
     }
 
     const discoveredFiles = discoverProjectSourceFiles(batch.projectDir, batch.scopes);
-    const candidateFiles = new Set<string>([...discoveredFiles, ...batch.fileRelPaths]);
+    const refreshAllExposures =
+      batch.scopes.has('all') ||
+      batch.scopes.has('project') ||
+      [...batch.fileRelPaths].some((rel) => isCanonCardsRelPath(rel));
+    const candidateFiles = new Set<string>(
+      [...discoveredFiles, ...batch.fileRelPaths].filter((rel) => !isNonMarkdownCanonYamlPath(rel)),
+    );
     for (const chapterId of batch.chapterIds) {
       const cleanId = chapterId.replace(/\.md$/i, '').trim();
       if (cleanId) candidateFiles.add(`chapters/${cleanId}.md`);
@@ -629,6 +589,10 @@ export class DerivedIndexBus {
     let renamedFileReuses = 0;
     let dirtyUnits = 0;
 
+    const dirtyChapterIds = new Set<string>(
+      [...batch.chapterIds].map((id) => id.replace(/\.md$/i, '').trim()).filter(Boolean),
+    );
+    const removedChapterIds = new Set<string>();
     for (const relPath of [...allFilesToKeep].sort()) {
       signal.throwIfAborted();
       const absPath = path.join(batch.projectDir, ...relPath.split('/'));
@@ -638,16 +602,18 @@ export class DerivedIndexBus {
         prevFile?.rating_scope ??
         batch.broadRatingScope ??
         'general';
-
       const readRes = await readFileTearProof(absPath, this.io, {
         maxRetries: this.maxTearRetries,
         retryDelayMs: this.tearRetryDelayMs,
         signal,
       });
-
       if (readRes.status === 'missing') {
         state.tornRetryCounts.delete(relPath);
-        if (prevFile) dirtyUnits += 1;
+        if (prevFile) {
+          dirtyUnits += 1;
+          const missingCh = deriveChapterIdFromRelPath(relPath);
+          if (missingCh) removedChapterIds.add(missingCh);
+        }
         continue;
       }
 
@@ -729,7 +695,11 @@ export class DerivedIndexBus {
           renamedFileReuses += 1;
         }
       }
-      if (changed) dirtyUnits += 1;
+      if (changed) {
+        dirtyUnits += 1;
+        const ch = deriveChapterIdFromRelPath(relPath);
+        if (ch) dirtyChapterIds.add(ch);
+      }
 
       const chapterId = deriveChapterIdFromRelPath(relPath);
       const stagedChunks: StagedDerivedChunk[] = [];
@@ -835,6 +805,34 @@ export class DerivedIndexBus {
       stagedFiles,
       now,
     });
+    await runPostCommitExposureAndBackfill({
+      db,
+      projectDir: batch.projectDir,
+      projectId: effectiveProjectId,
+      stagedFiles,
+      dirtyChapterIds,
+      removedChapterIds,
+      refreshAllChapters: refreshAllExposures,
+      chapterTrackMap,
+      nowMs: now,
+      signal,
+      onRemainingBackfill: () => {
+        if (!this.disposed && !state.cancelled && state.generation === runGen) {
+          this.enqueueEvent(
+            {
+              projectDir: batch.projectDir,
+              projectId: effectiveProjectId,
+              scope: 'chapters',
+              targets: ['fts5', 'derived-chunks'],
+              priority: 'draft',
+              revision: `${stripTornRetrySuffix(batch.revision)}:exp-backfill`,
+              modelSig: effectiveModelSig,
+            },
+            true,
+          );
+        }
+      },
+    }).catch(() => undefined);
     if (shouldComputeVectors && this.embedTexts && isDbOpen()) {
       const embedCb = this.embedTexts;
       const adultEpisodeIds = new Set<string>();
@@ -1131,17 +1129,17 @@ export function getDerivedIndexBus(): DerivedIndexBus {
       if (singletonBus && !singletonBus.isDisposed()) void singletonBus.dispose();
     });
   }
-  if (!singletonBus || singletonBus.isDisposed())
-    singletonBus = new DerivedIndexBus({
-      embedTexts: async ({ projectDir, texts, signal }) => {
-        const embedder = await resolveProductionThreeWayEmbedder(
-          resolveAuthoritativeProjectId(projectDir),
-        );
-        if (!embedder) throw new Error('derived-index-bus/embedding-unavailable');
-        return embedder.embedDocuments(texts, signal);
-      },
-    });
-  return singletonBus;
+  return singletonBus && !singletonBus.isDisposed()
+    ? singletonBus
+    : (singletonBus = new DerivedIndexBus({
+        embedTexts: async ({ projectDir, texts, signal }) => {
+          const embedder = await resolveProductionThreeWayEmbedder(
+            resolveAuthoritativeProjectId(projectDir),
+          );
+          if (!embedder) throw new Error('derived-index-bus/embedding-unavailable');
+          return embedder.embedDocuments(texts, signal);
+        },
+      }));
 }
 export const cancelAndDrainProject = async (projectDir: string): Promise<void> => {
   if (singletonBus && !singletonBus.isDisposed())

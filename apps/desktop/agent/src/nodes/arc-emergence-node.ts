@@ -55,10 +55,8 @@ import { logger } from '../logger';
 // 链段节点（非 CONTRACTS[] 子 agent）：mirror promise-emergence-node / chapter-summary-node 先例——
 // 经 createChapterChainNodes 装配，不进 agentContracts.ts CONTRACTS[]（orchestration-pattern.md 约定）。
 // expected_downstream_consumers:
-// - Story 8.2 Step 4（write_chapter post-settle）：summarizeRunSnapshot 透传本章 beats
-//   （summary.arcEmergenceBeats）→ detectVolumeClosure 关口判定（卷弧 close → 派 arc-audit-agent 大审）
-//   + detectArcStagnation 停滞触发（全量 beats 经 query_arc）。
-// - Story 8.2：arc_registry creative field 消费（query_arc / 弧审 span 派生）。
+// - write_chapter post-settle：summarizeRunSnapshot 透传本章 beats（summary.arcEmergenceBeats）。
+// - arc_registry creative field 消费（query_arc / MacroReviewEngine 宏审）。
 
 /** 节点产出 artifact key（本章 beats + 计数，链段 summary 透传 arcEmergenceBeats 消费）。 */
 const ARC_EMERGENCE_KEY = 'arc_emergence';

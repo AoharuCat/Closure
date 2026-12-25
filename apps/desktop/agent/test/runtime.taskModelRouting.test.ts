@@ -186,8 +186,8 @@ describe('YAML_AGENT_SLOT dispatch table (design §5)', () => {
     expect(YAML_AGENT_SLOT['council-member-agent']).toBe('dispatch');
   });
 
-  it('maps the coarse semantic judges to review-judge', () => {
-    expect(YAML_AGENT_SLOT['arc-audit-agent']).toBe('review-judge');
+  it('maps the coarse semantic judges to review-judge and macro-prose-reader-judge to multi-review', () => {
+    expect(YAML_AGENT_SLOT['macro-prose-reader-judge']).toBe('multi-review');
     expect(YAML_AGENT_SLOT['world-amender-agent']).toBe('review-judge');
     // 风格卡分析者（08-28 style-card-mvp A 路）——语义质量档：九遍扫描深分析，质量敏感。
     expect(YAML_AGENT_SLOT['style-analyzer-agent']).toBe('review-judge');
@@ -203,12 +203,15 @@ describe('YAML_AGENT_SLOT dispatch table (design §5)', () => {
     expect(YAML_AGENT_SLOT['brief-reviewer-agent']).toBe('plan-review');
   });
 
-  it('contains all twenty-one registered agents — every value is a legal slot', () => {
+  it('contains all twenty-two registered agents — every value is a legal slot', () => {
     const entries = Object.entries(YAML_AGENT_SLOT);
-    // 18 → 21（reader-audit / reader-audit-agent / screenwriting-prose-auditor 入表）。
-    expect(entries).toHaveLength(21);
+    expect(entries).toHaveLength(22);
     const legalSlots = new Set<string>(taskModelSlotSchema.options);
-    const nonAgentSuffixWhitelist = new Set(['reader-audit', 'screenwriting-prose-auditor']);
+    const nonAgentSuffixWhitelist = new Set([
+      'reader-audit',
+      'screenwriting-prose-auditor',
+      'macro-prose-reader-judge',
+    ]);
     for (const [name, slot] of entries) {
       expect(name.endsWith('-agent') || nonAgentSuffixWhitelist.has(name)).toBe(true);
       expect(legalSlots.has(slot)).toBe(true);

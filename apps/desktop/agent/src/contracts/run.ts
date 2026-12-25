@@ -474,11 +474,9 @@ export interface RunSnapshotSummary {
    */
   storySync?: NovelStorySyncPayload;
   /**
-   * Story 8.2：本章写时声明的弧节拍（源 `artifacts['arc_emergence'].beats`，arc-emergence-node 产；
-   * 无则空数组）。deliverable 非 internal trace（同 escalateFindings 豁免 context isolation）——
-   * write_chapter post-settle 据此做关口判定（detectVolumeClosure：卷弧 close beat → 派 arc-audit-agent
-   * 大审）+ 停滞检测兜底（本章零节拍可见）。additive optional（零 migration）。镜像 shared ipc.ts
-   * RunChapterChainSummary.arcEmergenceBeats（两处平行 type 同步，B01 纪律）。
+   * 本章写时声明的弧节拍（源 `artifacts['arc_emergence'].beats`，arc-emergence-node 产；
+   * 无则空数组）。deliverable 非 internal trace。镜像 shared ipc.ts
+   * RunChapterChainSummary.arcEmergenceBeats。
    */
   arcEmergenceBeats?: ArcBeat[];
   /**

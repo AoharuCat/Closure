@@ -30,6 +30,7 @@ export const HINDSIGHT_DOMAINS = [
   'world_canon',
   'opening_hook',
   'global_habit',
+  'author_taste',
 ] as const;
 export const hindsightDomainSchema = z.enum(HINDSIGHT_DOMAINS);
 export type HindsightDomain = z.infer<typeof hindsightDomainSchema>;

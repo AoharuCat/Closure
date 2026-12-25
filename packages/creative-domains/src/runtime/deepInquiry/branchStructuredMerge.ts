@@ -36,9 +36,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
-function cloneDeep<T>(value: T): T {
-  return value === undefined ? value : structuredClone(value);
-}
+const cloneDeep = <T>(value: T): T => (value === undefined ? value : structuredClone(value));
 
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
@@ -154,6 +152,7 @@ const ENTITY_ID_KEYS = [
   'bindingId',
   'assetId',
   'characterId',
+  'refId',
 ] as const;
 
 const KNOWN_ID_ARRAY_PATHS = new Set([
@@ -175,6 +174,9 @@ const KNOWN_ID_ARRAY_PATHS = new Set([
   'relationship_graph.nodes',
   'relationship_graph.edges',
   'novel.chapters',
+  'emotion_curve.points',
+  'pacing_curve.points',
+  'creative_brief.commitment_revisions',
 ]);
 
 function extractEntityId(item: unknown, pathKey: string): string | null {
@@ -565,8 +567,7 @@ export interface ProjectYamlThreeWayResult {
 }
 
 function parseYamlRecord(raw: string): Record<string, unknown> {
-  if (!raw?.trim()) return {};
-  const parsed = YAML.parse(raw);
+  const parsed: unknown = raw?.trim() ? YAML.parse(raw) : {};
   return isPlainObject(parsed) ? parsed : {};
 }
 
@@ -992,8 +993,7 @@ const ATLAS_ARRAY_COLLECTIONS = new Set([
 ]);
 
 function parseJsonRecord(raw: string): Record<string, unknown> {
-  if (!raw?.trim()) return {};
-  const parsed: unknown = JSON.parse(raw);
+  const parsed: unknown = raw?.trim() ? JSON.parse(raw) : {};
   return isPlainObject(parsed) ? parsed : {};
 }
 

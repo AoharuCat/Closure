@@ -22,7 +22,10 @@ import {
   statOrNullAsync,
 } from '@closure/storage-engine/fs/asyncAtomicFs';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { STUDIO_STATE_RELATIVE, trashStudioMediaAsset } from '@closure/media-research/imageStudio/store';
+import {
+  STUDIO_STATE_RELATIVE,
+  trashStudioMediaAsset,
+} from '@closure/media-research/imageStudio/store';
 import { deleteWorkbenchDraft } from '../../runtime/piDurable/workbenchDrafts';
 import {
   snapshotSettingCardDerivedSqliteRows,
@@ -42,7 +45,6 @@ import {
 
 export interface NonChapterBackupContext {
   matchingLocationConflicts: ReturnType<typeof readAtlasSyncConflictInbox>['items'];
-  arcRowsToDelete: Array<Record<string, unknown>>;
   materialRowsToDelete: Array<Record<string, unknown>>;
   subjectIdsToUnbind: Set<string>;
   visualAssetTargetId: string;
@@ -81,16 +83,6 @@ export async function backupNonChapterTargetAsync(input: {
       }
     } catch {
       // Best-effort inbox pre-backup.
-    }
-  }
-
-  let arcRowsToDelete: Array<Record<string, unknown>> = [];
-  if (target.kind === 'arc' && projectId && hasSqliteTable(getDb(), 'closure_arc_summary')) {
-    arcRowsToDelete = getDb()
-      .prepare('SELECT * FROM closure_arc_summary WHERE project_id = ? AND arc_ref = ?')
-      .all(projectId, target.id) as Array<Record<string, unknown>>;
-    if (arcRowsToDelete.length > 0) {
-      backedUpSqliteRows.push({ table: 'closure_arc_summary', rows: arcRowsToDelete });
     }
   }
 
@@ -224,7 +216,6 @@ export async function backupNonChapterTargetAsync(input: {
 
   return {
     matchingLocationConflicts,
-    arcRowsToDelete,
     materialRowsToDelete,
     subjectIdsToUnbind,
     visualAssetTargetId,
@@ -273,10 +264,6 @@ export async function executeNonChapterDeleteMutationsAsync(input: {
         // Best-effort inbox cleanup.
       }
     }
-  } else if (target.kind === 'arc' && projectId && ctx.arcRowsToDelete.length > 0) {
-    sqliteCleanedRows += getDb()
-      .prepare('DELETE FROM closure_arc_summary WHERE project_id = ? AND arc_ref = ?')
-      .run(projectId, target.id).changes;
   } else if (target.kind === 'material' && projectId && ctx.materialRowsToDelete.length > 0) {
     const db = getDb();
     db.transaction(() => {

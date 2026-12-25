@@ -111,16 +111,14 @@ function cacheKeyForPath(filePath: string): string {
 function checkpointAndCloseEntry(entry: CachedHindsightDb): void {
   if (!entry.db.open) return;
   try {
-    if (!entry.db.readonly) {
-      entry.db.pragma('wal_checkpoint(TRUNCATE)');
-    }
+    if (!entry.db.readonly) entry.db.pragma('wal_checkpoint(TRUNCATE)');
   } catch {
-    // Best-effort WAL truncate before close.
+    /* best-effort WAL truncate before close */
   }
   try {
     entry.db.close();
   } catch {
-    // Ignore close errors during teardown fan-out.
+    /* ignore close errors during teardown */
   }
 }
 
@@ -570,28 +568,22 @@ export function estimateTokenCount(text: string): number {
   return Math.ceil(cjk * 0.7 + nonCjk * 0.28);
 }
 
+const DOMAIN_TO_MENTAL_MODEL_KEY: Record<HindsightDomain, HindsightMentalModelKey> = {
+  prose_style: 'prose_charter',
+  global_habit: 'prose_charter',
+  narrative_craft: 'narrative_craft_charter',
+  opening_hook: 'narrative_craft_charter',
+  world_canon: 'narrative_craft_charter',
+  author_taste: 'narrative_craft_charter',
+  character_voice: 'character_voice_charter',
+};
+
 export function mapDomainToMentalModelKeys(
   domain: HindsightDomain,
   source?: HindsightSource,
 ): HindsightMentalModelKey[] {
-  const keys = new Set<HindsightMentalModelKey>();
-  switch (domain) {
-    case 'prose_style':
-    case 'global_habit':
-      keys.add('prose_charter');
-      break;
-    case 'narrative_craft':
-    case 'opening_hook':
-    case 'world_canon':
-      keys.add('narrative_craft_charter');
-      break;
-    case 'character_voice':
-      keys.add('character_voice_charter');
-      break;
-  }
-  if (source === 'self_revision_lesson') {
-    keys.add('craft_evolution_ledger');
-  }
+  const keys = new Set<HindsightMentalModelKey>([DOMAIN_TO_MENTAL_MODEL_KEY[domain]]);
+  if (source === 'self_revision_lesson') keys.add('craft_evolution_ledger');
   return [...keys];
 }
 

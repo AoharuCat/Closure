@@ -217,11 +217,10 @@ export async function admitNativeChildOperation(params: {
         resolveAtlasBusinessParentInTx(host, tx, original, operation.ref),
       );
     } else if (
-      input.arcAudit !== undefined ||
-      (operation.source === 'enhanced-tvd' &&
-        original.revisions.native_chapter_source_basis !== undefined &&
-        parseNativeOperationSnapshot(original.revisions[OPERATION_REVISION]).rootKind !==
-          'source-update')
+      operation.source === 'enhanced-tvd' &&
+      original.revisions.native_chapter_source_basis !== undefined &&
+      parseNativeOperationSnapshot(original.revisions[OPERATION_REVISION]).rootKind !==
+        'source-update'
     ) {
       // Local chapter oneshots retain native authority/budget ancestry, but
       // Workbench grants follow the original actual business session.

@@ -32,13 +32,14 @@ import { SpringCollapse } from '../../shared/components/motion';
 import type { useAppStore } from '../../shared/store/appStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 import { SceneDetailSection } from './SceneDetailFields';
+import { AuthorPulseControl } from './AuthorPulseControl';
 import type { SceneNode, Translate } from './sceneDetailHelpers';
+import { SceneCraftCuesGroup } from './SceneCraftCuesGroup';
 import {
   CORE_TEXTAREA_SPECS,
   DRAFT_DEBOUNCE_MS,
   INFOGAP_SPECS,
   MAX_SCENE_LENS_ARCHETYPES,
-  MAX_TRANSLATION_CUES,
   POLARITY_SPECS,
   SECONDARY_ACCORDIONS,
   authoredBadgeColor,
@@ -399,6 +400,14 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
             ))}
           </Select>
         </div>
+        <AuthorPulseControl
+          unit="scene"
+          refId={node.id}
+          dramaticBudget={draft.weight || undefined}
+          locked={isSandboxShowcase}
+          testIdPrefix="scene-author-pulse"
+          t={t}
+        />
 
         {/* Silent-by-Default per-scene activePhilosophyLens override */}
         <div className="scene-craft-lens" data-testid="scene-craft-lens">
@@ -634,88 +643,20 @@ export const SceneDetailCraftTab = memo(function SceneDetailCraftTab({
           );
         })}
 
-        <div className="scene-craft-group" data-craft-group="novelTranslationCues">
-          <Button
-            appearance="subtle"
-            size="small"
-            className="scene-craft-group__trigger"
-            aria-expanded={openGroups.novelTranslationCues}
-            aria-controls={`${localId}-cues`}
-            data-testid="scene-craft-toggle-cues"
-            icon={
-              <FluentIcon
-                name="chevronDown"
-                className={`scene-craft-group__chevron${openGroups.novelTranslationCues ? ' is-open' : ''}`}
-              />
-            }
-            iconPosition="after"
-            onClick={() => toggleGroup('novelTranslationCues')}
-          >
-            <span className="scene-craft-group__title">
-              {t('sceneDetail.craft.translationCuesTitle')}
-            </span>
-            {groupCounts.novelTranslationCues > 0 && (
-              <Badge size="small" appearance="tint" color="informative">
-                {groupCounts.novelTranslationCues}/{MAX_TRANSLATION_CUES}
-              </Badge>
-            )}
-          </Button>
-          <SpringCollapse open={openGroups.novelTranslationCues} id={`${localId}-cues`}>
-            <div className="scene-craft-group__body">
-              {draft.novelTranslationCues.length === 0 ? (
-                <p className="scene-detail-pane__empty">
-                  {t('sceneDetail.craft.translationCuesEmpty')}
-                </p>
-              ) : (
-                <ul className="scene-detail-pane__list" data-testid="scene-craft-cues-list">
-                  {draft.novelTranslationCues.map((cue, idx) => (
-                    <li key={`${idx}-${cue}`} className="scene-craft-cue-row">
-                      <span className="scene-craft-cue-row__text">{cue}</span>
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        className="scene-craft-cue-row__remove"
-                        icon={<FluentIcon name="close" />}
-                        disabled={isSandboxShowcase}
-                        aria-label={t('sceneDetail.craft.removeCueAria', { cue })}
-                        onClick={() => handleRemoveCue(idx)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {!isSandboxShowcase && draft.novelTranslationCues.length < MAX_TRANSLATION_CUES && (
-                <div className="scene-craft-cue-add">
-                  <Input
-                    size="small"
-                    maxLength={300}
-                    className="scene-craft-cue-add__input"
-                    data-testid="scene-craft-cue-input"
-                    value={cueInput}
-                    placeholder={t('sceneDetail.craft.translationCuesPlaceholder')}
-                    onChange={(e) => setCueInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      swallowEscape(e);
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddCue();
-                      }
-                    }}
-                  />
-                  <Button
-                    size="small"
-                    appearance="secondary"
-                    data-testid="scene-craft-cue-add-btn"
-                    disabled={!cueInput.trim()}
-                    onClick={handleAddCue}
-                  >
-                    {t('sceneDetail.craft.addCueBtn')}
-                  </Button>
-                </div>
-              )}
-            </div>
-          </SpringCollapse>
-        </div>
+        <SceneCraftCuesGroup
+          localId={localId}
+          open={openGroups.novelTranslationCues}
+          count={groupCounts.novelTranslationCues}
+          cues={draft.novelTranslationCues}
+          cueInput={cueInput}
+          isSandboxShowcase={isSandboxShowcase}
+          swallowEscape={swallowEscape}
+          onToggle={() => toggleGroup('novelTranslationCues')}
+          onCueInputChange={setCueInput}
+          onAddCue={handleAddCue}
+          onRemoveCue={handleRemoveCue}
+          t={t}
+        />
       </div>
     </div>
   );

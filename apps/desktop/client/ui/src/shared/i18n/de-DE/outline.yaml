@@ -453,6 +453,17 @@ outlinePage:
       lensCountHint: "{count}/{max} aktiv"
       lensShiftReasonLabel: Grund für Kapitel-Wechsel (optional)
       lensShiftReasonPlaceholder: Warum dieses Kapitel lokal die Philosophie wechselt (z. B. Fokus auf eine Ziel-Klimax-Szene oder Gefühlsspitze)…
+      pulseLabel: "Schreibwärme"
+      pulse_skip: "Knapper Übergang"
+      pulse_craft: "Solides Handwerk"
+      pulse_fond: "Leise Vorliebe"
+      pulse_obsessed: "Volle Hingabe"
+      impulseNoteLabel: "Impulsnotiz (optional)"
+      impulseNotePlaceholder: "Ein Satz zu Stimmung oder Bild dieser Stelle…"
+      dualClimaxTitle: "Doppelfokus · Kapitelstrategie"
+      dualClimax_split_beats: "Beats teilen"
+      dualClimax_intertwined: "Verwoben"
+      expandWordBudgetLabel: "Wortbudget erweitern (ca. 1,4–1,6×)"
     ch13Strip:
       title: Auftakt-Tempo & Langform-Kapazitätsmaßstab
       expand: Aufklappen
@@ -1700,6 +1711,12 @@ structure:
     axisLegend: "0 Basis"
     compressLegend: "-1 Druckaufbau"
     arousalLegend: "● Intensität"
+    pulse_skip: "Knapper Übergang"
+    pulse_fond: "Leise Vorliebe"
+    pulse_obsessed: "Volle Hingabe"
+    coldCraftTip: "{count} Kapitel in Folge nur Handwerk; bald wäre Raum für eine persönliche Note."
+    quotaImbalanceTip: "Einheit „{unit}“ hat viele Freiraum-Kapitel ({used}/{cap})."
+    dismissTipAria: "Hinweis schließen"
   radar:
     overdueSummary: "{n} überfällig"
     lifelineLegend: "Setzen — Nähren — Einlösen/Wende"

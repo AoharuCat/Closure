@@ -33,7 +33,8 @@ export type OutlineQualityGateCode =
   | 'has_major_turning_points'
   | 'has_ending_direction'
   | 'map_transition_capacity_mismatch'
-  | 'map_transition_missing_causal_bridge';
+  | 'map_transition_missing_causal_bridge'
+  | 'two_chapter_relay_suggested';
 
 /** 参考基准：300 万字 ≈ 50 个推进里程碑（约 6 万字 / 里程碑，约 20 章）。 */
 export const MAP_CAPACITY_REFERENCE_CHARS_PER_MILESTONE = 60_000;
@@ -42,6 +43,21 @@ const CHARS_PER_ESTIMATED_CHAPTER = 3_000;
 export interface OutlineQualityGateOptions {
   readonly targetWordCount?: number;
   readonly structureStrictness?: 'commercial_tight' | 'balanced_organic' | 'literary_freeform';
+  readonly dualClimaxDefaultStrategy?:
+    | 'undecided'
+    | 'split_beats'
+    | 'two_chapter_relay'
+    | 'intertwined';
+  readonly episodeOutlines?: ReadonlyArray<Record<string, unknown>>;
+  readonly emotionPoints?: ReadonlyArray<Record<string, unknown>>;
+}
+
+export interface TwoChapterRelaySuggestion {
+  readonly episodeId: string;
+  readonly title: string;
+  readonly reason: string;
+  readonly splitPlan: readonly [string, string];
+  readonly syncTargets: readonly string[];
 }
 
 export interface OutlineQualityGateIssue {
@@ -215,6 +231,71 @@ export function evaluateOutlineMapTransitionGates(
   return issues;
 }
 
+/**
+ * 0-LLM 双重要核爆点过载检测：当单集同时承载「重大转折」与「obsessed 执念/强偏爱」时，
+ * 产出 `two_chapter_relay` 拆章建议供 `episode-planner` 经既有 `episode_outlines_update` 原子拆章。
+ */
+export function evaluateTwoChapterRelaySuggestions(
+  doc: Record<string, unknown>,
+  options: OutlineQualityGateOptions = {},
+): TwoChapterRelaySuggestion[] {
+  const rawEpisodes =
+    options.episodeOutlines ??
+    (Array.isArray(doc.episode_outlines)
+      ? (doc.episode_outlines as Record<string, unknown>[])
+      : Array.isArray(doc.episodes)
+        ? (doc.episodes as Record<string, unknown>[])
+        : []);
+  if (!Array.isArray(rawEpisodes) || rawEpisodes.length === 0) return [];
+
+  const emotionByRef = new Map<string, Record<string, unknown>>();
+  for (const pt of options.emotionPoints ?? []) {
+    if (pt && typeof pt === 'object' && isNonEmptyText(pt.refId)) {
+      emotionByRef.set((pt.refId as string).trim(), pt);
+    }
+  }
+
+  const out: TwoChapterRelaySuggestion[] = [];
+  for (const ep of rawEpisodes) {
+    if (!ep || typeof ep !== 'object') continue;
+    const epId = isNonEmptyText(ep.id) ? (ep.id as string).trim() : '';
+    if (!epId) continue;
+    const pt = emotionByRef.get(epId);
+    const inChapterMode = ep.dualClimaxInChapterMode ?? pt?.dualClimaxInChapterMode;
+    if (inChapterMode === 'split_beats' || inChapterMode === 'intertwined') continue;
+
+    const plotSig = pt?.plotSignificance ?? ep.plotSignificance;
+    const isTurningPoint =
+      ep.dramaticBudget === 'heavy_dramatize' ||
+      ep.unit_phase === 'climax' ||
+      plotSig === 'turning_point';
+    const pulse = pt?.authorPulse ?? ep.authorPulse;
+    const isObsessed = pulse === 'obsessed';
+    const overloadedClimax =
+      isTurningPoint &&
+      (isObsessed ||
+        (pulse === 'fond' && options.dualClimaxDefaultStrategy === 'two_chapter_relay'));
+    if (!overloadedClimax) continue;
+
+    const title = isNonEmptyText(ep.title) ? (ep.title as string).trim() : epId;
+    const payoffsCount = Array.isArray(ep.payoffs) ? ep.payoffs.length : 0;
+    const reason = isObsessed
+      ? `单集「${title}」同时承载主线转折与执念核爆（payoffs=${payoffsCount}），硬塞一章易出现职业素养压死偏爱或情绪冲垮因果`
+      : `单集「${title}」命中本书双重点接力策略（two_chapter_relay），建议拆为相邻两章释放势能`;
+    out.push({
+      episodeId: epId,
+      title,
+      reason,
+      splitPlan: [
+        `${title}·上（逻辑破局回：打穿因果伏笔）`,
+        `${title}·下（偏爱神回：放慢倍速写透执念）`,
+      ],
+      syncTargets: ['scene_graph.nodes[].episodeId', 'emotion_curve.points[].refId'],
+    });
+  }
+  return out;
+}
+
 export function validateOutlineQualityGates(
   outline: unknown,
   options: OutlineQualityGateOptions = {},
@@ -265,6 +346,15 @@ export function validateOutlineQualityGates(
   }
 
   issues.push(...evaluateOutlineMapTransitionGates(doc, options));
+  for (const relay of evaluateTwoChapterRelaySuggestions(doc, options)) {
+    issues.push({
+      code: 'two_chapter_relay_suggested',
+      severity: 'warning',
+      message: `${relay.reason}，建议走 two_chapter_relay 拆为两章`,
+      targets: [{ kind: 'field', id: `episode_outlines.${relay.episodeId}` }],
+      suggestion: `交 episode-planner 或作者调用 episode_outlines_update 原子拆为「${relay.splitPlan[0]}」+「${relay.splitPlan[1]}」，并同步更新 ${relay.syncTargets.join(' 与 ')}`,
+    });
+  }
   return issues;
 }
 

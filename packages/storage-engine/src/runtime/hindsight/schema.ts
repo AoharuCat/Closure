@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
+import { migrateHindsightSchemaV1ToV2 } from './migrateV1ToV2';
 
-export const HINDSIGHT_SCHEMA_VERSION = 1;
+export const HINDSIGHT_SCHEMA_VERSION = 2;
 export const HINDSIGHT_PROJECT_DB_FILENAME = 'hindsight.sqlite';
 export const HINDSIGHT_GLOBAL_DB_FILENAME = 'author-hindsight.sqlite';
 
@@ -32,10 +33,7 @@ const HINDSIGHT_SCHEMA_DDL = `
       'author_explicit', 'author_edit_diff', 'self_revision_lesson',
       'opening_arena_feedback', 'system_reflect'
     )),
-    domain                   TEXT NOT NULL CHECK (domain IN (
-      'prose_style', 'narrative_craft', 'character_voice',
-      'world_canon', 'opening_hook', 'global_habit'
-    )),
+    domain                   TEXT NOT NULL CHECK (length(trim(domain)) > 0),
     scope                    TEXT NOT NULL CHECK (scope IN ('chapter', 'project', 'global')),
     rating_scope             TEXT NOT NULL DEFAULT 'general' CHECK (rating_scope IN ('general', 'adult_only')),
     chapter_id               TEXT,
@@ -121,10 +119,7 @@ const HINDSIGHT_SCHEMA_DDL = `
   CREATE TABLE IF NOT EXISTS hs_directives (
     directive_id         TEXT PRIMARY KEY,
     unit_id              TEXT REFERENCES hs_memory_units(unit_id) ON DELETE SET NULL,
-    domain               TEXT NOT NULL CHECK (domain IN (
-      'prose_style', 'narrative_craft', 'character_voice',
-      'world_canon', 'opening_hook', 'global_habit'
-    )),
+    domain               TEXT NOT NULL CHECK (length(trim(domain)) > 0),
     scope                TEXT NOT NULL CHECK (scope IN ('chapter', 'project', 'global')),
     rating_scope         TEXT NOT NULL DEFAULT 'general' CHECK (rating_scope IN ('general', 'adult_only')),
     chapter_id           TEXT,
@@ -175,10 +170,11 @@ const HINDSIGHT_SCHEMA_DDL = `
 `;
 
 /**
- * Idempotently initializes the Hindsight Memory SQLite schema v1.
+ * Idempotently initializes (and migrates v1 -> v2 when needed) the Hindsight SQLite schema.
  * Safe to invoke on newly created or already-initialized project/global databases.
  */
 export function initHindsightSchema(db: Database.Database, bankKind: HindsightBankKind): void {
+  migrateHindsightSchemaV1ToV2(db);
   db.exec(HINDSIGHT_SCHEMA_DDL);
   const now = Date.now();
   db.prepare(

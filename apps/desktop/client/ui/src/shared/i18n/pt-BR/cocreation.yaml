@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: A operação falhou. Tente novamente mais tarde.
@@ -31,10 +29,10 @@ cocreation:
     safeRename: Renomeação global segura
     safeRenameTooltip: Renomeie uma entidade em capítulos e fichas com proteção contra conflitos e desfazer em um clique
     styleLearning: Aprendizado de estilo
-    volumeRetrospective: Retrospectiva do volume e auditoria POV
     writingMenu: Cocriação
     writingMenuTooltip: Abrir Aprendizado de estilo, Memória local, Gantt de suspense, Retrospectiva do volume e Comparação de variantes
-    contextDelivery: "Entrega de contexto"
+    contextDelivery: Entrega de contexto
+    macroReview: Central de revisão por etapa
   style:
     afterTextLabel: Versão final do autor
     afterTextPlaceholder: Cole ou digite o trecho final revisado por você…
@@ -99,7 +97,7 @@ cocreation:
     assembledPromptTitle: Prévia do contexto em camadas
     backfilledTitle: Lacunas preenchidas ({count})
     budgetLabel: Limite de tokens
-    budgetOption: "Limite de {tokens} de cota"
+    budgetOption: Limite de {tokens} de cota
     channel:
       fts5: Correspondência exata de palavras-chave
       storyGraph: Grafo narrativo
@@ -129,7 +127,7 @@ cocreation:
       L3: L3 Busca
     tiersTitle: Orçamento de capacidade em camadas
     title: Prévia de memória local
-    totalTokensBadge: "Est. {tokens} de cota"
+    totalTokensBadge: Est. {tokens} de cota
     trackBadge: "Faixa: {track}"
     truncated: Truncado
     zeroCostHint: Simulação puramente local nos índices, sem chamadas de modelo ou cobrança.
@@ -161,13 +159,13 @@ cocreation:
       cleared: Slots de snapshot de contexto da sessão limpos
     turnMeta: Turno {turnId} · SHA {sha}
     exemplars:
-      title: "Resumo de entrega dos trechos de estilo"
+      title: Resumo de entrega dos trechos de estilo
       densityBadge: "Densidade: {tier}"
-      abstractMutedBadge: "Prosa abstrata silenciada"
-      pinnedStat: "Fixos {count} ({chars} carac.)"
-      dynamicStat: "Dinâmicos {count} ({chars} carac.)"
-      slotPinned: "Fixo"
-      slotDynamic: "Dinâmico"
+      abstractMutedBadge: Prosa abstrata silenciada
+      pinnedStat: Fixos {count} ({chars} carac.)
+      dynamicStat: Dinâmicos {count} ({chars} carac.)
+      slotPinned: Fixo
+      slotDynamic: Dinâmico
   foreshadow:
     addButton: Adicionar fio
     badge:
@@ -224,52 +222,6 @@ cocreation:
     threadColumn: Fio narrativo
     toast:
       saved: Fio de suspense salvo
-  retro:
-    buildButton: Gerar retrospectiva
-    carryOverCount: "{count} fio(s) transferido(s)"
-    field:
-      endChapter: Capítulo final
-      startChapter: Capítulo inicial
-      volumeIndex: Volume nº
-      volumeTitle: Título do volume (opcional)
-      volumeTitlePlaceholder: "Ex.: Volume 1: Sombras crescentes"
-    growthTitle: Evoluções de personagens no volume
-    handoffTitle: Prévia do pacote de abertura do próximo volume
-    kpi:
-      fulfillment: Cumprimento de promessas
-      growthCount: Viradas de personagens
-      infoGaps: Lacunas abertas
-      unresolved: Fios em aberto
-    loadNextOpening: Prévia da abertura seguinte
-    nextOpeningTitle: Contexto inicial do volume {volume}
-    pacing:
-      empty: Ainda não há contagem arquivada de palavras neste intervalo de capítulos.
-      summary: "{chapterCount} capítulos, média de {avgWordCountPerChapter} palavras ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} fio(s) aberto(s)."
-    pacingTitle: Resumo estruturado de ritmo
-    subtitle: "Reúne pistas abertas, mudanças de personagem, cumprimento de promessas e passagem para o próximo volume"
-    title: Retrospectiva do volume e continuidade
-    toast:
-      built: Retrospectiva do volume gerada e salva
-      noOpeningContext: Nenhum pacote de passagem encontrado do volume anterior
-    unresolvedListTitle: Fios abertos que seguem para o próximo volume
-  pov:
-    chapterTextLabel: Texto do capítulo para auditar
-    chapterTextPlaceholder: Cole trechos do capítulo para inspecionar vazamentos oniscientes…
-    characterLabel: Nome do personagem
-    characterPlaceholder: "ex.: Cheng Yuan"
-    checkedSummary: "{checked} afirmação(ões) cognitiva(s) verificada(s); {skipped} citação(ões) não localizada(s) ignorada(s)."
-    knowledgeKeyLabel: Pista ou segredo oculto
-    knowledgeKeyPlaceholder: "Ex.: mecanismo oculto da torre do sino"
-    leakTitle: "{count} vazamento(s) onisciente(s) de POV detectado(s)"
-    leakType:
-      mistaken-belief-violation: Violação de crença equivocada
-      unacquired-knowledge: Vazamento de informação não adquirida
-    passTitle: Nenhum vazamento onisciente de POV encontrado
-    quoteLabel: Citação literal (opcional)
-    quotePlaceholder: Deixe em branco para amostrar automaticamente o texto do capítulo
-    runButton: Executar auditoria anti-spoiler POV
-    subtitle: Verifica fronteiras de saber (sabido/desconhecido/equívoco) no capítulo atual para bloquear spoilers de POV.
-    title: Auditoria anti-spoiler POV
   draw:
     addDirection: Adicionar direção
     adoptAction: Usar esta versão
@@ -306,11 +258,11 @@ cocreation:
     removeDirection: Remover direção
     resultsTitle: Comparação de candidatos ({count})
     runButton: Gerar {count} variantes
-    subtitle: "Gere 2–10 variantes, compare aberturas ou teste vários ângulos e depois salve ou combine sua favorita"
+    subtitle: Gere 2–10 variantes, compare aberturas ou teste vários ângulos e depois salve ou combine sua favorita
     textOnlyBadge: Somente texto · 0 imagem
     title: Comparação de múltiplas versões
     toast:
-      adopted: '“{label}” salvo ({chars} caracteres)'
+      adopted: “{label}” salvo ({chars} caracteres)
     winnerBadge: Escolhida
     targetChapterLabel: Capítulo de destino
     targetChapterPlaceholder: Selecione um capítulo de destino
@@ -361,7 +313,7 @@ cocreation:
       hybridInstructionsPlaceholder: "ex.: Manter o gancho inicial da Variante 1 e encaixar o ritmo seco de diálogo da Variante 3..."
       hybridHint: Escolha ao menos 2 rascunhos para combinar em uma única versão e salvar diretamente.
       hybridSubmit: Sintetizar e Gravar
-      hybridSuccessToast: "Rascunho combinado salvo ({chars} caracteres)"
+      hybridSuccessToast: Rascunho combinado salvo ({chars} caracteres)
       critiqueAction: Criticar e Regerar
       critiqueTitle: Crítica → Memorizar Preferência e Gerar Novamente
       critiqueLabel: O que corrigir na próxima rodada
@@ -468,35 +420,133 @@ cocreation:
       compacted: Compactado
       other: Cortado por política
   delivery:
-    title: "Entrega de contexto"
-    subtitle: "Visualização somente leitura dos blocos e do orçamento usados nesta rodada de escrita"
-    refreshBtn: "Atualizar"
-    readOnlyNotice: "Apenas conferência. Não é possível editar ou salvar instruções aqui."
-    loading: "Carregando registro de entrega…"
-    emptyTitle: "Nenhum registro de entrega ainda"
-    emptyDesc: "Conclua uma redação de capítulo para ver os blocos incluídos ou cortados."
-    slotSelectAria: "Selecionar lote de snapshot"
+    title: Entrega de contexto
+    subtitle: Visualização somente leitura dos blocos e do orçamento usados nesta rodada de escrita
+    refreshBtn: Atualizar
+    readOnlyNotice: Apenas conferência. Não é possível editar ou salvar instruções aqui.
+    loading: Carregando registro de entrega…
+    emptyTitle: Nenhum registro de entrega ainda
+    emptyDesc: Conclua uma redação de capítulo para ver os blocos incluídos ou cortados.
+    slotSelectAria: Selecionar lote de snapshot
     slotOption: "Snapshot #{seq} ({tokens} Token)"
     episodeBadge: "Unidade do capítulo: {episode}"
-    episodeFallback: "Capítulo atual"
-    budgetBadge: "Est. {tokens} / {window} Token"
+    episodeFallback: Capítulo atual
+    budgetBadge: Est. {tokens} / {window} Token
     statusCount:
-      selected: "Selecionados {count}"
-      compressed: "Comprimidos {count}"
-      dropped: "Cortados {count}"
-      missing_required: "Obrigatórios ausentes {count}"
+      selected: Selecionados {count}
+      compressed: Comprimidos {count}
+      dropped: Cortados {count}
+      missing_required: Obrigatórios ausentes {count}
     mutedSlotsNotice: "Espaços auxiliares silenciados: {slots}"
-    blockMetrics: "Est. {tokens} Token · {chars} caract."
-    requiredTag: "Obrigatório"
-    reasonToggle: "Ver notas de tratamento"
+    blockMetrics: Est. {tokens} Token · {chars} caract.
+    requiredTag: Obrigatório
+    reasonToggle: Ver notas de tratamento
     status:
-      selected: "Selecionado"
-      compressed: "Comprimido"
-      dropped: "Cortado"
-      missing_required: "Obrigatório ausente"
+      selected: Selecionado
+      compressed: Comprimido
+      dropped: Cortado
+      missing_required: Obrigatório ausente
     block:
-      chapterNodes: "Nós e resumo do capítulo"
-      spatialWorldSim: "Estado espacial e do mundo"
-      writingRulesContract: "Regras e limites de escrita"
-      climaxDirective: "Guia de ritmo do clímax"
-      activeDecisions: "Decisões ativas"
+      chapterNodes: Nós e resumo do capítulo
+      spatialWorldSim: Estado espacial e do mundo
+      writingRulesContract: Regras e limites de escrita
+      climaxDirective: Guia de ritmo do clímax
+      activeDecisions: Decisões ativas
+  macroReview:
+    title: Central de revisão por etapa
+    subtitle: Faça primeiro uma checagem local gratuita e ative a leitura profunda quando quiser revisar ajustes, transições e destaques
+    scope:
+      unit: Revisão de unidade
+      volume: Revisão de volume
+      milestone: Marco geral
+    action:
+      runUnit: Revisar unidade
+      runVolume: Revisar volume
+      runMilestone: Revisar marco geral
+      cancelKeepChunks: Parar (manter blocos)
+      historyLabel: Relatórios salvos
+    status:
+      backfillProgress: Atualizando histórico {done}/{total}
+      runningPulse: Executando checagem local gratuita…
+      runningLayer2: Executando leitura profunda…
+      staleNotice: Capítulos ou ajustes mudaram. Vale rodar outra checagem gratuita.
+    empty:
+      title: Nenhum relatório ainda
+      desc: Clique acima para iniciar uma checagem local gratuita.
+    pulse:
+      title: Checagem gratuita e estimativa
+      subtitle: Varredura local concluída. Inicie a leitura profunda quando quiser visão de leitor e destaques.
+      freeBadge: Checagem gratuita
+      cachedBadge: Resultado em cache
+      kpiChapters: Capítulos
+      kpiFindings: Achados
+      kpiMainRatio: Trama principal
+      kpiBreathingRatio: Respiro autoral
+      coldStreakNotice: "{count} capítulos seguidos focados só na trama. Que tal um respiro pessoal em breve?"
+      sandboxReadonlyNotice: "Livro de demonstração somente leitura: checagem gratuita sem cobrança."
+      costEstimate: Est. {chunks} blocos · ~{tokens} tokens · {usd}
+      resumableChunks: "{count} blocos prontos para retomar"
+      startLayer2Btn: Iniciar leitura profunda
+      resumeLayer2Btn: Retomar leitura
+    severity:
+      info: Nota
+      warning: Atenção
+      blocker: Corrigir
+    issue:
+      homogenizedPlotSolution: Várias soluções ficaram parecidas.
+      powerCostInflation: Poder ou risco cresce mais rápido que o custo.
+      resourceScarcityEvaporation: Recursos escassos perderam pressão.
+      characterGrowthStagnation: A evolução de personagens estagnou.
+      characterToolization: Alguns personagens parecem funcionais demais.
+      characterVoiceDrift: A voz dos diálogos desviou do início.
+      worldAmnesiaZeroAftermath: Eventos grandes tiveram pouca repercussão.
+      zombieSettingAsset: Elementos fortes não estão sendo usados.
+      suspenseShelfLifeExpired: Mistérios abertos ficaram parados tempo demais.
+      epistemicGapStall: A diferença de informação não avança.
+      timelineDensityDistortion: O tempo da história não bate com os eventos.
+      proseStyleDrift: O tom do texto deslizou lentamente.
+      crossChapterAiClicheNgram: Expressões prontas se repetem entre capítulos.
+      depictionRepetitionFatigue: Descrições físicas comuns repetem demais.
+      depictionLongForgetGap: Personagens ou traços sumiram por muito tempo.
+      volumeSettlementWeak: O encerramento do volume pareceu fraco.
+      postVolumeSagRisk: O gancho para o próximo volume está baixo.
+      authorFlowColdStreak: Vários capítulos sem toque pessoal.
+      inkAllocationInverted: O fundo ofuscou o ponto principal.
+    col1:
+      title: Ajustes e pontes futuras
+      empty: Nenhum ajuste objetivo pendente.
+      retconBridge: Já há capítulos seguintes · faça ponte adiante
+      jumpToFix: Ir para o capítulo
+    col2:
+      title: Transição e revisão de plano
+      autoFactsTitle: Lembretes automáticos somente leitura
+      autoFactsEmpty: Nenhum lembrete automático.
+      mandatesTitle: Sugestões pendentes (marque para aplicar)
+      mandatesEmpty: Nenhuma sugestão pendente.
+      notesLabel: Notas e trechos favoritos
+      notesPlaceholder: Um item por linha…
+    col3:
+      title: Fôlego, gosto e destaques
+      refusalDegraded: Alguns blocos foram degradados por segurança.
+      pullTitle: Vontade de seguir lendo
+      tasteTitle: Entrega do gosto principal
+      livingTitle: Vitalidade vs rotina
+      emotionFlowTitle: Equilíbrio emocional
+      layer2Pending: A leitura profunda ainda não foi iniciada.
+      conflictsTitle: "Sinais opostos: você decide"
+      layer1Label: Sinal objetivo
+      layer2Label: Impressão leitora
+      pickLayer1: Seguir objetivo
+      pickLayer2: Seguir leitora
+      highlightsTitle: Trechos de destaque
+      promoteBtn: Salvar nos exemplos
+      promoted: Salvo
+    telemetry:
+      title: Diagnóstico avançado · rastreio do sistema
+      empty: Nenhum registro ainda.
+    toast:
+      layer2Done: Leitura profunda concluída
+      cancelled: Parado; blocos concluídos mantidos
+      jumped: Você foi para o capítulo {order}
+      notesSaved: Notas salvas
+      highlightPromoted: Destaque salvo nos exemplos

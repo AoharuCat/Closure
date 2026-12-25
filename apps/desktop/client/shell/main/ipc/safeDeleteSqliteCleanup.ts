@@ -6,6 +6,7 @@ import {
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
 } from '@closure/storage-engine/db/projectDatabase';
+import { cleanChapterExposureAndMacroStale } from '../db/derivedIndexExposureHelper';
 import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
 import { reflectMentalModelsInDb } from '@closure/storage-engine/runtime/hindsight/reflect';
 import {
@@ -38,12 +39,7 @@ function hasTable(db: Database.Database, tableName: string): boolean {
   return Boolean(row);
 }
 
-/**
- * Exact setting-card SQLite cleanup (never uses prefix LIKE that could hit `char-10` when deleting `char-1`).
- * Cleans and backs up `closure_entry`, `closure_vector_payload`, `entry_vec`, `closure_world_subject`
- * (including `source_card_id`), `closure_world_patch`, `closure_world_checkpoint`, `closure_mention`,
- * `closure_relation`, and `closure_craft_distill`, then invalidates SDK-NWM generations.
- */
+/** Exact setting-card SQLite cleanup (never uses prefix LIKE that could hit `char-10`). */
 export function cleanSettingCardDerivedStateInSqlite(
   db: Database.Database,
   projectId: string,
@@ -257,7 +253,7 @@ function buildChapterOrderMapForTemporalCleanup(
       );
       sorted.forEach((ch, idx) => {
         if (typeof ch.id === 'string' && ch.id.trim() && !orderOf.has(ch.id.trim())) {
-          orderOf.set(ch.id.trim(), idx);
+          orderOf.set(ch.id.trim(), idx + 1);
         }
       });
     }
@@ -392,9 +388,10 @@ export function cleanChapterDerivedStateInProjectSqlite(
     Boolean(projectPath?.trim() && chapterId?.trim()) && !isShowcaseSandboxTarget(projectPath);
 
   db.transaction(() => {
-    const chapterOrderMap = hasTable(db, 'project_temporal_facts')
-      ? buildChapterOrderMapForTemporalCleanup(db, projectPath)
-      : new Map<string, number>();
+    const chapterOrderMap =
+      hasTable(db, 'project_temporal_facts') || hasTable(db, 'project_macro_reviews')
+        ? buildChapterOrderMapForTemporalCleanup(db, projectPath)
+        : new Map<string, number>();
 
     if (hasTable(db, 'derived_index_chunks')) {
       totalChanges += db
@@ -519,12 +516,14 @@ export function cleanChapterDerivedStateInProjectSqlite(
       totalChanges += db
         .prepare(
           `UPDATE project_foreshadow_items
-           SET resolved_chapter_id = NULL,
-               resolved_chapter_order = NULL,
+           SET resolved_chapter_id = NULL, resolved_chapter_order = NULL,
                status = CASE WHEN status = 'resolved' THEN 'planted' ELSE status END
            WHERE resolved_chapter_id = ?`,
         )
         .run(chapterId).changes;
+    }
+    if (hasTable(db, 'project_depiction_exposure') || hasTable(db, 'project_macro_reviews')) {
+      totalChanges += cleanChapterExposureAndMacroStale(db, chapterId, chapterOrderMap);
     }
 
     // Atomic Hindsight chapter-scoped cleanup inside the same `workspace.sqlite` transaction.

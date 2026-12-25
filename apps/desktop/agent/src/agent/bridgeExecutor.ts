@@ -104,7 +104,6 @@ export const BRIDGE_TOOL_FACE_PARITY: readonly string[] = [
   'record_episode_mentions',
   'degrade_episode_mentions',
   'arc_ledger_update',
-  'record_arc_audit',
   'growth_curve_update',
   'pacing_curve_update',
   'emotion_curve_update',

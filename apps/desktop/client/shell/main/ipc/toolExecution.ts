@@ -145,12 +145,7 @@ import {
   promiseLedgerUpdateHandler,
   queryPromiseHandler,
 } from './toolHandlers/promiseLedgerHandlers';
-import {
-  arcLedgerUpdateHandler,
-  queryArcHandler,
-  queryArcSummaryHandler,
-  recordArcAuditHandler,
-} from './toolHandlers/arcLedgerHandlers';
+import { arcLedgerUpdateHandler, queryArcHandler } from './toolHandlers/arcLedgerHandlers';
 import { fitSourceOccurrenceOutputBudget } from './toolHandlers/groundedBeatOccurrences';
 import {
   amendWorldStateHandler,
@@ -452,20 +447,9 @@ register('query_promise', queryPromiseHandler);
 register('promise_ledger_update', promiseLedgerUpdateHandler);
 
 // Story 8.2 arc ledger（长程连贯 audit，design §2/§5）。arc_registry creative field（写手 LLM 写时
-// 声明的弧节拍 advance/close，mirror promise_registry 归属——非 closure_* 派生表）+ closure_arc_summary
-// DERIVED 弧审快照。Mirror promise_ledger_update：query_arc 读 beats（episodeId/arcRef 收窄 + 最近窗
-// cap 200）；arc_ledger_update bounded action（add_beat，同 episodeId+arcRef+action 幂等覆盖）经
-// applyArcLedgerActions 投影 → autoApply 双档（emergence 直落 / field_patch envelope 人审）；
-// query_arc_summary 读物化弧审（每弧最新，project registry id 解析 mirror query_chapter_summary）。
-// agent 侧 builtin（remoteToolProxy 三件）+ toolPolicy / agentDiffSlice WRITE_TOOLS 登记归 Step 3
-// （B01 三处同步 checklist——本文件是第 1 处）。
+// 声明的弧节拍 advance/close，mirror promise_registry 归属——非 closure_* 派生表）。
 register('query_arc', queryArcHandler);
 register('arc_ledger_update', arcLedgerUpdateHandler);
-register('query_arc_summary', queryArcSummaryHandler);
-// record_arc_audit：arc-audit-agent 产物（ArcAuditResult）upsert closure_arc_summary DERIVED 表（关口
-// 大审/停滞专注审收尾，write_chapter post-settle 程序化调用非 LLM 直接调——autoApply 语义，无人审：
-// DERIVED 快照可 drop 重跑重建，mirror materialize_chapter_summary 链内写工具定位，不进 toolPolicy 门）。
-register('record_arc_audit', recordArcAuditHandler);
 
 // Story 7.4 cross-chapter feedback ledger (ADR-3 / design §2.2). Independent
 // persistence layer (NOT project.yaml) relaying chain artifacts across chapter
@@ -912,7 +896,6 @@ const hindsightReadSummaryHandler: ToolHandler = async (ctx) => {
 const WORKBENCH_DERIVED_WRITES = new Set([
   'materialize_chapter_summary',
   'build_world_snapshot',
-  'record_arc_audit',
   'feedback_ledger_write',
   'promote_research_cache',
 ]);
@@ -959,7 +942,7 @@ const NON_MUTATING_PROPOSAL_OR_READ_TOOLS = new Set([
   ...DEEP_INQUIRY_COMMAND_TOOL_IDS,
 ]);
 const NARRATIVE_READ_TOOLS = new Set(
-  'query_story query_relations query_world_state query_world_slice query_cognition query_cognition_graph build_world_snapshot query_chapter_summary query_mentions query_promise query_arc query_arc_summary find_world_refs catalog_entries get_entry chapter_archive_read review_existing_chapter review_episode_batch outline_read emotion_curve_read info_release_map_read feedback_ledger_read memory_query growth_curve_read pacing_curve_read'.split(
+  'query_story query_relations query_world_state query_world_slice query_cognition query_cognition_graph build_world_snapshot query_chapter_summary query_mentions query_promise query_arc find_world_refs catalog_entries get_entry chapter_archive_read review_existing_chapter review_episode_batch outline_read emotion_curve_read info_release_map_read feedback_ledger_read memory_query growth_curve_read pacing_curve_read'.split(
     ' ',
   ),
 );
@@ -2153,7 +2136,6 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         'promise_ledger_update',
         'arc_ledger_update',
         'record_episode_mentions',
-        'record_arc_audit',
         'relationship_graph_update',
         'relationship_graph_apply',
       ].includes(toolId) ||

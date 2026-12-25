@@ -286,7 +286,6 @@ export const dispatchCouncilMemberTool = defineTool({
       const {
         content,
         terminal: _terminal,
-        nativeArcLocator: _arc,
         nativeAtlasSyncReviewLocator: _atlas,
         ...identity
       } = result;

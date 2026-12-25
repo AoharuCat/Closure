@@ -265,7 +265,6 @@ export {
   formatStorySyncChapterLabel,
   STORY_SYNC_REVIEW_CAP,
 } from './tool/writeChapter/storySyncAndSuspension';
-export { parseArcAuditOutput } from './tool/writeChapter/arcAuditPostSettle';
 export { prepareChapterChainSession } from './tool/writeChapter/prepareChainSession';
 export {
   loadChainProjectInput,
@@ -668,37 +667,9 @@ export {
 } from './runtime/storyContextCompiler';
 export { loadSafeAtlasPreloadSync } from './nodes/world-sim-precheck';
 export {
-  DRAFT_SIDE_NOTES_ARTIFACT_KEY,
-  TAVERN_CAMERA_DIMENSION_SLOTS,
-  TAVERN_NEGOTIABLE_SLOTS_BY_ROLE,
-  TAVERN_PROSE_NEGOTIABLE_SLOTS,
-  TAVERN_PROTECTED_CORE_SLOTS,
-  TAVERN_RELAXED_AUDIT_DIMENSIONS_ARTIFACT_KEY,
-  TAVERN_SOVEREIGNTY_ARTIFACT_KEY,
-  buildPureProseDraftRetryPrompt,
-  buildPureProsePhase2FormatLines,
-  buildStyleYieldAuditNotice,
-  hasRelaxedProseScaleDimensions,
-  isProtectedCoreSlot,
-  isPureProsePhase2Active,
-  normalizeMutedClosureSlotsInput,
-  normalizeNegotiableClosureSlot,
-  parsePureProsePhase2Output,
-  readTavernSovereigntyFromArtifacts,
-  resolveEffectiveRelaxedAuditDimensions,
-  resolveMutedClosureSlots,
-  resolveRelaxedAuditDimensionsFromArtifacts,
-  rewritePureProseOutputDirectiveInPrefix,
-  type ParsedPureProsePhase2Output,
-  type TavernCameraDimensionSlot,
-  type TavernNegotiableSlotId,
-  type TavernProtectedCoreSlotId,
-  type TavernPureProseSideNote,
-  type TavernSovereigntyRuntimeOptions,
-} from './runtime/tavernSovereignty';
-export {
   ATLAS_READ_TOOL_IDS,
   atlasAgentReadSchemas,
   type AtlasAgentView,
   type AtlasReadToolId,
 } from './tool/atlas-tools';
+export * from './authorialExports';

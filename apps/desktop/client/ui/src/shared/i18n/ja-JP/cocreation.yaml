@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: 操作に失敗しました。しばらくしてからもう一度お試しください
@@ -31,10 +29,10 @@ cocreation:
     safeRename: 全編セーフリネーム
     safeRenameTooltip: 競合ガードとワンクリック取り消し付きで、章や設定を横断して安全に名称変更します
     styleLearning: 改稿文体学習
-    volumeRetrospective: 巻末振り返り・POV監査
     writingMenu: 共創ツール
     writingMenuTooltip: 文体学習、ローカル記憶検索、伏線ガント、巻末振り返り、複数案比較を開く
-    contextDelivery: "コンテキスト投入の内訳"
+    contextDelivery: コンテキスト投入の内訳
+    macroReview: 段階チェックセンター
   style:
     afterTextLabel: 著者決定稿
     afterTextPlaceholder: 修正後の決定稿を貼り付けまたは入力…
@@ -129,7 +127,7 @@ cocreation:
       L3: L3 戦術リコール
     tiersTitle: 階層別容量予算
     title: ローカル記憶検索プレビュー
-    totalTokensBadge: "推定 {tokens} 枠"
+    totalTokensBadge: 推定 {tokens} 枠
     trackBadge: トラック：{track}
     truncated: 切り詰め済み
     zeroCostHint: ローカル索引のみでリアルタイムにシミュレーションするため、モデル課金は発生しません。
@@ -161,13 +159,13 @@ cocreation:
       cleared: 現在のセッションのコンテキストスロットを消去しました
     turnMeta: ターン {turnId} · SHA {sha}
     exemplars:
-      title: "文体サンプル適用サマリー"
-      densityBadge: "密度：{tier}"
-      abstractMutedBadge: "抽象的な文体指示はミュート中"
-      pinnedStat: "固定 {count} 件（{chars} 文字）"
-      dynamicStat: "動的 {count} 件（{chars} 文字）"
-      slotPinned: "固定"
-      slotDynamic: "動的"
+      title: 文体サンプル適用サマリー
+      densityBadge: 密度：{tier}
+      abstractMutedBadge: 抽象的な文体指示はミュート中
+      pinnedStat: 固定 {count} 件（{chars} 文字）
+      dynamicStat: 動的 {count} 件（{chars} 文字）
+      slotPinned: 固定
+      slotDynamic: 動的
   foreshadow:
     addButton: 伏線・情報差を追加
     badge:
@@ -224,52 +222,6 @@ cocreation:
     threadColumn: 伏線スレッド
     toast:
       saved: 伏線スレッドを保存しました
-  retro:
-    buildButton: この巻の振り返りを生成
-    carryOverCount: "{count} 件を引き継ぎ"
-    field:
-      endChapter: 終了章
-      startChapter: 開始章
-      volumeIndex: 巻番号
-      volumeTitle: 巻タイトル（任意）
-      volumeTitlePlaceholder: 例：第1巻 潜龍の章
-    growthTitle: この巻でのキャラ状態推移
-    handoffTitle: 次巻冒頭引き継ぎパックのプレビュー
-    kpi:
-      fulfillment: 約束回収率
-      growthCount: キャラ変化数
-      infoGaps: 未解消の情報差
-      unresolved: 未回収の伏線
-    loadNextOpening: 次巻冒頭パックをプレビュー
-    nextOpeningTitle: 第 {volume} 巻 冒頭引き継ぎコンテキスト
-    pacing:
-      empty: この巻範囲にアーカイブ済みの章文字数データはまだありません。
-      summary: 全 {chapterCount} 章、平均 {avgWordCountPerChapter} 文字（範囲 {minWordCount}–{maxWordCount} 文字）、未回収スレッド {unresolvedThreadCount} 件。
-    pacingTitle: 構造化テンポ評価
-    subtitle: 未回収の伏線・キャラ状態変化・約束の回収率・次巻への引き継ぎをまとめます
-    title: 巻末振り返り・整合性監査
-    toast:
-      built: 巻末振り返りレポートを生成・保存しました
-      noOpeningContext: 前巻から引き継げる冒頭コンテキストが見つかりませんでした
-    unresolvedListTitle: 次巻へ持ち越す未回収の手がかり
-  pov:
-    chapterTextLabel: 監査対象の章本文
-    chapterTextPlaceholder: 視点漏れをチェックしたい本文を貼り付け…
-    characterLabel: キャラクター名
-    characterPlaceholder: 例：程遠
-    checkedSummary: "{checked} 件の認知主張を検証し、未特定引用 {skipped} 件をスキップしました。"
-    knowledgeKeyLabel: 確認したい秘密・手がかり
-    knowledgeKeyPlaceholder: 例：隠し扉の仕組み
-    leakTitle: "{count} 件の POV 神視点ネタバレ違反を検出"
-    leakType:
-      mistaken-belief-violation: 誤認状態との矛盾
-      unacquired-knowledge: 未取得情報の先行漏洩
-    passTitle: POV 神視点ネタバレは検出されませんでした
-    quoteLabel: 原文引用（任意）
-    quotePlaceholder: 空欄の場合、章本文から抜粋して検証します
-    runButton: 視点ネタバレ監査を実行
-    subtitle: 現在章の地平線におけるキャラの既知／未知／誤認境界に基づき、神視点のネタバレを防ぎます。
-    title: 視点ネタバレ監査
   draw:
     addDirection: 方向を追加
     adoptAction: この案を採用
@@ -310,7 +262,7 @@ cocreation:
     textOnlyBadge: テキスト専用 · 画像生成なし
     title: 複数案ガチャ比較
     toast:
-      adopted: "「{label}」を保存しました（{chars} 文字）"
+      adopted: 「{label}」を保存しました（{chars} 文字）
     winnerBadge: 採用案
     targetChapterLabel: 書き込み先の章
     targetChapterPlaceholder: 書き込み先の章を選択してください
@@ -361,7 +313,7 @@ cocreation:
       hybridInstructionsPlaceholder: 例：案1のサスペンスある冒頭を採用し、案3の硬質な会話テンポへ繋ぐ…
       hybridHint: 2案以上選ぶと1つの稿に統合してそのまま保存します。
       hybridSubmit: 融合して対象章へ書き込む
-      hybridSuccessToast: "統合稿を保存しました（{chars} 文字）"
+      hybridSuccessToast: 統合稿を保存しました（{chars} 文字）
       critiqueAction: 批評して再ドロー
       critiqueTitle: 批評フィードバック → 好みに記憶して再ドロー
       critiqueLabel: 今回の不満点 / 次の生成への改善指示
@@ -468,35 +420,133 @@ cocreation:
       compacted: 圧縮・統合済み
       other: ポリシーにより除外
   delivery:
-    title: "コンテキスト投入の内訳"
-    subtitle: "今回の執筆で実際に投入された資料ブロックと予算状況を読み取り専用で確認します"
-    refreshBtn: "更新"
-    readOnlyNotice: "確認専用です。ここでプロンプトを編集・保存することはできません。"
-    loading: "投入レポートを読み込み中…"
-    emptyTitle: "投入レポートはまだありません"
-    emptyDesc: "執筆を1回完了すると、実際に使われた資料ブロックと削減状況が表示されます。"
-    slotSelectAria: "スナップショットを選択"
+    title: コンテキスト投入の内訳
+    subtitle: 今回の執筆で実際に投入された資料ブロックと予算状況を読み取り専用で確認します
+    refreshBtn: 更新
+    readOnlyNotice: 確認専用です。ここでプロンプトを編集・保存することはできません。
+    loading: 投入レポートを読み込み中…
+    emptyTitle: 投入レポートはまだありません
+    emptyDesc: 執筆を1回完了すると、実際に使われた資料ブロックと削減状況が表示されます。
+    slotSelectAria: スナップショットを選択
     slotOption: "スナップショット #{seq}（{tokens} Token）"
-    episodeBadge: "対象単位：{episode}"
-    episodeFallback: "現在の章"
-    budgetBadge: "推定 {tokens} / {window} Token"
+    episodeBadge: 対象単位：{episode}
+    episodeFallback: 現在の章
+    budgetBadge: 推定 {tokens} / {window} Token
     statusCount:
-      selected: "採用 {count}"
-      compressed: "圧縮 {count}"
-      dropped: "削減 {count}"
-      missing_required: "必須不足 {count}"
-    mutedSlotsNotice: "無音化された補助枠：{slots}"
-    blockMetrics: "推定 {tokens} Token · {chars} 文字"
-    requiredTag: "必須"
-    reasonToggle: "処理の説明を表示"
+      selected: 採用 {count}
+      compressed: 圧縮 {count}
+      dropped: 削減 {count}
+      missing_required: 必須不足 {count}
+    mutedSlotsNotice: 無音化された補助枠：{slots}
+    blockMetrics: 推定 {tokens} Token · {chars} 文字
+    requiredTag: 必須
+    reasonToggle: 処理の説明を表示
     status:
-      selected: "採用"
-      compressed: "圧縮"
-      dropped: "削減"
-      missing_required: "必須不足"
+      selected: 採用
+      compressed: 圧縮
+      dropped: 削減
+      missing_required: 必須不足
     block:
-      chapterNodes: "章の構成ノードと概要"
-      spatialWorldSim: "空間と世界の状態"
-      writingRulesContract: "執筆ルールと制約"
-      climaxDirective: "山場のテンポ指針"
-      activeDecisions: "有効な決定記録"
+      chapterNodes: 章の構成ノードと概要
+      spatialWorldSim: 空間と世界の状態
+      writingRulesContract: 執筆ルールと制約
+      climaxDirective: 山場のテンポ指針
+      activeDecisions: 有効な決定記録
+  macroReview:
+    title: 段階チェックセンター
+    subtitle: 無料のローカル簡易チェックの後に必要なときだけ深読みを実行し、課題確認・引き継ぎ・名場面保存をまとめて行えます
+    scope:
+      unit: ユニット点検
+      volume: 巻点検
+      milestone: 全編マイルストーン
+    action:
+      runUnit: ユニット点検
+      runVolume: 巻点検
+      runMilestone: 全編マイルストーン点検
+      cancelKeepChunks: 中止（完了チャンクを保持）
+      historyLabel: 保存済みレポート
+    status:
+      backfillProgress: 履歴データ補完 {done}/{total}
+      runningPulse: 無料のローカル簡易チェックを実行中…
+      runningLayer2: 深読みレビューを実行中…
+      staleNotice: 章や設定が更新されました。無料チェックの再実行をおすすめします。
+    empty:
+      title: まだ点検レポートがありません
+      desc: 上のボタンから無料ローカル簡易チェックを開始してください。
+    pulse:
+      title: 無料簡易チェックと費用見積もり
+      subtitle: ローカルスキャンが完了しました。読者目線の感想や名場面抽出が必要なときに深読みを開始できます。
+      freeBadge: 無料チェック
+      cachedBadge: 未変更結果を再利用
+      kpiChapters: 対象章数
+      kpiFindings: 検出数
+      kpiMainRatio: 本筋比率
+      kpiBreathingRatio: 余白比率
+      coldStreakNotice: "{count}章連続で進行重視が続いています。次は好みの余韻を少し添えてみてください。"
+      sandboxReadonlyNotice: 読み取り専用のデモ作品のため、課金や書き込みなしで無料チェックのみ利用できます。
+      costEstimate: 約 {chunks} 分割 · 約 {tokens} Token · {usd}
+      resumableChunks: 完了済み {count} 分割から再開可能
+      startLayer2Btn: 深読みレビューを開始
+      resumeLayer2Btn: 途中から再開
+    severity:
+      info: 参考
+      warning: 注意
+      blocker: 要修正
+    issue:
+      homogenizedPlotSolution: 複数の展開や解決方法が似通っています。
+      powerCostInflation: 能力や危機の上昇に対し代償が軽くなっています。
+      resourceScarcityEvaporation: 希少資源の制約が薄れています。
+      characterGrowthStagnation: 主要人物の変化が停滞しています。
+      characterToolization: 一部人物が機能的になりすぎています。
+      characterVoiceDrift: 人物の口調が序盤からぶれています。
+      worldAmnesiaZeroAftermath: 大きな出来事の余波が見えにくくなっています。
+      zombieSettingAsset: 強調した設定や道具が活用されていません。
+      suspenseShelfLifeExpired: 伏線や謎が長く放置されています。
+      epistemicGapStall: 読者との情報差が停滞しています。
+      timelineDensityDistortion: 作中時間と出来事の密度が合いません。
+      proseStyleDrift: 文体のトーンが徐々にずれています。
+      crossChapterAiClicheNgram: 章をまたいで決まり文句が繰り返されています。
+      depictionRepetitionFatigue: おなじみの外見描写が近接して重複しています。
+      depictionLongForgetGap: 重要な人物や特徴が長く触れられていません。
+      volumeSettlementWeak: 巻末の決着の手応えがやや弱めです。
+      postVolumeSagRisk: 次巻への動機づけがやや弱めです。
+      authorFlowColdStreak: 数章続けて好みの温度感が薄れています。
+      inkAllocationInverted: 背景説明が中心の見せ場を圧迫しています。
+    col1:
+      title: 修正点とつなぎ案
+      empty: 客観的な修正点は見つかりませんでした。
+      retconBridge: 後続章あり・前方で補完推奨
+      jumpToFix: 章へ移動して調整
+    col2:
+      title: 次段階への引き継ぎと改稿
+      autoFactsTitle: 自動反映される事実メモ
+      autoFactsEmpty: 自動メモはありません。
+      mandatesTitle: 確認待ちの改稿提案（チェックで反映）
+      mandatesEmpty: 確認待ちの提案はありません。
+      notesLabel: メモと残したい名場面
+      notesPlaceholder: 1行につき1件で記入…
+    col3:
+      title: 牽引力・偏愛度・名場面
+      refusalDegraded: 一部チャンクは安全制限により簡易化されました。
+      pullTitle: 読み進めたい力と転換点
+      tasteTitle: コアな好みの充足度
+      livingTitle: 生きた筆致と疲労感
+      emotionFlowTitle: 緩急と感情の流れ
+      layer2Pending: 深読みレビューはまだ実行されていません。
+      conflictsTitle: 方向の違い・選択してください
+      layer1Label: 客観シグナル
+      layer2Label: 読者印象
+      pickLayer1: 客観を採用
+      pickLayer2: 読者印象を採用
+      highlightsTitle: 名場面候補
+      promoteBtn: お手本庫へ追加
+      promoted: 追加済み
+    telemetry:
+      title: 高度診断・システム追跡
+      empty: 追跡記録はまだありません。
+    toast:
+      layer2Done: 深読みレビューが完了しました
+      cancelled: 中止し、完了済みチャンクを保持しました
+      jumped: 第 {order} 章へ移動しました
+      notesSaved: メモを保存しました
+      highlightPromoted: 名場面をお手本庫に追加しました

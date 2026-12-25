@@ -16,7 +16,6 @@ import {
   clearPendingStorySyncDraftNotice,
   recordPendingStorySyncDraftNotice,
 } from '../batch-state';
-import { formatArcAuditCancelled, runArcAuditPostSettle } from './arcAuditPostSettle';
 import { persistCandidateTitlesToProjectYaml } from './dualTrackAndProjectLock';
 import { readPlanEscalate, type writeChapterParams } from './paramsAndProjectInput';
 import { triggerMilestoneCheckpointBestEffort } from './preWriteValveInput';
@@ -435,27 +434,6 @@ export async function settleChapterPostWrite(args: {
   }
 
   if (!isPaused) {
-    try {
-      const arcAuditLines = await runArcAuditPostSettle({
-        summary,
-        ctx,
-        episodeId: params.episodeId,
-        episodeOutlines: project.episode_outlines,
-        sceneGraph: initialArtifacts['scene_graph'] as SceneGraph | undefined,
-        outlinePhases: project.outlinePhases,
-        storyUnits: project.outlineV2?.story_units,
-        assetCards: project.asset_cards,
-        growthCurvesRaw: project.growth_curve,
-        relationshipGraph: project.relationship_graph as RelationshipGraph | undefined,
-      });
-      lines.push(...arcAuditLines);
-    } catch (error) {
-      if (!ctx.abort.aborted) throw error;
-      lines.push(...formatArcAuditCancelled('post-settle'));
-    }
-    if (ctx.abort.aborted) {
-      return { title: `write_chapter: ${params.episodeId}`, output: lines.join('\n'), metadata };
-    }
     await writeLintChapterLedger({
       projectPath: ctx.projectPath,
       chapterId:

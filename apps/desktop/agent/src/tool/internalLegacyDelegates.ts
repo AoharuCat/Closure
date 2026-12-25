@@ -12,7 +12,6 @@ import {
   growthCurveReadInputSchema,
   pacingCurveReadInputSchema,
   queryArcRequestSchema,
-  queryArcSummaryRequestSchema,
   queryChapterSummaryRequestSchema,
   queryMentionsRequestSchema,
   queryPromiseRequestSchema,
@@ -181,11 +180,6 @@ export function registerInternalLegacyReadDelegates(): void {
       id: 'query_arc',
       description: INTERNAL_DELEGATE_DESC,
       parameters: queryArcRequestSchema,
-    }),
-    remoteToolProxy({
-      id: 'query_arc_summary',
-      description: INTERNAL_DELEGATE_DESC,
-      parameters: queryArcSummaryRequestSchema,
     }),
     remoteToolProxy({
       id: 'emotion_curve_read',

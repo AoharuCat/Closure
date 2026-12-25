@@ -2839,7 +2839,6 @@ export class PiGatewayServices {
     const { recordNativePhysicalOperandsInTx } = await import('./nativePreparationWitness');
     await this.adapter.transactionSyncQueued((tx) => {
       recordNativePhysicalOperandsInTx(tx, witness, prepared.physicalOperands);
-      observers?.recordArcHttpInputInTx?.(tx, witness, protocol, body, prepared);
       observers?.recordAtlasSyncHttpInputInTx?.(tx, witness, protocol, body, prepared);
     });
   }

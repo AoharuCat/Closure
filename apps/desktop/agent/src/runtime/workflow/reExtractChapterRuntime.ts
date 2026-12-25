@@ -29,7 +29,6 @@ import {
   readProjectDocumentAssembled,
 } from '../../tool/readShardedProjectYaml';
 import { registry } from '../../tool/registry';
-import { runArcAuditPostSettle } from '../../tool/writeChapter/arcAuditPostSettle';
 import { projectCharacterGraphEdges } from '../../tool/writeChapter/paramsAndProjectInput';
 import { runChain, summarizeRunSnapshot } from '../chainRunner';
 import {
@@ -350,31 +349,6 @@ export const reExtractChapterImpl = (
             err: err instanceof Error ? err.message : String(err),
           },
           'reExtractChapter: writeLintChapterLedger failed (best-effort continue)',
-        );
-      }
-      try {
-        const arcSummary = summarizeRunSnapshot(snapshot);
-        await runArcAuditPostSettle({
-          summary: arcSummary,
-          ctx: { sessionId: parentSessionId, projectPath, abort: signal },
-          episodeId,
-          episodeOutlines,
-          sceneGraph: initialArtifacts['scene_graph'] as SceneGraph | undefined,
-          outlinePhases: resolvedOutlinePhases,
-          storyUnits: outlineV2Obj?.story_units,
-          assetCards: initialArtifacts.asset_cards as ChapterChainProjectInput['asset_cards'],
-          growthCurvesRaw: initialArtifacts.growth_curve,
-          relationshipGraph: initialArtifacts.relationship_graph as RelationshipGraph | undefined,
-        });
-      } catch (err) {
-        logger.warn(
-          {
-            projectPath,
-            chapterId,
-            episodeId,
-            err: err instanceof Error ? err.message : String(err),
-          },
-          'reExtractChapter: arc audit post-settle skipped (best-effort continue)',
         );
       }
     }

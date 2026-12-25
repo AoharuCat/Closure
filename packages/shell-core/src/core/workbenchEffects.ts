@@ -2,7 +2,6 @@ import path from 'node:path';
 import {
   publishWorldGenerationRequestSchema,
   writeWorldStateRequestSchema,
-  recordArcAuditRequestSchema,
   type WorkbenchTarget,
 } from '@closure/shared-contracts';
 import { resolveSettingMdTarget, slugifySettingDoc } from './settingSlug';
@@ -39,10 +38,6 @@ export function workbenchEffectTargets(
       targets.push({ domain: 'field', id: 'world_setting' });
     if (!targets.length) throw new Error('workbench-effect-target-required');
     return targets;
-  }
-  if (toolId === 'record_arc_audit') {
-    const audit = recordArcAuditRequestSchema.parse(params);
-    return [{ domain: 'derived', id: audit.result.arcRef }];
   }
   if (toolId === 'atlas_edit' || toolId === 'atlas_operation' || toolId === 'atlas_sync_apply')
     return [{ domain: 'file', id: 'maps/atlas.json' }];

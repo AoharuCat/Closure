@@ -25,7 +25,6 @@ import {
   plotRulerProfileSchema,
   promiseLifecycleActionSchema,
   ratingCeilingPairSchema,
-  recordArcAuditRequestSchema,
   recordEpisodeMentionsRequestSchema,
   sceneGraphActionSchema,
   screenwritingBlueprintCommitInputSchema,
@@ -990,20 +989,6 @@ export function registerBuiltinTools() {
       description:
         'Apply bounded edits (add_beat with episodeId, episodeIndex, arcRef, arcKind [volume|line|growth], and action [advance|close]; close requires grounding prose quote) to the narrative arc beat ledger under host-authorized direct execution. Upserts idempotently by (arcRef, episodeId, action); refuses if authorization is missing or the field is locked.',
       parameters: arcLedgerUpdateRequestSchema,
-    }),
-  );
-
-  // query_arc_summary：读物化弧审快照（closure_arc_summary DERIVED——关口大审/停滞专注审产物），缺省每弧
-  // 最新一行。读工具。
-
-  // record_arc_audit：arc-audit-agent 产物落 closure_arc_summary DERIVED 表（write_chapter post-settle
-  // 程序化调用，非 LLM 直接调；autoApply 语义——DERIVED 快照可 drop 重建，无人审语义）。
-  registry.register(
-    remoteToolProxy({
-      id: 'record_arc_audit',
-      description:
-        'Store a volume or arc audit summary and its six-dimension findings (idempotent upsert by arc_ref, audit_kind, and to_episode_index). Called automatically during chapter post-settlement.',
-      parameters: recordArcAuditRequestSchema,
     }),
   );
 

@@ -242,7 +242,6 @@ export interface WorkflowRuntime {
   observeNativeChapterWorldSource: NonNullable<SkillExecutorRef['observeNativeChapterWorldSource']>;
   readWorkbenchDiscussion: NonNullable<SkillExecutorRef['readWorkbenchDiscussion']>;
   runResearchReport: NonNullable<SkillExecutorRef['runResearchReport']>;
-  runChapterArcAuditAction: NonNullable<SkillExecutorRef['runChapterArcAuditAction']>;
   runAgentWithExplicitSystem(
     parentSessionId: string,
     role: string,

@@ -412,23 +412,9 @@ export type PiNativeTurnResult =
 
 // ── child（per-dispatch conversation；同项目 Harness/Storage）──
 
-/** Main reopens this locator; it carries no authority or supplied result. */
-export interface PiNativeCompletedArcAuditLocator {
-  readonly operation: PiNativeOperationRef;
-  readonly conversationId: string;
-  readonly requestId: string;
-  readonly answerEntryId: string;
-}
-export interface PiNativeArcAuditRequest {
-  readonly auditKind: 'closure' | 'stagnation';
-  readonly arcRef: string;
-  readonly arcKind: 'volume' | 'line' | 'growth' | 'unit';
-  readonly span: { readonly fromEpisodeIndex: number; readonly toEpisodeIndex: number };
-}
 export interface PiNativeChildInput {
   readonly prepareSolverTools?: PiNativeEnhancedGoalConsumer['prepareSolverTools'];
   readonly atlasSyncReview?: import('./atlas-sync-review').PiNativeAtlasSyncReviewRequest;
-  readonly arcAudit?: PiNativeArcAuditRequest;
   readonly discussionClaim?: import('./workbench-discussion').PiNativeDiscussionClaim;
   /** Host resolves the exact completed predecessor's native answer cutoff; no caller history seed. */
   readonly contextContinuation?: { readonly sessionId: string; readonly requestId: string };
@@ -491,7 +477,6 @@ export type PiNativeChildResult =
       readonly nativeConversationId: string;
       readonly enhancedGoal?: PiNativeEnhancedGoalRef;
       readonly atlasSyncReviewLocator?: import('./atlas-sync-review').PiNativeCompletedAtlasSyncReviewLocator;
-      readonly arcAuditLocator?: PiNativeCompletedArcAuditLocator;
       readonly operation?: PiNativeOperationRef;
       readonly stopReason?: string;
       readonly committedRounds?: number;
@@ -1049,8 +1034,7 @@ export interface PiNativeChapterSourceReadReceipt {
   readonly delivered: { readonly sha256: string; readonly bytes: number };
 }
 export type PiNativeChapterSourceReceipt =
-  | PiNativeChapterSourceMutationReceipt
-  | PiNativeChapterSourceReadReceipt;
+  PiNativeChapterSourceMutationReceipt | PiNativeChapterSourceReadReceipt;
 /** Opaque, main-created synchronous intake capture; objects fabricated by callers refuse. */
 export interface PiNativeOperationCapture {
   readonly kind: 'native-operation-capture';

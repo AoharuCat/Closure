@@ -243,7 +243,7 @@ const TOOL_DOMAIN_RULES: ReadonlyArray<{ domain: ToolDisclosureDomain; match: Re
   {
     domain: 'plot_structure',
     match:
-      /^(outline_|overview_|episode_outlines_|scene_graph_|promise_ledger_|arc_ledger_|record_arc_audit|growth_curve_|pacing_curve_|emotion_curve_|story_decisions_|genre_contract_|creative_brief_|creative_preferences_|review_episode_batch|dispatch_story_planner|dispatch_episode_planner|feedback_ledger_|screenwriting_blueprint_commit)/,
+      /^(outline_|overview_|episode_outlines_|scene_graph_|promise_ledger_|arc_ledger_|growth_curve_|pacing_curve_|emotion_curve_|story_decisions_|genre_contract_|creative_brief_|creative_preferences_|review_episode_batch|dispatch_story_planner|dispatch_episode_planner|feedback_ledger_|screenwriting_blueprint_commit)/,
   },
   {
     domain: 'world_settings',

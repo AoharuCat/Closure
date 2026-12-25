@@ -51,6 +51,10 @@ import {
   emotionCurveReadHandler,
   emotionCurveUpdateHandler,
 } from '../main/ipc/toolHandlers/emotionCurveHandlers';
+import {
+  sanitizeEmotionCurvePointForWrite,
+  sanitizeEmotionCurvePointsForRead,
+} from '../main/ipc/toolHandlers/emotionCurveSanitizer';
 
 const ctx = (params: Record<string, unknown>, projectDir = '/proj') => ({
   params,
@@ -304,5 +308,88 @@ describe('emotionCurveUpdateHandler autoApply (Story 5.2 — Director 自动 aut
     expect(res.output).toContain('自动生效失败');
     expect(res.output).toContain('locked');
     warn.mockRestore();
+  });
+});
+
+describe('emotionCurveHandlers Wave 1B 三轨字段双轨脱敏与 POV 剥离', () => {
+  beforeEach(() => {
+    vi.mocked(loadProject).mockReturnValue(ABSENT_DOC as any);
+    vi.mocked(onFieldEdited).mockClear();
+  });
+
+  const AUTHORIAL_POINT = {
+    ...FULL_POINT,
+    plotSignificance: 'turning_point' as const,
+    authorPulse: 'obsessed' as const,
+    authorImpulseNote: '此处留足战后余韵再收束',
+    dualClimaxInChapterMode: 'split_beats' as const,
+    expandWordBudget: true,
+  };
+
+  it('allows valid three-track authorial fields in suggest mode and blocks adult signal in authorImpulseNote', async () => {
+    const ok = await emotionCurveUpdateHandler(
+      ctx({ actions: [{ op: 'add_point', point: AUTHORIAL_POINT }] }),
+    );
+    expect(ok.metadata?.type).toBe('field_patch');
+    const saved = (ok.metadata?.data as any).points[0];
+    expect(saved.plotSignificance).toBe('turning_point');
+    expect(saved.authorPulse).toBe('obsessed');
+    expect(saved.authorImpulseNote).toBe('此处留足战后余韵再收束');
+    expect(saved.dualClimaxInChapterMode).toBe('split_beats');
+    expect(saved.expandWordBudget).toBe(true);
+
+    const blocked = await emotionCurveUpdateHandler(
+      ctx({
+        actions: [
+          {
+            op: 'add_point',
+            point: { ...AUTHORIAL_POINT, authorImpulseNote: 'R18 NSFW explicit cue' },
+          },
+        ],
+      }),
+    );
+    expect((blocked as { isError?: boolean }).isError).toBe(true);
+    expect(blocked.metadata?.ok).toBe(false);
+    expect(blocked.metadata?.applied).toBe(false);
+    expect(blocked.metadata?.reason).toBe('dual-track-isolated');
+  });
+
+  it('prunes restricted blocks via sanitizeEmotionCurvePointForWrite when !allowAdult', () => {
+    const sanitized = sanitizeEmotionCurvePointForWrite(
+      {
+        ...AUTHORIAL_POINT,
+        authorImpulseNote: '正常备忘 [ADULT_ONLY]秘密段[/ADULT_ONLY]',
+      } as any,
+      false,
+    );
+    expect(sanitized.authorImpulseNote).toBe('正常备忘');
+    expect(sanitized.authorPulse).toBe('obsessed');
+    expect(sanitized.expandWordBudget).toBe(true);
+  });
+
+  it('strips all 5 author god-view fields for reader/character POV while keeping strict author-plan-scope-required on emotionCurveReadHandler', async () => {
+    for (const povKind of ['reader', 'character'] as const) {
+      const stripped = sanitizeEmotionCurvePointsForRead([AUTHORIAL_POINT as any], {
+        allowAdult: true,
+        povKind,
+      });
+      expect(stripped[0].refId).toBe('s_court');
+      expect(stripped[0].sceneMood).toBe('压抑');
+      expect(stripped[0].plotSignificance).toBeUndefined();
+      expect(stripped[0].authorPulse).toBeUndefined();
+      expect(stripped[0].authorImpulseNote).toBeUndefined();
+      expect(stripped[0].dualClimaxInChapterMode).toBeUndefined();
+      expect(stripped[0].expandWordBudget).toBeUndefined();
+    }
+
+    vi.mocked(loadProject).mockReturnValue({
+      ...ABSENT_DOC,
+      emotion_curve: { unit: 'scene', points: [AUTHORIAL_POINT] },
+    } as any);
+    const readRes = await emotionCurveReadHandler({
+      ...ctx({}),
+      readContext: { h: { kind: 'unbounded' }, pov: { kind: 'reader' } } as any,
+    });
+    expect(readRes.metadata).toMatchObject({ ok: false, reason: 'author-plan-scope-required' });
   });
 });

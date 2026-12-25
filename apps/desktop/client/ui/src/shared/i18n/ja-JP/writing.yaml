@@ -1172,6 +1172,7 @@ writingRulesStudio:
     domain_world_canon: 世界観考証
     domain_opening_hook: 冒頭フック
     domain_global_habit: 全体習慣
+    domain_author_taste: "創作の好み"
     scope_chapter: 本章
     scope_project: 本作
     scope_global: 作品横断

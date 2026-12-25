@@ -1,5 +1,4 @@
 import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
-import { assertNativeArcRecipeCurrent } from '../../nativeArcCompletion';
 import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { observeNativeResearchDelivery } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 import { REPLAY_EVIDENCE_MAX_PAGES, type TurnOutcome } from '../types/internalHostState';
@@ -51,7 +50,6 @@ export function createRunNativeChildPort(
         parentConversationId,
         conversation,
         atlasRecipe,
-        arcRecipe,
         enhancedNormalContent,
         enhancedNormalHistory,
         events,
@@ -111,18 +109,6 @@ export function createRunNativeChildPort(
                       input.operation?.validateSource ??
                       discussionValidateSource ??
                       sourceValidators.get(configured!.conversationId),
-                  }),
-              ...(arcRecipe === undefined
-                ? {}
-                : {
-                    validateSource: async () => {
-                      await (
-                        input.operation?.validateSource ??
-                        discussionValidateSource ??
-                        (configured ? sourceValidators.get(configured.conversationId) : undefined)
-                      )?.();
-                      assertNativeArcRecipeCurrent(arcRecipe);
-                    },
                   }),
               ...(localRef === undefined || input.operation?.onOperationBound === undefined
                 ? {}
@@ -260,20 +246,6 @@ export function createRunNativeChildPort(
         } else if (enteredResearchEnhanced && committedRounds === 0) {
           committedRounds = 1;
         }
-        // These are explicit carriers emitted by the existing Anthropic text and
-        // native gateway paths. This classification only retains unverified history;
-        // neither an API name nor missing physical evidence grants qualification.
-        // Missing/unknown APIs keep the locator and the original fail-closed reader.
-        const arcAnswer =
-          arcRecipe && outcome.answerEntryId !== undefined
-            ? await host.runtime.storage.entry(
-                nativeId(outcome.answerEntryId) as EntryId,
-                host.context,
-              )
-            : undefined;
-        const arcApi = arcAnswer?.entry.model?.find((message) => message.role === 'assistant')?.api;
-        const unsupportedArcCarrier =
-          arcApi === 'anthropic-messages' || arcApi === 'closure-gateway';
         const result: PiNativeChildResult = {
           status: 'completed',
           content: evidence?.text ?? '',
@@ -286,16 +258,6 @@ export function createRunNativeChildPort(
             ? {
                 atlasSyncReviewLocator: {
                   operation: atlasRecipe.operation,
-                  conversationId: childConvKey,
-                  requestId: input.requestId,
-                  answerEntryId: outcome.answerEntryId,
-                },
-              }
-            : {}),
-          ...(arcRecipe && outcome.answerEntryId !== undefined && !unsupportedArcCarrier
-            ? {
-                arcAuditLocator: {
-                  operation: arcRecipe.operation,
                   conversationId: childConvKey,
                   requestId: input.requestId,
                   answerEntryId: outcome.answerEntryId,

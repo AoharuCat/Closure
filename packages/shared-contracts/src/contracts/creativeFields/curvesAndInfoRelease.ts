@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  authorPulseSchema,
+  dualClimaxInChapterModeSchema,
+  plotSignificanceSchema,
+} from '../author-taste';
 import { onionRevealLayerSchema } from '../character-design-schools';
 import { fourBeatJourneySchema } from '../screenwritingBlueprint';
 import { patchShapeOf } from './fieldMetadata';
@@ -394,6 +399,11 @@ export const emotionPointSchema = z.object({
   sceneVad: vadTripleSchema.nullish(),
   characters: z.array(emotionCharacterSchema).default([]),
   note: z.string().optional(),
+  plotSignificance: plotSignificanceSchema.optional(),
+  authorPulse: authorPulseSchema.optional(),
+  authorImpulseNote: z.string().max(400).optional(),
+  dualClimaxInChapterMode: dualClimaxInChapterModeSchema.optional(),
+  expandWordBudget: z.boolean().optional(),
 });
 export type EmotionPoint = z.infer<typeof emotionPointSchema>;
 

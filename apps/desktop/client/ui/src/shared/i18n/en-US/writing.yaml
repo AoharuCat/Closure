@@ -1183,6 +1183,7 @@ writingRulesStudio:
     domain_world_canon: World Canon
     domain_opening_hook: Opening Hook
     domain_global_habit: Global Habit
+    domain_author_taste: "Author Taste"
     scope_chapter: Chapter
     scope_project: Project
     scope_global: Global

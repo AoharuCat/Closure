@@ -1,80 +1,32 @@
 import type Database from 'better-sqlite3';
-import {
-  detectConservativeRatingScope,
-  type HindsightMentalModelKey,
-  type HindsightRatingScope,
-} from '@closure/shared-contracts';
+import type { HindsightRatingScope } from '@closure/shared-contracts';
 import {
   markMentalModelsDirty,
   type HsDirectiveRow,
   type HsMemoryLinkRow,
   type HsMemoryUnitRow,
 } from '@closure/storage-engine/runtime/hindsight/store';
+import {
+  ALL_HINDSIGHT_MENTAL_MODEL_KEYS,
+  HINDSIGHT_JSONL_FORMAT_VERSION,
+  isAdultHindsightPayload,
+  mergeDirective,
+  mergeMemoryUnit,
+  normalizeHindsightDomain,
+  resolveAllowAdultForDb,
+  type HindsightJsonlRecord,
+  type HindsightSyncRatingOptions,
+  type HsRetractedFingerprintRow,
+} from './hindsightJsonlHelpers';
 import { CloudSyncError } from './types';
 
-export interface HsRetractedFingerprintRow {
-  readonly fingerprint: string;
-  readonly source_unit_id: string | null;
-  readonly reason: string | null;
-  readonly created_at_ms: number;
-}
-
-export type HindsightJsonlRecord =
-  | { readonly type: 'unit'; readonly data: HsMemoryUnitRow }
-  | { readonly type: 'link'; readonly data: HsMemoryLinkRow }
-  | { readonly type: 'directive'; readonly data: HsDirectiveRow }
-  | { readonly type: 'retracted'; readonly data: HsRetractedFingerprintRow };
-
-export const ALL_HINDSIGHT_MENTAL_MODEL_KEYS: readonly HindsightMentalModelKey[] = Object.freeze([
-  'prose_charter',
-  'narrative_craft_charter',
-  'character_voice_charter',
-  'craft_evolution_ledger',
-]);
-
-function upgradeRatingScope(
-  a: HindsightRatingScope,
-  b: HindsightRatingScope,
-): HindsightRatingScope {
-  return a === 'adult_only' || b === 'adult_only' ? 'adult_only' : 'general';
-}
-
-function mergeMemoryUnit(a: HsMemoryUnitRow, b: HsMemoryUnitRow): HsMemoryUnitRow {
-  const ratingScope = upgradeRatingScope(a.rating_scope, b.rating_scope);
-  const locked = a.locked === 1 || b.locked === 1 ? 1 : 0;
-  let winner: HsMemoryUnitRow;
-  if (a.status === 'retracted' && b.status !== 'retracted') winner = a;
-  else if (b.status === 'retracted' && a.status !== 'retracted') winner = b;
-  else if (a.updated_at_ms !== b.updated_at_ms) winner = a.updated_at_ms > b.updated_at_ms ? a : b;
-  else if (a.proof_count !== b.proof_count) winner = a.proof_count > b.proof_count ? a : b;
-  else winner = a.content >= b.content ? a : b;
-  return {
-    ...winner,
-    rating_scope: ratingScope,
-    locked,
-    proof_count: Math.max(a.proof_count, b.proof_count),
-    created_at_ms: Math.min(a.created_at_ms, b.created_at_ms),
-    updated_at_ms: Math.max(a.updated_at_ms, b.updated_at_ms),
-  };
-}
-
-function mergeDirective(a: HsDirectiveRow, b: HsDirectiveRow): HsDirectiveRow {
-  const ratingScope = upgradeRatingScope(a.rating_scope, b.rating_scope);
-  const locked = a.locked === 1 || b.locked === 1 ? 1 : 0;
-  let winner: HsDirectiveRow;
-  if (a.status === 'retracted' && b.status !== 'retracted') winner = a;
-  else if (b.status === 'retracted' && a.status !== 'retracted') winner = b;
-  else if (a.updated_at_ms !== b.updated_at_ms) winner = a.updated_at_ms > b.updated_at_ms ? a : b;
-  else winner = a.content >= b.content ? a : b;
-  return {
-    ...winner,
-    rating_scope: ratingScope,
-    locked,
-    priority: Math.max(a.priority, b.priority),
-    created_at_ms: Math.min(a.created_at_ms, b.created_at_ms),
-    updated_at_ms: Math.max(a.updated_at_ms, b.updated_at_ms),
-  };
-}
+export {
+  ALL_HINDSIGHT_MENTAL_MODEL_KEYS,
+  HINDSIGHT_JSONL_FORMAT_VERSION,
+  type HindsightJsonlRecord,
+  type HindsightSyncRatingOptions,
+  type HsRetractedFingerprintRow,
+};
 
 /**
  * Exports portable logical Hindsight tables as deterministic JSONL.
@@ -84,46 +36,6 @@ const UNIT_SELECT_COLS =
   'unit_id, fact_type, source, domain, scope, rating_scope, chapter_id, entity_refs_json, canonical_key, content, positive_replacement, status, proof_count, confidence, evidence_ids_json, superseded_by, locked, pattern_signature, avg_counterfactual_delta, created_at_ms, updated_at_ms';
 const DIRECTIVE_SELECT_COLS =
   'directive_id, unit_id, domain, scope, rating_scope, chapter_id, entity_refs_json, canonical_key, content, positive_replacement, source, priority, status, superseded_by, locked, created_at_ms, updated_at_ms';
-
-export interface HindsightSyncRatingOptions {
-  readonly allowAdult?: boolean;
-}
-
-function readHindsightBankKind(db: Database.Database): 'project' | 'global' | null {
-  try {
-    const row = db.prepare('SELECT bank_kind FROM hs_meta WHERE singleton = 1 LIMIT 1').get() as
-      | { bank_kind?: string }
-      | undefined;
-    if (row?.bank_kind === 'global' || row?.bank_kind === 'project') return row.bank_kind;
-  } catch {
-    /* table may not exist in synthetic unit test DBs */
-  }
-  return null;
-}
-
-function resolveAllowAdultForDb(db: Database.Database, opts?: HindsightSyncRatingOptions): boolean {
-  if (readHindsightBankKind(db) === 'global') return false;
-  return opts?.allowAdult === true;
-}
-
-function isAdultHindsightPayload(row: {
-  readonly rating_scope: HindsightRatingScope;
-  readonly canonical_key?: string | null;
-  readonly content: string;
-  readonly positive_replacement?: string | null;
-}): boolean {
-  if (row.rating_scope === 'adult_only') return true;
-  const text = row.positive_replacement
-    ? `${row.content}\n${row.positive_replacement}`
-    : row.content;
-  return (
-    detectConservativeRatingScope({
-      explicitScope: row.rating_scope,
-      name: row.canonical_key ?? undefined,
-      text,
-    }) === 'adult_only'
-  );
-}
 
 export function exportHindsightToJsonl(
   db: Database.Database,
@@ -137,8 +49,7 @@ export function exportHindsightToJsonl(
   const exportedUnitIds = new Set(units.map((u) => u.unit_id));
   const rawLinks = db
     .prepare(
-      `SELECT link_id, from_unit_id, to_unit_id, link_type, weight, entity_ref,
-              metadata_json, created_at_ms
+      `SELECT link_id, from_unit_id, to_unit_id, link_type, weight, entity_ref, metadata_json, created_at_ms
        FROM hs_memory_links ORDER BY link_id ASC`,
     )
     .all() as HsMemoryLinkRow[];
@@ -161,10 +72,22 @@ export function exportHindsightToJsonl(
     .all() as HsRetractedFingerprintRow[];
 
   const lines: string[] = [];
-  for (const data of units) lines.push(JSON.stringify({ type: 'unit', data }));
-  for (const data of links) lines.push(JSON.stringify({ type: 'link', data }));
-  for (const data of directives) lines.push(JSON.stringify({ type: 'directive', data }));
-  for (const data of retracted) lines.push(JSON.stringify({ type: 'retracted', data }));
+  for (const data of units)
+    lines.push(
+      JSON.stringify({ format_version: HINDSIGHT_JSONL_FORMAT_VERSION, type: 'unit', data }),
+    );
+  for (const data of links)
+    lines.push(
+      JSON.stringify({ format_version: HINDSIGHT_JSONL_FORMAT_VERSION, type: 'link', data }),
+    );
+  for (const data of directives)
+    lines.push(
+      JSON.stringify({ format_version: HINDSIGHT_JSONL_FORMAT_VERSION, type: 'directive', data }),
+    );
+  for (const data of retracted)
+    lines.push(
+      JSON.stringify({ format_version: HINDSIGHT_JSONL_FORMAT_VERSION, type: 'retracted', data }),
+    );
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
 }
 
@@ -197,6 +120,27 @@ export function parseHindsightJsonl(jsonl: string): HindsightJsonlRecord[] {
         'integrity-mismatch',
         `Unknown hindsight record type "${String(rec.type)}" at line ${i + 1}`,
       );
+    }
+    if (rec.type === 'unit' || rec.type === 'directive') {
+      const data = rec.data as { domain?: unknown };
+      const isFutureFormat =
+        typeof rec.format_version === 'number' &&
+        rec.format_version > HINDSIGHT_JSONL_FORMAT_VERSION;
+      const domain = normalizeHindsightDomain(data.domain);
+      const nextFormatVersion =
+        typeof rec.format_version === 'number'
+          ? rec.format_version
+          : HINDSIGHT_JSONL_FORMAT_VERSION;
+      records.push(
+        domain === data.domain && !isFutureFormat && rec.format_version === nextFormatVersion
+          ? (rec as HindsightJsonlRecord)
+          : ({
+              format_version: nextFormatVersion,
+              type: rec.type,
+              data: { ...rec.data, domain },
+            } as HindsightJsonlRecord),
+      );
+      continue;
     }
     records.push(rec as HindsightJsonlRecord);
   }
@@ -234,16 +178,40 @@ export function serializeHindsightRecords(records: readonly HindsightJsonlRecord
 
   const lines: string[] = [];
   for (const k of [...units.keys()].sort()) {
-    lines.push(JSON.stringify({ type: 'unit', data: units.get(k)! }));
+    lines.push(
+      JSON.stringify({
+        format_version: HINDSIGHT_JSONL_FORMAT_VERSION,
+        type: 'unit',
+        data: units.get(k)!,
+      }),
+    );
   }
   for (const k of [...links.keys()].sort()) {
-    lines.push(JSON.stringify({ type: 'link', data: links.get(k)! }));
+    lines.push(
+      JSON.stringify({
+        format_version: HINDSIGHT_JSONL_FORMAT_VERSION,
+        type: 'link',
+        data: links.get(k)!,
+      }),
+    );
   }
   for (const k of [...directives.keys()].sort()) {
-    lines.push(JSON.stringify({ type: 'directive', data: directives.get(k)! }));
+    lines.push(
+      JSON.stringify({
+        format_version: HINDSIGHT_JSONL_FORMAT_VERSION,
+        type: 'directive',
+        data: directives.get(k)!,
+      }),
+    );
   }
   for (const k of [...retracted.keys()].sort()) {
-    lines.push(JSON.stringify({ type: 'retracted', data: retracted.get(k)! }));
+    lines.push(
+      JSON.stringify({
+        format_version: HINDSIGHT_JSONL_FORMAT_VERSION,
+        type: 'retracted',
+        data: retracted.get(k)!,
+      }),
+    );
   }
   return lines.length > 0 ? `${lines.join('\n')}\n` : '';
 }
@@ -360,28 +328,31 @@ export function importHindsightFromJsonl(
       const finalRow: HsMemoryUnitRow = retractedUnitIds.has(merged.unit_id)
         ? { ...merged, status: 'retracted' }
         : merged;
+      const u = finalRow;
       upsertUnit.run(
-        finalRow.unit_id,
-        finalRow.fact_type,
-        finalRow.source,
-        finalRow.domain,
-        finalRow.scope,
-        finalRow.rating_scope,
-        finalRow.chapter_id,
-        finalRow.entity_refs_json,
-        finalRow.canonical_key,
-        finalRow.content,
-        finalRow.positive_replacement,
-        finalRow.status,
-        finalRow.proof_count,
-        finalRow.confidence,
-        finalRow.evidence_ids_json,
-        finalRow.superseded_by,
-        finalRow.locked,
-        finalRow.pattern_signature,
-        finalRow.avg_counterfactual_delta,
-        finalRow.created_at_ms,
-        finalRow.updated_at_ms,
+        ...[
+          u.unit_id,
+          u.fact_type,
+          u.source,
+          u.domain,
+          u.scope,
+          u.rating_scope,
+          u.chapter_id,
+          u.entity_refs_json,
+          u.canonical_key,
+          u.content,
+          u.positive_replacement,
+          u.status,
+          u.proof_count,
+          u.confidence,
+          u.evidence_ids_json,
+          u.superseded_by,
+          u.locked,
+          u.pattern_signature,
+          u.avg_counterfactual_delta,
+          u.created_at_ms,
+          u.updated_at_ms,
+        ],
       );
       dirtyScopes.add(finalRow.rating_scope);
       unitsUpserted += 1;
@@ -448,24 +419,27 @@ export function importHindsightFromJsonl(
         merged.unit_id && retractedUnitIds.has(merged.unit_id)
           ? { ...merged, status: 'retracted', unit_id: safeUnitId }
           : { ...merged, unit_id: safeUnitId };
+      const d = finalRow;
       upsertDirective.run(
-        finalRow.directive_id,
-        finalRow.unit_id,
-        finalRow.domain,
-        finalRow.scope,
-        finalRow.rating_scope,
-        finalRow.chapter_id,
-        finalRow.entity_refs_json,
-        finalRow.canonical_key,
-        finalRow.content,
-        finalRow.positive_replacement,
-        finalRow.source,
-        finalRow.priority,
-        finalRow.status,
-        finalRow.superseded_by,
-        finalRow.locked,
-        finalRow.created_at_ms,
-        finalRow.updated_at_ms,
+        ...[
+          d.directive_id,
+          d.unit_id,
+          d.domain,
+          d.scope,
+          d.rating_scope,
+          d.chapter_id,
+          d.entity_refs_json,
+          d.canonical_key,
+          d.content,
+          d.positive_replacement,
+          d.source,
+          d.priority,
+          d.status,
+          d.superseded_by,
+          d.locked,
+          d.created_at_ms,
+          d.updated_at_ms,
+        ],
       );
       dirtyScopes.add(finalRow.rating_scope);
       directivesUpserted += 1;

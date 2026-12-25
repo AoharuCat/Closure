@@ -87,3 +87,21 @@ export {
   type CompileAuthorOpinionsBlockParams,
   type HindsightRecallOptions,
 } from './recall';
+
+export {
+  migrateHindsightSchemaV1ToV2,
+  type HindsightV1ToV2MigrationResult,
+} from './migrateV1ToV2';
+
+export {
+  createEditDiffTasteThrottleState,
+  detectAuthorTasteDialogueSignals,
+  evaluateEditDiffTasteSuggestion,
+  measureEffectiveEditDiff,
+  rejectEditDiffTasteSuggestion,
+  resolveDualConservativeTasteRatingScope,
+  type DetectedAuthorTasteSignal,
+  type EditDiffTasteThrottleState,
+  type EvaluateEditDiffTasteInput,
+  type EvaluateEditDiffTasteResult,
+} from './authorTasteAutoRetain';

@@ -1082,31 +1082,7 @@ function initSchema(db: Database.Database): void {
     db.exec('ALTER TABLE closure_world_slice ADD COLUMN episode_id TEXT');
   }
 
-  // ─── Story 8.2：弧摘要物化（折叠快照，design §4）─────────────────────────────
-  // closure_arc_summary = arc-audit-agent 大审/停滞专注审产物的 DERIVED 持久层（可 drop 重跑重建，
-  // prose 仍是唯一文件真相源 ADR-1/14；beats 本体住 project.yaml arc_registry creative field——LLM-authored
-  // 叙事状态重跑不复现，不进 DERIVED 表）。与 closure_chapter_summary 同典位（8.1 二级派生缓存家族）。
-  //
-  // PK (project_id, arc_ref, audit_kind, to_episode_index)：弧重写后重跑大审 → 新 to_episode_index 行
-  // （历史留档）+ 查询侧取最新（arcSummaryRepository listLatest / read，design §4）。project_id 是
-  // registry 5 位 id（mirror closure_world_* / closure_chapter_summary 命名空间惯例，非 meta.id UUID）。
-  // result TEXT(JSON) 存 ArcAuditResult（shared-contracts arc-registry.ts）；读时 JSON.parse try/catch
-  // 容错（CR-E6 模式，corruptPayload 标记）。重置：resetWorldState 同点位清理（正文重写则摘要失真，
-  // 保守清弧摘要行；beats 在 project.yaml 归用户/写手管理不自动清——worldStateRepository.ts）。
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS closure_arc_summary (
-      project_id         TEXT NOT NULL,
-      arc_ref            TEXT NOT NULL,
-      arc_kind           TEXT NOT NULL,
-      audit_kind         TEXT NOT NULL,
-      from_episode_index INTEGER NOT NULL,
-      to_episode_index   INTEGER NOT NULL,
-      result             TEXT NOT NULL,
-      token_estimate     INTEGER NOT NULL DEFAULT 0,
-      produced_at        TEXT NOT NULL DEFAULT (datetime('now')),
-      PRIMARY KEY (project_id, arc_ref, audit_kind, to_episode_index)
-    );
-  `);
+  // Legacy closure_arc_summary is retired; do not create on new DBs or drop from old user backups.
 
   // ─── Story 7.4 cross-chapter feedback ledger (ADR-3 / design §2.2) ───────────
   // closure_feedback_ledger is a DERIVED cross-chapter persistence layer for chain

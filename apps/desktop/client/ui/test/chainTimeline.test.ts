@@ -784,9 +784,7 @@ describe('legacy escalate findings stay factual after approval retirement', () =
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// nodeCatalog 对拍 gate（design §2.3——键集 === CHAIN_NODE_ORDER 守门）
-// ════════════════════════════════════════════════════════════════════════════
+// ── nodeCatalog 对拍 gate（design §2.3——键集 === CHAIN_NODE_ORDER 守门） ──
 
 describe('nodeCatalog 对拍 gate', () => {
   it('键集 === CHAIN_NODE_ORDER ∪ CHAIN_COMPACT_NODE_ORDER（完整链/精简链任一改序或漏节点即红）', () => {
@@ -799,12 +797,13 @@ describe('nodeCatalog 对拍 gate', () => {
     expect(Object.keys(CHAIN_NODE_CATALOG)).toHaveLength(25);
   });
 
-  it('档位分布：writer 唯一（draft-writer）/ quick 纯代码 9 位 / analysis 15 位（含精简写后 2 节点）', () => {
+  it('档位分布：writer 唯一（draft-writer）/ quick 纯代码 10 位 / analysis 14 位（含精简写后 2 节点）', () => {
     const tiers = Object.values(CHAIN_NODE_CATALOG).map((e) => e.tier);
     expect(tiers.filter((t) => t === 'writer')).toEqual(['writer']);
-    expect(tiers.filter((t) => t === 'quick')).toHaveLength(9);
-    expect(tiers.filter((t) => t === 'analysis')).toHaveLength(15);
+    expect(tiers.filter((t) => t === 'quick')).toHaveLength(10);
+    expect(tiers.filter((t) => t === 'analysis')).toHaveLength(14);
     expect(CHAIN_NODE_CATALOG['brief-compiler-node']?.tier).toBe('quick'); // 纯代码编译器
+    expect(CHAIN_NODE_CATALOG['completeness-verify-node']?.tier).toBe('quick'); // 0-LLM 轻脉搏传感器
     expect(CHAIN_NODE_CATALOG['draft-writer-agent']?.tier).toBe('writer');
     expect(CHAIN_NODE_CATALOG['post-write-extract']?.tier).toBe('analysis');
     expect(CHAIN_NODE_CATALOG['post-write-settle']?.tier).toBe('quick');

@@ -1170,6 +1170,7 @@ writingRulesStudio:
     domain_world_canon: Cânone do Mundo
     domain_opening_hook: Gancho Inicial
     domain_global_habit: Hábito Global
+    domain_author_taste: "Preferências autorais"
     scope_chapter: Capítulo
     scope_project: Projeto
     scope_global: Global

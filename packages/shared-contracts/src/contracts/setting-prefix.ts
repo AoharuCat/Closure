@@ -1,13 +1,7 @@
 import { z } from 'zod';
 import { projectDocumentSchema } from './project';
-import {
-  assetCardSchema,
-  type GoldenFingerSuppressionArc,
-} from './creativeFields/assetCardUnionSchema';
-import {
-  assetCardTypeSchema,
-  type CharacterNpcAutonomy,
-} from './creativeFields/assetCardDomainFields';
+import { assetCardSchema } from './creativeFields/assetCardUnionSchema';
+import { assetCardTypeSchema } from './creativeFields/assetCardDomainFields';
 import { isAssetCardLocked, resolveAssetCardLockScope } from './creativeFields/assetCardLockGuard';
 import type { RelationshipGraph } from './creativeFields/relationshipGraph';
 import type { WorldGuardrails } from './creativeFields/creativeBriefAndWorld';
@@ -22,6 +16,13 @@ import { resolveCardAtChapter } from './card-stage-resolver';
 import { hasExplicitR18Tag } from './contentRating';
 import type { NarrativePov } from './read-context';
 import { evaluateCardActivationGates, type CustomTableEvalSnapshotMap } from './setting-gate-rules';
+import {
+  buildCompressedLocationBridgeLine,
+  formatNpcAutonomyLine,
+  formatSuppressionArcsLine,
+  hasStageResolutionContext,
+  shouldSkipDeltaViewField,
+} from './setting-prefix-delta-helpers';
 
 // Story 2.3 设定稳定前缀编译器（纯函数，无 fs/db/LLM）：读取 creative_brief / world_setting /
 // asset_cards / relationship_graph -> PinnedPrefixItem[]（priority 降序）。
@@ -225,6 +226,10 @@ export interface SettingPrefixOptions {
   allowAdult?: boolean;
   /** 经因果时点与双轨预过滤后的只读自定义表快照（用于纯 AST 设定/阶段门控）。 */
   customTableSnapshots?: CustomTableEvalSnapshotMap;
+  /** 开启后仅保留低盐骨架，迁出 5 项易复读外观槽至动态尾段。 */
+  deltaViewEnabled?: boolean;
+  /** 过门章启用时将 9 项地点风土压薄为单行空间定位锚。 */
+  compressedBridgeMode?: boolean;
 }
 
 /** P1-6：在场/活跃 `location` 卡额外呈现的有效环境与边界摘要字段（不改变默认 micro 静态规则）。 */
@@ -1391,91 +1396,6 @@ function buildRelationshipGraphItem(
   };
 }
 
-function formatNpcAutonomyLine(
-  npcAutonomy: CharacterNpcAutonomy | null | undefined,
-  hideAuthorSecrets = false,
-): string | null {
-  if (!npcAutonomy) return null;
-  const parts: string[] = [];
-  if (npcAutonomy.independentAgenda?.trim()) {
-    parts.push(`独立目标：${npcAutonomy.independentAgenda.trim()}`);
-  }
-  if (npcAutonomy.localSuperiority?.trim()) {
-    parts.push(`局部专长：${npcAutonomy.localSuperiority.trim()}`);
-  }
-  if (npcAutonomy.resourceCeiling?.trim()) {
-    parts.push(`资源上限：${npcAutonomy.resourceCeiling.trim()}`);
-  }
-  if (!hideAuthorSecrets && npcAutonomy.flipPrerequisites?.trim()) {
-    parts.push(`反转条件：${npcAutonomy.flipPrerequisites.trim()}`);
-  }
-  return parts.length > 0 ? `配角自主性与防降智：${parts.join('；')}` : null;
-}
-
-const SUPPRESSION_MODE_LABELS: Record<GoldenFingerSuppressionArc['suppressionMode'], string> = {
-  full_seal: '完全休眠封禁',
-  downgraded_subaccount: '大号封禁留低配',
-  backlash_inverted: '强调反噬',
-  stolen_contested: '被夺争夺中',
-};
-
-function formatSuppressionArcsLine(
-  arcs: readonly GoldenFingerSuppressionArc[] | undefined,
-  hideAuthorSecrets = false,
-): string | null {
-  if (!arcs || arcs.length === 0) return null;
-  const visibleArcs = hideAuthorSecrets
-    ? arcs.filter((arc) => Boolean(arc.currentlyActive || arc.active))
-    : arcs;
-  if (visibleArcs.length === 0) return null;
-  const segments = visibleArcs.map((arc) => {
-    const isNowActive = Boolean(arc.currentlyActive || arc.active);
-    const scopeParts: string[] = [];
-    if (!hideAuthorSecrets) {
-      if (arc.volumeIndex !== undefined) scopeParts.push(`第${arc.volumeIndex}卷`);
-      if (arc.phaseRef?.trim()) scopeParts.push(`卷=${arc.phaseRef.trim()}`);
-      if (arc.fromEpisodeId || arc.toEpisodeId) {
-        scopeParts.push(`${arc.fromEpisodeId ?? '?'}~${arc.toEpisodeId ?? '?'}`);
-      }
-    }
-    const statusTag = isNowActive
-      ? '当前生效'
-      : scopeParts.length > 0
-        ? `规划区间(${scopeParts.join('/')})`
-        : '待触发';
-    const details: string[] = [
-      `${arc.title}[${statusTag}·${SUPPRESSION_MODE_LABELS[arc.suppressionMode]}]`,
-    ];
-    if (!hideAuthorSecrets && arc.triggerCondition?.trim()) {
-      details.push(`诱因=${arc.triggerCondition.trim()}`);
-    }
-    if (arc.forbiddenCapabilities.length > 0) {
-      details.push(`禁用=${arc.forbiddenCapabilities.join('、')}`);
-    }
-    if (arc.protagonistFallbackMeans?.trim()) {
-      details.push(`无挂依靠=${arc.protagonistFallbackMeans.trim()}`);
-    }
-    if (!hideAuthorSecrets && arc.postEvolutionNote?.trim()) {
-      details.push(`解封进化=${arc.postEvolutionNote.trim()}`);
-    }
-    return details.join('，');
-  });
-  return `外挂封禁与低谷破局：${segments.join(' ｜ ')}`;
-}
-
-function hasStageResolutionContext(options?: SettingPrefixOptions): boolean {
-  if (!options) return false;
-  return Boolean(
-    options.targetOrdinal !== undefined ||
-      options.targetChapterId ||
-      options.targetEpisodeId ||
-      options.targetPhaseId ||
-      options.targetVolumeIndex !== undefined ||
-      (options.activeTurningPointRefs && options.activeTurningPointRefs.length > 0) ||
-      (options.activeSceneIds && options.activeSceneIds.length > 0),
-  );
-}
-
 /**
  * 编译单张 core 卡的 lean 核心字段 + 可查指针（design §2.3 + Wave 7 M4/M5）。
  */
@@ -1524,30 +1444,32 @@ function buildCoreCardItem(
     lines.push(`阶段演化：${resolvedStage.evolutionSummaryLine}`);
   }
   // base 公共核心身份（narrative，所有卡共享）。
-  if (card.narrative) {
-    if (card.narrative.storyFunction && card.narrative.storyFunction.trim()) {
-      lines.push(`故事功能：${card.narrative.storyFunction.trim()}`);
-    }
-    if (card.narrative.coreConflict && card.narrative.coreConflict.trim()) {
-      lines.push(`核心冲突：${card.narrative.coreConflict.trim()}`);
-    }
-  }
+  if (card.narrative?.storyFunction?.trim())
+    lines.push(`故事功能：${card.narrative.storyFunction.trim()}`);
+  if (card.narrative?.coreConflict?.trim())
+    lines.push(`核心冲突：${card.narrative.coreConflict.trim()}`);
   // per-type lean 核心字段（跳 nullish；非 author 视角跳过隐藏面目/真相层级）。
   const fieldsToRender =
-    card.type === 'location'
-      ? [...spec.coreFields, ...ACTIVE_LOCATION_ENVIRONMENT_FIELDS]
-      : spec.coreFields;
+    card.type === 'location' && options?.compressedBridgeMode
+      ? []
+      : card.type === 'location'
+        ? [...spec.coreFields, ...ACTIVE_LOCATION_ENVIRONMENT_FIELDS]
+        : spec.coreFields;
   const coreLines: string[] = [];
   for (const f of fieldsToRender) {
-    if (hideAuthorSecrets) {
-      const pathKey = f.path.join('.');
-      if (pathKey === 'ideology.hiddenFace' || pathKey === 'truth.levels') {
-        continue;
-      }
-    }
-    const raw = getPath(card, f.path);
-    const value = renderFieldValue(raw, f.render);
+    const fp = f.path.join('.');
+    if (hideAuthorSecrets && (fp === 'ideology.hiddenFace' || fp === 'truth.levels')) continue;
+    if (shouldSkipDeltaViewField(card.type, options?.deltaViewEnabled, fp)) continue;
+    const value = renderFieldValue(getPath(card, f.path), f.render);
     if (value) coreLines.push(`${f.label}：${value}`);
+  }
+  if (card.type === 'location' && options?.compressedBridgeMode) {
+    const region = renderFieldValue(getPath(card, ['basics', 'region']), 'text');
+    const tone =
+      renderFieldValue(getPath(card, ['environment', 'palette']), 'text') ||
+      renderFieldValue(getPath(card, ['environment', 'lighting']), 'text') ||
+      renderFieldValue(getPath(card, ['environment', 'moodKeywords']), 'list');
+    coreLines.push(buildCompressedLocationBridgeLine(card.name, region, tone));
   }
   if (card.type === 'character') {
     if (card.characterTier) coreLines.push(`角色层级：${card.characterTier}级`);
@@ -1557,7 +1479,7 @@ function buildCoreCardItem(
       coreLines.push(`人设抓手：${card.personality.personaApproach.trim()}`);
     if (card.voice?.speechStyle?.trim())
       coreLines.push(`说话风格：${card.voice.speechStyle.trim()}`);
-    if (card.appearance?.visualSignature?.trim())
+    if (!options?.deltaViewEnabled && card.appearance?.visualSignature?.trim())
       coreLines.push(`标志外貌：${card.appearance.visualSignature.trim()}`);
   } else if (card.type === 'location' && card.progressionTier) {
     const pt = card.progressionTier;

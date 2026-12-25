@@ -66,16 +66,10 @@ function formatArcFeedbackPayload(payload: unknown): string {
 }
 
 export function resolveDirectorArcFeedback(
-  prevFeedback: PrevEpisodeFeedback | undefined,
+  _prevFeedback: PrevEpisodeFeedback | undefined,
   initialArtifacts: Record<string, unknown>,
 ): string {
-  const fromArtifact = formatArcFeedbackPayload(
-    initialArtifacts['arc_audit'] ??
-      initialArtifacts['arc_audit_result'] ??
-      initialArtifacts['arc_feedback'],
-  );
-  if (fromArtifact) return fromArtifact;
-  return formatArcFeedbackPayload(prevFeedback?.arcAuditFeedback);
+  return formatArcFeedbackPayload(initialArtifacts['arc_feedback']);
 }
 
 export async function resolveAuthorInfoReleaseDecisions(args: {

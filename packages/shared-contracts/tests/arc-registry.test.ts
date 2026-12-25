@@ -3,8 +3,6 @@ import {
   ARC_QUERY_BEAT_WINDOW,
   ARC_STAGNATION_CHAPTERS,
   applyArcLedgerActions,
-  arcAuditFindingSchema,
-  arcAuditResultSchema,
   arcBeatSchema,
   arcBeatWriteSchema,
   arcLedgerActionSchema,
@@ -15,8 +13,6 @@ import {
   detectVolumeClosure,
   deriveArcSpan,
   queryArcRequestSchema,
-  queryArcSummaryRequestSchema,
-  recordArcAuditRequestSchema,
   type ArcBeat,
   type ArcRegistry,
 } from '../src';
@@ -68,82 +64,6 @@ describe('arc schemas — round-trip（design §3 原样）', () => {
   it('arcRegistrySchema：defaults（beats [] / version 0 / updatedBy agent）', () => {
     const registry = arcRegistrySchema.parse({});
     expect(registry).toEqual({ beats: [], version: 0, updatedBy: 'agent' });
-  });
-
-  it('arcAuditFindingSchema：六维 category + 三档 route + 四档 verdict 全枚举可 parse', () => {
-    const categories = [
-      'volume-arc',
-      'arc-drift',
-      'foreshadow-payoff',
-      'theme-earning',
-      'character-arc',
-      'emotion-arc',
-    ] as const;
-    const routes = ['defect', 'deviation', 'gray'] as const;
-    const verdicts = ['missing', 'under-developed', 'stalled', 'drifted'] as const;
-    for (const category of categories) {
-      for (const route of routes) {
-        const finding = arcAuditFindingSchema.parse({
-          category,
-          route,
-          verdict: verdicts[0],
-          entityId: 'phase-2',
-          entityLabel: '第二卷',
-          quote: '原文引用',
-          location: 'ep-12',
-          explanation: '该收束未挣得',
-          suggestedFix: '下卷开场补一次呼应',
-        });
-        expect(finding.route).toBe(route);
-      }
-    }
-    expect(() =>
-      arcAuditFindingSchema.parse({
-        category: 'bogus',
-        route: 'defect',
-        verdict: 'missing',
-        entityId: 'x',
-        entityLabel: 'x',
-        quote: 'q',
-        location: 'l',
-        explanation: 'e',
-        suggestedFix: 'f',
-      }),
-    ).toThrow();
-  });
-
-  it('arcAuditResultSchema：停滞专注审形态（无 arcSummary）+ 大审形态（含 arcSummary defaults）round-trip', () => {
-    const stagnation = arcAuditResultSchema.parse({
-      arcRef: 'line-sub-a',
-      arcKind: 'line',
-      span: { fromEpisodeIndex: 3, toEpisodeIndex: 14 },
-      findings: [],
-    });
-    expect(stagnation.arcSummary).toBeUndefined();
-    expect(stagnation.degraded).toBe(false);
-
-    const closure = arcAuditResultSchema.parse({
-      arcRef: 'phase-1',
-      arcKind: 'volume',
-      span: { fromEpisodeIndex: 0, toEpisodeIndex: 12 },
-      arcSummary: { synopsis: '第一卷：逃离临安。' },
-      findings: [],
-    });
-    expect(closure.arcSummary?.lineSections).toEqual([]);
-    expect(closure.arcSummary?.openThreads).toEqual([]);
-    expect(closure.arcSummary?.characterArcs).toEqual([]);
-  });
-
-  it('arcAuditResultSchema：degraded 标注形态 parse（永不假 pass 通道）', () => {
-    const degraded = arcAuditResultSchema.parse({
-      arcRef: 'phase-1',
-      arcKind: 'volume',
-      span: { fromEpisodeIndex: 0, toEpisodeIndex: 12 },
-      degraded: true,
-      degradationNote: '大审输出 parse 失败，findings 为空非真无发现',
-    });
-    expect(degraded.degraded).toBe(true);
-    expect(degraded.degradationNote).toBeTruthy();
   });
 
   it('arcBeatWriteSchema：close 缺 grounding reject（写入侧强制）；advance 无 grounding 合法', () => {
@@ -584,12 +504,6 @@ describe('Story 8.2 IPC request schemas', () => {
     expect(() => arcLedgerUpdateRequestSchema.parse({ actions: [{ type: 'bogus' }] })).toThrow();
   });
 
-  it('queryArcSummaryRequestSchema：空参合法；arcRef 空串 reject', () => {
-    expect(queryArcSummaryRequestSchema.parse({})).toEqual({});
-    expect(queryArcSummaryRequestSchema.parse({ arcRef: 'phase-1' }).arcRef).toBe('phase-1');
-    expect(() => queryArcSummaryRequestSchema.parse({ arcRef: '' })).toThrow();
-  });
-
   it(`ARC_QUERY_BEAT_WINDOW = ${ARC_QUERY_BEAT_WINDOW}（读侧最近窗防倾倒常量在位）`, () => {
     expect(ARC_QUERY_BEAT_WINDOW).toBe(200);
   });
@@ -615,32 +529,6 @@ describe('Wave 7 M8：unit 弧与 remove_beat / remove_arc 投影', () => {
     expect(detectUnitClosure([unitAdvance, unitClose], 'ep-1')).toBeUndefined();
     expect(detectUnitClosure([unitAdvance, unitClose], 'ep-3')?.id).toBe(unitClose.id);
     expect(detectUnitClosure([unitAdvance, unitClose], 'ep-3', 'unit-other')).toBeUndefined();
-
-    // Wave 8 P0-08：arcAuditResultSchema 补齐 'unit' 枚举，确保 detectUnitClosure 审计产物通过 Schema 校验
-    const unitAudit = arcAuditResultSchema.parse({
-      arcRef: 'unit-inn-mystery',
-      arcKind: 'unit',
-      span: { fromEpisodeIndex: 0, toEpisodeIndex: 2 },
-      arcSummary: { synopsis: '客栈迷案单元完整闭环。' },
-      findings: [],
-      degraded: false,
-    });
-    expect(unitAudit.arcKind).toBe('unit');
-    expect(
-      recordArcAuditRequestSchema.parse({
-        auditKind: 'closure',
-        result: unitAudit,
-      }).result.arcKind,
-    ).toBe('unit');
-    expect(() =>
-      arcAuditResultSchema.parse({
-        arcRef: 'unit-inn-mystery',
-        arcKind: 'bogus',
-        span: { fromEpisodeIndex: 0, toEpisodeIndex: 2 },
-        findings: [],
-        degraded: false,
-      }),
-    ).toThrow();
   });
 
   it('applyArcLedgerActions 支持 bounded remove_beat 与 remove_arc（含 type / op 双形态）', () => {

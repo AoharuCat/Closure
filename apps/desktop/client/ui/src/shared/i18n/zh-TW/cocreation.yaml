@@ -1,5 +1,3 @@
-# W4B Co-Creation Suite (#1 Style Learning, #2 0-LLM Recall & FinalContext, #3 Steering & Overlay, #4 Foreshadow Gantt & Volume Retro/POV, #6 Draw Mode, #7 Safe Rename & Turn Undo)
-
 cocreation:
   common:
     actionFailed: 操作失敗，請稍後再試
@@ -31,10 +29,10 @@ cocreation:
     safeRename: 全書安全重新命名
     safeRenameTooltip: 跨章節與設定安全重新命名實體，支援衝突守衛與一鍵復原
     styleLearning: 改稿文風學習
-    volumeRetrospective: 卷末復盤與 POV 稽核
     writingMenu: 共創工具
     writingMenuTooltip: 開啟文風學習、本地記憶召回預覽、懸念甘特圖、卷末複盤與多版本抽卡
-    contextDelivery: "上下文投遞透視"
+    contextDelivery: 上下文投遞透視
+    macroReview: 階段體檢中心
   style:
     afterTextLabel: 作者定稿
     afterTextPlaceholder: 貼上或輸入你修改後的定稿片段…
@@ -129,7 +127,7 @@ cocreation:
       L3: L3 戰術召回
     tiersTitle: 分層容量預算佔用
     title: 本地記憶召回預覽
-    totalTokensBadge: "估算 {tokens} 額度"
+    totalTokensBadge: 估算 {tokens} 額度
     trackBadge: 軌道：{track}
     truncated: 已截斷
     zeroCostHint: 純本機檢索引擎即時模擬，不消耗任何模型額度。
@@ -150,7 +148,7 @@ cocreation:
     payloadTitle: 去敏後最終送往模型的上下文載荷
     prunedTitle: 本輪裁剪項目（{count}）
     sanitizedBadge: 憑證已去敏
-    savedTokens: "已省 {tokens} 額度"
+    savedTokens: 已省 {tokens} 額度
     slotLabel: "槽位 #{seq} · {percent}%"
     slotsAria: 最近上下文快照槽位
     subtitle: 記憶體中環形保留最近 {maxSlots} 輪完整送給模型的上下文快照與預算明細
@@ -161,13 +159,13 @@ cocreation:
       cleared: 已清空目前工作階段上下文快照槽位
     turnMeta: 輪次 {turnId} · SHA {sha}
     exemplars:
-      title: "文風範段投遞摘要"
-      densityBadge: "密度：{tier}"
-      abstractMutedBadge: "抽象說教已靜音"
-      pinnedStat: "常駐範段 {count} 段（{chars} 字）"
-      dynamicStat: "本章動態 {count} 段（{chars} 字）"
-      slotPinned: "常駐"
-      slotDynamic: "動態"
+      title: 文風範段投遞摘要
+      densityBadge: 密度：{tier}
+      abstractMutedBadge: 抽象說教已靜音
+      pinnedStat: 常駐範段 {count} 段（{chars} 字）
+      dynamicStat: 本章動態 {count} 段（{chars} 字）
+      slotPinned: 常駐
+      slotDynamic: 動態
   foreshadow:
     addButton: 新增伏筆／資訊差
     badge:
@@ -224,52 +222,6 @@ cocreation:
     threadColumn: 懸念線索
     toast:
       saved: 已儲存伏筆線索
-  retro:
-    buildButton: 產生本卷復盤
-    carryOverCount: 結轉 {count} 條線索
-    field:
-      endChapter: 結束章節
-      startChapter: 起始章節
-      volumeIndex: 卷序號
-      volumeTitle: 卷名（選填）
-      volumeTitlePlaceholder: 例如：第一卷 潛龍在淵
-    growthTitle: 本卷角色狀態躍遷
-    handoffTitle: 下卷開篇回寫包預覽
-    kpi:
-      fulfillment: 承諾兌現率
-      growthCount: 角色躍遷數
-      infoGaps: 未解資訊差
-      unresolved: 未回收伏筆
-    loadNextOpening: 預覽下卷開篇包
-    nextOpeningTitle: 第 {volume} 卷開篇回寫包
-    pacing:
-      empty: 本卷區間尚無歸檔章節字數統計。
-      summary: 本卷共 {chapterCount} 章，均章 {avgWordCountPerChapter} 字（區間 {minWordCount}–{maxWordCount} 字），待回收線索 {unresolvedThreadCount} 條。
-    pacingTitle: 結構化節奏評價
-    subtitle: 彙整未回收伏筆、角色狀態變化、承諾兌現率與下卷開篇銜接包
-    title: 卷末復盤與連續性稽核
-    toast:
-      built: 已產生並保存本卷復盤報告
-      noOpeningContext: 尚未找到上一卷可結轉的開篇回寫包
-    unresolvedListTitle: 待結轉下卷的未回收線索
-  pov:
-    chapterTextLabel: 待稽核章節正文
-    chapterTextPlaceholder: 貼上需要檢查視角的正文段落…
-    characterLabel: 角色名
-    characterPlaceholder: 例如：程遠
-    checkedSummary: 已校驗 {checked} 條認知斷言，略過未定位引文 {skipped} 條。
-    knowledgeKeyLabel: 待查隱秘線索
-    knowledgeKeyPlaceholder: 例如：密室暗門來源
-    leakTitle: 發現 {count} 處 POV 全知劇透違例
-    leakType:
-      mistaken-belief-violation: 違背錯誤認知態
-      unacquired-knowledge: 未獲知資訊提前洩漏
-    passTitle: 未發現 POV 全知劇透
-    quoteLabel: 原文引句（選填）
-    quotePlaceholder: 留空將預設擷取章節片段校驗
-    runButton: 執行視角防劇透稽核
-    subtitle: 根據角色在目前章節地平線的已知／未知／誤信邊界，攔截全知視角洩密。
-    title: 視角防劇透稽核
   draw:
     addDirection: 新增方向
     adoptAction: 採用這一版
@@ -310,7 +262,7 @@ cocreation:
     textOnlyBadge: 純文字抽卡 · 0 生圖
     title: 多版本抽卡對比
     toast:
-      adopted: "已採用「{label}」並儲存（{chars} 字）"
+      adopted: 已採用「{label}」並儲存（{chars} 字）
     winnerBadge: 已勝出
     targetChapterLabel: 目標寫入章節
     targetChapterPlaceholder: 請選擇要寫入的章節
@@ -361,7 +313,7 @@ cocreation:
       hybridInstructionsPlaceholder: 例如：採用方案一的懸念開場，接方案三的冷峻對白節奏…
       hybridHint: 勾選至少 2 個候選稿，將擇優融合為單版並直接儲存。
       hybridSubmit: 融合並寫入目標章
-      hybridSuccessToast: "已完成多案融合並儲存（{chars} 字）"
+      hybridSuccessToast: 已完成多案融合並儲存（{chars} 字）
       critiqueAction: 批評並重抽
       critiqueTitle: 批評回饋 → 記入偏好並重抽
       critiqueLabel: 本輪不滿意之處 / 迭代要求
@@ -468,35 +420,133 @@ cocreation:
       compacted: 已壓縮歸併
       other: 策略裁剪
   delivery:
-    title: "上下文投遞透視"
-    subtitle: "唯讀檢視本輪寫章實際注入的資料區塊與預算狀態"
-    refreshBtn: "重新整理"
-    readOnlyNotice: "僅作唯讀核驗，不支援在此修改或儲存提示詞。"
-    loading: "正在讀取投遞回執…"
-    emptyTitle: "尚無投遞回執"
-    emptyDesc: "完成一次寫章後，這裡會顯示實際投遞的資料區塊與裁切情況。"
-    slotSelectAria: "選擇快照批次"
+    title: 上下文投遞透視
+    subtitle: 唯讀檢視本輪寫章實際注入的資料區塊與預算狀態
+    refreshBtn: 重新整理
+    readOnlyNotice: 僅作唯讀核驗，不支援在此修改或儲存提示詞。
+    loading: 正在讀取投遞回執…
+    emptyTitle: 尚無投遞回執
+    emptyDesc: 完成一次寫章後，這裡會顯示實際投遞的資料區塊與裁切情況。
+    slotSelectAria: 選擇快照批次
     slotOption: "快照 #{seq}（{tokens} Token）"
-    episodeBadge: "章節單元：{episode}"
-    episodeFallback: "目前章"
-    budgetBadge: "估算 {tokens} / {window} Token"
+    episodeBadge: 章節單元：{episode}
+    episodeFallback: 目前章
+    budgetBadge: 估算 {tokens} / {window} Token
     statusCount:
-      selected: "已選 {count}"
-      compressed: "已壓縮 {count}"
-      dropped: "已裁切 {count}"
-      missing_required: "缺失必選 {count}"
-    mutedSlotsNotice: "已靜音的輔助槽位：{slots}"
-    blockMetrics: "估算 {tokens} Token · {chars} 字元"
-    requiredTag: "必選"
-    reasonToggle: "檢視處理說明"
+      selected: 已選 {count}
+      compressed: 已壓縮 {count}
+      dropped: 已裁切 {count}
+      missing_required: 缺失必選 {count}
+    mutedSlotsNotice: 已靜音的輔助槽位：{slots}
+    blockMetrics: 估算 {tokens} Token · {chars} 字元
+    requiredTag: 必選
+    reasonToggle: 檢視處理說明
     status:
-      selected: "已選用"
-      compressed: "已壓縮"
-      dropped: "已裁切"
-      missing_required: "缺失必選"
+      selected: 已選用
+      compressed: 已壓縮
+      dropped: 已裁切
+      missing_required: 缺失必選
     block:
-      chapterNodes: "章節節點與梗概"
-      spatialWorldSim: "空間與世界狀態"
-      writingRulesContract: "寫作規則與約束"
-      climaxDirective: "高潮節奏指引"
-      activeDecisions: "生效決策紀錄"
+      chapterNodes: 章節節點與梗概
+      spatialWorldSim: 空間與世界狀態
+      writingRulesContract: 寫作規則與約束
+      climaxDirective: 高潮節奏指引
+      activeDecisions: 生效決策紀錄
+  macroReview:
+    title: 階段體檢中心
+    subtitle: 先做免費本地快檢，再按需開啟深度文學連讀，幫你查硬傷、管交接、留高光
+    scope:
+      unit: 單元體檢
+      volume: 整卷體檢
+      milestone: 全書里程碑
+    action:
+      runUnit: 單元體檢
+      runVolume: 整卷體檢
+      runMilestone: 全書里程碑體檢
+      cancelKeepChunks: 中止（保留已完成分塊）
+      historyLabel: 切換歷史體檢紀錄
+    status:
+      backfillProgress: 歷史資料補建 {done}/{total}
+      runningPulse: 正在做免費本地快檢…
+      runningLayer2: 正在深度連讀分析…
+      staleNotice: 相關章節或設定已改動，建議重新執行一次免費快檢取得最新判斷。
+    empty:
+      title: 還沒有階段體檢紀錄
+      desc: 點擊上方按鈕發起免費本地快檢，隨時查看單元、整卷或全書健康狀況。
+    pulse:
+      title: 免費本地快檢與費用預估
+      subtitle: 本地規則快速掃描完畢；如需模擬真實讀者通讀全段並給出改綱與高光建議，可手動啟動深度連讀。
+      freeBadge: 免費本地快檢
+      cachedBadge: 復用未改動結果
+      kpiChapters: 涵蓋章節
+      kpiFindings: 發現線索
+      kpiMainRatio: 主幹推進占比
+      kpiBreathingRatio: 偏愛留白占比
+      coldStreakNotice: 已連續 {count} 章偏重冷靜推進，可在後續合適縫隙留一點你喜歡的趣味或餘韻。
+      sandboxReadonlyNotice: 目前為唯讀示範書，僅可免費查看本地快檢，不觸發模型計費或寫入。
+      costEstimate: 預計 {chunks} 塊 · 約 {tokens} Token · {usd}
+      resumableChunks: 可續跑已完成 {count} 塊
+      startLayer2Btn: 啟動深度文學連讀
+      resumeLayer2Btn: 繼續斷點續跑
+    severity:
+      info: 參考
+      warning: 留意
+      blocker: 必改
+    issue:
+      homogenizedPlotSolution: 多處橋段或破局方式偏相似，建議拉開解法差異。
+      powerCostInflation: 能力或危機尺度抬頭偏快，代價分量可能變輕。
+      resourceScarcityEvaporation: 關鍵稀缺資源後續約束變弱，緊迫感有所流失。
+      characterGrowthStagnation: 核心角色階段變化停滯，人物層次有待推進。
+      characterToolization: 部分角色近期偏功能化，缺少自主選擇與立場。
+      characterVoiceDrift: 角色近期口吻與前期存在漂移，建議核對聲線。
+      worldAmnesiaZeroAftermath: 重大事件之後缺少後續餘波與各方反應。
+      zombieSettingAsset: 此前重筆鋪陳的設定或物件近期幾乎沒有發揮影響。
+      suspenseShelfLifeExpired: 有懸念線索擱置較久未推進，注意保持讀者期待。
+      epistemicGapStall: 讀者已知的關鍵資訊差長期停滯，建議安排碰撞或揭示。
+      timelineDensityDistortion: 故事內時間跨度與事件密度不太匹配，可稍作校準。
+      proseStyleDrift: 近期文風基調與前期相比出現緩慢偏移。
+      crossChapterAiClicheNgram: 跨章節高頻重複某些套話句式，建議換更自然的寫法。
+      depictionRepetitionFatigue: 熟面孔外貌或常駐特徵近期重複偏密，可自然省筆。
+      depictionLongForgetGap: 重要人物或特徵久未喚起，重逢時可輕筆點染。
+      volumeSettlementWeak: 本卷收束兌現偏弱，結尾餘勁還有加強空間。
+      postVolumeSagRisk: 卷末新動機點火偏弱，下一卷開局可能發平。
+      authorFlowColdStreak: 連續多章缺少偏愛與鬆弛氣息，當心寫倦或顯得匠氣。
+      inkAllocationInverted: 次要背景占篇幅偏重，壓過了真正想寫的核心看點。
+    col1:
+      title: 必改硬傷與找補
+      empty: 目前未檢出需要修補的客觀硬傷。
+      retconBridge: 後續已推進多章，建議向前找補
+      jumpToFix: 跳轉原地微調
+    col2:
+      title: 下一階段交接與改綱
+      autoFactsTitle: 自動生效的唯讀事實提醒
+      autoFactsEmpty: 暫無需要自動掛接的事實提醒。
+      mandatesTitle: 待你確認的改綱建議（勾選後生效）
+      mandatesEmpty: 暫無待確認的改綱建議。
+      notesLabel: 手寫備註與想留下的高光
+      notesPlaceholder: 每行一條，記下你滿意的片段或下階段提醒…
+    col3:
+      title: 追讀引力、核心偏愛與高光
+      refusalDegraded: 部分分塊觸發安全攔截並已降級標註，請結合原文覆核。
+      pullTitle: 連讀追讀感受與拐點
+      tasteTitle: 核心偏愛兌現度
+      livingTitle: 活人感與節奏質感
+      emotionFlowTitle: 張弛與情緒流體驗
+      layer2Pending: 尚未執行深度文學連讀，完成上方免費快檢後可按需啟動。
+      conflictsTitle: 線索方向不同，請由你決定
+      layer1Label: 客觀統計線索
+      layer2Label: 連讀主觀感受
+      pickLayer1: 採納客觀線索
+      pickLayer2: 採納連讀感受
+      highlightsTitle: 可沉澱的高光原段
+      promoteBtn: 一鍵收入範例庫
+      promoted: 已收入範例庫
+    telemetry:
+      title: 進階診斷 · 系統防錯追蹤
+      empty: 暫無系統防錯追蹤紀錄。
+    toast:
+      layer2Done: 深度文學連讀已完成
+      cancelled: 已中止，已完成分塊已保留以便續跑
+      jumped: 已跳轉到第 {order} 章
+      notesSaved: 備註已儲存
+      highlightPromoted: 已將高光原段收入範例庫

@@ -35,19 +35,13 @@ const LazyRecallPreviewDrawer = lazy(() => import('./RecallPreviewDrawer'));
 const LazyContextDeliveryDrawer = lazy(() => import('./ContextDeliveryDrawer'));
 const LazyForeshadowFooterBar = lazy(() => import('./ForeshadowFooterBar'));
 const LazyForeshadowGanttDrawer = lazy(() => import('./ForeshadowGanttChart'));
-const LazyVolumeRetrospectiveDrawer = lazy(async () => {
-  const mod = await import('./VolumeRetrospectivePanel');
-  return { default: mod.VolumeRetrospectiveDrawer };
+const LazyMacroReviewDrawer = lazy(async () => {
+  const mod = await import('../macro-review/MacroReviewCenter');
+  return { default: mod.MacroReviewDrawer };
 });
 
 export type WritingCocreationSurface =
-  | 'none'
-  | 'style'
-  | 'recall'
-  | 'delivery'
-  | 'gantt'
-  | 'retro'
-  | 'draw';
+  'none' | 'style' | 'recall' | 'delivery' | 'gantt' | 'retro' | 'draw';
 
 let activeSurface: Exclude<WritingCocreationSurface, 'draw'> = 'none';
 let activeSurfaceProjectKey: string | null = null;
@@ -267,7 +261,7 @@ export function WritingCocreationToolbarSlot({
               data-testid="writing-cocreation-open-retro"
               onClick={() => openWritingCocreationSurface('retro')}
             >
-              {t('cocreation.entry.volumeRetrospective')}
+              {t('cocreation.entry.macroReview')}
             </MenuItem>
             <MenuDivider />
             <MenuItem
@@ -321,13 +315,13 @@ export function WritingCocreationToolbarSlot({
           />
         )}
         {surface === 'retro' && (
-          <LazyVolumeRetrospectiveDrawer
+          <LazyMacroReviewDrawer
             open
             onClose={handleClose}
             projectPath={projectPath}
             projectId={projectId}
             currentChapterId={chapterId ?? null}
-            currentChapterText={manuscriptText ?? ''}
+            readOnly={isSandboxShowcase}
           />
         )}
       </Suspense>

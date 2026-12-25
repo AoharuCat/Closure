@@ -5,10 +5,6 @@ import {
 } from '../../../nativeChapterSourceReceipt';
 import { readAtlasStepInTx } from '../../atlasHostProxy';
 import {
-  assertNativeArcPublicationTarget,
-  readNativeCompletedArcAuditInTx,
-} from '../../nativeArcCompletion';
-import {
   assertNativeChapterLedgerScope,
   readNativeChapterAcceptedInputInTx,
 } from '../../nativeChapterAcceptedInput';
@@ -27,7 +23,10 @@ import {
 } from '../../nativeOperationTool';
 import type { NativeLiveToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
-import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  isPlainObject,
+  sameRunBudgetBindingBlock,
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { DiscussionClaimOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
@@ -44,7 +43,6 @@ import {
   type PiNativeLiveToolOccurrence,
   type PiNativeOccurrenceContext,
   type PiNativeOperationRef,
-  recordArcAuditRequestSchema,
 } from '@closure/shared-contracts';
 import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { createConfiguredOriginReader } from './configuredOriginReader';
@@ -107,7 +105,6 @@ export function createOperationToolRunner(
         ...NATIVE_CHAPTER_SOURCE_TOOL_IDS,
         ...NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS,
         'record_episode_mentions',
-        'record_arc_audit',
         'atlas_edit',
         'atlas_operation',
       ].includes(input.toolId)
@@ -228,18 +225,6 @@ export function createOperationToolRunner(
           return sessionRefusal('native-operation-tool-live-producer-unavailable');
         if (live.paramsHash !== nativeSourceHash(input.params))
           return sessionRefusal('native-operation-tool-live-params-mismatch');
-      }
-      if (input.toolId === 'record_arc_audit') {
-        if (input.role !== 'chain-mutation' || !isPlainObject(input.params))
-          return sessionRefusal('native-arc-publication-purpose');
-        const request = recordArcAuditRequestSchema.parse(input.params);
-        const completed = readNativeCompletedArcAuditInTx(tx, request.nativeCompletedInput!);
-        assertNativeArcPublicationTarget(completed, request);
-        if (
-          nativeSourceHash(completed.witness.locator.operation) !==
-          nativeSourceHash(input.operation)
-        )
-          return sessionRefusal('native-arc-publication-foreign-operation');
       }
       const root = exactOperationBindingInTx(
         host,

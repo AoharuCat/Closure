@@ -1,7 +1,6 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { AtlasReadWork } from '../../atlasHostProxy';
 import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
-import { ARC_RECIPE_REVISION, captureNativeArcRecipe } from '../../nativeArcCompletion';
 import {
   ATLAS_SYNC_RECIPE_REVISION,
   captureAtlasSyncProducerInTx,
@@ -15,7 +14,10 @@ import {
   parseNativeOperationSnapshot,
 } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
-import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import {
+  isPlainObject,
+  sameRunBudgetBindingBlock,
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readWorkbenchChildRound } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
 import {
   type NativeTurnControls,
@@ -274,26 +276,6 @@ export async function prepareNativeChildContextAndPreflight(
         [ATLAS_SYNC_RECIPE_REVISION]: JSON.stringify(atlasRecipe),
       },
     };
-  const arcRecipe =
-    input.arcAudit === undefined
-      ? undefined
-      : captureNativeArcRecipe({
-          projectPath,
-          operation:
-            input.operation?.ref ?? sessionRefusal('native-arc-original-operation-required'),
-          role: input.operation?.role ?? '',
-          request: input.arcAudit,
-          systemPrompt: input.systemPrompt,
-          taskPrompt: input.taskPrompt,
-        });
-  if (arcRecipe)
-    input = {
-      ...input,
-      sourceRevisions: {
-        ...input.sourceRevisions,
-        [ARC_RECIPE_REVISION]: JSON.stringify(arcRecipe),
-      },
-    };
   const conversation = await resolveConversation(host, 'child', input.childSessionId);
   if (
     local?.enhancedGeneration &&
@@ -444,7 +426,6 @@ export async function prepareNativeChildContextAndPreflight(
     parentConversationId,
     conversation,
     atlasRecipe,
-    arcRecipe,
     enhancedNormalContent,
     enhancedNormalHistory,
     events,

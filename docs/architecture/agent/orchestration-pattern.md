@@ -88,7 +88,7 @@ E 段在终稿落盘后环外执行一次，增强节点一律 **graceful**（�
 | **E1–E2 世界 5 轴与暗流** | `world-extractor-{physical,cognitive,emotional,relational,factional}` + `world-merge`（稳定 `slice.id = ${episodeId}:${storyTime}`，`episodeId` 缺失不写；合并后驱动 WorldSim 暗流 reconciler 与 tick 推演；E1 关系增量经 **`relationship_graph_apply`** 原生通道安全回流） |
 | **E3 情绪校验** | `emotion-verify` 纯代码 VAD 形状数学（挂 `world-merge` 后、`promise-emergence` 前避循环），VAD 缺则 `degraded=true` 不推语义方向，结果反哺下章 Director |
 | **E4 伏笔涌现** | `promise-emergence`（段 1 纯代码 per-axis gap + 段 2 LLM 语义跨轴 join）→ 落盘 `promise_registry`，兑现时同步关联写入 `occurrences`；`story-sync` 不触碰 `promise_registry` / `info_release_map` 防双轨混写 |
-| **E5 弧声明与大审** | `arc-emergence` 写时声明弧节拍（`close` 必带正文 grounding，坐标纯代码覆写）；链后 `!isPaused` 命中卷闭合或停滞 >10 章派 `arc-audit-agent`（per-arc 收窄查询防 200 窗截断；弧审 findings 不接 auto-trust redo） |
+| **E5 弧声明与宏审** | `arc-emergence` 写时声明弧节拍（`close` 必带正文 grounding，坐标纯代码覆写）；跨章/分卷审阅统一收口至 `MacroReviewCenter` 与按需触发的 `macro-prose-reader-judge`（Layer 2 只读读者评审） |
 | **E6–E8 摘要/时漂/出场** | `chapter-summary`、`storytime-drift`、`mention-ledger`（消费 `character_graph_edges`） |
 | **E9 StorySync + Atlas** | `story-sync` 反哺结构性设定（遵循 track-conflation 防线，状态归 5 轴、结构归卡）与 Atlas 三步回流；**`applyStorySyncFeedback` 对 `execution` 与 `auto` 对等直落**，`suggest` 走 PatchReview，`readonly` 降级文字建议 |
 | **E10 反馈台账** | `feedback-ledger` 纯代码写 SQLite `closure_feedback_ledger` 供下章 Director 消费（链外重提取 standalone 跳过） |

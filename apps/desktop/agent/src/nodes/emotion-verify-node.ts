@@ -38,6 +38,10 @@ import { registry } from '../tool/registry';
 import { executeChainToolCall } from '../gateway';
 import { currentChainNodeScope } from '../runtime/chainNodeScope';
 import { logger } from '../logger';
+import {
+  EMOTION_UNLANDED_EXEMPT_REFS_KEY,
+  resolveAuthorPulseEmotionExemptions,
+} from './authorialReviewAdjudication';
 
 /** episode_outlines 条目（EpisodeOutline type 未显式导出，故本地 z.infer 推导，mirror brief-compiler-node）。 */
 type EpisodeOutline = z.infer<typeof episodeOutlinesSchema>[number];
@@ -1101,40 +1105,7 @@ function buildDesireRenewalContext(params: {
   };
 }
 
-// emotion-verify-node 节点（纯代码：取 4 源 + V3 标尺/自由破格/防贤者时间上下文 + 调 runEmotionVerify aggregator）
-
-/**
- * 构造 emotion-verify 节点（纯代码，无 LLM generate，design §1-§3）。
- *
- * run 流程：
- *  1. 读 `emotion_curve` artifact（Director 产目标弧，assembleChapterChainArtifacts 注入）→ readEmotionCurve 守卫。
- *  2. 解析 `currentEpisodeId` 及 Wave 8 V3 上下文（`creative_brief.plot_ruler_profile` / `structure_strictness` /
- *     当前章+所属 StoryUnit+所属卷 `freeform_override` 与 `intentional_variance_reason`，多路径兼容运行态 artifacts）——
- *     提前到 fetch 前：fetch 取跨章全集后需按本章 sliceId prefix filter（step 3）。
- *  3. 读 emotional patches（6.6 写后抽取）via fetchWorldPatchesViaTool（query_world_slice builtin，mirror
- *     promise-emergence / brief-compiler stateAtT 取 patches）。工具未注册 / IPC 失败 / 无数据 → undefined
- *     （DTW 跳过，runEmotionVerify 降级，不崩）。**只读不写**——fetch 取**跨章**全集 patches（含 emotional 轴，
- *     fetchWorldPatchesViaTool 无过滤，promise-emergence / brief-compiler 也依赖全集，不改共用函数），本端 filter
- *     本章（sliceId prefix `${currentEpisodeId}:`，6.6 稳定 slice.id 约定 world-state-merge.ts:160）+ runEmotionVerify
- *     内部 filter axis='emotional'。🔑 **本章 filter 必要（design §2.1 章级偏离指纹）**：DTW 比对 本章
- *     emotion_curve（本章目标 per-scene）vs actual patches——actual 必须限本章，否则跨章 actual vs 本章 target =
- *     多章项目语义错位（DTW 距离无意义）。currentEpisodeId 缺 → 不 filter（graceful，全集 = 本章集，单章/首章/测试 OK）。
- *  4. 读 `promise_registry` artifact（assemble 注入）→ isValidPromiseRegistry 守卫 + derivePayoffEvents 派生
- *     payoff 事件（含 importance/promiseId）+ 组装写后防贤者时间 `desireRenewalContext`。
- *  5. 读 `asset_cards` artifact（write_chapter post-assemble 注入；IPC 路径可能缺）→ extractCharacterCards
- *     抽 character 卡 emotionElasticity。
- *  6. 调 runEmotionVerify（接通 plotRuler / structureStrictness / freeformOverride / intentionalVarianceReason /
- *     desireRenewalContext + reservoirCarryIn）→ EmotionVerifyResult。
- *  7. 产 `emotion_verify_result` artifact（链段，mirror route_decision 形态，不进 project.yaml）。
- *
- * graceful（design §10 / mirror promise-emergence-node CR-E3）：任一数据源缺/坏 → 降级（degraded result /
- * 跳过该源），**不抛、不阻断链**。emotion-verify 是增强非硬约束——失败只意味着本章无 verify 指纹，链段照跑
- * （draft / review / route 等硬约束节点不受影响）。runEmotionVerify 自身 graceful（emotion_curve 空 → degraded
- * result）；本节点 additional try/catch 兜底 fetch / derive 抛错（defensive，违注释承诺「不崩链」）。
- *
- * 范式判据：取源 + 调纯函数 aggregator = 纯代码机械（无 LLM/无 db 写/无副作用）。fetch = 副作用（IPC 读 db）
- * 但只读；setpoint/topology/DTW/payoff 数学全在 runEmotionVerify 纯函数（ADR-3 确定性计算归纯代码）。
- */
+/** 构造 emotion-verify 节点（纯代码，无 LLM generate；豁免 authorPulse=skip/fond/obsessed 并保蓄水池衰减数学）。 */
 export function createEmotionVerifyNode(options?: RunEmotionVerifyOptions): AgentNode {
   return {
     contract: EMOTION_VERIFY_CONTRACT,
@@ -1244,16 +1215,22 @@ export function createEmotionVerifyNode(options?: RunEmotionVerifyOptions): Agen
         options?.structureStrictness !== undefined
           ? options.structureStrictness
           : v3Context.structureStrictness;
+      const authorPulseExempt = resolveAuthorPulseEmotionExemptions(emotionCurve);
+      if (authorPulseExempt.exemptRefIds.length > 0) {
+        run.artifacts[EMOTION_UNLANDED_EXEMPT_REFS_KEY] = authorPulseExempt.exemptRefIds;
+      }
       const effectiveFreeformOverride =
         options?.freeformOverride !== undefined
           ? options.freeformOverride
-          : v3Context.freeformOverride
+          : v3Context.freeformOverride ||
+              authorPulseExempt.allPointsExempt ||
+              authorPulseExempt.hasObsessed
             ? true
             : undefined;
       const effectiveIntentionalVarianceReason =
         options?.intentionalVarianceReason !== undefined
           ? options.intentionalVarianceReason
-          : v3Context.intentionalVarianceReason;
+          : (v3Context.intentionalVarianceReason ?? authorPulseExempt.reason);
 
       // ── 6. 调 runEmotionVerify 纯函数 aggregator（双轴 + 分段蓄水池 + V3 标尺/自由破格/防贤者时间）──
       let result: EmotionVerifyResult;
@@ -1279,6 +1256,12 @@ export function createEmotionVerifyNode(options?: RunEmotionVerifyOptions): Agen
           },
           options,
         );
+        if (authorPulseExempt.allPointsExempt && result.flags.includes('dtw_distance_high')) {
+          result.flags = result.flags.filter((f) => f !== 'dtw_distance_high');
+          if (!result.suppressedFlags?.includes('dtw_distance_high')) {
+            result.suppressedFlags = [...(result.suppressedFlags ?? []), 'dtw_distance_high'];
+          }
+        }
         if (result.readerTopology.reservoirState && currentEpisodeId) {
           const currentUnitId =
             v3Context.currentUnitRef ??

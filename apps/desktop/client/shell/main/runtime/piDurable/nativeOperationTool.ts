@@ -1,8 +1,9 @@
 import path from 'node:path';
-import { recordArcAuditRequestSchema } from '@closure/shared-contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { captureNativeToolManifest, isNativeMentionInvocation } from './nativeOperationManifest';
+export { captureNativeToolManifest, isNativeMentionInvocation };
 import type {
   Json,
   NativeMentionByteAssemblyReceipt,
@@ -10,7 +11,6 @@ import type {
   PiNativeLiveToolOccurrence,
   PiNativeOccurrenceContext,
   PiNativeOperationRef,
-  PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import {
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,
@@ -39,9 +39,15 @@ import {
 } from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
 import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { qualifyNativeProfileAppendSource } from './nativeProfileSourceReceipt';
-import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type {
+  BetterSqliteAdapter,
+  BetterSqliteTransactionContext,
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
-import type { PiGatewayServices, BeginLeafOccurrenceInput } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import type {
+  PiGatewayServices,
+  BeginLeafOccurrenceInput,
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   atlasExecutionResult,
   classifyAtlasOperationResultInTx,
@@ -182,60 +188,6 @@ export function qualifyNativeMentionReceipt(
     throw new Error('native-mention-original-receipt-mismatch');
   return receipt;
 }
-const nativeArcPublicationSchema = z
-  .object({
-    kind: z.literal('native-arc-audit-publication'),
-    version: z.literal(1),
-    operation: operationRefSchema,
-    occurrenceKey: nonEmptyStr,
-    toolId: z.literal('record_arc_audit'),
-    paramsHash: mentionSha,
-    manifestRevision: nonEmptyStr,
-    publication: z
-      .object({
-        kind: z.literal('native-arc-audit'),
-        witnessSha256: mentionSha,
-        arcRef: nonEmptyStr,
-        auditKind: z.enum(['closure', 'stagnation']),
-      })
-      .strict(),
-  })
-  .strict();
-/** Validate the original stored publication/result/producer, not current source. */
-export function qualifyNativeArcPublication(
-  producer: NativeToolProducer,
-  evidence: unknown,
-  result: unknown,
-) {
-  const receipt = nativeArcPublicationSchema.parse(evidence);
-  const params = recordArcAuditRequestSchema.parse(producer.params);
-  const { metadata, disposition } = extractMetadataAndDisposition(result);
-  if (
-    producer.toolId !== 'record_arc_audit' ||
-    producer.role !== 'chain-mutation' ||
-    !params.nativeCompletedInput ||
-    receipt.occurrenceKey !== `${nativeToolSessionId(producer)}:leaf` ||
-    receipt.paramsHash !== producer.paramsHash ||
-    producer.paramsHash !== nativeSourceHash(producer.params) ||
-    receipt.manifestRevision !== producer.manifestRevision ||
-    nativeSourceHash(receipt.operation) !== nativeSourceHash(producer.operation) ||
-    nativeSourceHash(params.nativeCompletedInput.operation) !==
-      nativeSourceHash(producer.operation) ||
-    receipt.publication.arcRef !== params.result.arcRef ||
-    receipt.publication.auditKind !== params.auditKind ||
-    metadata?.ok !== true ||
-    metadata.recorded !== true ||
-    metadata.qualified !== true ||
-    metadata.arcRef !== receipt.publication.arcRef ||
-    metadata.auditKind !== receipt.publication.auditKind ||
-    nativeSourceHash(metadata.nativeArcPublication ?? null) !==
-      nativeSourceHash(receipt.publication) ||
-    disposition?.status !== 'confirmed' ||
-    nativeSourceHash(disposition.evidence ?? null) !== nativeSourceHash(receipt)
-  )
-    throw new Error('native-arc-original-publication-mismatch');
-  return receipt;
-}
 export interface NativeToolOccurrenceContext extends PiNativeOccurrenceContext {
   readonly markEffectStarted: () => void;
   readonly recordSourceMutation: (mutation: unknown) => Promise<void>;
@@ -362,15 +314,13 @@ export function assertNativeOperationToolsSettledInTx(
         continue;
       }
       if (row.tool_id === 'record_arc_audit' || producer.toolId === 'record_arc_audit') {
+        // Legacy retired tool: tolerate historical archived occurrence rows read-only.
         if (
-          row.occurrence_key !== `${nativeToolSessionId(producer)}:leaf` ||
-          row.session_id !== nativeToolSessionId(producer) ||
-          row.tool_id !== producer.toolId ||
-          row.params_hash !== producer.paramsHash ||
-          row.manifest_revision !== producer.manifestRevision
+          !isPlainObject(evidence) ||
+          evidence.kind !== 'native-arc-audit-publication' ||
+          evidence.toolId !== 'record_arc_audit'
         )
           throw new Error('native-arc-original-record-mismatch');
-        qualifyNativeArcPublication(producer, evidence, result);
         continue;
       }
       if (
@@ -761,8 +711,6 @@ async function executeNativeOperationToolInner<T>(
           ...receiptBase,
           append: saved,
         };
-      } else if (producer.toolId === 'record_arc_audit') {
-        receipt = qualifyNativeArcPublication(producer, disposition.evidence, result);
       } else if (producer.toolId === 'record_episode_mentions') {
         if (!mention || !validateMention)
           throw new Error('native-mention-original-writer-proof-missing');
@@ -863,41 +811,4 @@ async function executeNativeOperationToolInner<T>(
     throw error;
   }
   return result;
-}
-
-/** Session identifiers are literal operands, never regular-expression syntax. */
-export function isNativeMentionInvocation(executionKey: string, invocationKey: string): boolean {
-  const prefix = `chain:${executionKey}:node:mention-ledger-node:`;
-  return (
-    invocationKey.startsWith(prefix) &&
-    /^revision:[1-9][0-9]*:tool:[1-9][0-9]*:record_episode_mentions$/.test(
-      invocationKey.slice(prefix.length),
-    )
-  );
-}
-
-/** Original host manifest validator, shared unchanged with detached readers. */
-export function captureNativeToolManifest(
-  specs: readonly PiNativeToolSpec[],
-): readonly PiNativeToolSpec[] {
-  if (!Array.isArray(specs)) throw new Error('tool-refresh-manifest-invalid');
-  const names = new Set<string>();
-  for (const spec of specs) {
-    if (
-      spec === null ||
-      typeof spec !== 'object' ||
-      typeof spec.id !== 'string' ||
-      spec.id.length === 0 ||
-      typeof spec.description !== 'string' ||
-      spec.parametersJson === null ||
-      typeof spec.parametersJson !== 'object' ||
-      Array.isArray(spec.parametersJson) ||
-      (spec.manifestRevision !== undefined && typeof spec.manifestRevision !== 'string')
-    ) {
-      throw new Error('tool-refresh-manifest-invalid');
-    }
-    if (names.has(spec.id)) throw new Error(`tool-refresh-duplicate: ${spec.id}`);
-    names.add(spec.id);
-  }
-  return JSON.parse(JSON.stringify(specs)) as PiNativeToolSpec[];
 }
