@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { describe, expect, it, vi } from 'vitest';
 import {
   EPISODE_BATCH_REVIEW_DIMENSIONS,
@@ -37,13 +35,6 @@ function makeEp(
 
 describe('Wave 8A.2 — EpisodeBatchReviewer V3 四大审纲维与 Zod/豁免兼容', () => {
   it('episode-batch-reviewer-agent.yaml 解析合法、覆盖 11 维与四大 V3 审纲维且包含 {{plotStructureV3Context}} / {{narrativeEnumGuide}}', async () => {
-    const raw = readFileSync(
-      path.resolve(__dirname, '../prompts/episode-batch-reviewer-agent.yaml'),
-      'utf8',
-    );
-    const parsed = yaml.parse(raw) as Record<string, unknown>;
-    expect(parsed.agent_id).toBe('episode-batch-reviewer-agent');
-
     const { system, userTemplate } = await loadAgentPrompt('episode-batch-reviewer-agent');
     for (const dim of EPISODE_BATCH_REVIEW_DIMENSIONS) {
       expect(system).toContain(dim);

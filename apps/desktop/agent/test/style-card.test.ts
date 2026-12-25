@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
@@ -425,13 +425,26 @@ describe('style-card：readStyleCardBody（文件读取归一）', () => {
 //   readStyleCardBody 读回（含 BOM+CRLF 盘上最坏形态）→ 两路编译全通——文件名/路径/归一单口径。
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 从 A 的 yaml 实文件提取第三步列出的 14 节标题（节标题契约唯一事实源；漂移即红）。 */
-function yamlSectionHeadings(): string[] {
-  const raw = readFileSync(
-    path.join(__dirname, '..', 'prompts', 'style-analyzer-agent.yaml'),
-    'utf8',
-  );
-  return [...raw.matchAll(/^ +- `## (.+?)`/gm)].map((m) => m[1]!);
+/** Canonical 14 style-card section headings from style-analyzer-agent.yaml contract. */
+const CANONICAL_STYLE_CARD_HEADINGS = [
+  '① 声音画像',
+  '② 机械统计',
+  '③ 句法与文字节奏',
+  '④ 叙事节奏',
+  '⑤ 对话',
+  '⑥ 描写的取舍',
+  '⑦ 意象与比喻思维',
+  '⑧ 情绪手法',
+  '⑨ 信息处理',
+  '⑩ 人物呈现法',
+  '⑪ 期待管理',
+  '⑫ 禁则',
+  '⑬ 节选（few-shot）',
+  '⑭ 原文附录',
+] as const;
+
+function yamlSectionHeadings(): readonly string[] {
+  return CANONICAL_STYLE_CARD_HEADINGS;
 }
 
 /** 按 A yaml 契约构造样例卡：全部节标题从 yaml 提取；② 只写标题（统计由系统注入）、

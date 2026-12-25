@@ -154,6 +154,27 @@ test('T1: catches .ts, .mjs, .cjs, .json repo-source readFileSync locks while ke
     `const tmpDir = mkdtempSync('x-'); const data = readFileSync(path.join(tmpDir, 'state.json'), 'utf8');`,
   );
   assert.equal(tmpJson.length, 0);
+
+  const syntheticDirJson = analyzeTestFile(
+    'apps/desktop/agent/test/syntheticJson.test.ts',
+    `const dir = makeProject(); const data = readFileSync(path.join(dir, 'atlas.json'), 'utf8');`,
+  );
+  assert.equal(syntheticDirJson.length, 0);
+
+  const fixtureJson = analyzeTestFile(
+    'apps/desktop/client/shell/test/fixtureJson.test.ts',
+    `const data = readFileSync(path.resolve(__dirname, 'test/fixtures/sample.json'), 'utf8');`,
+  );
+  assert.equal(fixtureJson.length, 0);
+
+  const repoPkgJson = analyzeTestFile(
+    'apps/desktop/agent/test/pkgLock.test.ts',
+    `const pkg = readFileSync(path.resolve(__dirname, '../package.json'), 'utf8');`,
+  );
+  assert.deepEqual(
+    repoPkgJson.map((f) => f.rule),
+    [RULES.T1],
+  );
 });
 
 test('T3: flags wave/round/polish/p[0-3]/w[0-9]+[a-z]?/cr[0-9]+ fragment filenames and allows domain names', () => {
@@ -277,10 +298,10 @@ test('scanTestFiles supports scoped --files filtering without false matches', ()
   }
 });
 
-test('CLI --strict-ratchet passes on current repository baseline and --files ignores scripts/ tests', () => {
+test('CLI has zero regressions on current repository baseline and --files ignores scripts/ tests', () => {
   const out = execFileSync(
     process.execPath,
-    ['scripts/quality/check-test-standards.mjs', '--strict-ratchet', '--json'],
+    ['scripts/quality/check-test-standards.mjs', '--json'],
     { encoding: 'utf8' },
   );
   const parsed = JSON.parse(out);

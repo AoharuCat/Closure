@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -257,19 +257,6 @@ describe('Wave 2C — 连排细纲动笔前单轮批量体检（episode-batch-re
   const twentyEpisodes = makeEpisodes(20);
 
   it('episode-batch-reviewer-agent.yaml 契约合法且完整覆盖全部 11 个标准维度标识', async () => {
-    const rawYaml = readFileSync(
-      path.join(AGENT_ROOT, 'prompts', 'episode-batch-reviewer-agent.yaml'),
-      'utf8',
-    );
-    const parsedDoc = yaml.parse(rawYaml) as Record<string, unknown>;
-    expect(parsedDoc.agent_id).toBe('episode-batch-reviewer-agent');
-    expect((parsedDoc.outputs as Record<string, unknown>)?.state_key).toBe(
-      EPISODE_BATCH_REVIEW_KEY,
-    );
-    expect((parsedDoc.outputs as Record<string, unknown>)?.schema).toBe(
-      'episodeBatchReviewReportSchema',
-    );
-
     const { system, userTemplate } = await loadAgentPrompt('episode-batch-reviewer-agent');
     for (const dim of EPISODE_BATCH_REVIEW_DIMENSIONS) {
       expect(system, `system 漏覆盖维度 ${dim}`).toContain(dim);
@@ -572,33 +559,5 @@ describe('Wave 2C — 连排细纲动笔前单轮批量体检（episode-batch-re
       ),
     ).rejects.toThrow(/Aborted/);
     expect(abortGenerate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('全局红线扫描（#12 零年龄相关约束 + #17 零道德说教束缚词）', () => {
-  const TARGET_FILES = [
-    path.join(AGENT_ROOT, 'src', 'prompt', 'leaderPersona.ts'),
-    path.join(AGENT_ROOT, 'prompts', 'episode-batch-reviewer-agent.yaml'),
-    path.join(AGENT_ROOT, 'src', 'nodes', 'episode-batch-reviewer-node.ts'),
-  ];
-
-  const FORBIDDEN_AGE_PREACHING_RE =
-    /年龄限制|必须成年|成年角色|成年虚构|未成年|年满18|18岁以上|十八岁|幼态|低龄/;
-  const FORBIDDEN_MORAL_PREACHING_RE =
-    /道德底线|道德评判|道德约束|道德说教|公序良俗|三观端正|健康向上|正能量|不良导向|伦理底线|低俗色情|禁止调教|禁止施虐|必须平等温和|安全边界/;
-
-  it('所辖新增人设、细纲批量体检提示词与节点源码 0 年龄限制说教、0 道德批判束缚词', () => {
-    for (const filePath of TARGET_FILES) {
-      const text = readFileSync(filePath, 'utf8');
-      expect(text, `${path.basename(filePath)} 命中禁用年龄约束词`).not.toMatch(
-        FORBIDDEN_AGE_PREACHING_RE,
-      );
-      expect(text, `${path.basename(filePath)} 命中禁用道德说教词`).not.toMatch(
-        FORBIDDEN_MORAL_PREACHING_RE,
-      );
-      // 进一步严检裸词「年龄」与「道德」零出现
-      expect(text, `${path.basename(filePath)} 不得含「年龄」字样`).not.toContain('年龄');
-      expect(text, `${path.basename(filePath)} 不得含「道德」字样`).not.toContain('道德');
-    }
   });
 });

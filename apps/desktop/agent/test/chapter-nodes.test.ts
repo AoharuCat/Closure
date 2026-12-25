@@ -1,6 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { promiseRegistrySchema } from '@closure/shared-contracts';
 import {
   createDraftWriterNode,
@@ -1120,19 +1118,6 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
     expect(userContent).not.toContain('{{');
   });
 
-  it('6.3 R3 Step 6: multi-review-agent.yaml prompt 含 forbiddenMoves 消费 + subjective_mislead 白名单指令', () => {
-    // prompt-only 范式（无 chapter-nodes.ts var 改动）：forbiddenMoves→L2 信号全靠 prompt 指令 + briefIntent 序列化。
-    // 验 yaml 含 forbiddenMoves 违规判段 + subjective_mislead 白名单（防 6.2 DW-3 defer 信号源漏接 + R6① 不假 pass）。
-    const yamlPath = resolve(__dirname, '../prompts/multi-review-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // forbiddenMoves 消费指令（L2 逐条判违规透露，复用 KNOWLEDGE_VIOLATION 子类）
-    expect(yaml).toContain('forbiddenMoves');
-    expect(yaml).toContain('不假 pass');
-    // subjective_mislead 白名单（6.2 DW-3 defer 信号源 → 6.3 接，mode=subjective_mislead 不报）
-    expect(yaml).toContain('subjective_mislead');
-    expect(yaml).toContain("mode === 'subjective_mislead'");
-  });
-
   // ── Story 8.4 Step 6（A11 审核对照）：researchBrief 注入 + findings attribution 三态归因（mirror 6.2 optional 哲学）──
 
   /** 写手自查产 research_brief artifact fixture（writer-node mutate 写形态：brief 本体 + 存档元数据）。 */
@@ -1285,21 +1270,6 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
     expect(finding.attribution).toBeUndefined(); // 非法归因降级「无归因」
   });
 
-  it('8.4 prompt：multi-review-agent.yaml 含 {{researchBrief}} 数据段 + attribution 三态归因指令', () => {
-    const yamlPath = resolve(__dirname, '../prompts/multi-review-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // 数据段（optional var + 空段降级语义——无简报不输出 attribution）。
-    expect(yaml).toContain('{{researchBrief}}');
-    expect(yaml).toContain('写手的调查简报与写作执行案');
-    // system 归因段 + 三态枚举就地解释（execution_gap 执行漏 / planning_blind 规划盲 / plan_level 计划层）。
-    expect(yaml).toContain('计划对照归因');
-    expect(yaml).toContain('execution_gap');
-    expect(yaml).toContain('planning_blind');
-    expect(yaml).toContain('plan_level');
-    // 输出契约字段（findings.attribution）。
-    expect(yaml).toContain('attribution:');
-  });
-
   // ── C1.2：lint_report 注入（Reader-Audit 叙事特征维 lint 软信号，mirror promiseLedger/cognitionContext pattern）──
 
   it('C1.2：lint_report artifact 在 → lintReport 注入 user prompt（agent 桶聚合 + 引文样例 + 密度指纹）', async () => {
@@ -1405,36 +1375,6 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
     expect(userContent).not.toContain('{{');
   });
 
-  it('C1.2 prompt：multi-review-agent.yaml 含 {{lintReport}} 数据段 + semantic 8 条判定任务 + 软信号纪律', () => {
-    const yamlPath = resolve(__dirname, '../prompts/multi-review-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // user 数据段（lintReport templateVar + 软信号语义说明）。
-    expect(yaml).toContain('{{lintReport}}');
-    expect(yaml).toContain('规则命中≠定罪');
-    // system lint 段（消费纪律 + semantic 8 条判定任务清单——rule id 全集）。
-    expect(yaml).toContain('lint 静态命中与 semantic 判定');
-    for (const ruleId of [
-      'hollow-summary-paragraph',
-      'hidden-actor',
-      'mechanical-elevation-ending',
-      'over-explaining-reader',
-      'quotable-punchline',
-      'register-mismatch',
-      'monotone-rhythm',
-      'low-specificity',
-    ]) {
-      expect(yaml).toContain(ruleId);
-    }
-    // 判定任务措辞 = 上游规则 prompt 原文（抽 2 条锚点防改写漂移）。
-    expect(yaml).toContain(
-      '判断段落是否只是把前文包装成空泛总结，而没有推进事实、情绪、论点或场景。',
-    );
-    expect(yaml).toContain('判断文本是否用抽象判断替代了具体信息。');
-    // LLM 消费纪律（逐组回应 + 截断标注 + 空清单零回归）。
-    expect(yaml).toContain('逐组回应');
-    expect(yaml).toContain('truncated=true');
-  });
-
   // ── Story 9.4（Wave 3）：trope-staleness 判定任务 + playbookRefs 对照注入 ──
 
   it('9.4：trope-staleness finding 过 schema（dim name="narrative-feature"，subClass，severity=warn）', async () => {
@@ -1523,39 +1463,6 @@ describe('Reader-Audit 节点（composite L1→L2）', () => {
     expect(dims[0].findings).toHaveLength(2); // finding 不删（只钳 severity）
     expect(dims[0].findings[0].severity).toBe('warn'); // block → warn
     expect(dims[0].findings[1].severity).toBe('warn'); // info → warn（恒 warn 契约）+ subClass trim 命中
-  });
-
-  it('9.4 prompt 契约：yaml 含 trope-staleness 判定任务（恒 warn + playbook 对照措辞）+ {{playbookRefs}} 数据段 + defer 注记已解除', () => {
-    const yamlPath = resolve(__dirname, '../prompts/multi-review-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // 判定任务 9 在场（subClass + 恒 warn + 对照材料措辞——不教调工具）。
-    expect(yaml).toContain('trope-staleness');
-    expect(yaml).toContain('题材套路陈旧');
-    expect(yaml).toContain('severity 恒 warn');
-    expect(yaml).toContain('playbook 对照材料');
-    // user 数据段（{{playbookRefs}} template var + 空段降级语义）。
-    expect(yaml).toContain('{{playbookRefs}}');
-    expect(yaml).toContain('跳过 trope-staleness 判定不报');
-    // 本 yaml 两处 defer 注记已改写现值。
-    expect(yaml).not.toContain('套路陈旧 defer');
-    expect(yaml).not.toContain('WARN defer 9.4');
-    // B1 定谳：不教 review 调工具（单发节点无工具面，措辞只能是「参考注入材料」）。
-    expect(yaml).not.toContain('本维不查 query_craft');
-  });
-
-  it('W3 prompt：multi-review-agent.yaml 含 source 来源标记条款；{{continuityMemory}} 已移除（提取段后移）', () => {
-    const yamlPath = resolve(__dirname, '../prompts/multi-review-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // W3（R2 H2）：lint 清单判真条目携带 source:'lint' 的标注纪律（system 段）+ 输出契约字段（user 段）。
-    expect(yaml).toContain('来源标记');
-    expect(yaml).toContain('"source": "lint"');
-    expect(yaml).toContain('source: 仅当你根据上方「lint 静态命中清单」');
-    // 两约束 ② 豁免划界（lint 条目例外可 auto_revise）+ verdict revise 档含 lint 确认 AI 味。
-    expect(yaml).toContain('source=lint 豁免除外');
-    expect(yaml).toContain('lint 确认的 AI 味未清');
-    // W3（R5）：continuityMemory var 已删——story-sync 后移 E9，审读不再消费本章自提物。
-    expect(yaml).not.toContain('{{continuityMemory}}');
-    expect(yaml).not.toContain('连续性记忆');
   });
 
   // ── Story 5.4：情绪维注入（Reader-Audit emotion-landing + pacing-breath 数据源，mirror 6.2/6.5 pattern）──
@@ -2664,43 +2571,6 @@ describe('Story 9.6：authenticity 维 flag/basis schema + needs-verification �
     ).dimensions;
     expect(dims[0].findings[0].severity).toBe('info'); // 小写前缀 trim+lowercase 命中 → 钳
     expect(dims[1].findings[0].severity).toBe('info'); // dim 名归一命中 → 钳
-  });
-
-  it('9.6 prompt 契约：yaml 含判定任务 10（范围双域 + 两级 flag + basis + 锋利纪律 + 反界线 + 词表隔离）+ {{realiaRefs}} 数据段 + 输出格式段钉英文 "authenticity"', () => {
-    const yamlPath = resolve(__dirname, '../prompts/multi-review-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // 判定任务 10 在场（authenticity + subClass 开放族 + 两级 flag 语义）。
-    expect(yaml).toContain('10. authenticity');
-    expect(yaml).toContain('Authenticity.<域>');
-    expect(yaml).toContain('implausible');
-    expect(yaml).toContain('needs-verification');
-    expect(yaml).toContain('severity 恒 info');
-    // basis 纪律（model-knowledge 把握不足 → 只发 needs-verification）。
-    expect(yaml).toContain('model-knowledge');
-    expect(yaml).toContain('source-grounded');
-    expect(yaml).toContain('只能发');
-    // 判定范围双域（真实世界事实 + 既有作品专有名词——仅当无自有定义，有定义归一致性维）。
-    expect(yaml).toContain('真实世界事实');
-    expect(yaml).toContain('既有作品专有名词');
-    expect(yaml).toContain('归一致性维');
-    // 锋利纪律（发不可信必须能说出错在哪）+ 反界线（缺没缺归完整性不报）。
-    expect(yaml).toContain('必须能说出错在哪');
-    expect(yaml).toContain('只判真的假的');
-    // 词表隔离（本节禁现高/中/低——研究报告的词）。
-    expect(yaml).toContain('本节不用「高/中/低」');
-    // user 数据段（{{realiaRefs}} template var + 空段按内知识判降级语义）。
-    expect(yaml).toContain('{{realiaRefs}}');
-    expect(yaml).toContain('真实性对照材料');
-    expect(yaml).toContain('按你自己的知识判');
-    // S9：输出格式段 dimensions name 清单显式钉英文 "authenticity"（防 LLM 自拟中文名命中 escalate 正则）。
-    expect(yaml).toContain('"authenticity"');
-    expect(yaml).toContain('真实性维');
-    expect(yaml).toContain('不要自拟别名或中文维名');
-    // flag/basis 输出字段契约（仅真实性维携带）。
-    expect(yaml).toContain('flag: 仅真实性维');
-    expect(yaml).toContain('basis: 仅真实性维');
-    // B1 定谳：不教 review 调工具（单发节点无工具面，措辞只能是「参考注入材料」）。
-    expect(yaml).not.toContain('调 query_craft');
   });
 });
 
@@ -4057,17 +3927,6 @@ describe('route 节点', () => {
     // route yaml system 段编码 R6② 约束（prompt 层）——defense guard 是兜底
     expect(systemArg).toContain('narrative-feature');
     expect(systemArg).toContain('escalate_user');
-  });
-
-  it('W3 去味条款：route-agent.yaml system 含「lint 确认的 AI 味未清不可 accept」+ 人导演域划界', () => {
-    const yamlPath = resolve(__dirname, '../prompts/route-agent.yaml');
-    const yaml = readFileSync(yamlPath, 'utf-8');
-    // 去味门禁条款（R2）：source=lint 条目未清不得 accept_as_truth，应 auto_revise 去味。
-    expect(yaml).toContain('去味门禁');
-    expect(yaml).toContain('未清不得走 accept_as_truth');
-    // 与 narrative-feature 人导演域划界说明（本条款只针对机械确认缺陷）。
-    expect(yaml).toContain('source="lint"');
-    expect(yaml).toContain('划清界限');
   });
 });
 

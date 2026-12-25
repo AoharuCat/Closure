@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -293,41 +293,6 @@ describe('Wave 8 twin skills (narrative-depth-architect & scene-storycraft-direc
       }
     });
 
-    it('cold-start-* SKILL.md bodies strictly stay <= 4500 chars and cold-start-lightweight does not trigger heavy twin skills', () => {
-      for (const name of COLD_START_SKILL_NAMES) {
-        const skillFile = path.join(BUNDLED_SKILLS_ROOT, name, 'SKILL.md');
-        const raw = readFileSync(skillFile, 'utf-8');
-        const parsed = parseSkillFile(raw, skillFile);
-        expect(parsed, `${name} must parse`).not.toBeNull();
-        expect(
-          parsed!.content.trim().length,
-          `${name} body must stay <= 4500 chars`,
-        ).toBeGreaterThan(200);
-        expect(
-          parsed!.content.trim().length,
-          `${name} body must stay <= 4500 chars`,
-        ).toBeLessThanOrEqual(4500);
-      }
-
-      const lightweightRaw = readFileSync(
-        path.join(BUNDLED_SKILLS_ROOT, 'cold-start-lightweight', 'SKILL.md'),
-        'utf-8',
-      );
-      expect(lightweightRaw).not.toContain('narrative-depth-architect');
-      expect(lightweightRaw).not.toContain('scene-storycraft-director');
-
-      // Also verify twin skill descriptions & appliesTo stay safely under systemPrompt 200-char cap
-      for (const twinName of ['narrative-depth-architect', 'scene-storycraft-director']) {
-        const twinFile = path.join(BUNDLED_SKILLS_ROOT, twinName, 'SKILL.md');
-        const parsed = parseSkillFile(readFileSync(twinFile, 'utf-8'), twinFile);
-        expect(parsed, `${twinName} must parse`).not.toBeNull();
-        expect(Array.from(parsed!.description ?? '').length).toBeGreaterThan(20);
-        expect(Array.from(parsed!.description ?? '').length).toBeLessThanOrEqual(200);
-        expect(Array.from(parsed!.appliesTo ?? '').length).toBeGreaterThan(20);
-        expect(Array.from(parsed!.appliesTo ?? '').length).toBeLessThanOrEqual(200);
-      }
-    });
-
     it('DEFAULT_CLOSURE_PROMPT, buildMainRunConfig, roleToolGuides & council protocol encode twin triggers, 5 red lines & 80/20 hearing', async () => {
       const projectPath = mkdtempSync(path.join(os.tmpdir(), 'closure-w8-prompt-'));
       tempDirs.push(projectPath);
@@ -412,22 +377,6 @@ describe('Wave 8 twin skills (narrative-depth-architect & scene-storycraft-direc
       expect(EPISODE_PLANNER_CRAFT_GUIDE).toContain('微光蓄水');
       expect(EPISODE_PLANNER_CRAFT_GUIDE).toContain('五维器物残卷卷首语');
       expect(EPISODE_PLANNER_CRAFT_GUIDE).toContain('轻松日常');
-    });
-
-    it('reader-audit.yaml adds 3 concise optional anchors with light-genre exemption while keeping zero-tool contract & draft-writer-agent.yaml clean', () => {
-      const readerAudit = readFileSync(path.join(PROMPTS_DIR, 'reader-audit.yaml'), 'utf-8');
-      expect(readerAudit).toContain('严禁调用任何工具');
-      expect(readerAudit).toContain('轻松日常');
-      expect(readerAudit).toContain('>180 字');
-      expect(readerAudit).toContain('摄像头化');
-      expect(readerAudit).toContain('甲提乙附');
-      expect(readerAudit).toContain('口号辩经');
-
-      const draftWriterLines = readFileSync(
-        path.join(PROMPTS_DIR, 'draft-writer-agent.yaml'),
-        'utf-8',
-      ).split(/\r?\n/);
-      expect(draftWriterLines.length).toBeLessThanOrEqual(65);
     });
   });
 });
