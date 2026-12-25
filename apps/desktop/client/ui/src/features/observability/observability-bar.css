@@ -4,8 +4,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--space-md) var(--space-xl);
-  padding: var(--space-sm) var(--space-xl);
+  gap: var(--space-sm) var(--space-lg);
+  padding: var(--space-sm) var(--space-lg);
   background: var(--surface-container-low);
   border-bottom: 1px solid var(--border-default);
   color: var(--on-surface);
@@ -49,6 +49,7 @@
   font-size: var(--text-xs);
   line-height: 1.45;
   color: var(--on-surface-variant);
+  text-wrap: pretty;
 }
 
 .observability-notice-bar__error {
