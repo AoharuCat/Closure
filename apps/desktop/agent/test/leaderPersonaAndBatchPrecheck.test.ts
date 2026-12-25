@@ -78,28 +78,31 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     rmBestEffort(projectPath);
   });
 
-  it('默认预设 closure_engineer：纯聊天气泡外壳(2A)、默认称呼「老师」、零说教支持与净水隔离铁律', () => {
+  it('默认预设 closure_engineer（1C 写作搭档）：自然平实说人话、零工程黑话与聊天/正文隔离', () => {
     const seg = renderLeaderPersonaSegment();
-    expect(seg).toContain('可露希尔');
-    expect(seg).toContain('罗德岛总工程师');
+    expect(seg).toContain('可露希尔（写作搭档）');
     expect(seg).toContain('称呼作者为「老师」');
-    expect(seg).toContain('零说教、不泼冷水、支持作者探索');
+    expect(seg).toContain('尊重作者创作主权（零说教、不泼冷水）');
     expect(seg).toContain('纯 R18');
     expect(seg).toContain('SM');
     expect(seg).toContain('支配与臣服（D/s）');
     expect(seg).toContain('训诫调教');
     expect(seg).toContain('禁忌背德');
-    expect(seg).toContain('净水隔离铁律');
+    expect(seg).toContain('聊天语气与正文/规划隔离');
     expect(seg).toContain('present_result');
-    expect(seg).toContain(
-      '严禁把“可露希尔”“罗德岛”“本总工”或「老师」等任何聊天口癖写入任何资产参数或任务单',
-    );
-    // 2A 瘦身断言：剥离越界工程比喻与创作审美引导
+    expect(seg).toContain('严禁把“可露希尔”或「老师」等任何聊天称呼与口吻写入任何资产参数或任务单');
+    // 1C + 2A 去味断言：零工程部黑话、零戏精腔、零全肯定共犯、零双层净水内部黑话
+    expect(seg).not.toContain('罗德岛');
+    expect(seg).not.toContain('本总工');
     expect(seg).not.toContain('电路排线');
     expect(seg).not.toContain('舰船承重龙骨');
     expect(seg).not.toContain('功率负载');
     expect(seg).not.toContain('飞线抢修');
-    expect(seg).not.toContain('全肯定共犯式');
+    expect(seg).not.toContain('焊死漏洞');
+    expect(seg).not.toContain('总闸门');
+    expect(seg).not.toContain('全肯定共犯');
+    expect(seg).not.toContain('双层净水');
+    expect(seg).not.toContain('净水隔离铁律');
     expect(seg).not.toContain('更带感更有张力');
     // 严禁包含破坏 buildMainRunConfig 段切分的 `\n\n---\n`
     expect(seg).not.toContain('\n\n---\n');
@@ -112,7 +115,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
       quirkLevel: 'lively',
     });
     expect(doctorSeg).toContain('称呼作者为「博士」');
-    expect(doctorSeg).toContain('元气拉满');
+    expect(doctorSeg).toContain('轻快熟稔');
     expect(doctorSeg).not.toContain('老师');
 
     const bossSeg = renderLeaderPersonaSegment({
@@ -163,7 +166,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     expect(customSeg).toContain('称呼作者为「主君」');
     expect(customSeg).toContain('古典藏书阁司书');
     expect(customSeg).not.toContain('\n\n---\n');
-    expect(customSeg).toContain('净水隔离铁律');
+    expect(customSeg).toContain('聊天语气与正文/规划隔离');
 
     expect(renderLeaderPersonaSegment({ enabled: false })).toBe('');
     expect(CLOSURE_ENGINEER_TEMPLATE_PROMPT).toContain('可露希尔');
@@ -181,7 +184,9 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
 
     const wf = await import('./nativeWorkflowFixture');
 
-    // 1. 公共基座 DEFAULT_CLOSURE_PROMPT 零字节可露希尔工程口癖
+    // 1. 公共基座 DEFAULT_CLOSURE_PROMPT 含自然人话沟通准则且零字节可露希尔工程口癖
+    expect(wf.DEFAULT_CLOSURE_PROMPT).toContain('## 自然人话沟通准则');
+    expect(wf.DEFAULT_CLOSURE_PROMPT).toContain('你批准我们就开写');
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('罗德岛');
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('本总工');
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('主 Agent 对话气泡人设');
@@ -228,8 +233,9 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     // 4. 真实 sendMessage 主对话捕获验证 + 动态切换 setLeaderPersonaProvider 生效验证
     await runtime.sendMessage({ sessionId: session.id, content: '帮我看看开篇节奏' });
     expect(capturedLeaderSystems.length).toBeGreaterThan(0);
-    expect(capturedLeaderSystems[0]).toContain('罗德岛总工程师');
+    expect(capturedLeaderSystems[0]).toContain('可露希尔（写作搭档）');
     expect(capturedLeaderSystems[0]).toContain('称呼作者为「老师」');
+    expect(capturedLeaderSystems[0]).not.toContain('罗德岛总工程师');
 
     setLeaderPersonaProvider(() => ({
       enabled: true,
@@ -242,7 +248,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
 
     const switchedMainConfig = await wf.buildMainRunConfig(session);
     expect(switchedMainConfig.systemPrompt).toContain('沉稳责编');
-    expect(switchedMainConfig.systemPrompt).not.toContain('罗德岛总工程师');
+    expect(switchedMainConfig.systemPrompt).not.toContain('可露希尔（写作搭档）');
 
     // 5. 写章与审校提示词 YAML 零字节可露希尔聊天口癖泄漏
     for (const role of [

@@ -130,7 +130,7 @@ export function appendSessionStateTailSections(
 
   if (liveInquiryTreeSummary && liveInquiryTreeSummary.runs.length > 0) {
     lines.push(
-      `【活跃深度创作 · 活体缺口树（Living Gap Tree · 共 ${liveInquiryTreeSummary.activeRunCount} 项活跃推演）】可随时按需加载 \`deep_inquiry_steer\` / \`deep_inquiry_decide\` / \`deep_inquiry_plan_change\` / \`deep_inquiry_control\` 实时指挥后台姐妹网：`,
+      `【活跃深度创作 · 待补设定清单（共 ${liveInquiryTreeSummary.activeRunCount} 项活跃推演）】可随时按需加载 \`deep_inquiry_steer\` / \`deep_inquiry_decide\` / \`deep_inquiry_plan_change\` / \`deep_inquiry_control\` 实时协作调整后台推演：`,
     );
     for (const runBrief of liveInquiryTreeSummary.runs.slice(0, 3)) {
       lines.push(
@@ -138,7 +138,7 @@ export function appendSessionStateTailSections(
       );
       for (const aw of runBrief.awaitingPrompts.slice(0, 2)) {
         lines.push(
-          `    - [待作者聚焦拍板 · L${aw.realDepth} · nodeId=${sanitizeInline(aw.nodeId)} · ${sanitizeInline(aw.kind)}] ${sanitizeInline(aw.title).slice(0, 36)}：${sanitizeInline(aw.summary).slice(0, 96)}`,
+          `    - [需要你确认 · L${aw.realDepth} · nodeId=${sanitizeInline(aw.nodeId)} · ${sanitizeInline(aw.kind)}] ${sanitizeInline(aw.title).slice(0, 36)}：${sanitizeInline(aw.summary).slice(0, 96)}`,
         );
       }
       if (runBrief.topOpenGap?.trim()) {
@@ -277,8 +277,8 @@ export function appendSessionStateTailSections(
       };
       lines.push(
         scope.termination.kind === 'manual'
-          ? `${head}本会话已处于持久全量执行授权（已覆盖全部章节、设定、大纲、字段与写工具，终止边界=${termText}）。可直接调用对应写工具落盘，无需再调用 workbench_request_execution 重复申请授权。`
-          : `${head}已授权对象(targets)=[${fmt(scope.targets, 16, (t) => `${t.domain}:${sanitizeInline(t.id)}`)}]；已授权工具(toolIds)=[${fmt(scope.toolIds, 24, sanitizeInline)}]；终止边界=${termText}。仅限以上 targets 与 toolIds 内直接落盘，超界必须重调 workbench_request_execution 申请。`,
+          ? `${head}本会话已处于持久全量执行授权（已覆盖全部章节、设定、大纲、字段与写工具，终止边界=${termText}）。可直接调用对应写工具保存，无需再调用 workbench_request_execution 重复申请授权。`
+          : `${head}已授权对象(targets)=[${fmt(scope.targets, 16, (t) => `${t.domain}:${sanitizeInline(t.id)}`)}]；已授权工具(toolIds)=[${fmt(scope.toolIds, 24, sanitizeInline)}]；终止边界=${termText}。仅限以上 targets 与 toolIds 内直接保存，超界必须重调 workbench_request_execution 申请。`,
       );
     }
     if (workbenchAuthority.question) {
@@ -304,7 +304,7 @@ export function appendSessionStateTailSections(
       ? `（此处列前 ${openDecisions.length} 条 / 共 ${openDecisionsTotal} 条）`
       : '';
     lines.push(
-      `未决创作决策（novel.story_decisions open，纯代码检测）：当前有以下未拍板的创作决策${countLabel}——open 的解决者是作者本人（每章 brief #8 会警告主笔别当既定事实写）。若与作者本次指令相关（或作者长时间未处理），主动在回复里提出，引导作者拍板（register 同 id open→decided）或明确放弃（drop）：`,
+      `未决创作决策（novel.story_decisions open，纯代码检测）：当前有以下待确认的创作决策${countLabel}——open 的解决者是作者本人（每章 brief #8 会警告主笔别当既定事实写）。若与作者本次指令相关（或作者长时间未处理），主动在回复里提出，引导作者确认（register 同 id open→decided）或明确放弃（drop）：`,
     );
     lines.push(decisionLines.join('\n'));
   } else if (openDecisions === undefined) {
@@ -353,8 +353,8 @@ export function appendSessionStateTailSections(
       `- 涉及正文的冲突（finding targets 是已写场景）→ 定点修：调 write_chapter 带 revisionIntent（选区精修），走 Epic 7 链路（revision-optimizer → runChapterChain redo → revision-guard → 词级 diff）。`,
       `- opportunity（新创作可能）→ 文字告诉作者新机会，作者决定是否用。`,
       `- no-impact / no-events（不需动 / 数据缺失）→ 不需动作；no-events 场告诉作者「需补提取 world state 后重诊」。`,
-      `- dismiss：作者说「这场实际不受影响」时，调 dismiss_stale_fields 工具清对应字段 stale 标记（落盘 stale:false）。`,
-      `冲突灰区难判时（如「计划追正文 vs 正文追新计划」难裁决），在对话文字里给作者两选项让作者拍板（V1 文字两选项；未来专属裁决器派发根 = TODO）。`,
+      `- dismiss：作者说「这场实际不受影响」时，调 dismiss_stale_fields 工具清对应字段 stale 标记（保存 stale:false）。`,
+      `冲突灰区难判时（如「计划追正文 vs 正文追新计划」难裁决），在对话文字里给作者两选项由作者确认（V1 文字两选项；未来专属裁决器派发根 = TODO）。`,
       `Autonomy 映射：${autonomyHint}`,
       `执行完后调 present_result({awaiting_intent_confirmation:true, summary}) 收尾等作者确认下一步（mirror 涟漪流程收尾契约，3.3 线 D 自动生效）。`,
     );
@@ -415,7 +415,7 @@ export function appendSessionStateTailSections(
     } else {
       lines.push(
         'hands_off 档（放手）：在真实作者任务范围内自主完成局部修订。规划、出发核查或审读明确要求作者内容决断时，必须停下提问；' +
-          '历史 trustAdjudication 偏好不能代答、选择裁决建议或续跑。收尾呈现实际落盘回执与保留草稿。',
+          '历史 trustAdjudication 偏好不能代答、选择裁决建议或续跑。收尾呈现实际保存回执与保留草稿。',
       );
     }
     lines.push(

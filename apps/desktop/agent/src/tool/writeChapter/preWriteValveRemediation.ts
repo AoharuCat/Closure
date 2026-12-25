@@ -77,8 +77,8 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
       return ask('首章开写前尚未确立本书文风，您希望如何敲定文风基调？', [
         opt(
           'recommend_style_suites',
-          '结合题材与大纲推荐 2–3 套标杆流派供我拍板（推荐）',
-          '从内置标杆流派中挑选最贴合本书的 2–3 套方案，确认后调用 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 落盘再开写。',
+          '结合题材与大纲推荐 2–3 套标杆流派供我选择（推荐）',
+          '从内置标杆流派中挑选最贴合本书的 2–3 套方案，确认后调用 configure_writing_style_and_rules(applyBuiltInSuiteId=...) 保存后再开写。',
         ),
         opt(
           'decon_style_exemplars',
@@ -88,15 +88,15 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
         opt(
           'author_custom_style',
           '我直接口述文风偏好或提供参考样段',
-          '根据作者的文风描述或风格卡提炼结果，调用 configure_writing_style_and_rules 确认落盘（将 styleConfirmed 置为 true）后开写。',
+          '根据作者的文风描述或风格卡提炼结果，调用 configure_writing_style_and_rules 确认保存（将 styleConfirmed 置为 true）后开写。',
         ),
       ]);
     case 'foundation.creative_brief_core':
-      return ask('正式动笔前，我们需要先敲定本书的核心立书设定，您希望采用哪种方式补齐？', [
+      return ask('正式动笔前，我们需要先敲定本书的核心基础设定，您希望采用哪种方式补齐？', [
         opt(
           'co_create_brief',
           '由你引导我快速敲定核心卖点、题材与基调（推荐）',
-          '通过 1–2 轮简短问答补齐核心前提、题材标签与故事基调，落盘 creative_brief 后开写。',
+          '通过 1–2 轮简短问答补齐核心前提、题材标签与故事基调，保存 creative_brief 后开写。',
         ),
         opt(
           'author_dictate_brief',
@@ -115,17 +115,17 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
         opt(
           'author_custom_character',
           '我直接提供人物核心设定与性格要点',
-          '根据作者口述整理并调用 asset_cards_update 落盘人物卡。',
+          '根据作者口述整理并调用 asset_cards_update 保存人物卡。',
         ),
       ]);
     case 'plot.outline_core':
       return ask(
-        '总纲尚未明确全书核心冲突（central_conflict）与主线目标（main_goal），请拍板方向：',
+        '总纲尚未明确全书核心冲突（central_conflict）与主线目标（main_goal），请确认方向：',
         [
           opt(
             'propose_three_conflicts',
             '结合现有设定给我 3 套主线冲突与终极目标方案挑选（推荐）',
-            '生成差异化的主线矛盾与总目标供拍板，确认后更新 outline_v2。',
+            '生成差异化的主线矛盾与总目标供选择，确认后更新 outline_v2。',
           ),
           opt(
             'skeleton_quick_anchor',
@@ -144,7 +144,7 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
         opt(
           'switch_to_skeleton_outline',
           '切换为骨架大纲模式（skeleton），豁免分卷直接推进单集',
-          '保留总纲核心冲突与单集实质节拍要求，跳过多分卷细化门禁。',
+          '保留总纲核心冲突与单集实质节拍要求，跳过多分卷细化检查。',
         ),
       ]);
     case 'plot.current_episode_substantive':
@@ -161,10 +161,10 @@ function buildStructuredAskAuthorQuestion(check: PreWriteFailedCheck): PreWriteA
         ),
       ]);
     case 'decisions.open_story_decisions':
-      return ask('存在影响本章走向的未决创作分歧（open story_decisions），请先拍板定案：', [
+      return ask('存在影响本章走向的未决创作分歧（open story_decisions），请先确认方案：', [
         opt(
           'review_and_decide_now',
-          '逐条展示未决分歧选项，我现在拍板定案（推荐）',
+          '逐条展示未决分歧选项，我现在确认方案（推荐）',
           '调用 story_decisions_update 将已确认方向转为 decided 后进入写作。',
         ),
         opt(
@@ -252,7 +252,7 @@ export function formatPreWriteValveFailureOutput(
   if (plan.askAuthorQuestions.length > 0) {
     lines.push(
       '',
-      `【B 轨：需作者拍板决策项（requires_author_input，共 ${plan.askAuthorQuestions.length} 项——请调用 ask_author 提供以下结构化选项，严禁擅自脑补代填）】`,
+      `【B 轨：需要你确认的事项（requires_author_input，共 ${plan.askAuthorQuestions.length} 项——请调用 ask_author 提供以下结构化选项，不要擅自代填）】`,
     );
     plan.askAuthorQuestions.forEach((q, idx) => {
       lines.push(`  ${idx + 1}. (${q.checkId}) 问题：${q.question}`, `     背景：${q.context}`);

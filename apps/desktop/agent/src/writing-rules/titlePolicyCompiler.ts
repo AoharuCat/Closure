@@ -52,6 +52,7 @@ export type TitleValidationIssueCode =
   | 'BAN_COLON'
   | 'BANNED_PATTERN_HIT'
   | 'MISSING_CONCRETE_ANCHOR'
+  | 'OVERSTUFFED_POSSESSIVE_PLATTER'
   | 'SPOILER_KEYWORD_HIT'
   | 'EXACT_DUPLICATE_RECENT'
   | 'ANTI_CLONE_STRUCTURE_REPEATED'
@@ -122,10 +123,16 @@ type StructuralTitleShape =
   | 'em_dash_pair'
   | 'colon_subtitle'
   | 'question_hook'
+  | 'ordinal_object'
   | 'conjunction_pair'
   | 'possessive_de'
   | 'numeric_anchor'
   | 'compact_phrase';
+
+const ORDINAL_OBJECT_REGEX = /第[零一二三四五六七八九十百千万0-9]+[枚颗把道声件张封页盏次]/u;
+const SPOKEN_CLAUSE_START_REGEX =
+  /^(?:我|你|他|她|它|我们|你们|他们|关于|把|给|和|在|从|为|让|别|谁|怎么|为什么|总而言之|先让|原来|难道|不就是)/u;
+const CONVERSATIONAL_PUNCT_REGEX = /[？?！!，,（(）)「」『』“”"]/u;
 
 function classifyTitleShape(title: string): StructuralTitleShape {
   if (EM_DASH_REGEX.test(title) && /[A-Za-z]{2,}/.test(title)) {
@@ -137,19 +144,55 @@ function classifyTitleShape(title: string): StructuralTitleShape {
   if (COLON_REGEX.test(title)) {
     return 'colon_subtitle';
   }
-  if (/[？?]$/.test(title)) {
+  if (/(?:[？?][！!]*|[！!]+[？?])$/.test(title)) {
     return 'question_hook';
+  }
+  if (ORDINAL_OBJECT_REGEX.test(title)) {
+    return 'ordinal_object';
   }
   if (/^.{1,6}[与和及同].{1,6}$/u.test(title)) {
     return 'conjunction_pair';
   }
-  if (/^.{2,6}的.{2,6}$/u.test(title)) {
+  if (/^[^，,。！？!?（）()]{2,}的[^，,。！？!?（）()]{2,}$/u.test(title)) {
     return 'possessive_de';
   }
   if (/[0-9零一二三四五六七八九十百千万]+/u.test(title)) {
     return 'numeric_anchor';
   }
   return 'compact_phrase';
+}
+
+/**
+ * 识别 AI 高频「[地点]+[时段]+[数字]+[冷僻物]」过长偏正名词拼盘（如《罐头厂清晨的六百美元糖蜜账》），
+ * 同时严格放行口语问句、人称短句、带标点吐槽句与正常 2–9 字偏正短题。
+ */
+export function isOverstuffedPossessivePlatter(title: string): boolean {
+  const len = codePointLen(title);
+  if (len < 9) return false;
+  if (
+    CONVERSATIONAL_PUNCT_REGEX.test(title) ||
+    EM_DASH_REGEX.test(title) ||
+    COLON_REGEX.test(title)
+  ) {
+    return false;
+  }
+  if (SPOKEN_CLAUSE_START_REGEX.test(title)) return false;
+  const parts = title.split('的');
+  if (parts.length < 2) return false;
+  // 含多个「的」的无标点长偏正名词串
+  if (parts.length >= 3 && len >= 9) return true;
+  const left = parts[0] ?? '';
+  const right = parts[1] ?? '';
+  const leftLen = codePointLen(left);
+  const rightLen = codePointLen(right);
+  // 两端都偏长的无标点名词拼盘（如 5+1+7=13 字的「罐头厂清晨的六百美元糖蜜账」）
+  if (len >= 10 && leftLen >= 4 && rightLen >= 4) {
+    return true;
+  }
+  // 9 字偏正拼盘同时叠加时段词与数字/量词堆叠
+  const hasTimeToken = /(?:清晨|凌晨|午夜|黄昏|雨夜|黎明|暮色|深夜|傍晚)/u.test(left);
+  const hasNumberToken = /[0-9零一二三四五六七八九十百千万两]+/u.test(right);
+  return len >= 9 && leftLen >= 4 && rightLen >= 4 && (hasTimeToken || hasNumberToken);
 }
 
 function extractFixedShellCoreTokens(title: string): string[] {
@@ -197,11 +240,11 @@ export function resolveChapterTitleRuleWithOverrides(
         generalChecks: {
           enforceLengthRange: true,
           minChars: 2,
-          maxChars: 14,
+          maxChars: 24,
           banEmDashAndColonSubtitles: true,
           banEmDash: true,
           banColon: true,
-          requireConcreteAnchor: true,
+          requireConcreteAnchor: false,
           antiSpoilerLock: true,
           useBannedTitlePatterns: true,
         },
@@ -304,7 +347,18 @@ export function validateChapterTitleCandidate(
   if (resolved.requireConcreteAnchor && ABSTRACT_ONLY_TITLES.has(normalized)) {
     issues.push({
       code: 'MISSING_CONCRETE_ANCHOR',
-      message: `标题「${normalized}」过于空泛抽象，需落到具体器物、动作或反差意象。`,
+      message: `标题「${normalized}」过于空泛抽象，请落到本章具体人物、事件或悬念。`,
+    });
+  }
+
+  if (
+    resolved.antiCloneMode !== 'fixed_pattern_vary_core' &&
+    resolved.presetCardId !== 'light_novel_quip' &&
+    isOverstuffedPossessivePlatter(normalized)
+  ) {
+    issues.push({
+      code: 'OVERSTUFFED_POSSESSIVE_PLATTER',
+      message: `标题「${normalized}」堆叠了过多偏正定语（地点/时段/数字/物件拼盘），请收束为 1 个清晰焦点。`,
     });
   }
 
@@ -359,13 +413,19 @@ export function validateChapterTitleCandidate(
         });
       }
     } else {
-      // diverse_hooks: 避免连续多章落入同一显性句式结构（如连续「XX的YY」或同一两字前缀）
+      // diverse_hooks: 避免连续多章落入同一显性句式结构（放宽常见问号句与数字句阈值，严控「第N枚/把/颗」与「XX的YY」模板）
       const candidateShape = classifyTitleShape(normalized);
       if (candidateShape !== 'compact_phrase') {
         const sameShapeCount = recentNormalized.filter(
           (prev) => classifyTitleShape(prev) === candidateShape,
         ).length;
-        if (sameShapeCount >= 2) {
+        const shapeThreshold =
+          candidateShape === 'question_hook' || candidateShape === 'numeric_anchor'
+            ? 3
+            : candidateShape === 'ordinal_object'
+              ? 1
+              : 2;
+        if (sameShapeCount >= shapeThreshold) {
           issues.push({
             code: 'ANTI_CLONE_STRUCTURE_REPEATED',
             message: `最近 ${windowSize} 章已多次使用同类标题句式（${candidateShape}），请切换钩子句式。`,
@@ -461,9 +521,13 @@ export function compileChapterTitleDirective(
     lines.push('标点豁免：已按示范样题自动放行对应破折号/冒号排式。');
   }
 
+  lines.push(
+    '真网文起名四律：① 单焦点一眼可读：每章只抓 1 个最勾人的焦点（人物/动作/反差/悬念/吐槽），2–5 字极简短题与 8–22 字活人吐槽句同等合法；② 严禁四层偏正名词拼盘：禁止把「地点+时段+数字+冷僻物」硬拼成一长串（反例：《罐头厂清晨的六百美元糖蜜账》《北防波堤的雾银刻度》）；③ 避开高频 AI 味尸斑词：不用「半盏冷茶」「违约金」「停表」「失温临界」「雾银刻度」「第N枚/把/颗」以及动辄「清晨的/雨夜的+账/底牌/筹码/余温/回响」；④ 允许真实网文高频活人标点：可自然使用「？」「！」「（）」「，」传达反问、惊愕与吐槽。',
+  );
+
   if (resolved.requireConcreteAnchor) {
     lines.push(
-      '具象锚点：标题须包含具体器物、时间刻度、动作或反差意象，禁纯抽象空词（如《危机》《宿命》）。',
+      '避免空泛抽象大词：不要单用《危机》《宿命》《命运》等空词充标题，落到本章具体人物、事件、反差或悬念即可（不必硬凑器物、时间刻度或地点）。',
     );
   }
 
@@ -477,7 +541,7 @@ export function compileChapterTitleDirective(
     );
   } else {
     lines.push(
-      '防克隆模式【多钩子轮换】：相邻章节主动轮换名词短语、动宾冲突、时刻刻度等不同句式，禁止连续套用「XX的YY」模板。',
+      '防克隆模式【多钩子轮换】：相邻章节自然交替极简短题、动作冲突、悬念反问或口语吐槽等不同句式，不要连续套用「XX的YY」偏正长题或「第N枚/把/颗」模板。',
     );
   }
 
