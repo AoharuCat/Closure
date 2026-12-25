@@ -19,6 +19,24 @@
       "inputs": ["$TURBO_DEFAULT$", "!test/**", "!tests/**", "!**/*.test.ts", "!**/*.md"],
       "outputs": ["dist/**", "*.node"]
     },
+    "@closure/desktop-shell#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/desktop/client/ui/**",
+        "!test/**",
+        "!tests/**",
+        "!**/*.test.ts",
+        "!**/*.md",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/node_modules/**",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/dist/**",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/test/**",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/**/*.test.ts",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/**/*.test.tsx",
+        "!$TURBO_ROOT$/apps/desktop/client/ui/**/*.md"
+      ],
+      "outputs": ["dist/**", "*.node"]
+    },
     "test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "vitest.config.*"],
