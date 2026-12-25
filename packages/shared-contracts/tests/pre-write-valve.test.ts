@@ -127,13 +127,16 @@ function makeReadyInput(overrides: Partial<PreWriteValveInput> = {}): PreWriteVa
   };
 }
 
-describe('M7 evaluatePreWriteReadinessValve（五域总阀门 + 双轨分级）', () => {
+describe('M7 evaluatePreWriteReadinessValve（开写前五项检查 + 双轨分级）', () => {
   it('全部五域条件满足时放行 PASS 且保留 legacyReadiness="ready"', () => {
     const res = evaluatePreWriteReadinessValve(makeReadyInput());
     expect(preWriteValveResultSchema.parse(res).passed).toBe(true);
     expect(res.nextAction).toBe('PASS');
     expect(res.failedChecks).toEqual([]);
     expect(res.legacyReadiness).toBe('ready');
+    expect(res.summaryZh).toContain('开写前检查通过');
+    expect(res.summaryZh).toContain('可以开始写作');
+    expect(res.summaryZh).not.toMatch(/总阀门|准许进入正文写作链/);
   });
 
   it('关键规则：outlineDepth="skeleton" 放宽多卷 phases 与 plot.episode_scenes（附降级提示），但核心冲突/主角卡/实质集纲仍强制卡控', () => {
@@ -257,6 +260,9 @@ describe('M7 evaluatePreWriteReadinessValve（五域总阀门 + 双轨分级）'
     );
     expect(mixed.passed).toBe(false);
     expect(mixed.nextAction).toBe('MIXED_REMEDIATE_AND_ASK');
+    expect(mixed.summaryZh).toContain('开写前还有');
+    expect(mixed.summaryZh).toContain('需要你确认');
+    expect(mixed.summaryZh).not.toMatch(/总阀门|拍板/);
   });
 
   it('校验实体域（Atlas 空间锚点 / S-A 角色完整度）与世界引擎域（系统面板 / N>1 前章落盘与派生新鲜度）', () => {

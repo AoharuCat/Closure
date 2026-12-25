@@ -88,17 +88,28 @@ export const DEFAULT_BANNED_TITLE_PATTERNS = [
   '一触即发',
   '风暴前夕',
   '觉醒之时',
+  // 新一代高频 AI 味与冷僻物账单拼盘黑名单
+  '半盏冷茶',
+  '失温临界',
+  '雾银刻度',
+  '违约金',
+  '停表',
+  '借寿红账',
+  '命运交响',
+  '停摆的指针',
+  '未寄出的信',
+  '潮湿的秘密',
 ] as const;
 
 export const chapterTitleGeneralChecksSchema = z.object({
   enforceLengthRange: z.boolean().default(true),
-  minChars: z.number().int().min(1).max(40).default(6),
-  maxChars: z.number().int().min(2).max(60).default(14),
+  minChars: z.number().int().min(1).max(40).default(2),
+  maxChars: z.number().int().min(2).max(60).default(24),
   banEmDashAndColonSubtitles: z.boolean().default(true),
   banEmDash: z.boolean().default(true),
   banColon: z.boolean().default(true),
   antiSpoilerLock: z.boolean().default(true),
-  requireConcreteAnchor: z.boolean().default(true),
+  requireConcreteAnchor: z.boolean().default(false),
   useBannedTitlePatterns: z.boolean().default(true),
 });
 export type ChapterTitleGeneralChecks = z.infer<typeof chapterTitleGeneralChecksSchema>;
@@ -134,13 +145,13 @@ export const chapterTitlePolicySchema = z.object({
   enabled: z.boolean().default(true),
   generalChecks: chapterTitleGeneralChecksSchema.default({
     enforceLengthRange: true,
-    minChars: 6,
-    maxChars: 14,
+    minChars: 2,
+    maxChars: 24,
     banEmDashAndColonSubtitles: true,
     banEmDash: true,
     banColon: true,
     antiSpoilerLock: true,
-    requireConcreteAnchor: true,
+    requireConcreteAnchor: false,
     useBannedTitlePatterns: true,
   }),
   recentTitlesAntiCloneWindow: z.number().int().min(0).max(10).default(5),
