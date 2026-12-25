@@ -1,3 +1,4 @@
+import { batchCosineTopK } from '@closure/native-core';
 import {
   doesEffectiveRatingTrackAllowAdult,
   type EffectiveRatingTrack,
@@ -87,24 +88,13 @@ function isAdultAllowed(input: {
   return input.ratingScope === 'adult_only';
 }
 
-function cosineSimilarity(
-  a: Float32Array | readonly number[],
-  b: Float32Array | readonly number[],
-): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    const va = a[i]!;
-    const vb = b[i]!;
-    if (!Number.isFinite(va) || !Number.isFinite(vb)) return 0;
-    dot += va * vb;
-    na += va * va;
-    nb += vb * vb;
-  }
-  const denom = Math.sqrt(na * nb);
-  return denom > 1e-12 ? dot / denom : 0;
+function toFloat32Array(vec: Float32Array | readonly number[]): Float32Array {
+  return vec instanceof Float32Array ? vec : Float32Array.from(vec);
+}
+
+function toLeFloat32Buffer(vec: Float32Array | readonly number[]): Buffer {
+  const f32 = toFloat32Array(vec);
+  return Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength);
 }
 
 function lexicalOverlapScore(query: string, card: FoldableSettingCard): number {
@@ -234,11 +224,32 @@ export async function foldSettingCardsSemantically(
     };
   }
 
+  const vectorCosines = new Map<string, number>();
+  if (hasVectors && queryVec) {
+    const qF32 = toFloat32Array(queryVec);
+    const dim = qF32.length;
+    const blobCardIds: string[] = [];
+    const blobs: Buffer[] = [];
+    for (const card of eligibleCards) {
+      const vec = cardVecs.get(card.cardId);
+      if (vec && vec.length === dim) {
+        blobCardIds.push(card.cardId);
+        blobs.push(toLeFloat32Buffer(vec));
+      }
+    }
+    if (blobs.length > 0) {
+      const hits = batchCosineTopK(qF32, blobs, dim, blobs.length, -2.0, false);
+      for (const hit of hits) {
+        vectorCosines.set(blobCardIds[hit.index]!, hit.cosine);
+      }
+    }
+  }
+
   const scored = eligibleCards.map((card) => {
     const vec = cardVecs.get(card.cardId);
     const similarity =
       hasVectors && queryVec && vec && vec.length === queryVec.length
-        ? cosineSimilarity(queryVec, vec)
+        ? (vectorCosines.get(card.cardId) ?? 0)
         : lexicalOverlapScore(input.query, card);
     return {
       card,
