@@ -1,0 +1,10 @@
+{
+  "name": "@closure/native-core-linux-arm64-gnu",
+  "version": "0.1.0",
+  "private": true,
+  "os": ["linux"],
+  "cpu": ["arm64"],
+  "libc": ["glibc"],
+  "main": "closure-native-core.linux-arm64-gnu.node",
+  "files": ["closure-native-core.linux-arm64-gnu.node"]
+}
