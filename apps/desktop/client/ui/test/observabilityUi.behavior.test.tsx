@@ -69,7 +69,6 @@ vi.mock('../src/features/usage/UsageSettingsPage', () => ({
 vi.mock('../src/shared/components/settings/AboutSettingsPage', () => ({
   AboutSettingsPage: () => <div>About content</div>,
 }));
-
 const SHA_A = 'a'.repeat(64);
 const SHA_B = 'b'.repeat(64);
 const SHA_DRAFT = 'c'.repeat(64);
@@ -932,7 +931,8 @@ describe('observability, privacy & diagnostics UI behaviors', () => {
   });
 
   it('restores focus and clears aria-hidden on outer SettingsDialog after opening and cancelling or Escaping DiagnosticReportDialog', async () => {
-    const user = userEvent.setup();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     (window.closureDesktop as Record<string, unknown>).settings.loadModelConfig = vi.fn(
       async () => ({ keys: [] }),
     );
@@ -971,14 +971,12 @@ describe('observability, privacy & diagnostics UI behaviors', () => {
       name: /Submit feedback/i,
     });
     await user.click(within(reportDialog).getByRole('button', { name: 'Cancel' }));
-
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: /Submit feedback/i })).toBeNull(),
     );
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await vi.advanceTimersByTimeAsync(400);
     });
-
     const liveSettingsAfterCancel = screen.getByRole('dialog', { name: 'Settings' });
     expect(liveSettingsAfterCancel).toBe(settingsDialog);
     expect(liveSettingsAfterCancel.closest('[aria-hidden="true"]')).toBeNull();
@@ -993,18 +991,20 @@ describe('observability, privacy & diagnostics UI behaviors', () => {
     await user.click(headerTrigger);
     await screen.findByRole('dialog', { name: /Submit feedback/i });
     await user.keyboard('{Escape}');
-
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: /Submit feedback/i })).toBeNull(),
     );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    });
-
-    expect(
-      screen.getByRole('dialog', { name: 'Settings' }).closest('[aria-hidden="true"]'),
-    ).toBeNull();
-    expect(headerTrigger).toHaveFocus();
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(
+        screen.getByRole('dialog', { name: 'Settings' }).closest('[aria-hidden="true"]'),
+      ).toBeNull();
+      expect(headerTrigger).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('enables single-record remote deletion for cancelled and expired uploads while blocking untouched queued and deleted records', async () => {
