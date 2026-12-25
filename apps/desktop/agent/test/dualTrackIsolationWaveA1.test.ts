@@ -16,9 +16,11 @@ import { sanitizeOutputForNativeReadContext } from '../src/tool/unified-retrieva
 import {
   SANITIZE_EXPLICIT_RESIDUE_REGEX,
   buildSanitizedBridgeFactFromSlots,
+  loadDualTrackChapterRecordsSync,
   sanitizeFactBridgeSummary,
   stripStructuredRestrictedBlocks,
 } from '../src/writing-rules/dualTrackCanonIsolation';
+import { ProjectYamlReadError } from '../src/tool/readShardedProjectYaml';
 
 const tempDirs: string[] = [];
 
@@ -268,5 +270,48 @@ describe('Wave A1 Path B — Dual-Track Fail-Closed & Structured Block Filtering
     expect(bridge).toContain('关系状态变化：');
     expect(bridge).toContain('承诺/道具交接：林晚将银质怀表交予顾沉并约定次日同行');
     expect(bridge).not.toContain('赤身裸体');
+  });
+
+  it('loads adult chapter isolation metadata from Option A+ v2 canon/outline.yaml and fails closed on missing declared shard', () => {
+    const projectDir = createTempProject({
+      'project.yaml': [
+        'canon_layout_version: 2',
+        'meta:',
+        '  id: v2-dual-track-1',
+        '  title: 分片双轨测试',
+        'canon_shards:',
+        '  outline: abc123',
+        '  cards: def456',
+      ].join('\n'),
+      'canon/outline.yaml': [
+        'novel:',
+        '  chapters:',
+        '    - id: ch-main',
+        '      title: 主线章',
+        '      sort_order: 0',
+        '    - id: ch-adult',
+        '      title: 内部解限章',
+        '      sort_order: 1',
+        '      distributionMode: internal_unlocked',
+        '      canonMemoryPolicy: isolated_if_branch',
+      ].join('\n'),
+      'canon/cards.yaml': [
+        'asset_cards:',
+        '  - id: char-secret',
+        '    type: character',
+        '    name: 夜枭',
+        '    tier: core',
+        '    adult_only: true',
+      ].join('\n'),
+    });
+
+    const records = loadDualTrackChapterRecordsSync(projectDir);
+    expect(records.map((r) => r.id)).toEqual(['ch-main', 'ch-adult']);
+    expect(records[1]?.distributionMode).toBe('internal_unlocked');
+    expect(records[1]?.canonMemoryPolicy).toBe('isolated_if_branch');
+
+    // Removing a declared canon shard MUST fail closed instead of returning [].
+    rmSync(path.join(projectDir, 'canon/outline.yaml'));
+    expect(() => loadDualTrackChapterRecordsSync(projectDir)).toThrow(ProjectYamlReadError);
   });
 });

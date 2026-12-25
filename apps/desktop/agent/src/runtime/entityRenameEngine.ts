@@ -24,6 +24,7 @@ import {
   type CardSchemaSpec,
   type RenamableEntityKindDto,
 } from '@closure/shared-contracts';
+import { CANON_SHARD_FILES, isShardedProjectYamlText } from '../tool/readShardedProjectYaml';
 import { stripStructuredRestrictedBlocks } from '../writing-rules/dualTrackCanonIsolation';
 import { isShowcaseSandboxPath } from './drawVariants';
 import {
@@ -1291,12 +1292,13 @@ export async function undoEntityRename(
       'entity-rename: rating-track-blocked (undo blocked on non-adult rating track)';
     if (input.patch.requiresAdultTrack === true)
       throw new EntityRenameError('rating-track-blocked', blockedMsg);
+    const rootYaml = await storage.readText('project.yaml');
+    const cardsShardYaml = isShardedProjectYamlText(rootYaml)
+      ? await storage.readText(CANON_SHARD_FILES.cards)
+      : undefined;
     if (
-      hasAdultAssetCardInYaml(
-        await storage.readText('project.yaml'),
-        input.patch.entityId,
-        input.cardSchema,
-      )
+      hasAdultAssetCardInYaml(rootYaml, input.patch.entityId, input.cardSchema) ||
+      hasAdultAssetCardInYaml(cardsShardYaml, input.patch.entityId, input.cardSchema)
     ) {
       throw new EntityRenameError('rating-track-blocked', blockedMsg);
     }

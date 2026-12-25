@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import {
   collectAllStoryUnits,
@@ -23,6 +22,7 @@ import {
   type SessionTrackScope,
   type StructureStrictness,
 } from '@closure/shared-contracts';
+import { ProjectYamlReadError, readProjectDocumentAssembled } from './readShardedProjectYaml';
 import {
   buildExistingCastNamesDigest,
   selectNamingReferencesForProject,
@@ -125,36 +125,23 @@ export const EPISODE_PLANNER_ALLOWED_TOOLS: readonly string[] = [
 // loadChainProjectInput「degrade, don't drop」）。非 object 形态 → null（同源静默）。
 // 两派发工具共用本 reader（单源，不复制防御逻辑）。
 
-const BOM_CHAR_CODE = 0xfeff;
-
 async function readProjectYamlDocument(
   projectPath: string,
   toolId: string,
 ): Promise<Record<string, unknown> | null> {
-  let raw: string;
   try {
-    raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf8');
+    return await readProjectDocumentAssembled(projectPath);
   } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      `${toolId}: project.yaml unreadable`,
-    );
+    if (err instanceof ProjectYamlReadError && err.kind === 'non_object' && !err.isShardError) {
+      return null;
+    }
+    const label =
+      err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml'
+        ? `${toolId}: project.yaml malformed yaml`
+        : `${toolId}: project.yaml unreadable`;
+    logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, label);
     return null;
   }
-
-  const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    parsed = yaml.parse(bomStripped);
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      `${toolId}: project.yaml malformed yaml`,
-    );
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  return parsed as Record<string, unknown>;
 }
 
 // Wave 6B: 取消 20k/6k 过度保守截断，仅保留超高防爆窗安全阀（120k / 40k），保证大书完整上下文不失真。

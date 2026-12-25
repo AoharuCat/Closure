@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import * as yaml from 'yaml';
 import {
   antiClicheWordbankOverrideSchema,
   chapterRuleOverridesSchema,
@@ -19,6 +18,7 @@ import {
   type ResearchBrief,
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
+import { readProjectDocumentAssembledSync } from '../tool/readShardedProjectYaml';
 import {
   compileCameraDiscipline,
   type CompiledCameraDisciplineResult,
@@ -200,7 +200,7 @@ function resolveCandidateLookupKeys(
       const yamlPath = resolve(options.projectPath, 'project.yaml');
       if (existsSync(yamlPath)) {
         try {
-          const doc = yaml.parse(readFileSync(yamlPath, 'utf-8')) as Record<string, unknown> | null;
+          const doc = readProjectDocumentAssembledSync(options.projectPath);
           if (doc && typeof doc === 'object') {
             if (Array.isArray(doc.episode_outlines))
               episodes = doc.episode_outlines as Array<{ id: string; index: number }>;

@@ -36,6 +36,7 @@ import type {
   RegexRuleRecord,
 } from './vendor/llmlint/src/types';
 import { logger } from '../logger';
+import { readProjectDocumentAssembledSync } from '../tool/readShardedProjectYaml';
 import {
   extractChapterRuleOverrides,
   loadAntiClicheWordbankOverrideSync,
@@ -871,10 +872,8 @@ export function resolveChapterLintScanContext(
     const yamlPath = resolve(options.projectPath, 'project.yaml');
     if (existsSync(yamlPath)) {
       try {
-        const loadedDoc = yaml.parse(readFileSync(yamlPath, 'utf-8'));
-        if (isPlainRecord(loadedDoc)) {
-          projectDoc = loadedDoc;
-        }
+        const loadedDoc = readProjectDocumentAssembledSync(options.projectPath);
+        if (isPlainRecord(loadedDoc)) projectDoc = loadedDoc;
       } catch {
         // ignore unreadable project.yaml
       }

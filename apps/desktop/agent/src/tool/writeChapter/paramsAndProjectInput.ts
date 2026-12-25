@@ -1,7 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
 import {
   arcRegistrySchema,
@@ -15,13 +13,12 @@ import {
 import { chapterBriefSchema } from '@closure/shared-contracts/agent-tools';
 import { transformForeshadowToPromise } from '@closure/shared-contracts/server';
 import type { RunSnapshotSummary } from '../../contracts/run';
+import { ProjectYamlReadError, readProjectDocumentAssembled } from '../readShardedProjectYaml';
 import { logger } from '../../logger';
 import { CHAPTER_CHAIN_POST_WRITE_MODES } from '../../nodes/compactChapterChain';
 import type { StaticOverviewAnchorsInput } from '../../nodes/world-sim-precheck';
 import type { SessionPermissionMode } from '../../runtime/toolPolicy';
 import { WRITE_CHAPTER_POST_WRITE_MODE_DESCRIPTION } from '../writeChapterPostWriteSupport';
-
-const BOM_CHAR_CODE = 0xfeff;
 
 export const writeChapterParams = z.object({
   episodeId: z.string().describe('本章目标 episode id（承载树原子，refs episode_outlines[].id）'),
@@ -258,26 +255,17 @@ export async function loadChainProjectInput(
 ): Promise<LoadedChainProjectInput | null> {
   let parsed: unknown = frozenProject;
   if (frozenProject === undefined) {
-    const filePath = path.join(projectPath, 'project.yaml');
-    let raw: string;
     try {
-      raw = await readFile(filePath, 'utf8');
+      parsed = await readProjectDocumentAssembled(projectPath);
     } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err), projectPath },
-        'write_chapter: project.yaml unreadable',
-      );
-      return null;
-    }
-
-    const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-    try {
-      parsed = yaml.parse(bomStripped);
-    } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err), projectPath },
-        'write_chapter: project.yaml malformed yaml',
-      );
+      if (err instanceof ProjectYamlReadError && err.kind === 'non_object' && !err.isShardError) {
+        return null;
+      }
+      const msg =
+        err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml'
+          ? 'write_chapter: project.yaml malformed yaml'
+          : 'write_chapter: project.yaml unreadable';
+      logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, msg);
       return null;
     }
   }

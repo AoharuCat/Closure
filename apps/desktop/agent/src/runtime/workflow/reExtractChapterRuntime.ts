@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import {
   assembleChapterChainArtifacts,
   episodeOutlinesSchema,
@@ -25,6 +24,10 @@ import { FEEDBACK_LEDGER_NODE_ID } from '../../nodes/feedback-ledger-node';
 import { type LlmNodeDeps } from '../../nodes/llm-node';
 import { projectStorySyncArtifactForReExtract } from '../../nodes/story-sync-agent/settingMdBlindSync';
 import { type WorldWriter } from '../../nodes/world-extractor-node';
+import {
+  ProjectYamlReadError,
+  readProjectDocumentAssembled,
+} from '../../tool/readShardedProjectYaml';
 import { registry } from '../../tool/registry';
 import { runArcAuditPostSettle } from '../../tool/writeChapter/arcAuditPostSettle';
 import { projectCharacterGraphEdges } from '../../tool/writeChapter/paramsAndProjectInput';
@@ -35,7 +38,6 @@ import {
   assignmentThinkingControl,
   resolveTaskModel,
 } from '../taskModelRouting';
-import { YAML_BOM } from './eventsAndGuards';
 import type { WorkflowRuntimeContext } from './types/runtimeOptionsAndLeaderTypes';
 import type { WorkflowRuntime } from './types/workflowRuntimeContract';
 
@@ -50,30 +52,26 @@ export const reExtractChapterImpl = (
     const projectPath = session.projectPath;
     const chapterId = options.chapterId;
 
-    let raw: string;
+    let obj: Record<string, unknown>;
     try {
-      raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf8');
+      obj = await readProjectDocumentAssembled(projectPath);
     } catch (err) {
+      if (err instanceof ProjectYamlReadError && err.kind === 'non_object') {
+        return { ok: false, reason: 'project.yaml 内容无效', chapterId };
+      }
+      if (err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml') {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err), projectPath },
+          'reExtractChapter: project.yaml malformed yaml',
+        );
+        return { ok: false, reason: 'project.yaml 格式损坏', chapterId };
+      }
       logger.warn(
         { err: err instanceof Error ? err.message : String(err), projectPath },
         'reExtractChapter: project.yaml unreadable',
       );
       return { ok: false, reason: 'project.yaml 不可读', chapterId };
     }
-    let parsed: unknown;
-    try {
-      parsed = yaml.parse(raw.charCodeAt(0) === YAML_BOM ? raw.slice(1) : raw);
-    } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err), projectPath },
-        'reExtractChapter: project.yaml malformed yaml',
-      );
-      return { ok: false, reason: 'project.yaml 格式损坏', chapterId };
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, reason: 'project.yaml 内容无效', chapterId };
-    }
-    const obj = parsed as Record<string, unknown>;
 
     const episodeOutlinesParse = episodeOutlinesSchema.safeParse(obj.episode_outlines);
     const episodeOutlines = episodeOutlinesParse.success ? episodeOutlinesParse.data : [];

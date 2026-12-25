@@ -4,6 +4,11 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import {
+  getProjectYamlMaxMtimeMsSync,
+  getProjectYamlStatSignatureSync,
+  readProjectDocumentAssembledSync,
+} from '../tool/readShardedProjectYaml';
+import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
   buildCustomTableEvalSnapshot,
@@ -313,7 +318,7 @@ export function loadProjectYamlDocSync(projectPath: string): Record<string, unkn
     const yamlPath = path.join(dir, 'project.yaml');
     try {
       if (!existsSync(yamlPath)) return undefined;
-      const parsed = yaml.parse(readFileSync(yamlPath, 'utf8'));
+      const parsed = readProjectDocumentAssembledSync(dir);
       return isRecord(parsed) ? parsed : undefined;
     } catch {
       return undefined;
@@ -1604,7 +1609,7 @@ export async function getLiveStoryWatermark(
   const gitSnap = timeline ?? readTimelineGitStatusSync(projectPath);
 
   const wsDir = projectPath ? path.join(projectPath, WORKSPACE_DIRECTORY_NAME) : '';
-  const yamlSig = projectPath ? safeStatSignature(path.join(projectPath, 'project.yaml')) : '0:0';
+  const yamlSig = projectPath ? getProjectYamlStatSignatureSync(projectPath) : '0:0';
   const schemaSig = wsDir
     ? safeStatSignature(path.join(wsDir, 'setting', 'card-schema.yaml'))
     : '0:0';
@@ -1657,10 +1662,9 @@ export async function getLiveStoryWatermark(
   ].join(';');
 
   const digest = createHash('sha256').update(rawDigestInput).digest('hex').slice(0, 16);
-  let maxMtimeMs = 0;
+  let maxMtimeMs = projectPath ? getProjectYamlMaxMtimeMsSync(projectPath) : 0;
   if (projectPath) {
     for (const candidatePath of [
-      path.join(projectPath, 'project.yaml'),
       ...dbWatermarkPaths,
       ...atlasPaths,
       path.join(projectPath, '.git', 'HEAD'),

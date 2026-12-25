@@ -1,6 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import * as yaml from 'yaml';
 import {
   UNIFIED_RETRIEVAL_TOOL_IDS,
   inspectAtlasInputSchema,
@@ -20,6 +17,7 @@ import {
   type ResolvableEpisode,
   type SearchCraftInput,
 } from '@closure/shared-contracts';
+import { readProjectDocumentAssembled } from './readShardedProjectYaml';
 import { executeChainToolCall } from '../gateway';
 import { resolveAuthoritativeReadContext } from '../gateway/lanes';
 import {
@@ -661,8 +659,7 @@ async function resolveChapterIdsByEpisodeFromProject(
 ): Promise<string[]> {
   if (!projectPath || episodeIds.length === 0) return [];
   try {
-    const raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf-8');
-    const parsed = asPlainObject(yaml.parse(raw.replace(/^\uFEFF/, '')));
+    const parsed = asPlainObject(await readProjectDocumentAssembled(projectPath));
     if (!parsed) return [];
     const rawEpisodes = Array.isArray(parsed.episode_outlines) ? parsed.episode_outlines : [];
     const episodes: ResolvableEpisode[] = rawEpisodes.flatMap((ep) => {

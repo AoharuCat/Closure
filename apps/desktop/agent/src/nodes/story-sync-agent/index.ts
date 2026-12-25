@@ -26,6 +26,10 @@ import { deriveStorySyncByRules } from './rules';
 import { isAbortError, type GenerateFn } from '../llm-node';
 import { resolveEpisodeId } from '../nodeArtifactHelpers';
 import type { GenerationDelta } from '../../provider/ipc-provider';
+import {
+  ProjectYamlReadError,
+  readProjectDocumentAssembled,
+} from '../../tool/readShardedProjectYaml';
 import { logger } from '../../logger';
 import { isShowcaseSandboxPath } from '../../runtime/drawVariants';
 import { extractChapterRuleOverrides, loadProjectWritingRulesSync } from '../../writing-rules';
@@ -141,29 +145,20 @@ export async function loadStorySyncContext(
 ): Promise<StorySyncProjectContext | null> {
   if (!projectPath) return null;
   const allowAdult = resolveStorySyncAllowAdult(projectPath, episodeId, options);
-  let raw: string;
+  let obj: Record<string, unknown>;
   try {
-    raw = await readFile(path.join(projectPath, 'project.yaml'), 'utf8');
+    obj = await readProjectDocumentAssembled(projectPath);
   } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'story-sync: project.yaml unreadable → degraded empty context',
-    );
+    if (err instanceof ProjectYamlReadError && err.kind === 'non_object' && !err.isShardError) {
+      return null;
+    }
+    const msg =
+      err instanceof ProjectYamlReadError && err.kind === 'malformed_yaml'
+        ? 'story-sync: project.yaml malformed yaml → degraded empty context'
+        : 'story-sync: project.yaml unreadable → degraded empty context';
+    logger.warn({ err: err instanceof Error ? err.message : String(err), projectPath }, msg);
     return null;
   }
-  const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    parsed = yaml.parse(bomStripped);
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'story-sync: project.yaml malformed yaml → degraded empty context',
-    );
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const obj = parsed as Record<string, unknown>;
 
   // 先加载原始 card-schema（供 isAdultOnlyAssetCard 识别成人自定义分类），再按 allowAdult 过滤后注入 context。
   let rawCardSchema: CardSchemaSpec | undefined;
