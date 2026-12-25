@@ -5,8 +5,25 @@ import {
   type TavernPromptOrderGroup,
   type TavernScriptAsset,
 } from '@closure/shared-contracts';
+import {
+  classifyXiaobaiScheduledTasks,
+  type XiaobaiExtBreakdown,
+} from './presetDependencyInspector';
 
-const VALID_POST_PROCESSING_SET: ReadonlySet<string> = new Set(TAVERN_PROMPT_POST_PROCESSING_MODES);
+export {
+  classifyXiaobaiScheduledTasks,
+  inspectPresetPromptDependencies,
+  type PresetPromptDependencyInfo,
+  type XiaobaiExtBreakdown,
+  type XiaobaiTaskKind,
+  type XiaobaiTaskSummary,
+} from './presetDependencyInspector';
+
+const VALID_POST_PROCESSING_SET: ReadonlySet<string> = new Set([
+  ...TAVERN_PROMPT_POST_PROCESSING_MODES,
+  'single',
+  'claude',
+]);
 
 const REMOTE_URL_FRAG = '(?:https?:\\/\\/|\\/\\/[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?::\\d+)?\\/)';
 const REMOTE_INJECT_CALL_RE = new RegExp(
@@ -32,10 +49,7 @@ const REMOTE_FETCH_CALL_RE = new RegExp(
   'gi',
 );
 
-/**
- * Single source of truth for detecting remote script injection attempts inside ST scripts.
- * Hard-blocked under R3 zero-remote-code / zero-iframe-escape policy.
- */
+/** Detects remote script injection attempts inside ST scripts (R3 zero-remote-code policy). */
 export function detectRemoteScriptInjectorUrls(code: string): string[] {
   if (!code) return [];
   const urls = new Set<string>();
@@ -57,16 +71,10 @@ export function detectRemoteScriptInjectorUrls(code: string): string[] {
 export interface PresetExtensionInspectionResult {
   readonly detectedExtensions: TavernDetectedExtension[];
   readonly declarativeSamplingOverlay: Record<string, unknown>;
+  readonly xiaobaiBreakdown?: XiaobaiExtBreakdown;
 }
 
-/**
- * Inspects third-party SillyTavern preset extensions (`prompt_order[*].xiaobai_ext`,
- * `extensions.SPreset`, `extensions.baibaiToolkit`, and embedded script remote injectors):
- * - Maps ONLY pure declarative, zero-JS SPreset fields (`ChatSquash.stop_string`,
- *   `ChatSquash.enabled`, `ForcedPostProcessing.mode`).
- * - Hard-flags remote script injectors and `SPreset.LogUpload` telemetry uploads.
- * - Reports `xiaobai_ext` scheduled tasks & private SPreset JS hooks transparently.
- */
+/** Inspects third-party SillyTavern preset extensions (`xiaobai_ext`, `SPreset`, `baibaiToolkit`, injectors). */
 export function inspectPresetExtensions(params: {
   promptOrder: readonly TavernPromptOrderGroup[];
   rawExtensions?: Record<string, unknown>;
@@ -76,33 +84,18 @@ export function inspectPresetExtensions(params: {
   const detectedExtensions: TavernDetectedExtension[] = [];
   const declarativeSamplingOverlay: Record<string, unknown> = {};
 
-  // 1. Scan prompt_order[*].xiaobai_ext (LittleWhiteBox scheduled tasks)
-  let xiaobaiTaskCount = 0;
-  let xiaobaiBytes = 0;
-  let xiaobaiFound = false;
-  for (const group of params.promptOrder) {
-    const ext = (group as Record<string, unknown>).xiaobai_ext;
-    if (!isPlainRecord(ext)) continue;
-    xiaobaiFound = true;
-    const tasks = Array.isArray(ext.scheduledTasks) ? ext.scheduledTasks : [];
-    xiaobaiTaskCount += tasks.length;
-    try {
-      xiaobaiBytes += Buffer.byteLength(JSON.stringify(ext), 'utf8');
-    } catch {
-      /* best-effort size */
-    }
-  }
-  if (xiaobaiFound) {
-    const mbText = (xiaobaiBytes / (1024 * 1024)).toFixed(2);
+  // 1. Granular scan of prompt_order[*].xiaobai_ext (config_panel vs native_overlap_task)
+  const xiaobaiBreakdown = classifyXiaobaiScheduledTasks(params.promptOrder);
+  if (xiaobaiBreakdown.found) {
     detectedExtensions.push({
       kind: 'xiaobai_ext',
       name: 'LittleWhiteBox (xiaobai_ext)',
       location: 'prompt_order[*].xiaobai_ext',
       handling: 'skipped_advisory',
-      itemCount: xiaobaiTaskCount,
-      sizeBytes: xiaobaiBytes,
+      itemCount: xiaobaiBreakdown.total,
+      sizeBytes: xiaobaiBreakdown.sizeBytes,
       blockedTargets: [],
-      summary: `已跳过小白X（LittleWhiteBox）定时任务与私有前端扩展（共 ${xiaobaiTaskCount} 项，约 ${mbText} MB），核心提示词与正则照常生效。`,
+      summary: xiaobaiBreakdown.summary,
     });
   }
 
@@ -182,8 +175,8 @@ export function inspectPresetExtensions(params: {
       blockedTargets: [],
       summary:
         mappedFields.length > 0
-          ? `已安全映射 SPreset 纯声明式字段（${mappedFields.join('、')}），并跳过私有 JS 钩子（${skippedHooks.join('、') || '无'}）；核心提示词与正则照常生效。`
-          : `已跳过 SPreset 私有 JS 钩子（${skippedHooks.join('、') || '无'}），核心提示词与正则照常生效。`,
+          ? `已安全映射 SPreset 纯声明式字段（${mappedFields.join('、')}），并跳过私有 JS 钩子（${skippedHooks.join('、') || '无'}）。`
+          : `已跳过 SPreset 私有 JS 钩子（${skippedHooks.join('、') || '无'}）。`,
     });
   }
 
@@ -198,7 +191,7 @@ export function inspectPresetExtensions(params: {
       handling: 'skipped_advisory',
       itemCount: groups,
       blockedTargets: [],
-      summary: `检测到 baibaiToolkit 正则分组元数据（${groups} 组），核心提示词与正则照常生效。`,
+      summary: `检测到 baibaiToolkit 正则分组元数据（${groups} 组）。`,
     });
   }
 
@@ -217,5 +210,9 @@ export function inspectPresetExtensions(params: {
     }
   }
 
-  return { detectedExtensions, declarativeSamplingOverlay };
+  return {
+    detectedExtensions,
+    declarativeSamplingOverlay,
+    ...(xiaobaiBreakdown.found ? { xiaobaiBreakdown } : {}),
+  };
 }

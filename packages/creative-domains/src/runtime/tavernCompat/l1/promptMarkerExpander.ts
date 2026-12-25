@@ -1,4 +1,8 @@
-import type { TavernPresetAsset, TavernRegexScript } from '@closure/shared-contracts';
+import type {
+  TavernPresetAsset,
+  TavernPresetPromptEntry,
+  TavernRegexScript,
+} from '@closure/shared-contracts';
 import {
   evaluateMacros,
   type MacroContext,
@@ -12,6 +16,11 @@ import {
   type CompiledPromptMessage,
   type PromptCacheZone,
 } from './promptPostProcessor';
+import {
+  applyNamesBehaviorToMessage,
+  mergeSameSlotInChatInjections,
+  sortInChatInjectionsSt,
+} from './promptStHelpers';
 import { applyRegexScripts, TAVERN_REGEX_PLACEMENT, type RegexDiagnostic } from './regexEngine';
 
 export interface ChatHistoryMessageInput {
@@ -52,6 +61,7 @@ export interface InChatInjectionItem {
   order: number;
   originalOrderIndex: number;
   cacheZone: PromptCacheZone;
+  promotedConditional?: boolean;
 }
 
 export interface MarkerRuntime {
@@ -65,6 +75,8 @@ export interface MarkerRuntime {
   regexDiagnostics: RegexDiagnostic[];
   inChatInjections: readonly InChatInjectionItem[];
   historySeen: boolean;
+  namesBehavior?: number;
+  isGroupChat?: boolean;
 }
 
 function formatWithTemplate(
@@ -79,12 +91,10 @@ function formatWithTemplate(
 }
 
 export function sortInjections(items: InChatInjectionItem[]): void {
-  items.sort((a, b) => {
-    if (a.depth !== b.depth) return b.depth - a.depth;
-    if (a.order !== b.order) return a.order - b.order;
-    return a.originalOrderIndex - b.originalOrderIndex;
-  });
+  sortInChatInjectionsSt(items);
 }
+
+export { buildDerivedMacroContext } from './promptStHelpers';
 
 function evalMacroText(rt: MarkerRuntime, raw: string): string {
   const res = evaluateMacros(raw, rt.macroCtx, rt.macroScope);
@@ -92,51 +102,14 @@ function evalMacroText(rt: MarkerRuntime, raw: string): string {
   return res.text;
 }
 
-export function buildDerivedMacroContext(
-  markers: TavernMarkerContentMap,
-  base?: MacroContext,
-): MacroContext {
-  const ctx: MacroContext = { ...base };
-  const history = markers.chatHistory ?? [];
-  if (ctx.lastMessage === undefined && history.length > 0) {
-    for (let i = history.length - 1; i >= 0; i--) {
-      if (history[i]!.role === 'user' || history[i]!.role === 'assistant') {
-        ctx.lastMessage = history[i]!.content;
-        break;
-      }
-    }
-  }
-  if (ctx.lastUserMessage === undefined) {
-    for (let i = history.length - 1; i >= 0; i--) {
-      if (history[i]!.role === 'user') {
-        ctx.lastUserMessage = history[i]!.content;
-        break;
-      }
-    }
-  }
-  if (ctx.lastCharMessage === undefined) {
-    for (let i = history.length - 1; i >= 0; i--) {
-      if (history[i]!.role === 'assistant') {
-        ctx.lastCharMessage = history[i]!.content;
-        break;
-      }
-    }
-  }
-  if (ctx.scenario === undefined && markers.scenario) ctx.scenario = markers.scenario;
-  if (ctx.personality === undefined && markers.charPersonality)
-    ctx.personality = markers.charPersonality;
-  if (ctx.description === undefined && markers.charDescription)
-    ctx.description = markers.charDescription;
-  if (ctx.persona === undefined && markers.personaDescription)
-    ctx.persona = markers.personaDescription;
-  return ctx;
-}
-
 export function expandBuiltInMarker(
   identifier: string,
   rt: MarkerRuntime,
+  entry?: Pick<TavernPresetPromptEntry, 'role'>,
 ): { messages: CompiledPromptMessage[]; toolRelocations: number } {
   const zone: PromptCacheZone = rt.historySeen ? 'post_history' : 'static_prefix';
+  const markerRole: 'system' | 'user' | 'assistant' = entry?.role ?? 'system';
+  const namesBehavior = rt.namesBehavior ?? rt.preset.sampling.names_behavior;
   const emitSingle = (
     text: string,
   ): { messages: CompiledPromptMessage[]; toolRelocations: number } => {
@@ -144,7 +117,7 @@ export function expandBuiltInMarker(
     return trimmed
       ? {
           messages: [
-            { role: 'system', content: trimmed, sourceIds: [identifier], cacheZone: zone },
+            { role: markerRole, content: trimmed, sourceIds: [identifier], cacheZone: zone },
           ],
           toolRelocations: 0,
         }
@@ -179,45 +152,58 @@ export function expandBuiltInMarker(
   }
   if (identifier === 'charPersonality') {
     const raw = rt.markers.charPersonality ?? rt.macroCtx.personality;
-    return raw?.trim()
-      ? emitSingle(
-          evalMacroText(
-            rt,
-            formatWithTemplate(rt.preset.sampling.personality_format, '{{personality}}', raw),
-          ),
-        )
-      : { messages: [], toolRelocations: 0 };
+    const fmt = raw?.trim()
+      ? formatWithTemplate(rt.preset.sampling.personality_format, '{{personality}}', raw)
+      : '';
+    return fmt ? emitSingle(evalMacroText(rt, fmt)) : { messages: [], toolRelocations: 0 };
   }
   if (identifier === 'scenario') {
     const raw = rt.markers.scenario ?? rt.macroCtx.scenario;
-    return raw?.trim()
-      ? emitSingle(
-          evalMacroText(
-            rt,
-            formatWithTemplate(rt.preset.sampling.scenario_format, '{{scenario}}', raw),
-          ),
-        )
-      : { messages: [], toolRelocations: 0 };
+    const fmt = raw?.trim()
+      ? formatWithTemplate(rt.preset.sampling.scenario_format, '{{scenario}}', raw)
+      : '';
+    return fmt ? emitSingle(evalMacroText(rt, fmt)) : { messages: [], toolRelocations: 0 };
   }
 
   if (identifier === 'dialogueExamples') {
     const raw = rt.markers.dialogueExamples;
     if (!raw) return { messages: [], toolRelocations: 0 };
-    if (typeof raw === 'string') return emitSingle(evalMacroText(rt, raw));
+    const prefixMsgs: CompiledPromptMessage[] = [];
+    const exHeader = rt.preset.sampling.new_example_chat_prompt?.trim();
+    if (exHeader) {
+      const evaluatedHeader = evalMacroText(rt, exHeader).trim();
+      if (evaluatedHeader) {
+        prefixMsgs.push({
+          role: 'system',
+          content: evaluatedHeader,
+          sourceIds: ['newExampleChat'],
+          cacheZone: zone,
+          squashExcluded: true,
+        });
+      }
+    }
+    if (typeof raw === 'string') {
+      const single = emitSingle(evalMacroText(rt, raw));
+      return {
+        messages: single.messages.length > 0 ? [...prefixMsgs, ...single.messages] : [],
+        toolRelocations: 0,
+      };
+    }
     const out: CompiledPromptMessage[] = [];
     for (let i = 0; i < raw.length; i++) {
       const msg = raw[i]!;
-      const content = evalMacroText(rt, msg.content).trim();
-      if (!content && !isToolBearingAssistant(msg)) continue;
+      const evaluated = evalMacroText(rt, msg.content).trim();
+      if (!evaluated && !isToolBearingAssistant(msg)) continue;
+      const named = applyNamesBehaviorToMessage(msg, evaluated, namesBehavior, rt.macroCtx);
       out.push({
         role: msg.role,
-        content,
-        ...(msg.name ? { name: msg.name } : {}),
+        content: named.content,
+        ...(named.name ? { name: named.name } : {}),
         sourceIds: [`${identifier}:${i}`],
         cacheZone: zone,
       });
     }
-    return { messages: out, toolRelocations: 0 };
+    return { messages: out.length > 0 ? [...prefixMsgs, ...out] : [], toolRelocations: 0 };
   }
 
   if (identifier !== 'chatHistory') return { messages: [], toolRelocations: 0 };
@@ -225,6 +211,18 @@ export function expandBuiltInMarker(
   rt.historySeen = true;
   const rawHistory = rt.markers.chatHistory ?? [];
   const baseHistory: CompiledPromptMessage[] = [];
+  if (rt.isGroupChat && rawHistory.length > 0 && rt.preset.sampling.new_group_chat_prompt?.trim()) {
+    const grpHeader = evalMacroText(rt, rt.preset.sampling.new_group_chat_prompt).trim();
+    if (grpHeader) {
+      baseHistory.push({
+        role: 'system',
+        content: grpHeader,
+        sourceIds: ['newGroupChat'],
+        cacheZone: 'chat_history',
+        squashExcluded: true,
+      });
+    }
+  }
   for (let i = 0; i < rawHistory.length; i++) {
     const msg = rawHistory[i]!;
     const depth = rawHistory.length - 1 - i;
@@ -249,10 +247,11 @@ export function expandBuiltInMarker(
       content = res.text;
     }
     if (!content.trim() && !isToolBearingAssistant(msg) && msg.role !== 'tool') continue;
+    const named = applyNamesBehaviorToMessage(msg, content, namesBehavior, rt.macroCtx);
     baseHistory.push({
       role: msg.role,
-      content,
-      ...(msg.name ? { name: msg.name } : {}),
+      content: named.content,
+      ...(named.name ? { name: named.name } : {}),
       ...(msg.tool_calls ? { tool_calls: msg.tool_calls } : {}),
       ...(msg.tool_call_id ? { tool_call_id: msg.tool_call_id } : {}),
       sourceIds: [`chatHistory:${i}`],
@@ -272,17 +271,13 @@ export function expandBuiltInMarker(
     list.push(inj);
     buckets.set(adjusted.index, list);
   }
-  for (const list of buckets.values()) sortInjections(list);
+  for (const list of buckets.values()) sortInChatInjectionsSt(list);
 
   const merged: CompiledPromptMessage[] = [];
   for (let idx = 0; idx <= baseHistory.length; idx++) {
-    for (const inj of buckets.get(idx) ?? []) {
-      merged.push({
-        role: inj.role,
-        content: inj.content,
-        sourceIds: [inj.identifier],
-        cacheZone: inj.cacheZone,
-      });
+    const bucket = buckets.get(idx);
+    if (bucket && bucket.length > 0) {
+      merged.push(...mergeSameSlotInChatInjections(bucket));
     }
     if (idx < baseHistory.length) merged.push(baseHistory[idx]!);
   }

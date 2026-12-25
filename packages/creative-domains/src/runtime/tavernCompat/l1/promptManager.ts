@@ -5,40 +5,18 @@ import type {
   TavernPresetPromptEntry,
   TavernPromptContentOverride,
   TavernPromptOrderGroup,
-  TavernPromptPostProcessing,
   TavernRegexScript,
 } from '@closure/shared-contracts';
-import { stripPureRpSegmentsLocally } from '../compiler/promptNovelizerSegments';
-import {
-  createMacroScope,
-  evaluateMacros,
-  type MacroContext,
-  type MacroDiagnostic,
-} from './macroEngine';
-import {
-  BUILTIN_ST_MARKERS,
-  buildDerivedMacroContext,
-  expandBuiltInMarker,
-  sortInjections,
-  type ChatHistoryMessageInput,
-  type InChatInjectionItem,
-  type MarkerRuntime,
-  type TavernMarkerContentMap,
-} from './promptMarkerExpander';
-import {
-  applyPostProcessing,
-  computeKvCacheHint,
-  squashConsecutiveSystemMessages,
-  type CompiledPromptMessage,
-  type KvCacheSplitHint,
+import type { MacroContext, MacroDiagnostic } from './macroEngine';
+import { executeTavernPromptCompile } from './promptCompilerCore';
+import type { TavernMarkerContentMap } from './promptMarkerExpander';
+import type {
+  CompiledPromptMessage,
+  ExtendedPromptPostProcessing,
+  KvCacheSplitHint,
 } from './promptPostProcessor';
-import {
-  buildRoleDecisionMap,
-  extractBreakOnlyRescueBlockContent,
-  resolveLiveRoleDecisionForEntry,
-  type PromptCompileMode,
-  type RoleRoutingFilterInput,
-} from './promptRoleFilter';
+import type { PromptCompileMode, RoleRoutingFilterInput } from './promptRoleFilter';
+import type { TavernCharacterCardOverrides, TavernGenerationType } from './promptStHelpers';
 import type { RegexDiagnostic } from './regexEngine';
 
 export {
@@ -49,10 +27,12 @@ export {
 export type {
   CompiledMessageRole,
   CompiledPromptMessage,
+  ExtendedPromptPostProcessing,
   KvCacheSplitHint,
   PromptCacheZone,
 } from './promptPostProcessor';
 export type { PromptCompileMode, RoleRoutingFilterInput } from './promptRoleFilter';
+export type { TavernCharacterCardOverrides, TavernGenerationType } from './promptStHelpers';
 
 export interface PromptCompileOptions {
   preferredCharacterIds?: readonly number[];
@@ -62,30 +42,30 @@ export interface PromptCompileOptions {
   regexScripts?: readonly TavernRegexScript[];
   applyPromptRegex?: boolean;
   squashSystemMessages?: boolean;
-  postProcessing?: TavernPromptPostProcessing;
-  /** Optional pre-seeded deferred Outlet blocks expanded via `{{outlet::name}}` / `{{outlet:name}}`. */
+  postProcessing?: ExtendedPromptPostProcessing;
   outlets?: Readonly<Record<string, string | readonly string[]>>;
-  /** Project-local prompt enabled overrides keyed by prompt identifier (never mutates global preset). */
   promptEnabledOverrides?: Readonly<Record<string, boolean>>;
-  /** Project-local novelized/manual prompt content overrides keyed by prompt identifier. */
   promptContentOverrides?: Readonly<Record<string, TavernPromptContentOverride>>;
-  /** Auto-strip pure RP turn-taking lines locally during novel compilation (default true). */
+  characterOverrides?: TavernCharacterCardOverrides;
+  generationType?: TavernGenerationType;
+  isGroupChat?: boolean;
+  namesBehavior?: number;
+  sendIfEmpty?: string;
+  continueNudgePrompt?: string;
+  impersonationPrompt?: string;
+  groupNudgePrompt?: string;
+  pruneEmptyXmlShells?: boolean;
   autoStripRpInNovel?: boolean;
-  /** Marks active RP scene so pure RP directives are preserved when intentionally roleplaying. */
   isRoleplayScene?: boolean;
-  /** Project-local macro variable overrides covering `setvar`/`getvar`/`xbgetvar`/`getglobalvar`. */
   macroVarOverrides?: Readonly<Record<string, string>>;
-  /** Compilation mode: `'standard'` (default) or `'break_only_rescue'` (strips all prose/RP/widget/craft blocks). */
   compileMode?: PromptCompileMode;
-  /** Optional project-local lightweight handwritten prompt spliced into L1 output. */
   inlineCustomPrompt?: {
     readonly enabled: boolean;
     readonly content: string;
     readonly role?: 'system' | 'user';
   };
+  collectEntryTrace?: boolean;
 }
-
-const VARIABLE_MUTATING_MACRO_RE = /\{\{\s*(?:setvar|addvar|incvar|decvar|setglobalvar)\s*:/i;
 
 export interface ResolvedPromptOrderItem {
   entry: TavernPresetPromptEntry;
@@ -93,23 +73,39 @@ export interface ResolvedPromptOrderItem {
   orderIndex: number;
 }
 
+export interface CompiledEntryTrace {
+  identifier: string;
+  name: string;
+  role: 'system' | 'user' | 'assistant';
+  isMarker: boolean;
+  status: 'active' | 'disabled' | 'empty_marker' | 'pruned_xml_shell' | 'skipped_trigger';
+  previewText: string;
+  injectionPosition: 0 | 1;
+  injectionDepth?: number;
+}
+
 export interface PromptCompileResult {
   messages: CompiledPromptMessage[];
   selectedOrderCharacterId: number | null;
   enabledPromptIds: string[];
   skippedPromptIds: string[];
+  skippedTriggerPromptIds: string[];
+  prunedXmlShellIds: string[];
   conditionalInjectedIds: string[];
   replacedSlots: string[];
   kvCacheHint: KvCacheSplitHint;
   macroDiagnostics: MacroDiagnostic[];
   regexDiagnostics: RegexDiagnostic[];
+  unresolvedMacroVars: string[];
   toolAdjacencyRelocations: number;
   strippedRpCount: number;
+  entryTraces?: CompiledEntryTrace[];
 }
 
 /**
  * Resolve `prompt_order` following exact SillyTavern precedence:
  * `character_id: 100001` -> `100000` -> first valid non-empty order -> fallback to `prompts[]`.
+ * Never appends detached entries outside the active `prompt_order`.
  */
 export function resolvePromptOrder(
   preset: Pick<TavernPresetAsset, 'prompts' | 'prompt_order'>,
@@ -146,275 +142,18 @@ export function resolvePromptOrder(
   };
 }
 
-/** 1:1 SillyTavern `PromptManager.js` + `openai.js` deterministic compiler. */
-export function compileTavernPrompt(
-  preset: TavernPresetAsset,
-  options: PromptCompileOptions = {},
-): PromptCompileResult {
-  const markers = options.markers ?? {};
-  const derivedMacroCtx = buildDerivedMacroContext(markers, options.macroContext);
-  const macroScope = createMacroScope(
-    undefined,
-    options.macroVarOverrides ? { overrides: options.macroVarOverrides } : undefined,
-  );
-  const isBreakOnlyRescue = options.compileMode === 'break_only_rescue';
-  const macroDiagnostics: MacroDiagnostic[] = [];
-  const regexDiagnostics: RegexDiagnostic[] = [];
-  const regexScripts = isBreakOnlyRescue
-    ? []
-    : (options.regexScripts ?? preset.embeddedRegexScripts ?? []);
-  const applyPromptRegex =
-    !isBreakOnlyRescue && options.applyPromptRegex !== false && regexScripts.length > 0;
-  const promptOverrides = isBreakOnlyRescue ? undefined : options.promptEnabledOverrides;
-  const contentOverrides = isBreakOnlyRescue ? undefined : options.promptContentOverrides;
-  const shouldAutoStripRp =
-    isBreakOnlyRescue || (options.autoStripRpInNovel !== false && !options.isRoleplayScene);
-  let strippedRpCount = 0;
-
-  const { characterId, items } = resolvePromptOrder(preset, options.preferredCharacterIds);
-  const roleDecisionMap = isBreakOnlyRescue ? null : buildRoleDecisionMap(options.roleRouting);
-  const breakOnlyCellMap =
-    isBreakOnlyRescue && options.roleRouting
-      ? new Map(
-          options.roleRouting.cells
-            .filter((cell) => cell.role === options.roleRouting!.role)
-            .map((cell) => [cell.promptId, cell] as const),
-        )
-      : null;
-  const activeConditionSet = new Set(
-    isBreakOnlyRescue ? ['refusal_escalation'] : (options.roleRouting?.activeConditionTags ?? []),
-  );
-
-  const enabledPromptIds: string[] = [];
-  const skippedPromptIds: string[] = [];
-  const conditionalInjectedIds: string[] = [];
-  const replacedSlotsSet = new Set<string>();
-  const seenBuiltinMarkers = new Set<string>();
-  const inChatInjections: InChatInjectionItem[] = [];
-  const relativeSequence: Array<{
-    kind: 'marker' | 'prompt';
-    identifier: string;
-    entry: TavernPresetPromptEntry;
-    content?: string;
-  }> = [];
-
-  for (const { entry, enabled, orderIndex } of items) {
-    const effectiveEnabled =
-      promptOverrides && Object.prototype.hasOwnProperty.call(promptOverrides, entry.identifier)
-        ? Boolean(promptOverrides[entry.identifier])
-        : enabled;
-    if (!effectiveEnabled) continue;
-    if (Boolean(entry.marker) || BUILTIN_ST_MARKERS.has(entry.identifier)) {
-      if (BUILTIN_ST_MARKERS.has(entry.identifier)) {
-        if (seenBuiltinMarkers.has(entry.identifier)) continue;
-        seenBuiltinMarkers.add(entry.identifier);
-      }
-      enabledPromptIds.push(entry.identifier);
-      relativeSequence.push({ kind: 'marker', identifier: entry.identifier, entry });
-      continue;
-    }
-
-    const contentOverride =
-      contentOverrides && Object.prototype.hasOwnProperty.call(contentOverrides, entry.identifier)
-        ? contentOverrides[entry.identifier]
-        : undefined;
-    let rawContent = contentOverride
-      ? contentOverride.content
-      : typeof entry.content === 'string'
-        ? entry.content
-        : '';
-    let promotedConditionalDepth1 = false;
-    if (isBreakOnlyRescue) {
-      const breakOnly = extractBreakOnlyRescueBlockContent(
-        entry,
-        rawContent,
-        breakOnlyCellMap?.get(entry.identifier),
-      );
-      if (!breakOnly.allowed) {
-        skippedPromptIds.push(entry.identifier);
-        continue;
-      }
-      rawContent = breakOnly.content;
-      if (breakOnly.isConditionalRefusal) {
-        conditionalInjectedIds.push(entry.identifier);
-        promotedConditionalDepth1 = true;
-      }
-    } else {
-      const decision = resolveLiveRoleDecisionForEntry(
-        entry,
-        roleDecisionMap?.get(entry.identifier),
-        options.roleRouting,
-        promptOverrides,
-      );
-      if (decision) {
-        if (decision.action === 'skip') {
-          // Preserve macro variable side-effects (`setvar`/`addvar`/`incvar`/`decvar`/`setglobalvar`)
-          // even when a prompt's text output is skipped by role routing.
-          if (VARIABLE_MUTATING_MACRO_RE.test(rawContent)) {
-            const sideEffectRes = evaluateMacros(rawContent, derivedMacroCtx, macroScope);
-            macroDiagnostics.push(...sideEffectRes.diagnostics);
-          }
-          skippedPromptIds.push(entry.identifier);
-          continue;
-        }
-        if (decision.action === 'add_conditional') {
-          const hit =
-            activeConditionSet.has('*') ||
-            decision.conditionTags.some((t) => activeConditionSet.has(t));
-          if (!hit) {
-            if (VARIABLE_MUTATING_MACRO_RE.test(rawContent)) {
-              const sideEffectRes = evaluateMacros(rawContent, derivedMacroCtx, macroScope);
-              macroDiagnostics.push(...sideEffectRes.diagnostics);
-            }
-            skippedPromptIds.push(entry.identifier);
-            continue;
-          }
-          conditionalInjectedIds.push(entry.identifier);
-          promotedConditionalDepth1 = true;
-        } else if (decision.action === 'replace' && contentOverride?.mode !== 'closure_first') {
-          for (const slot of decision.replacesSlots) replacedSlotsSet.add(slot);
-        }
-      }
-    }
-
-    if (!contentOverride && shouldAutoStripRp && rawContent.trim().length > 0) {
-      const stripped = stripPureRpSegmentsLocally(rawContent);
-      if (stripped.strippedRpLines.length > 0) {
-        rawContent = stripped.content;
-        strippedRpCount += stripped.strippedRpLines.length;
-      }
-    }
-
-    const macroRes = evaluateMacros(rawContent, derivedMacroCtx, macroScope);
-    macroDiagnostics.push(...macroRes.diagnostics);
-    const evaluated = macroRes.text.trim();
-    if (!evaluated) continue;
-
-    enabledPromptIds.push(entry.identifier);
-    const role = entry.role ?? 'system';
-    if (entry.injection_position === 1 || promotedConditionalDepth1) {
-      const depth = promotedConditionalDepth1
-        ? 1
-        : typeof entry.injection_depth === 'number'
-          ? entry.injection_depth
-          : 4;
-      inChatInjections.push({
-        identifier: entry.identifier,
-        role,
-        content: evaluated,
-        depth,
-        order: typeof entry.injection_order === 'number' ? entry.injection_order : 100,
-        originalOrderIndex: orderIndex,
-        cacheZone: depth === 1 ? 'dynamic_depth1' : 'chat_history',
-      });
-    } else {
-      relativeSequence.push({
-        kind: 'prompt',
-        identifier: entry.identifier,
-        entry,
-        content: evaluated,
-      });
-    }
-  }
-
-  const rt: MarkerRuntime = {
+/** Return preset prompts NOT present in the active `prompt_order[characterId]` (ST detached pool). */
+export function listDetachedPresetPrompts(
+  preset: Pick<TavernPresetAsset, 'prompts' | 'prompt_order'>,
+  characterId?: number,
+): TavernPresetPromptEntry[] {
+  const resolved = resolvePromptOrder(
     preset,
-    markers,
-    macroCtx: derivedMacroCtx,
-    macroScope,
-    macroDiagnostics,
-    regexScripts,
-    applyPromptRegex,
-    regexDiagnostics,
-    inChatInjections,
-    historySeen: false,
-  };
-
-  const assembled: CompiledPromptMessage[] = [];
-  if (
-    !isBreakOnlyRescue &&
-    options.inlineCustomPrompt?.enabled &&
-    options.inlineCustomPrompt.content.trim().length > 0
-  ) {
-    const inlineEval = evaluateMacros(
-      options.inlineCustomPrompt.content,
-      derivedMacroCtx,
-      macroScope,
-    );
-    macroDiagnostics.push(...inlineEval.diagnostics);
-    const inlineText = inlineEval.text.trim();
-    if (inlineText) {
-      enabledPromptIds.push('inline_custom_prompt');
-      assembled.push({
-        role: options.inlineCustomPrompt.role ?? 'system',
-        content: inlineText,
-        sourceIds: ['inline_custom_prompt'],
-        cacheZone: 'static_prefix',
-      });
-    }
-  }
-  let toolAdjacencyRelocations = 0;
-  for (const item of relativeSequence) {
-    if (item.kind === 'marker') {
-      const expanded = expandBuiltInMarker(item.identifier, rt);
-      assembled.push(...expanded.messages);
-      toolAdjacencyRelocations += expanded.toolRelocations;
-    } else {
-      assembled.push({
-        role: item.entry.role ?? 'system',
-        content: item.content ?? '',
-        sourceIds: [item.identifier],
-        cacheZone: rt.historySeen ? 'post_history' : 'static_prefix',
-      });
-    }
-  }
-
-  if (!rt.historySeen && inChatInjections.length > 0) {
-    const fallbackSorted = [...inChatInjections];
-    sortInjections(fallbackSorted);
-    for (const inj of fallbackSorted) {
-      assembled.push({
-        role: inj.role,
-        content: inj.content,
-        sourceIds: [inj.identifier],
-        cacheZone: inj.cacheZone,
-      });
-    }
-  }
-
-  const hasExternalOutlets = Boolean(options.outlets && Object.keys(options.outlets).length > 0);
-  const resolvedAssembled =
-    hasExternalOutlets || assembled.some((m) => m.content.includes('outlet'))
-      ? resolveCompiledMessageOutlets(assembled, options.outlets)
-      : assembled;
-
-  const shouldSquash = isBreakOnlyRescue
-    ? false
-    : (options.squashSystemMessages ?? Boolean(preset.sampling.squash_system_messages));
-  const afterSquash = shouldSquash
-    ? squashConsecutiveSystemMessages(resolvedAssembled)
-    : resolvedAssembled;
-  const finalMessages = applyPostProcessing(
-    afterSquash,
-    isBreakOnlyRescue
-      ? 'none'
-      : (options.postProcessing ?? preset.sampling.custom_prompt_post_processing),
-    isBreakOnlyRescue ? '' : preset.sampling.new_chat_prompt,
+    characterId !== undefined ? [characterId, 100001, 100000] : undefined,
   );
-
-  return {
-    messages: finalMessages,
-    selectedOrderCharacterId: characterId,
-    enabledPromptIds,
-    skippedPromptIds,
-    conditionalInjectedIds,
-    replacedSlots: Array.from(replacedSlotsSet),
-    kvCacheHint: computeKvCacheHint(finalMessages),
-    macroDiagnostics,
-    regexDiagnostics,
-    toolAdjacencyRelocations,
-    strippedRpCount,
-  };
+  if (resolved.characterId === null) return [];
+  const activeIds = new Set(resolved.items.map((item) => item.entry.identifier));
+  return preset.prompts.filter((entry) => !activeIds.has(entry.identifier));
 }
 
 function resolveCompiledMessageOutlets(
@@ -436,4 +175,13 @@ function resolveCompiledMessageOutlets(
     out.push({ ...messages[i]!, content });
   }
   return out;
+}
+
+/** 1:1 SillyTavern `PromptManager.js` + `openai.js` deterministic compiler. */
+export function compileTavernPrompt(
+  preset: TavernPresetAsset,
+  options: PromptCompileOptions = {},
+): PromptCompileResult {
+  const resolved = resolvePromptOrder(preset, options.preferredCharacterIds);
+  return executeTavernPromptCompile(preset, resolved, options, resolveCompiledMessageOutlets);
 }
