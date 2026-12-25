@@ -7,6 +7,11 @@ import {
   type DeepInquiryConsultResult,
 } from '@closure/shared-contracts';
 import { isAbortError } from '../nodes/llm-node';
+import {
+  readLeaderPersonaConfig,
+  sanitizePersonaQuirksFromText,
+  type LeaderPersonaConfigInput,
+} from '../prompt/leaderPersona';
 import type { ToolContext, ToolDefinition } from '../types';
 
 export const CARD_BOARD_DISPATCH_TOOL_ID = 'card_board_dispatch' as const;
@@ -136,12 +141,28 @@ export const cardBoardDispatchTool: ToolDefinition<CardBoardDispatchParams> = {
       };
     }
 
+    let persona: LeaderPersonaConfigInput | null = null;
+    try {
+      persona = await readLeaderPersonaConfig({
+        projectPath: ctx.projectPath,
+        sessionId: ctx.sessionId,
+      });
+    } catch {
+      persona = null;
+    }
+    const cleanBoardTitle = sanitizePersonaQuirksFromText(params.boardTitle, persona).text;
+    const cleanTasks = params.tasks.map((task) => ({
+      ...task,
+      title: sanitizePersonaQuirksFromText(task.title, persona).text,
+      question: sanitizePersonaQuirksFromText(task.question, persona).text,
+    }));
+
     try {
       const view = await dispatchPort({
         projectPath: ctx.projectPath,
         ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}),
-        boardTitle: params.boardTitle,
-        tasks: params.tasks,
+        boardTitle: cleanBoardTitle,
+        tasks: cleanTasks,
       });
       if (!view) {
         return {
@@ -216,12 +237,23 @@ export const cardBoardConsultTool: ToolDefinition<CardBoardConsultParams> = {
       };
     }
 
+    let persona: LeaderPersonaConfigInput | null = null;
+    try {
+      persona = await readLeaderPersonaConfig({
+        projectPath: ctx.projectPath,
+        sessionId: ctx.sessionId,
+      });
+    } catch {
+      persona = null;
+    }
+    const cleanQuestion = sanitizePersonaQuirksFromText(params.question, persona).text;
+
     try {
       const result = await consultPort({
         projectPath: ctx.projectPath,
         runId: params.runId,
         cardId: params.cardId,
-        question: params.question,
+        question: cleanQuestion,
       });
       if (!result) {
         return {

@@ -19,6 +19,9 @@ import {
   classifyTool,
   currentChainNodeScope,
   currentNativeChapterOperation,
+  readLeaderPersonaConfig,
+  sanitizePersonaQuirksFromPayload,
+  shouldSanitizeToolArgs,
   type NativeTurnReference,
 } from '@closure/desktop-agent';
 import { existsSync, realpathSync } from 'node:fs';
@@ -1553,9 +1556,22 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       await solverRawReadScope.assertCurrent();
       throwIfAborted(abort);
     }
+    // Single-gate persona sanitizer middleware (closes non-native bridge bypasses and all write/plan/memory/inquiry tools).
+    let sanitizedParams = params;
+    if (shouldSanitizeToolArgs(toolId) && params !== undefined && params !== null) {
+      try {
+        const persona = await readLeaderPersonaConfig({
+          projectPath: projectDir,
+          sessionId,
+        });
+        sanitizedParams = sanitizePersonaQuirksFromPayload(params, persona).value;
+      } catch {
+        sanitizedParams = sanitizePersonaQuirksFromPayload(params).value;
+      }
+    }
     if (verifiedShadowContext) {
       if (toolId === 'write_file') {
-        const writeCheck = assertShadowWriteFileAllowed(verifiedShadowContext, params);
+        const writeCheck = assertShadowWriteFileAllowed(verifiedShadowContext, sanitizedParams);
         if (!writeCheck.ok) {
           return {
             title: toolId,
@@ -1571,12 +1587,12 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       const intercepted = await executeShadowInterceptedTool(
         verifiedShadowContext,
         toolId,
-        params,
+        sanitizedParams,
         readContext ?? buildShadowReadContext(verifiedShadowContext),
         abort,
       );
       if (intercepted !== null) return intercepted;
-      if (mutating && isShadowPayloadDualTrackBlocked(verifiedShadowContext, params)) {
+      if (mutating && isShadowPayloadDualTrackBlocked(verifiedShadowContext, sanitizedParams)) {
         return {
           title: toolId,
           output: `影子分支处于非成人轨（${verifiedShadowContext.effectiveRatingTrack}），禁止在 ${toolId} 中写入成人向受限内容。`,
@@ -1593,7 +1609,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       const readDirResolution = resolveShadowReadOnlyProjectDir(
         verifiedShadowContext,
         toolId,
-        params,
+        sanitizedParams,
       );
       if (!readDirResolution.ok) {
         return {
@@ -1611,11 +1627,11 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     }
     const effectiveParams = verifiedShadowContext
       ? mutating && !DIRECT_PARAMS_MUTATING_TOOLS.has(toolId) && toolId !== 'write_file'
-        ? { ...params, autoApply: false }
-        : params
+        ? { ...sanitizedParams, autoApply: false }
+        : sanitizedParams
       : mutating && !DIRECT_PARAMS_MUTATING_TOOLS.has(toolId)
-        ? { ...params, autoApply: true }
-        : params;
+        ? { ...sanitizedParams, autoApply: true }
+        : sanitizedParams;
     const context: ToolHandlerContext = {
       params: effectiveParams,
       projectDir: effectiveProjectDir,
@@ -2153,7 +2169,9 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     const { currentNativeToolOccurrence, nativeSourceHash } = await import(
       '../runtime/piDurable/nativeOperationTool'
     );
-    const { parseNativeOperationSnapshot } = await import('@closure/pi-runtime-host/runtime/piDurable/nativeOperation');
+    const { parseNativeOperationSnapshot } = await import(
+      '@closure/pi-runtime-host/runtime/piDurable/nativeOperation'
+    );
     const current = currentNativeToolOccurrence();
     if (
       ![

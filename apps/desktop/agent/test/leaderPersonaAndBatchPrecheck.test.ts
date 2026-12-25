@@ -78,22 +78,29 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     rmBestEffort(projectPath);
   });
 
-  it('默认预设 closure_engineer：含可露希尔人设、默认称呼「老师」、SM/D-s/R18 零说教支持与落盘净水红线', () => {
+  it('默认预设 closure_engineer：纯聊天气泡外壳(2A)、默认称呼「老师」、零说教支持与净水隔离铁律', () => {
     const seg = renderLeaderPersonaSegment();
     expect(seg).toContain('可露希尔');
     expect(seg).toContain('罗德岛总工程师');
     expect(seg).toContain('称呼作者为「老师」');
-    expect(seg).toContain('全肯定共犯式创作搭档');
+    expect(seg).toContain('零说教、不泼冷水、支持作者探索');
     expect(seg).toContain('纯 R18');
     expect(seg).toContain('SM');
     expect(seg).toContain('支配与臣服（D/s）');
     expect(seg).toContain('训诫调教');
     expect(seg).toContain('禁忌背德');
-    expect(seg).toContain('落盘工具参数净水红线');
+    expect(seg).toContain('净水隔离铁律');
     expect(seg).toContain('present_result');
     expect(seg).toContain(
-      '严禁把“可露希尔”“罗德岛”“本总工”或「老师」等任何聊天口癖写进大纲、集纲、设定卡、任务书或章节正文',
+      '严禁把“可露希尔”“罗德岛”“本总工”或「老师」等任何聊天口癖写入任何资产参数或任务单',
     );
+    // 2A 瘦身断言：剥离越界工程比喻与创作审美引导
+    expect(seg).not.toContain('电路排线');
+    expect(seg).not.toContain('舰船承重龙骨');
+    expect(seg).not.toContain('功率负载');
+    expect(seg).not.toContain('飞线抢修');
+    expect(seg).not.toContain('全肯定共犯式');
+    expect(seg).not.toContain('更带感更有张力');
     // 严禁包含破坏 buildMainRunConfig 段切分的 `\n\n---\n`
     expect(seg).not.toContain('\n\n---\n');
   });
@@ -156,7 +163,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     expect(customSeg).toContain('称呼作者为「主君」');
     expect(customSeg).toContain('古典藏书阁司书');
     expect(customSeg).not.toContain('\n\n---\n');
-    expect(customSeg).toContain('落盘工具参数净水红线');
+    expect(customSeg).toContain('净水隔离铁律');
 
     expect(renderLeaderPersonaSegment({ enabled: false })).toBe('');
     expect(CLOSURE_ENGINEER_TEMPLATE_PROMPT).toContain('可露希尔');
@@ -177,7 +184,7 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     // 1. 公共基座 DEFAULT_CLOSURE_PROMPT 零字节可露希尔工程口癖
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('罗德岛');
     expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('本总工');
-    expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('主 Agent 对话人设与共创立场');
+    expect(wf.DEFAULT_CLOSURE_PROMPT).not.toContain('主 Agent 对话气泡人设');
 
     const capturedLeaderSystems: string[] = [];
     const generateMock = vi.fn(async (_msgs: unknown, system: string) => {
@@ -206,12 +213,12 @@ describe('Wave 2C — 可露希尔主 Agent 人设与双层净水隔离（leader
     const childBaseSystem = await wf.buildRuntimeSystemPrompt(session);
     expect(childBaseSystem).not.toContain('罗德岛总工程师');
     expect(childBaseSystem).not.toContain('本总工');
-    expect(childBaseSystem).not.toContain('主 Agent 对话人设与共创立场');
+    expect(childBaseSystem).not.toContain('主 Agent 对话气泡人设');
 
     // 3. Leader 主对话 buildMainRunConfig 注入可露希尔人设，且严格位于 capabilitySegment 之前（保持尾段锚点）
     const mainConfig = await wf.buildMainRunConfig(session);
     const promptOnly = mainConfig.systemPrompt.split('# Available Tools')[0];
-    const personaIdx = promptOnly.indexOf('## 主 Agent 对话人设与共创立场（Leader 聊天专属）');
+    const personaIdx = promptOnly.indexOf('## 主 Agent 对话气泡人设（仅限聊天外壳 · Leader 专属）');
     const capabilityIdx = promptOnly.indexOf('## Interaction Mode (Closure 工作台)');
     expect(personaIdx).toBeGreaterThan(0);
     expect(capabilityIdx).toBeGreaterThan(personaIdx);

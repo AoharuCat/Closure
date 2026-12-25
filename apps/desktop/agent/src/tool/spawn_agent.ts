@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readLeaderPersonaConfig, sanitizePersonaQuirksFromText } from '../prompt/leaderPersona';
 import { defineTool } from './define';
 
 export const spawnAgentTool = defineTool({
@@ -24,11 +25,21 @@ export const spawnAgentTool = defineTool({
         output: 'Subagent dispatch is unavailable in this context (no runtime bound).',
       };
     }
+    let cleanPrompt = params.prompt;
+    try {
+      const persona = await readLeaderPersonaConfig({
+        projectPath: ctx.projectPath,
+        sessionId: ctx.sessionId,
+      });
+      cleanPrompt = sanitizePersonaQuirksFromText(params.prompt, persona).text;
+    } catch {
+      cleanPrompt = sanitizePersonaQuirksFromText(params.prompt).text;
+    }
     try {
       const result = await ctx.skillExecutor.runSubagent(
         ctx.sessionId,
         params.agentType,
-        params.prompt,
+        cleanPrompt,
         {
           abort: ctx.abort,
           spawnDepth: ctx.spawnDepth ?? 0,

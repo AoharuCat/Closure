@@ -409,6 +409,8 @@ export {
   CLOSURE_ENGINEER_TEMPLATE_PROMPT,
   sanitizePersonaQuirksFromText,
   sanitizePersonaQuirksFromPayload,
+  shouldSanitizeToolArgs,
+  PERSONA_SANITIZED_TOOL_IDS,
 } from './prompt/leaderPersona';
 export type {
   LeaderPersonaConfigInput,
