@@ -246,17 +246,17 @@ cocreation:
       empty: 이 권 범위에 아카이브된 장 분량 통계가 아직 없습니다.
       summary: 총 {chapterCount}장, 평균 {avgWordCountPerChapter}자(범위 {minWordCount}–{maxWordCount}자), 미회수 스레드 {unresolvedThreadCount}건.
     pacingTitle: 구조화 템포 요약
-    subtitle: 미회수 복선, 인물 상태 변화, 약속 회수율 및 다음 권 도입 인계 팩을 통합 집계
+    subtitle: "미회수 복선, 인물 상태 변화, 약속 이행률, 다음 권 연결 요약을 모읍니다"
     title: 권말 회고 및 연속성 감사
     toast:
       built: 권말 회고 보고서를 생성하고 저장했습니다
       noOpeningContext: 이전 권에서 인계할 다음 권 도입 컨텍스트를 찾지 못했습니다
-    unresolvedListTitle: 다음 권으로 이월되는 미회수 스레드
+    unresolvedListTitle: 다음 권으로 넘어갈 미회수 단서
   pov:
     chapterTextLabel: 감사할 장 본문
     chapterTextPlaceholder: 전지적 시점 유출을 점검할 본문 단락을 붙여넣으세요…
     characterLabel: 인물 이름
-    characterPlaceholder: "예: 임묵"
+    characterPlaceholder: "예: 청위안"
     checkedSummary: 인지 주장 {checked}건 검증 완료, 미확인 인용 {skipped}건 건너뜀.
     knowledgeKeyLabel: 점검할 비밀 단서
     knowledgeKeyPlaceholder: "예: 숨겨진 종탑 장치"
@@ -272,10 +272,10 @@ cocreation:
     title: 시점 스포일러 감사
   draw:
     addDirection: 방향 추가
-    adoptAction: 이 안 채택 후 반영
+    adoptAction: 이 버전 사용
     adoptConfirmMessage: 후보 "{label}"을(를) 채택해 대상 장에 기록합니다. 나머지 후보는 폐기됩니다. 계속할까요?
     adoptConfirmTitle: 이 후보 원고를 채택하시겠습니까?
-    adoptedLabel: 채택 및 반영 완료
+    adoptedLabel: 선택·저장됨
     avgSentence: 평균 문장 {value}자
     basePromptLabel: 장면 기본 지시
     basePromptPlaceholder: 이 장면의 핵심 갈등, 등장인물, 주요 비트를 설명하세요…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: 이 방향 제거
     resultsTitle: 후보 결과 비교({count}개)
     runButton: "{count}개 방향 동시 드로우"
-    subtitle: 2~10갈래 다방향 드로우, 오프닝 아레나 블라인드 순위, 동일 주제 3장면 연출을 지원하며 채택·혼합·재생성이 가능합니다
+    subtitle: "2–10안 생성, 초반 비교, 다각도 시험 집필을 지원하며 원하는 안을 저장하거나 융합해 다듬을 수 있습니다"
     textOnlyBadge: 텍스트 전용 · 이미지 생성 없음
     title: 다중 버전 뽑기 비교
     toast:
-      adopted: '"{label}"을(를) 채택해 기록했습니다({chars}자)'
+      adopted: '「{label}」을(를) 저장했습니다 ({chars}자)'
     winnerBadge: 선정됨
     targetChapterLabel: 대상 기록 장
     targetChapterPlaceholder: 기록할 장을 선택하세요
-    noTargetChapterHint: 이 프로젝트에 사용 가능한 장 파일이 아직 없습니다. 후보를 채택하기 전에 먼저 장을 생성하세요.
+    noTargetChapterHint: 아직 프로젝트에 장 파일이 없습니다. 먼저 장을 만든 뒤 저장하세요.
     arena:
       modeAria: 드로우 모드 전환
       modeStandard: 표준 드로우
       modeOpening: 오프닝 아레나
-      modeScenarioPivot: 동일 주제 3장면
+      modeScenarioPivot: 다각도 시험 집필
       variantCountLabel: 후보 수
       variantCountOption: "{count}개 후보"
       openingModeHint: 기본으로 5가지 직교 도입 전략과 상투어 블랙리스트를 적용하고, 전체 개요·문체·작가 취향을 자동 반영해 블라인드 순위와 1~3장 계약 기준 점수를 제공합니다.
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: 조연 소음 완충 배치
         moving_stage: 이동 무대
       optionalConstraintsToggle: 장면 앵커 제약(시공간 / 관계 / 소품 / 감각)
-      optionalConstraintsHeader: 동일 주제 3장면 앵커
+      optionalConstraintsHeader: 다각도 시험 집필 장면 앵커
       optTimeSpace: 시공간 좌표
       optTimeSpacePlaceholder: "예: 비 내리는 밤 대합실, 막차 출발 10분 전"
       optRelationshipPressure: 관계 긴장감
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: "{count}안 선택됨(2개 이상 필요)"
       hybridInstructionsLabel: 합성 및 취사선택 지시(선택)
       hybridInstructionsPlaceholder: "예: 1안의 서스펜스 도입부를 취하고 3안의 건조한 대사 템포를 이어 붙이기…"
-      hybridHint: 최소 2개 후보를 선택하면 장점을 결합한 단일 초고로 합성해 원자적으로 기록합니다.
+      hybridHint: 후보를 2개 이상 고르면 하나의 초고로 합쳐 바로 저장합니다.
       hybridSubmit: 합성 후 대상 장에 기록
-      hybridSuccessToast: 다안 합성을 완료하고 기록했습니다({chars}자)
+      hybridSuccessToast: "통합 초고를 저장했습니다 ({chars}자)"
       critiqueAction: 비평 후 재드로우
       critiqueTitle: 비평 피드백 → 취향 반영 후 재생성
       critiqueLabel: 이번 라운드 아쉬운 점 / 다음 수정 요구
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: 데모 샌드박스(00000)는 읽기 전용 보호 모드이므로 이 쓰기 작업이 차단되었습니다.
     showcaseBillingDenied: 데모 샌드박스(00000)에서는 유료 모델 호출이나 과금 요청이 차단됩니다.
     ratingTrackBlocked: 활성 등급 트랙 안전 경계에 의해 이 작업이 차단되었습니다.
-    drawTargetRequired: 이 초고를 채택하기 전에 유효한 대상 장 파일을 먼저 선택하세요.
+    drawTargetRequired: 저장하기 전에 유효한 대상 장 파일을 선택하세요.
     bridgeUnavailable: 로컬 공동 창작 커널 서비스에 연결할 수 없습니다. 프로젝트가 올바르게 열려 있는지 확인하세요.
   enums:
     entityKind:

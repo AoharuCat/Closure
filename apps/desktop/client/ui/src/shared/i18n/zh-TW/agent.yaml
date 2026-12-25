@@ -41,20 +41,20 @@ agent:
   compactFailed: "壓縮請求失敗"
   nativeResponseFailed: "回覆失敗"
   prewriteGate:
-    blockedBannerTitle: "第 {chapter} 章寫前護欄已攔截"
-    skipBannerTitle: "第 {chapter} 章需你確認是否跳過護欄"
+    blockedBannerTitle: "第 {chapter} 章開寫前檢查未通過"
+    skipBannerTitle: "第 {chapter} 章需你確認是否跳過檢查"
     blockedBannerDesc: "開寫前存在尚未就緒的關鍵條件，請先一鍵前往補齊。"
-    noModelBlockedDesc: "未設定可用的文字生成模型，屬於不可跳過的底座阻斷項，請先完成模型設定。"
-    sandboxBlockedDesc: "00000 展示沙盒專案受唯讀保護，禁止跳過寫前護欄。"
+    noModelBlockedDesc: "未設定可用的文字生成模型，屬於不可跳過的基礎阻斷項，請先完成模型設定。"
+    sandboxBlockedDesc: "00000 展示沙盒專案受唯讀保護，禁止跳過開寫前檢查。"
     sameTurnRejectedDesc: "已拒絕同輪自動跳過。請先檢視缺失項與風險，若確定要繼續，請點選下方按鈕確認。"
     unknownCheckFallback: "存在待補齊的寫前檢查項"
     openDeconLightweightBtn: "去拆書提取範段"
-    skipRiskHint: "非模型缺口如確需先行開寫，可經二次確認跳過本輪護欄。"
-    skipBtn: "已知風險，跳過護欄直接開寫"
-    skipConfirmTitle: "確認跳過第 {chapter} 章寫前護欄？"
+    skipRiskHint: "非模型缺口如確需先行開寫，可經二次確認跳過本輪檢查。"
+    skipBtn: "已知風險，跳過檢查直接開寫"
+    skipConfirmTitle: "確認跳過第 {chapter} 章開寫前檢查？"
     skipConfirmBody: "目前仍有 {count} 項寫前檢查未通過。跳過後可能出現文風未定型、設定脫節或資訊錨點缺失，確定繼續開寫嗎？"
-    skipAuthorMessage: "我已知曉風險，確認跳過第 {chapter} 章寫前護欄，請直接開寫。"
-    skipAuthorMessageWithToken: "我已知曉風險，確認跳過第 {chapter} 章寫前護欄（確認權杖：{token}），請直接開寫。"
+    skipAuthorMessage: "我已知曉風險，確認跳過第 {chapter} 章開寫前檢查，請直接開寫。"
+    skipAuthorMessageWithToken: "我已知曉風險，確認跳過第 {chapter} 章開寫前檢查（確認權杖：{token}），請直接開寫。"
   nativeResponseAborted: "回覆已中斷"
   nativeResponseUnavailable: "暫時無法核實這則回覆的狀態"
   errorChatgptPlanInterrupted: "ChatGPT 登入通道連線短暫逾時或中斷，請點選「從斷點繼續」或「重試」復原。"
@@ -99,13 +99,13 @@ agent:
   emptyChipOutlineStart: "開始寫第一章"
   emptyChipOutlineDiscuss: "討論大綱調整"
   screenwritingStarters:
-    label: 編劇工坊快速起步
-    sceneConceptionLabel: 編劇式構思場景
-    sceneConceptionPrompt: "@screenwriting-craft 請幫我用極性翻轉與同題三景的編劇思路構思下一場核心戲："
-    openingAuditLabel: 開篇三章健檢
-    openingAuditPrompt: "@opening-three-chapters-optimizer 請按簽約標準幫我診斷開篇前三章的鉤子、衝突兌現與節奏："
-    writersRoomLabel: 編劇室圍讀改稿
-    writersRoomPrompt: "@writers-room-revision-coach 請開啟編劇室多視角圍讀，幫我定位目前草稿的問題並制定局部改稿方案："
+    label: 寫作快速起步
+    sceneConceptionLabel: 一起構思下一場戲
+    sceneConceptionPrompt: "@screenwriting-craft 請幫我從不同角度與轉折方向構思下一場核心戲："
+    openingAuditLabel: 檢查前幾章開篇
+    openingAuditPrompt: "@opening-three-chapters-optimizer 請按簽約標準幫我檢查開篇前三章的鉤子、衝突與節奏："
+    writersRoomLabel: 幫我診斷並改稿
+    writersRoomPrompt: "@writers-room-revision-coach 請從多個視角幫我診斷目前草稿的問題，並給出局部改稿方案："
   opinionReceipt:
     headerSummary: 已記住 {count} 條偏好
     retractedHeader: 已撤回偏好記錄
@@ -114,7 +114,7 @@ agent:
     scopeChapterAction: 改僅本章
     promoteGlobalAction: 升格跨書
     viewAction: 檢視
-    retractedToast: 已撤回這條偏好記憶並記錄防復學標記
+    retractedToast: 已撤回這條偏好，以後不會再自動記住它
     scopedChapterToast: 已調整為僅本章生效
     promotedGlobalToast: 已升格為跨書通用偏好
     adultGlobalBlocked: 成人向（R18）偏好禁止升格為跨書全域記憶
@@ -181,19 +181,19 @@ agent:
   guardAnchorNote: "錨外文字零改動——差異僅涵蓋錨定段落，其餘內文位元組級完整保留。"
   reviewResuming: "續跑中…"
   reviewWordCount: "{count} 字"
-  reviewFinalAccepted: "終稿已接受：《{title}》已寫入 chapters/"
-  reviewFinalAcceptedReview: "終稿已接受：《{title}》——章節候選待審閱後寫入（見審核卡）"
-  reviewAcceptNoOutcome: "終稿接受已送出，但流程鏈未傳回章節候選也未確認寫入——請至寫作頁產出區核對章節是否已寫入"
+  reviewFinalAccepted: "已儲存終稿：《{title}》"
+  reviewFinalAcceptedReview: "終稿已接受：《{title}》——章節候選待確認後儲存（見審核卡）"
+  reviewAcceptNoOutcome: "終稿接受已送出，但未傳回章節候選也未確認儲存——請至寫作頁產出區核對章節是否已儲存"
   reviewFinalFallback: "本章"
   reviewChapterReference: "章節 {id}"
   reviewCompletedTitle: "《{title}》"
   reviewCompletedWordCount: "（{count} 字）"
-  reviewCompletedPending: "寫章完成：{title}{wordCount}——章節候選待審閱後寫入"
-  reviewCompletedEscalated: "寫章完成：{title}{wordCount}——灰區裁決：審閱卡 accept＝接受為正史 / reject＝改稿"
-  reviewCompletedPersisted: "寫章完成：{title}{wordCount}——已直接寫入 chapters/（全自動檔）"
+  reviewCompletedPending: "寫章完成：{title}{wordCount}——章節候選待審閱後儲存"
+  reviewCompletedEscalated: "寫章完成：{title}{wordCount}——需人工確認：審閱卡接受即儲存，拒絕則改稿"
+  reviewCompletedPersisted: "寫章完成：{title}{wordCount}——已自動儲存（全自動檔）"
   reviewCompletedNoCandidate: "寫章完成但未產生章節候選：{errors}"
-  reviewStorySyncPending: "內文反饋（{note}）：{count} 個設定修補待審閱"
-  reviewStorySyncLanded: "內文反饋（{note}）：{fields} 已自動寫入"
+  reviewStorySyncPending: "設定同步（{note}）：{count} 處待審閱"
+  reviewStorySyncLanded: "設定同步（{note}）：{fields} 已自動儲存"
   reviewStorySyncFieldSeparator: "、"
   reviewResumeFailed: "鏈段續跑失敗：{error}"
   selectionHint: "指揮精修這段"
@@ -373,7 +373,7 @@ agent:
     basisModelKnowledge: "憑印象"
     basisSourceGrounded: "有出處"
     routeAutoRevise: "自動修訂"
-    routeEscalate: "灰區上報"
+    routeEscalate: "需人工確認"
     applyFindingPrompt: "請修訂本章，處理這項 Reader-Audit 發現：原文「{quote}」——{explanation}"
     applyFindingPreset: "請修訂本章，處理這項 Reader-Audit 發現：原文「{quote}」——{explanation}
 
@@ -468,7 +468,7 @@ agent:
     author_profile_update: "記錄作者觀察"
     start_batch: "啟動批次"
     batch_status: "批次狀態"
-    end_batch: "結束批次"
+    end_batch: "結束批次寫作"
     set_participation_gear: "切換參與檔位"
     outline_read: "讀取大綱"
     outline_update: "更新大綱"
@@ -786,7 +786,7 @@ agent:
   skillCharacterNaming: "角色與世界命名師"
   skillNarrativeDepthArchitect: "宏大敘事與深層母題架構師"
   skillSceneStorycraftDirector: "敘事演出與群像調度導演"
-  skillCharacterCraftArchitect: "角色魂骨與白描架構師"
+  skillCharacterCraftArchitect: "角色塑造與白描指南"
   methodDetails: "方法論詳情"
   skillDetails: "技能詳情"
   methodIdentifier: "技能識別碼"
@@ -830,22 +830,22 @@ agent:
     actualTime_partial: "時點部分核定"
     actualTime_unverified: "時點未核驗"
     actualTimeUnverifiedStoryNote: "即使已選定實際 T 座標，故事讀取仍維持時點未核驗（unverified）"
-    sdkBadgeNotRecorded: "無 SDK 交付紀錄"
-    sdkBadgeDisabled: "SDK 已停用"
-    sdkBadgeReadyDelivered: "SDK 已交付 {count} 筆命中"
-    sdkBadgeReadyZero: "SDK 就緒 · 0 交付（未採用 SDK 證據）"
-    sdkBadgeIndexRequired: "SDK 需建構索引"
-    sdkBadgeUnavailable: "SDK 不可用"
-    sdkDetailNotRecorded: "無 SDK 交付紀錄"
-    sdkDetailDisabled: "SDK 檢索已停用"
-    sdkDetailReadyDelivered: "SDK 已交付 {delivered} 筆命中（候選：多路徑 {multipath} / 鄰域 {neighbors}）"
-    sdkDetailReadyZero: "SDK 就緒但未交付任何命中（已交付 0；候選多路徑 {multipath} / 鄰域 {neighbors} 不計入已採用證據）"
-    sdkDetailIndexRequired: "SDK 需先建構索引（原因：{reason}）"
-    sdkDetailUnavailable: "SDK 不可用（原因：{reason}）"
+    sdkBadgeNotRecorded: "無知識庫檢索紀錄"
+    sdkBadgeDisabled: "知識庫檢索已停用"
+    sdkBadgeReadyDelivered: "知識庫命中 {count} 筆"
+    sdkBadgeReadyZero: "知識庫就緒 · 命中 0 筆"
+    sdkBadgeIndexRequired: "需先建構知識庫索引"
+    sdkBadgeUnavailable: "知識庫檢索暫不可用"
+    sdkDetailNotRecorded: "無知識庫檢索紀錄"
+    sdkDetailDisabled: "知識庫檢索已停用"
+    sdkDetailReadyDelivered: "知識庫命中 {delivered} 筆（候選：關聯路徑 {multipath} / 鄰近 {neighbors}）"
+    sdkDetailReadyZero: "知識庫就緒但未命中（已採納 0；候選路徑 {multipath} / 鄰近 {neighbors} 未計入依據）"
+    sdkDetailIndexRequired: "需先建構知識庫索引（原因：{reason}）"
+    sdkDetailUnavailable: "知識庫檢索暫不可用（原因：{reason}）"
     scopeNotReported: "未附帶閱讀範圍座標"
-    scopeLabelH: "範圍 H"
-    scopeLabelT: "時點 T"
-    scopeLabelPov: "視角 POV"
+    scopeLabelH: "章節範圍"
+    scopeLabelT: "故事時間"
+    scopeLabelPov: "閱讀視角"
     scopeLabelWork: "作品與上下文"
     scopeHChapterBounded: "章節上限 #{ordinal}"
     scopeHFlagPreEdit: "含改前"
@@ -863,8 +863,8 @@ agent:
     countsLabel: "核定計數"
     sourceCountValue: "來源 {count}"
     sourceCountUnknown: "來源 未測定"
-    assertionCountValue: "斷言 {count}"
-    assertionCountUnknown: "斷言 未測定"
+    assertionCountValue: "事實條目 {count}"
+    assertionCountUnknown: "事實條目 待定"
     gapsLabel: "缺口與限制（{count}）"
     malformedReceipt: "敘事讀取回執格式無效（未通過契約核驗）"
     legacyToolBadge: "讀取狀態未紀錄"
@@ -992,10 +992,10 @@ agent:
     terminal_refusalL1SameModel: "內容多次觸發安全攔截（同模型重試後仍未通過），可調整表達或啟用更高級別備援模型。"
     terminal_refusalL2TavernPreset: "使用破限預設重試後仍觸發安全攔截，可嘗試切換無審查直出模型或調整內容表達。"
     terminal_refusalL3FallbackModel: "切換備援模型後仍觸發安全攔截，請調整內容表達或更換其他可用模型。"
-    terminal_refusalTurnRollback: "本輪中途觸發安全攔截，未落盤步驟已回滾；可重試或調整提示後繼續。"
+    terminal_refusalTurnRollback: "本輪中途觸發安全攔截，未儲存步驟已回滾；可重試或調整提示後繼續。"
     refusalRetryingNow: "內容觸發上游安全攔截（{reason}），正在第 {attempt}/{max} 次重試…"
     refusalRetryingWithCountdown: "內容觸發上游安全攔截（{reason}），將在 {seconds}s 後進行第 {attempt}/{max} 次重試…"
-    refusalRollbackPreserved: "已保留本輪已落盤的寫入（{tools}），正在第 {attempt}/{max} 次重新生成後續回覆…"
+    refusalRollbackPreserved: "已保留本輪已儲存的寫入（{tools}），正在第 {attempt}/{max} 次重新產生後續回覆…"
     refusalRollbackClean: "已丟棄被拒答的失敗稿與唯讀步驟，正在第 {attempt}/{max} 次重新生成…"
   sdkActionBuildNow: "前往一鍵建圖 →"
   inquiryProposalTitle: "這個問題涉及多處設定交叉，要不要交給深度創作專家組推演？"
@@ -1131,7 +1131,7 @@ agent:
     candidateCreatedBadge: "已入待審佇列 {count} 張"
     candidateSkippedBadge: "依精確講法識別碼略過 {count} 筆"
     candidateStagingHonestyNote: "本次暫存不額外呼叫模型：僅依精確講法識別碼（teachingId）冪等去重並進入待審（pending_review），未執行向量近鄰語意查重或自動合併卡片，須由作者審定後方可入庫檢索。"
-    candidateArtifactTitle: "暫存寫入憑證"
+    candidateArtifactTitle: "暫存儲存憑證"
     openCraftQueueBtn: "開啟技法待閱佇列"
     candidateCreatedIds: "新增待審卡：{ids}"
     candidateSkippedIds: "已存在略過：{ids}"
@@ -1174,7 +1174,7 @@ agent:
     unavailableError: "該提議無法執行：{error}"
   retrievalChannels:
     channel_fts: "FTS"
-    channel_sqlite-vec: "sqlite-vec"
+    channel_sqlite-vec: "本機向量檢索"
     channel_sdk-nwm: "NWM"
     channel_onnx-rerank: "ONNX 重排"
     detailChannels: "檢索通道：{channels}"
@@ -1206,7 +1206,7 @@ agent:
     recall_story_materials_search: "檢索資料"
     recall_story_material_kind_report: "深度推演報告"
     recall_story_material_kind_audit: "紅隊覆核報告"
-    recall_story_material_kind_landing: "落地報告"
+    recall_story_material_kind_landing: "儲存報告"
     recall_story_material_kind_card: "推演專家卡"
     recall_story_chapter_archive: "章前研究檔案"
     recall_story_sessions: "工作階段記錄"
@@ -1315,7 +1315,7 @@ agent:
     stalledWarning: "等待回應已超過 {seconds} 秒，可能正在排隊或連線緩慢，可繼續等待或點擊停止重試"
   composerThinkingLabel: "思考強度"
   contextUsageAria: "上下文佔用 {percent}（{summary}），點選檢視詳情與壓縮"
-  contextUsageRedline: "自動壓縮紅線：{percent}%"
+  contextUsageRedline: "自動壓縮閾值：{percent}%"
   runtimeIncident:
     regionLabel: "執行異常與恢復提示"
     savedProgressLabel: "已儲存進度"
@@ -1435,7 +1435,7 @@ enhancedRuntime:
     normal: "正在產生"
     validating: "正在驗證目標"
     tagged: "正在使用備選通道產生"
-    tvd: "正在結構化驗證（TVD）"
+    tvd: "正在進行嚴格校驗"
     resource-paused: "已暫停 · 等待繼續"
     cancelled: "已取消"
     published: "已發佈"
@@ -1451,13 +1451,13 @@ enhancedRuntime:
     no-progress: "連續推進未產生有效進展"
     yield: "本批已暫停，可繼續推進"
     cancelled: "作者已取消本次目標"
-    goal-incomplete: "本次寫入已寫入磁碟，但尚未達成原定目標"
+    goal-incomplete: "本次寫入已儲存，但尚未達成原定目標"
     fallback: "執行狀態已更新"
   notices:
     holdAndUnknown: "保留原目標與待決費用凍結；繼續不會自動重放未確認寫入。"
     budgetHoldOnly: "含待對帳在途用量，完成後將自動結算。"
     publicationUnknownOnly: "寫入回執待對帳；繼續不會重複寫入未確認結果。"
-    originalWorkflowPending: "目前目標已完成並確認寫入磁碟，原流程後續步驟待繼續完成（不會重跑已完成的目標）。"
+    originalWorkflowPending: "目前目標已完成並確認儲存，原流程後續步驟待繼續完成（不會重跑已完成的目標）。"
   actions:
     continue: "繼續"
     continueWorkflow: "繼續原流程"
@@ -1517,7 +1517,7 @@ enhancedRuntime:
     newCapPreview: "原上限 {cap} + 追加 {delta} = 新總上限 {next}"
   process:
     modeDirect: "無審查直出"
-    modeTvd: "TVD 驗證"
+    modeTvd: "嚴格校驗"
     modelLabel: "目前模型：{model}"
     attemptLabel: "第 {attempt} 輪嘗試"
     triggerLabel: "觸發：{reason}"
@@ -1534,15 +1534,15 @@ enhancedRuntime:
   capsule:
     standby: "增強：待命"
     direct: "增強：直出"
-    tvd: "增強：TVD"
+    tvd: "增強：嚴格校驗"
     runningDirect: "增強：直出中"
-    runningTvd: "增強：TVD 中"
+    runningTvd: "增強：校驗中"
     standbyShort: 待命
     directShort: 直出
-    tvdShort: TVD
+    tvdShort: 校驗
     tavernShort: "酒館"
     runningDirectShort: 直出中
-    runningTvdShort: TVD 中
+    runningTvdShort: 校驗中
     runningTavernShort: "酒館中"
   interrupted:
     breakdownEnhanced: "{count} 項增強生成暫停"
@@ -1638,9 +1638,9 @@ enhancedRuntime:
       chapter-summary: "章節摘要"
     observedAt: "觀測於 {time}"
     persistedManualTag: "手動標註"
-    persistedAutoTag: "自動寫入標註"
+    persistedAutoTag: "自動儲存標註"
     persistedSummaryManual: "已儲存的作者手動分級標籤（跨編輯持續有效）。"
-    persistedSummaryAuto: "章節寫入磁碟後由增強分級器自動寫入的持久化標籤。"
+    persistedSummaryAuto: "章節儲存後由增強分級器自動寫入的持久化標籤。"
     persistedStaleHint: "正文已有新修改，下次觸發增強判定時將自動重新核驗。"
     persistedR18Tag: "含 R18 標記"
     persistedUpdatedAt: "寫入於 {time}"
@@ -1874,12 +1874,12 @@ observability:
 agentPanorama:
   focusStrip:
     runningLabel: "深度推演進行中"
-    awaitingLabel: "單分支待拍板"
+    awaitingLabel: "單分支待確認"
     progressMeta: "第 {depth}/{maxDepth} 層 · {done}/{total} 節點"
     roundMeta: "第 {round} 輪 · {sisters} 專家並行"
     openPanoramaBtn: "去全景看樹"
     replyInChatBtn: "在對話中回應"
-    replyPromptAwaiting: "關於正在進行的深度推演「{runTitle}」中待拍板的分支「{nodeTitle}」（{summary}），請結合目前故事進展和我討論決定方案。"
+    replyPromptAwaiting: "關於正在進行的深度推演「{runTitle}」中待確認的分支「{nodeTitle}」（{summary}），請結合目前故事進展與我討論決定方案。"
     replyPromptRunning: "請同步一下深度推演「{runTitle}」的目前進展與核心發現，我有幾點方向想補充。"
     runIdAnchor: "（關聯推演 ID：{runId}）"
     moreRunsSwitcherAria: "切換其他 {count} 項活躍深度推演"

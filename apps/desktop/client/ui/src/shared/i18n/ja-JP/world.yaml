@@ -171,7 +171,7 @@ worldState:
     modeFailed: "自律度の切り替えに失敗：{reason}"
     overrideSuccess: "この暗流の処理状態を更新しました"
     overrideFailed: "暗流状態の更新に失敗：{reason}"
-    sectionActorsTitle: "自律キャラアジェンダ"
+    sectionActorsTitle: "キャラの自律行動"
     sectionActorsInfo: "中核のアクティブキャラのみを追跡し（他の脇役は干渉せず）、認識盲点と保護ロックの境界を厳守します。"
     actorsEmpty: "現在アクティブな中核キャラのアジェンダはありません。"
     showMoreActors: "残り {count} 名のキャラを表示"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "第 {id} 章"
     starterPackBtn: "ジャンルスターター"
     starterPackTitle: "題材別に世界シミュレーションスターターを一括適用"
-    starterPackDesc: "推奨の自律度モードへ自動調整し、題材特有の勢力カウントダウンと自律キャラアジェンダ雛形を事前読み込みします。"
+    starterPackDesc: "推奨の自律度を合わせ、ジャンルに合わせた勢力クロックとキャラ行動テンプレートを準備します。"
     starterPackRecommendedBadge: "作品に適合"
-    starterPackMeta: "勢力クロック {clocks} 件 · 自律キャラ雛形 {actors} 件"
+    starterPackMeta: "勢力クロック {clocks} 件 · キャラ行動テンプレート {actors} 件"
     actionFailed: "操作に失敗しました"
     starterPackAppliedToast: "スターターパック「{name}」を適用しました：勢力クロック {clocks} 件、アクタークロック {actors} 件を作成しました。"
     starterPackAlreadyAppliedToast: "スターターパック「{name}」は既に適用済みです（重複 {skipped} 件をスキップしました）。"
@@ -368,7 +368,7 @@ worldState:
       resetDraftBtn: "未確定の変更を破棄"
       dryRunBtn: "ドライラン試算"
       commitBtn: "変更を確定"
-      mutationCommitted: "システム表の変更を確定して保存しました"
+      mutationCommitted: "システム表の変更を保存しました"
       dryRunPassedTitle: "ドライラン合格（データベース未書き込み）"
       dryRunFailedTitle: "ドライランで阻止：{count} 件の不変条件に違反"
       dryRunNoChanges: "この操作による数値変化はありません。"
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：システム表・時点履歴・HUD プレビュー・監査ログは自由に閲覧できます（新規作成・編集・削除はロックされています）。
   undercurrent:
-    sandboxReadonlyBanner: デモサンドボックスの読み取り専用モード：アクター・勢力クロック・因果リップルは自由に閲覧できます（手動ティック・ロールバック・自律度変更はロックされています）。
+    sandboxReadonlyBanner: デモ本は読み取り専用です：キャラ自律行動・勢力クロック・波及は閲覧でき、手動推演・巻き戻し・自律度変更は保護されています。
   deepInquiryGap: 前後の因果欠落を追及
-  deepInquirySlicePrompt: 世界状態の時点「{anchor}」を軸に、その前後の因果連鎖、情報格差の変化、未解消の抜け漏れを段階的に追及してください。
+  deepInquirySlicePrompt: "世界状態の時点「{anchor}」を中心に、前後の因果連鎖・情報差の変化・まだ詰まっていない前後関係を掘り下げてください。"
   deepInquirySubjectPrompt: 世界状態の主体「{name}」（種別：{category}）について、各時点での変遷における因果の断絶、動機の欠落、前後への波及を深掘りしてください。
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ characterGraph:
     amendmentOrigin: "作者による改訂"
     deferRelated: "関連する暗流を保留／無視"
   chessDetail:
-    paneLabel: "自律キャラ詳細"
-    tierBadge: "{tier} 級自律キャラ"
+    paneLabel: "キャラ行動の詳細"
+    tierBadge: "{tier} 級重要キャラ"
     tabMoves: "キャラ動向"
     tabRelations: "盤面関係"
     agendaSection: "現在の独立アジェンダ"

@@ -246,17 +246,17 @@ cocreation:
       empty: この巻範囲にアーカイブ済みの章文字数データはまだありません。
       summary: 全 {chapterCount} 章、平均 {avgWordCountPerChapter} 文字（範囲 {minWordCount}–{maxWordCount} 文字）、未回収スレッド {unresolvedThreadCount} 件。
     pacingTitle: 構造化テンポ評価
-    subtitle: 未回収伏線、キャラ状態変化、約束回収率、次巻冒頭引き継ぎパックを一括集計
+    subtitle: 未回収の伏線・キャラ状態変化・約束の回収率・次巻への引き継ぎをまとめます
     title: 巻末振り返り・整合性監査
     toast:
       built: 巻末振り返りレポートを生成・保存しました
       noOpeningContext: 前巻から引き継げる冒頭コンテキストが見つかりませんでした
-    unresolvedListTitle: 次巻へ引き継ぐ未回収スレッド
+    unresolvedListTitle: 次巻へ持ち越す未回収の手がかり
   pov:
     chapterTextLabel: 監査対象の章本文
     chapterTextPlaceholder: 視点漏れをチェックしたい本文を貼り付け…
     characterLabel: キャラクター名
-    characterPlaceholder: 例：林墨
+    characterPlaceholder: 例：程遠
     checkedSummary: "{checked} 件の認知主張を検証し、未特定引用 {skipped} 件をスキップしました。"
     knowledgeKeyLabel: 確認したい秘密・手がかり
     knowledgeKeyPlaceholder: 例：隠し扉の仕組み
@@ -272,10 +272,10 @@ cocreation:
     title: 視点ネタバレ監査
   draw:
     addDirection: 方向を追加
-    adoptAction: この案を採用して書き込む
+    adoptAction: この案を採用
     adoptConfirmMessage: 候補「{label}」を採用して対象章へ書き込みます。他の候補は破棄されます。続行しますか？
     adoptConfirmTitle: この候補稿を採用しますか？
-    adoptedLabel: 採用・書き込み済み
+    adoptedLabel: 採用・保存済み
     avgSentence: 平均文長 {value} 字
     basePromptLabel: シーン基本指示
     basePromptPlaceholder: この場面の核心となる対立、登場人物、展開ビートを記入…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: この方向を削除
     resultsTitle: 候補比較（{count} 案）
     runButton: "{count} 案を同時ドロー"
-    subtitle: 2〜10案のマルチ方向ドロー、冒頭アリーナ盲目ランキング、同一テーマ3シーン演出に対応し、採用・融合・再生成が可能
+    subtitle: 2〜10案の生成・冒頭比較・多視点テストに対応し、最適な案を保存または統合改稿できます
     textOnlyBadge: テキスト専用 · 画像生成なし
     title: 複数案ガチャ比較
     toast:
-      adopted: 「{label}」を採用して書き込みました（{chars} 字）
+      adopted: "「{label}」を保存しました（{chars} 文字）"
     winnerBadge: 採用案
     targetChapterLabel: 書き込み先の章
     targetChapterPlaceholder: 書き込み先の章を選択してください
-    noTargetChapterHint: このプロジェクトにはまだ利用可能な章ファイルがありません。候補を採用する前に章を作成してください。
+    noTargetChapterHint: まだ章ファイルがありません。先に章を作成してから保存してください。
     arena:
       modeAria: ドローモード切替
       modeStandard: 標準ドロー
       modeOpening: 冒頭アリーナ
-      modeScenarioPivot: 同一テーマ3シーン
+      modeScenarioPivot: 多視点テスト
       variantCountLabel: 候補数
       variantCountOption: "{count} 案候補"
       openingModeHint: 初期設定で5つの直交する冒頭戦略と定型表現ブラックリストを有効化し、全編プロット・文体・作者の好みを自動注入して、盲目ランキングと第1〜3章連載基準スコアを算出します。
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: 脇役の雑音クッション
         moving_stage: 移動ステージ
       optionalConstraintsToggle: 状況アンカー制約（時空 / 関係性 / 小道具 / 感覚）
-      optionalConstraintsHeader: 同一テーマ3シーン 状況アンカー
+      optionalConstraintsHeader: 多視点テストの場面アンカー
       optTimeSpace: 時空座標
       optTimeSpacePlaceholder: 例：雨の夜の待合室、終電発車の10分前
       optRelationshipPressure: 関係性の緊張
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: "{count} 案選択中（2案以上必要）"
       hybridInstructionsLabel: 融合・取捨選択の指示（任意）
       hybridInstructionsPlaceholder: 例：案1のサスペンスある冒頭を採用し、案3の硬質な会話テンポへ繋ぐ…
-      hybridHint: 2案以上の候補を選ぶと、長所を掛け合わせた1案へ統合し対象章へアトミックに書き込みます。
+      hybridHint: 2案以上選ぶと1つの稿に統合してそのまま保存します。
       hybridSubmit: 融合して対象章へ書き込む
-      hybridSuccessToast: 複数案を融合して書き込みました（{chars} 字）
+      hybridSuccessToast: "統合稿を保存しました（{chars} 文字）"
       critiqueAction: 批評して再ドロー
       critiqueTitle: 批評フィードバック → 好みに記憶して再ドロー
       critiqueLabel: 今回の不満点 / 次の生成への改善指示
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: デモサンドボックス（00000）は読み取り専用保護のため、この書き込みはブロックされました。
     showcaseBillingDenied: デモサンドボックス（00000）では課金対象のモデル呼び出しが禁止されています。
     ratingTrackBlocked: 現在のレーティング軌道安全ルールにより、この操作はブロックされました。
-    drawTargetRequired: この候補稿を採用する前に、有効な書き込み先の章ファイルを選択してください。
+    drawTargetRequired: 保存する前に有効な対象章ファイルを選択してください。
     bridgeUnavailable: ローカル共創カーネルサービスに接続できません。プロジェクトが正しく開かれているか確認してください。
   enums:
     entityKind:

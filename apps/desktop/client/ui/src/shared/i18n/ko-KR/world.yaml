@@ -171,7 +171,7 @@ worldState:
     modeFailed: "자율도 전환 실패: {reason}"
     overrideSuccess: "해당 암류 처리 상태를 업데이트했습니다"
     overrideFailed: "암류 상태 업데이트 실패: {reason}"
-    sectionActorsTitle: "활약 인물 의제"
+    sectionActorsTitle: "인물 자율 행동"
     sectionActorsInfo: "핵심 활약 인물만 추적하며(일반 조연은 방해 없음) 인물의 인지 사각지대와 수정 방지 잠금을 엄격히 준수합니다."
     actorsEmpty: "아직 활성화된 핵심 인물 의제가 없습니다."
     showMoreActors: "나머지 인물 {count}명 펼치기"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "제{id}장"
     starterPackBtn: "장르 스타터 팩"
     starterPackTitle: "장르별 세계 시뮬레이션 스타터 팩 일괄 장착"
-    starterPackDesc: "권장 자율도 단계를 자동 정렬하고 해당 장르의 대표 세력 시계 및 활약 인물 의제 참고안을 불러옵니다."
+    starterPackDesc: "권장 자율도를 맞추고 장르에 맞는 세력 시계와 인물 행동 템플릿을 미리 채웁니다."
     starterPackRecommendedBadge: "이 책 추천"
-    starterPackMeta: "세력 시계 {clocks}개 · 인물 의제 템플릿 {actors}개"
+    starterPackMeta: "세력 시계 {clocks}개 · 인물 행동 템플릿 {actors}개"
     actionFailed: "작업에 실패했습니다"
     starterPackAppliedToast: "스타터 팩 \"{name}\" 적용 완료: 세력 시계 {clocks}개, 인물 시계 {actors}개를 생성했습니다."
     starterPackAlreadyAppliedToast: "스타터 팩 \"{name}\"이(가) 이미 적용되어 있습니다(중복 {skipped}건 건너뜀)."
@@ -368,7 +368,7 @@ worldState:
       resetDraftBtn: "미제출 수정 초기화"
       dryRunBtn: "드라이런 시뮬레이션"
       commitBtn: "커밋 확인"
-      mutationCommitted: "시스템 표 변경 사항이 커밋되었습니다"
+      mutationCommitted: "시스템 표 변경 사항이 저장되었습니다"
       dryRunPassedTitle: "드라이런 통과 (아직 DB에 미기록)"
       dryRunFailedTitle: "드라이런 차단: 제약 {count}건 위반"
       dryRunNoChanges: "이번 작업으로 변경된 셀 수치가 없습니다."
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 시스템 표, 시점 이력 탐색, HUD 미리보기, 감사 로그는 자유롭게 볼 수 있으며 생성·편집·삭제는 잠겨 있습니다."
   undercurrent:
-    sandboxReadonlyBanner: "데모 샌드박스 읽기 전용 모드: 행위자, 세력 시계, 인과 파동은 자유롭게 볼 수 있으며 수동 틱·롤백·자율도/항목 변경은 잠겨 있습니다."
+    sandboxReadonlyBanner: "데모북 읽기 전용 모드: 인물 자율 행동, 세력 시계, 인과 파급은 자유롭게 볼 수 있으며 수동 시뮬레이션·되돌리기·자율도 변경은 잠겨 있습니다."
   deepInquiryGap: 전후 인과 공백 추궁
-  deepInquirySlicePrompt: 세계 상태 시점 「{anchor}」을(를) 기준으로 전후 인과 연쇄, 정보 격차 변화, 미해결 공백을 단계별로 파고들어 주세요.
+  deepInquirySlicePrompt: "세계 상태 시점 「{anchor}」을(를) 중심으로 전후의 인과 연쇄, 정보 격차 변화, 아직 풀리지 않은 앞뒤 문제를 짚어 주세요."
   deepInquirySubjectPrompt: "세계 상태 주체 「{name}」(유형: {category})의 시점별 변화에서 인과 단절, 동기 공백, 전후 파급 효과를 추궁해 주세요."
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ characterGraph:
     amendmentOrigin: "작가 수정"
     deferRelated: "연관 암류 보류/무시"
   chessDetail:
-    paneLabel: "활약 인물 상세"
-    tierBadge: "{tier}급 활약 인물"
+    paneLabel: "인물 행동 상세"
+    tierBadge: "{tier}급 주요 인물"
     tabMoves: "인물 동향"
     tabRelations: "판세 관계"
     agendaSection: "현재 독립 의제"

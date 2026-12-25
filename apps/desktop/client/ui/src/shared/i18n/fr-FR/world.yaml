@@ -171,7 +171,7 @@ worldState:
     modeFailed: "Échec de mise à jour : {reason}"
     overrideSuccess: "Statut du courant mis à jour"
     overrideFailed: "Échec de mise à jour du courant : {reason}"
-    sectionActorsTitle: "Agendas des joueurs actifs"
+    sectionActorsTitle: "Actions autonomes des personnages"
     sectionActorsInfo: "Suit uniquement les joueurs clés actifs (figurants silencieux), en respectant angles morts et verrous auteur."
     actorsEmpty: "Aucun agenda de joueur clé actif."
     showMoreActors: "Afficher {count} joueurs de plus"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "Ch. {id}"
     starterPackBtn: "Pack de genre"
     starterPackTitle: "Charger un pack de démarrage WorldSim"
-    starterPackDesc: "Aligne le mode d'autonomie conseillé et précharge horloges de factions et agendas types du genre."
+    starterPackDesc: "Aligne le mode d'autonomie recommandé et prépare les horloges de faction et modèles d'action adaptés au genre."
     starterPackRecommendedBadge: "Adapté"
-    starterPackMeta: "{clocks} horloge(s) · {actors} agenda(s)"
+    starterPackMeta: "{clocks} horloge(s) de faction · {actors} modèle(s) d'action"
     actionFailed: "Échec de l’opération"
     starterPackAppliedToast: "Pack de démarrage « {name} » appliqué : {clocks} horloge(s) de faction et {actors} horloge(s) d’acteur créées."
     starterPackAlreadyAppliedToast: "Le pack de démarrage « {name} » est déjà appliqué ({skipped} doublon(s) ignoré(s))."
@@ -368,7 +368,7 @@ worldState:
       resetDraftBtn: "Écarter"
       dryRunBtn: "Simuler à blanc"
       commitBtn: "Valider"
-      mutationCommitted: "Modifications de table enregistrées"
+      mutationCommitted: "Modifications de la table système enregistrées"
       dryRunPassedTitle: "Simulation réussie (non encore validée)"
       dryRunFailedTitle: "Simulation bloquée : {count} violation(s) d'invariant"
       dryRunNoChanges: "Aucune modification de cellule produite."
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: "Mode démo lecture seule : consultez les tables système, l'historique temporel, les aperçus HUD et journaux d'audit ; la création, l'édition et la suppression sont désactivées."
   undercurrent:
-    sandboxReadonlyBanner: "Mode démo lecture seule : parcourez acteurs, horloges de faction et répercussions ; les ticks manuels, retours arrière et réglages d'autonomie sont désactivés."
+    sandboxReadonlyBanner: "Mode démo en lecture seule : consultez librement actions, horloges et répercussions ; simulation manuelle, annulation et autonomie sont verrouillées."
   deepInquiryGap: Explorer les lacunes causales
-  deepInquirySlicePrompt: Autour du jalon temporel « {anchor} », explore la chaîne causale en amont et en aval, l’évolution des asymétries d’information et les lacunes non résolues.
+  deepInquirySlicePrompt: "Autour du point temporel « {anchor} », examine la chaîne causale avant et après, l'évolution des écarts d'information et les questions restées ouvertes."
   deepInquirySubjectPrompt: "Autour du sujet « {name} » (type : {category}), explore les ruptures causales, lacunes de motivation et répercussions en amont et en aval au fil des jalons."
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ worldState:
     "amendmentOrigin": "Révision auteur"
     "deferRelated": "Différer / ignorer la coulisse"
   "chessDetail":
-    "paneLabel": "Détails du joueur actif"
-    "tierBadge": "Joueur rang {tier}"
+    "paneLabel": "Détails d'action du personnage"
+    "tierBadge": "Personnage clé rang {tier}"
     "tabMoves": "Coups"
     "tabRelations": "Relations"
     "agendaSection": "Agenda autonome"

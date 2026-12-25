@@ -280,8 +280,8 @@ craft:
         custom: Habilidades del proyecto y propias
       displayNames:
         screenwritingCraft: Oficio de guion y 3 tomas de escena
-        openingThreeChaptersOptimizer: Optimizador de los 3 primeros capítulos
-        writersRoomRevisionCoach: Coach de revisión en mesa de guionistas
+        openingThreeChaptersOptimizer: Revisión de 3 capítulos
+        writersRoomRevisionCoach: Asesor de revisión multiángulo
         antiCollapseGuardrailsMethod: Barreras anticolapso para obra larga
         characterArchitect: Arquitectura de personajes
         desireEmotionMethod: Tensión de deseo y emoción
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: "Arranque en frío: columna vertebral rápida"
         coldStartLightweight: "Arranque en frío: borrador ligero al instante"
       descriptions:
-        screenwritingCraft: Diseña escenas de alta tensión mediante giros de polaridad, subtexto y pruebas en tres escenarios.
+        screenwritingCraft: "Diseña escenas con giros, subtexto y pruebas desde varios ángulos."
         openingThreeChaptersOptimizer: "Audita los capítulos 1–3 bajo criterios editoriales: ganchos, pagos narrativos y transiciones de mapa."
-        writersRoomRevisionCoach: Simula una mesa de guionistas para diagnosticar borradores planos y guiar reescrituras quirúrgicas.
+        writersRoomRevisionCoach: Diagnostica borradores planos desde varios ojos de lector y editor con cambios puntuales.
         antiCollapseGuardrailsMethod: "Fija barreras anticolapso para obra larga: racionalidad del antagonista, techos de poder y límites."
         characterArchitect: Construye protagonistas y coros con cadenas de deseo, carencias internas, agendas propias y tensión relacional.
         desireEmotionMethod: Desglosa metas externas, anhelos profundos y curvas de escalada emocional entre escenas.
         fourCausesMethod: Valida la inevitabilidad de la trama con las causas material, formal, eficiente y final.
         informationGapMethod: Orquesta la brecha informativa entre lector y personajes para lograr suspense y giros precisos.
-        sixStepMethod: Impulsa la progresión de obra larga en seis fases de escalada, crisis y cierre de recompensas.
+        sixStepMethod: "Impulsa historias largas en seis fases, crisis y cierres de recompensa."
         worldSystemArchitect: Erige un mundo de reglas coherentes, equilibrios entre facciones y tablas de sistema rastreables.
         characterNaming: Genera nombres distintivos acordes a la época, el rango social y la cadencia fonética.
         narrativeDepthArchitect: Eleva la densidad de subtexto, los ecos de motivos y la resonancia dramática en escenas clave.
@@ -496,7 +496,7 @@ craft:
       fieldProduces: Produce (opcional)
       fieldProducesPlaceholder: p. ej., scene-drama, information-gap
       fieldSourceSummary: Origen del aprendizaje (opcional)
-      fieldSourceSummaryPlaceholder: p. ej., Revisión del cap. 12 y ronda 3 de vacíos
+      fieldSourceSummaryPlaceholder: p. ej. Revisión del capítulo 12 y ronda 3 de comprobación de ajustes
       fieldOverwrite: Sobrescribir si ya existe una habilidad con el mismo nombre
       createAnother: Cristalizar otra
       cancelBtn: Cancelar

@@ -315,8 +315,8 @@ craft:
         custom: "项目结晶与自定义技能"
       displayNames:
         screenwritingCraft: "编剧式构思与三景推演"
-        openingThreeChaptersOptimizer: "开篇三章签约诊脉"
-        writersRoomRevisionCoach: "编剧室围读改稿教练"
+        openingThreeChaptersOptimizer: "开篇前三章诊断"
+        writersRoomRevisionCoach: "多视角改稿教练"
         antiCollapseGuardrailsMethod: "长篇防写崩护栏设计"
         characterArchitect: "角色架构与立体塑造"
         desireEmotionMethod: "欲望驱动与情绪张力法"
@@ -336,15 +336,15 @@ craft:
         coldStartBackbone: "冷启动：主干快速建书"
         coldStartLightweight: "冷启动：轻量极速开写"
       descriptions:
-        screenwritingCraft: "用极性翻转、潜台词调度与同题三景演练来构思高张力场景。"
+        screenwritingCraft: "用情势反转、潜台词和多角度试写来构思有张力的场景。"
         openingThreeChaptersOptimizer: "按网文签约标准逐章诊断开篇前三章的钩子、冲突兑现与换地图节点。"
-        writersRoomRevisionCoach: "模拟编剧室多视角围读，对卡稿或平淡草稿做结构诊断与局部重写。"
+        writersRoomRevisionCoach: "从多个读者和编辑视角诊断卡稿或平淡草稿，给出结构与局部改稿建议。"
         antiCollapseGuardrailsMethod: "为长篇设定边界、反派理性、力量天花板与防降智护栏。"
         characterArchitect: "建立主角与群像的欲望链、内在缺口、独立议程与关系网张力。"
         desireEmotionMethod: "拆解人物表层目标、底层渴求与情绪起伏曲线。"
         fourCausesMethod: "以质料因、形式因、动力因、目的因校验主线与转折的必然性。"
         informationGapMethod: "编排读者与角色之间的信息差，精准释放悬念与反转。"
-        sixStepMethod: "通过六阶段结构推进主线升级、阶段危机与核心爽点闭环。"
+        sixStepMethod: "通过六阶段结构推进主线升级、阶段危机与核心爽点回收。"
         worldSystemArchitect: "搭建规则自洽的世界底座、势力博弈与可追踪数值/系统表。"
         characterNaming: "结合时代背景、阶层气质与音律节奏生成不重样、有辨识度的姓名。"
         narrativeDepthArchitect: "增强单场戏的潜台词密度、意象呼应与多义性层次。"
@@ -500,7 +500,7 @@ craft:
       savedToast: 已结晶项目技能「{slug}」
       saveFailedGeneric: 结晶技能失败，请检查输入内容后重试。
       successTitle: 已写入项目技能：{slug}
-      savedPathLabel: 落盘路径：
+      savedPathLabel: 保存路径：
       descriptionTruncatedHint: 提示：简短说明超出长度上限，已自动裁剪为精简摘要。
       securityWarningsTitle: 已保存，但触发安全复核提示
       securityBlockedTitle: 安全扫描已拦截，未写入磁盘
@@ -531,7 +531,7 @@ craft:
       fieldProduces: 产出类型（可选）
       fieldProducesPlaceholder: 例如：场景冲突、悬念信息差
       fieldSourceSummary: 经验来源简记（可选）
-      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿复盘与活体缺口树第 3 轮深挖结论
+      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿复盘与设定查漏第 3 轮结论
       fieldOverwrite: 如存在同名项目技能则覆盖更新
       createAnother: 继续结晶下一条
       cancelBtn: 取消

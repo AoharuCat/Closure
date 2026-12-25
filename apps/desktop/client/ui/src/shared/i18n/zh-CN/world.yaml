@@ -201,7 +201,7 @@ worldState:
     modeFailed: "切换自主度失败：{reason}"
     overrideSuccess: "已更新该条暗流处置状态"
     overrideFailed: "更新暗流状态失败：{reason}"
-    sectionActorsTitle: "活棋手议程"
+    sectionActorsTitle: "角色自主行动"
     sectionActorsInfo: "仅追踪核心活跃棋手（其余配角保持零打扰），严守角色认知盲区与防改锁底线。"
     actorsEmpty: "当前尚无活跃的核心棋手议程。"
     showMoreActors: "展开其余 {count} 位棋手"
@@ -256,9 +256,9 @@ worldState:
     episodeFallback: "第 {id} 章"
     starterPackBtn: "题材起手包"
     starterPackTitle: "按题材一键装入世界模拟起手包"
-    starterPackDesc: "自动对齐推荐自主度档位，并预载该题材典型势力倒计时与活棋手议程参考。"
+    starterPackDesc: "自动对齐推荐自主度档位，并预载该题材典型势力倒计时与角色行动模板参考。"
     starterPackRecommendedBadge: "契合本书"
-    starterPackMeta: "{clocks} 个势力时钟 · {actors} 个活棋手模板"
+    starterPackMeta: "{clocks} 个势力时钟 · {actors} 个角色行动模板"
     actionFailed: "操作失败"
     starterPackAppliedToast: "已应用启动包「{name}」：新建 {clocks} 个势力时钟、{actors} 个棋手时钟。"
     starterPackAlreadyAppliedToast: "启动包「{name}」内容已存在（跳过 {skipped} 项重复条目）。"
@@ -398,7 +398,7 @@ worldState:
       resetDraftBtn: "重置未提交修改"
       dryRunBtn: "沙盒预演"
       commitBtn: "确认提交"
-      mutationCommitted: "系统表变更已提交落盘"
+      mutationCommitted: "系统表变更已保存"
       dryRunPassedTitle: "沙盒预演通过（尚未写入数据库）"
       dryRunFailedTitle: "沙盒预演拦截：违反 {count} 项约束"
       dryRunNoChanges: "本次操作未产生数值变化。"
@@ -434,9 +434,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: 示范书只读模式：可自由浏览系统表、历史时点回溯、HUD 预览与审计日志；新建、编辑与删除系统表已锁定保护。
   undercurrent:
-    sandboxReadonlyBanner: 示范书只读模式：可自由浏览活棋手、势力时钟与因果涟漪；手动推演 Tick、回退与改写自主度/条目已锁定保护。
+    sandboxReadonlyBanner: 示范书只读模式：可自由浏览角色自主行动、势力时钟与因果涟漪；手动推演、回退与改写自主度/条目已锁定保护。
   deepInquiryGap: 追问上下游缺口
-  deepInquirySlicePrompt: 请围绕世界状态时点「{anchor}」，帮我逐层追问该时点前后的因果连锁、信息差变化与尚未闭环的上下游缺口。
+  deepInquirySlicePrompt: 请围绕世界状态时点「{anchor}」，帮我逐层追问该时点前后的因果连锁、信息差变化与尚未圆上的上下游问题。
   deepInquirySubjectPrompt: 请围绕世界状态主体「{name}」（类别：{category}），帮我追问它在各时点演变中的因果断点、动机缺口与上下游牵连。
 
 # ── characterGraph ──
@@ -717,8 +717,8 @@ worldState:
     "amendmentOrigin": "作者修订"
     "deferRelated": "延后/忽略关联暗流"
   "chessDetail":
-    "paneLabel": "活棋手详情"
-    "tierBadge": "{tier} 级活棋手"
+    "paneLabel": "角色行动详情"
+    "tierBadge": "{tier} 级重要角色"
     "tabMoves": "棋手动态"
     "tabRelations": "局势关系"
     "agendaSection": "当前独立议程"

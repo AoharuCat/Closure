@@ -246,17 +246,17 @@ cocreation:
       empty: В этом диапазоне глав пока нет архивной статистики по объёму.
       summary: "Глав: {chapterCount}, в среднем {avgWordCountPerChapter} сл. ({minWordCount}–{maxWordCount}), открытых линий: {unresolvedThreadCount}."
     pacingTitle: Структурированная сводка темпа
-    subtitle: Сводит незакрытые ружья, эволюцию персонажей, выполнение обещаний и передачу в следующий том
+    subtitle: "Собирает открытые намёки, смену состояний, выполнение обещаний и переход к следующему тому"
     title: Итоги тома и аудит связности
     toast:
       built: Итоги тома сформированы и сохранены
       noOpeningContext: Не найден пакет передачи из предыдущего тома
-    unresolvedListTitle: Открытые линии, переносимые далее
+    unresolvedListTitle: Открытые нити для следующего тома
   pov:
     chapterTextLabel: Текст главы для аудита
     chapterTextPlaceholder: Вставьте фрагмент главы для проверки утечек всезнания…
     characterLabel: Имя персонажа
-    characterPlaceholder: "Напр.: Линь Мо"
+    characterPlaceholder: "напр., Чэн Юань"
     checkedSummary: "Проверено утверждений: {checked}; пропущено ненайденных цитат: {skipped}."
     knowledgeKeyLabel: Скрытая улика или тайна
     knowledgeKeyPlaceholder: "Напр.: скрытый механизм колокольни"
@@ -272,10 +272,10 @@ cocreation:
     title: Антиспойлер-аудит ракурса
   draw:
     addDirection: Добавить направление
-    adoptAction: Принять и записать
+    adoptAction: Выбрать этот вариант
     adoptConfirmMessage: Принять вариант «{label}» и записать в целевую главу? Остальные варианты будут отброшены.
     adoptConfirmTitle: Принять этот вариант?
-    adoptedLabel: Принят
+    adoptedLabel: Выбрано и сохранено
     avgSentence: Ср. {value} симв./предл.
     basePromptLabel: Базовая задача сцены
     basePromptPlaceholder: Опишите основной конфликт, участников и ключевые повороты сцены…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: Удалить направление
     resultsTitle: Сравнение вариантов ({count})
     runButton: Сгенерировать {count} вар.
-    subtitle: Создавайте 2–10 вариантов текста, запускайте слепой рейтинг «Арены завязок» или «3 ракурса сцены», затем принимайте, смешивайте или перегенерируйте
+    subtitle: "Создайте 2–10 вариантов, сравните зачины или попробуйте несколько ракурсов, затем сохраните или объедините"
     textOnlyBadge: Только текст · Без генерации изображений
     title: Сравнение вариантов черновика
     toast:
-      adopted: Вариант «{label}» принят и записан ({chars} симв.)
+      adopted: "«{label}» сохранён ({chars} симв.)"
     winnerBadge: Выбран
     targetChapterLabel: Целевая глава
     targetChapterPlaceholder: Выберите целевую главу
-    noTargetChapterHint: В этом проекте ещё нет файлов глав. Создайте главу, прежде чем принимать вариант.
+    noTargetChapterHint: В проекте пока нет файла главы. Сначала создайте главу.
     arena:
       modeAria: Переключатель режима вариантов
       modeStandard: Обычный Draw
       modeOpening: Арена завязок
-      modeScenarioPivot: 3 ракурса сцены
+      modeScenarioPivot: Несколько ракурсов
       variantCountLabel: Варианты
       variantCountOption: "{count} вар."
       openingModeHint: По умолчанию запускает 5 ортогональных стратегий старта с фильтром штампов, контекстом книги, слепым рейтингом и оценкой первых 1–3 глав.
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: Фоновый шум второстепенных лиц
         moving_stage: Подвижная сцена
       optionalConstraintsToggle: Якоря сцены (время/место, напряжение, предмет, сенсорика)
-      optionalConstraintsHeader: Якоря для «3 ракурсов сцены»
+      optionalConstraintsHeader: Якоря сцены для нескольких ракурсов
       optTimeSpace: Время и место
       optTimeSpacePlaceholder: "напр.: Дождливый зал ожидания вокзала, за десять минут до последнего поезда"
       optRelationshipPressure: Напряжение отношений
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: Выбрано {count} (нужно от 2)
       hybridInstructionsLabel: Указания по слиянию и ритму (по желанию)
       hybridInstructionsPlaceholder: "напр.: Взять завязку из Варианта 1 и перейти к сухому темпу диалогов Варианта 3…"
-      hybridHint: Отметьте минимум 2 варианта, чтобы объединить их лучшие части в один черновик и записать атомарно.
+      hybridHint: "Выберите минимум 2 черновика, чтобы объединить их в одну версию и сразу сохранить."
       hybridSubmit: Синтезировать и записать
-      hybridSuccessToast: Гибридный черновик синтезирован и записан ({chars} симв.)
+      hybridSuccessToast: "Объединённый вариант сохранён ({chars} симв.)"
       critiqueAction: Критика и повтор
       critiqueTitle: Критика → Сохранить предпочтение и перегенерировать
       critiqueLabel: Что исправить в следующем раунде
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: Демо-песочница (00000) защищена от записи. Операция записи заблокирована.
     showcaseBillingDenied: Демо-песочница (00000) запрещает платные вызовы моделей.
     ratingTrackBlocked: Операция заблокирована правилами безопасности активного возрастного трека.
-    drawTargetRequired: Выберите действительный файл целевой главы, прежде чем принимать черновик.
+    drawTargetRequired: Выберите корректный файл главы перед сохранением этого черновика.
     bridgeUnavailable: Мост локального ядра соавторства недоступен. Убедитесь, что проект открыт.
   enums:
     entityKind:

@@ -246,17 +246,17 @@ cocreation:
       empty: Für diesen Kapitelbereich liegen noch keine archivierten Wortzahlen vor.
       summary: "{chapterCount} Kapitel, Ø {avgWordCountPerChapter} Wörter ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} offene Fäden."
     pacingTitle: Strukturierte Tempo-Auswertung
-    subtitle: Bündelt offene Vorausdeutungen, Figurensprünge, Erfüllungsquote und Übergabe an den nächsten Band
+    subtitle: "Bündelt offene Vorausdeutungen, Figurenwechsel, Erfüllungsrate und die Übergabe an den nächsten Band"
     title: Band-Rückblick & Kontinuität
     toast:
       built: Band-Rückblick erstellt und gespeichert
       noOpeningContext: Kein Übergabepaket aus dem vorherigen Band gefunden
-    unresolvedListTitle: In den nächsten Band übernommene Fäden
+    unresolvedListTitle: Offene Fäden für den nächsten Band
   pov:
     chapterTextLabel: Zu prüfender Kapiteltext
     chapterTextPlaceholder: Kapiteltext zur Prüfung auf Allwissend-Leaks einfügen…
     characterLabel: Figurenname
-    characterPlaceholder: z. B. Lin Mo
+    characterPlaceholder: z. B. Cheng Yuan
     checkedSummary: "{checked} Wissensaussage(n) geprüft; {skipped} nicht verortete Zitate übersprungen."
     knowledgeKeyLabel: Verborgener Hinweis / Geheimnis
     knowledgeKeyPlaceholder: z. B. geheimer Glockenturm-Mechanismus
@@ -272,10 +272,10 @@ cocreation:
     title: POV-Spoiler-Prüfung
   draw:
     addDirection: Richtung hinzufügen
-    adoptAction: Übernehmen & schreiben
+    adoptAction: Diese Fassung nutzen
     adoptConfirmMessage: „{label}“ übernehmen und ins Zielkapitel schreiben? Andere Varianten werden verworfen.
     adoptConfirmTitle: Variante übernehmen?
-    adoptedLabel: Übernommen
+    adoptedLabel: "Übernommen & gespeichert"
     avgSentence: Ø {value} Z./Satz
     basePromptLabel: Szenen-Kernanweisung
     basePromptPlaceholder: Beschreibe Hauptkonflikt, beteiligte Figuren und Szenenpunkte…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: Richtung entfernen
     resultsTitle: Variantenvergleich ({count})
     runButton: "{count} Varianten ziehen"
-    subtitle: 2–10 Prosa-Varianten erzeugen, im Auftakt-Vergleich blind ranken oder als 3-Szenen-Schwenk inszenieren – dann übernehmen, mischen oder neu ziehen
+    subtitle: "Erzeuge 2–10 Varianten, vergleiche Anfänge oder teste mehrere Blickwinkel — dann direkt speichern oder mischen"
     textOnlyBadge: Nur Text · Keine Bildgen.
     title: Variantenvergleich
     toast:
-      adopted: „{label}“ übernommen ({chars} Zeichen geschrieben)
+      adopted: "„{label}“ gespeichert ({chars} Zeichen)"
     winnerBadge: Gewählt
     targetChapterLabel: Zielkapitel
     targetChapterPlaceholder: Zielkapitel auswählen
-    noTargetChapterHint: In diesem Projekt existiert noch keine Kapiteldatei. Lege zuerst ein Kapitel an, bevor du eine Variante übernimmst.
+    noTargetChapterHint: Es gibt noch keine Kapiteldatei in diesem Projekt. Lege zuerst ein Kapitel an.
     arena:
       modeAria: Variantenmodus wählen
       modeStandard: Standard-Draw
       modeOpening: Auftakt-Arena
-      modeScenarioPivot: 3-Szenen-Schwenk
+      modeScenarioPivot: Mehrwinkel-Test
       variantCountLabel: Varianten
       variantCountOption: "{count} Varianten"
       openingModeHint: Nutzt 5 orthogonale Auftaktstrategien samt Klischee-Filter, Buchkontext, Blind-Ranking und Vertrags-Rubrik-Wertung für Kap. 1–3.
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: Nebenfiguren-Grundrauschen
         moving_stage: Bewegte Bühne
       optionalConstraintsToggle: Szenen-Anker (Zeit/Raum, Spannung, Requisit, Sensorik)
-      optionalConstraintsHeader: Anker für 3-Szenen-Schwenk
+      optionalConstraintsHeader: Mehrwinkel-Szenenanker
       optTimeSpace: Zeit & Raum
       optTimeSpacePlaceholder: z. B. Regennasse Bahnhofshalle, zehn Minuten vor dem letzten Zug
       optRelationshipPressure: Beziehungsdruck
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: "{count} gewählt (min. 2)"
       hybridInstructionsLabel: Mix- & Takt-Anweisungen (optional)
       hybridInstructionsPlaceholder: z. B. Den Spannungs-Einstieg von Variante 1 behalten und mit dem trockenen Dialogtempo aus Variante 3 verbinden…
-      hybridHint: Wähle mindestens 2 Entwürfe, um daraus eine gemeinsame Fassung zu synthetisieren und atomar zu schreiben.
+      hybridHint: "Wähle mindestens 2 Entwürfe, um sie zu einer Fassung zu verschmelzen und direkt zu speichern."
       hybridSubmit: Synthetisieren & schreiben
-      hybridSuccessToast: Hybrid-Entwurf synthetisiert und geschrieben ({chars} Zeichen)
+      hybridSuccessToast: "Mischfassung gespeichert ({chars} Zeichen)"
       critiqueAction: Kritisieren & neu ziehen
       critiqueTitle: Kritik → Präferenz merken & neu generieren
       critiqueLabel: Was in der nächsten Runde korrigiert werden soll
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: Die Demo-Sandbox (00000) ist schreibgeschützt. Dieser Schreibvorgang wurde blockiert.
     showcaseBillingDenied: Die Demo-Sandbox (00000) blockiert kostenpflichtige Modellaufrufe.
     ratingTrackBlocked: Diese Aktion wurde durch die Sicherheitsgrenze der aktiven Altersfreigabe-Spur blockiert.
-    drawTargetRequired: Wähle zuerst eine gültige Zielkapiteldatei aus, bevor du diesen Entwurf übernimmst.
+    drawTargetRequired: Wähle vor dem Speichern eine gültige Zielkapiteldatei.
     bridgeUnavailable: Die lokale Co-Creation-Kernel-Brücke ist nicht verfügbar. Stelle sicher, dass ein Projekt geöffnet ist.
   enums:
     entityKind:

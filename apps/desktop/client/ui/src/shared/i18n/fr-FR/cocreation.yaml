@@ -239,24 +239,24 @@ cocreation:
       fulfillment: Taux de résolution
       growthCount: Évolutions persos
       infoGaps: Écarts ouverts
-      unresolved: Fils non clos
+      unresolved: Fils non résolus
     loadNextOpening: Prévisualiser l’ouverture suivante
     nextOpeningTitle: Contexte d’ouverture du tome {volume}
     pacing:
       empty: Aucune statistique archivée de longueur de chapitre dans cette plage.
       summary: "{chapterCount} chapitres, moy. {avgWordCountPerChapter} mots ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} fil(s) ouvert(s)."
     pacingTitle: Synthèse structurée du rythme
-    subtitle: Agrège présages ouverts, évolutions des personnages, promesses tenues et relais au tome suivant
+    subtitle: "Rassemble indices non résolus, évolutions de personnage, taux de tenue des promesses et relais vers le volume suivant"
     title: Bilan de tome & continuité
     toast:
       built: Bilan de tome généré et enregistré
       noOpeningContext: Aucun pack de relais trouvé depuis le tome précédent
-    unresolvedListTitle: Fils ouverts reportés au tome suivant
+    unresolvedListTitle: Fils ouverts reportés
   pov:
     chapterTextLabel: Texte du chapitre à auditer
     chapterTextPlaceholder: Collez un extrait de chapitre pour détecter les fuites omniscientes…
     characterLabel: Personnage
-    characterPlaceholder: "Ex. : Lin Mo"
+    characterPlaceholder: "ex. Cheng Yuan"
     checkedSummary: "{checked} assertion(s) vérifiée(s) ; {skipped} citation(s) non localisée(s) ignorée(s)."
     knowledgeKeyLabel: Indice ou secret caché
     knowledgeKeyPlaceholder: "Ex. : mécanisme secret du clocher"
@@ -272,10 +272,10 @@ cocreation:
     title: Audit anti-spoiler POV
   draw:
     addDirection: Ajouter une piste
-    adoptAction: Adopter et écrire
+    adoptAction: Utiliser cette version
     adoptConfirmMessage: Adopter « {label} » et l’écrire dans le chapitre cible ? Les autres variantes seront écartées.
     adoptConfirmTitle: Adopter cette variante ?
-    adoptedLabel: Adoptée
+    adoptedLabel: Utilisée et enregistrée
     avgSentence: Moy. {value} car./phrase
     basePromptLabel: Consigne de scène
     basePromptPlaceholder: Décrivez le conflit principal, les personnages présents et les temps forts…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: Retirer la piste
     resultsTitle: Comparaison des candidats ({count})
     runButton: Tirer {count} variantes
-    subtitle: Générez 2 à 10 variantes, lancez le classement aveugle Arène d’ouverture ou Pivot en 3 scènes, puis adoptez, fusionnez ou régénérez
+    subtitle: "Générez 2 à 10 variantes, comparez des débuts ou testez plusieurs angles, puis enregistrez ou fusionnez"
     textOnlyBadge: Texte seul · 0 image
     title: Comparaison de variantes
     toast:
-      adopted: « {label} » adoptée et écrite ({chars} caractères)
+      adopted: "« {label} » enregistré ({chars} caractères)"
     winnerBadge: Retenue
     targetChapterLabel: Chapitre cible
     targetChapterPlaceholder: Sélectionnez un chapitre cible
-    noTargetChapterHint: Aucun fichier de chapitre n’est encore disponible dans ce projet. Créez un chapitre avant d’adopter une variante.
+    noTargetChapterHint: "Aucun fichier de chapitre disponible dans ce projet. Créez d'abord un chapitre."
     arena:
       modeAria: Sélecteur de mode de variantes
       modeStandard: Draw standard
       modeOpening: Arène d’ouverture
-      modeScenarioPivot: Pivot en 3 scènes
+      modeScenarioPivot: Essais multi-angles
       variantCountLabel: Variantes
       variantCountOption: "{count} variantes"
       openingModeHint: Active 5 stratégies d’ouverture orthogonales avec filtre anti-clichés, contexte du livre, classement aveugle et score éditorial chap. 1–3.
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: Bruit de fond des figurants
         moving_stage: Décor en mouvement
       optionalConstraintsToggle: Ancrages de scène (temps/lieu, tension, objet, sensoriel)
-      optionalConstraintsHeader: Ancrages du pivot en 3 scènes
+      optionalConstraintsHeader: Ancres de scène multi-angles
       optTimeSpace: Temps & lieu
       optTimeSpacePlaceholder: "ex. : Hall de gare sous la pluie, dix minutes avant le dernier train"
       optRelationshipPressure: Tension relationnelle
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: "{count} choisies (min. 2)"
       hybridInstructionsLabel: Consignes de fusion et de rythme (optionnel)
       hybridInstructionsPlaceholder: "ex. : Garder l’accroche de la Variante 1 et enchaîner sur la cadence sèche des dialogues de la Variante 3…"
-      hybridHint: Cochez au moins 2 candidates pour synthétiser un seul jet et l’écrire atomiquement.
+      hybridHint: Sélectionnez au moins 2 brouillons pour les fusionner en une seule version enregistrée directement.
       hybridSubmit: Synthétiser et écrire
-      hybridSuccessToast: Jet hybride synthétisé et écrit ({chars} caractères)
+      hybridSuccessToast: "Version fusionnée enregistrée ({chars} caractères)"
       critiqueAction: Critiquer et relancer
       critiqueTitle: Critique → Mémoriser la préférence et relancer
       critiqueLabel: Points à corriger au prochain tirage
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: Le bac à sable de démonstration (00000) est en lecture seule. Cette écriture a été bloquée.
     showcaseBillingDenied: Le bac à sable de démonstration (00000) bloque les appels à des modèles payants.
     ratingTrackBlocked: Cette action a été bloquée par la limite de sécurité de la piste de classification active.
-    drawTargetRequired: Sélectionnez un fichier de chapitre cible valide avant d’adopter ce brouillon.
+    drawTargetRequired: "Sélectionnez un fichier de chapitre cible valide avant d'enregistrer ce brouillon."
     bridgeUnavailable: Le pont du noyau de cocréation est indisponible. Vérifiez qu’un projet est ouvert.
   enums:
     entityKind:

@@ -298,8 +298,8 @@ craft:
         custom: "Project & Custom Skills"
       displayNames:
         screenwritingCraft: "Screenwriting Craft & Scenario Pivot"
-        openingThreeChaptersOptimizer: "Opening Three-Chapter Optimizer"
-        writersRoomRevisionCoach: "Writers' Room Revision Coach"
+        openingThreeChaptersOptimizer: "Opening 3-Chapter Check"
+        writersRoomRevisionCoach: "Multi-Angle Revision Coach"
         antiCollapseGuardrailsMethod: "Anti-Collapse Story Guardrails"
         characterArchitect: "Character Architecture"
         desireEmotionMethod: "Desire & Emotion Tension"
@@ -319,15 +319,15 @@ craft:
         coldStartBackbone: "Cold Start: Core Story Backbone"
         coldStartLightweight: "Cold Start: Lightweight Fast Draft"
       descriptions:
-        screenwritingCraft: "Design high-tension scenes with polarity turns, subtext blocking, and 3-scenario pivot tests."
+        screenwritingCraft: "Design high-tension scenes with plot reversals, subtext, and multi-angle trial takes."
         openingThreeChaptersOptimizer: "Audit chapters 1–3 against signing standards for hooks, payoff delivery, and map transitions."
-        writersRoomRevisionCoach: "Run a simulated writers' room critique to diagnose flat drafts and target surgical rewrites."
+        writersRoomRevisionCoach: "Diagnose flat or stuck drafts from multiple reader and editor angles with targeted revision ideas."
         antiCollapseGuardrailsMethod: "Establish bounded villain rationality, power ceilings, and anti-collapse rules for long serials."
         characterArchitect: "Build protagonists and ensembles with clear desire chains, flaws, agendas, and relationship tension."
         desireEmotionMethod: "Map outer goals, inner needs, and emotional escalation beats across scenes."
         fourCausesMethod: "Stress-test plot inevitability across material, formal, efficient, and final narrative causes."
         informationGapMethod: "Orchestrate reader-character knowledge asymmetries for crisp suspense and reversals."
-        sixStepMethod: "Drive long-form progression across six escalating phases, crises, and payoff loops."
+        sixStepMethod: "Drive long-form progression across six escalating phases, crises, and payoff resolutions."
         worldSystemArchitect: "Architect coherent world rules, faction incentives, and trackable system tables."
         characterNaming: "Generate distinctive, era-appropriate names calibrated to lineage, role, and cadence."
         narrativeDepthArchitect: "Elevate subtext density, motif echoes, and layered dramatic resonance in key scenes."
@@ -483,7 +483,7 @@ craft:
       savedToast: Crystallized project skill "{slug}"
       saveFailedGeneric: Failed to crystallize skill. Check your inputs and try again.
       successTitle: "Saved project skill: {slug}"
-      savedPathLabel: "Saved to:"
+      savedPathLabel: "Saved path:"
       descriptionTruncatedHint: "Note: The short description exceeded the limit and was automatically trimmed."
       securityWarningsTitle: Saved with security review warnings
       securityBlockedTitle: Blocked by security scanner (not written)
@@ -514,7 +514,7 @@ craft:
       fieldProduces: Produces (optional)
       fieldProducesPlaceholder: e.g. scene-drama, information-gap
       fieldSourceSummary: Source summary (optional)
-      fieldSourceSummaryPlaceholder: e.g. Chapter 12 revision retrospective & gap inquiry round 3
+      fieldSourceSummaryPlaceholder: "e.g. Chapter 12 revision review & settings gap check round 3"
       fieldOverwrite: Overwrite existing project skill with the same name
       createAnother: Crystallize another
       cancelBtn: Cancel

@@ -171,7 +171,7 @@ worldState:
     modeFailed: "Error al cambiar autonomía: {reason}"
     overrideSuccess: "Disposición de trasfondo actualizada"
     overrideFailed: "Error al actualizar trasfondo: {reason}"
-    sectionActorsTitle: "Agendas de jugadores activos"
+    sectionActorsTitle: "Acciones autónomas de personajes"
     sectionActorsInfo: "Solo sigue a jugadores centrales (secundarios callados), respetando puntos ciegos y bloqueos de autor."
     actorsEmpty: "Sin agendas centrales activas aún."
     showMoreActors: "Ver {count} jugadores más"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "Cap. {id}"
     starterPackBtn: "Pack inicial"
     starterPackTitle: "Cargar pack inicial de WorldSim por género"
-    starterPackDesc: "Alinea el modo de autonomía recomendado y precarga relojes de facción y agendas propias del género."
+    starterPackDesc: "Alinea la autonomía recomendada y precarga relojes de facción y plantillas de acción según el género."
     starterPackRecommendedBadge: "Afín al libro"
-    starterPackMeta: "{clocks} reloj(es) de facción · {actors} agenda(s) de actor"
+    starterPackMeta: "{clocks} reloj(es) de facción · {actors} plantilla(s) de acción"
     actionFailed: "La operación falló"
     starterPackAppliedToast: "Paquete inicial «{name}» aplicado: se crearon {clocks} reloj(es) de facción y {actors} reloj(es) de personaje."
     starterPackAlreadyAppliedToast: "El paquete inicial «{name}» ya está aplicado (se omitieron {skipped} elementos duplicados)."
@@ -368,7 +368,7 @@ worldState:
       resetDraftBtn: "Descartar cambios"
       dryRunBtn: "Simular"
       commitBtn: "Aplicar cambios"
-      mutationCommitted: "Cambios en tabla guardados"
+      mutationCommitted: "Cambios de la tabla del sistema guardados"
       dryRunPassedTitle: "Simulación superada (sin confirmar aún)"
       dryRunFailedTitle: "Simulación bloqueada: {count} infracción(es)"
       dryRunNoChanges: "Sin cambios en celdas."
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: "Modo demo de solo lectura: consulta tablas de sistema, historial temporal, vistas previas HUD y registros de auditoría; crear, editar o eliminar tablas está desactivado."
   undercurrent:
-    sandboxReadonlyBanner: "Modo demo de solo lectura: explora actores, relojes de facción y repercusiones libremente; los ticks manuales, retrocesos y cambios de autonomía están desactivados."
+    sandboxReadonlyBanner: "Modo demostración de solo lectura: explora acciones, relojes y ondas con libertad; simulación manual, reversión y autonomía están bloqueadas."
   deepInquiryGap: Indagar vacíos causales
-  deepInquirySlicePrompt: Centrándote en el hito temporal «{anchor}», indaga la cadena causal previa y posterior, los cambios en la asimetría de información y los vacíos aún sin cerrar.
+  deepInquirySlicePrompt: "Céntrate en el momento «{anchor}» y analiza la cadena causal anterior y posterior, los cambios en la información y los cabos sueltos."
   deepInquirySubjectPrompt: "Centrándote en el sujeto «{name}» (tipo: {category}), investiga rupturas causales, vacíos de motivación y repercusiones aguas arriba y abajo a lo largo de los hitos."
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ characterGraph:
     amendmentOrigin: "Revisión autor"
     deferRelated: "Posponer / Ignorar trasfondo"
   chessDetail:
-    paneLabel: "Detalle de jugador activo"
-    tierBadge: "Jugador Rango {tier}"
+    paneLabel: "Detalles de acción del personaje"
+    tierBadge: "Personaje clave nivel {tier}"
     tabMoves: "Movimientos"
     tabRelations: "Relaciones"
     agendaSection: "Agenda independiente"

@@ -171,7 +171,7 @@ guide:
     discussion:
       sectionId: "features"
       title: "Taller IA, Consejo multimodelo y DeepInquiry"
-      body: "Colabora por turnos en el panel derecho, convoca el Consejo Multimodelo o usa el taller de Investigación Profunda y Lectura Conjunta con multiapertura real (pestañas paralelas, fusión de ramas sombra aisladas y recuperación ante cortes) bajo aprobación explícita."
+      body: "Colabora en el panel derecho, convoca al Consejo multimodelo o usa el banco de análisis profundo y lectura conjunta (pestañas paralelas, ramas aisladas y recuperación) con confirmación clara antes de guardar."
       route: "workbench"
     retrieval:
       sectionId: "features"
@@ -181,7 +181,7 @@ guide:
     timeline:
       sectionId: "features"
       title: "Estructura V3 y radar de presagios"
-      body: "Estructura sincroniza grafos causales con esquemas de capítulos, depósito emocional, radar de presagios y equidad de giros."
+      body: "Estructura combina esqueleto causal, curva emocional, radar de pistas y equidad de giros para guiar arcos largos."
       route: "page:structure"
     subagents:
       sectionId: "features"
@@ -196,7 +196,7 @@ guide:
     atlas:
       sectionId: "features"
       title: "Atlas Mundial y Simulación V2"
-      body: "Fija anclas espaciales, rutas y niebla en Atlas Mundial mientras Simulación V2 mueve agendas activas y relojes de facción."
+      body: "Gestiona anclajes, rutas y niebla de facciones en el Atlas, mientras Simulación V2 impulsa acciones autónomas de personajes y relojes de facción."
       route: "page:world_map"
     migration:
       sectionId: "features"
@@ -232,7 +232,7 @@ guide:
       stop4Body: "Explora anclas y rutas en Ciudad Academia St. Strait junto al grafo por capítulos para evitar teletransportes y spoilers."
       stop5Title: "Mesa de escritura y referencia limitada al capítulo anterior (sin spoilers)"
       stop5Body: "Al escribir el capítulo 3 se fija automáticamente el estado al final del capítulo 2, los extras SP se resumen en un solo sentido sin contaminar la trama principal y la limpieza local anti-cliché sin coste protege diálogos y muletillas."
-      stop6Title: "Taller purificador de doble capa"
+      stop6Title: "Chat y texto aislados · Banco director"
       stop6Body: "Alterna entre Closure y Liuli Huanmeng en el chat: por vivaz que sea el chat, el análisis, revisión con citas y prosa final salen 100% puros."
   v3:
     openWhatsNew: "Abrir resumen de funciones (Novedades)"
@@ -276,11 +276,11 @@ guide:
       purifierBadge: "Solo chat · 0 mezcla en prosa"
       defaultBadge: "Por defecto"
       personaClosureName: "Closure"
-      personaClosureDesc: "Arquitecta precisa para tramar hilos y revisar ritmo"
+      personaClosureDesc: "Ágil y directa, ideal para ordenar tramas y revisar ritmo"
       personaLiuliName: "Chica gato Liuli Huanmeng"
       personaLiuliDesc: "Musa vivaz para escenas sensoriales y subtexto"
       personaEditorName: "Editor sereno"
-      personaEditorDesc: "Revisor estructural calmado enfocado en ganchos y flujo"
+      personaEditorDesc: "Revisión serena enfocada en arcos sólidos y tensión"
       personaGentleName: "Guía amable"
       personaGentleDesc: "Oyente cálido para desbloquear ideas y matices"
       privacyTitle: "Manuscritos 100% locales en texto plano"
@@ -336,7 +336,7 @@ guide:
         writing_2:
           title: "Colaboración en Taller IA y cadena de escritura"
           entry: "Taller IA derecho"
-          desc: "Planifica arcos y genera capítulos paso a paso con voz de chat aislada y aprobación explícita del autor."
+          desc: "Planea y escribe capítulo a capítulo. El tono del chat queda separado del texto guardado y tú decides cada cambio."
         writing_3:
           title: "Revisión en 14 ejes, anticliché y pulido fiel"
           entry: "Escribir / Panel de revisión"
@@ -356,11 +356,11 @@ guide:
         world_3:
           title: "Estructura V3 (Esqueleto causal y radar)"
           entry: "Estructura"
-          desc: "Sincroniza grafos causales y escaletas mientras supervisas tensión, radar de presagios y equidad de giros."
+          desc: "Sincroniza grafos causales con esquemas de capítulo junto con ritmo emocional, radar de pistas y equidad de giros."
         world_4:
           title: "Atlas Mundial y Simulación del mundo V2"
           entry: "Atlas / Línea temporal"
-          desc: "Fija rutas y niebla para evitar errores espaciales y simula agendas activas y relojes de facción entre arcos."
+          desc: "Fija rutas y niebla de facciones para evitar errores espaciales y simula acciones autónomas de personajes."
         research_1:
           title: "Materiales, fichas de oficio y análisis de obra"
           entry: "Materiales / Análisis / Oficio"
@@ -376,7 +376,7 @@ guide:
         research_4:
           title: "Compatibilidad SillyTavern y Generación de Doble Vía"
           entry: "Ajustes › Roles de modelo"
-          desc: "La vía para todo público recurre automáticamente a un modelo directo sin censura ante rechazos; la vía R18 ejecuta de forma aislada los preajustes y scripts SillyTavern propios del usuario (cero activos incluidos); TVD queda disponible como modo opcional de juez estricto."
+          desc: "El carril para todo público cambia automáticamente a un modelo sin censura ante rechazo; el carril R18 aísla tus ajustes SillyTavern (sin contenido incluido). Modo de verificación estricta opcional."
         studio_1:
           title: "Visual Studio nativo y Director visual"
           entry: "Imágenes / Ajustes › Diccionario"
@@ -392,7 +392,7 @@ guide:
         studio_4:
           title: "Pila de IA local ligera y registro de uso transparente"
           entry: "Ajustes › Uso / Modelos"
-          desc: "sqlite-vec integrado y descarga automática de modelos locales en reposo para ahorrar RAM; estadísticas de uso transparentes de solo lectura y tope estricto de saldo Anlas real en NovelAI."
+          desc: "Búsqueda local integrada sin configuración extra y descarga automática en reposo para ahorrar RAM; estadísticas solo de lectura y límite Anlas en NovelAI."
     step4:
       title: "Listo para empezar"
       subtitle: "Haz un recorrido sin coste dentro del libro demo integrado o crea directamente tu primer proyecto."
@@ -445,11 +445,11 @@ guide:
     steps:
       overviewGuardrails:
         title: Resumen, preajustes de género y barreras
-        body: Explora la configuración de doble vía de «Magical Girl Rice Shower» y las seis barreras anticolapso (topes de poder y economía, leyes del mundo, términos prohibidos y ritmo por volúmenes). En tus propias obras puedes aplicar preajustes de género en un clic junto al Centro global de oficio.
+        body: "Revisa el doble carril y las seis protecciones (límites de poder/economía, reglas del mundo, palabras prohibidas y plan de tomos) de «Magical Girl Rice Shower». En tus libros puedes aplicar plantillas desde Oficio."
         hint: Haz clic en el área iluminada para explorar tarjetas de escala, preajustes de género y volúmenes.
       structureCockpit:
         title: Estructura narrativa V3 y cabina sincronizada
-        body: El esqueleto causal superior y el banco de capítulos inferior comparten la misma pista temporal, integrando el depósito de tensión V3, el radar de presagios y la equidad de giros para ver cómo convergen las tramas en el capítulo 4.
+        body: "El esqueleto causal y el banco de capítulos comparten línea temporal con curva emocional, radar de pistas y equidad de giros para seguir la convergencia del capítulo 4."
         hint: Pasa el cursor por el nodo del capítulo 4 o por las pistas laterales para activar el resaltado sincronizado.
       settingLocks:
         title: Códice, rangos S/A/B/C y bloqueos de autor
@@ -465,12 +465,12 @@ guide:
         hint: Abre el Cajón de referencia en la barra superior para consultar hechos previos o explora el Estudio visual a la izquierda.
       workbenchDirector:
         title: Banco de dirección, revisión con citas y despegue
-        body: "Cambia el tono del compañero en el panel Director mientras revisas diagnósticos de 11 dimensiones, reseñas con citas y diffs palabra por palabra —chat expresivo con prosa 100 % limpia. En obras reales convoca el Consejo Multimodelo, abre el taller multipestaña de Investigación Profunda y Lectura Conjunta (pestañas paralelas, fusión de ramas sombra aisladas y recuperación) o deconstrucción en cualquier momento."
+        body: "Cambia el tono del compañero a la derecha mientras revisas diagnósticos de 11 puntos, reseñas citadas y diffs palabra por palabra: chat vivo y texto guardado limpio. Consejo, análisis profundo, lectura conjunta y deconstrucción listos para tus obras."
         hint: Sal del sandbox para crear tu primera obra o quédate explorando libremente la demostración.
     replay:
       panelTitle: Repetición de dirección sin coste
       personaTabsAria: Tono del compañero
-      purifierPill: Doble filtro · 0 % contaminación en prosa
+      purifierPill: Chat y texto aislados · 0 mezcla
       chatToneOnly: Solo tono del chat
       zeroPersonaBleed: Prosa 100 % pura
       createMyWorkBtn: Crear mi obra

@@ -14,7 +14,7 @@ decon:
     coarse: "Skim"
     fine: "Focused"
     deep: "Deep"
-    coarseHint: "Fact layer + canon + metrics + book-level reading map"
+    coarseHint: "Extract facts, settings, metrics, and a book-level reading map"
     fineHint: "Skim plus 1-3 chosen craft dimensions"
     deepHint: "All dimensions + scene close-reads"
   # ── Lightweight style exemplar mode ──
@@ -22,7 +22,7 @@ decon:
     ariaLabel: "Book study mode"
     recommendedBadge: "Recommended"
     styleOnlyTitle: "Style Exemplars Only"
-    styleOnlyDesc: "Streamlined 3-step run saving 95%+ quota. Skips craft dimensions and review gates to extract 12–20 representative passages and proper nouns."
+    styleOnlyDesc: "Streamlined 3-step run saving 95%+ quota. Skips craft analysis and manual confirmation to extract 12–20 representative passages and proper nouns."
     fullTitle: "Full Book Study"
     fullDesc: "Skim / Focused / Deep tiers with full dimension analysis, reports, and craft card extraction."
   badge:
@@ -156,7 +156,7 @@ decon:
     dimPreviewShow: "Preview all"
     dimPreviewHide: "Hide preview"
     invalidDims: "Dimension selection violates tier rules"
-    reviewGates: "Review gates (dictionary / canon / craft — pauses for your sign-off)"
+    reviewGates: "Staged confirmations (pauses at glossary, settings, and craft for your sign-off)"
     gatesOn: "On (recommended for the first book)"
     gatesOff: "Off (fully automatic)"
     budget: "Budget cap (tokens, optional)"
@@ -203,7 +203,7 @@ decon:
     noFindings: "No findings for this dimension"
     truncatedHint: "{count} more not shown"
     approved: "Confirmed"
-    off: "Gate off"
+    off: "Auto-skip confirmation"
     approveFailed: "Confirm failed: {message}"
   # ── Output tabs ──
   output:
@@ -233,7 +233,7 @@ decon:
     styleExportFailed: "Export failed: {message}"
     craftZoneTitle: "Craft Cards"
     craftZoneCount: "{count} craft cards landed from this book (pending review)"
-    craftZoneEmpty: "No craft cards yet — produced by P6 at the end of the pipeline"
+    craftZoneEmpty: "No craft cards yet — generated after a deep deconstruction run"
     craftZoneJump: "Open craft review page"
     savePackTitle: "Cross-book Decon Recipe Pack"
     savePackHint: "Save this study's dimensions, canon overview, and style stats to the global preset library for reuse in future books."
@@ -331,7 +331,7 @@ decon:
     deepReadDag: Deep-read in Reading DAG
     loadMore: "Load more"
   deleteConfirmTitle: "Delete study session"
-  deleteConfirmMessage: "This deletes the session and its outputs (canon/reports/labels). The fact-layer tables stay keyed by material fingerprint for reuse. Delete?"
+  deleteConfirmMessage: "This deletes the session and its outputs (settings/reports/labels). Base extraction tables stay keyed by material fingerprint for reuse. Delete?"
   deleteConfirmLabel: "Delete"
   budgetPrompt: "New budget cap (tokens)"
   budgetApply: "Apply & continue"
@@ -442,7 +442,7 @@ decon:
     resetOne: "Reset"
     resetOneToast: "Restored original entity extraction"
     readOnlyNotice: "This sample project is read-only; entity editing is disabled."
-    dictionaryPreviewNotice: "Showing the P1a preliminary entity dictionary; chapter appearances and aliases will be aggregated automatically once chapter extraction finishes."
+    dictionaryPreviewNotice: "Showing the preliminary entity glossary; chapter appearances and aliases will be aggregated automatically once extraction finishes."
     stalePassesNotice: "{count} downstream stage(s) need confirmation to reflect these edits."
     searchPlaceholder: "Search name or alias…"
     typeFilterAria: "Filter by entity type"

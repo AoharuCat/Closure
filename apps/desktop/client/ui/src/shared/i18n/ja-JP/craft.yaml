@@ -280,8 +280,8 @@ craft:
         custom: 作品ノウハウ＆カスタムスキル
       displayNames:
         screenwritingCraft: 脚本式シーン構想と3案展開
-        openingThreeChaptersOptimizer: 冒頭3章 商業連載診断
-        writersRoomRevisionCoach: ライターズルーム読み合わせ改稿コーチ
+        openingThreeChaptersOptimizer: 冒頭3章チェック
+        writersRoomRevisionCoach: 多視点改稿コーチ
         antiCollapseGuardrailsMethod: 長編破綻防止ガードレール設計
         characterArchitect: キャラクター造形と立体設計
         desireEmotionMethod: 欲望駆動と感情テンション法
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: コールドスタート：骨格高速構築
         coldStartLightweight: コールドスタート：軽量最速執筆
       descriptions:
-        screenwritingCraft: 極性反転・サブテキスト演出・同一テーマ3シーン比較で緊張感の高い場面を構想します。
+        screenwritingCraft: 状況反転・サブテキスト・多視点テストで緊張感のあるシーンを作ります。
         openingThreeChaptersOptimizer: 商業連載基準に基づき、第1〜3章のフック・葛藤の回収・舞台転換ノードを章ごとに診断します。
-        writersRoomRevisionCoach: ライターズルームの多視点読み合わせを模擬し、行き詰まった草稿や平坦な場面の構造診断と部分書き直しを行います。
+        writersRoomRevisionCoach: 複数の読者・編集者視点で伸び悩む下書きを診断し、構成と部分改稿を提案します。
         antiCollapseGuardrailsMethod: 長編連載向けに境界設定・敵役の合理性・力量上限・破綻防止ガードレールを設計します。
         characterArchitect: 主人公と群像の欲望チェーン・内面の欠落・独自のアジェンダ・相関図の緊張感を構築します。
         desireEmotionMethod: 登場人物の表層目標・深層渇望・感情の起伏カーブを分解して設計します。
         fourCausesMethod: 質料因・形相因・動力因・目的因の4つの因果から本筋と転換点の必然性を検証します。
         informationGapMethod: 読者と登場人物の間の情報格差を設計し、サスペンスとどんでん返しを精密に仕掛けます。
-        sixStepMethod: 6段階構成でメインストーリーの段階的エスカレーション・危機・カタルシス回収を推進します。
+        sixStepMethod: 6段階構成で主線の進行・節目危機・見どころ回収を組み立てます。
         worldSystemArchitect: 論理的に破綻しない世界の土台・勢力駆け引き・追跡可能な数値／システム表を構築します。
         characterNaming: 時代背景・階層の気品・音の響きに合わせて、被りがなく印象に残るキャラクター名を生成します。
         narrativeDepthArchitect: 単一シーンのサブテキスト密度・モチーフの照応・重層的な劇的余韻を高めます。
@@ -496,7 +496,7 @@ craft:
       fieldProduces: 出力タイプ（任意）
       fieldProducesPlaceholder: 例：scene-drama、information-gap
       fieldSourceSummary: 経験の出典メモ（任意）
-      fieldSourceSummaryPlaceholder: 例：第12章の改稿振り返りとギャップ深掘り第3ラウンドの結論
+      fieldSourceSummaryPlaceholder: 例：第12章改稿の振り返りと設定見直し第3回の結論
       fieldOverwrite: 同名のプロジェクトスキルが存在する場合は上書きする
       createAnother: もう1件結晶化
       cancelBtn: キャンセル

@@ -280,8 +280,8 @@ craft:
         custom: 專案結晶與自訂技能
       displayNames:
         screenwritingCraft: 編劇式構思與三景推演
-        openingThreeChaptersOptimizer: 開篇三章簽約健檢
-        writersRoomRevisionCoach: 編劇室圍讀改稿教練
+        openingThreeChaptersOptimizer: 開篇前三章診斷
+        writersRoomRevisionCoach: 多視角改稿教練
         antiCollapseGuardrailsMethod: 長篇防寫崩護欄設計
         characterArchitect: 角色架構與立體塑造
         desireEmotionMethod: 慾望驅動與情緒張力法
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: 冷啟動：主幹快速建書
         coldStartLightweight: 冷啟動：輕量極速開寫
       descriptions:
-        screenwritingCraft: 用極性翻轉、潛台詞調度與同題三景演練來構思高張力場景。
+        screenwritingCraft: 用情勢反轉、潛台詞與多角度試寫來構思有張力的場景。
         openingThreeChaptersOptimizer: 按網路小說簽約標準逐章診斷開篇前三章的鉤子、衝突兌現與換地圖節點。
-        writersRoomRevisionCoach: 模擬編劇室多視角圍讀，對卡稿或平淡草稿做結構診斷與局部重寫。
+        writersRoomRevisionCoach: 從多個讀者與編輯視角診斷卡稿或平淡草稿，給出結構與局部改稿建議。
         antiCollapseGuardrailsMethod: 為長篇設定邊界、反派理性、力量天花板與防寫崩護欄。
         characterArchitect: 建立主角與群像的慾望鏈、內在缺口、獨立議程與關係網張力。
         desireEmotionMethod: 拆解人物表層目標、底層渴求與情緒起伏曲線。
         fourCausesMethod: 以質料因、形式因、動力因、目的因校驗主線與轉折的必然性。
         informationGapMethod: 編排讀者與角色之間的資訊落差，精準釋放懸念與反轉。
-        sixStepMethod: 透過六階段結構推進主線升級、階段危機與核心爽點閉環。
+        sixStepMethod: 透過六階段結構推進主線升級、階段危機與核心爽點回收。
         worldSystemArchitect: 搭建規則自洽的世界底座、勢力博弈與可追蹤數值／系統表。
         characterNaming: 結合時代背景、階層氣質與音律節奏產生不重樣、有辨識度的姓名。
         narrativeDepthArchitect: 增強單場戲的潛台詞密度、意象呼應與多義性層次。
@@ -465,7 +465,7 @@ craft:
       savedToast: 已結晶專案技能「{slug}」
       saveFailedGeneric: 結晶技能失敗，請檢查輸入內容後重試。
       successTitle: 已寫入專案技能：{slug}
-      savedPathLabel: 寫入路徑：
+      savedPathLabel: 儲存路徑：
       descriptionTruncatedHint: 提示：簡短說明超出長度上限，已自動裁剪為精簡摘要。
       securityWarningsTitle: 已儲存，但觸發安全覆核提示
       securityBlockedTitle: 安全掃描已攔截，未寫入磁碟
@@ -496,7 +496,7 @@ craft:
       fieldProduces: 產出類型（選填）
       fieldProducesPlaceholder: 例如：場景衝突、懸念資訊差
       fieldSourceSummary: 經驗來源簡記（選填）
-      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿覆盤與活體缺口樹第 3 輪深挖結論
+      fieldSourceSummaryPlaceholder: 例如：第 12 章修稿覆盤與設定查漏第 3 輪結論
       fieldOverwrite: 如存在同名專案技能則覆蓋更新
       createAnother: 繼續結晶下一條
       cancelBtn: 取消

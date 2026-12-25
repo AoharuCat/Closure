@@ -280,8 +280,8 @@ craft:
         custom: Projekt- & eigene Skills
       displayNames:
         screenwritingCraft: Drehbuchhandwerk & 3-Szenen-Schwenk
-        openingThreeChaptersOptimizer: Auftakt-3-Kapitel-Optimierer
-        writersRoomRevisionCoach: Writers’-Room-Revisionscoach
+        openingThreeChaptersOptimizer: Auftakt-Check (3 Kapitel)
+        writersRoomRevisionCoach: Mehrperspektiven-Coach
         antiCollapseGuardrailsMethod: Langform-Stabilitätsleitplanken
         characterArchitect: Figurenarchitektur & Profiltiefe
         desireEmotionMethod: Begehren & Emotionsspannung
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: "Kaltstart: Schnelles Handlungsgerüst"
         coldStartLightweight: "Kaltstart: Leichtgewichtiger Sofortentwurf"
       descriptions:
-        screenwritingCraft: Entwirf spannungsgeladene Szenen mit Polaritätswechseln, Subtext-Blocking und 3-Szenarien-Tests.
+        screenwritingCraft: "Spannungsstarke Szenen mit Wendungen, Subtext und Mehrwinkel-Tests entwerfen."
         openingThreeChaptersOptimizer: Prüfe Kapitel 1–3 nach Verlagsstandards auf Hooks, Payoffs und Schauplatzwechsel.
-        writersRoomRevisionCoach: Simuliere eine Writers’-Room-Runde zur Diagnose flacher Entwürfe und präzisen Überarbeitung.
+        writersRoomRevisionCoach: Flache oder stockende Entwürfe aus mehreren Leser- und Lektorenwinkeln prüfen und gezielt überarbeiten.
         antiCollapseGuardrailsMethod: Setze klare Grenzen, rationale Gegenspieler, Machtobergrenzen und Anti-Kollaps-Leitplanken für Langserien.
         characterArchitect: Baue Hauptfiguren und Ensembles mit Begehrensketten, inneren Defiziten, Eigeninteressen und Beziehungsdruck.
         desireEmotionMethod: Gliedere äußere Ziele, innere Bedürfnisse und emotionale Steigerungskurven über Szenen hinweg.
         fourCausesMethod: Prüfe die Zwangsläufigkeit der Handlung anhand von Stoff-, Form-, Wirk- und Zweckursache.
         informationGapMethod: Steuere Wissensasymmetrien zwischen Leserschaft und Figuren für präzise Spannung und Wendungen.
-        sixStepMethod: Treibe Langform-Entwicklung über sechs Phasen aus Eskalation, Krisen und Payoff-Schleifen voran.
+        sixStepMethod: Langformen in sechs steigenden Phasen mit Krisen und Auflösungen steuern.
         worldSystemArchitect: Entwirf schlüssige Weltregeln, Fraktionsinteressen und nachverfolgbare System- bzw. Wertetabellen.
         characterNaming: Erzeuge unverwechselbare, epochengerechte Namen passend zu Herkunft, Rolle und Klangrhythmus.
         narrativeDepthArchitect: Steigere Subtext-Dichte, Motivechos und vielschichtige dramatische Resonanz in Schlüsselszenen.
@@ -465,7 +465,7 @@ craft:
       savedToast: Projekt-Skill „{slug}“ kristallisiert
       saveFailedGeneric: Skill konnte nicht kristallisiert werden. Bitte Eingaben prüfen und erneut versuchen.
       successTitle: "Projekt-Skill gespeichert: {slug}"
-      savedPathLabel: "Gespeichert unter:"
+      savedPathLabel: "Speicherpfad:"
       descriptionTruncatedHint: "Hinweis: Die Kurzbeschreibung war zu lang und wurde automatisch gekürzt."
       securityWarningsTitle: Gespeichert mit Sicherheitshinweisen
       securityBlockedTitle: Vom Sicherheitsscanner blockiert (nicht gespeichert)
@@ -496,7 +496,7 @@ craft:
       fieldProduces: Ergebnisart (optional)
       fieldProducesPlaceholder: z. B. scene-drama, information-gap
       fieldSourceSummary: Erfahrungsquelle (optional)
-      fieldSourceSummaryPlaceholder: z. B. Überarbeitung Kap. 12 & Lückenbaum Runde 3
+      fieldSourceSummaryPlaceholder: "z. B. Rückblick Kapitel 12 & Lückenprüfung Runde 3"
       fieldOverwrite: Vorhandenen gleichnamigen Projekt-Skill überschreiben
       createAnother: Weiteren Skill anlegen
       cancelBtn: Abbrechen

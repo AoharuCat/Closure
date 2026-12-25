@@ -171,7 +171,7 @@ worldState:
     modeFailed: "切換自主度失敗：{reason}"
     overrideSuccess: "已更新該條暗流處置狀態"
     overrideFailed: "更新暗流狀態失敗：{reason}"
-    sectionActorsTitle: "活棋手議程"
+    sectionActorsTitle: "角色自主行動"
     sectionActorsInfo: "僅追蹤核心活躍棋手（其餘配角保持零打擾），嚴守角色認知盲區與防改鎖底線。"
     actorsEmpty: "目前尚無活躍的核心棋手議程。"
     showMoreActors: "展開其餘 {count} 位棋手"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "第 {id} 章"
     starterPackBtn: "題材起手包"
     starterPackTitle: "依題材一鍵裝入世界模擬起手包"
-    starterPackDesc: "自動對齊推薦自主度檔位，並預載該題材典型勢力倒數與活棋手議程參考。"
+    starterPackDesc: "自動對齊推薦自主度檔位，並預載該題材典型勢力倒數與角色行動範本參考。"
     starterPackRecommendedBadge: "契合本書"
-    starterPackMeta: "{clocks} 個勢力時鐘 · {actors} 個活棋手範本"
+    starterPackMeta: "{clocks} 個勢力時鐘 · {actors} 個角色行動範本"
     actionFailed: "操作失敗"
     starterPackAppliedToast: "已套用啟動包「{name}」：新建 {clocks} 個勢力時鐘、{actors} 個棋手時鐘。"
     starterPackAlreadyAppliedToast: "啟動包「{name}」內容已存在（略過 {skipped} 項重複條目）。"
@@ -368,7 +368,7 @@ worldState:
       resetDraftBtn: "重設未提交修改"
       dryRunBtn: "沙盒預演"
       commitBtn: "確認提交"
-      mutationCommitted: "系統表變更已提交並寫入磁碟"
+      mutationCommitted: "系統表變更已儲存"
       dryRunPassedTitle: "沙盒預演通過（尚未寫入資料庫）"
       dryRunFailedTitle: "沙盒預演攔截：違反 {count} 項約束"
       dryRunNoChanges: "本次操作未產生數值變化。"
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽系統表、歷史時點回溯、HUD 預覽與稽核日誌；新增、編輯與刪除系統表已鎖定保護。
   undercurrent:
-    sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽活棋手、勢力時鐘與因果漣漪；手動推演 Tick、回退與改寫自主度／項目已鎖定保護。
+    sandboxReadonlyBanner: 示範書唯讀模式：可自由瀏覽角色自主行動、勢力時鐘與因果漣漪；手動推演、回退與改寫自主度／項目已鎖定保護。
   deepInquiryGap: 追問上下游缺口
-  deepInquirySlicePrompt: 請圍繞世界狀態時點「{anchor}」，幫我逐層追問該時點前後的因果連鎖、資訊差變化與尚未閉環的上下游缺口。
+  deepInquirySlicePrompt: "請圍繞世界狀態時點「{anchor}」，幫我逐層追問該時點前後的因果連鎖、資訊差變化與尚未圓上的上下游問題。"
   deepInquirySubjectPrompt: 請圍繞世界狀態主體「{name}」（類別：{category}），幫我追問它在各時點演變中的因果斷點、動機缺口與上下游牽連。
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ characterGraph:
     amendmentOrigin: "作者修訂"
     deferRelated: "延後／忽略關聯暗流"
   chessDetail:
-    paneLabel: "活棋手詳情"
-    tierBadge: "{tier} 級活棋手"
+    paneLabel: "角色行動詳情"
+    tierBadge: "{tier} 級重要角色"
     tabMoves: "棋手動態"
     tabRelations: "局勢關係"
     agendaSection: "目前獨立議程"

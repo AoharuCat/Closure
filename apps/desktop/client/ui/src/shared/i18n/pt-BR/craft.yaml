@@ -280,8 +280,8 @@ craft:
         custom: Habilidades do Projeto e Próprias
       displayNames:
         screenwritingCraft: Ofício de Roteiro e Pivô em 3 Cenários
-        openingThreeChaptersOptimizer: Otimizador dos 3 Primeiros Capítulos
-        writersRoomRevisionCoach: Coach de Revisão em Sala de Roteiristas
+        openingThreeChaptersOptimizer: Revisão dos 3 capítulos
+        writersRoomRevisionCoach: Coach de revisão multiângulo
         antiCollapseGuardrailsMethod: Barreiras Anticolapso para Obra Longa
         characterArchitect: Arquitetura de Personagens
         desireEmotionMethod: Tensão de Desejo e Emoção
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: "Cold Start: Espinha Dorsal Rápida"
         coldStartLightweight: "Cold Start: Rascunho Leve Imediato"
       descriptions:
-        screenwritingCraft: Projete cenas de alta tensão com viradas de polaridade, subtexto e testes em 3 cenários.
+        screenwritingCraft: "Crie cenas intensas com viradas, subtexto e testes em vários ângulos."
         openingThreeChaptersOptimizer: "Audite os capítulos 1–3 por critérios editoriais: ganchos, entregas de recompensa e transições de mapa."
-        writersRoomRevisionCoach: Simule uma sala de roteiristas para diagnosticar rascunhos mornos e planejar reescritas cirúrgicas.
+        writersRoomRevisionCoach: Diagnostique rascunhos parados por vários pontos de vista de leitura e edição com ajustes pontuais.
         antiCollapseGuardrailsMethod: "Estabeleça barreiras anticolapso para obra longa: racionalidade de vilões, tetos de poder e limites."
         characterArchitect: Construa protagonistas e elenco com cadeias de desejo, falhas internas, agendas próprias e tensão relacional.
         desireEmotionMethod: Mapeie metas externas, desejos profundos e curvas de escalada emocional entre cenas.
         fourCausesMethod: Teste a inevitabilidade do enredo pelas causas material, formal, eficiente e final.
         informationGapMethod: Orquestre assimetrias de informação entre leitor e personagens para gerar suspense e viradas certeiras.
-        sixStepMethod: Conduza a progressão de obra longa em seis fases de escalada, crises e fechamento de recompensas.
+        sixStepMethod: "Conduza histórias longas em seis fases, crises e recompensas."
         worldSystemArchitect: Estruture regras de mundo coerentes, disputas entre facções e tabelas de sistema rastreáveis.
         characterNaming: Gere nomes marcantes e adequados à época, à origem social e à cadência sonora.
         narrativeDepthArchitect: Eleve a densidade de subtexto, os ecos de motivos e a ressonância dramática em cenas-chave.
@@ -465,7 +465,7 @@ craft:
       savedToast: Habilidade do projeto “{slug}” cristalizada
       saveFailedGeneric: Falha ao cristalizar a habilidade. Verifique os campos e tente novamente.
       successTitle: "Habilidade do projeto salva: {slug}"
-      savedPathLabel: "Salvo em:"
+      savedPathLabel: "Caminho salvo:"
       descriptionTruncatedHint: "Aviso: A descrição curta excedeu o limite e foi encurtada automaticamente."
       securityWarningsTitle: Salvo com avisos de segurança
       securityBlockedTitle: Bloqueado pelo verificador de segurança (não salvo)
@@ -496,7 +496,7 @@ craft:
       fieldProduces: Produz (opcional)
       fieldProducesPlaceholder: "ex.: scene-drama, information-gap"
       fieldSourceSummary: Origem da experiência (opcional)
-      fieldSourceSummaryPlaceholder: "ex.: Revisão do cap. 12 e rodada 3 da árvore de lacunas"
+      fieldSourceSummaryPlaceholder: "ex.: Revisão do capítulo 12 e rodada 3 de checagem de ajustes"
       fieldOverwrite: Sobrescrever habilidade do projeto se já existir
       createAnother: Cristalizar outra
       cancelBtn: Cancelar

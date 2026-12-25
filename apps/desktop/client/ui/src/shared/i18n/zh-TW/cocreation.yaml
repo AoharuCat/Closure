@@ -239,24 +239,24 @@ cocreation:
       fulfillment: 承諾兌現率
       growthCount: 角色躍遷數
       infoGaps: 未解資訊差
-      unresolved: 未閉環伏筆
+      unresolved: 未回收伏筆
     loadNextOpening: 預覽下卷開篇包
     nextOpeningTitle: 第 {volume} 卷開篇回寫包
     pacing:
       empty: 本卷區間尚無歸檔章節字數統計。
       summary: 本卷共 {chapterCount} 章，均章 {avgWordCountPerChapter} 字（區間 {minWordCount}–{maxWordCount} 字），待回收線索 {unresolvedThreadCount} 條。
     pacingTitle: 結構化節奏評價
-    subtitle: 彙整未閉環伏筆、角色狀態躍遷、承諾兌現率與下卷開篇回寫包
+    subtitle: 彙整未回收伏筆、角色狀態變化、承諾兌現率與下卷開篇銜接包
     title: 卷末復盤與連續性稽核
     toast:
       built: 已產生並保存本卷復盤報告
       noOpeningContext: 尚未找到上一卷可結轉的開篇回寫包
-    unresolvedListTitle: 待結轉下卷的未閉環線索
+    unresolvedListTitle: 待結轉下卷的未回收線索
   pov:
     chapterTextLabel: 待稽核章節正文
     chapterTextPlaceholder: 貼上需要檢查視角的正文段落…
     characterLabel: 角色名
-    characterPlaceholder: 例如：林墨
+    characterPlaceholder: 例如：程遠
     checkedSummary: 已校驗 {checked} 條認知斷言，略過未定位引文 {skipped} 條。
     knowledgeKeyLabel: 待查隱秘線索
     knowledgeKeyPlaceholder: 例如：密室暗門來源
@@ -272,10 +272,10 @@ cocreation:
     title: 視角防劇透稽核
   draw:
     addDirection: 新增方向
-    adoptAction: 採納此版並寫入
+    adoptAction: 採用這一版
     adoptConfirmMessage: 將採納「{label}」候選稿並寫入目前目標章節，其餘候選將被捨棄。確認繼續？
     adoptConfirmTitle: 確認採納此候選稿？
-    adoptedLabel: 已採納寫入
+    adoptedLabel: 已採用並儲存
     avgSentence: 均句 {value} 字
     basePromptLabel: 場景核心指令
     basePromptPlaceholder: 描述這一段要寫的核心衝突、出場人物與情節點…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: 移除此方向
     resultsTitle: 候選結果對比（{count} 組）
     runButton: 開始 {count} 路抽卡
-    subtitle: 支援 2–10 路多方向抽卡、開篇競技場盲排與同題三景調度，擇優寫入或融合改寫
+    subtitle: 支援 2–10 路多方向抽卡、開篇對比與多角度試寫，擇優儲存或融合改寫
     textOnlyBadge: 純文字抽卡 · 0 生圖
     title: 多版本抽卡對比
     toast:
-      adopted: 已採納「{label}」並寫入（{chars} 字）
+      adopted: "已採用「{label}」並儲存（{chars} 字）"
     winnerBadge: 已勝出
     targetChapterLabel: 目標寫入章節
     targetChapterPlaceholder: 請選擇要寫入的章節
-    noTargetChapterHint: 目前專案尚無可用章節檔案，請先建立章節後再採納寫入。
+    noTargetChapterHint: 目前專案尚無可用章節檔案，請先建立章節後再採用儲存。
     arena:
       modeAria: 抽卡模式切換
       modeStandard: 標準抽卡
       modeOpening: 開篇競技場
-      modeScenarioPivot: 同題三景
+      modeScenarioPivot: 多角度試寫
       variantCountLabel: 候選數量
       variantCountOption: "{count} 路候選"
       openingModeHint: 預設啟用 5 路正交開篇策略與反套路黑名單，自動注入全書大綱、文風與作者偏好，並附盲排與前三章簽約評分。
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: 配角雜音墊場
         moving_stage: 移動舞台
       optionalConstraintsToggle: 情景錨定約束（時空 / 關係 / 道具 / 感官）
-      optionalConstraintsHeader: 同題三景情景錨定
+      optionalConstraintsHeader: 多角度試寫情景錨定
       optTimeSpace: 時空座標
       optTimeSpacePlaceholder: 例如：雨夜候車大廳，末班車停駛前十分鐘
       optRelationshipPressure: 關係張力
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: 已勾選 {count} 案（需 ≥ 2）
       hybridInstructionsLabel: 融合取捨指令（選填）
       hybridInstructionsPlaceholder: 例如：採用方案一的懸念開場，接方案三的冷峻對白節奏…
-      hybridHint: 勾選至少 2 個候選稿，將擇優融合為單版並原子寫入。
+      hybridHint: 勾選至少 2 個候選稿，將擇優融合為單版並直接儲存。
       hybridSubmit: 融合並寫入目標章
-      hybridSuccessToast: 已完成多案融合並寫入（{chars} 字）
+      hybridSuccessToast: "已完成多案融合並儲存（{chars} 字）"
       critiqueAction: 批評並重抽
       critiqueTitle: 批評回饋 → 記入偏好並重抽
       critiqueLabel: 本輪不滿意之處 / 迭代要求
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: 示範沙盒（00000）為唯讀保護模式，已攔截此次寫入。
     showcaseBillingDenied: 示範沙盒（00000）禁止觸發付費模型或計費呼叫。
     ratingTrackBlocked: 目前內容受分級軌安全規則攔截，無法執行此操作。
-    drawTargetRequired: 請先選擇有效的目標章節檔案後再採納寫入。
+    drawTargetRequired: 請先選擇有效的目標章節檔案後再採用儲存。
     bridgeUnavailable: 目前無法連線本機創作核心服務，請確認專案已正確開啟。
   enums:
     entityKind:
