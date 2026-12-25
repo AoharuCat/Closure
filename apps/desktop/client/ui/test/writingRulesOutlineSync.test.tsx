@@ -296,4 +296,132 @@ describe('WP-5 文风规则顶栏去堆叠、自动保存状态机与大纲跨�
     );
     expect(latestDisk.chapterTitlePolicy.volumeOverrides['vol-1']?.enabled).toBe(true);
   });
+
+  it('PhaseTitleRuleQuickCard：模拟主进程 deepMergePlain IPC 时三态切换（follow_default <-> preset_hook <-> custom_pattern）不弹回', async () => {
+    const deepMerge = (
+      base: Record<string, unknown>,
+      patch: Record<string, unknown>,
+    ): Record<string, unknown> => {
+      const out: Record<string, unknown> = { ...base };
+      for (const [key, val] of Object.entries(patch)) {
+        if (val === undefined) continue;
+        const prev = out[key];
+        out[key] =
+          prev &&
+          typeof prev === 'object' &&
+          !Array.isArray(prev) &&
+          val &&
+          typeof val === 'object' &&
+          !Array.isArray(val)
+            ? deepMerge(prev as Record<string, unknown>, val as Record<string, unknown>)
+            : val;
+      }
+      return out;
+    };
+
+    let persisted: WritingRulesConfig = createDefaultWritingRulesConfig();
+    (window as any).closureDesktop.setting = {
+      loadWritingRules: vi.fn(async () => JSON.parse(JSON.stringify(persisted))),
+      saveWritingRules: vi.fn(async (_projectPath: string, incoming: unknown) => {
+        const cleanIncoming = JSON.parse(JSON.stringify(incoming)) as Record<string, unknown>;
+        const merged = deepMerge(
+          persisted as unknown as Record<string, unknown>,
+          cleanIncoming,
+        ) as Record<string, unknown>;
+        const inPolicy = cleanIncoming.chapterTitlePolicy as Record<string, unknown> | undefined;
+        if (
+          inPolicy &&
+          Object.prototype.hasOwnProperty.call(inPolicy, 'volumeOverrides') &&
+          inPolicy.volumeOverrides &&
+          typeof inPolicy.volumeOverrides === 'object'
+        ) {
+          const curOverrides = persisted.chapterTitlePolicy.volumeOverrides as Record<
+            string,
+            unknown
+          >;
+          const nextOverrides: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(
+            inPolicy.volumeOverrides as Record<string, unknown>,
+          )) {
+            if (v === null || v === undefined) continue;
+            const prev = curOverrides[k];
+            nextOverrides[k] =
+              prev && typeof prev === 'object' && v && typeof v === 'object'
+                ? deepMerge(prev as Record<string, unknown>, v as Record<string, unknown>)
+                : v;
+          }
+          merged.chapterTitlePolicy = {
+            ...(merged.chapterTitlePolicy as Record<string, unknown>),
+            volumeOverrides: nextOverrides,
+          };
+        }
+        persisted = JSON.parse(JSON.stringify(merged)) as WritingRulesConfig;
+        return JSON.parse(JSON.stringify(persisted));
+      }),
+    };
+
+    useAppStore.setState({ activePage: 'outline' } as any);
+
+    const { container } = render(
+      <ClosureFluentProvider>
+        <PhaseTitleRuleQuickCard
+          projectPath={PROJECT_PATH}
+          phaseId="vol-1"
+          phaseTitle="第一卷：微末潜龙"
+          phases={[{ id: 'vol-1', title: '第一卷：微末潜龙' }]}
+          locked={false}
+          aiDisabled={false}
+          onSendAiMessage={vi.fn()}
+          t={t}
+        />
+      </ClosureFluentProvider>,
+    );
+
+    const getModeBtn = (mode: string) =>
+      container.querySelector<HTMLButtonElement>(`[data-rule-mode="${mode}"]`)!;
+
+    // 1. follow_default -> preset_hook
+    await userEvent.click(getModeBtn('preset_hook'));
+    await waitFor(() => {
+      expect(getModeBtn('preset_hook').getAttribute('aria-checked')).toBe('true');
+      expect(persisted.chapterTitlePolicy.volumeOverrides['vol-1']?.presetCardId).toBeTruthy();
+    });
+
+    // 2. preset_hook -> custom_pattern (even with empty customRulePrompt, must NOT snap back!)
+    await userEvent.click(getModeBtn('custom_pattern'));
+    await waitFor(() => {
+      expect(getModeBtn('custom_pattern').getAttribute('aria-checked')).toBe('true');
+      expect(persisted.chapterTitlePolicy.volumeOverrides['vol-1']?.presetCardId).toBeUndefined();
+    });
+    expect(container.querySelector('.outline-title-rule-custom-grid')).not.toBeNull();
+
+    // 3. Fill prompt, then switch back custom_pattern -> preset_hook (must clear stale customRulePrompt!)
+    const promptInput = container.querySelector<HTMLTextAreaElement>(
+      '.outline-title-rule-prompt-input',
+    )!;
+    fireEvent.change(promptInput, { target: { value: '双语破折号命题' } });
+    await waitFor(
+      () => {
+        expect(persisted.chapterTitlePolicy.volumeOverrides['vol-1']?.customRulePrompt).toBe(
+          '双语破折号命题',
+        );
+      },
+      { timeout: 1500 },
+    );
+
+    await userEvent.click(getModeBtn('preset_hook'));
+    await waitFor(() => {
+      expect(getModeBtn('preset_hook').getAttribute('aria-checked')).toBe('true');
+      expect(
+        persisted.chapterTitlePolicy.volumeOverrides['vol-1']?.customRulePrompt,
+      ).toBeUndefined();
+    });
+
+    // 4. preset_hook -> follow_default
+    await userEvent.click(getModeBtn('follow_default'));
+    await waitFor(() => {
+      expect(getModeBtn('follow_default').getAttribute('aria-checked')).toBe('true');
+      expect(persisted.chapterTitlePolicy.volumeOverrides['vol-1']).toBeUndefined();
+    });
+  });
 });

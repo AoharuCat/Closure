@@ -11,6 +11,8 @@
  * Run: `cd apps/desktop/client/ui && npx vitest run structureZoom`
  */
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { useRef } from 'react';
+import { useGridColumnWidths } from '../src/features/structure/useGridGeometry';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sceneGraphSchema, type SceneGraph } from '@closure/shared-contracts';
 import { StructurePage } from '../src/features/structure/StructurePage';
@@ -215,5 +217,38 @@ describe('StructurePage 画布缩放 + shift 横滚（集成）', () => {
     fireEvent.click(pctBtn);
     expect(useAppStore.getState().canvasZoom).toBe(1);
     expect(pctBtn.textContent).toBe('100%');
+  });
+
+  it('useGridColumnWidths reads data-grid-col via dataset.gridCol (not dataGridCol)', () => {
+    function Probe() {
+      const ref = useRef<HTMLDivElement>(null);
+      const { colWidths, colOffsets } = useGridColumnWidths(ref, 3);
+      return (
+        <div ref={ref} data-widths={colWidths.join(',')} data-offsets={colOffsets.join(',')}>
+          <div
+            data-grid-col="0"
+            ref={(el) => {
+              if (el) Object.defineProperty(el, 'offsetWidth', { value: 120, configurable: true });
+            }}
+          />
+          <div
+            data-grid-col="1"
+            ref={(el) => {
+              if (el) Object.defineProperty(el, 'offsetWidth', { value: 210, configurable: true });
+            }}
+          />
+          <div
+            data-grid-col="2"
+            ref={(el) => {
+              if (el) Object.defineProperty(el, 'offsetWidth', { value: 56, configurable: true });
+            }}
+          />
+        </div>
+      );
+    }
+    const { container } = render(<Probe />);
+    const probe = container.firstElementChild as HTMLElement;
+    expect(probe.getAttribute('data-widths')).toBe('120,210,56');
+    expect(probe.getAttribute('data-offsets')).toBe('0,120,330,386');
   });
 });
