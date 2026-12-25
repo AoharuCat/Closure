@@ -28,10 +28,10 @@ import {
   checkSharedContractsSurface,
 } from './check-engineering.mjs';
 
-test('check-architecture built-in --self-test passes all 29 AST & ratchet assertions', () => {
+test('check-architecture built-in --self-test passes all 31 AST & ratchet assertions', () => {
   const res = runSelfTest();
   assert.equal(res.passed, true);
-  assert.equal(res.checks, 29);
+  assert.equal(res.checks, 31);
 });
 
 test('Rule 9: blocks renderer imports of @closure/shared-contracts/{agent-tools,server} and server-only subpaths while allowing agent/main', () => {

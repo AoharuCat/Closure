@@ -374,7 +374,6 @@ writingReferenceDrawer:
   askClosureDraft: "I am writing \"{chapterTitle}\" (mainline #{ordinal}). Please answer strictly using facts known up to the end of Ch. {maxOrdinal} without spoiling later chapters: "
   pinToBriefBtn: "Pin to Brief"
   unpinFromBriefBtn: "Unpin"
-  pinnedToBriefBadge: "Pinned to Brief"
   cardCharacters:
     title: Present Characters & Alias Matrix
     empty: No present characters detected yet; type a character name or alias to surface.

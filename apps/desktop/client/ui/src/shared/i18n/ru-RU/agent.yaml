@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "Для этого пакета нет структурированных записей инструментов."
   batchReportExpandFull: "Показать полностью"
   batchReportCollapse: "Свернуть"
-  attachPattern: "Структурный паттерн"
   reviewContinue: "Продолжить"
   reviewAbort: "Отменить"
   reviewAcceptFinal: "Принять финал"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: прямой активен
     runningTvdShort: TVD активен
     runningTavernShort: "Tavern активен"
-    unconfigured: "Подключить модель"
-    tooltipUnconfigured: "Поставщик моделей ещё не настроен. Нажмите, чтобы подключить его в Настройках."
   interrupted:
     breakdownEnhanced: "На паузе усиленных целей: {count}"
     singleEnhancedTitle: "1 приостановленная цель усиленной генерации ({family}) ждёт продолжения"

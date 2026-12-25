@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "이번 일괄 작업에는 구조화된 도구 기록이 없습니다."
   batchReportExpandFull: "전체 펼치기"
   batchReportCollapse: "접기"
-  attachPattern: "구조 패턴"
   reviewContinue: "계속 쓰기"
   reviewAbort: "포기"
   reviewAcceptFinal: "최종본 수락"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: 직출력 중
     runningTvdShort: TVD 중
     runningTavernShort: "Tavern 중"
-    unconfigured: "모델 연결하기"
-    tooltipUnconfigured: "대화 모델이 아직 설정되지 않았습니다. 클릭해 설정에서 모델 공급자를 연결하세요"
   interrupted:
     breakdownEnhanced: "강화 생성 {count}건 일시 정지됨"
     singleEnhancedTitle: "재개 대기 중인 강화 생성 작업 1건({family})이 감지되었습니다"

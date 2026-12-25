@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "Sin registros estructurados de herramientas en este lote."
   batchReportExpandFull: "Ver salida completa"
   batchReportCollapse: "Contraer"
-  attachPattern: "Patrón de estructura"
   reviewContinue: "Continuar"
   reviewAbort: "Abortar"
   reviewAcceptFinal: "Aceptar versión final"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: Directa activa
     runningTvdShort: TVD activa
     runningTavernShort: "Tavern activa"
-    unconfigured: "Conectar modelo"
-    tooltipUnconfigured: "Aún no hay proveedor de modelos configurado. Haz clic para configurarlo en Ajustes."
   interrupted:
     breakdownEnhanced: "{count} objetivo(s) mejorado(s) pausado(s)"
     singleEnhancedTitle: "1 objetivo de generación mejorada ({family}) pausado en espera de continuar"

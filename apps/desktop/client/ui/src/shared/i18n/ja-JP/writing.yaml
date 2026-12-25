@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "現在「{chapterTitle}」（本編番号 #{ordinal}）を執筆中です。第 {maxOrdinal} 章終了時点までに確定している事実のみを厳密に参照し、以降のネタバレを含めずに以下の設定・展開の整合質問に答えてください："
   pinToBriefBtn: "本章ブリーフに固定"
   unpinFromBriefBtn: "固定を解除"
-  pinnedToBriefBadge: "ブリーフに固定済み"
   cardCharacters:
     title: "登場キャラクター状態・偽装認知マトリクス"
     empty: "本文と詳細プロットからまだ登場キャラが検出されていません。キャラ名やコードネームを入力すると自動で表示されます。"

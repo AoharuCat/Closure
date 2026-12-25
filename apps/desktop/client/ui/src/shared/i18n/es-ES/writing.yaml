@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "Estoy redactando «{chapterTitle}» (principal #{ordinal}). Responde usando estrictamente hechos conocidos hasta el fin del cap. {maxOrdinal} sin spoilers posteriores: "
   pinToBriefBtn: "Fijar al brief"
   unpinFromBriefBtn: "Desfijar"
-  pinnedToBriefBadge: "Fijado al brief"
   cardCharacters:
     title: "Personajes en escena y matriz de alias"
     empty: "Aún no se detectaron personajes; escribe un nombre o alias para mostrarlos."

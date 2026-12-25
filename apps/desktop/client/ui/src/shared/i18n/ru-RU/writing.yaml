@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "Пишу «{chapterTitle}» (основная №{ordinal}). Отвечай строго по фактам, известным на конец гл. {maxOrdinal}, не спойлеря следующие главы: "
   pinToBriefBtn: "В бриф главы"
   unpinFromBriefBtn: "Открепить"
-  pinnedToBriefBadge: "В брифе"
   cardCharacters:
     title: "Персонажи в кадре и матрица личин"
     empty: "Действующие персонажи пока не обнаружены; введите имя или псевдоним персонажа."

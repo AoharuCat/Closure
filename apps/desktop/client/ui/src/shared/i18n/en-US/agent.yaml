@@ -191,8 +191,6 @@ agent:
   batchReportNoRows: "No structured tool records for this batch."
   batchReportExpandFull: "Show full output"
   batchReportCollapse: "Collapse"
-  # Story 3.1 WP4: direction-first pattern affordance.
-  attachPattern: "Structure Pattern"
   reviewContinue: "Continue"
   reviewAbort: "Abort"
   reviewAcceptFinal: "Accept final draft"
@@ -1652,8 +1650,6 @@ enhancedRuntime:
     runningDirectShort: Direct active
     runningTvdShort: TVD active
     runningTavernShort: "Tavern active"
-    unconfigured: "Connect model"
-    tooltipUnconfigured: "No model provider configured yet. Click to configure in Settings."
   interrupted:
     breakdownEnhanced: "{count} paused enhanced goal(s)"
     singleEnhancedTitle: "1 paused enhanced generation goal ({family}) awaiting continuation"

@@ -20379,13 +20379,20 @@
     },
     "workspaceManifestHashes": {
       ".": "dc0086baf1fec7863b95aa8fd6198e7bad46e32f1a961798c2bb564ed70d4b9d",
-      "apps/desktop/agent": "0789223c1007407c6ad1b87a362cebdfe43b0c87029357fa63bce323e526026c",
-      "apps/desktop/client/shell": "8339563090dfef9f1d2713f43db5e2ad1bd04f62269f269615b8fdb9d60daca0",
+      "apps/desktop/agent": "e9482785e5ba3f565d1fca958ddedd6113c5d6146735fe4014bf258acd8a6764",
+      "apps/desktop/client/shell": "f4c5247510c635fc14e40318c73546ad23e71690c0ba181ad2eb6415ce0660b8",
       "apps/desktop/client/shell/main/runtime/cliBridge/claudeCode/sdk-runtime": "3586c1ae0cdae771c65ba5ad79c0383e76673253da5dc31d60fc2bfacb58ebc2",
       "apps/desktop/client/ui": "1998993a56dc336d72cfb82f5566b6dcf3b53371aa3cae23848a29bf494bedd6",
       "apps/desktop/e2e": "4ee019a030bf0395288af987a45b6860b9bc5b8a84bdac510ad9f8c9a742284f",
-      "apps/diagnostics-worker": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
+      "apps/diagnostics-worker": "ab8f550be91644be4177b3c5b29a3067b5504be5284a4cbd0276f6f79a55ff9b",
       "packages/model-protocols": "7fc5b0f48859f1a1478e617b0757aab648beb2515e7de79d9dbca18edc06b7d8",
+      "packages/native-core": "a42979a23c4b0255aad0c466b43b8f09591b84d7e1c92f60333693c09223f355",
+      "packages/native-core/npm/darwin-arm64": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
+      "packages/native-core/npm/darwin-x64": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
+      "packages/native-core/npm/linux-arm64-gnu": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
+      "packages/native-core/npm/linux-x64-gnu": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
+      "packages/native-core/npm/win32-arm64-msvc": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
+      "packages/native-core/npm/win32-x64-msvc": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
       "packages/novelai-core": "284e5ee66c8ea8b9589bb88b231e6b43241743de43374dc808f201c59c8a09ce",
       "packages/shared-contracts": "55564f2439078b30fa5c924434daaec51ab6887e6220cad939eda5cd2eb17bb9",
       "packages/story-sync": "4a7fd92863c15ca8d081b748561b0d9d39bf96d6f6275c1467c35b0733a88100"
@@ -20521,11 +20528,11 @@
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
-            "sha256": "56554c7abeba9e5c8a7bc640f91989f1f788b34347775c5c4d6522f403bd5f76"
+            "sha256": "30997dd0331b407743f6d5925c4b259822616ba1fc67af9256ca6c855ba9c574"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.portable.yml",
-            "sha256": "18bef5990c10d6fa28643e3fb6e95b1709e9aeb41de8e9c15a0724d77729cf7f"
+            "sha256": "fa407e281ddd1e828b44e2692cce30e0fdaa93ee82772cd6270b84aa888af345"
           }
         ],
         "sourceNote": "The original-license catalog identifies Mbed TLS inside quickjs-wasi crypto.so. That binary is present in the packaged quickjs-wasi 3.10.0 runtime directory resolved by the host. The preserved text contains both declared license alternatives; this entry does not choose a license branch or infer an Mbed TLS release version.",
@@ -20550,11 +20557,11 @@
         "evidence": [
           {
             "file": "apps/desktop/client/shell/electron-builder.yml",
-            "sha256": "56554c7abeba9e5c8a7bc640f91989f1f788b34347775c5c4d6522f403bd5f76"
+            "sha256": "30997dd0331b407743f6d5925c4b259822616ba1fc67af9256ca6c855ba9c574"
           },
           {
             "file": "apps/desktop/client/shell/electron-builder.portable.yml",
-            "sha256": "18bef5990c10d6fa28643e3fb6e95b1709e9aeb41de8e9c15a0724d77729cf7f"
+            "sha256": "fa407e281ddd1e828b44e2692cce30e0fdaa93ee82772cd6270b84aa888af345"
           }
         ],
         "sourceNote": "The installed quickjs-wasi 3.10.0 README explicitly identifies ada-url in its bundled URL extension. The present url.so is packaged with the runtime. This installed package and the approved original-license catalog supply no separate pinned ada-url version, source URL or original license text; those fields remain unknown rather than inheriting the wrapper MIT declaration.",
@@ -20608,7 +20615,7 @@
           },
           {
             "file": "apps/desktop/client/shell/package.json",
-            "sha256": "4b4d88a8616beb834101a81e3c8c83ea0c1b73742ef0ae788700c4a25f30af6b"
+            "sha256": "1d2a80d52d90640c69215ebe89e4b1ff2dfed314b7865e60c646dbfd51217609"
           }
         ],
         "sourceNote": "The current resolved six Pi packages are 1.11.0, declare MIT and the same earendil-works/pi repository (commit 968e93846beaa5c881d32ed95dd8b7be072e323f). Installed 1.11.0 pi-ai and pi-durable LICENSE bytes exactly match LICENSES/pi-runtime-1.11.0-MIT.txt; supplement all six 1.11.0 package records with those unchanged original bytes, including packages whose tarballs omit the notice. Transitive @earendil-works/pi-images@0.1.1 ships its own upstream LICENSE directly in its tarball. pi-agent-core remains absent from the runtime dependency graph and is not added.",
@@ -20661,9 +20668,9 @@
     },
     "lockfile": {
       "file": "pnpm-lock.yaml",
-      "sha256": "9127ad867be3a88c0e392701ce98dd9d2df4c1203144df1bb93676357cc39e50",
+      "sha256": "274a733abcabaf0514609f50cca7c4fb3e59a8e96f1b708d6077d539ac1b7b36",
       "installedFile": "node_modules/.pnpm/lock.yaml",
-      "installedSha256": "bfcdd44ef804a595eed98ecceb7b1d014b262d318e0fcb853e90078311080a8d",
+      "installedSha256": "202b68580c20c1bae50a1669a93015db6efa7b33a9550b26dc76a748a981844a",
       "byteIdentical": false
     }
   }

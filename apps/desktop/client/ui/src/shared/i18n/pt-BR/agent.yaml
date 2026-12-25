@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "Sem registros estruturados de ferramentas para este lote."
   batchReportExpandFull: "Mostrar saída completa"
   batchReportCollapse: "Recolher"
-  attachPattern: "Padrão estrutural"
   reviewContinue: "Continuar"
   reviewAbort: "Abortar"
   reviewAcceptFinal: "Aceitar versão final"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: Direta ativa
     runningTvdShort: TVD ativa
     runningTavernShort: "Tavern ativa"
-    unconfigured: "Conectar modelo"
-    tooltipUnconfigured: "Nenhum provedor de modelo configurado ainda. Clique para configurar em Configurações."
   interrupted:
     breakdownEnhanced: "{count} meta(s) avançada(s) pausada(s)"
     singleEnhancedTitle: "1 meta de geração avançada ({family}) pausada aguardando continuação"
