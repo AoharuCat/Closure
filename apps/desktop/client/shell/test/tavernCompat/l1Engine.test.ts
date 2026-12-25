@@ -213,7 +213,7 @@ describe('tavernCompat L1 macroEngine', () => {
         '{{setvar::score::10}}{{addvar::score::5}}Score={{getvar::score}}',
         '{{setvar::tag::alpha}}{{addvar::tag::-beta}}Tag={{getvar::tag}}',
         'Pick={{random::sword::spear::bow}}',
-        'A   {{trim}}   B',
+        'A\n\n{{trim}}\n\nB',
       ].join('\n'),
       {
         user: 'Qingyu',
@@ -554,15 +554,10 @@ describe('tavernCompat L1 promptManager', () => {
       { role: 'tool' as const, tool_call_id: 'call_1', content: '{"ok":true}' },
     ];
 
-    for (const mode of [
-      'none',
-      'merge',
-      'semi',
-      'strict',
-      'merge_tools',
-      'semi_tools',
-      'strict_tools',
-    ] as const) {
+    // SillyTavern prompt-converters.js parity:
+    // - *_tools modes and `none` strictly preserve assistant(tool_calls) -> tool adjacency.
+    // - Non-*_tools modes (`merge`/`semi`/`strict`) strip `tool_calls` and convert `tool` -> `user`.
+    for (const mode of ['none', 'merge_tools', 'semi_tools', 'strict_tools'] as const) {
       const res = compileTavernPrompt(asset, {
         markers: { chatHistory: historyWithTools },
         postProcessing: mode,
@@ -572,14 +567,19 @@ describe('tavernCompat L1 promptManager', () => {
       expect(callIdx).toBeGreaterThan(-1);
       expect(res.messages[callIdx + 1]?.role).toBe('tool');
       expect(res.messages[callIdx + 1]?.tool_call_id).toBe('call_1');
-      if (
-        mode === 'semi' ||
-        mode === 'strict' ||
-        mode === 'semi_tools' ||
-        mode === 'strict_tools'
-      ) {
+      if (mode === 'semi_tools' || mode === 'strict_tools')
         expect(res.kvCacheHint.postHistorySystemCount).toBe(0);
-      }
+    }
+    for (const mode of ['merge', 'semi', 'strict'] as const) {
+      const res = compileTavernPrompt(asset, {
+        markers: { chatHistory: historyWithTools },
+        postProcessing: mode,
+      });
+      expect(res.messages.some((m) => m.role === 'tool' || Boolean(m.tool_calls?.length))).toBe(
+        false,
+      );
+      if (mode === 'semi' || mode === 'strict')
+        expect(res.kvCacheHint.postHistorySystemCount).toBe(0);
     }
 
     const strictStart = compileTavernPrompt(asset, {

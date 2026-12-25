@@ -110,10 +110,7 @@ const MATCH_SENTINEL = '\uE002CLOSURE_REGEX_MATCH\uE003';
 const REPLACEMENT_TOKEN_RX =
   /\uE002CLOSURE_REGEX_MATCH\uE003|\$(?:\$|&|<([a-zA-Z0-9_]+)>|(\d{1,2}))/g;
 
-/**
- * Generic feature classifier distinguishing HTML/CSS frontend UI card templates
- * from pure text cleaning/unwrapping regexes (zero preset-name hardcoding).
- */
+/** Generic feature classifier distinguishing HTML/CSS frontend UI card templates from pure text regexes. */
 export function isHtmlCardRegexReplacement(replaceString: string): boolean {
   if (!replaceString) return false;
   return HTML_CARD_TAG_RE.test(replaceString);
@@ -183,7 +180,9 @@ function resolveScriptExecutionMode(
   } else if (isMarkdown) {
     if (!mdOnly) return 'skip';
   } else if (isPrompt) {
-    if (!prOnly) return 'skip';
+    if (!prOnly && (ctx.placement !== TAVERN_REGEX_PLACEMENT.WORLD_INFO || mdOnly)) {
+      return 'skip';
+    }
   } else if (mdOnly || prOnly) {
     // AI output dual-channel semantic alignment:
     // For placement=AI_OUTPUT with markdownOnly=true, pure text cleaning/unwrapping rules apply to
@@ -209,7 +208,7 @@ function resolveScriptExecutionMode(
     if (
       typeof script.minDepth === 'number' &&
       Number.isFinite(script.minDepth) &&
-      script.minDepth >= 0 &&
+      script.minDepth >= -1 &&
       ctx.depth < script.minDepth
     ) {
       return 'skip';
@@ -217,7 +216,7 @@ function resolveScriptExecutionMode(
     if (
       typeof script.maxDepth === 'number' &&
       Number.isFinite(script.maxDepth) &&
-      script.maxDepth >= 0 &&
+      script.maxDepth >= -1 &&
       ctx.depth > script.maxDepth
     ) {
       return 'skip';

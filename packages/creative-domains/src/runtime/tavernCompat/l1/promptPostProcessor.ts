@@ -1,4 +1,18 @@
-import type { TavernPromptPostProcessing } from '@closure/shared-contracts';
+import {
+  convertToSingleUserMessage,
+  ensureStrictUserStart,
+  isSquashExcludedMessage,
+  isToolPreservingPostProcessing,
+  stripToolsForNonToolMode,
+  type ExtendedPromptPostProcessing,
+} from './promptPostProcessorConverters';
+
+export {
+  ST_SQUASH_EXCLUDED_SOURCE_IDS,
+  adjustIndexForToolAdjacency,
+  isToolPreservingPostProcessing,
+  type ExtendedPromptPostProcessing,
+} from './promptPostProcessorConverters';
 
 export type CompiledMessageRole = 'system' | 'user' | 'assistant' | 'tool';
 export type PromptCacheZone = 'static_prefix' | 'chat_history' | 'dynamic_depth1' | 'post_history';
@@ -11,16 +25,13 @@ export interface CompiledPromptMessage {
   tool_call_id?: string;
   sourceIds: string[];
   cacheZone: PromptCacheZone;
+  squashExcluded?: boolean;
 }
 
 export interface KvCacheSplitHint {
-  /** Exclusive index ending the immutable static prefix (`messages.slice(0, staticPrefixEndIndex)`). */
   staticPrefixEndIndex: number;
-  /** First index of `dynamic_depth1` injected blocks (`-1` if none). */
   dynamicDepth1StartIndex: number;
-  /** Count of `system` messages appearing after the first non-system message (`PostSys`). */
   postHistorySystemCount: number;
-  /** True when no `dynamic_depth1` injection sits before `staticPrefixEndIndex`. */
   staticPrefixPreserved: boolean;
 }
 
@@ -38,20 +49,6 @@ export function isProtectedToolMessage(msg: {
   return msg.role === 'tool' || isToolBearingAssistant(msg);
 }
 
-/** Never split an `assistant(tool_calls) -> tool+` cluster during in-chat depth splicing. */
-export function adjustIndexForToolAdjacency(
-  history: readonly CompiledPromptMessage[],
-  rawIdx: number,
-): { index: number; relocated: boolean } {
-  const clamped = Math.max(0, Math.min(history.length, rawIdx));
-  if (clamped > 0 && clamped < history.length && history[clamped]!.role === 'tool') {
-    let idx = clamped;
-    while (idx < history.length && history[idx]!.role === 'tool') idx++;
-    return { index: idx, relocated: true };
-  }
-  return { index: clamped, relocated: false };
-}
-
 function crossesStaticDynamicBoundary(a: PromptCacheZone, b: PromptCacheZone): boolean {
   return (
     (a === 'static_prefix' && b === 'dynamic_depth1') ||
@@ -59,6 +56,7 @@ function crossesStaticDynamicBoundary(a: PromptCacheZone, b: PromptCacheZone): b
   );
 }
 
+/** SillyTavern `squashSystemMessages` with ST exclusion list. */
 export function squashConsecutiveSystemMessages(
   messages: readonly CompiledPromptMessage[],
 ): CompiledPromptMessage[] {
@@ -67,10 +65,8 @@ export function squashConsecutiveSystemMessages(
     const prev = out[out.length - 1];
     if (
       prev &&
-      prev.role === 'system' &&
-      msg.role === 'system' &&
-      !prev.name &&
-      !msg.name &&
+      !isSquashExcludedMessage(prev) &&
+      !isSquashExcludedMessage(msg) &&
       prev.cacheZone === msg.cacheZone
     ) {
       out[out.length - 1] = {
@@ -122,25 +118,31 @@ export function mergeSameRoleMessages(
 
 export function applyPostProcessing(
   messages: readonly CompiledPromptMessage[],
-  mode: TavernPromptPostProcessing | undefined,
+  mode: ExtendedPromptPostProcessing | undefined,
   newChatPrompt: string | undefined,
 ): CompiledPromptMessage[] {
   const normalized = mode ?? 'none';
   if (normalized === '' || normalized === 'none') {
     return messages.map((m) => ({ ...m, sourceIds: [...m.sourceIds] }));
   }
+
+  const working = isToolPreservingPostProcessing(normalized)
+    ? messages.map((m) => ({ ...m, sourceIds: [...m.sourceIds] }))
+    : stripToolsForNonToolMode(messages);
+
+  if (normalized === 'single') {
+    return convertToSingleUserMessage(working);
+  }
   if (normalized === 'merge' || normalized === 'merge_tools') {
-    return mergeSameRoleMessages(messages);
+    return mergeSameRoleMessages(working);
   }
 
   let seenNonSystem = false;
-  const converted = messages.map((msg) => {
+  const converted = working.map((msg) => {
     if (msg.role !== 'system') {
       seenNonSystem = true;
       return { ...msg, sourceIds: [...msg.sourceIds] };
     }
-    // Convert post-history or dynamic_depth1 system messages to `user` so leading
-    // static_prefix system stays immutable (PostSys === 0, zero KV-Cache invalidation).
     return seenNonSystem || msg.cacheZone === 'dynamic_depth1'
       ? { ...msg, role: 'user' as const, sourceIds: [...msg.sourceIds] }
       : { ...msg, sourceIds: [...msg.sourceIds] };
@@ -149,16 +151,7 @@ export function applyPostProcessing(
   const merged = mergeSameRoleMessages(converted);
   if (normalized === 'semi' || normalized === 'semi_tools') return merged;
 
-  const firstNonSysIdx = merged.findIndex((m) => m.role !== 'system');
-  if (firstNonSysIdx !== -1 && merged[firstNonSysIdx]!.role === 'assistant') {
-    merged.splice(firstNonSysIdx, 0, {
-      role: 'user',
-      content: newChatPrompt?.trim() || '[Start a new Chat]',
-      sourceIds: ['strict_placeholder_user'],
-      cacheZone: 'chat_history',
-    });
-  }
-  return merged;
+  return ensureStrictUserStart(merged, newChatPrompt);
 }
 
 export function computeKvCacheHint(messages: readonly CompiledPromptMessage[]): KvCacheSplitHint {

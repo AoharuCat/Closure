@@ -1,75 +1,31 @@
-export {
-  computeSha256Hex,
-  parseTavernImportJson,
-  parseTavernPresetJson,
-  parseTavernStandaloneRegexJson,
-  parseTavernStandaloneScriptJson,
-  serializeTavernPresetToRawJson,
-  type ParseTavernAssetOptions,
-  type ParsedTavernImport,
-} from './presetParser';
-
-export {
-  createMacroScope,
-  evaluateMacros,
-  MacroScope,
-  type MacroContext,
-  type MacroDiagnostic,
-  type MacroEvaluationResult,
-} from './macroEngine';
-
-export {
-  detectRemoteScriptInjectorUrls,
-  inspectPresetExtensions,
-  type PresetExtensionInspectionResult,
-} from './presetExtensionDetector';
-
-export {
-  applyRegexScripts,
-  escapeRegexLiteral,
-  isHtmlCardRegexReplacement,
-  parseFindRegex,
-  TAVERN_REGEX_PLACEMENT,
-  TAVERN_REGEX_SUBSTITUTE,
-  type ExtractedHtmlCardNote,
-  type RegexApplyContext,
-  type RegexApplyResult,
-  type RegexDiagnostic,
-  type TavernRegexPlacement,
-  type TavernRegexScriptInput,
-} from './regexEngine';
-
-export {
-  BUILTIN_ST_MARKERS,
-  compileTavernPrompt,
-  resolvePromptOrder,
-  type ChatHistoryMessageInput,
-  type CompiledMessageRole,
-  type CompiledPromptMessage,
-  type KvCacheSplitHint,
-  type PromptCacheZone,
-  type PromptCompileMode,
-  type PromptCompileOptions,
-  type PromptCompileResult,
-  type ResolvedPromptOrderItem,
-  type RoleRoutingFilterInput,
-  type TavernMarkerContentMap,
-} from './promptManager';
-
+export * from './presetParser';
+export * from './macroEngine';
+export { VARIABLE_MUTATING_MACRO_RE } from './macroExtensions';
+export * from './presetExtensionDetector';
+export * from './regexEngine';
+export * from './promptManager';
 export {
   BREAK_ONLY_STRIPPED_CATEGORIES,
   extractBreakOnlyRescueBlockContent,
   type BreakOnlyBlockExtractionResult,
 } from './promptRoleFilter';
-
+export * from './paramAdapter';
 export {
-  TAVERN_DECODING_SAMPLING_KEYS,
-  adaptTavernParams,
-  collectPresetRuntimeParamKeys,
-  filterSamplingOnlySource,
-  type AdaptedModelParams,
-  type ClippedParamDiagnostic,
-  type ParamAdapterModelCapabilities,
-  type TavernParamSource,
-  type TavernTargetProtocol,
-} from './paramAdapter';
+  parsePureXmlShellTag,
+  pruneEmptyXmlShellSequence,
+  type ParsedXmlShellTag,
+  type XmlShellPruneResult,
+  type XmlShellSequenceNode,
+} from './xmlShellPruner';
+export {
+  dryRunCompileTavernPreset,
+  estimateTokensCjkAware,
+  type DryRunCompileInput,
+  type DryRunCompileResult,
+  type DryRunCompiledMessage,
+  type DryRunEntryStatus,
+  type DryRunMessageZone,
+  type DryRunPromptEntry,
+} from './dryRunInspector';
+export * from './promptPostProcessor';
+export { TAVERN_NAMES_BEHAVIOR, shouldPromptTrigger } from './promptStHelpers';
