@@ -93,8 +93,6 @@ export interface MainShutdownCoordinatorDeps {
   readonly finishEmbeddingQuit: () => Promise<void>;
   /** Gracefully cancel & await any active DerivedIndexBus work without lazy-opening SQLite. */
   readonly disposeDerivedIndexBus?: () => Promise<void>;
-  /** Gracefully shut down the dedicated ClosureComputeWorker BEFORE SQLite closes. */
-  readonly disposeComputeWorker?: () => Promise<void>;
   /** Abort & boundedly drain active VisualPipelineService jobs before SQLite closes. */
   readonly disposeVisualPipeline?: () => Promise<void>;
 
@@ -261,7 +259,6 @@ export function createMainShutdownCoordinator(
         return undefined;
       }
     };
-    const computeWorkerDrain = startBestEffort('disposeComputeWorker', deps.disposeComputeWorker);
     const visualPipelineDrain = startBestEffort(
       'disposeVisualPipeline',
       deps.disposeVisualPipeline,
@@ -285,7 +282,7 @@ export function createMainShutdownCoordinator(
     } catch {
       hasPendingBackups = false;
     }
-    if (!forceKillPromise && !visualPipelineDrain && !computeWorkerDrain && !hasPendingBackups) {
+    if (!forceKillPromise && !visualPipelineDrain && !hasPendingBackups) {
       finishFailedQuit();
       return;
     }
@@ -311,7 +308,6 @@ export function createMainShutdownCoordinator(
       });
     };
     const pendingTasks: Array<Promise<void>> = [];
-    if (computeWorkerDrain) pendingTasks.push(boundedStep(computeWorkerDrain, forceKillBudgetMs));
     if (visualPipelineDrain) pendingTasks.push(boundedStep(visualPipelineDrain, forceKillBudgetMs));
     if (forceKillPromise) pendingTasks.push(boundedStep(forceKillPromise, forceKillBudgetMs));
     if (hasPendingBackups) {
@@ -694,16 +690,6 @@ export function createMainShutdownCoordinator(
                 deps.logger.warn(
                   { err: errorMessage(error) },
                   'disposeDerivedIndexBus on quit failed',
-                );
-              }
-            }
-            if (deps.disposeComputeWorker) {
-              try {
-                await deps.disposeComputeWorker();
-              } catch (error) {
-                deps.logger.warn(
-                  { err: errorMessage(error) },
-                  'disposeComputeWorker on quit failed',
                 );
               }
             }

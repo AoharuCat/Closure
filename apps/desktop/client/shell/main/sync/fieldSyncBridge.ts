@@ -21,10 +21,10 @@ import {
 } from '@closure/shared-contracts';
 import {
   FIELD_TO_KEY,
+  createEmptyProjectDocument,
   loadProjectWithQuarantine,
   saveProject,
   prepareProjectSave,
-  bootstrapProjectFromMeta,
 } from './localProjectRepository';
 import type { ProjectQuarantineInfo } from './localProjectRepository';
 import { assembleShardedProjectSync, isShardedProjectRecord } from './projectCanonShards';
@@ -52,7 +52,10 @@ function loadProjectForFieldEdit(projectPath: string) {
   }
   if (recovery)
     throw new Error(`project-edit/recovery-required: ${path.join(recoveryDir, recovery)}`);
-  return { project: bootstrapProjectFromMeta(projectPath), quarantined: null };
+  return {
+    project: createEmptyProjectDocument(path.basename(projectPath), 'novel'),
+    quarantined: null,
+  };
 }
 
 export class FieldVersionConflictError extends Error {

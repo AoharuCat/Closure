@@ -509,8 +509,7 @@ export async function duplicateProject(
     }
     await admitRegisteredProjectIdentity(sourcePath);
     return await withProjectLock(sourcePath, async () => {
-      const { createEmptyProjectDocument, loadProject, migrateLegacyProjectJson, saveProject } =
-        await import('../sync');
+      const { createEmptyProjectDocument, loadProject, saveProject } = await import('../sync');
       const sourceVerified = await loadVerifiedProjectDocument(sourcePath, registration);
       // quarantine-notify：生命周期操作前的加载判腐隔离也推通知（renderer 按工程去重）。
       if (sourceVerified.quarantined)
@@ -528,9 +527,7 @@ export async function duplicateProject(
       allowPath(targetPath);
 
       const document =
-        migrateLegacyProjectJson(targetPath) ??
-        loadProject(targetPath) ??
-        createEmptyProjectDocument(name, registration.type);
+        loadProject(targetPath) ?? createEmptyProjectDocument(name, registration.type);
       const next = structuredClone(document);
       const now = new Date().toISOString();
       const coverImage = remapProjectFile(document.meta.cover_image, sourcePath, targetPath);

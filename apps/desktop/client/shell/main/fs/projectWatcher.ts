@@ -20,6 +20,12 @@ import { assertSafePath } from '../core/pathGuard';
 import { notifyUI } from '../core/toolNotify';
 import { getLogger } from '../logger';
 import { reportExternalChangeObservation } from './sourceObserver';
+import {
+  invalidateCanonShardSerializationCache,
+  isCanonShardFilePath,
+  setCanonShardSelfWriteNotifier,
+} from '../sync/projectCanonShards';
+import { PROJECT_FILE, invalidateParsedProjectDocumentCache } from '../sync/projectDocumentCache';
 
 let activeWatcher: DirWatcher | null = null;
 let activeDir: string | null = null;
@@ -113,8 +119,26 @@ function scheduleNotify() {
     if (!projectPath) return;
     // task2 source lifecycle（S3）：外改 intake——watcher 面只承载未被自写抑制吞掉的变更
     // （best-effort 输入，不是保证每个事件到达；重开对账兜底）。intake 内部 try/catch，
-    // 观察失败永不阻断 UI 刷新主流程。只映射 project.yaml 与 chapters/*.md 两个 owned 域。
-    for (const rel of paths) reportExternalChangeObservation(projectPath, rel);
+    // 观察失败永不阻断 UI 刷新主流程。只映射 project.yaml（含 canon/*.yaml 分片）与 chapters/*.md 两个 owned 域。
+    let projectDocChanged = false;
+    let observedProjectDoc = false;
+    for (const rel of paths) {
+      const normalized = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (normalized === PROJECT_FILE || isCanonShardFilePath(normalized)) {
+        projectDocChanged = true;
+        if (!observedProjectDoc) {
+          observedProjectDoc = true;
+          invalidateParsedProjectDocumentCache(path.join(projectPath, PROJECT_FILE));
+          invalidateCanonShardSerializationCache(projectPath);
+          reportExternalChangeObservation(projectPath, PROJECT_FILE);
+        }
+        continue;
+      }
+      reportExternalChangeObservation(projectPath, rel);
+    }
+    if (projectDocChanged) {
+      notifyUI({ type: 'outline:changed', projectPath });
+    }
     // Emit the concrete changed paths so the renderer can reload exactly the
     // affected open tabs (and detect external edits/deletes). An empty `paths`
     // (filename unavailable on some platforms) still triggers a tree rescan.
@@ -128,6 +152,7 @@ export function watchProject(projectDir: string): void {
   if (activeDir === resolved && activeWatcher) return;
 
   unwatchProject();
+  setCanonShardSelfWriteNotifier(registerSelfWrite);
 
   try {
     activeWatcher = watchDir(resolved, (_event, filename) => {

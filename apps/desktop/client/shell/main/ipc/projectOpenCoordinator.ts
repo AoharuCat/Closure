@@ -19,6 +19,7 @@ import {
 import { isEmbeddingSweepInflight } from '../db/embeddingSweepGate';
 import { SHOWCASE_SANDBOX_PROJECT_ID, getProject } from '../db/projectRepository';
 import { migrateLegacyResearchV1ToInquiry } from '../db/researchV1ToInquiryMigration';
+import { migrateProjectToCanonShards } from '../sync/projectShardMigration';
 import { DeepInquirySqliteStore } from '../runtime/deepInquiry/sqliteStore';
 import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import * as sdkNwmProduction from '../graphRag/applicationProduction';
@@ -184,6 +185,24 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
       session.completedAt = Date.now();
       emitSessionProgress(session, 'ready', undefined, undefined, true);
       return;
+    }
+
+    // Stage 2B.0: Idempotent convert-once migration to v2 canon shards (never runs on `00000` sandbox).
+    if (
+      !isShowcaseSandboxTarget({ projectId: resolvedProjectId, projectDir: session.resolvedPath })
+    ) {
+      if (
+        !(await runStep(
+          () =>
+            migrateProjectToCanonShards(session.resolvedPath, {
+              projectId: resolvedProjectId || undefined,
+              runWithProjectLock: (dir, fn) =>
+                isProjectLockHeld(dir) ? Promise.resolve(fn()) : withProjectLock(dir, fn),
+            }),
+          'canon-shard convert-once migration failed - continuing',
+        ))
+      )
+        return;
     }
 
     // Stage 2B.1: Yielding source reconciliation (merged single SQLite transaction).

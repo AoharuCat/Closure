@@ -430,10 +430,6 @@ export default defineConfig(
                   shellDir,
                   'main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
                 ),
-                closureComputeWorker: path.resolve(
-                  shellDir,
-                  'main/workers/closureComputeWorker.ts',
-                ),
               },
               formats: ['cjs'],
             },

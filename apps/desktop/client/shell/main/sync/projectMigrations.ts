@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
 import type { z } from 'zod';
 import { projectDocumentSchema, type CreativeFieldKey } from '@closure/shared-contracts';
 import { normalizePromiseProjectInput } from '@closure/shared-contracts/server';
@@ -23,15 +21,6 @@ export const FIELD_TO_KEY: Record<CreativeFieldKey, string> = {
   creative_preferences: 'creative_preferences',
 };
 
-export const LEGACY_META_FILE = 'project.json';
-const META_STRING_FIELDS = [
-  'logline',
-  'synopsis',
-  'genre',
-  'theme',
-  'writing_style',
-  'tone',
-] as const;
 const PYAML_TIMESTAMP_RE =
   /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d+))?(?: ?(?:\+00:00|Z))?$/;
 
@@ -219,39 +208,4 @@ export function repairMetaDefaults(doc: Record<string, any>): void {
   if (typeof m.updated_at !== 'string') m.updated_at = now;
   if (!doc.storyboard || typeof doc.storyboard !== 'object') doc.storyboard = { shots: [] };
   if (!Array.isArray(doc.storyboard.shots)) doc.storyboard.shots = [];
-}
-
-export function readLegacyMeta(projectPath: string): {
-  name?: string;
-  type?: 'novel' | 'script';
-  extra: Record<string, string>;
-} {
-  const result: { name?: string; type?: 'novel' | 'script'; extra: Record<string, string> } = {
-    extra: {},
-  };
-  try {
-    const metaPath = path.join(projectPath, LEGACY_META_FILE);
-    if (!existsSync(metaPath)) return result;
-    const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as Record<string, unknown>;
-    if (typeof meta.name === 'string' && meta.name.trim()) result.name = meta.name;
-    if (meta.type === 'script' || meta.type === 'novel') result.type = meta.type;
-    for (const key of META_STRING_FIELDS) {
-      const v = meta[key];
-      if (typeof v === 'string' && v.trim()) result.extra[key] = v;
-    }
-    if (typeof meta.coverImage === 'string' && meta.coverImage.trim())
-      result.extra.cover_image = meta.coverImage;
-    if (typeof meta.projectId === 'string' && meta.projectId.trim())
-      result.extra.project_id = meta.projectId;
-  } catch {
-    // 读不出/损坏的 project.json 当作不存在处理，用目录名兜底。
-  }
-  return result;
-}
-
-export function bootstrapProjectFromMeta(projectPath: string): ProjectDocument {
-  const legacy = readLegacyMeta(projectPath);
-  const name = legacy.name ?? path.basename(projectPath);
-  const type = legacy.type ?? 'novel';
-  return createEmptyProjectDocument(name, type, legacy.extra);
 }

@@ -2069,10 +2069,6 @@ const shutdownCoordinator = createMainShutdownCoordinator({
     )
       await (await import('./db/derivedIndexBus')).disposeDerivedIndexBus();
   },
-  disposeComputeWorker: async () => {
-    const mod = await import('./workers/computeWorkerClient');
-    if (mod.hasActiveClosureComputeWorker()) await mod.disposeClosureComputeWorker(1_500);
-  },
   disposeVisualPipeline: async () => {
     await featureRegistry.disposeActivated('global-drain');
   },
