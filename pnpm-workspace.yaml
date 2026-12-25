@@ -2,6 +2,7 @@ packages:
   - apps/desktop/*
   - apps/desktop/client/*
   - packages/*
+  - packages/native-core/npm/*
   - "apps/desktop/client/shell/main/runtime/cliBridge/claudeCode/sdk-runtime"
   - apps/diagnostics-worker
 

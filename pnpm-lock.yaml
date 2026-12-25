@@ -261,6 +261,9 @@ importers:
 
   apps/desktop/agent:
     dependencies:
+      '@closure/native-core':
+        specifier: workspace:*
+        version: link:../../../packages/native-core
       '@closure/shared-contracts':
         specifier: workspace:*
         version: link:../../../packages/shared-contracts
@@ -596,6 +599,39 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.3.0(@napi-rs/canvas@1.2.0)(@noble/hashes@1.8.0))(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/native-core:
+    optionalDependencies:
+      '@closure/native-core-darwin-arm64':
+        specifier: workspace:*
+        version: link:npm/darwin-arm64
+      '@closure/native-core-darwin-x64':
+        specifier: workspace:*
+        version: link:npm/darwin-x64
+      '@closure/native-core-linux-arm64-gnu':
+        specifier: workspace:*
+        version: link:npm/linux-arm64-gnu
+      '@closure/native-core-linux-x64-gnu':
+        specifier: workspace:*
+        version: link:npm/linux-x64-gnu
+      '@closure/native-core-win32-arm64-msvc':
+        specifier: workspace:*
+        version: link:npm/win32-arm64-msvc
+      '@closure/native-core-win32-x64-msvc':
+        specifier: workspace:*
+        version: link:npm/win32-x64-msvc
+
+  packages/native-core/npm/darwin-arm64: {}
+
+  packages/native-core/npm/darwin-x64: {}
+
+  packages/native-core/npm/linux-arm64-gnu: {}
+
+  packages/native-core/npm/linux-x64-gnu: {}
+
+  packages/native-core/npm/win32-arm64-msvc: {}
+
+  packages/native-core/npm/win32-x64-msvc: {}
 
   packages/novelai-core: {}
 
