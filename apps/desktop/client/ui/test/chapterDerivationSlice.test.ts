@@ -197,7 +197,7 @@ describe('reExtractChapterDerivation（重提取动作面）', () => {
     });
     await store.getState().reExtractChapterDerivation('ch-1');
     expect(store.getState().setPendingPatch).not.toHaveBeenCalled();
-    expect(toastMessages().some((m) => m.includes('已自动落盘'))).toBe(true);
+    expect(toastMessages().some((m) => m.includes('已自动保存'))).toBe(true);
   });
 
   it('retains a legacy unarchived result verbatim without replacing existing memory drafts or claiming archive success', async () => {

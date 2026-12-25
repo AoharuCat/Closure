@@ -83,7 +83,7 @@ modelRoles:
   enhancedRoleTvdModel: TVD 执行模型
   enhancedRoleSeparator: 、
   enhancedTitle: 增强生成与内容分级策略
-  enhancedDescription: 手动强制与 S/V 强度自动触发默认关闭，前置 R18 直触、落盘打标与安全拒答兜底默认开启（需配好可用直出或裁判模型才实际激活）。配置保存后仅对后续新发起的生成任务生效，不会中途更改已在运行的任务。
+  enhancedDescription: 手动强制与 S/V 强度自动触发默认关闭，前置 R18 直触、保存后打标与安全拒答兜底默认开启（需配好可用直出或裁判模型才实际激活）。配置保存后仅对后续新发起的生成任务生效，不会中途更改已在运行的任务。
   enhancedResetDefault: 恢复默认关闭
   enhancedScopeNote: 强度轴采用 Closure 自有 {rubric} 标准（成人强度 S0–S4 与暴力强度 V0–V3 相互独立，不等同于 G / PG-13 / R18 等任何官方年龄分级）。分类失败不会旁路直出或静默降级；目标完成裁判仅对照原始任务要求判定「已完成 / 未完成」二值结果。
   enhancedReadinessMissingHeading: 待补齐配置与快捷跳转：
@@ -93,7 +93,7 @@ modelRoles:
   enhancedReadinessJumpApi: 前往「设置 › 模型 · 云端 API 与账号」
   enhancedReadinessJumpLocal: 前往「设置 › 模型 · 本地离线引擎」
   enhancedLeaveDiscardTitle: 放弃增强生成未保存的更改？
-  enhancedLeaveDiscardBody: 增强生成策略还有未保存的草稿，离开后会丢失这些未落盘的改动。
+  enhancedLeaveDiscardBody: 增强生成策略还有未保存的草稿，离开后会丢失这些未保存的改动。
   enhancedLeaveDiscardAction: 放弃并离开
   tvdExpanderDirectTitle: TVD 专属选模与直出候选扩展（直出模式下可选）
   tvdExpanderDirectDesc: 当前处于「无审查/低审查模型直出」模式，日常只需配置上方直出模型即可；如需补充额外候选或预配置 TVD 切回模型，可展开调整。
@@ -120,7 +120,7 @@ modelRoles:
   enhancedTrackAllAgesTitle: 全年龄 / 公开正文
   enhancedTrackR18Title: R18 / 解限番外
   enhancedTrackAllAgesDesc: 适用于纯全年龄作品及双轨作品的公开正文，默认「无审查模型直出」，仅在遇安全拒答时自动兜底，不触发 R18 直触，工作台胶囊保持中性「增强：待命」。
-  enhancedTrackR18Desc: 适用于 R18 作品及双轨作品的解限番外，默认「酒馆预设与插件兼容」并开启 R18 标签直触与落盘后自动分级缓存；可在「无审查直出 / 酒馆预设 / 严格达标」间独立切换，绝不影响全年龄与公开正文。
+  enhancedTrackR18Desc: 适用于 R18 作品及双轨作品的解限番外，默认「酒馆预设与插件兼容」并开启 R18 标签直触与保存后自动分级缓存；可在「无审查直出 / 酒馆预设 / 严格达标」间独立切换，绝不影响全年龄与公开正文。
   enhancedTrackCurrentProjectBadge: 当前作品
   enhancedTrackCurrentMainlineBadge: 当前·正文
   enhancedTrackCurrentExtraBadge: 当前·番外
@@ -169,8 +169,8 @@ modelRoles:
   enhancedPreflightHeading: 前置分级、打标与安全拦截兜底
   r18TagDirectTriggerTitle: 遇到 R18 显式标签直接触发增强生成
   r18TagDirectTriggerDesc: 章节或上下文带有显式 R18 标签时免去语义判断调用，零延迟直接切入增强生成。
-  postGenerationTaggingTitle: 生成落盘后自动分级打标并缓存
-  postGenerationTaggingDesc: 成稿落盘后自动按分级标准写入尺度标签缓存，后续调用直接复用免重复判断。
+  postGenerationTaggingTitle: 生成保存后自动分级打标并缓存
+  postGenerationTaggingDesc: 成稿保存后自动按分级标准写入尺度标签缓存，后续调用直接复用免重复判断。
   enhancedManualTitle: 手动强制开启增强生成
   enhancedManualDesc: 开启后，后续受支持的生成任务默认进入当前所选增强执行模式（TVD 模式需指定成败裁判，无审查直出模式免成败裁判）。
   sexAutoTitle: 按成人内容强度自动触发
@@ -452,7 +452,7 @@ embeddingSettings:
     artifact-verification-failed: 本地检索模型文件校验未通过，请重新下载
     artifact-not-verified: 本地检索模型文件尚未通过完整性校验
     artifact-catalog-invalid: 本地检索模型目录清单标识无效，请刷新状态后重试
-    artifact-publish-failed: 本地模型文件落盘安装失败，请检查磁盘权限后重试
+    artifact-publish-failed: 本地模型文件保存安装失败，请检查磁盘权限后重试
     artifact-publish-restore-failed: 模型安装失败且回滚旧版本时发生异常，请重新校验或重新下载
     embedding-busy: 检索模型正在加载或执行其他操作，请稍候重试
     embedding-source-scope-empty: 当前尚无可建索引的文本来源
@@ -668,7 +668,7 @@ rerankerResource:
     artifact-range-corrupt: 断点续传分段校验异常，已清理临时分片，请重试下载。
     artifact-invalid: 本地重排模型文件校验未通过，请重新检查或重新下载。
     artifact-catalog-invalid: 本地重排模型目录清单标识无效，请检查资源状态后重试。
-    artifact-publish-failed: 本地重排模型文件落盘安装失败，请检查磁盘权限后重试。
+    artifact-publish-failed: 本地重排模型文件保存安装失败，请检查磁盘权限后重试。
     artifact-publish-restore-failed: 模型安装失败且回滚旧版本时发生异常，请重新检查或重新下载。
     runtime-failed: 本地重排推理工作进程异常退出，请重新加载或重启应用。
   roleTag: 检索精排

@@ -41,7 +41,7 @@ export const TOUR_STEPS: readonly TourStepDefinition[] = [
     titleZh: '立项总览、流派联动与防写崩护栏',
     titleEn: 'Project Overview, Genre Presets & Guardrails',
     bodyZh:
-      '查看《魔法少女米浴》的双轨连载配置与六大防写崩护栏（战力/经济上限、世界铁律、禁词表与分卷规划）；开新书时还可在此一键联动流派模板，并搭配左侧「手艺」全局知识与预设中心统一全书文风标尺。',
+      '查看《魔法少女米浴》的双轨连载配置与六大防写崩护栏（战力/经济上限、世界规则、禁词表与分卷规划）；开新书时还可在此一键联动流派模板，并搭配左侧「手艺」全局知识与预设中心统一全书文风标尺。',
     bodyEn:
       'Inspect Magical Girl Rice Shower’s dual-track setup and six anti-collapse guardrails (power/economy ceilings, world laws, forbidden terms, and volume pacing). For your own books, apply one-click genre presets here alongside the global Knowledge & Presets Center in Craft.',
     hintZh: '点击下方高亮区即可查看定位卡、流派联动与分卷规划。',
@@ -122,7 +122,7 @@ export const TOUR_STEPS: readonly TourStepDefinition[] = [
     titleZh: '执笔台、前文防剧透参考栏与视觉联动',
     titleEn: 'Writing Stage, Prior-Chapter Reference & Visual Studio',
     bodyZh:
-      '执笔第 3 章《旧钟楼的停摆指针》时，系统自动锁定第 2 章末前文基线（防剧透掉马），隔离番外剧透并以 0 费用本地去 AI 味保护角色台词与口癖；完稿后自动回写五轴世界状态，左侧「生图」原生视觉工坊亦可随时同步角色与场景视觉锚点。',
+      '执笔第 3 章《停摆的钟》时，系统自动锁定第 2 章末前文基线（防剧透掉马），隔离番外剧透并以 0 费用本地去 AI 味保护角色台词与口癖；完稿后自动回写五轴世界状态，左侧「生图」原生视觉工坊亦可随时同步角色与场景视觉锚点。',
     bodyEn:
       'Drafting Chapter 3 locks the prior-chapter baseline (end of Chapter 2) to prevent spoilers, shields interlude spoilers, and runs zero-cost local anti-cliché checks that protect character dialogue and voice. Completed chapters auto-extract world updates, and Visual Studio keeps character and scene visual anchors in sync.',
     hintZh: '可在稿件顶栏展开「参考抽屉」查看当前章事实边界，或在左侧导航探索「生图」视觉工坊。',
@@ -140,7 +140,7 @@ export const TOUR_STEPS: readonly TourStepDefinition[] = [
     titleZh: '导演工作台、多维审校与起航收官',
     titleEn: 'Director Workbench, Cited Review & Launch',
     bodyZh:
-      '在右侧导演工作台可自由切换陪伴搭档语气，检阅 11 维细纲体检、多维带引证审校与词级润色 Diff——聊天鲜活而落盘正文零串味；真实创作中还可随时召开多模型议会、运行真多开深度推演与共读工作台（多标签并行、独立影子分支合并、断点恢复）及拆书蒸馏，或从顶栏「帮助」随时重开全功能速览。',
+      '在右侧导演工作台可自由切换陪伴搭档语气，检阅 11 维细纲体检、多维带引证审校与词级润色 Diff——聊天自然而保存的正文零串味；真实创作中还可随时召开多模型议会、运行真多开深度推演与共读工作台（多标签并行、独立影子分支合并、断点恢复）及拆书蒸馏，或从顶栏「帮助」随时重开全功能速览。',
     bodyEn:
       'Switch companion tones in the right-hand Director Workbench while inspecting 11-D outline checkups, cited multi-dimensional reviews, and word-level prose diffs—expressive chat with 100% pure prose. In real books, convene the Multi-Model Council, run multi-tab Deep Inquiry & Co-Reading sessions (parallel tabs, isolated shadow-branch merges, crash recovery) and book deconstruction, or reopen the Feature Overview anytime from Help.',
     hintZh: '体验完毕后可一键退出沙盒创建你的第一部作品，或留在示范书中自由翻阅。',

@@ -4,6 +4,8 @@ import { ONBOARDING_V3_VERSION } from '@closure/shared-contracts';
 import { createEmptyAtlas } from '@closure/shared-contracts/atlas';
 import { ClosureFluentProvider } from '../src/shared/themes/ClosureFluentProvider';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useWorldStateStore } from '../src/shared/store/worldStateStore';
+import { useSourceUpdatesStore } from '../src/shared/store/sourceUpdatesStore';
 import {
   clearLastProject,
   loadLastProject,
@@ -328,9 +330,7 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     const companionBubble = screen.getByTestId('replay-companion-bubble');
     const diffCardBefore = screen.getByTestId('replay-pure-diff-text').innerHTML;
     expect(companionBubble).toHaveAttribute('data-persona', 'closure_engineer');
-    expect(companionBubble).toHaveTextContent(
-      '第 3 章《旧钟楼的停摆指针》的承重排线我已经全部跑通啦',
-    );
+    expect(companionBubble).toHaveTextContent('第 3 章《停摆的钟》的衔接和伏笔都理顺了');
     expect(screen.getByTestId('replay-card-11d')).toHaveTextContent('11 维细纲体检 · 通过');
     expect(screen.getByTestId('replay-card-k1')).toHaveTextContent(
       '前文防剧透记忆锁定（第 2 章末基线）',
@@ -351,7 +351,7 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     // Toggle to Neko Liuli: chat tone changes, downstream diff & checkup stay 100% pure!
     fireEvent.click(screen.getByTestId('replay-persona-liuli'));
     expect(companionBubble).toHaveAttribute('data-persona', 'neko_liuli');
-    expect(companionBubble).toHaveTextContent('本喵刚才趴在钟楼拱窗边把第 3 章盯完啦喵');
+    expect(companionBubble).toHaveTextContent('波旁视线停在诗集蓝蔷薇丝带上的那一拍特别抓人');
     expect(screen.getByTestId('replay-pure-diff-text').innerHTML).toBe(diffCardBefore);
     expect(screen.getByTestId('replay-pure-diff-text').textContent).not.toContain('喵');
 
@@ -1154,20 +1154,13 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
       originalRequestId: 'req-world-42',
     };
     const refreshSourceUpdateSpy = vi.fn(async () => undefined);
-    const origRunManualTick = useAppStore.getState().runManualTick;
-    const origDeleteTable = useAppStore.getState().deleteWorldCustomTable;
-    const origRefreshSourceUpdate = useAppStore.getState().refreshSourceUpdate;
-    const origLoadWorldCustomTables = useAppStore.getState().loadWorldCustomTables;
-    const origLoadWorldCustomTableDetail = useAppStore.getState().loadWorldCustomTableDetail;
-    const origLoadWorldSimDashboard = useAppStore.getState().loadWorldSimDashboard;
+    const origW = useWorldStateStore.getState();
+    const origSu = useSourceUpdatesStore.getState();
     const origEnhancedRefresh = useEnhancedGenerationRuntimeStore.getState().refresh;
     try {
-      useAppStore.setState({
-        currentProject: sandboxProject as never,
-        activePage: 'overview',
-      });
+      useAppStore.setState({ currentProject: sandboxProject as never, activePage: 'overview' });
       useEnhancedGenerationRuntimeStore.setState({ refresh: vi.fn(async () => undefined) });
-      useAppStore.setState({
+      useWorldStateStore.setState({
         worldActiveTab: 'undercurrent',
         worldSimDashboard: {
           projectId: '00000',
@@ -1215,6 +1208,8 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
         loadWorldSimDashboard: vi.fn(async () => undefined) as never,
         runManualTick: runManualTickSpy as never,
         deleteWorldCustomTable: deleteTableSpy as never,
+      });
+      useSourceUpdatesStore.setState({
         sourceUpdatesChapterId: 'ch01',
         sourceUpdatesDetailOpen: false,
         sourceUpdatesMode: 'closed',
@@ -1245,7 +1240,7 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
         screen.getByRole('tab', { name: translate('zh-CN', 'worldState.modeSystemTables') }),
       );
       act(() => {
-        useAppStore.setState({
+        useWorldStateStore.setState({
           worldCustomTables: [
             {
               tableId: 'tbl-demo',
@@ -1343,9 +1338,9 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
       expect(screen.getByTestId('world-enhanced-budget-details-btn')).toBeInTheDocument();
       fireEvent.click(screen.getByTestId('world-enhanced-budget-details-btn'));
       expect(useAppStore.getState().activePage).toBe('writing');
-      expect(useAppStore.getState().sourceUpdatesMode).toBe('batch');
-      expect(useAppStore.getState().sourceUpdatesDetailOpen).toBe(true);
-      expect(useAppStore.getState().sourceUpdatesChapterId).toBeNull();
+      expect(useSourceUpdatesStore.getState().sourceUpdatesMode).toBe('batch');
+      expect(useSourceUpdatesStore.getState().sourceUpdatesDetailOpen).toBe(true);
+      expect(useSourceUpdatesStore.getState().sourceUpdatesChapterId).toBeNull();
       expect(refreshSourceUpdateSpy).toHaveBeenCalledTimes(1);
       unmountWorld();
 
@@ -1388,13 +1383,15 @@ describe('Onboarding v2 Stage B — Sandbox Guardrails, 6-Stop Spotlight Tour & 
     } finally {
       useEnhancedGenerationRuntimeStore.setState({ refresh: origEnhancedRefresh });
       useEnhancedGenerationRuntimeStore.getState().reset();
-      useAppStore.setState({
-        runManualTick: origRunManualTick,
-        deleteWorldCustomTable: origDeleteTable,
-        refreshSourceUpdate: origRefreshSourceUpdate,
-        loadWorldCustomTables: origLoadWorldCustomTables,
-        loadWorldCustomTableDetail: origLoadWorldCustomTableDetail,
-        loadWorldSimDashboard: origLoadWorldSimDashboard,
+      useWorldStateStore.setState({
+        runManualTick: origW.runManualTick,
+        deleteWorldCustomTable: origW.deleteWorldCustomTable,
+        loadWorldCustomTables: origW.loadWorldCustomTables,
+        loadWorldCustomTableDetail: origW.loadWorldCustomTableDetail,
+        loadWorldSimDashboard: origW.loadWorldSimDashboard,
+      });
+      useSourceUpdatesStore.setState({
+        refreshSourceUpdate: origSu.refreshSourceUpdate,
         sourceUpdatesView: null,
         sourceUpdatesMode: 'closed',
         sourceUpdatesDetailOpen: false,

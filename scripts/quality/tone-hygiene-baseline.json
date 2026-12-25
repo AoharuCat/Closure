@@ -1,0 +1,18 @@
+{
+  "schema": "closure.tone-hygiene-baseline.v1",
+  "total": 67,
+  "terms": {
+    "铁律": 25,
+    "死穴": 1,
+    "焊死": 0,
+    "拍板": 33,
+    "抓手": 3,
+    "拉满": 5
+  },
+  "byGroup": {
+    "skills": 21,
+    "prompts": 9,
+    "zhCN": 27,
+    "craftKb": 10
+  }
+}

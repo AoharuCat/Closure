@@ -2079,7 +2079,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/chapterReviewSlice.test.ts",
-      "maxLines": 1587
+      "maxLines": 1586
     },
     {
       "rule": "max-test-file-lines",
@@ -2134,7 +2134,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/deepInquiryWorkbench.behavior.test.tsx",
-      "maxLines": 905
+      "maxLines": 902
     },
     {
       "rule": "max-test-file-lines",
@@ -2354,7 +2354,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/spotlightTourAndSandbox.test.tsx",
-      "maxLines": 1870
+      "maxLines": 1867
     },
     {
       "rule": "max-test-file-lines",

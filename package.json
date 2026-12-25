@@ -67,7 +67,7 @@
     "check:engineering": "node scripts/quality/check-engineering.mjs",
     "check:sanitized": "node scripts/check-sanitized.mjs",
     "codegen:ipc": "node scripts/codegen-ipc.mjs --write",
-    "check:standards": "node scripts/codegen-ipc.mjs --check && node scripts/quality/check-engineering.mjs --strict-ratchet && node scripts/quality/check-test-standards.mjs --strict-ratchet && node scripts/check-i18n-parity.mjs --require-all-10 && node scripts/i18n-sync.mjs --report-dead --fail-on-dead && node scripts/check-docs-hygiene.mjs --public-only && node --test scripts/quality/check-architecture.test.mjs scripts/quality/check-i18n-guards.test.mjs scripts/quality/check-test-standards.test.mjs && node scripts/check-sanitized.mjs",
+    "check:standards": "node scripts/codegen-ipc.mjs --check && node scripts/quality/check-engineering.mjs --strict-ratchet && node scripts/quality/check-test-standards.mjs --strict-ratchet && node scripts/check-i18n-parity.mjs --require-all-10 && node scripts/i18n-sync.mjs --report-dead --fail-on-dead && node scripts/check-docs-hygiene.mjs --public-only && node scripts/quality/check-tone-hygiene.mjs && node --test scripts/quality/check-architecture.test.mjs scripts/quality/check-i18n-guards.test.mjs scripts/quality/check-test-standards.test.mjs && node scripts/check-sanitized.mjs",
     "check:ui-probe": "node scripts/quality/ui-visual-probe.mjs",
     "verify": "node scripts/quality/check-engineering.mjs --typecheck-fast && pnpm check:standards && node scripts/check-bundle-size.mjs",
     "set-version": "node scripts/set-version.mjs",
