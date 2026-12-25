@@ -103,7 +103,7 @@ const FORBIDDEN_MORALIZING_REGEX = new RegExp(
 );
 
 describe('Preset Modernization — Style Suites, Title Presets & Card Vocab', () => {
-  describe('1. Unified BUILT_IN_STYLE_SUITES (12×5=60 cards) & BUILTIN_TITLE_PRESETS (8) + Legacy Aliases', () => {
+  describe('1. Unified BUILT_IN_STYLE_SUITES (12×5=60 cards) & BUILTIN_TITLE_PRESETS (9) + Legacy Aliases', () => {
     it('exports 12 canonical suites (10 general + 2 R18) = 60 valid white-box cards <= 250 chars each and cleanroom safe', () => {
       expect(BUILT_IN_STYLE_SUITES).toHaveLength(12);
       expect(getBuiltInStyleSuites({ allowAdult: false })).toHaveLength(10);
@@ -218,10 +218,11 @@ describe('Preset Modernization — Style Suites, Title Presets & Card Vocab', ()
       expect(isWritingStyleEstablished(legacyEmpty, '老书手写文风指南')).toBe(true);
     });
 
-    it('unifies 8 BUILTIN_TITLE_PRESETS with synced examples/sampleTitles/defaultSamples and R18 gate', () => {
-      expect(BUILTIN_TITLE_PRESETS).toHaveLength(8);
-      expect(getBuiltInTitlePresets({ allowAdult: false })).toHaveLength(7);
-      expect(getBuiltInTitlePresets({ allowAdult: true })).toHaveLength(8);
+    it('unifies 9 BUILTIN_TITLE_PRESETS (minimal_punch first) with synced examples/sampleTitles/defaultSamples and R18 gate', () => {
+      expect(BUILTIN_TITLE_PRESETS).toHaveLength(9);
+      expect(BUILTIN_TITLE_PRESETS[0]?.presetId).toBe('minimal_punch');
+      expect(getBuiltInTitlePresets({ allowAdult: false })).toHaveLength(8);
+      expect(getBuiltInTitlePresets({ allowAdult: true })).toHaveLength(9);
       for (const preset of BUILTIN_TITLE_PRESETS) {
         expect(preset.presetId).toBe(preset.presetCardId);
         expect(preset.examples).toEqual(preset.sampleTitles);

@@ -89,8 +89,8 @@ export function evaluateCharacterDesignSchoolCheck(
       checkId: 'foundation.character_design_school_established',
       passed: true,
       summaryZh: resolvedEstablished
-        ? '本书角色设计学派已确立，准许进入开写。'
-        : '非首章续写（已有已写章节），跳过首章角色设计学派门禁。',
+        ? '本书角色设计学派已确立，可以开始写作。'
+        : '非首章续写（已有已写章节），跳过首章角色设计学派检查。',
       suggestedTools: [],
     };
   }
@@ -108,9 +108,8 @@ export function evaluateCharacterDesignSchoolCheck(
     checkId: 'foundation.character_design_school_established',
     passed: false,
     remediationTrack: 'requires_author_input',
-    authorQuestionHint: `首章开写前尚未确立本书角色设计学派（1 主 + 至多 1 副）。结合当前题材先验推荐：${recommendedLabels}（仅作推荐，可任选 6 大学派）。请与作者确认后调用 creative_brief_update 或 screenwriting_blueprint_commit 落盘 creative_philosophy.characterDesignSchools。`,
-    summaryZh:
-      '第 1 章（或尚无已有章节）开写前尚未确立本书角色设计学派，请先与作者对齐并落盘后再开写。',
+    authorQuestionHint: `首章开写前还没选定本书的角色设计风格（1 主 + 至多 1 副）。结合当前题材推荐：${recommendedLabels}（仅作推荐，可任选 6 种风格）。确认后调用 creative_brief_update 或 screenwriting_blueprint_commit 保存 creative_philosophy.characterDesignSchools。`,
+    summaryZh: '第 1 章（或尚无已有章节）开写前尚未确立本书角色设计风格，请先确认并保存后再开写。',
     suggestedTools: ['ask_author', 'creative_brief_update'],
     details: {
       hardBlock: true,

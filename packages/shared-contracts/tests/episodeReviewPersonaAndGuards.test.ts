@@ -124,13 +124,13 @@ describe('episode-batch-review 连排细纲批量体检契约', () => {
 });
 
 describe('leader-persona 主 Agent 可露希尔人设契约', () => {
-  it('默认启用 closure_engineer 可露希尔、称呼「老师」、口癖「moderate」，支持四预设与单项目覆写', () => {
+  it('默认启用 closure_engineer 可露希尔、称呼「老师」、口癖「subtle」，支持多预设与单项目覆写', () => {
     const defaults = createDefaultLeaderPersonaConfig();
     expect(defaults).toEqual(DEFAULT_LEADER_PERSONA_CONFIG);
     expect(defaults.enabled).toBe(true);
     expect(defaults.presetId).toBe('closure_engineer');
     expect(defaults.authorTitle).toBe('老师');
-    expect(defaults.quirkLevel).toBe('moderate');
+    expect(defaults.quirkLevel).toBe('subtle');
 
     expect(LEADER_PERSONA_PRESET_IDS).toEqual([
       'closure_engineer',

@@ -59,7 +59,13 @@ describe('writing-rules 契约、按卷标题豁免与自适应 R18 门禁', () 
     expect(defaults.bookDistributionProfile).toBe('public_serialized');
     expect(defaults.publicPlatformCeiling).toEqual({ sex: 'S2', violence: 'V2' });
     expect(defaults.chapterTitlePolicy.candidateCount).toBe(3);
+    expect(defaults.chapterTitlePolicy.generalChecks.minChars).toBe(2);
+    expect(defaults.chapterTitlePolicy.generalChecks.maxChars).toBe(24);
+    expect(defaults.chapterTitlePolicy.generalChecks.requireConcreteAnchor).toBe(false);
     expect(defaults.chapterTitlePolicy.generalChecks.banEmDashAndColonSubtitles).toBe(true);
+    expect(defaults.chapterTitlePolicy.bannedTitlePatterns).toEqual(
+      expect.arrayContaining(['半盏冷茶', '失温临界', '雾银刻度', '违约金', '停表', '借寿红账']),
+    );
     expect(defaults.platformCompliantWelfare.enabled).toBe(true);
     expect(defaults.platformCompliantWelfare.methods).toEqual({
       safeZoneDisplacement: true,
@@ -168,13 +174,17 @@ describe('writing-rules 契约、按卷标题豁免与自适应 R18 门禁', () 
     expect(vol2.requireConcreteAnchor).toBe(false);
     expect(vol2.maxChars).toBeGreaterThanOrEqual(28);
     expect(vol2.autoExemptions).toEqual(
-      expect.arrayContaining([
-        'banEmDash',
-        'banEmDashAndColonSubtitles',
-        'requireConcreteAnchor',
-        'lengthRangeWidened',
-      ]),
+      expect.arrayContaining(['banEmDash', 'banEmDashAndColonSubtitles', 'lengthRangeWidened']),
     );
+    expect(vol2.autoExemptions).not.toContain('requireConcreteAnchor');
+
+    // 当全局显式开启 requireConcreteAnchor 时，含外文/隐喻的样题仍会自动豁免
+    const vol2WithConcrete = resolveEffectiveVolumeTitleRule(
+      { ...policy, generalChecks: { requireConcreteAnchor: true } },
+      'phase-2',
+    );
+    expect(vol2WithConcrete.requireConcreteAnchor).toBe(false);
+    expect(vol2WithConcrete.autoExemptions).toContain('requireConcreteAnchor');
 
     const vol3 = resolveEffectiveVolumeTitleRule(policy, 'phase-3');
     expect(vol3.banColon).toBe(false);
@@ -184,7 +194,9 @@ describe('writing-rules 契约、按卷标题豁免与自适应 R18 门禁', () 
     const fallbackVol = resolveEffectiveVolumeTitleRule(policy, 'phase-99');
     expect(fallbackVol.source).toBe('general_baseline');
     expect(fallbackVol.banEmDashAndColonSubtitles).toBe(true);
-    expect(fallbackVol.maxChars).toBe(14);
+    expect(fallbackVol.minChars).toBe(2);
+    expect(fallbackVol.maxChars).toBe(24);
+    expect(fallbackVol.requireConcreteAnchor).toBe(false);
   });
 
   it('resolveEffectiveArousalGate：按题材自适应映射三档防误发情门禁，且支持双档用词与四档亲密基调', () => {

@@ -28,7 +28,7 @@ describe('Workstream B — leader-persona 内置猫娘「琉璃幻梦」与多�
     expect(LEADER_PERSONA_PRESET_META.neko_liuli).toEqual({
       presetId: 'neko_liuli',
       nameZh: '猫娘搭档 · 琉璃幻梦',
-      subtitleZh: '灵动护短的傲娇猫神少女，爱讨草莓味小鱼干，五感镜头与张力拉满，全题材百无禁忌',
+      subtitleZh: '灵动护短的猫娘搭档，轻度口癖点缀，聊画面感与情感张力直白自然',
       hasCharacterQuirk: true,
       zeroMoralPreaching: true,
       strictArtifactIsolation: true,
@@ -38,6 +38,7 @@ describe('Workstream B — leader-persona 内置猫娘「琉璃幻梦」与多�
 
     const defaults = createDefaultLeaderPersonaConfig();
     expect(defaults).toEqual(DEFAULT_LEADER_PERSONA_CONFIG);
+    expect(defaults.quirkLevel).toBe('subtle');
     expect(defaults.customPersonas).toEqual([]);
     expect(defaults.activeCustomPersonaId).toBeUndefined();
   });
