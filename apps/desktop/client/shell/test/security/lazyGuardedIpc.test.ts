@@ -159,6 +159,47 @@ describe('registerLazyGuardedIpc', () => {
       /lazy-handler-not-registered/,
     );
   });
+
+  it('replaces a pending lazy stub even when idempotent is false, then still throws on duplicate real registration', async () => {
+    const channel = 'closure:rebuild-craft-kb';
+    const handlers = new Map<string, InvokeHandler>();
+    const strictIpc = {
+      handle: vi.fn((ch: string, listener: InvokeHandler) => {
+        if (handlers.has(ch)) {
+          throw new Error(`Attempted to register a second handler for '${ch}'`);
+        }
+        handlers.set(ch, listener);
+      }),
+      removeHandler: vi.fn((ch: string) => {
+        handlers.delete(ch);
+      }),
+    };
+
+    const disposeStub = registerLazyGuardedIpc(channel, {
+      ipc: strictIpc,
+      activate: async () => {
+        registerGuardedIpc(channel, {
+          ipc: strictIpc,
+          idempotent: false,
+          handler: async () => ({ ok: true }),
+        });
+      },
+    });
+
+    await expect(handlers.get(channel)!(makeMainFrameEvent())).resolves.toEqual({ ok: true });
+    expect(strictIpc.removeHandler).toHaveBeenCalledTimes(2);
+
+    expect(() =>
+      registerGuardedIpc(channel, {
+        ipc: strictIpc,
+        idempotent: false,
+        handler: async () => ({ ok: false }),
+      }),
+    ).toThrow(`Attempted to register a second handler for '${channel}'`);
+    expect(strictIpc.removeHandler).toHaveBeenCalledTimes(2);
+
+    disposeStub();
+  });
 });
 
 describe('MainFeatureRegistry', () => {

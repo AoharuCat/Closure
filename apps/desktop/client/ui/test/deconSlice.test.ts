@@ -1,44 +1,24 @@
-/**
- * deconSlice 状态机测试（E10.3b W6）。
- *
- * 覆盖：
- * - 装载去重（loaded 旗——非 force 二连零 IPC）+ 竞态作废（迟 resolve 丢弃）；
- * - decon:progress 事件三件套（spec/ui/state-management）：
- *   · 可见性门控（activePage !== 'decon' 零响应——进度图不更新不开窗）；
- *   · 运行态事件 → 进度图 patch（零重拉——当前相位/耗时徽章源）；
- *   · 终态事件 → 进度图删条目 + 150ms 聚合窗后 force 重拉（清单 + 选中详情 + 报告 meta）；
- *     窗内连发合并一次；窗口期内切走页面二次门控丢弃；
- *   · 关→开 force 补偿（onDeconPageVisibility 边沿触发 + 重复通知幂等）；
- * - selectDeconJob 联动（详情 + 报告 meta 拉取；null 清场）；
- * - createDeconJob 成功 → 选中新 job + 清单/详情重拉；失败原样上抛 result；
- * - approveDeconReview：approve ok → 壳内自动续跑（**UI 零二次 start——CR-3 壳 handler 唯一
- *   start 所有者**）+ detail 刷新；approve 失败短路；
- * - deleteDeconJob 成功 → 清选中 + 清单重拉；
- * - fetchDeconProducts 过滤面（pass 精确 / passStem 前缀——CR-8）缓存键控 + job 变更后缓存
- *   清空（CR-9——confirm-rerun 路径）；
- * - 终态事件带 note → 进度图留存（CR-10 横幅软提示消费面）。
- *
- * mock 形态照 spec/ui/testing.md：最小组合 store（被测 slice + activePage）+ hand-made
- * vi.fn 挂桥（文件级单 mock）。真实定时器（窗后断言用 sleepPastDebounce，beforeEach 排干
- * 上一测遗留窗口）。
- */
+/** deconStore 状态机测试（E10.3b W6）：装载去重、事件门控/聚合窗/补偿、报告缓存与续跑。 */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type { DeconCreateInput, DeconJob, DeconJobDetail } from '@closure/shared-contracts';
 import {
-  createDeconSlice,
+  useDeconStore,
   DECON_EVENT_DEBOUNCE_MS,
-  type DeconSlice,
-} from '../src/shared/store/deconSlice';
+  type DeconState as DeconSlice,
+} from '../src/shared/store/deconStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 
 type TestState = DeconSlice & {
   activePage: string;
+  homeSection: string;
+  currentProject: { projectId?: string; path: string } | null;
 };
 
-const useTestStore = create<TestState>()((...args) => ({
-  activePage: 'decon',
-  ...createDeconSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useDeconStore,
+  ['activePage', 'homeSection', 'currentProject'],
+  { activePage: 'decon', homeSection: 'decon', currentProject: { projectId: 'p1', path: '/p1' } },
+);
 
 // ── 文件级单 mock（spec/ui/testing.md 纪律：hand-made vi.fn 挂桥，beforeEach 清计数）──
 
@@ -152,8 +132,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   installBridge();
   progressCallback = null;
+  useTestStore.setState({ currentProject: { projectId: 'p1', path: '/p1' } });
   useTestStore.setState({
     activePage: 'decon',
+    homeSection: 'decon',
     deconWizardOpen: false,
     deconSelectedJobId: null,
     deconOutputTab: 'reading',

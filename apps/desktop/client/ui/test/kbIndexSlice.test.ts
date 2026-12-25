@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
-import { createKbIndexSlice, type KbIndexSlice } from '../src/shared/store/kbIndexSlice';
+import {
+  useKbIndexStore,
+  type KbIndexState as KbIndexSlice,
+} from '../src/shared/store/kbIndexStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type {
@@ -14,11 +17,11 @@ type TestState = KbIndexSlice & {
   resolvedLocale: string;
 };
 
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  resolvedLocale: 'en-US',
-  ...createKbIndexSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useKbIndexStore,
+  ['currentProject', 'resolvedLocale'],
+  { currentProject: null, resolvedLocale: 'en-US' },
+);
 
 const SAMPLE_STATUS: IndexStatus = {
   embeddingConfiguredModelId: 'embed-m',

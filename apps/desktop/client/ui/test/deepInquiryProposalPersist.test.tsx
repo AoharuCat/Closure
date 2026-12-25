@@ -8,10 +8,11 @@ import { DeepInquiryProposalCard } from '../src/features/agent-panel/DeepInquiry
 import { useAppStore } from '../src/shared/store/appStore';
 import {
   buildDeepInquiryProposalKey,
-  createDeepInquirySlice,
+  useDeepInquiryStore,
   DI_PROPOSAL_STATES_STORAGE_KEY,
-  type DeepInquirySlice,
-} from '../src/shared/store/deepInquirySlice';
+  type DeepInquiryState as DeepInquirySlice,
+} from '../src/shared/store/deepInquiryStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 class ResizeObserverStub {
@@ -61,10 +62,9 @@ function makeProposalMessage(id: string, proposal: DeepInquiryProposalPayload = 
 }
 
 function createFreshSliceStore(projectPath: string | null = PROJECT_A) {
-  return createStore<TestSliceState>()((set, get, api) => ({
+  return createDomainStoreProxy<TestSliceState>(useDeepInquiryStore, ['currentProject'], {
     currentProject: projectPath ? { path: projectPath } : null,
-    ...createDeepInquirySlice(set, get, api),
-  }));
+  });
 }
 
 function createMockBridge(
@@ -137,7 +137,8 @@ describe('DeepInquiryProposalCard persistence & scoped key isolation', () => {
   beforeEach(() => {
     cleanup();
     window.localStorage.removeItem(DI_PROPOSAL_STATES_STORAGE_KEY);
-    useAppStore.setState({ ...initialAppState, diProposalsById: {} }, true);
+    useAppStore.setState({ ...initialAppState }, true);
+    useDeepInquiryStore.setState({ diProposalsById: {} });
     mockBridge = createMockBridge();
     (window as unknown as { closureDesktop: Record<string, unknown> }).closureDesktop = {
       deepInquiry: mockBridge,
@@ -191,9 +192,11 @@ describe('DeepInquiryProposalCard persistence & scoped key isolation', () => {
     expect(coldStore.getState().diProposalsById[expectedKey]).toEqual({ status: 'dismissed' });
 
     // 2. Project reset on reopen / switch never wipes persisted proposal states
-    useAppStore.setState({ diProposalsById: {} });
+    useDeepInquiryStore.setState({ diProposalsById: {} });
     runProjectResets();
-    expect(useAppStore.getState().diProposalsById[expectedKey]).toEqual({ status: 'dismissed' });
+    expect(useDeepInquiryStore.getState().diProposalsById[expectedKey]).toEqual({
+      status: 'dismissed',
+    });
 
     // 3. Re-opening session sid-1 and rendering historical message stays dismissed (no resurrection)
     useAppStore.setState({ agentSessionId: 'sid-1' });
@@ -324,10 +327,12 @@ describe('DeepInquiryProposalCard persistence & scoped key isolation', () => {
     });
 
     // Directly set starting and idle+error via slice action
-    useAppStore.getState().diSetProposalState(key, { status: 'starting' });
+    useDeepInquiryStore.getState().diSetProposalState(key, { status: 'starting' });
     expect(window.localStorage.getItem(DI_PROPOSAL_STATES_STORAGE_KEY)).toBeNull();
 
-    useAppStore.getState().diSetProposalState(key, { status: 'idle', error: 'temporary failure' });
+    useDeepInquiryStore
+      .getState()
+      .diSetProposalState(key, { status: 'idle', error: 'temporary failure' });
     expect(window.localStorage.getItem(DI_PROPOSAL_STATES_STORAGE_KEY)).toBeNull();
 
     // Also verify failed UI click does not pollute localStorage
@@ -385,7 +390,7 @@ describe('DeepInquiryProposalCard persistence & scoped key isolation', () => {
     const resilientStore = createFreshSliceStore(PROJECT_A);
     expect(resilientStore.getState().diProposalsById).toEqual({});
 
-    useAppStore.getState().diSetProposalState('prop-legacy', { status: 'dismissed' });
+    useDeepInquiryStore.getState().diSetProposalState('prop-legacy', { status: 'dismissed' });
     render(
       <DeepInquiryProposalCard
         proposal={makeProposal({ proposalId: 'prop-legacy' })}

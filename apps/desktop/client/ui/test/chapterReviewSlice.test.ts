@@ -1,31 +1,11 @@
-/**
- * Story 4.3 Step 4（design §3.6 / §5）：chapterReviewSlice 行为测。
- * Story 7.1 B1（design §4.2）：选区指挥精修扩展（compileIntent / confirmRedoWithIntent / B1 state）测。
- * 09-13 子3 W4（design §5.3/F2）：五本地态 BySession 键控 + 七动作 sessionId 尾参测
- * （写作页审批迁移——后台会话直审不切走，两会话本地态不互串）+ metadataFromPausedSummary
- * final 扩展（reviewSummary/lintReport/'accept' 注入）。
- *
- * 覆盖：
- * - setPausedReview：metadata 落 state。
- * - 三动作（continue/redo/abort）调 shared/api resumeChapterChain（→ closure:resume-chapter-chain IPC）
- *   + 据返回 summary 和解 pausedReview（completed/aborted → clear；paused → 更新下一 checkpoint 载荷；error → clear + 不静默）。
- * - registerProjectReset：项目切换清无归属键（跨项目不泄漏，[[state-management]] 硬约束）。
- * - Story 7.1 B1：compileIntent 调 compileRevisionIntent IPC + 和解（intent 非空 → compiledIntent；
- *   null/error → intentCompileError）；confirmRedoWithIntent 调 resume redo + revisionIntent 透传 + 清 B1 state；
- *   setReviewSelection / clearCompiledIntent；项目隔离 reset 清 B1 state。
- * - W4：双会话键控隔离（A 在途 reviewResuming 不挡 B 动作 / B 动作按 B 的 pausedReview 键）。
- *
- * 范式判据：slice 只路由 metadata + 派发机械控制信号；resume 结果和解除纯代码确定性。
- *
- * 测试照 ui/testing.md seam-mock 约定：只组合被测 slice + 必要 deps + vi.mock shared/api/agent
- * （slice 经分层约束不直连 window，照 writeChapterTrigger 模式 vi.mock）。
- */
+/** Story 4.3/7.1/W4: chapterReviewStore 行为与项目/会话隔离测（seam-mock shared/api/agent）。 */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import {
-  createChapterReviewSlice,
+  useChapterReviewStore,
   metadataFromPausedSummary,
-} from '../src/shared/store/chapterReviewSlice';
+  type ChapterReviewState as ChapterReviewSlice,
+} from '../src/shared/store/chapterReviewStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { __clearAgentEventTracks, rememberSessionProject } from '../src/shared/store/agentEvents';
 import { useToastStore } from '../src/shared/store/toastStore';
@@ -43,7 +23,7 @@ const apiMocks = vi.hoisted(() => ({
 }));
 vi.mock('../src/shared/api/agent', () => apiMocks);
 
-type TestState = import('../src/shared/store/chapterReviewSlice').ChapterReviewSlice & {
+type TestState = ChapterReviewSlice & {
   currentProject: { path?: string } | null;
   agentSessionId: string | null;
   resolvedLocale: string;
@@ -63,15 +43,27 @@ type TestState = import('../src/shared/store/chapterReviewSlice').ChapterReviewS
 const pendingPatchSpy = vi.fn();
 const switchAgentSessionSpy = vi.fn(async () => {});
 
-const useTestStore = create<TestState>()((...a) => ({
-  ...createChapterReviewSlice(...a),
-  currentProject: { path: '/proj' },
-  agentSessionId: 'session-1',
-  resolvedLocale: 'en-US',
-  switchAgentSession: switchAgentSessionSpy,
-  setPendingPatch: pendingPatchSpy,
-  escalateFindingsBySession: {},
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useChapterReviewStore,
+  [
+    'currentProject',
+    'agentSessionId',
+    'resolvedLocale',
+    'switchAgentSession',
+    'setPendingPatch',
+    'escalateFindingsBySession',
+    'chainRunBySession',
+  ],
+  {
+    currentProject: { path: '/proj' },
+    agentSessionId: 'session-1',
+    resolvedLocale: 'en-US',
+    switchAgentSession: switchAgentSessionSpy,
+    setPendingPatch: pendingPatchSpy,
+    escalateFindingsBySession: {},
+    chainRunBySession: {},
+  },
+);
 
 // 文件级单 spy（vitest 4 `vi.spyOn` 对已挂 mock 直接复用 × zustand 快照血缘传播——
 // task 08-29-vitest4-ui-migration design §3.1 范式）：showToast 恒挂一次，no-op stub
@@ -133,6 +125,7 @@ beforeEach(() => {
   pendingPatchSpy.mockReset();
   switchAgentSessionSpy.mockReset();
   useToastStore.setState({ toasts: [] });
+  useTestStore.setState({ currentProject: { path: '/proj' } });
   useTestStore.setState({
     pausedReviewBySession: {},
     reviewResumingBySession: {},
@@ -141,7 +134,6 @@ beforeEach(() => {
     intentCompilingBySession: {},
     intentCompileErrorBySession: {},
     escalateFindingsBySession: {},
-    currentProject: { path: '/proj' },
     agentSessionId: 'session-1',
     resolvedLocale: 'en-US',
   });

@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type {
   EmbeddingSettingsDesktopApi,
   EmbeddingSettingsStatus,
 } from '@closure/shared-contracts';
 import {
-  createLocalEmbeddingSlice,
-  type LocalEmbeddingSlice,
-} from '../src/shared/store/localEmbeddingSlice';
+  useLocalEmbeddingStore,
+  type LocalEmbeddingState as LocalEmbeddingSlice,
+} from '../src/shared/store/localEmbeddingStore';
 import { embeddingStatus } from './localEmbeddingFixtures';
 
 function deferred<T>() {
@@ -18,8 +17,16 @@ function deferred<T>() {
   return { promise, resolve };
 }
 let bridge: EmbeddingSettingsDesktopApi;
-let store: ReturnType<typeof makeStore>;
-const makeStore = () => create<LocalEmbeddingSlice>()(createLocalEmbeddingSlice);
+let store: typeof useLocalEmbeddingStore;
+const makeStore = () => {
+  useLocalEmbeddingStore.setState({
+    localEmbeddingStatus: null,
+    localEmbeddingReading: false,
+    localEmbeddingAction: null,
+    localEmbeddingError: null,
+  });
+  return useLocalEmbeddingStore;
+};
 beforeEach(() => {
   bridge = {
     read: vi.fn(async () => embeddingStatus()),
