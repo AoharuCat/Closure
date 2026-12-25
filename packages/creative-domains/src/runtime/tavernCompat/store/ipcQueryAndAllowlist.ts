@@ -40,6 +40,8 @@ import {
   safeCall,
 } from './runtimeSupport';
 import { deriveSafeTavernProjectId } from './storageGuards';
+import { executeDryRunPreset } from './smartAdaptHandlers';
+import type { TavernSmartCompileScheduler } from './smartCompileScheduler';
 
 export { executeTavernSaveBinding, type ExecuteTavernSaveBindingDeps } from './ipcSaveBinding';
 export { executeTavernSandboxPanel, executeTavernTriggerButton } from './ipcSandboxActions';
@@ -113,6 +115,7 @@ export function executeTavernQuery(
     readonly closurePromptVersion: string;
     readonly getSandboxController: () => TavernSandboxController | null;
     readonly getDecisionRunner?: () => TavernDecisionRunner | undefined;
+    readonly smartScheduler?: TavernSmartCompileScheduler;
     readonly isShowcaseSandbox: boolean;
   },
   req: TavernQueryRequest,
@@ -140,6 +143,23 @@ export function executeTavernQuery(
               : (projectOverride ??
                 sanitizeFallbackBindingForProject(req.projectPath, globalBinding))
             : null;
+      const decisionModelAvailable = Boolean(safeCall(() => deps.getDecisionRunner?.()));
+      if (decisionModelAvailable && deps.smartScheduler && !isShowcaseSandbox && binding) {
+        const activePresetIds = [
+          ...new Set(
+            [
+              resolveTavernTrackConfig(binding, 'all_ages').activePresetId,
+              resolveTavernTrackConfig(binding, 'r18').activePresetId,
+            ].filter((id): id is string => Boolean(id)),
+          ),
+        ];
+        for (const presetId of activePresetIds) {
+          deps.smartScheduler.schedule({
+            presetId,
+            projectPath: req.scope === 'global' ? undefined : req.projectPath,
+          });
+        }
+      }
       return {
         kind: 'overview',
         moduleUnlocked: store.isModuleUnlocked(),
@@ -149,7 +169,7 @@ export function executeTavernQuery(
         binding,
         globalBinding,
         hasProjectOverride,
-        decisionModelAvailable: Boolean(safeCall(() => deps.getDecisionRunner?.())),
+        decisionModelAvailable,
       };
     }
     case 'preset_detail':
@@ -232,6 +252,11 @@ export function executeTavernQuery(
             : collectDeclaredScriptButtons(store, effectiveBinding),
       };
     }
+    case 'dry_run_preset':
+      return {
+        kind: 'dry_run_preset',
+        dryRun: executeDryRunPreset({ store, closurePromptVersion, isShowcaseSandbox }, req),
+      };
   }
 }
 

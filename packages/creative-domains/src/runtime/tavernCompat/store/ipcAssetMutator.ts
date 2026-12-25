@@ -33,6 +33,8 @@ import {
   type WriteProjectTavernBindingOptions,
 } from './projectBindingStore';
 import { ensureSafeImportedScriptId, errMsg, isSyntaxJsonError, safeCall } from './runtimeSupport';
+import { executeApplySmartRecommendations } from './smartAdaptHandlers';
+import type { TavernSmartCompileScheduler } from './smartCompileScheduler';
 
 export interface ParsedTavernSlashAction {
   readonly type: 'send' | 'trigger' | 'other';
@@ -136,6 +138,11 @@ function assessScript(script: TavernScriptAsset, filename: string) {
 export interface TavernMutateAssetRuntimeDeps {
   readonly getDecisionRunner?: () => TavernDecisionRunner | undefined;
   readonly novelizeText?: TavernPromptNovelizeTextFn;
+  readonly smartScheduler?: TavernSmartCompileScheduler;
+  readonly isShowcaseSandbox?: boolean;
+  readonly allowAdult?: boolean;
+  readonly ratingTrack?: string;
+  readonly withLock?: WriteProjectTavernBindingOptions['withLock'];
 }
 
 export async function executeTavernMutateAsset(
@@ -246,6 +253,7 @@ export async function executeTavernMutateAsset(
         ...parsedPreset.asset,
         embeddedScripts: finalizedEmbedded,
       });
+      runtimeDeps?.smartScheduler?.schedule({ presetId: preset.id });
       return {
         ok: true,
         preset,
@@ -461,5 +469,21 @@ export async function executeTavernMutateAsset(
         return { ok: false, code: 'IO_ERROR', error: errMsg(err) };
       }
     }
+    case 'apply_smart_recommendations':
+      return executeApplySmartRecommendations(store, req, {
+        isShowcaseSandbox: runtimeDeps?.isShowcaseSandbox,
+        allowAdult: runtimeDeps?.allowAdult,
+        ratingTrack: runtimeDeps?.ratingTrack,
+        withLock: runtimeDeps?.withLock,
+      });
+    case 'cancel_smart_compile':
+      return {
+        ok: true,
+        cancelledCount:
+          runtimeDeps?.smartScheduler?.cancel({
+            presetId: req.presetId,
+            presetSha256: req.presetSha256,
+          }) ?? 0,
+      };
   }
 }
