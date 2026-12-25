@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "지금 《{chapterTitle}》(본편 순번 #{ordinal})을(를) 집필 중입니다. 제{maxOrdinal}장 종료 시점까지 알려진 사실만 엄격히 인용해 설정과 줄거리 확인 질문에 답해 주시고, 이후 챕터 내용은 절대 스포일러하지 마세요:"
   pinToBriefBtn: "이번 장 브리핑에 고정"
   unpinFromBriefBtn: "고정 해제"
-  pinnedToBriefBadge: "브리핑에 고정됨"
   cardCharacters:
     title: "등장인물 상태 및 위장 인지도"
     empty: "본문과 세부 구성에서 아직 등장인물이 감지되지 않았습니다. 인물 이름이나 가명을 입력하면 자동으로 나타납니다."

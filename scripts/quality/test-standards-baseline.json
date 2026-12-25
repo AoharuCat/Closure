@@ -279,7 +279,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/workflow-native-continuation.test.ts",
-      "maxLines": 686
+      "maxLines": 685
     },
     {
       "rule": "max-test-file-lines",
@@ -349,7 +349,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/writingRulesAndRescue.test.ts",
-      "maxLines": 1177
+      "maxLines": 1176
     },
     {
       "rule": "max-test-file-lines",
@@ -2049,7 +2049,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/chainModelHistory.behavior.test.ts",
-      "maxLines": 674
+      "maxLines": 643
     },
     {
       "rule": "max-test-file-lines",
@@ -2079,7 +2079,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/chapterReviewSlice.test.ts",
-      "maxLines": 1595
+      "maxLines": 1587
     },
     {
       "rule": "max-test-file-lines",
@@ -2129,7 +2129,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/deconSlice.test.ts",
-      "maxLines": 814
+      "maxLines": 796
     },
     {
       "rule": "max-test-file-lines",
@@ -2464,7 +2464,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/worldStateSlice.test.ts",
-      "maxLines": 914
+      "maxLines": 913
     },
     {
       "rule": "max-test-file-lines",

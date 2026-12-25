@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "この一括処理には構造化ツール記録がありません。"
   batchReportExpandFull: "全文を展開"
   batchReportCollapse: "折りたたむ"
-  attachPattern: "構成パターン"
   reviewContinue: "執筆を続行"
   reviewAbort: "中止"
   reviewAcceptFinal: "最終稿を承認"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: 直接出力中
     runningTvdShort: TVD 中
     runningTavernShort: "Tavern 中"
-    unconfigured: "モデル未接続 · 設定へ"
-    tooltipUnconfigured: "会話モデルが未設定です。クリックして設定画面からモデルプロバイダーを接続してください"
   interrupted:
     breakdownEnhanced: "拡張生成 {count} 件が一時停止中"
     singleEnhancedTitle: "1 件の拡張生成目標（{family}）が再開待ちです"

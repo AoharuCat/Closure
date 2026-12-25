@@ -187,8 +187,6 @@ agent:
   batchReportNoRows: "本批量无结构化工具记录。"
   batchReportExpandFull: "展开全文"
   batchReportCollapse: "收起"
-  # Story 3.1 WP4：direction-first 结构 pattern 快捷入口。
-  attachPattern: "结构 pattern"
   reviewContinue: "继续写"
   reviewAbort: "放弃"
   reviewAcceptFinal: "接受终稿"
@@ -1633,8 +1631,6 @@ enhancedRuntime:
     runningDirectShort: 直出中
     runningTvdShort: TVD 中
     runningTavernShort: "酒馆中"
-    unconfigured: "未配置模型 · 去接入"
-    tooltipUnconfigured: "尚未配置对话模型，点击前往设置接入模型供应商"
   interrupted:
     breakdownEnhanced: "{count} 项增强生成暂停"
     singleEnhancedTitle: "检测到 1 项增强生成任务（{family}）已暂停待继续"

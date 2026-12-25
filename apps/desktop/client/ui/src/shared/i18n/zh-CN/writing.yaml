@@ -373,7 +373,6 @@ writingReferenceDrawer:
   askClosureDraft: "我正在撰写《{chapterTitle}》（主线序号 #{ordinal}）。请严格只引用截至第 {maxOrdinal} 章结束的已知事实回答我的设定与剧情核对问题，切勿剧透后续章节："
   pinToBriefBtn: "钉入本章简报"
   unpinFromBriefBtn: "取消钉选"
-  pinnedToBriefBadge: "已钉入简报"
   cardCharacters:
     title: 在场人物状态与马甲知情面
     empty: 正文与细纲暂未检出登场人物；输入角色名或代号后自动浮现。

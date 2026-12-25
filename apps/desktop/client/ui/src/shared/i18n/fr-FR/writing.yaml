@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "Je rédige « {chapterTitle} » (trame #{ordinal}). Réponds uniquement d'après les faits connus jusqu'à la fin du ch. {maxOrdinal}, sans divulgâcher la suite : "
   pinToBriefBtn: "Épingler au brief"
   unpinFromBriefBtn: "Désépingler"
-  pinnedToBriefBadge: "Épinglé au brief"
   cardCharacters:
     title: "Personnages présents & matrice d'alias"
     empty: "Aucun personnage détecté ; saisissez un nom ou alias dans le texte pour l'afficher."

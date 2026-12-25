@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "Ich schreibe gerade „{chapterTitle}“ (Hauptstrang #{ordinal}). Bitte beantworte meine Setting- und Kontinuitätsfrage ausschließlich anhand bekannter Fakten bis Ende Kap. {maxOrdinal}, ohne spätere Kapitel zu spoilern: "
   pinToBriefBtn: "An Briefing pinnen"
   unpinFromBriefBtn: "Lösen"
-  pinnedToBriefBadge: "Im Briefing angepinnt"
   cardCharacters:
     title: "Anwesende Figuren & Tarnidentitäten"
     empty: "Im Text und der Episodengliederung noch keine anwesenden Figuren erkannt; Figurennname oder Deckname lässt sie erscheinen."

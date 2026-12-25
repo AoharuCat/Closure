@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "Keine strukturierten Tool-Einträge für diesen Batch."
   batchReportExpandFull: "Vollständig anzeigen"
   batchReportCollapse: "Einklappen"
-  attachPattern: "Strukturmuster"
   reviewContinue: "Weiterschreiben"
   reviewAbort: "Verwerfen"
   reviewAcceptFinal: "Endfassung annehmen"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: Direkt aktiv
     runningTvdShort: TVD aktiv
     runningTavernShort: "Tavern aktiv"
-    unconfigured: "Modell verbinden"
-    tooltipUnconfigured: "Noch kein Modellanbieter eingerichtet. Klicken, um ihn in den Einstellungen einzurichten."
   interrupted:
     breakdownEnhanced: "{count} pausierte erweiterte Aufgabe(n)"
     singleEnhancedTitle: "1 pausierte erweiterte Generierung ({family}) wartet auf Fortsetzung"

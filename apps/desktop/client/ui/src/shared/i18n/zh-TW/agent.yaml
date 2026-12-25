@@ -178,7 +178,6 @@ agent:
   batchReportNoRows: "本批次無結構化工具紀錄。"
   batchReportExpandFull: "展開全文"
   batchReportCollapse: "收合"
-  attachPattern: "結構 Pattern"
   reviewContinue: "繼續寫"
   reviewAbort: "放棄"
   reviewAcceptFinal: "接受終稿"
@@ -1548,8 +1547,6 @@ enhancedRuntime:
     runningDirectShort: 直出中
     runningTvdShort: TVD 中
     runningTavernShort: "酒館中"
-    unconfigured: "未設定模型 · 前往接入"
-    tooltipUnconfigured: "尚未設定對話模型，點擊前往設定接入模型供應商"
   interrupted:
     breakdownEnhanced: "{count} 項增強生成暫停"
     singleEnhancedTitle: "偵測到 1 項增強生成任務（{family}）已暫停待繼續"

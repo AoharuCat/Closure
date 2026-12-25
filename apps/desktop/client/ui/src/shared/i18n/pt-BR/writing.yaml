@@ -363,7 +363,6 @@ writingReferenceDrawer:
   askClosureDraft: "Estou escrevendo \"{chapterTitle}\" (principal #{ordinal}). Responda estritamente usando fatos conhecidos até o fim do Cap. {maxOrdinal} sem dar spoilers de capítulos seguintes: "
   pinToBriefBtn: "Fixar no Resumo"
   unpinFromBriefBtn: "Desafixar"
-  pinnedToBriefBadge: "Fixado no Resumo"
   cardCharacters:
     title: "Personagens Presentes e Matriz de Disfarces"
     empty: "Nenhum personagem em cena detectado ainda; digite um nome ou codinome para exibir."
