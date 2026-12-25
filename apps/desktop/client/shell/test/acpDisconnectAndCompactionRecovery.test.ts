@@ -56,7 +56,7 @@ import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
 } from '../main/runtime/cliBridge/nativeReleaseGuard';
-import { createHostToolsAndProjection } from '../main/runtime/piDurable/dialogueHost/hostToolsAndProjection';
+import { createHostToolsAndProjection } from '../main/runtime/piDurable/dialogueHost/tools/createToolsAndProjection';
 import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 

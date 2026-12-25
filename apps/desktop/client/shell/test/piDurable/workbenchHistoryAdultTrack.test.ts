@@ -33,7 +33,7 @@ import {
 } from '../../main/runtime/piDurable/workbenchHistory';
 import { WorkbenchDraftStore } from '../../main/runtime/piDurable/workbenchDrafts';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
-import { readWorkbenchDiscussionMaterials } from '../../main/runtime/piDurable/dialogueHost/hostWorkflowSupport';
+import { readWorkbenchDiscussionMaterials } from '../../main/runtime/piDurable/dialogueHost/workflow/sessionForkAndPlans';
 
 type BookProfile = 'adult_native_r18' | 'dual_track_hybrid' | 'public_serialized';
 type SessionScope = 'public' | 'adult';

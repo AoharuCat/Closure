@@ -1,0 +1,419 @@
+import { resolveProjectWorkIdentity } from '../../../../fs/sourceObserver';
+import {
+  NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS,
+  NATIVE_CHAPTER_SOURCE_TOOL_IDS,
+} from '../../../nativeChapterSourceReceipt';
+import { readAtlasStepInTx } from '../../atlasHostProxy';
+import {
+  assertNativeArcPublicationTarget,
+  readNativeCompletedArcAuditInTx,
+} from '../../nativeArcCompletion';
+import {
+  assertNativeChapterLedgerScope,
+  readNativeChapterAcceptedInputInTx,
+} from '../../nativeChapterAcceptedInput';
+import { assertNativeManualChapterCurrentInTx } from '../../nativeManualChapterAction';
+import {
+  isChapterReadToolId,
+  OPERATION_REVISION,
+  parseNativeOperationSnapshot,
+} from '../../nativeOperation';
+import {
+  captureNativeToolManifest as captureToolManifest,
+  executeNativeOperationTool,
+  isNativeMentionInvocation,
+  nativeSourceHash,
+  type NativeToolProducer,
+} from '../../nativeOperationTool';
+import type { NativeLiveToolProducer } from '../../nativeOriginalRequestWitness';
+import { readTurnControls } from '../../piBlobStore';
+import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
+import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type { DiscussionClaimOrigin } from '../../workbenchDiscussionPlans';
+import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
+import {
+  type NativeTurnControls,
+  originalThinkingControl,
+  type ProjectHostState,
+  TURN_CONTROLS_REVISION,
+} from '../types/internalHostState';
+import { isNativePermissionMode, permitsNativeMode, sessionRefusal } from '../types/ownerGuards';
+import { currentChainNodeScope } from '@closure/desktop-agent';
+import {
+  type Json,
+  type PiNativeLiveToolOccurrence,
+  type PiNativeOccurrenceContext,
+  type PiNativeOperationRef,
+  recordArcAuditRequestSchema,
+} from '@closure/shared-contracts';
+import type { HostKernel } from '../kernel/kernelSessionMappings';
+import type { createConfiguredOriginReader } from './configuredOriginReader';
+import type { createOperationToolAutoProfile } from './operationToolAutoProfile';
+import type { createManualChapterWorldGuard } from './manualChapterWorldGuard';
+
+export function createOperationToolRunner(
+  kernel: HostKernel,
+  deps: {
+    readConfiguredOriginInTx: ReturnType<
+      typeof createConfiguredOriginReader
+    >['readConfiguredOriginInTx'];
+    runAuthorProfileAutoOperationTool: ReturnType<
+      typeof createOperationToolAutoProfile
+    >['runAuthorProfileAutoOperationTool'];
+    assertManualChapterWorldToolInTx: ReturnType<typeof createManualChapterWorldGuard>;
+  },
+) {
+  const {
+    actor,
+    chapterParentSourceGuards,
+    exactOperationBindingInTx,
+    late,
+    projectPath,
+    readNativeAuthorityChainInTx,
+    readOneShotOriginInTx,
+    readOperationSourceReceiptsInTx,
+    sourceValidators,
+    toolOriginalRequests,
+    toolSelections,
+  } = kernel;
+  const {
+    readConfiguredOriginInTx,
+    runAuthorProfileAutoOperationTool,
+    assertManualChapterWorldToolInTx,
+  } = deps;
+  const runOperationTool = async <T>(
+    host: ProjectHostState,
+    input: {
+      operation: PiNativeOperationRef;
+      role: string;
+      invocationKey: string;
+      toolId: string;
+      params: unknown;
+      validateSource?: () => void | Promise<void>;
+      rootToolOccurrence?: PiNativeLiveToolOccurrence;
+      conversationId?: string;
+      requestId?: string;
+      toolOccurrence?: PiNativeLiveToolOccurrence;
+      discussionOrigin?: DiscussionClaimOrigin;
+    },
+    execute: (context: PiNativeOccurrenceContext) => Promise<T>,
+  ): Promise<T> => {
+    if (input.role === 'author-profile-auto') {
+      return runAuthorProfileAutoOperationTool(host, input, execute);
+    }
+    if (
+      !input.invocationKey ||
+      ![
+        ...NATIVE_CHAPTER_SOURCE_TOOL_IDS,
+        ...NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS,
+        'record_episode_mentions',
+        'record_arc_audit',
+        'atlas_edit',
+        'atlas_operation',
+      ].includes(input.toolId)
+    )
+      return sessionRefusal('native-operation-tool-purpose-unsupported');
+    input = {
+      ...input,
+      operation: Object.freeze({ ...input.operation }),
+      params: JSON.parse(JSON.stringify(input.params)),
+    };
+    const read = (tx: BetterSqliteTransactionContext): NativeToolProducer => {
+      if (input.toolId === 'atlas_edit' || input.toolId === 'atlas_operation') {
+        const { step } = readAtlasStepInTx(tx, input.operation, actor);
+        if (
+          step.role !== input.role ||
+          (step.role === 'atlas-design' ? 'atlas_edit' : 'atlas_operation') !== input.toolId ||
+          !input.toolOccurrence ||
+          !input.rootToolOccurrence ||
+          nativeSourceHash(input.toolOccurrence) !== nativeSourceHash(input.rootToolOccurrence)
+        )
+          return sessionRefusal('native-atlas-purpose-required');
+      }
+      if (input.discussionOrigin && !isChapterReadToolId(input.toolId))
+        return sessionRefusal('workbench-discussion-readonly-source-required');
+      const original = input.discussionOrigin
+        ? late.discussionPlans.qualify(tx, input.discussionOrigin)
+        : readConfiguredOriginInTx(
+            host,
+            tx,
+            {
+              kind: 'operation',
+              operation: input.operation,
+              role: input.role,
+              toolOccurrence: input.rootToolOccurrence,
+            },
+            true,
+          );
+      const spec = captureToolManifest(original.selection.toolCandidates ?? []).find(
+        (candidate) => candidate.id === input.toolId,
+      );
+      if (spec === undefined) return sessionRefusal('native-operation-tool-manifest-unavailable');
+      if (
+        original.selection.permissionMode === undefined ||
+        !isNativePermissionMode(original.selection.permissionMode)
+      )
+        return sessionRefusal('native-operation-tool-permission-denied');
+      const authorityChain = readNativeAuthorityChainInTx(host, tx, original.conversationId);
+      const localRootOp = original.revisions[OPERATION_REVISION]
+        ? parseNativeOperationSnapshot(original.revisions[OPERATION_REVISION])
+        : undefined;
+      let permissionChain = authorityChain;
+      if (localRootOp?.rootKind === 'child' && localRootOp.rootSource === 'chapter-chain') {
+        if (authorityChain.length > 1) {
+          permissionChain = authorityChain.slice(1);
+        } else if (localRootOp.parentOperation?.operation) {
+          const parentMaps = tx.allSync<{ conversation_id: string }>(
+            "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND business_id=? AND map_kind IN ('session','child','oneshot')",
+            projectPath,
+            localRootOp.parentOperation.operation.sessionId,
+          );
+          if (parentMaps.length === 1)
+            permissionChain = readNativeAuthorityChainInTx(host, tx, parentMaps[0].conversation_id);
+        }
+      }
+      for (const authority of permissionChain)
+        if (!permitsNativeMode(authority.permissions, original.selection.permissionMode))
+          return sessionRefusal('native-operation-tool-ancestor-permission-denied');
+      let live: NativeLiveToolProducer | undefined;
+      const conversationId = input.conversationId ?? original.conversationId;
+      const requestId = input.requestId ?? input.operation.originalRequestId;
+      if (input.toolOccurrence !== undefined) {
+        const own = tx.getSync<{ binding_json: string }>(
+          'SELECT binding_json FROM closure_pi_bindings WHERE conversation_id=? AND request_id=?',
+          conversationId,
+          requestId,
+        );
+        const binding = JSON.parse(own?.binding_json ?? '') as {
+          authority: { revisions: Record<string, string> };
+        };
+        const controls = readTurnControls<NativeTurnControls>(
+          binding.authority.revisions[TURN_CONTROLS_REVISION],
+          { projectPath },
+        )!;
+        const selected =
+          host.toolVisibility.get(conversationId)?.selection ?? toolSelections.get(conversationId);
+        if (
+          toolOriginalRequests.get(conversationId) !== requestId ||
+          !selected?.some((candidate) => JSON.stringify(candidate) === JSON.stringify(spec))
+        )
+          return sessionRefusal('native-operation-tool-current-selection-denied');
+        const mappings = tx.allSync<{ business_id: string }>(
+          "SELECT business_id FROM closure_pi_session_map WHERE project_path=? AND conversation_id=? AND map_kind IN ('session','child','oneshot')",
+          projectPath,
+          conversationId,
+        );
+        if (mappings.length !== 1)
+          return sessionRefusal('native-operation-tool-own-map-unsupported');
+        const ownOrigin = readOneShotOriginInTx(host, tx, {
+          sessionId: mappings[0].business_id,
+          originalRequestId: requestId,
+          modelRef: controls.modelRef,
+          thinkingLevel: originalThinkingControl(controls),
+          fallbacks: controls.fallbacks,
+          generation: controls.generation ?? undefined,
+          maxOutputTokens: controls.outputCapTokens,
+          toolOccurrence: input.toolOccurrence,
+          configuredRoleWitness: true,
+        });
+        if (
+          !sameRunBudgetBindingBlock(ownOrigin.block, original.block) ||
+          !controls.toolManifest?.some(
+            (candidate) => JSON.stringify(candidate) === JSON.stringify(spec),
+          )
+        )
+          return sessionRefusal('native-operation-tool-own-assignment-mismatch');
+        live = ownOrigin.liveProducer;
+        if (live === undefined)
+          return sessionRefusal('native-operation-tool-live-producer-unavailable');
+        if (live.paramsHash !== nativeSourceHash(input.params))
+          return sessionRefusal('native-operation-tool-live-params-mismatch');
+      }
+      if (input.toolId === 'record_arc_audit') {
+        if (input.role !== 'chain-mutation' || !isPlainObject(input.params))
+          return sessionRefusal('native-arc-publication-purpose');
+        const request = recordArcAuditRequestSchema.parse(input.params);
+        const completed = readNativeCompletedArcAuditInTx(tx, request.nativeCompletedInput!);
+        assertNativeArcPublicationTarget(completed, request);
+        if (
+          nativeSourceHash(completed.witness.locator.operation) !==
+          nativeSourceHash(input.operation)
+        )
+          return sessionRefusal('native-arc-publication-foreign-operation');
+      }
+      const root = exactOperationBindingInTx(
+        host,
+        tx,
+        input.operation,
+        false,
+        input.rootToolOccurrence,
+      );
+      if (input.toolId === 'record_episode_mentions') {
+        const accepted = readNativeChapterAcceptedInputInTx(tx, {
+          operation: input.operation,
+          actor,
+          readOriginal: () => root,
+          readAcceptReceipts: (paramsHash) =>
+            readOperationSourceReceiptsInTx(host, tx, input.operation, undefined, { paramsHash }),
+        });
+        const scope = currentChainNodeScope();
+        if (
+          input.role !== 'chain-mutation' ||
+          input.toolOccurrence ||
+          input.rootToolOccurrence ||
+          conversationId !== root.conversationId ||
+          requestId !== input.operation.originalRequestId ||
+          !scope ||
+          !isPlainObject(input.params) ||
+          !isNativeMentionInvocation(accepted.executionKey, input.invocationKey)
+        )
+          return sessionRefusal('native-mention-original-node-required');
+        assertNativeChapterLedgerScope(accepted, scope, input.toolId, input.params);
+        const parent =
+          accepted.original.kind === 'manual-chapter'
+            ? accepted.original.author.operation
+            : accepted.original.parent;
+        const parents = tx.allSync<{ conversation_id: string }>(
+          "SELECT conversation_id FROM closure_pi_session_map WHERE project_path=? AND business_id=? AND map_kind IN ('session','child')",
+          projectPath,
+          parent.sessionId,
+        );
+        if (parents.length !== 1) return sessionRefusal('native-mention-workbench-parent-required');
+        const identity = resolveProjectWorkIdentity(projectPath);
+        if (!identity.ok) return sessionRefusal('native-mention-work-required');
+        assertWorkbenchInheritedEffect(tx, host.runtime.authority, {
+          projectPath,
+          sessionId: parent.sessionId,
+          conversationId: parents[0].conversation_id,
+          workId: identity.identity.workId,
+          actor,
+          originalRequestId: parent.originalRequestId,
+          effect: {
+            taskId: parent.originalRequestId,
+            toolId: input.toolId,
+            targets: [{ domain: 'derived', id: accepted.episodeId }],
+          },
+        });
+        if (!scope.nativeExecution)
+          return sessionRefusal('native-mention-original-attempt-required');
+        const prefix = `chain:${accepted.executionKey}:node:mention-ledger-node:revision:${scope.nativeExecution.attempt}:tool:`;
+        if (!input.invocationKey.startsWith(prefix))
+          return sessionRefusal('native-mention-original-attempt-required');
+      }
+      if (root.snapshot.rootKind === 'manual-chapter' && input.toolId === 'write_world_events') {
+        assertManualChapterWorldToolInTx(host, tx, input, conversationId, requestId);
+      }
+      return {
+        version: 1,
+        ...(input.discussionOrigin
+          ? { discussionSource: JSON.parse(JSON.stringify(input.discussionOrigin)) as Json }
+          : {}),
+        operation: input.operation,
+        role: input.role,
+        conversationId,
+        requestId,
+        invocationKey: input.invocationKey,
+        toolId: input.toolId,
+        paramsHash: nativeSourceHash(input.params),
+        params: input.params as import('@closure/shared-contracts').Json,
+        manifestRevision:
+          spec.manifestRevision ?? nativeSourceHash(JSON.parse(JSON.stringify(spec))),
+        lineage: root.lineage,
+        ...(input.rootToolOccurrence === undefined
+          ? {}
+          : { rootToolOccurrence: input.rootToolOccurrence }),
+        ...(input.toolOccurrence === undefined ? {} : { toolOccurrence: input.toolOccurrence }),
+        ...(live === undefined
+          ? {}
+          : {
+              generationTaskId: live.taskId,
+              toolTaskId: live.toolTaskId,
+              submissionId: live.submissionId,
+            }),
+      };
+    };
+    const producer = await host.runtime.adapter.transactionSyncQueued(read);
+    const validateSource = input.validateSource ?? sourceValidators.get(producer.conversationId);
+    if (validateSource === undefined) {
+      const required = await host.runtime.adapter.transactionSyncQueued(
+        (tx) =>
+          exactOperationBindingInTx(host, tx, input.operation, false, input.rootToolOccurrence)
+            .revisions['closure.operation-source-validation'] === 'required',
+      );
+      if (required) return sessionRefusal('native-operation-source-validator-unavailable');
+    }
+    if (
+      input.toolId === 'accept_chapter_candidate' ||
+      (input.toolId === 'story_sync_apply' && input.role === 'chain-mutation') ||
+      (input.toolId === 'write_world_events' &&
+        producer.role === 'chain-mutation' &&
+        producer.lineage.length === 1 &&
+        producer.operation.sessionId.startsWith('manual-chapter-'))
+    ) {
+      if (!validateSource)
+        return sessionRefusal('native-chapter-parent-source-validator-unavailable');
+      const parent = await host.runtime.adapter.transactionSyncQueued((tx) => {
+        const bound = exactOperationBindingInTx(
+          host,
+          tx,
+          input.operation,
+          false,
+          input.rootToolOccurrence,
+        );
+        const origin = bound.snapshot.parentOperation;
+        if (bound.snapshot.rootKind === 'manual-chapter') {
+          const manual = assertNativeManualChapterCurrentInTx(tx, input.operation, actor);
+          return { conversationId: manual.conversationId, operation: input.operation };
+        }
+        if (!origin?.toolOccurrence || origin.toolOccurrence.toolName !== 'write_chapter')
+          return sessionRefusal('native-chapter-parent-original-unavailable');
+        const live = readConfiguredOriginInTx(
+          host,
+          tx,
+          {
+            kind: 'operation',
+            operation: origin.operation,
+            role: origin.role,
+            toolOccurrence: origin.toolOccurrence,
+          },
+          true,
+        );
+        if (toolOriginalRequests.get(live.conversationId) !== origin.operation.originalRequestId)
+          return sessionRefusal('native-chapter-parent-turn-inactive');
+        return { conversationId: live.conversationId, operation: origin.operation };
+      });
+      const current = chapterParentSourceGuards.get(parent.conversationId);
+      if (current && current.requestId !== parent.operation.originalRequestId)
+        return sessionRefusal('native-chapter-parent-source-owner-conflict');
+      if (!current) {
+        chapterParentSourceGuards.set(parent.conversationId, {
+          requestId: parent.operation.originalRequestId,
+          anchor: input.operation,
+          family: parent.operation,
+        });
+        const prior = sourceValidators.get(parent.conversationId);
+        sourceValidators.set(parent.conversationId, async () => {
+          await prior?.();
+          await validateSource();
+        });
+      }
+    }
+    return executeNativeOperationTool({
+      adapter: host.runtime.adapter,
+      authority: host.runtime.authority,
+      services: host.runtime.services,
+      actor,
+      projectPath,
+      producer,
+      params: input.params as import('@closure/shared-contracts').Json,
+      validateSource,
+      execute,
+      qualify: (tx) => {
+        const current = read(tx);
+        if (nativeSourceHash(current) !== nativeSourceHash(producer))
+          return sessionRefusal('native-operation-tool-source-drift');
+      },
+    });
+  };
+  return runOperationTool;
+}

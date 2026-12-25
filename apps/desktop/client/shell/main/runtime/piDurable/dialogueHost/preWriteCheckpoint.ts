@@ -38,7 +38,7 @@ import {
   type TurnEntryLike,
   type TurnMutationWatermark,
 } from './refusalTurnRollback';
-import type { ProjectHostState, TurnOutcome } from './typesAndGuards';
+import type { ProjectHostState, TurnOutcome } from './types/internalHostState';
 
 export { isLikelyReadonlyToolName, isReadonlyToolCall };
 registerPiDurableHostPorts({ isReadonlyToolCall });

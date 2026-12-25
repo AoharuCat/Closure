@@ -6,7 +6,7 @@ import { currentChatgptPlanTurn } from '../chatgptPlanNative';
 import { estimatePreparedContextUsage } from '../preparedContextUsage';
 import { workbenchLcmMessages } from '../workbenchLcm';
 import { resolveVerifiedContextWindowTokens } from '../../cocreationRuntimeHooks';
-import type { ProjectHostState } from './typesAndGuards';
+import type { ProjectHostState } from './types/internalHostState';
 
 export const MID_RUN_STEERING_KIND = 'closure.mid-run-steering';
 

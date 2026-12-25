@@ -59,7 +59,7 @@ import {
   isChapterReadToolId,
   parseNativeOperationSnapshot,
 } from './nativeOperation';
-import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost/ownerReadSelectors';
+import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost/readSelectors/detachedOwnerReaders';
 import { ATLAS_SYNC_RECIPE_REVISION } from './nativeRecipeConstants';
 export { ATLAS_SYNC_RECIPE_REVISION };
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';

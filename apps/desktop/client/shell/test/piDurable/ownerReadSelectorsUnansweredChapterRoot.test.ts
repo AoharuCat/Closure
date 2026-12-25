@@ -55,11 +55,11 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createNativeOwnerReadSelectors } from '../../main/runtime/piDurable/dialogueHost/ownerReadSelectors';
+import { createNativeOwnerReadSelectors } from '../../main/runtime/piDurable/dialogueHost/readSelectors/createOwnerReadSelectors';
 import {
   originalThinkingControl,
   type NativeTurnControls,
-} from '../../main/runtime/piDurable/dialogueHost/typesAndGuards';
+} from '../../main/runtime/piDurable/dialogueHost/types/internalHostState';
 import { adjudicateNativeAuthorityInTx } from '../../main/runtime/piDurable/authority';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
 import { isTerminatedExternalChapterAttempt } from '../../main/runtime/piDurable/externalInvocationFacts';

@@ -45,7 +45,7 @@ import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
-import { getDialogueHostLifecycleControl } from './dialogueHost/hostKernel';
+import { getDialogueHostLifecycleControl } from './dialogueHost/kernel/kernelState';
 const DEEP_INQUIRY_TOOL_SET = new Set<string>(DEEP_INQUIRY_TOOL_IDS);
 import { existsSync } from 'node:fs';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
@@ -130,7 +130,7 @@ import {
 } from '../nativeChapterSourceReceipt';
 import type { SdkNwmNativeIndexInput, SdkNwmNativeIndexAction } from './sdkNwmIndexAction';
 import type { SdkNwmNativeQueryInput } from './sdkNwmNative';
-import type { SdkNwmOperationAuthority } from '../../graphRag/runtime';
+import type { SdkNwmOperationAuthority } from '../../graphRag/embeddedSqliteRuntime';
 import { closeAllDeepInquiryStores, closeDeepInquiryStore } from '../deepInquiry/sqliteStore';
 /** Sanitize LCM `projectKbSearch` hits: strip `setting_card` author secrets and (on non-adult tracks) `adultOnly` fields/cards. */
 export function sanitizeLcmKbSearchHits(
@@ -1306,7 +1306,7 @@ function readWbPort<K extends keyof ClosureDialogueHost['ports'], F>(
 export const nativeDialoguePorts: NativeDialoguePorts &
   Required<Pick<DerivedAxisUsageNativePorts, 'readNativeSourceUpdateAxisCompletions'>> &
   NativeSourceUpdatePublicationPorts &
-  import('./dialogueHost/typesAndGuards').NativeWorkbenchModePort = {
+  import('./dialogueHost/types/publicContracts').NativeWorkbenchModePort = {
   async restoreNativeEnhancedDialogue(input, signal, tools) {
     return (await ensureHost(input.ref.operation.projectPath)).ports.restoreNativeEnhancedDialogue!(
       input,
