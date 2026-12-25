@@ -34,17 +34,19 @@ vi.mock('electron', () => ({
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-  resolveModel: () => {
-    throw new Error('fixture must inject model');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+    resolveModel: () => {
+      throw new Error('fixture must inject model');
+    },
+  })),
+);
 
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];

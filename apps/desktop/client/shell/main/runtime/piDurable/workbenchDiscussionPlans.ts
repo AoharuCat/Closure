@@ -21,7 +21,7 @@ import {
   type PiNativeDiscussionClaim,
   type WorkbenchDiscussionMaterial,
 } from '@closure/shared-contracts';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { NativeConfiguredRole } from './nativeOperation';
 import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';

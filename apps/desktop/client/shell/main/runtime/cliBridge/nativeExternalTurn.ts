@@ -57,7 +57,7 @@ import {
   PI_FALLBACK_DIAGNOSTIC_TYPE,
   mapTranscriptToWire,
   createEmitter,
-} from '../piDurable/modelsGateway';
+} from '../piDurable/modelsGatewayTypes';
 import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 const sameArguments = (left: unknown, right: unknown) =>
   canonicalJsonHash(left as Json) === canonicalJsonHash(right as Json);
@@ -112,7 +112,9 @@ import {
 export { assertCliInvocationCapabilities };
 import { canAdmitCompactionSummaryAttempt } from './antigravityAcpHangGuards';
 import { executeManagedCliTurnWithTavern } from '../tavernCompat/carrier/cliTavernL1L2Bridge';
-import { isReadonlyToolCall } from '../piDurable/dialogueHost/preWriteCheckpoint';
+import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
+const isReadonlyToolCall = (toolId: string, params?: unknown): boolean =>
+  getPiDurableHostPorts().isReadonlyToolCall?.(toolId, params) ?? false;
 export type {
   NativeExternalContextBoundary,
   NativeExternalPartial,
@@ -123,7 +125,6 @@ import type {
   NativeExternalPartial,
   NativeSupplementBoundary,
 } from './nativeExternalTurnTypes';
-
 export const EXTERNAL_USAGE = 'closure.external-usage';
 export class NativeExternalFallbackConfigurationError extends Error {}
 export interface NativeExternalCliFallbackCandidate {

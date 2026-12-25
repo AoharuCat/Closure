@@ -74,8 +74,8 @@ import {
 import { readModelConfigFromDisk } from './configIpc';
 import { runOptionalDecision } from '../model/optionalDecisionRunner';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
-import { ModelResolutionError, resolveModel } from './modelGatewayIpc';
-// MR-3 D5：classify 的 native one-shot 路由（eligibility 单源收口；接线点 interface-contract §4.3）。
+import { ModelResolutionError } from '../core/modelResolutionPort';
+import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import {
   deriveOneShotRequestId,
   mapThinkingControlToNative,

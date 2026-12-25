@@ -56,6 +56,7 @@ import { snapshotToLocalHistory } from '../../fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import { notifyUI } from '../../core/toolNotify';
+import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
 import type { DocSummaryNativeContext } from '../../db/docSummaryNativeRoute';
 
@@ -472,13 +473,9 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
   // ── suggest path (default): project only, never write ──
   const read = readSettingMdFile(filePath);
   if (!read.ok) {
-    // CR-08-16-110：suggest 路径无外层 catch（autoApply 有），读失败在此友好拒——绝不抛穿
-    // never-throws 契约，也绝不把「读不了」当「不存在」（create_file 语义保护）。
     return {
       title: 'setting_md_update',
-      output:
-        `设定文档更新被拒：无法读取 ${filePath} 的当前内容（${read.reason}）。` +
-        '请检查文件权限、确认它是常规文件后重试。',
+      output: `设定文档更新被拒：无法读取 ${filePath} 的当前内容（${read.reason}）。请检查文件权限、确认它是常规文件后重试。`,
     };
   }
   const current = read.content;
@@ -522,3 +519,6 @@ export const settingMdUpdateHandler: ToolHandler = async (ctx) => {
     },
   };
 };
+registerPiDurableHostPorts({
+  settingMdApply: { applyAndPersistSettingMd: applyAndPersistSettingMd as never },
+});

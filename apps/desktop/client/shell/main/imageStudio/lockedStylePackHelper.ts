@@ -29,7 +29,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
 } from '../core/showcaseExecutionPolicy';
-import { isVisualStylePackAdultOnly } from '../ipc/visualDirectorAuthHelpers';
+import { isVisualStylePackAdultOnly } from './visualDualTrackGuard';
 import type { HybridCompilerOptions } from './hybridPromptCompiler';
 
 const DEFAULT_NSFW_TAG_SET: ReadonlySet<string> = new Set(

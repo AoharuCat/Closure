@@ -56,7 +56,6 @@ import {
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type { ToolHandler } from '../../main/ipc/toolHandlers/types';
-
 const route = vi.hoisted(() => ({
   ports: {} as NativeDialoguePorts,
   observationFailure: false,
@@ -71,24 +70,26 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('no provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('no provider');
+    },
+  })),
+);
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
   ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   nativeDialoguePorts: new Proxy(
@@ -122,7 +123,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async (original) => 
   };
 });
 // Actual checkpoint manager/binding rows, mocked Git I/O. No App or Git process.
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -134,7 +135,6 @@ vi.mock('../../main/ipc/gitIpc', () => ({
     return { oid: (++route.gitCount).toString(16).padStart(40, '0') };
   },
 }));
-
 interface WriterCase {
   tool: string;
   field: string;

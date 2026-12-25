@@ -11,7 +11,7 @@ import type { NarrativeReadScope, NarrativeReadWork } from '../db/narrativeReadQ
 import { latestPublishedWorldGeneration } from '../db/worldStateRepository';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';
 export interface AcceptedPatchTimeWork extends NarrativeReadWork {
   readonly signal: AbortSignal;

@@ -36,15 +36,17 @@ import {
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
-  handleGenerateText: async () => {
-    throw new Error('actual provider forbidden');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('actual provider forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
+    handleGenerateText: async () => {
+      throw new Error('actual provider forbidden');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('actual provider forbidden');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {
@@ -54,7 +56,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 
 const hosts: ClosureDialogueHost[] = [];
 const projects: string[] = [];

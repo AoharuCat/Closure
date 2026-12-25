@@ -28,8 +28,8 @@ import {
   readWorkbenchExternalSuccessorWindow,
 } from '../workbenchExternalSuccessor';
 import { captureWorkbenchInputOrigin, readWorkbenchInputOrigin } from '../workbenchInputOrigin';
-import { TURN_CONTROLS_REVISION, type ProjectHostState } from './typesAndGuards';
-
+import type { ProjectHostState } from './typesAndGuards';
+export const TURN_CONTROLS_REVISION = 'closure.turn-controls';
 /** Re-read the executing claim, not merely an assistant with matching tool names. */
 export function assertNativeToolSourceInTx(
   tx: BetterSqliteTransactionContext,

@@ -1,9 +1,9 @@
 import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import type { ImageOperationPreparation, ImageOperationTarget } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../ipc/configIpc';
-import { resolveModel } from '../ipc/modelGatewayIpc';
+import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import type { ImageHttpTarget } from './imageOperation';
 import { StudioError } from './store';
 import { MODEL_CAPS } from '@closure/novelai-core/params';

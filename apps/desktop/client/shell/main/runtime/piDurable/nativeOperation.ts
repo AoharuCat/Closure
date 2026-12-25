@@ -26,7 +26,7 @@ import {
   type ResolvedModel,
 } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
-import { resolveModel, resolveSummaryModel } from '../../ipc/modelGatewayIpc';
+import { resolveModel, resolveSummaryModel } from '../modelGateway/modelResolution';
 import * as localPolicy from '../modelGateway/localOnlyPolicy';
 import * as adapters from '../modelGateway/localOnlyAdapters';
 import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';

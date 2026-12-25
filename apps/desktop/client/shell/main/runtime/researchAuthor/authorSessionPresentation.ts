@@ -18,12 +18,10 @@ import type {
 } from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
-import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../piDurable/hostSchema';
-import {
-  DEFAULT_NATIVE_DIALOGUE_ACTOR,
-  readNativeSessionPresentationWitness,
-} from '../piDurable/nativeSessionPresentationWitness';
-import { isPlainObject } from '../piDurable/runBudget';
+import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../piDurable/nativeProducerConstants';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../core/nativeDialoguePorts';
+import { readNativeSessionPresentationWitness } from '../piDurable/nativeSessionPresentationWitness';
+import { isPlainObject } from '../../core/piDurableLeafErrors';
 import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import {
   AUTHOR_APPLY_ORIGIN,
@@ -37,7 +35,7 @@ import {
 import { NATIVE_AUTHOR_PROPOSAL_KIND, NATIVE_AUTHOR_SCAN_LIMIT } from './nativeToolProposal';
 import { projectNativeAuthorCandidate } from './nativeProposalProjection';
 import { qualifyAuthorProfileTarget } from './authorProfileScope';
-import { isSafeSettingSlug } from '../../ipc/toolHandlers/settingMdHandlers';
+import { isSafeSettingSlug } from '../../core/settingSlug';
 import {
   parsePresentationJson,
   readAuthorPresentationSource,

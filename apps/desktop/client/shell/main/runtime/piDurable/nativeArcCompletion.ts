@@ -1,5 +1,8 @@
 import type { NativeHttpPreparedInput } from './nativePreparationWitness';
-import { readNativeArcOwnerSourcesInTx } from './dialogueHost';
+import { readNativeArcOwnerSourcesInTx } from './dialogueHost/ownerReadSelectors';
+import { ARC_RECIPE_REVISION } from './nativeRecipeConstants';
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+export { ARC_RECIPE_REVISION };
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -53,7 +56,6 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-export const ARC_RECIPE_REVISION = 'closure.arc-audit-recipe';
 const hash = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
 const bytesHash = (value: string) => createHash('sha256').update(value).digest('hex');
 const refuse = (reason: string): never => {
@@ -189,7 +191,6 @@ export function captureNativeArcRecipe(input: {
     chapters,
   });
 }
-
 export function assertNativeArcRecipeCurrent(recipe: NativeArcRecipe): void {
   const identity = resolveProjectWorkIdentity(recipe.operation.projectPath);
   const current = readNativeChapterProjectDocumentWithSha(recipe.operation.projectPath);
@@ -939,8 +940,6 @@ export function qualifyNativeArcEnvelope(
     return { envelope: raw as unknown as NativeArcSummaryEnvelope, current: false };
   }
 }
-
-/** The author grant addresses the actual derived Arc target, not caller findings. */
 export function assertNativeArcPublicationTarget(
   completed: { auditKind: 'closure' | 'stagnation'; result: ArcAuditResult },
   request: Pick<RecordArcAuditRequest, 'auditKind' | 'result'>,
@@ -953,3 +952,4 @@ export function assertNativeArcPublicationTarget(
   )
     return refuse('publication-target-mismatch');
 }
+registerDbRuntimePorts({ qualifyNativeArcEnvelope: qualifyNativeArcEnvelope as never });

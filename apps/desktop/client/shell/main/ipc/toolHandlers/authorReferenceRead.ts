@@ -39,7 +39,7 @@ import {
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
 import path from 'node:path';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,

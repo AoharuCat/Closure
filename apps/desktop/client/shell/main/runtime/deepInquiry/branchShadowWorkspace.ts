@@ -25,7 +25,7 @@ import {
   openProjectSqliteDatabase,
   resolveAuthoritativeProjectId,
 } from '../../db/projectDatabase';
-import { getGitRoot } from '../../ipc/gitIpc';
+import { getGitRoot } from '../../fs/gitOperations';
 import {
   allowWritableProjectRoot,
   assertStrictlyInside,

@@ -41,7 +41,7 @@ import {
   readNativeManualChapterDetached,
   readNativeManualChapterLandingDetached,
 } from './nativeManualChapterRead';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
@@ -50,7 +50,7 @@ const DEEP_INQUIRY_TOOL_SET = new Set<string>(DEEP_INQUIRY_TOOL_IDS);
 import { existsSync } from 'node:fs';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { isEnhancedGenerationCapturedOrArmed } from './nativeEnhancedCapture';
-import { resolveModel } from '../../ipc/modelGatewayIpc';
+import { resolveModel } from '../modelGateway/modelResolution';
 import { isGoogleNativeModel } from '@closure/desktop-agent';
 import { getCliProviderAdapter, qualifyCliExecution } from '../cliBridge/providerRegistry';
 import { readFile } from 'node:fs/promises';
@@ -111,6 +111,7 @@ import {
 } from './nativeToolImageDelivery';
 import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
 import type { AtlasAgentToolContext, AtlasNativeAgentResult } from '../../atlas/agentActions';
+import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
@@ -166,7 +167,6 @@ export function sanitizeLcmKbSearchHits(
   }
   return out;
 }
-
 const hosts = new Map<string, Promise<ClosureDialogueHost>>();
 /** Only an existing real tool owner can mint a summary context. No watcher starts a run. */
 export async function prepareNativeDocSummaryContextForProject(
@@ -286,16 +286,13 @@ const openingOwners = new WeakMap<
 >();
 let nativeHostAdmissionClosed = false;
 let quitClose: Promise<void> | undefined;
-
 function assertNativeHostAdmissionOpen(): void {
   if (nativeHostAdmissionClosed) throw new Error('pi-dialogue-host-shutdown');
 }
-
 function assertHostAdmissionOpen(opening: Promise<ClosureDialogueHost>): void {
   assertNativeHostAdmissionOpen();
   if (hostCloses.has(opening)) throw new Error('pi-dialogue-host-closing');
 }
-
 function closeOwnedHost(opening: Promise<ClosureDialogueHost>): Promise<void> {
   const existing = hostCloses.get(opening);
   if (existing !== undefined) return existing;
@@ -332,7 +329,6 @@ function closeOwnedHost(opening: Promise<ClosureDialogueHost>): Promise<void> {
   );
   return closing;
 }
-
 function isOnlyHarnessFailureCloseError(error: unknown, harnessError: unknown): boolean {
   if (harnessError === undefined || !(error instanceof AggregateError) || error.errors.length !== 1)
     return false;
@@ -345,7 +341,6 @@ function isOnlyHarnessFailureCloseError(error: unknown, harnessError: unknown): 
       inner.errors[0] === harnessError)
   );
 }
-
 function evictFailedOwnedHost(
   projectPath: string,
   opening: Promise<ClosureDialogueHost>,
@@ -411,10 +406,8 @@ export async function closeDialogueHostForIdentityMigration(projectPath: string)
 }
 /** §5f.1：per-project plan store 单一身份（warn-once 语义跨 host 打开保持）。 */
 const planStores = new Map<string, RunBudgetPlanStore>();
-
 /** Main-only display history: readonly storage, no host startup/recovery/admission side effects. */
 export { readSessionPresentationHistory } from './sessionPresentationHistory';
-
 const planStoreFor = (projectPath: string): RunBudgetPlanStore => {
   const existing = planStores.get(projectPath);
   if (existing !== undefined) return existing;
@@ -424,7 +417,6 @@ const planStoreFor = (projectPath: string): RunBudgetPlanStore => {
   planStores.set(projectPath, store);
   return store;
 };
-
 /** Reads project-scoped defaultPlanId without constructing a dialogue host. */
 export function resolveOrdinaryRunPlan(
   projectPath: string,
@@ -432,7 +424,6 @@ export function resolveOrdinaryRunPlan(
   assertNativeHostAdmissionOpen();
   return planStoreFor(projectPath).resolveDefaultPlanId();
 }
-
 /** Validated new human message only; recovery, children and watchers use existing facts. */
 export function prepareOrdinaryAuthorRunPlan(projectPath: string): { readonly planId: string } {
   guardProjectPath(projectPath);
@@ -485,7 +476,6 @@ export function captureNativeAuthorOperationForAuthor(input: PiNativeAuthorOpera
   if (capture !== undefined) captureNativeOrdinarySource(capture, sanitizedInput.projectPath);
   return capture;
 }
-
 /** Synchronous main author-action capture, before queues, parsing or model preparation. */
 export function captureNativeOperationForAuthor(input: {
   projectPath: string;
@@ -508,7 +498,6 @@ export function captureNativeOperationForAuthor(input: {
   if (plan === undefined) throw new Error('native-operation-plan-unresolvable');
   return captureNativeOperation({ ...input, runPlan: plan }, (id) => store.resolve(id));
 }
-
 const isGlobalMaterialsRoot = (p: string): boolean => {
   try {
     const g = getGlobalMaterialsRoot();
@@ -524,7 +513,6 @@ const guardProjectPath = (projectPath: string): void => {
   if (!isGlobalMaterialsRoot(projectPath)) assertSafePath(projectPath);
   assertWithinProject(projectPath, join(projectPath, WORKSPACE_DIRECTORY_NAME, 'mcp.json'));
 };
-
 /** Explicit Main index action only. Reuses this project's existing plan store,
  * owner, author-action writer and ledger. No model call bootstraps the action. */
 export async function runSdkNwmIndexForProject<T>(
@@ -544,7 +532,6 @@ export async function runSdkNwmIndexForProject<T>(
   assertProjectRestoreAdmissionOpen(input.projectPath);
   return host.runSdkNwmIndex(input, runPlan, execute);
 }
-
 /** Genuine query/writer owner only. Reads never open a new native host or grant. */
 export async function withSdkNwmQueryAuthorityForProject<T>(
   input: SdkNwmNativeQueryInput,
@@ -661,7 +648,6 @@ export async function withSdkNwmQueryAuthorityForProject<T>(
     await authority.close();
   }
 }
-
 /** Process-wide MCP OAuth redirect listener registered once by mcpEntryIpc. */
 let onMcpOAuthRedirect: ((serverId: string, url: URL) => void) | undefined;
 export function setMcpOAuthRedirectListener(
@@ -2124,3 +2110,17 @@ export async function heldAtlasSyncHost(
   assertHostAdmissionOpen(opening);
   return host;
 }
+registerNativeDialoguePorts({
+  readNativeDialoguePorts: () => nativeDialoguePorts,
+  captureNativeOriginalRequestBookendForProject:
+    captureNativeOriginalRequestBookendForProject as never,
+  captureResearchToolParentForProject: captureResearchToolParentForProject as never,
+  readNativeToolImageDeliveryForProject: readNativeToolImageDeliveryForProject as never,
+  readNativeSourceUpdateOperationUsageDetached:
+    readNativeSourceUpdateOperationUsageDetached as never,
+  readNativeSourceUpdateAxisCompletionsDetached:
+    readNativeSourceUpdateAxisCompletionsDetached as never,
+  readNativeOperationSourceRevisions:
+    nativeDialoguePorts.readNativeOperationSourceRevisions as never,
+  readNativeChapterCheckpoint: nativeDialoguePorts.readNativeChapterCheckpoint as never,
+});

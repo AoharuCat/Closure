@@ -10,14 +10,8 @@ export interface NativeDialogueCorePorts {
     projectPath: string,
     ...args: unknown[]
   ) => Promise<unknown>;
-  captureResearchToolParentForProject?: (
-    projectPath: string,
-    ...args: unknown[]
-  ) => Promise<unknown>;
-  readNativeToolImageDeliveryForProject?: (
-    projectPath: string,
-    ...args: unknown[]
-  ) => Promise<unknown>;
+  captureResearchToolParentForProject?: (...args: unknown[]) => Promise<unknown>;
+  readNativeToolImageDeliveryForProject?: (...args: unknown[]) => Promise<unknown>;
   projectNativeManualChapterInTx?: (tx: unknown, ...args: unknown[]) => unknown;
   readNativeManualChapterLandingInTx?: (tx: unknown, ...args: unknown[]) => unknown;
   sourceUpdateOperation?: (...args: unknown[]) => unknown;
@@ -25,6 +19,14 @@ export interface NativeDialogueCorePorts {
   readNativeSourceUpdateAxisCompletionsDetached?: (...args: unknown[]) => unknown;
   readNativeMentionByteAssemblyDetached?: (...args: unknown[]) => unknown;
   readNativeChapterAcceptedInputDetached?: (...args: unknown[]) => unknown;
+  readNativeOperationSourceRevisions?: (input: unknown) => Promise<Record<string, string>>;
+  readNativeChapterCheckpoint?: (input: unknown) => Promise<
+    | {
+        operation?: unknown;
+        snapshot?: unknown;
+      }
+    | undefined
+  >;
 }
 
 const SYM = Symbol.for('closure.nativeDialoguePorts');
@@ -68,18 +70,12 @@ export function captureNativeOriginalRequestBookendForProject(
   );
 }
 
-export function captureResearchToolParentForProject(
-  projectPath: string,
-  ...args: unknown[]
-): Promise<unknown> {
-  return requireNativeDialoguePort('captureResearchToolParentForProject')(projectPath, ...args);
+export function captureResearchToolParentForProject(...args: unknown[]): Promise<unknown> {
+  return requireNativeDialoguePort('captureResearchToolParentForProject')(...args);
 }
 
-export function readNativeToolImageDeliveryForProject(
-  projectPath: string,
-  ...args: unknown[]
-): Promise<unknown> {
-  return requireNativeDialoguePort('readNativeToolImageDeliveryForProject')(projectPath, ...args);
+export function readNativeToolImageDeliveryForProject(...args: unknown[]): Promise<unknown> {
+  return requireNativeDialoguePort('readNativeToolImageDeliveryForProject')(...args);
 }
 
 export function projectNativeManualChapterInTx(tx: unknown, ...args: unknown[]): unknown {

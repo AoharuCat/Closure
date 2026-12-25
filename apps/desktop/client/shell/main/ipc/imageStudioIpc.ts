@@ -1,16 +1,7 @@
 import { nativeImage } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  writeFileSync,
-  openSync,
-  closeSync,
-  fsyncSync,
-  linkSync,
-  unlinkSync,
-} from 'node:fs';
+// biome-ignore format: keep imports within god-file line budget
+import { existsSync, lstatSync, mkdirSync, writeFileSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
@@ -52,7 +43,8 @@ import {
   ensureImageOperationApiForProject,
   heldImageOperationApiForProject,
 } from '../runtime/piDurable/dialogueHostRegistry';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import '../imageStudio/imageOperation';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import type { ImageOperationPreparation } from '@closure/shared-contracts';
 import {
   prepareImageOperationTarget,

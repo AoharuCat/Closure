@@ -10,7 +10,8 @@ import {
 } from '@closure/shared-contracts';
 import { resolveClosureUserDirs } from '../../bootstrap/closureUserDirs';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { getAuthorProfilePath } from '../../ipc/toolHandlers/authorProfileHandlers';
+import { getAuthorProfilePath } from '../../core/authorProfilePure';
+import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import { AUTHOR_APPLY_ORIGIN, targetIdOfOccurrenceKey } from './authorApplicationState';
 import {
   NATIVE_PROFILE_AUTO_ORIGIN,
@@ -18,7 +19,7 @@ import {
   nativeProfileAutoOperand,
   nativeToolSessionId,
   parseNativeToolProducer,
-} from '../piDurable/nativeOperationTool';
+} from '../piDurable/nativeProducerConstants';
 
 const LIMIT = 512;
 const QUALIFICATION_MS = 5000;
@@ -356,3 +357,10 @@ export async function withAuthorProfileScope<T>(
     return value as T;
   });
 }
+
+registerPiDurableHostPorts({
+  authorProfileScope: {
+    qualifyAuthorProfileTarget: qualifyAuthorProfileTarget as never,
+    captureAuthorProfileTarget: captureAuthorProfileTarget as never,
+  },
+});

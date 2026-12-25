@@ -32,7 +32,7 @@ import {
 } from '../../db/worldCustomTablesRepository';
 import { insertWorldSlice, resolveWorldSubjectIdentity } from '../../db/worldStateRepository';
 import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { valueContainsAdultSignal } from '../../ipc/toolHandlers/creativeFieldDualTrackGuard';
+import { valueContainsAdultSignal } from '../../core/restrictedBlockSanitizer';
 import { retainHindsightMemory } from '../hindsight/retain';
 import { acquireProjectHindsightDbForRead } from '../hindsight/store';
 

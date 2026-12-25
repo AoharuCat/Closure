@@ -11,7 +11,6 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-
 const captured = vi.hoisted(() => ({
   runtime: undefined as ClosurePiDurableRuntime | undefined,
   coalescing: false,
@@ -35,18 +34,20 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...(ref.keyId === 'default' ? captured.defaultRef : ref),
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('real model dispatch unavailable in fixture');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('real model dispatch unavailable in fixture');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...(ref.keyId === 'default' ? captured.defaultRef : ref),
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('real model dispatch unavailable in fixture');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('real model dispatch unavailable in fixture');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {
@@ -56,8 +57,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credential fixture unavailable');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   openClosureDialogueHost,
@@ -78,7 +80,6 @@ import {
   prepareNativeAuthorRunPlan,
 } from '../../main/runtime/piDurable/runPlanStore';
 import { rmBestEffort } from './piDurableFixture';
-
 const root = mkdtempSync(join(tmpdir(), 'native-operation-roles-'));
 const hosts: ClosureDialogueHost[] = [];
 const fixtureActor = 'native-operation-fixture-main';
@@ -217,7 +218,6 @@ afterEach(async () => {
   captured.defaultRef = { keyId: 'configured-default', modelId: 'configured-default-model' };
 });
 afterAll(() => rmBestEffort(root));
-
 describe('exact native operation and distinct configured role grants', () => {
   it('admits SDK query callback roles only for the original query tools without adding writer tools', () => {
     const projectPath = join(root, 'query-role-capture');

@@ -18,7 +18,7 @@ import {
   OPERATION_CALL_KEY_REVISION,
   type NativeOperationSnapshot,
 } from './nativeOperation';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   qualifyNativeAcceptedToolProducer,

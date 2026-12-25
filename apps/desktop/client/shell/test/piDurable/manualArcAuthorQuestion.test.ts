@@ -1,5 +1,6 @@
 // CR7: genuine manual native input, original HTTP child, fresh author grant and writer.
 import { afterEach, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
@@ -58,7 +59,7 @@ vi.mock('../../main/ipc/configIpc', () => ({
 }));
 // Same admitted composition-fixture Git adapter as the frozen Arc suite. The
 // actual native checkpoint path runs; this suite makes no Git acceptance claim.
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -94,7 +95,6 @@ import {
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-
 const audit: ArcAuditResult = {
   arcRef: 'real-manual-arc',
   arcKind: 'volume',

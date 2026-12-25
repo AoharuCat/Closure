@@ -60,37 +60,11 @@ const positive = (value: unknown): value is number =>
 const assignmentWithoutCapOrLane = (provider: string): string =>
   provider.replace(/::bg(?=::|$)/g, '').replace(/::cap[0-9a-f]{8}(?=::|$)/g, '');
 
-export const LIVE_TOOL_ORIGIN_SCAN_LIMIT = 128;
-
-export function parseNativeLiveToolOccurrence(value: unknown): PiNativeLiveToolOccurrence {
-  if (
-    !isPlainObject(value) ||
-    value.kind !== 'live-tool' ||
-    Object.keys(value).some(
-      (key) => !['kind', 'sourceMessageId', 'callId', 'callIndex', 'toolName'].includes(key),
-    ) ||
-    typeof value.sourceMessageId !== 'string' ||
-    !/^pi@[1-9][0-9]*$/.test(value.sourceMessageId) ||
-    !positive(Number(value.sourceMessageId.slice(3))) ||
-    typeof value.callId !== 'string' ||
-    !value.callId ||
-    value.callId.length > 4096 ||
-    typeof value.toolName !== 'string' ||
-    !value.toolName ||
-    value.toolName.length > 4096 ||
-    !Number.isSafeInteger(value.callIndex) ||
-    (value.callIndex as number) < 0 ||
-    (value.callIndex as number) >= LIVE_TOOL_ORIGIN_SCAN_LIMIT
-  )
-    return refuse('live-reference-invalid');
-  return Object.freeze({
-    kind: 'live-tool',
-    sourceMessageId: value.sourceMessageId,
-    callId: value.callId,
-    callIndex: value.callIndex as number,
-    toolName: value.toolName,
-  });
-}
+import {
+  LIVE_TOOL_ORIGIN_SCAN_LIMIT,
+  parseNativeLiveToolOccurrence,
+} from './nativeProducerConstants';
+export { LIVE_TOOL_ORIGIN_SCAN_LIMIT, parseNativeLiveToolOccurrence };
 
 export interface NativeLiveToolProducer {
   readonly taskId: number;

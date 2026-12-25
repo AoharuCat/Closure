@@ -10,23 +10,24 @@ import type {
 } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { DocSummaryNativeRouter } from '../../main/db/docSummaryNativeRoute';
-
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ apiKeys: [] }) }));
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -40,7 +41,6 @@ import {
   runRoutedNativeOneShot,
 } from '../../main/runtime/piDurable/nativeOneShotRouting';
 import { rmBestEffort } from './piDurableFixture';
-
 const root = mkdtempSync(join(tmpdir(), 'exact-oneshot-origin-'));
 const hosts: ClosureDialogueHost[] = [];
 const gateways = new WeakMap<ClosureDialogueHost, ReturnType<typeof createGatewayModels>>();

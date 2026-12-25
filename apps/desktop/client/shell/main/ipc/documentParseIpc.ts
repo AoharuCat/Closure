@@ -14,7 +14,7 @@ import {
 } from '../research/documentParseService';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { requireCurrentMainFrame } from './nativeMainFrame';
-import { getSenderWatchedProjectDir } from './projectIpc';
+import { getSenderWatchedProjectDir } from '../core/watchedProjectRegistry';
 import { assertSafePath } from '../core/pathGuard';
 import {
   captureProjectDocumentParserStateRead,

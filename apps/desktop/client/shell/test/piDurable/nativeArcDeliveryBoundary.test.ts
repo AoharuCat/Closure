@@ -1,5 +1,6 @@
 // Characterization of an absent persisted fact. This does not qualify Arc output.
 import { afterAll, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';

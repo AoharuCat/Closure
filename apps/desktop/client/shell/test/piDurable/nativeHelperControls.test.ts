@@ -76,7 +76,7 @@ vi.mock('@closure/shared-contracts/server', async (importOriginal) => ({
 }));
 vi.mock('@closure/shared-contracts/fs/atomicWrite', () => ({ atomicWriteFileSync: vi.fn() }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: mocks.readConfig }));
-vi.mock('../../main/ipc/projectIpc', () => ({
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => subject?.projectPath,
   isProjectBoundToSender: (_senderId: number, dir: string) => dir === subject?.projectPath,
 }));

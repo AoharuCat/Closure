@@ -8,7 +8,7 @@ import {
 } from '@closure/shared-contracts/server';
 import type { StudioImageOperationHistory } from '@closure/shared-contracts/contracts/image-studio';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';

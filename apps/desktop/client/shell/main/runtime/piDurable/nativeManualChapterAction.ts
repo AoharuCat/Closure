@@ -27,7 +27,7 @@ import {
   parseNativeConfiguredRole,
   type NativeOperationCapture,
 } from './nativeOperation';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 

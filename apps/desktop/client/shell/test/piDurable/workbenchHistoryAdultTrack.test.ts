@@ -6,17 +6,19 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // hostWorkflowSupport → modelGatewayIpc 会拉 electron/db 单例；本文件只验本地草稿作用域。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('workbench-history fixture: unexpected model resolve');
-  },
-  handleGenerateText: async () => {
-    throw new Error('workbench-history fixture: unexpected gateway call');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('workbench-history fixture: unexpected gateway call');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('workbench-history fixture: unexpected model resolve');
+    },
+    handleGenerateText: async () => {
+      throw new Error('workbench-history fixture: unexpected gateway call');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('workbench-history fixture: unexpected gateway call');
+    },
+  })),
+);
 
 import { WORKSPACE_DIRECTORY_NAME, type Json } from '@closure/shared-contracts';
 import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';

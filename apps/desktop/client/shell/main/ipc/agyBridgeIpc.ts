@@ -23,7 +23,7 @@ import type {
   ModelRef,
   ResolvedModel,
 } from '@closure/shared-contracts';
-import { resolveModel } from './modelGatewayIpc';
+import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import {
   clearBridgeNonMethodologyActiveSkill,
   defaultAgyBridgeHomeRoot,

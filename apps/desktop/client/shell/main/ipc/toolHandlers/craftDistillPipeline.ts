@@ -9,11 +9,10 @@ import {
   vectorIntegrationDescriptor,
 } from '../../db/vectorIntegration';
 import { prepareCraftCardClaim } from '../../db/closureCraftCardRepository';
+import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
 /**
  * E10.2b（task 09-05）Wave 3：经验文档蒸馏管线主体（design §0 管线 / §1.3 台账 / §2.1-2.3 各缝）。
- *
  * 管线（按材料触发，craft:distill-run 批量队列）：
- *
  *   材料（ready/low-confidence 派生 .md——章界挂起与蒸馏正交〔F-09〕；pending/failed 不可蒸）
  *     → 台账双 hash 门控（原件 hash 全量重蒸 / 派生 .md 变更→讲法 stale 复核不重蒸〔F-07〕）
  *     → 切条（LLM 约束式：全局段落号引用〔F-16 段偏移零换算〕+ provenance 摘要注入〔F-11〕）
@@ -136,7 +135,7 @@ import {
 import { getProjectById } from '../../db/projectRepository';
 
 import { sendCraftDistillProgress } from '../craftDistillNotify';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from './materialIngest';
+import { splitParagraphBlocks, type MaterialParagraphBlock } from '../../core/materialPaths';
 import { getLogger } from '../../logger';
 
 // ── 常量（阈值全部 R3 推测值起步——W6 真实语料校准，design §6）──
@@ -2112,3 +2111,8 @@ export async function runCraftDistillBatch(
   }
   return results;
 }
+registerPiDurableHostPorts({
+  mediaCraftAnalysis: {
+    stageMediaCraftCandidatesForReview: stageMediaCraftCandidatesForReview as never,
+  },
+});

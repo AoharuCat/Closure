@@ -1,5 +1,6 @@
 // Original producer, real native HTTP input, original SQLite publication and closed-host read.
 import { afterAll, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, renameSync, copyFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -14,7 +15,6 @@ import type {
   PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-
 const fixture = vi.hoisted(() => {
   const fs = process.getBuiltinModule('node:fs');
   const paths = process.getBuiltinModule('node:path');
@@ -54,7 +54,7 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
   },
 }));
 // Existing composition-fixture Git adapter: this suite claims no Git/checkpoint acceptance.
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,

@@ -39,13 +39,17 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   writeLintChapterLedger: vi.fn(),
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: vi.fn(() => ({})) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: mocks.resolveModel,
-  handleGenerateText: mocks.rawText,
-  handleGenerateTextStream: mocks.rawText,
-  ModelResolutionError: class ModelResolutionError extends Error {},
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: mocks.resolveModel,
+    handleGenerateText: mocks.rawText,
+    handleGenerateTextStream: mocks.rawText,
+    ModelResolutionError: class ModelResolutionError extends Error {},
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 vi.mock('../../main/logger', () => ({
   getLogger: () => ({ warn: mocks.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));

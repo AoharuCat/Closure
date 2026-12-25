@@ -116,24 +116,26 @@ vi.mock('../../main/ipc/configIpc', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://owned.invalid',
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://owned.invalid',
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected provider');
+    },
+  })),
+);
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../agent/src/nodes/chapter-chain')>();
   const getLoops = () =>
@@ -968,7 +970,6 @@ it.each([
       });
       return;
     }
-
     if (['foreign-occurrence', 'wrong-work', 'missing-proof'].includes(scenario)) {
       expect(requests).toBe(3);
       expect(readFileSync(file, 'utf8')).toBe('原有作者正文。');
@@ -1172,7 +1173,6 @@ it.each([
   },
   360_000,
 );
-
 it('genuine native grant does not widen a real frozen readonly Director cap', async () => {
   const root = mkdtempSync(path.join(tmpdir(), 'chapter-readonly-cap-'));
   saveProject(root, createEmptyProjectDocument('Owned frozen readonly'));

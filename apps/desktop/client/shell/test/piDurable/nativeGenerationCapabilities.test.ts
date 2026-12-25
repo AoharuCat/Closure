@@ -17,14 +17,16 @@ import {
   type GatewayDispatchCall,
 } from '../../main/runtime/piDurable/modelsGateway';
 
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected physical gateway');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected physical gateway');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected physical gateway');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected physical gateway');
+    },
+  })),
+);
 
 const root = mkdtempSync(join(tmpdir(), 'native-generation-capabilities-'));
 const hosts: ClosureDialogueHost[] = [];

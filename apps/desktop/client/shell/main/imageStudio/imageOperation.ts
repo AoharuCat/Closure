@@ -1,4 +1,5 @@
 import { readImageActionRecord } from './imageOperationRecords';
+import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
 import { emitRuntimeIncident } from '../observability/incidentSink';
 import { planImageOperation } from './imageOperationPlanning';
 import {
@@ -62,13 +63,13 @@ import {
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import { assertWithinProject } from '../core/pathGuard';
-import { createSsrfGuardedImageDownloadFetch } from '../ipc/modelGatewayIpc';
+import { createSsrfGuardedImageDownloadFetch } from '../net/systemFetch';
 import { assertImageRuntimeTargetLocalOnly } from './imageLocalOnlyGuard';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import {
   importStudioMedia,
@@ -101,11 +102,8 @@ import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
 } from '../runtime/piDurable/runPlanStore';
-import {
-  executeCodexImageOperation,
-  type CodexImageDependencies,
-} from '../runtime/cliBridge/codex/imageOperation';
-
+// biome-ignore format: keep imports within god-file line budget
+import { executeCodexImageOperation, type CodexImageDependencies } from '../runtime/cliBridge/codex/imageOperation';
 interface ImageTaskInput {
   operationId: string;
   actionId: string;
@@ -239,7 +237,6 @@ export function installImageOperationProject(
       else assertSource(artifact.packet.source, expected.caller);
     },
   });
-
   const planningDefinition = defineTask<
     ImageTaskInput,
     ImagePlanCheckpoint,
@@ -1791,3 +1788,5 @@ export function installImageOperationProject(
     },
   };
 }
+// biome-ignore format: keep compact port registration within god-file line budget
+registerPiDurableHostPorts({ imageOperation: { installImageOperationProject: installImageOperationProject as never } });

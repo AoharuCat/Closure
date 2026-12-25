@@ -118,7 +118,7 @@ import {
   type MilestoneCheckpointResult,
 } from './milestoneCheckpointService';
 import { createDomainActionRegistrar, type DomainActionContext } from '../security/domainAction';
-import { readCardSchemaOptionalSync } from './toolHandlers/cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
 import { sendWorldChanged } from '../core/worldNotify';
 import { readModelConfigFromDisk } from './configIpc';
 import {

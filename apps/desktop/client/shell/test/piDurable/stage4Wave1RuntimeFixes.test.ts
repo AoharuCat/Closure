@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,7 @@ import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchem
 import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
 import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
 import { OwnerFence } from '../../main/runtime/piDurable/ownerFence';
+import '../../main/atlas/agentOperationRecords';
 import {
   currentNativeToolOccurrence,
   executeNativeOperationTool,

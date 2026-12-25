@@ -11,7 +11,7 @@ import {
   piNativeImageReferenceEnvelopeSchema,
 } from '@closure/shared-contracts';
 import { readImageAssetFile } from '../../fs/imageAssetSource';
-import { prepareOriginalVisionImage, sniffImageFormat } from '../../research/visionAnalysis';
+import { prepareOriginalVisionImage, sniffImageFormat } from '../../research/imageSniff';
 import { nativeDecisionIdentity } from './nativeDecisionIdentity';
 import { encodeNativeImageReference } from './nativeGenerationTransport';
 import { nativeContentRatingQuestions } from './nativeContentRatingRubric';

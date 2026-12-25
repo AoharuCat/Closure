@@ -4,13 +4,15 @@ import {
   hasReadableNativeSessionPermission,
   type NativeSessionPresentationWitness,
 } from '../piDurable/nativeSessionPresentationWitness';
-import { isPlainObject } from '../piDurable/runBudget';
-import { parseNativeLiveToolOccurrence } from '../piDurable/nativeOriginalRequestWitness';
-import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '../piDurable/nativeOperation';
+import { isPlainObject } from '../../core/piDurableLeafErrors';
+import {
+  OPERATION_ORIGIN_REVISION,
+  OPERATION_REVISION,
+  parseNativeLiveToolOccurrence,
+} from '../piDurable/nativeProducerConstants';
 import { PREPARATION_ORIGIN_MEMO } from '../piDurable/nativePreparationWitness';
 import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { nativeEnvelopeHash } from './nativeToolProposal';
-
 export type AuthorPresentationReader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 type ObjectRecord = Record<string, unknown>;
 type Range = Extract<NativeSessionPresentationWitness, { status: 'accepted' }>;
@@ -494,8 +496,6 @@ export function readAuthorPresentationSource(
   }
   if (rootMap.business_id !== source.ownerSessionId) return fail('owner-identity-mismatch');
   if (!covered) return { visible: false, findings };
-  // An inherited publication is historical display. Its source decision cannot
-  // become a new branch's action merely because that branch may read the range.
   if (
     witness.ancestry.some((node) => node.cutoffEntryId !== undefined) &&
     source.conversationId !== witness.conversationId

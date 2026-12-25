@@ -1,5 +1,4 @@
 /** Unified Visual Pipeline Service & on-demand local visual tool downloader. */
-
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +29,8 @@ import {
   upsertVisualAsset,
 } from '../db/visualRegistryRepository';
 import { readModelConfigFromDisk } from '../ipc/configIpc';
-import { createSsrfGuardedImageDownloadFetch, resolveModel } from '../ipc/modelGatewayIpc';
+import { createSsrfGuardedImageDownloadFetch } from '../net/systemFetch';
+import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import { assertWithinProject } from '../core/pathGuard';
 import { parseNovelAiImageResponse } from './novelAiImageResponse';

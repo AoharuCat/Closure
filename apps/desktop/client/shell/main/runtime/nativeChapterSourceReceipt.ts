@@ -52,7 +52,8 @@ import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
 import { assertWithinProject } from '../core/pathGuard';
 import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import { captureNativeSettingSources } from '../db/settingMdConsumedSources';
-import { qualifyAuthorProfileTarget } from './researchAuthor/authorProfileScope';
+import { getPiDurableHostPorts } from '../core/piDurableHostPorts';
+import { registerDbRuntimePorts } from '../core/dbRuntimePorts';
 import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './piDurable/sqliteAdapter';
 /** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
@@ -1141,7 +1142,12 @@ function validateSourceProjectionCurrent(
         throw new NativeChapterSourceReceiptError('native-setting-source-drift');
     }
     if (original.profile !== undefined) {
-      qualifyAuthorProfileTarget(original.profile.target);
+      const qualifyProfile = getPiDurableHostPorts().authorProfileScope?.qualifyAuthorProfileTarget;
+      if (typeof qualifyProfile !== 'function')
+        throw new Error(
+          'core-port-unregistered:piDurableHostPorts.authorProfileScope.qualifyAuthorProfileTarget',
+        );
+      qualifyProfile(original.profile.target);
       const profile = readNativeConsumedFile(original.profile.target.profilePath);
       if (hashSourceFact(profile.source) !== hashSourceFact(expectedProfile))
         throw new NativeChapterSourceReceiptError('native-profile-source-drift');
@@ -1196,3 +1202,6 @@ function validateSourceProjectionCurrent(
   };
   readCurrent();
 }
+registerDbRuntimePorts({
+  assertNativeChapterSourceCurrent: assertNativeChapterSourceCurrent as never,
+});

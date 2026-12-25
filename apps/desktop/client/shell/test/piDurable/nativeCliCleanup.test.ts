@@ -3,17 +3,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { CliProviderAdapter, ResolvedModel } from '@closure/shared-contracts';
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP');
-  },
-  resolveModel: () => {
-    throw new Error('fixture injects model');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP');
+    },
+    resolveModel: () => {
+      throw new Error('fixture injects model');
+    },
+  })),
+);
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';

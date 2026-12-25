@@ -56,24 +56,26 @@ vi.mock('../../main/ipc/configIpc', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveEmbeddingModel: () => null,
-  resolveRerankModel: () => null,
-  resolveSummaryModel: () => null,
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'http://offline.invalid',
-    apiKey: 'fixture',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('uncontrolled provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('uncontrolled provider');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveEmbeddingModel: () => null,
+    resolveRerankModel: () => null,
+    resolveSummaryModel: () => null,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'http://offline.invalid',
+      apiKey: 'fixture',
+      capability: 'text',
+    }),
+    handleGenerateText: () => {
+      throw new Error('uncontrolled provider');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('uncontrolled provider');
+    },
+  })),
+);
 const physical = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
@@ -133,7 +135,6 @@ import { executeGrantedTool } from '../../../../agent/src/gateway/dispatch';
 import { registry } from '../../../../agent/src/tool/registry';
 import type { GatewayInvocationBeginRequest } from '../../../../agent/src/gateway/seam';
 import type { ToolContext } from '../../../../agent/src/types';
-
 const roots: string[] = [],
   aborts: AbortController[] = [];
 afterEach(async () => {
@@ -165,7 +166,6 @@ afterAll(() => {
     } catch {}
   }
 });
-
 async function runActualOrdinaryLedger(
   key: string,
   foreign?: PiNativeOperationRef,

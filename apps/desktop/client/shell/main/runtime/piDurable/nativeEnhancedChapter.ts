@@ -12,7 +12,7 @@ import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/so
 import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { readWorldSourceProjection } from '../../db/worldStateRepository';
 import { canonicalJsonHash, canonicalJsonString } from '../../core/storeRuntimeCore';
-import { nativeDialoguePorts } from './dialogueHostRegistry';
+import { requireNativeDialoguePort } from '../../core/nativeDialoguePorts';
 
 type GoalRef = PiNativeEnhancedGoalRunInput['ref'];
 const hash = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
@@ -34,7 +34,7 @@ export async function prepareNativeEnhancedChapter(input: {
   runId: string;
 }): Promise<{ ref: GoalRef; materials: { source: SourceRef; text: string }[] }> {
   const ref = { operation: { ...input.operation }, goalKey: input.goalKey };
-  const checkpoint = await nativeDialoguePorts.readNativeChapterCheckpoint!({
+  const checkpoint = await requireNativeDialoguePort('readNativeChapterCheckpoint')({
     projectPath: input.operation.projectPath,
     parentSessionId: chapterGoalLocator(input.goalKey).sessionId,
     expectedRunId: input.runId,
@@ -51,7 +51,7 @@ export async function prepareNativeEnhancedChapter(input: {
     return refuse('checkpoint-mismatch');
   const work = resolveProjectWorkIdentity(input.operation.projectPath);
   if (!work.ok) return refuse(`work-${work.errorKind}`);
-  const revisions = await nativeDialoguePorts.readNativeOperationSourceRevisions!({
+  const revisions = await requireNativeDialoguePort('readNativeOperationSourceRevisions')({
     operation: input.operation,
   });
   const basis = JSON.parse(revisions.native_chapter_source_basis) as {

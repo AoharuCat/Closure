@@ -29,21 +29,22 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 const config = vi.hoisted(() => ({ baseUrl: 'http://owned.invalid' }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: config.baseUrl,
-    apiKey: 'offline',
-    capability: 'text',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected provider');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected provider');
-  },
-}));
+const noProv = vi.hoisted(() => () => {
+  throw new Error('unexpected provider');
+});
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: config.baseUrl,
+      apiKey: 'offline',
+      capability: 'text',
+    }),
+    handleGenerateText: noProv,
+    handleGenerateTextStream: noProv,
+  })),
+);
 import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
@@ -468,7 +469,6 @@ it.each([
   },
   30_000,
 );
-
 it.each(['explicit-ref', 'last-read'] as const)(
   'three no-outline members use %s material and finish after two reads with maxRounds=1',
   async (materialSource) => {

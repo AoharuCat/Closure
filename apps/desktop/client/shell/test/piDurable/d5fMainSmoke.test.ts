@@ -28,19 +28,21 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getName: () => 'closure', getPath: () => tmpdir() },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: vi.fn(),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error(
-      'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error(
-      'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: vi.fn(),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd5f smoke fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 
 import type {
   PiNativeOneShotInput,

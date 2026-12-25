@@ -4,13 +4,18 @@ import {
   readNativeEnhancedGoalState,
 } from '../nativeEnhancedGoalStore';
 import type { AtlasReadWork } from '../../../atlas/nativeRead';
-import { ATLAS_SYNC_RECIPE_REVISION } from '../nativeAtlasSyncReview';
+import {
+  ARC_RECIPE_REVISION,
+  ATLAS_SYNC_RECIPE_REVISION,
+  MANUAL_CHAPTER_RESULT_KIND,
+} from '../nativeRecipeConstants';
+import { registerDbRuntimePorts } from '../../../core/dbRuntimePorts';
+import { registerNativeDialoguePorts } from '../../../core/nativeDialoguePorts';
 import {
   isAtlasNativeProducer,
   readAtlasInnerTerminalInTx,
   readAtlasLink,
-} from '../../../atlas/agentOperationRecords';
-import { ARC_RECIPE_REVISION } from '../nativeArcCompletion';
+} from '../atlasHostProxy';
 import {
   resolveProjectWorkIdentity,
   qualifySource,
@@ -27,7 +32,6 @@ import {
   WORKBENCH_CHILD_ROUND_BUDGET_REVISION,
   readWorkbenchChildRound,
 } from '../workbenchChildRounds';
-import { MANUAL_CHAPTER_RESULT_KIND } from '../nativeManualChapterRead';
 import {
   readNativeSourceUpdateInTx,
   assertNativeSourceUpdateCurrentInTx,
@@ -68,7 +72,7 @@ import type {
   PiNativeLiveToolOccurrence,
   PiNativeOperationUsage,
 } from '@closure/shared-contracts';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { readNativeBranchOrigin } from '../nativeBranchOrigin';
 import { assertSafePath } from '../../../core/pathGuard';
 import {
@@ -94,7 +98,6 @@ import {
   sameRunBudgetBindingBlock,
   readRunBudgetFromBindingJson,
 } from '../runBudget';
-
 type CachedBindingJsonEntry = {
   parsed: unknown;
   canonicalSha256?: string;
@@ -175,7 +178,6 @@ import {
   TURN_CONTROLS_REVISION,
 } from './typesAndGuards';
 import { readTurnControls } from '../piBlobStore';
-
 const UNANSWERED_CHAPTER_LOCAL_ROOT_ROLES = new Set([
   'director',
   'plan-review',
@@ -183,7 +185,6 @@ const UNANSWERED_CHAPTER_LOCAL_ROOT_ROLES = new Set([
   'brief-reviewer-agent',
 ]);
 const UNANSWERED_CHAPTER_LOCAL_ROOT_TASK_SCAN_LIMIT = 256;
-
 export function createNativeOwnerReadSelectors(
   projectPath: string,
   actor: string,
@@ -259,7 +260,6 @@ export function createNativeOwnerReadSelectors(
     }
     return chain;
   };
-
   const readNativeParentsInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -325,7 +325,6 @@ export function createNativeOwnerReadSelectors(
     const unique = new Map(chain.map((binding) => [binding.scopeId, binding.cancelGeneration]));
     return [...unique].map(([id, cancelGeneration]) => ({ conversationId: id, cancelGeneration }));
   };
-
   const parseNativeParents = (value: unknown): NativeTurnControls['nativeParents'] => {
     if (!Array.isArray(value) || value.length > 64)
       return sessionRefusal('native-session-parent-witness-unsupported');
@@ -346,7 +345,6 @@ export function createNativeOwnerReadSelectors(
     }
     return value as NativeTurnControls['nativeParents'];
   };
-
   const assertFrozenNativeParents = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -379,7 +377,6 @@ export function createNativeOwnerReadSelectors(
     }
     return frozen;
   };
-
   const readOriginalProducerInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -829,7 +826,6 @@ export function createNativeOwnerReadSelectors(
         : {}),
     };
   };
-
   const readOriginalAncestryInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -940,7 +936,6 @@ export function createNativeOwnerReadSelectors(
     }
     return undefined;
   };
-
   const readOneShotOriginInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -1021,7 +1016,6 @@ export function createNativeOwnerReadSelectors(
     }
     return { ...witness, conversationId, ...(liveProducer !== undefined ? { liveProducer } : {}) };
   };
-
   /** Local read identity only. Paid readers continue through readOneShotOriginInTx. */
   const readReadContextOriginInTx = (
     host: NativeOwnerReadContext,
@@ -1062,7 +1056,6 @@ export function createNativeOwnerReadSelectors(
     }
     return { ...witness, conversationId, ...(liveProducer !== undefined ? { liveProducer } : {}) };
   };
-
   type ExactOperationBinding = {
     snapshot: NativeOperationSnapshot;
     block: PiRunBudgetBindingBlock;
@@ -1204,7 +1197,6 @@ export function createNativeOwnerReadSelectors(
       frozenRevisions: binding.authority.revisions,
     };
   };
-
   const exactOperationBindingInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -1364,7 +1356,6 @@ export function createNativeOwnerReadSelectors(
       lineage,
     };
   };
-
   /** Qualify the current operation and ancestors for a local read, without paid-cost proof. */
   const readReadContextOperationBindingInTx = (
     host: NativeOwnerReadContext,
@@ -1454,7 +1445,6 @@ export function createNativeOwnerReadSelectors(
         ...(origin.liveProducer ? { liveProducer: origin.liveProducer } : {}),
       };
     });
-
   const projectOperationUsageInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -2222,7 +2212,6 @@ export function createNativeOwnerReadSelectors(
       },
     });
   };
-
   const readOperationSourceReceiptsInTx = (
     host: NativeOwnerReadContext,
     tx: BetterSqliteTransactionContext,
@@ -3538,3 +3527,15 @@ export function readNativeAtlasOwnerSourcesInTx(
   );
   return original;
 }
+registerDbRuntimePorts({
+  mentionQualificationNative: {
+    readNativeChapterAcceptedInputDetached: readNativeChapterAcceptedInputDetached as never,
+  },
+});
+registerNativeDialoguePorts({
+  readNativeChapterAcceptedInputDetached: readNativeChapterAcceptedInputDetached as never,
+  readNativeSourceUpdateOperationUsageDetached:
+    readNativeSourceUpdateOperationUsageDetached as never,
+  readNativeSourceUpdateAxisCompletionsDetached:
+    readNativeSourceUpdateAxisCompletionsDetached as never,
+});

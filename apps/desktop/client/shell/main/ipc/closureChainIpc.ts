@@ -17,7 +17,7 @@ import {
   readNativeManualChapterLandingDetached,
 } from '../runtime/piDurable/nativeManualChapterRead';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
-import { nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceJson } from '../core/storeRuntimeCore';
 import {
   autoCreatedChapterFileContent,
   buildAcceptStoryDecisions,
@@ -269,10 +269,8 @@ import {
 } from '../runtime/nativeChapterSourceReceipt';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '../db/mentionLedgerRepository';
 import { captureRoutedNativeOperation } from '../runtime/piDurable/nativeOneShotRouting';
-import {
-  currentNativeToolOccurrence,
-  nativeSourceHash,
-} from '../runtime/piDurable/nativeOperationTool';
+import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 
 export async function clearChapterStaleAfterReExtractBestEffort(
   projectPath: string,

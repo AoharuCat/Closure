@@ -59,24 +59,26 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: (id: number) => (id === 891 ? ipc.projectPath : undefined),
   getSenderWatchedProjectAssociation: () => ipc.association,
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: () => {
-    if (!ipc.generate) throw new Error('unexpected transport');
-    return ipc.generate();
-  },
-  handleGenerateTextStream: () => {
-    if (!ipc.generate) throw new Error('unexpected transport');
-    return ipc.generate();
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: () => {
+      if (!ipc.generate) throw new Error('unexpected transport');
+      return ipc.generate();
+    },
+    handleGenerateTextStream: () => {
+      if (!ipc.generate) throw new Error('unexpected transport');
+      return ipc.generate();
+    },
+  })),
+);
 vi.mock('../../main/research/researchSession', () => ({
   getResearchSession: () => ({
     fetch: (url: string, init?: RequestInit) => {
@@ -120,7 +122,6 @@ import { captureAuthorizedNativeProject } from '../../main/core/nativeProjectAut
 import { createNativeRestoreWriteOwner } from '../../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import { sealProjectWritesForRestore } from '../../main/fs/projectWriteLock';
 import { rmBestEffort } from '../rmBestEffort';
-
 const root = mkdtempSync(join(process.env.NATIVE_DOCUMENT_FIXTURE_ROOT ?? tmpdir(), 'doc-'));
 allowPath(root);
 const hosts: ClosureDialogueHost[] = [];
@@ -203,7 +204,6 @@ it('renews only explicit Main parser admissions on an idle actual owner and keep
   );
   expect(register).not.toHaveBeenCalled();
   expect(lease()).toEqual(initial);
-
   // This callback represents the external Main admission boundary only. The
   // actual Host/runtime/registration below are not mocked; no worker/OCR runs.
   let currentMain = true;

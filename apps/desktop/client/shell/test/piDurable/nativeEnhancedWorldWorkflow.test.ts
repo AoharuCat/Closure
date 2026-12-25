@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import '../../main/ipc/modelGatewayIpc';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,7 +26,6 @@ import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhanc
 import type { WorkbenchSourceUpdatePrepareInput } from '../../../../../../packages/shared-contracts/src/contracts/workbench-source-update';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../../packages/shared-contracts/src/contracts/workspace-paths';
 import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
-
 const physical = vi.hoisted(() => ({
   home: '',
   decision: undefined as

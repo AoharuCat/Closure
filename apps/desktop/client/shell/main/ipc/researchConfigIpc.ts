@@ -41,7 +41,7 @@ import {
   subscribeManagedToolsProgress,
 } from '../research/managedTools';
 import { getLogger } from '../logger';
-import { getSenderWatchedProjectDir } from './projectIpc';
+import { getSenderWatchedProjectDir } from '../core/watchedProjectRegistry';
 import { assertSafePath } from '../core/pathGuard';
 import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
 import type {

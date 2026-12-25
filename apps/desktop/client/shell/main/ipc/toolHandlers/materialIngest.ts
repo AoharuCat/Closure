@@ -1,8 +1,6 @@
 /**
  * Story 10.1 Wave B：摄取编排（design §4.2）——任何原料进系统先变「材料」。
- *
  * `ingestMaterial(scope, sourceRelPath)` 管线：
- *
  *   白名单/上限校验（50MB/件 + 批量 250 独立常量，三档拒收语义）
  *     → parseDocumentToMarkdown（共享内核，epub 含 Wave B 新增路径）
  *     → 〔E10.2a〕format ∈ {srt,ass,vtt} 字幕分支：readFile →（utf8 替换率超阈时 GB18030
@@ -1559,3 +1557,10 @@ function assembleMaterial(input: AssembleInput): Material {
         : 'ready',
   };
 }
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+registerDbRuntimePorts({
+  materialIngest: {
+    ingestMaterial: ingestMaterial as never,
+    createMaterialNativeOperation: createMaterialNativeOperation as never,
+  },
+});

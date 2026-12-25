@@ -36,6 +36,7 @@ import {
 } from '../../core/restrictedBlockSanitizer';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { notifyUI } from '../../core/toolNotify';
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
 import { getLogger } from '../../logger';
 import {
   NON_UTF8_SUSPECT_RATIO,
@@ -74,9 +75,7 @@ import { focusFilter } from '../../research/searchBoostPageService';
 import { capFetchedText } from './fetchHandlers';
 import { extractWikiOutline } from './wikiHandlers';
 import type { ToolHandler, ToolExecuteResponse } from './types';
-
 // ── Constants ──
-
 export const PARSE_DOC_DEFAULT_MAX_CHARS = 64_000;
 export const PARSE_DOC_MAX_CHARS_LIMIT = 500_000;
 /**
@@ -1885,3 +1884,6 @@ export function registerInboxAttachmentIpc(): void {
     handlers.storeAttachmentDescription(input as StoreAttachmentDescriptionInput, e),
   );
 }
+registerDbRuntimePorts({
+  localMaterialParser: { parseLocalMaterialToMarkdown: parseLocalMaterialToMarkdown as never },
+});

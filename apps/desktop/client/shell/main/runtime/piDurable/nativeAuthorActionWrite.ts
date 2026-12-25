@@ -18,7 +18,7 @@ import { currentCommitSeq } from './hostFacts';
 import { nativeSubmissionBinding, type PiDomainGate } from './boundary';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
 import { PiAdmissionAuthorityError, type ClosurePiAuthority } from './authority';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
 import { isPlainObject, parseRunBudgetBindingBlock } from './runBudget';
 import type { PiGatewayServices } from './gatewayServices';
 

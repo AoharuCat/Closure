@@ -20,7 +20,9 @@ import {
   type MaterialTranscriptEvidence,
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { assertWithinProject } from '../../core/pathGuard';
-import { hashSourceFileBytes } from '../../db/materialIndexer';
+import { hashSourceFileBytes } from '../../core/materialPaths';
+import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
 import { observeLocalMaterialSource } from '../../runtime/piDurable/globalMaterialLocalOutcome';
 
 export type MediaTeaching = Extract<CraftTeaching, { evidenceKind: 'media' }>;
@@ -417,3 +419,17 @@ function assertCraftMediaArtifactsCurrent(
   }
   return videoSource;
 }
+
+registerDbRuntimePorts({
+  craftMediaEvidence: {
+    assertCraftMediaEvidenceCurrent: assertCraftMediaEvidenceCurrent as never,
+    captureCraftMediaSourceGuard: captureCraftMediaSourceGuard as never,
+  },
+});
+registerPiDurableHostPorts({
+  mediaCraftAnalysis: {
+    captureCraftMediaSourceGuard: captureCraftMediaSourceGuard as never,
+    videoCraftEvidence: videoCraftEvidence as never,
+    webCraftEvidence: webCraftEvidence as never,
+  },
+});

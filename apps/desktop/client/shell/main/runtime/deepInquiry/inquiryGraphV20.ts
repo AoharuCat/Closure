@@ -55,7 +55,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import {
   collectProjectAdultMaterialRelKeys,
   hasRestrictedFrontmatterDocument,

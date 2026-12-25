@@ -38,7 +38,7 @@ import {
   listWorldSubjects,
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
-import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
 import { assertSafePath } from '../core/pathGuard';
 import {

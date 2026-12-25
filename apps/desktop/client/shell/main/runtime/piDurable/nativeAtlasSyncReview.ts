@@ -24,7 +24,7 @@ import {
   parseAtlasSyncRawOutput,
   refuseAtlasSync,
   type AtlasSyncSourceQualification,
-} from '../../atlas/syncReview';
+} from './atlasHostProxy';
 import { getWorldSubject } from '../../db/worldStateRepository';
 import {
   readNativeConsumedFile,
@@ -36,7 +36,7 @@ import {
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../nativeChapterSourceReceipt';
-import { AtlasReadWork } from '../../atlas/nativeRead';
+import { AtlasReadWork } from './atlasHostProxy';
 import {
   nativeSourceHash,
   parseNativeToolProducer,
@@ -59,7 +59,9 @@ import {
   isChapterReadToolId,
   parseNativeOperationSnapshot,
 } from './nativeOperation';
-import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost';
+import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost/ownerReadSelectors';
+import { ATLAS_SYNC_RECIPE_REVISION } from './nativeRecipeConstants';
+export { ATLAS_SYNC_RECIPE_REVISION };
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { ClosurePiDurableRuntime } from './factory';
 import { assertWorkbenchInheritedEffect } from './workbenchInheritance';
@@ -72,8 +74,6 @@ import {
 } from './nativeAtlasSyncProof';
 export { atlasSyncApplyProofSchema } from './nativeAtlasSyncProof';
 export type { AtlasSyncProducerCapture, AtlasSyncApplyProof } from './nativeAtlasSyncProof';
-
-export const ATLAS_SYNC_RECIPE_REVISION = 'closure.atlas-sync-review-recipe';
 const sha = atlasSyncShaSchema,
   id = z.string().min(1).max(4096),
   positive = z.number().int().positive();
@@ -144,7 +144,6 @@ const wireText = (value: unknown): string | undefined =>
         value.every((p) => p && p.type === 'text' && typeof p.text === 'string')
       ? value.map((p) => p.text).join('')
       : undefined;
-
 /** Meter the actual low-level readonly scans, including calls made by existing
  * native authority/source helpers. Delegation never changes their operands. */
 export function atlasSyncMeteredTx(
@@ -188,7 +187,6 @@ export function atlasSyncMeteredTx(
     },
   });
 }
-
 /** The live Host already reopens the configured S0 operation and active tool.
  * Preserve its real origin memo now, before native terminal tasks drop memos. */
 export function captureAtlasSyncProducerInTx(
@@ -243,7 +241,6 @@ export function captureAtlasSyncProducerInTx(
     preparedOrigin: generation.memos?.[PREPARATION_ORIGIN_MEMO],
   });
 }
-
 /** Resolve a tool call to its one actual completed native result. No locator
  * string, JSON producer, caller result ID or map original supplies authority. */
 export function readAtlasSyncToolResultInTx(

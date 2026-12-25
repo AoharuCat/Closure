@@ -13,16 +13,20 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('no credentials');
   },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
-  handleGenerateText: async () => {
-    throw new Error('no provider');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('no provider');
-  },
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
+    handleGenerateText: async () => {
+      throw new Error('no provider');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('no provider');
+    },
+  })),
+);
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import {
   openClosureDialogueHost,

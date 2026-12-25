@@ -4,7 +4,7 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { foldPathForDenyOrKey, type PiNativeToolSpec } from '@closure/shared-contracts';
 import { compactExternalAuthoritySnapshot } from './externalAuthoritySnapshot';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '../../core/piDurableLeafErrors';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
 
 /**

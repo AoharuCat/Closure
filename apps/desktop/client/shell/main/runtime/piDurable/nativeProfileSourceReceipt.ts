@@ -4,8 +4,9 @@ import type {
   PiNativeChapterSourceMutationReceipt,
 } from '@closure/shared-contracts';
 import { nativeChapterSourceMutationSchema } from '../nativeChapterSourceReceipt';
-import { sanitizeProfileNoteLines } from '../../ipc/toolHandlers/authorProfileHandlers';
-import { nativeSourceHash, type NativeToolProducer } from './nativeOperationTool';
+import { sanitizeProfileNoteLines } from '../../core/authorProfilePure';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import type { NativeToolProducer } from './nativeProducerConstants';
 import { isPlainObject, parseAttemptRunBudgetHold, sameRunBudgetBindingBlock } from './runBudget';
 import { parseNativeLiveToolOccurrence } from './nativeOriginalRequestWitness';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';

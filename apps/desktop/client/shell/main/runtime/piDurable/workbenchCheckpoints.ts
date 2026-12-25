@@ -1,4 +1,4 @@
-import { createNode, initRepo, isGitRepo, statusCount } from '../../ipc/gitIpc';
+import { createNode, initRepo, isGitRepo, statusCount } from '../../fs/gitOperations';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import type { BetterSqliteAdapter } from './sqliteAdapter';
 

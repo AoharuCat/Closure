@@ -13,24 +13,24 @@ import {
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: () => {
-    throw new Error('use the finite fixture resolver');
-  },
-  handleGenerateText: () => {
-    throw new Error('external model forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('external model forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: () => {
+      throw new Error('use the finite fixture resolver');
+    },
+    handleGenerateText: () => {
+      throw new Error('external model forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('external model forbidden');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

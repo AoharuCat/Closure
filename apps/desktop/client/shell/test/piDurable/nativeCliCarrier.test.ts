@@ -22,17 +22,19 @@ import type {
   ResolvedModel,
 } from '@closure/shared-contracts';
 import { rmBestEffort } from './piDurableFixture';
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP dispatch');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP dispatch');
-  },
-  resolveModel: () => {
-    throw new Error('external fixture must inject resolution');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP dispatch');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP dispatch');
+    },
+    resolveModel: () => {
+      throw new Error('external fixture must inject resolution');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -57,7 +59,6 @@ import {
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import { captureToolImages } from '../../main/ipc/toolImageReferences';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
-
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const registrations: (() => void)[] = [];
@@ -228,7 +229,6 @@ function expectPhysicalInvocation(
     db.close();
   }
 }
-
 type FailureObservation = {
   point: string;
   failure: ReturnType<NativeExternalTurn['failureOutcome']>;

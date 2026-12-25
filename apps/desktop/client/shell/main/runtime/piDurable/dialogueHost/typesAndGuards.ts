@@ -6,11 +6,11 @@ import type { NativeEnhancedGoalState } from '../nativeEnhancedGoalStore';
 import type { NativeEnhancedAttemptBinding } from '../nativeEnhancedAttempts';
 import type { SdkNwmNativeQueryInput } from '../sdkNwmNative';
 import type { SdkNwmOperationAuthority } from '../../../graphRag/runtime';
-import {
-  type CharacterGraphNativeInstallation,
+import type {
+  CharacterGraphNativeInstallation,
   installCharacterGraphNativeHost,
 } from '../../../characterGraph/nativeOwner';
-import { type AtlasNativeInstallation, installAtlasNativeHost } from '../../../atlas/nativeActions';
+import type { AtlasNativeInstallation, installAtlasNativeHost } from '../../../atlas/nativeActions';
 import type { AtlasAgentToolContext, AtlasNativeAgentResult } from '../../../atlas/agentActions';
 import type { ToolExecuteResponse } from '../../../ipc/toolHandlers/types';
 import type {
@@ -80,7 +80,7 @@ import type {
   NativeAuthorToolSourceRef,
 } from '@closure/shared-contracts';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { normalizeProjectKey } from '../../../core/pathGuard';
 import type {
   DocumentParseIndexRead,
@@ -652,8 +652,8 @@ export const CARD_RUN_TASK_NAME = 'closure.cardRun';
 // CR-40：replay/恢复窗 evidence 回读的有界分页上限（50/页 × 40 页 = 2000 条——对单
 // conversation 一次性会话量级充分；耗尽仍未见 entry = typed throw，不静默空回放）。
 export const REPLAY_EVIDENCE_MAX_PAGES = 40;
-export const TURN_CONTROLS_REVISION = 'closure.turn-controls';
-
+import { TURN_CONTROLS_REVISION } from './admittedTurnGuards';
+export { TURN_CONTROLS_REVISION };
 export interface NativeTurnControls {
   jsonCompletionAllowance?: PiNativeOneShotInput['jsonCompletionAllowance'];
   markdownOutputAllocation?: PiNativeOneShotInput['markdownOutputAllocation'];

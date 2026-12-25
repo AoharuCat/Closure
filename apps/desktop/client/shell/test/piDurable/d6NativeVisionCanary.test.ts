@@ -55,7 +55,7 @@ vi.mock('@closure/model-protocols', async (original) => ({
   generateText: mocks.rawSdk,
   generateTextStream: mocks.rawSdk,
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: (id: number) => mocks.watched.get(id),
 }));
 vi.mock('../../main/research/docParserConfigV2', () => ({

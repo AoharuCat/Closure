@@ -6,20 +6,20 @@ import Database from 'better-sqlite3';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { EntryDraft } from '@earendil-works/pi-durable';
 import type { PiNativeTurnInput, TextGenerationResponse } from '@closure/shared-contracts';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-  handleGenerateTextStream: async () => {
-    throw new Error('unqualified real model dispatch');
-  },
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+    handleGenerateTextStream: async () => {
+      throw new Error('unqualified real model dispatch');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {

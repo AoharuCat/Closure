@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -12,7 +13,6 @@ import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOpera
 import { captureNativeModelRetry } from '../../main/runtime/piDurable/nativeModelRetry';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
-
 const runtimes = vi.hoisted(
   () => new Map<string, import('../../main/runtime/piDurable/factory').ClosurePiDurableRuntime>(),
 );

@@ -4,26 +4,26 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件
 // 恒经 createGatewayModels({ gatewayDispatch }) 注入脚本响应，真 gateway 派发在
 // D2 fixture 中不可达——mock 掉整模块（先例：d2DialogueLanes.test.ts 同形 mock）。
 // 注：注入缝下 stub 即网关——payload.fallbacks + onFallback 是 GatewayDispatchFn
 // 的合同面（mirror handleGenerateTextStream 的链回退环；modelGatewayIpc.ts:826-846
 // 的 eligible-failure 推进语义由 stub 忠实模拟）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error(
-      'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error(
-      'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
-    );
-  },
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd2-iso fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 import type {
   GenerateFallbackEntry,
   GenerateTextPayload,

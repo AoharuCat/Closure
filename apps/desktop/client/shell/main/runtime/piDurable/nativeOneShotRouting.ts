@@ -1,12 +1,11 @@
 // Native one-shot routing requires a trusted project; physical dispatch lives in modelsGateway.
-
 import type * as SC from '@closure/shared-contracts';
 import { randomUUID } from 'node:crypto';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { generationMessageSchema, piNativeUserContentSchema } from '@closure/shared-contracts';
-import { resolveModel } from '../../ipc/modelGatewayIpc';
+import { resolveModel } from '../modelGateway/modelResolution';
 import * as adapters from '../modelGateway/localOnlyAdapters';
-import { getSenderWatchedProjectDir } from '../../ipc/projectIpc';
+import { getSenderWatchedProjectDir } from '../../core/watchedProjectRegistry';
 import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
 import { nativeDialoguePorts, captureNativeOperationForAuthor } from './dialogueHostRegistry';
 import { getLogger } from '../../logger';
@@ -25,7 +24,6 @@ import {
   stripUndef,
   type UnifiedSlotOneShotParams,
 } from './slotOneShotSupport';
-
 export {
   composeUnifiedSystemPrompt,
   dispatchDirectChatgptPlanAttempt,
@@ -33,7 +31,6 @@ export {
   resolveTaskSlotWithFallbacks,
 };
 export type { ChatgptPlanBindingRef, UnifiedSlotOneShotParams };
-
 type P = SC.NativeDialoguePorts;
 let portsForTest: P | undefined;
 export function __setNativeRoutingPortsForTest(next: P | undefined): void {
@@ -61,7 +58,8 @@ export const readRoutedNativeOperationSourceRevisions = fwd(
   'readNativeOperationSourceRevisions',
   u('operation-source-revisions'),
 );
-export const captureRoutedNativeOperation = captureNativeOperationForAuthor;
+export const captureRoutedNativeOperation: typeof captureNativeOperationForAuthor = (...args) =>
+  captureNativeOperationForAuthor(...args);
 export const runRoutedNativeSessionCompaction = fwd(
   'runNativeSessionCompaction',
   u('session-compaction'),

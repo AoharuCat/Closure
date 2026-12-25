@@ -373,3 +373,6 @@ function openClosurePiStorageConnection(
     },
   );
 }
+
+import { registerWriteLockNativeHooks } from '../../core/writeLockHooks';
+registerWriteLockNativeHooks({ pendingClosurePiStorageOpen: pendingClosurePiStorageOpen as never });

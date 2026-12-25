@@ -67,7 +67,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './toolHandlers/cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,

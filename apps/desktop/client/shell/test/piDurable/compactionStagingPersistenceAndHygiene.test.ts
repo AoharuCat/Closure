@@ -12,28 +12,28 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { finiteHttpModelResolver } from './finiteModelResolver';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('compaction fixture: raw gateway dispatch reached');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('compaction fixture: raw gateway dispatch reached');
-  },
-  resolveModel: () => ({
-    keyId: 'compact-fixture-key',
-    modelId: 'compact-fixture-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-  resolveSummaryModel: () => ({
-    keyId: 'compact-fixture-key',
-    modelId: 'compact-fixture-model',
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('compaction fixture: raw gateway dispatch reached');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('compaction fixture: raw gateway dispatch reached');
+    },
+    resolveModel: () => ({
+      keyId: 'compact-fixture-key',
+      modelId: 'compact-fixture-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+    resolveSummaryModel: () => ({
+      keyId: 'compact-fixture-key',
+      modelId: 'compact-fixture-model',
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+  })),
+);
 import {
   CLOSURE_PI_HOST_SCHEMA_VERSION,
   PiStalePlacementError,

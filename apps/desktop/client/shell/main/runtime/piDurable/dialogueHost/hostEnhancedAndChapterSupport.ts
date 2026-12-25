@@ -48,7 +48,7 @@ import {
   nativeEnhancedRole,
   consumeNativeEnhancedAttempt,
 } from '../nativeEnhancedAttempts';
-import { readAtlasStepInTx } from '../../../atlas/agentOperationProof';
+import { readAtlasStepInTx } from '../atlasHostProxy';
 import { recordArcAuditRequestSchema } from '@closure/shared-contracts';
 import {
   readNativeCompletedArcAuditInTx,
@@ -112,7 +112,7 @@ import {
   projectDocumentSchema,
   type PersistedContentRatingTag,
 } from '@closure/shared-contracts';
-import { resolveModel } from '../../../ipc/modelGatewayIpc';
+import { resolveModel } from '../../modelGateway/modelResolution';
 import { normalizeProjectKey } from '../../../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
@@ -176,7 +176,7 @@ import {
   captureAuthorProfileTarget,
   qualifyAuthorProfileTarget,
 } from '../../researchAuthor/authorProfileScope';
-import { sanitizeProfileNoteLines } from '../../../ipc/toolHandlers/authorProfileHandlers';
+import { sanitizeProfileNoteLines } from '../../../core/authorProfilePure';
 import {
   createNativeChapterSourceValidator,
   NATIVE_CHAPTER_SOURCE_TOOL_IDS,

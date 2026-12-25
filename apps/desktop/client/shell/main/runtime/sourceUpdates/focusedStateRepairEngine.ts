@@ -18,7 +18,7 @@ import { syncUndercurrentSupersessionWithAmendments } from '../../db/worldSimV2R
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
-import { resolveDefaultNativeModelRef } from '../../ipc/modelGatewayIpc';
+import { resolveDefaultNativeModelRef } from '../modelGateway/modelResolution';
 import { buildProjectChapterTrackMap } from '../../core/showcaseExecutionPolicy';
 import * as sanitizer from '../../core/restrictedBlockSanitizer';
 import { sendWorldChanged } from '../../core/worldNotify';

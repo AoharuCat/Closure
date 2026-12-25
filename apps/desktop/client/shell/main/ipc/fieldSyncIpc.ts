@@ -3,7 +3,7 @@ import { createSceneAuthorCapture } from './sceneAuthorContext';
 import { upgradeAuthorDomainBeforeEdit } from '../characterGraph/authorDomainUpgrade';
 import { captureLocationCardAdmission } from '../atlas/locationCardAdmission';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { commitSceneGraphStructure, syncLegacySceneGraph } from '../narrativeTime/scenePlanService';
 import {
   sceneGraphStructureOptionsSchema,

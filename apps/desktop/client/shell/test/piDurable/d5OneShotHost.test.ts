@@ -6,18 +6,24 @@ import { join } from 'node:path';
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；恒经
 // createGatewayModels({ gatewayDispatch }) 注入脚本响应（先例：d2DialogueLanes.test.ts
 // 同形 mock——piDurable 测试族零 electron 依赖）。
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('d5 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('d5 fixture: raw gateway dispatch reached — gatewayDispatch injection missing');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error(
+        'd5 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error(
+        'd5 fixture: raw gateway dispatch reached — gatewayDispatch injection missing',
+      );
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
 
 import type { PiNativeOneShotInput, TextGenerationResponse } from '@closure/shared-contracts';

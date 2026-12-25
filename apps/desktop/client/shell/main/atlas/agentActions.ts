@@ -46,10 +46,8 @@ import {
   qualifyNativeWorkbenchToolProducer,
 } from '../runtime/piDurable/nativeOriginalRequestWitness';
 import { PREPARATION_ORIGIN_MEMO } from '../runtime/piDurable/nativePreparationWitness';
-import {
-  currentNativeToolOccurrence,
-  nativeSourceHash,
-} from '../runtime/piDurable/nativeOperationTool';
+import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { assertWorkbenchInheritedEffect } from '../runtime/piDurable/workbenchInheritance';
 import {
   WORKBENCH_ANSWER_KIND,

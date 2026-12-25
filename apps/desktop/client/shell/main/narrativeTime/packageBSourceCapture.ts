@@ -37,12 +37,13 @@ import {
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
 import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
 import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from '../core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { projectReadContextFacts } from '../fs/readContextProjectFacts';
-import { sourceUpdateOperation } from '../runtime/piDurable/sourceUpdateActions';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import type { sourceUpdateOperation as SourceUpdateOpFn } from '../runtime/piDurable/sourceUpdateActions';
+import { sourceUpdateOperation } from '../core/nativeDialoguePorts';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';
 import {
   GroundingSourceUnavailable,
@@ -50,7 +51,6 @@ import {
   type AcceptedGroundingSource,
 } from './acceptedGroundingSource';
 import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
-
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
 function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {
@@ -632,7 +632,10 @@ export async function capturePackageBSourceEvidence(request: PackageBSourceCaptu
                 nativeDialoguePorts.readNativeSourceUpdate &&
                 nativeDialoguePorts.readNativeSourceUpdateAxisCompletions
               ) {
-                const operation = sourceUpdateOperation(input.projectPath, detail.actionId);
+                const operation = sourceUpdateOperation(
+                  input.projectPath,
+                  detail.actionId,
+                ) as ReturnType<typeof SourceUpdateOpFn>;
                 const view = await nativeDialoguePorts.readNativeSourceUpdate({
                   operation,
                   limit: 1,

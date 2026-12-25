@@ -41,7 +41,7 @@ import {
   resolveSessionTrackScope,
   sanitizeValueForFactsOnlyCanon,
 } from '../dualTrackShellHelpers';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import {
   collectProjectAdultIsolationScope,

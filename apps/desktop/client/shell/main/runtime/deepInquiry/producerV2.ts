@@ -59,7 +59,7 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import { assertWithinProject } from '../../core/pathGuard';
-import { slugifySettingDoc } from '../../ipc/toolHandlers/settingMdHandlers';
+import { slugifySettingDoc } from '../../core/settingSlug';
 import {
   authorApplicationLaneFor,
   normalizeSettingMdTargetSlug,

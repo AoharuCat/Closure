@@ -13,14 +13,9 @@ import { computeClientUserAgent } from '../../ipc/clientIdentity';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { isLocalLoopbackProviderUrl } from '../../model/localRuntimeProbe';
 import { googleModelLimits, resolveGoogleConfig } from '../piDurable/googleNative';
+import { ModelResolutionError, registerModelResolutionPorts } from '../../core/modelResolutionPort';
 
-/** Configuration-level failure raised when resolving a model ref (missing key/model/disabled/credentials). */
-export class ModelResolutionError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ModelResolutionError';
-  }
-}
+export { ModelResolutionError };
 
 /**
  * Resolve a `{keyId, modelId}` ref to a `ResolvedModel` with decrypted apiKey.
@@ -314,3 +309,10 @@ export function resolveRerankModel(
 
   return null;
 }
+
+registerModelResolutionPorts({
+  resolveModel: resolveModel as never,
+  resolveSummaryModel: resolveSummaryModel as never,
+  resolveRerankModel: resolveRerankModel as never,
+  resolveEmbeddingModel: resolveEmbeddingModel as never,
+});

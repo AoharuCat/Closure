@@ -93,7 +93,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 import {

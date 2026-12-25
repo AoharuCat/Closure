@@ -34,14 +34,16 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: async (): Promise<never> => {
-    throw new Error('scripted gateway required');
-  },
-  handleGenerateTextStream: async (): Promise<never> => {
-    throw new Error('scripted gateway required');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: async (): Promise<never> => {
+      throw new Error('scripted gateway required');
+    },
+    handleGenerateTextStream: async (): Promise<never> => {
+      throw new Error('scripted gateway required');
+    },
+  })),
+);
 
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';

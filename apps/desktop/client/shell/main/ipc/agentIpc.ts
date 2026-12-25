@@ -84,7 +84,7 @@ import {
   enrichSlotAssignment,
   resolveDefaultNativeModelRef,
   resolveModel,
-} from './modelGatewayIpc';
+} from '../runtime/modelGateway/modelResolution';
 import * as localPolicy from '../runtime/modelGateway/localOnlyPolicy';
 import { resolveNativeModelRefForProject } from '../runtime/modelGateway/localOnlyAdapters';
 import { installAgentImagePartsCore } from './agentImageParts';

@@ -7,7 +7,7 @@ import { getLogger } from '../logger';
 import { noteSemanticCheckpointCommitted } from './backupScheduler';
 import { currentBranch, getGitRoot, isGitRepo, stageChangedFiles, statusCount } from './gitIpc';
 import { notifyUI } from '../core/toolNotify';
-
+import { registerCheckpointPorts } from '../core/checkpointPort';
 export type MilestoneCheckpointCategory =
   | 'milestone'
   | 'safety-anchor'
@@ -17,7 +17,6 @@ export type MilestoneCheckpointCategory =
   | 'deep-inquiry'
   | 'batch'
   | 'manual';
-
 export interface AtlasSafetyAnchorMarker {
   anchorKey: string;
   projectPath: string;
@@ -31,7 +30,6 @@ export interface AtlasSafetyAnchorMarker {
   createdAt: string;
   reentrantHit: boolean;
 }
-
 export interface CreateMilestoneCheckpointInput {
   projectPath: string;
   category: MilestoneCheckpointCategory;
@@ -50,7 +48,6 @@ export interface CreateMilestoneCheckpointInput {
   allowEmpty?: boolean;
   author?: { name: string; email: string };
 }
-
 export interface MilestoneCheckpointResult {
   committed: boolean;
   skipped: boolean;
@@ -64,7 +61,6 @@ export interface MilestoneCheckpointResult {
   reason?: 'not-git-repo' | 'clean-worktree' | 'invalid-path' | 'error';
   error?: string;
 }
-
 export interface TimelineRadarSummary {
   isRepo: boolean;
   currentBranch: string;
@@ -600,3 +596,7 @@ export async function getTimelineRadarSummary(projectPath: string): Promise<Time
     };
   }
 }
+registerCheckpointPorts({
+  createMilestoneCheckpoint: createMilestoneCheckpoint as never,
+  createAtlasSafetyAnchorCheckpoint: createAtlasSafetyAnchorCheckpoint as never,
+});

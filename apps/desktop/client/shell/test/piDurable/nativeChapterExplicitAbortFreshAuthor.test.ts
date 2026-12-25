@@ -10,22 +10,22 @@ import type {
   PiNativeOperationRoleConfig,
   PiNativeTurnEvent,
 } from '@closure/shared-contracts';
-
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    baseUrl: 'https://explicit-abort.invalid',
-    apiKey: 'synthetic-only',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned transport forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned transport forbidden');
-  },
-}));
-
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      baseUrl: 'https://explicit-abort.invalid',
+      apiKey: 'synthetic-only',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unowned transport forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unowned transport forbidden');
+    },
+  })),
+);
 import { createEmptyProjectDocument } from '../../main/sync';
 import { createWorkflowRuntime, RunStateStore, setTaskSlotResolver } from '@closure/desktop-agent';
 import { closeDb } from '../../../../agent/src/agent/persistence';

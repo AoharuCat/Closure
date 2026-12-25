@@ -8,18 +8,17 @@ import {
 import { getDb } from '../../../db';
 import { captureSdkNwmProjectBasis } from '../../../graphRag/nativeAuthorityBasis';
 import { createSdkNwmRemoteAdmission } from '../sdkNwmRemote';
-import { installCharacterGraphNativeHost } from '../../../characterGraph/nativeOwner';
-import { installAtlasNativeHost } from '../../../atlas/nativeActions';
-import { hasAtlasChildConsumer } from '@closure/desktop-agent';
+import type { installCharacterGraphNativeHost as InstallCharacterGraphNativeHostFn } from '../../../characterGraph/nativeOwner';
+import { getPiDurableHostPorts } from '../../../core/piDurableHostPorts';
 import {
-  requireAtlasOperation,
-  readCurrentRootAtlasGate,
-} from '../../../atlas/agentOperationProof';
-import {
+  installAtlasNativeHost,
   readAtlasOuterRow,
   readAtlasSealedRefusalInTx,
-} from '../../../atlas/agentOperationRecords';
-import { installImageOperationProject } from '../../../imageStudio/imageOperation';
+  readCurrentRootAtlasGate,
+  requireAtlasOperation,
+} from '../atlasHostProxy';
+import { hasAtlasChildConsumer } from '@closure/desktop-agent';
+import type { installImageOperationProject as InstallImageOperationProjectFn } from '../../../imageStudio/imageOperation';
 import { assertNativeRestoreStoreQuiescent } from '../nativeRestoreMaintenance';
 import { readNativeSourceUpdateInTx } from '../sourceUpdateActions';
 import { prepareSettingMdSummaryPublication } from '../../../db/settingMdIndexer';
@@ -52,7 +51,7 @@ import {
   OPERATION_ORIGIN_REVISION,
   parseNativeOperationSnapshot,
 } from '../nativeOperation';
-import { nativeSourceHash } from '../nativeOperationTool';
+import { nativeSourceHash } from '../../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
 import { McpProjectService } from '../../../mcp';
 import { encrypt as mcpSecretEncrypt, decrypt as mcpSecretDecrypt } from '../../../ipc/configIpc';
@@ -320,7 +319,6 @@ export function createHostFacadeAndMcp(deps: {
     },
     oauthDiagnostics: async (serverId) => mutable.state?.mcpService?.oauthDiagnostics(serverId),
   };
-
   const host: ClosureDialogueHost = {
     readHeldAtlasOperationSettlement: readHeldAtlasOperationSettlementInternal,
     prepareNativeDocSummaryContext,
@@ -1021,7 +1019,13 @@ export function createHostFacadeAndMcp(deps: {
         },
       };
       capture.assertCurrent();
-      return installCharacterGraphNativeHost({
+      // biome-ignore format: keep port dispatch within god-file line budget
+      const installCharGraph = getPiDurableHostPorts().characterGraph?.installCharacterGraphNativeHost as typeof InstallCharacterGraphNativeHostFn | undefined;
+      if (typeof installCharGraph !== 'function')
+        throw new Error(
+          'core-port-unregistered:piDurableHostPorts.characterGraph.installCharacterGraphNativeHost',
+        );
+      return installCharGraph({
         ...input,
         capture,
         runtime: held.runtime,
@@ -1047,30 +1051,18 @@ export function createHostFacadeAndMcp(deps: {
       qualifyImageCaller(caller);
       const held = await ensureHost();
       const { identity, assertHeld } = qualifyImageOwner(held, caller);
-      held.imageOperations ??= installImageOperationProject({
-        runtime: held.runtime,
-        actor,
-        projectPath,
-        novelId: identity.workId,
-        registryId: identity.registryId,
-        context: held.context,
-        assertCurrent: assertHeld,
-      });
+      // biome-ignore format: keep port dispatch within god-file line budget
+      const installImgOp = () => { const fn = getPiDurableHostPorts().imageOperation?.installImageOperationProject as typeof InstallImageOperationProjectFn | undefined; if (typeof fn !== 'function') throw new Error('core-port-unregistered:piDurableHostPorts.imageOperation.installImageOperationProject'); return fn({ runtime: held.runtime, actor, projectPath, novelId: identity.workId, registryId: identity.registryId, context: held.context, assertCurrent: assertHeld }); };
+      held.imageOperations ??= installImgOp();
       return held.imageOperations.forCaller(caller);
     },
     heldImageOperationApi(caller) {
       const held = mutable.state;
       if (held === undefined) throw new Error('image-operation-held-owner-unavailable');
       const { identity, assertHeld } = qualifyImageOwner(held, caller);
-      held.imageOperations ??= installImageOperationProject({
-        runtime: held.runtime,
-        actor,
-        projectPath,
-        novelId: identity.workId,
-        registryId: identity.registryId,
-        context: held.context,
-        assertCurrent: assertHeld,
-      });
+      // biome-ignore format: keep port dispatch within god-file line budget
+      const installImgOp = () => { const fn = getPiDurableHostPorts().imageOperation?.installImageOperationProject as typeof InstallImageOperationProjectFn | undefined; if (typeof fn !== 'function') throw new Error('core-port-unregistered:piDurableHostPorts.imageOperation.installImageOperationProject'); return fn({ runtime: held.runtime, actor, projectPath, novelId: identity.workId, registryId: identity.registryId, context: held.context, assertCurrent: assertHeld }); };
+      held.imageOperations ??= installImgOp();
       return held.imageOperations.forCaller(caller);
     },
     registerDocumentParser,

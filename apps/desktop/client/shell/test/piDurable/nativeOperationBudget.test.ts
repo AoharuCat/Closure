@@ -9,13 +9,15 @@ vi.mock('@closure/desktop-agent', () => ({
   resolveTaskModel: () => ({ keyId: 'fixture', modelId: 'writer' }),
 }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    capability: 'text',
-  }),
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      capability: 'text',
+    }),
+  })),
+);
 vi.mock('../../main/runtime/nativeChapterSourceReceipt', () => ({
   NATIVE_CHAPTER_SOURCE_TOOL_IDS: [],
   NATIVE_CHAPTER_SOURCE_READ_TOOL_IDS: [],

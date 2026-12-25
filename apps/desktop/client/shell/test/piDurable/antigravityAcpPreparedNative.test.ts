@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -18,7 +19,6 @@ import {
 import type { AgyMcpRuntime } from '../../main/runtime/cliBridge/antigravityMcpRuntime';
 import type { prepareAgyAcpLaunch } from '../../main/runtime/cliBridge/antigravityAcpLaunch';
 import type { BridgeSessionRecord } from '../../main/ipc/agyBridge';
-
 const isolated = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-prepared-home-${process.pid}-${Date.now()}`,
   vector: vi.fn(() => {

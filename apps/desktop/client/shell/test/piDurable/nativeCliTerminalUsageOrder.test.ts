@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +14,6 @@ import type {
   ModelConfig,
   PiNativeToolSpec,
 } from '@closure/shared-contracts';
-
 const selected = vi.hoisted(() => ({
   config: undefined as ModelConfig | undefined,
   home: undefined as string | undefined,

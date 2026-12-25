@@ -23,17 +23,19 @@ const externalBoundaries = vi.hoisted(() => ({
 vi.mock('../../main/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: externalBoundaries.vectorOpen },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
-  },
-  resolveModel: () => {
-    throw new Error('ACP terminal reasoning fixture injects model resolution');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
+    },
+    resolveModel: () => {
+      throw new Error('ACP terminal reasoning fixture injects model resolution');
+    },
+  })),
+);
 vi.mock('../../main/ipc/toolExecution', () => ({
   handleToolExecute: () => {
     throw new Error('ACP terminal reasoning fixture forbids legacy executor');

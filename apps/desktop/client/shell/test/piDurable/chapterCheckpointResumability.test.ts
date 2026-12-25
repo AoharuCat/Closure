@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import '../../main/ipc/modelGatewayIpc';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -29,7 +30,6 @@ import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nati
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
-
 const tempProjects: string[] = [];
 const adapters: BetterSqliteAdapter[] = [];
 const hostClosers: Array<() => Promise<void>> = [];

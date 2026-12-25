@@ -15,6 +15,7 @@ import {
   isShowcaseSandboxTarget,
 } from '../core/showcaseExecutionPolicy';
 import { getLogger } from '../logger';
+import './hostCallbacks';
 import { SdkNwmApplication } from './application';
 import { SdkNwmApplicationError, SdkNwmConfiguration } from './configuration';
 import { SdkNwmGenerations } from './generation';
@@ -22,7 +23,6 @@ import { listSdkNwmGenerations, reconcileOrphanSdkNwmStateOnStartup } from './ge
 import { captureSdkNwmProjectBasis, SDK_NWM_EXTRACTION_RECIPE_ID } from './nativeAuthorityBasis';
 import { SdkNwmRuntime } from './runtime';
 import { sdkNwmGraphsDbPath } from './runtimeResources';
-
 let installed: SdkNwmApplication | undefined;
 
 /** Main-only accessor for native indexing/retrieval consumers. The returned

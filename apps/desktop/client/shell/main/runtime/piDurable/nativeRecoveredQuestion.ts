@@ -7,7 +7,7 @@ import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import { readRecoveredReadContext } from './readContextQuestions';
 import { readQualifiedReadContextFacts as readReadContextProjectFacts } from './readQualifiedReadContextFacts';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 
 export const RECOVERED_QUESTION_REVISION = 'closure.recovered-author-question';
 const refuse = (reason: string): never => {

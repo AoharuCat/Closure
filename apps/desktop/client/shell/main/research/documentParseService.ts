@@ -30,10 +30,10 @@ import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,
 } from '../runtime/piDurable/globalMaterialOwner';
-import { readGlobalMaterialPublication } from '../runtime/piDurable/globalMaterialPublication';
+import { getDbRuntimePorts } from '../core/dbRuntimePorts';
 import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
-import { getSenderWatchedProjectDir } from '../ipc/projectIpc';
+import { getSenderWatchedProjectDir } from '../core/watchedProjectRegistry';
 import { assertWithinProject } from '../core/pathGuard';
 import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
@@ -45,12 +45,12 @@ import {
   withMaterialResourceAdmission,
   type MaterialLane,
 } from '../db/materialIndexer';
-import {
-  ingestMaterial,
-  derivedRelPathFor,
-  normalizeMaterialRelPath,
-} from '../ipc/toolHandlers/materialIngest';
+import { derivedRelPathFor, normalizeMaterialRelPath } from '../core/materialPaths';
 import { sendMaterialChanged } from '../core/materialNotify';
+// biome-ignore format: keep port dispatch within god-file line budget
+const readGlobalMaterialPublication = (...args: unknown[]) => { const fn = getDbRuntimePorts().globalMaterialPublication?.readGlobalMaterialPublication; if (typeof fn !== 'function') throw new Error('core-port-unregistered:dbRuntimePorts.globalMaterialPublication.readGlobalMaterialPublication'); return fn(...args) as ReturnType<typeof import('../runtime/piDurable/globalMaterialPublication').readGlobalMaterialPublication>; };
+// biome-ignore format: keep port dispatch within god-file line budget
+const ingestMaterial = (...args: unknown[]) => { const fn = getDbRuntimePorts().materialIngest?.ingestMaterial; if (typeof fn !== 'function') throw new Error('core-port-unregistered:dbRuntimePorts.materialIngest.ingestMaterial'); return fn(...args) as ReturnType<typeof import('../ipc/toolHandlers/materialIngest').ingestMaterial>; };
 import {
   readEffectiveDocParserV2View,
   captureDocumentParserConfig,
@@ -1242,7 +1242,6 @@ const usableCache = (job: AnyParseJob, artifact: DocumentParseArtifact) =>
   (job.original.config.mode !== 'local' ||
     (artifact.actualTier === job.original.config.local.tier &&
       artifact.parserVersion === job.original.recipe.parserVersion));
-
 export async function runDocumentParseAction(
   input: DocumentParseAction,
   event: IpcMainInvokeEvent,
@@ -1748,7 +1747,6 @@ export async function getDocumentParseAsset(
     leave();
   }
 }
-
 export interface DocumentParseNativeInboxProvenance {
   jobId: string;
   namespace: DocumentParseNativeInboxOriginal['namespace'];

@@ -5,6 +5,13 @@
  */
 export const ATLAS_STEP_REVISION = 'closure.atlas-step';
 
+export class AtlasSyncUnavailable extends Error {
+  constructor(readonly reason: string) {
+    super(`atlas-sync:${reason}`);
+    this.name = 'AtlasSyncUnavailable';
+  }
+}
+
 export interface AtlasHostPort {
   isAtlasNativeProducer?: (producer: unknown) => boolean;
   readAtlasOuterRow?: (tx: unknown, occurrenceKey: string) => unknown;
@@ -55,6 +62,7 @@ export interface SettingMdApplyPort {
 
 export interface AuthorProfileScopePort {
   qualifyAuthorProfileTarget?: (...args: unknown[]) => unknown;
+  captureAuthorProfileTarget?: () => unknown;
 }
 
 export interface PiDurableHostPorts {

@@ -9,7 +9,7 @@ import { openClosurePiStorage } from './storage';
 import { openClosurePiDurableRuntime } from './factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
 import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
-import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
+import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
 import { writeNativeRestoreCheckpoint } from './nativeRestoreReceipt';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
 

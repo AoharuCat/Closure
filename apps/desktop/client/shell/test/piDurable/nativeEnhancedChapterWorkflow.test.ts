@@ -19,7 +19,6 @@ import type {
   PiNativeTurnEvent,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-
 const transport = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
@@ -43,21 +42,23 @@ vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
   };
 });
 const model = { keyId: 'TEST-output-continuation', modelId: 'TEST-offline-native' };
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-never-used',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned physical executor');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned physical executor');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-never-used',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unowned physical executor');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unowned physical executor');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => transport.config }));
 vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
@@ -69,14 +70,15 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
     },
   };
 });
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
 vi.mock('../../../../agent/src/skill/discovery', () => ({ discoverSkills: async () => [] }));
-
 const derived = vi.hoisted(() => ({ rows: [] as string[], fail: true }));
 vi.mock('../../../../agent/src/nodes/chapter-chain', async (original) => {
   const actual = await original<typeof import('../../../../agent/src/nodes/chapter-chain')>();
@@ -288,7 +290,6 @@ function fixtureValidator() {
     },
   });
 }
-
 import {
   createWorkflowRuntime,
   _setAuthorProfilePathForTest,
@@ -312,7 +313,6 @@ import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb as closeShellDb } from '../../main/db';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
-
 const roots: string[] = [],
   sessions: string[] = [],
   controllers: AbortController[] = [];

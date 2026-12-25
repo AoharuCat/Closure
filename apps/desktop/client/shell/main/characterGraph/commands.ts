@@ -51,12 +51,12 @@ import {
 } from '../runtime/nativeChapterSourceReceipt';
 import {
   currentNativeToolOccurrence,
-  nativeSourceHash,
   nativeToolSessionId,
   parseNativeToolProducer,
   NATIVE_TOOL_PRODUCER_REVISION,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
 import { filterCardsAndGraphForRatingTrack, graphProjectSourceRevision } from './context';
 import { createDefaultGraphLayout, readCharacterGraphIdentityState } from './readonlyGraphState';

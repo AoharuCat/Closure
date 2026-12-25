@@ -148,7 +148,7 @@ import {
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
 } from '../../core/restrictedBlockSanitizer';
-import { slugifySettingDoc } from './settingMdHandlers';
+import { slugifySettingDoc } from '../../core/settingSlug';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandler } from './types';
 

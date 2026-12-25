@@ -1,12 +1,12 @@
 // Audited SQLite memory + wholly mocked Git; never executes Git/FS/App code.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-vi.mock('../../main/ipc/gitIpc', () => ({
+vi.mock('../../main/fs/gitOperations', () => ({
   createNode: vi.fn(),
   initRepo: vi.fn(),
   isGitRepo: vi.fn(),
   statusCount: vi.fn(),
 }));
-import { createNode, initRepo, isGitRepo, statusCount } from '../../main/ipc/gitIpc';
+import { createNode, initRepo, isGitRepo, statusCount } from '../../main/fs/gitOperations';
 import { WorkbenchCheckpoints } from '../../main/runtime/piDurable/workbenchCheckpoints';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';

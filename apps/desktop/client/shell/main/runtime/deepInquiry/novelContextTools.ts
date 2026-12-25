@@ -74,11 +74,8 @@ import {
   stripAdultFieldsFromAssetCard,
   type CoveredNarrativeEntry,
 } from '../../db/narrativeReadQualification';
-import { readCardSchemaOptionalSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
-import {
-  craftCatalogReadHandler,
-  craftDocReadHandler,
-} from '../../ipc/toolHandlers/closureCraftHandlers';
+import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+import { craftCatalogReadHandler, craftDocReadHandler } from '../../db/closureCraftReadService';
 import {
   listResearchCacheEntries,
   searchResearchCachePool,

@@ -5,7 +5,7 @@ import type { GitRestoreInput } from '@closure/shared-contracts';
 import type { SourceWorkIdentity } from '@closure/shared-contracts/contracts/source-lifecycle';
 import type { CapturedNativeProjectAuthorization } from '../../core/nativeProjectAuthority';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { nativeSourceHash } from './nativeOperationTool';
+import { nativeSourceHash } from '../../core/storeRuntimeCore';
 
 export type NativeRestoreResourceKind =
   | 'project'

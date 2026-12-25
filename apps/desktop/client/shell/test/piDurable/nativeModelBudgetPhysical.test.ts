@@ -1,9 +1,9 @@
 import { createServer } from 'node:http';
+import '../../main/ipc/modelGatewayIpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ModelConfig, type PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink, type GenerationCallRecord } from '@closure/model-protocols';
-
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));

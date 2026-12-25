@@ -55,53 +55,32 @@ import {
   stripRestrictedTextBlocks,
 } from '../core/restrictedBlockSanitizer';
 
-const winFoldSegment = (segment: string): string => segment.toLowerCase().replace(/[. ]+$/u, '');
-
-const PROTECTED_GIT_SEGMENTS = new Set([
-  '.git',
-  WORKSPACE_DIRECTORY_NAME,
-  LEGACY_WORKSPACE_DIRECTORY_NAME,
-  'node_modules',
-]);
-
-/**
- * Wave 7 M9: Returns true if `filepath` lies under `.closure/`, `.orison/`, `.git/`, or `node_modules/`.
- * Protected runtime paths must never be staged into Project Git commits, even if `.gitignore` is absent.
- */
-export function isProtectedGitRuntimePath(filepath: string): boolean {
-  const normalized = filepath.replaceAll('\\', '/').replace(/^\/+/, '');
-  if (!normalized) return false;
-  if (hasMacosSystemJunkSegment(normalized)) return true;
-  for (const seg of normalized.split('/')) {
-    const folded = winFoldSegment(seg);
-    if (folded.length === 0 && seg.length > 0) return true;
-    if (PROTECTED_GIT_SEGMENTS.has(folded)) return true;
-  }
-  return false;
-}
-
-async function isGitRepo(dir: string): Promise<boolean> {
-  try {
-    await getGitRoot(dir);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// C4.2 W1（backupScheduler）：调度器 flush 前置检查需要「是否 repo」判定（版本管理
-// opt-in 未开的项目常态跳过）——同层直接 import 函数，不走 IPC 自绕（mirror initRepo
-// export 先例）。
-export { isGitRepo };
-
-export async function getGitRoot(dir: string): Promise<string> {
-  const projectRoot = await fs.promises.realpath(dir);
-  const root = await git.findRoot({ fs, filepath: projectRoot });
-  if ((await fs.promises.realpath(root)) !== projectRoot) {
-    throw new Error('版本管理仓库必须位于当前项目目录，不能使用上级目录的仓库。');
-  }
-  return projectRoot;
-}
+import {
+  GIT_AUTHOR,
+  createNode,
+  createNodeUnlocked,
+  currentBranch,
+  getGitRoot,
+  initRepo,
+  isGitRepo,
+  isProtectedGitRuntimePath,
+  notifyGitChanged,
+  stageAllChanges,
+  stageChangedFiles,
+  statusCount,
+} from '../fs/gitOperations';
+export {
+  createNode,
+  createNodeUnlocked,
+  currentBranch,
+  getGitRoot,
+  initRepo,
+  isGitRepo,
+  isProtectedGitRuntimePath,
+  stageAllChanges,
+  stageChangedFiles,
+  statusCount,
+};
 
 async function listCommits(dir: string, depth: number): Promise<GitCommitEntry[]> {
   const root = await getGitRoot(dir);
@@ -455,86 +434,7 @@ export async function getFileAtCommitWithDiff(
   };
 }
 
-function notifyGitChanged(projectPath: string) {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win || win.isDestroyed?.() || !win.webContents || win.webContents.isDestroyed?.())
-      continue;
-    try {
-      win.webContents.send('tool:event', { type: 'git:changed', projectPath });
-    } catch {}
-  }
-}
-
-/** git 节点作者（时间线展示用；全部节点统一）。 */
-const GIT_AUTHOR = { name: 'Closure', email: 'user@closure.local' };
-/**
- * CR-28（dogfood R2）：新项目首节点消息——初始内容（project.yaml + 先行落盘的封面）
- * 落地那一刻由 commitProjectCreateNode 挂上。详设要求首节点含初始内容，而不是空节点。
- */
 const PROJECT_CREATE_COMMIT_MESSAGE = '项目创建';
-/**
- * 存量/导入目录 opt-in 开启版本管理时的首节点消息（git:init 入口——磁盘上已有内容，
- * 首节点捕获导入现场）。
- */
-const VERSIONING_INIT_COMMIT_MESSAGE = '开启版本管理';
-
-/** Initialize version management for a non-repo project folder (idempotent; empty dirs skip initial commit). */
-const INIT_MANAGED_ROOT_ENTRIES = new Set([
-  '.git',
-  WORKSPACE_DIRECTORY_NAME,
-  LEGACY_WORKSPACE_DIRECTORY_NAME,
-  '.gitignore',
-]);
-
-function hasNonManagedEntriesForInit(dir: string): boolean {
-  try {
-    return fs
-      .readdirSync(dir)
-      .some(
-        (name) =>
-          !isMacosSystemJunkName(name) && !INIT_MANAGED_ROOT_ENTRIES.has(winFoldSegment(name)),
-      );
-  } catch {
-    return false;
-  }
-}
-
-function ensureRootProjectGitignoreIfMissing(dir: string): void {
-  try {
-    const p = path.join(dir, '.gitignore');
-    if (!fs.existsSync(p)) atomicWriteFileSync(p, DEFAULT_PROJECT_GITIGNORE, 'utf-8');
-  } catch {
-    /* best-effort */
-  }
-}
-
-async function initRepoUnlocked(dir: string): Promise<{ initialized: boolean }> {
-  if (await isGitRepo(dir)) return { initialized: false };
-  ensureExistingWorkspaceGitIgnores(dir);
-  const hasUserContent = hasNonManagedEntriesForInit(dir);
-  await git.init({ fs, dir, defaultBranch: 'main' });
-  if (process.platform === 'linux') {
-    try {
-      await git.setConfig({ fs, dir, path: 'core.fileMode', value: false });
-    } catch {
-      /* best-effort */
-    }
-  }
-  if (hasUserContent) {
-    ensureRootProjectGitignoreIfMissing(dir);
-  }
-  const stagedAny = await stageAllChanges(dir);
-  if (!stagedAny) return { initialized: true };
-  await git.commit({ fs, dir, message: VERSIONING_INIT_COMMIT_MESSAGE, author: GIT_AUTHOR });
-  notifyGitChanged(dir);
-  return { initialized: true };
-}
-
-export async function initRepo(dir: string): Promise<{ initialized: boolean }> {
-  return isProjectLockHeld(dir)
-    ? initRepoUnlocked(dir)
-    : withProjectLock(dir, () => initRepoUnlocked(dir));
-}
 
 /** CR-28：新项目首节点「项目创建」（仅在 unborn HEAD 生效；失败 warn 不抛，不阻塞创建）。 */
 export async function commitProjectCreateNode(dir: string): Promise<{ committed: boolean }> {
@@ -577,116 +477,9 @@ export async function commitProjectCreateNode(dir: string): Promise<{ committed:
   }
 }
 
-/**
- * dogfood R2 #26：statusMatrix 全量暂存（createNode / initRepo / 首节点共用）。两处坑：
- * ① isomorphic-git 的 `git.add` **不接受工作区不存在的文件**（真 git 可以）——删件（如
- * 「删除对话」移走的 session jsonl）必须走 `git.remove` 暂存，否则整个快照 NotFoundError
- * 全炸；② statusMatrix 对「同尺寸 + 同秒改写」走 stat 快径**误报未变**（真 git 有
- * racy-git 重哈希防御，isomorphic-git 没有——集成测试实测抓到 v1→v2 被漏），故不信
- * workdir===1，凡在工作区的文件一律 add（幂等，未变文件重暂存无副作用，代价是快照
- * 全量哈希一遍——项目规模下可接受，换快照不漏改）。
- * 返回是否暂存了任何内容（调用方据此决定是否跳过空节点）。
- */
-export async function stageAllChanges(root: string): Promise<boolean> {
-  ensureExistingWorkspaceGitIgnores(root);
-  const matrix = await git.statusMatrix({ fs, dir: root });
-  let stagedAny = false;
-  for (const [filepath, head, workdir, stage] of matrix) {
-    const isProtected = isProtectedGitRuntimePath(filepath);
-    if (workdir === 0) {
-      if (head === 1 || stage !== 0) {
-        await git.remove({ fs, dir: root, filepath });
-        stagedAny = true;
-      }
-    } else if (isProtected) {
-      if (head === 1 || stage !== 0) {
-        await git.remove({ fs, dir: root, filepath });
-        stagedAny = true;
-      }
-    } else {
-      try {
-        const st = fs.lstatSync(path.join(root, filepath));
-        if (st.isSymbolicLink() || !st.isFile()) continue;
-      } catch {
-        continue;
-      }
-      await git.add({ fs, dir: root, filepath });
-      stagedAny = true;
-    }
-  }
-  return stagedAny;
-}
-
-/**
- * Wave 7 M9: Stages non-runtime working tree changes (including `git.remove` for deletions)
- * and compares the resulting Git index against `HEAD` so callers can detect zero-diff states
- * accurately without creating empty commits.
- */
-export async function stageChangedFiles(root: string): Promise<{
-  stagedAny: boolean;
-  changedFiles: string[];
-  changedCount: number;
-  headOid: string | null;
-}> {
-  const stagedAny = await stageAllChanges(root);
-  let headOid: string | null = null;
-  try {
-    headOid = await git.resolveRef({ fs, dir: root, ref: 'HEAD' });
-  } catch {
-    headOid = null;
-  }
-  if (!headOid) {
-    const tracked = (await git.listFiles({ fs, dir: root })).filter(
-      (fp) => !isProtectedGitRuntimePath(fp),
-    );
-    return {
-      stagedAny: tracked.length > 0,
-      changedFiles: tracked,
-      changedCount: tracked.length,
-      headOid: null,
-    };
-  }
-  const changedFiles: string[] = [];
-  for (const [filepath, head, , stage] of await git.statusMatrix({ fs, dir: root })) {
-    if (isProtectedGitRuntimePath(filepath) && head === 0 && stage === 0) continue;
-    if (head !== stage) changedFiles.push(filepath);
-  }
-  return { stagedAny, changedFiles, changedCount: changedFiles.length, headOid };
-}
-
-/** Unlocked commit helper for callers already holding `withProjectLock` or `withRestoreProjectLock`. */
-export async function createNodeUnlocked(
-  dir: string,
-  message: string,
-  tag?: string,
-): Promise<{ oid: string }> {
-  const root = await getGitRoot(dir);
-  await stageAllChanges(root);
-  const oid = await git.commit({ fs, dir: root, message, author: GIT_AUTHOR });
-  if (tag) await git.tag({ fs, dir: root, ref: tag, object: oid });
-  notifyGitChanged(root);
-  return { oid };
-}
-
-export async function createNode(
-  dir: string,
-  message: string,
-  tag?: string,
-): Promise<{ oid: string }> {
-  return isProjectLockHeld(dir)
-    ? createNodeUnlocked(dir, message, tag)
-    : withProjectLock(dir, () => createNodeUnlocked(dir, message, tag));
-}
-
 async function listBranches(dir: string): Promise<string[]> {
   const root = await getGitRoot(dir);
   return git.listBranches({ fs, dir: root });
-}
-
-export async function currentBranch(dir: string): Promise<string> {
-  const root = await getGitRoot(dir);
-  const branch = await git.currentBranch({ fs, dir: root });
-  return branch ?? 'HEAD';
 }
 
 export function normalizeIfBranchName(rawName: string, ensureIfPrefix = false): string {
@@ -1030,27 +823,6 @@ async function restoreVersion(
   });
   notifyGitChanged(root);
   return { oid: newOid };
-}
-
-// C4.2 W1（backupScheduler）：dirty 前置检查（防抖 flush 不虚发——无变更不动作）复用
-// 本判定，export 同层直调（mirror initRepo / isGitRepo export 先例）。
-async function readStatusCount(dir: string): Promise<number> {
-  const root = await getGitRoot(dir);
-  const matrix = await git.statusMatrix({ fs, dir: root });
-  let count = 0;
-  for (const [filepath, head, workdir, stage] of matrix) {
-    if (isProtectedGitRuntimePath(filepath) && head === 0 && stage === 0) continue;
-    if (head !== 1 || workdir !== 1 || stage !== 1) count++;
-  }
-  return count;
-}
-
-/** Keep Git's awaited content reads in the same FIFO as atomic project writers. */
-export async function statusCount(dir: string): Promise<number> {
-  // Backup flushes and workbench checkpoints already hold this canonical project
-  // lock. Re-entering its FIFO would wait on the caller itself.
-  if (isProjectLockHeld(dir)) return await readStatusCount(dir);
-  return await withProjectLock(dir, () => readStatusCount(dir));
 }
 
 /** Coalesce concurrent renderer `git:status-count` polls per project so UI bursts do not queue N full-tree statusMatrix scans behind writers. */

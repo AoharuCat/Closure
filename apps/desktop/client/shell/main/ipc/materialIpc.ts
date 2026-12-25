@@ -89,13 +89,13 @@ import { snapshotToLocalHistory } from '../fs/localHistory';
 import { getLogger } from '../logger';
 import { getDb } from '../db';
 import { getProject, getProjectById, listProjects } from '../db/projectRepository';
+import { MATERIAL_IMPORT_MAX_BATCH } from './toolHandlers/materialIngest';
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
-  MATERIAL_IMPORT_MAX_BATCH,
   MATERIAL_MAX_FILE_BYTES,
   materialIdFor,
   materialSourcePath,
-} from './toolHandlers/materialIngest';
+} from '../core/materialPaths';
 import {
   ONLINE_SOURCE_DIR,
   ONLINE_STEM_HASH_WIDTHS,

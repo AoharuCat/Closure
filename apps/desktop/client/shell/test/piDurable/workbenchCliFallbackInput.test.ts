@@ -20,17 +20,19 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  handleGenerateText: () => {
-    throw new Error('unexpected HTTP');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unexpected HTTP');
-  },
-  resolveModel: () => {
-    throw new Error('inject exact fixture selection');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    handleGenerateText: () => {
+      throw new Error('unexpected HTTP');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('unexpected HTTP');
+    },
+    resolveModel: () => {
+      throw new Error('inject exact fixture selection');
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

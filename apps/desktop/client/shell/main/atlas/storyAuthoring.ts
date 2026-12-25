@@ -32,7 +32,7 @@ import {
   type ActualTimeWitness,
 } from '../narrativeTime/acceptedPatchTimes';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { AtlasReadWork } from './nativeRead';
 import { atlasSourceRef } from './qualification';
 import { parseAtlasBindingTarget, readAtlasBindingCatalog } from './bindingTargets';

@@ -20,7 +20,7 @@ import {
   resolveAuthoritativeProjectId,
 } from '../../db/projectDatabase';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { getGitRoot } from '../../ipc/gitIpc';
+import { getGitRoot } from '../../fs/gitOperations';
 import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import { notifyUI } from '../../core/toolNotify';
 import { sendWorldChanged } from '../../core/worldNotify';

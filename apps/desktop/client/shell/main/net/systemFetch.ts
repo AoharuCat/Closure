@@ -7,7 +7,6 @@ import {
   type SsrfPinnedTransportOptions,
 } from './ssrfPinnedTransport';
 import { attachAppProxyLoginHandler } from './appProxyManager';
-
 export {
   SsrfPinnedError,
   adaptUndiciDispatcherForRuntimeFetch,
@@ -15,19 +14,16 @@ export {
   createPinnedHttpsRequestTransport,
 } from './ssrfPinnedTransport';
 export type { SsrfPinnedErrorCode, SsrfPinnedTransportOptions } from './ssrfPinnedTransport';
-
 const DEFAULT_SYSTEM_FETCH_IDLE_TIMEOUT_MS = 60_000;
 const MAX_FOLLOW_REDIRECTS = 10;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
-
 export interface ElectronNetClientRequestLike extends EventEmitter {
   end(chunk?: string | Buffer | Uint8Array): void;
   abort(): void;
   setHeader?(name: string, value: string): void;
   followRedirect?(): void;
 }
-
 export interface ElectronNetIncomingMessageLike extends EventEmitter {
   readonly statusCode: number;
   readonly statusMessage?: string;
@@ -35,7 +31,6 @@ export interface ElectronNetIncomingMessageLike extends EventEmitter {
   pause?(): void;
   resume?(): void;
 }
-
 export interface ElectronNetLike {
   fetch?: (
     input: string | Request,
@@ -49,17 +44,14 @@ export interface ElectronNetLike {
     headers?: Record<string, string | string[]>;
   }) => ElectronNetClientRequestLike;
 }
-
 export type HttpsRequestTransport = (
   url: URL,
   listener: (response: IncomingMessage) => void,
 ) => ClientRequest;
-
 export interface ElectronNetRequestFetchOptions {
   /** Idle/stall timeout in ms (resets on headers and each data chunk). `0` disables. Default 60s. */
   idleTimeoutMs?: number;
 }
-
 async function loadElectronNet(): Promise<ElectronNetLike | null> {
   try {
     const mod = (await import('electron')) as {
@@ -72,7 +64,6 @@ async function loadElectronNet(): Promise<ElectronNetLike | null> {
     return null;
   }
 }
-
 function normalizeElectronHeaders(
   rawHeaders: Record<string, string | string[]> | undefined,
 ): Record<string, string | string[] | undefined> {
@@ -84,7 +75,6 @@ function normalizeElectronHeaders(
   }
   return normalized;
 }
-
 function stripTransparentDecompressionHeaders(
   headers: Record<string, string | string[] | undefined>,
 ): void {
@@ -100,7 +90,6 @@ function stripTransparentDecompressionHeaders(
     delete headers['content-length'];
   }
 }
-
 function buildWebHeaders(
   rawHeaders: Record<string, string | string[]> | undefined,
   stripTransparentCompression: boolean,
@@ -130,16 +119,13 @@ function buildWebHeaders(
   }
   return out;
 }
-
 function createAbortError(signal: AbortSignal | null | undefined): unknown {
   if (signal?.reason !== undefined) return signal.reason;
   return new DOMException('The operation was aborted', 'AbortError');
 }
-
 function createIdleTimeoutError(): Error {
   return Object.assign(new Error('system-fetch-idle-timeout'), { code: 'ETIMEDOUT' });
 }
-
 function toRequestHeaderRecord(headers: Headers): Record<string, string> {
   const record: Record<string, string> = {};
   headers.forEach((value, key) => {
@@ -147,7 +133,6 @@ function toRequestHeaderRecord(headers: Headers): Record<string, string> {
   });
   return record;
 }
-
 async function resolveBodyBuffer(body: BodyInit | null | undefined): Promise<Buffer | undefined> {
   if (body === null || body === undefined) return undefined;
   if (typeof body === 'string') return Buffer.from(body, 'utf8');
@@ -156,11 +141,9 @@ async function resolveBodyBuffer(body: BodyInit | null | undefined): Promise<Buf
   if (ArrayBuffer.isView(body)) return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
   return Buffer.from(await new Response(body).arrayBuffer());
 }
-
 type SingleHopOutcome =
   | { kind: 'redirect'; statusCode: number; redirectUrl: string; response: Response }
   | { kind: 'response'; response: Response };
-
 /** Adapts Electron `net.request({ redirect: 'manual' })` into a Fetch-compatible primitive. */
 export function createElectronNetRequestFetch(
   electronNet: Pick<ElectronNetLike, 'request'>,
@@ -171,7 +154,6 @@ export function createElectronNetRequestFetch(
   }
   const createRequest = electronNet.request.bind(electronNet);
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_SYSTEM_FETCH_IDLE_TIMEOUT_MS;
-
   const performSingleHop = (
     urlStr: string,
     method: string,
@@ -184,7 +166,6 @@ export function createElectronNetRequestFetch(
         reject(createAbortError(signal));
         return;
       }
-
       let parsedUrl: URL;
       try {
         parsedUrl = new URL(urlStr);
@@ -196,7 +177,6 @@ export function createElectronNetRequestFetch(
         reject(new TypeError(`Unsupported URL protocol: ${parsedUrl.protocol}`));
         return;
       }
-
       const headerRecord = toRequestHeaderRecord(headers);
       let electronReq: ElectronNetClientRequestLike;
       try {
@@ -212,7 +192,6 @@ export function createElectronNetRequestFetch(
         reject(err);
         return;
       }
-
       let settled = false;
       let responseArrived = false;
       let redirectHandled = false;
@@ -220,14 +199,12 @@ export function createElectronNetRequestFetch(
       let electronAborted = false;
       let idleTimer: ReturnType<typeof setTimeout> | undefined;
       let failActiveStream: ((err: unknown) => void) | undefined;
-
       const clearIdleTimer = () => {
         if (idleTimer !== undefined) {
           clearTimeout(idleTimer);
           idleTimer = undefined;
         }
       };
-
       const resetIdleTimer = (onTimeout: () => void) => {
         clearIdleTimer();
         if (idleTimeoutMs > 0) {
@@ -449,13 +426,7 @@ export function createElectronNetRequestFetch(
         failActiveStream?.(err);
       });
 
-      // Do NOT treat ClientRequest 'close' as request failure: in Electron 44
-      // ClientRequest extends Node Writable (autoDestroy: true), so calling
-      // electronReq.end() immediately emits 'finish' -> 'close' for the request
-      // body stream long before HTTP headers, redirect, or response arrive.
-      // Actual pre-response failures surface via 'error', 'abort', or idleTimer;
-      // mid-body failures surface via electronReq 'error'/'abort' or electronRes
-      // 'error'/'aborted'/'close'.
+      // ClientRequest 'close' fires after end(); actual failures emit 'error'/'abort' or idleTimer.
       electronReq.once('abort', () => {
         if (redirectHandled) return;
         if (!settled && !responseArrived) {
@@ -587,14 +558,7 @@ export function resolveSystemFetch(override?: typeof fetch): typeof fetch {
   return override ?? systemFetch;
 }
 
-/**
- * Adapts Electron's Chromium `net.request` (with `redirect: 'manual'`) to the
- * Node `ClientRequest`/`IncomingMessage` streaming contract used by `ArtifactStore`.
- *
- * Preserves full Chromium TLS verification, OS root CA store, system proxy support,
- * per-hop manual redirect validation, strict listener ordering, backpressure `paused`
- * guard, cancellation, and clean stream closure.
- */
+/** Adapts Electron's `net.request` (`redirect: 'manual'`) to Node `ClientRequest`/`IncomingMessage` for `ArtifactStore`. */
 export function createElectronNetHttpsRequest(
   electronNet: Pick<ElectronNetLike, 'request'>,
 ): HttpsRequestTransport {
@@ -806,10 +770,7 @@ export function createElectronNetHttpsRequest(
       });
     });
 
-    // Do NOT treat ClientRequest 'close' as request failure: in Electron 44
-    // ClientRequest extends Node Writable (autoDestroy: true), so calling
-    // electronReq.end() immediately emits 'finish' -> 'close' for the request
-    // body stream long before HTTP headers, redirect, or response arrive.
+    // ClientRequest 'close' fires after end(); real failures emit 'error'/'abort'.
     electronReq.once('abort', () => {
       if (redirectHandled || carrier.destroyed) {
         runAsyncSafe(() => emitCarrierClose());
@@ -825,7 +786,6 @@ export function createElectronNetHttpsRequest(
       failPass(new Error('electron-net-response-aborted'));
       runAsyncSafe(() => emitCarrierClose());
     });
-
     electronReq.end();
     returned = true;
     return carrier as unknown as ClientRequest;
@@ -838,8 +798,48 @@ export async function resolveSystemHttpsRequest(
 ): Promise<HttpsRequestTransport> {
   if (override) return override;
   const electronNet = await loadElectronNet();
-  if (electronNet && typeof electronNet.request === 'function') {
+  if (electronNet && typeof electronNet.request === 'function')
     return createElectronNetHttpsRequest(electronNet);
-  }
   return createPinnedHttpsRequestTransport();
+}
+
+const IMAGE_DOWNLOAD_ACTIVE_PROXY_RE = /\b(?:PROXY|HTTPS|SOCKS|SOCKS4|SOCKS5)\s+\S+/i;
+
+export interface GuardedImageDownloadFetchDeps {
+  proxyResolver?: (url: string, signal?: AbortSignal) => Promise<string | null>;
+  directFetch?: typeof fetch;
+  proxyFetch?: typeof fetch;
+  resolveHost?: (hostname: string) => Promise<string[]>;
+  maxRedirects?: number;
+}
+
+const defaultImageProxyResolver = async (
+  url: string,
+  signal?: AbortSignal,
+): Promise<string | null> =>
+  (await import('../tools/verifiedArtifactDownloader')).detectActiveSystemProxyRoute(url, signal);
+/** SSRF-hardened image download transport: per-hop DNS validation, IP pinning on direct routes, and proxy fallback via `systemFetch`. */
+export function createSsrfGuardedImageDownloadFetch(
+  deps: GuardedImageDownloadFetchDeps = {},
+): typeof fetch {
+  const proxyResolver = deps.proxyResolver ?? defaultImageProxyResolver;
+  const directFetch = deps.directFetch ?? globalThis.fetch;
+  const proxyFetch = deps.proxyFetch ?? systemFetch;
+  return createSsrfGuardedSystemFetch({
+    allowRedirects: true,
+    maxRedirects: deps.maxRedirects ?? 5,
+    resolveHost: deps.resolveHost,
+    baseFetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const href =
+        input instanceof URL ? input.href : typeof input === 'string' ? input : input.url;
+      const route = await proxyResolver(href, init?.signal ?? undefined);
+      if (route && IMAGE_DOWNLOAD_ACTIVE_PROXY_RE.test(route)) {
+        const { dispatcher: _d, ...proxyInit } = (init ?? {}) as RequestInit & {
+          dispatcher?: unknown;
+        };
+        return proxyFetch(href, proxyInit);
+      }
+      return directFetch(href, init);
+    }) as typeof fetch,
+  });
 }

@@ -3,23 +3,25 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import type { PiNativeTurnInput, PiNativeToolCall } from '@closure/shared-contracts';
+import type { PiNativeToolCall, PiNativeTurnInput } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 const transport = vi.hoisted(() => ({ generate: undefined as (() => unknown) | undefined }));
 vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: { keyId: string; modelId: string }) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unexpected physical transport');
-  },
-  handleGenerateTextStream: () => {
-    if (!transport.generate) throw new Error('unexpected physical transport');
-    return transport.generate();
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: { keyId: string; modelId: string }) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+    }),
+    handleGenerateText: () => {
+      throw new Error('unexpected physical transport');
+    },
+    handleGenerateTextStream: () => {
+      if (!transport.generate) throw new Error('unexpected physical transport');
+      return transport.generate();
+    },
+  })),
+);
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -42,7 +44,6 @@ import { ensureProject } from '../../main/db/projectRepository';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { closeDb } from '../../main/db';
 import { rmBestEffort } from '../rmBestEffort';
-
 const root = mkdtempSync(
   join(process.env.NATIVE_ORIGINAL_BOOKEND_FIXTURE_ROOT ?? tmpdir(), 'original-cancel-bookend-'),
 );
@@ -68,8 +69,7 @@ function turn(projectPath: string, requestId: string): PiNativeTurnInput {
     requestId,
     modelRef,
     userContent: 'synthetic native original',
-    // These are read-bookend fixtures: issue an actual native read mode rather
-    // than the caller's unresolved framework "default" permission label.
+    // Read-bookend fixture: explicit native discussion permission mode.
     tools: [],
     maxRounds: 2,
     permissionMode: 'discussion',

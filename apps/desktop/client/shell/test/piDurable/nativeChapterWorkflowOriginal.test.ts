@@ -11,7 +11,6 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { z } from '../../../../agent/node_modules/zod';
-
 const observed = vi.hoisted(() => ({
   protocol: 'openai-compatible' as 'openai-compatible' | CliProtocol,
   writer: undefined as
@@ -71,19 +70,21 @@ vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../../main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: observed.protocol,
-    cliExecutable: 'owned-no-process-fixture',
-  }),
-  handleGenerateText: () => {
-    throw new Error('actual provider forbidden');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('actual provider forbidden');
-  },
-}));
+vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+  (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: observed.protocol,
+      cliExecutable: 'owned-no-process-fixture',
+    }),
+    handleGenerateText: () => {
+      throw new Error('actual provider forbidden');
+    },
+    handleGenerateTextStream: () => {
+      throw new Error('actual provider forbidden');
+    },
+  })),
+);
 vi.mock('../../main/ipc/configIpc', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
   encrypt: () => {
@@ -93,8 +94,9 @@ vi.mock('../../main/ipc/configIpc', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-
+vi.mock('../../main/core/watchedProjectRegistry', () => ({
+  getSenderWatchedProjectDir: () => undefined,
+}));
 import { createEmptyProjectDocument } from '../../main/sync';
 import {
   createWorkflowRuntime,
@@ -123,7 +125,6 @@ import {
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
-
 const projects: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const unregisterAdapters: Array<() => void> = [];
@@ -160,7 +161,6 @@ afterEach(async () => {
     rmBestEffort(project);
   }
 });
-
 describe('production chapter workflow live original wiring', () => {
   it.each(
     sourceProtocols.flatMap((protocol) =>

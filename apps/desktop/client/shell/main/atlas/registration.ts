@@ -56,7 +56,7 @@ import {
 } from '../core/showcaseExecutionPolicy';
 import { AcceptedPatchTimeUnavailable } from '../narrativeTime/acceptedPatchTimes';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
 import {
   projectReadContextFacts,
@@ -64,6 +64,7 @@ import {
 } from '../fs/readContextProjectFacts';
 import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import './nativeActions';
 import type { installAtlasNativeHost } from './nativeActions';
 import { createAtlasProjectStorageHost } from './projectStorageHost';
 import { createAtlasAuthoredQualification } from './qualification';
@@ -101,7 +102,6 @@ import {
 } from './syncAutoReflow';
 export { registerAtlasSyncConflictInboxIpc } from './syncConflictInboxIpc';
 export { registerAtlasEcosystemIpc } from './atlasEcosystemIpc';
-
 type NativeAtlas = ReturnType<typeof installAtlasNativeHost>;
 type Capture = ReturnType<ReturnType<typeof createSceneAuthorCapture>>;
 

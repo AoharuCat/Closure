@@ -21,7 +21,7 @@ import {
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import { sendMaterialChanged } from '../core/materialNotify';
 import { assertWithinProject } from '../core/pathGuard';
-import { materialSourcePath } from './toolHandlers/materialIngest';
+import { materialSourcePath } from '../core/materialPaths';
 
 const DECON_TABLES = [
   'closure_decon_job',

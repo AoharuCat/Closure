@@ -13,7 +13,7 @@ import {
   enrichSlotAssignment,
   resolveDefaultNativeModelRef,
   resolveModel,
-} from './modelGatewayIpc';
+} from '../runtime/modelGateway/modelResolution';
 import { assertWithinProject, normalizeProjectKey } from '../core/pathGuard';
 import {
   isShowcaseSandboxTarget,

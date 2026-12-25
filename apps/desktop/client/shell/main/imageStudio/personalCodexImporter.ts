@@ -1,17 +1,4 @@
-/**
- * Personal Prompt Codex Local Directory & Multi-File One-Click Importer.
- *
- * Zero external CLI/binary dependency: uses `mammoth` (`.docx`) and `jszip` (`.xlsx` / `.zip`)
- * plus pure TS parsers for `.md` / `.txt` / `.csv` / `.json`.
- *
- * Isolation Guarantees:
- * - Strictly writes ONLY into the user's local `profile` private SQLite FTS5 database
- *   (`personal_codex_sources` + `personal_codex_entries` + `personal_codex_entries_fts`).
- * - NEVER writes into Closure source directories or bundled `resources/visual-kb/`.
- * - Shelves entries by `rating_scope = 'general' | 'adult_only'` (fail-closed: never exposed in
- *   default queries unless user explicitly opts into `includeLocalAdultRail = true` and authorized scope).
- */
-
+/** Personal Prompt Codex Local Directory & Multi-File One-Click Importer (profile SQLite FTS5 only). */
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +27,8 @@ import {
   issueTransientFileGrant,
   type TransientFileGrant,
 } from '../core/pathGuard';
-import { isInsideOtherProject, isSensitiveImportSource } from '../ipc/projectFileIpc';
+import { isInsideOtherProject } from '../ipc/projectPathOwnership';
+import { isSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
 import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,

@@ -13,10 +13,8 @@ import { assertWithinProject } from '../core/pathGuard';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { withWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
-import {
-  currentNativeToolOccurrence,
-  nativeSourceHash,
-} from '../runtime/piDurable/nativeOperationTool';
+import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
 import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
 import {
   nativeChapterCandidateMutation,
