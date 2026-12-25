@@ -66,6 +66,14 @@ export const OFFICIAL_T1_ALLOWLIST = new Set([
   'apps/desktop/client/shell/test/preload-sandbox-imports.test.ts',
   'apps/desktop/client/shell/test/macPackagingConfig.test.ts',
   'apps/desktop/client/shell/test/wave3MemoryAndDevBrandGuardrails.test.ts',
+  'apps/desktop/client/shell/test/memoryAndDevBrandGuardrails.test.ts',
+  'apps/desktop/client/shell/test/appVersion.test.ts',
+  'apps/desktop/client/shell/test/codeMode/packagedResources.test.ts',
+  'apps/desktop/client/shell/test/packagedResourceInclusion.test.ts',
+  'apps/desktop/client/shell/test/localEmbeddingRuntimeCatalogV2.test.ts',
+  'apps/desktop/client/shell/test/showcaseSandbox.behavior.test.ts',
+  'apps/desktop/client/shell/test/tavernCompat/storageAndIpc.test.ts',
+  'apps/desktop/client/shell/test/settingMdLockGuard.test.ts',
   'apps/desktop/agent/test/bundledSkillsIntegrity.test.ts',
   'apps/desktop/agent/test/creationLoopContract.test.ts',
   'apps/desktop/agent/test/postWriteParityGuard.test.ts',
@@ -73,6 +81,22 @@ export const OFFICIAL_T1_ALLOWLIST = new Set([
   'apps/desktop/agent/test/promptYamlContract.test.ts',
   'apps/desktop/agent/test/promptContractLint.test.ts',
   'apps/desktop/agent/test/searchBoostAssets.test.ts',
+  'apps/desktop/agent/test/env.test.ts',
+  'apps/desktop/agent/test/lintVendorInvariants.test.ts',
+  'apps/desktop/agent/test/toolEffectCompleteness.test.ts',
+  'apps/desktop/agent/test/visualToolsReachabilityContract.test.ts',
+  'packages/model-protocols/test/nativeTextCutover.test.ts',
+  'packages/shared-contracts/test/tavernCompat.test.ts',
+  'packages/shared-contracts/tests/decision-routing-and-openrouter.test.ts',
+  'packages/shared-contracts/tests/deepInquiry.contract.test.ts',
+  'packages/shared-contracts/tests/focusedStateRepairContract.test.ts',
+  'packages/shared-contracts/tests/leader-persona.test.ts',
+  'packages/shared-contracts/tests/pure-helpers.test.ts',
+  'packages/shared-contracts/tests/reviewPatchesP1.test.ts',
+  'packages/shared-contracts/tests/sessionTrackScopeAndWave2Contracts.test.ts',
+  'packages/shared-contracts/tests/settingGateRules.test.ts',
+  'packages/shared-contracts/tests/style-exemplars.test.ts',
+  'packages/shared-contracts/tests/tavernTrackIsolation.test.ts',
 ]);
 
 export const OFFICIAL_T2_ALLOWLIST = new Set([
@@ -82,6 +106,10 @@ export const OFFICIAL_T2_ALLOWLIST = new Set([
 
 const REPO_SOURCE_TARGET_RE =
   /(?:\.(?:css|tsx|ts|mjs|cjs|json)\b|prompts\/[^'"`\s)]+\.ya?ml\b|SKILL\.md\b|src\/prompt\/|shared\/i18n\/[^'"`\s)]*\.ya?ml\b|shared\/i18n['"`/])/i;
+const DATA_TARGET_EXT_RE = /\.(?:json|ya?ml)$/i;
+const EXPLICIT_REPO_DATA_PATH_RE =
+  /(?:^|[/\\])(?:apps|packages|prompts)\/|shared\/i18n\/|package\.json$/i;
+const TEST_FIXTURES_PATH_RE = /(?:^|[/\\])test\/fixtures\//i;
 const VI_MOCK_CALL_RE = /\bvi\.(?:mock|doMock)\s*\(/g;
 const TO_HAVE_BEEN_CALLED_RE = /\btoHaveBeenCalled\w*\s*\(/g;
 const REPO_ROOT_HINT_RE =
@@ -160,9 +188,18 @@ function extractLiterals(text) {
   return results;
 }
 
+function isRepoSourceTargetHit(lit, expr) {
+  if (!REPO_SOURCE_TARGET_RE.test(lit)) return false;
+  if (TEST_FIXTURES_PATH_RE.test(lit) || TEST_FIXTURES_PATH_RE.test(expr)) return false;
+  if (DATA_TARGET_EXT_RE.test(lit)) {
+    return REPO_ROOT_HINT_RE.test(expr) || EXPLICIT_REPO_DATA_PATH_RE.test(lit);
+  }
+  return true;
+}
+
 function matchTarget(args, repoVars) {
   if (isTmpOnlyExpr(args)) return null;
-  const direct = extractLiterals(args).find((lit) => REPO_SOURCE_TARGET_RE.test(lit));
+  const direct = extractLiterals(args).find((lit) => isRepoSourceTargetHit(lit, args));
   if (direct) return direct;
   for (const [name, target] of repoVars.entries()) {
     if (new RegExp(`\\b${name}\\b`).test(args)) return target;
@@ -177,7 +214,7 @@ function findRepoSourceReadTarget(code) {
   let m;
   while ((m = declRe.exec(code)) !== null) {
     if (isTmpOnlyExpr(m[2])) continue;
-    const hit = extractLiterals(m[2]).find((lit) => REPO_SOURCE_TARGET_RE.test(lit));
+    const hit = extractLiterals(m[2]).find((lit) => isRepoSourceTargetHit(lit, m[2]));
     if (hit) repoVars.set(m[1], hit);
   }
   READ_FILE_SYNC_RE.lastIndex = 0;

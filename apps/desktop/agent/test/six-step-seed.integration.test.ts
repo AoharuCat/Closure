@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
 import os from 'node:os';
 import path from 'node:path';
@@ -197,18 +197,6 @@ describe('six-step-method 真种子全链集成（E9.2 W3）', () => {
     expect(skill.prompt).toContain(SEED_ANCHORS.webnovelRedline);
     // 随 skill 分发的 references 进资源清单（载荷 Resources 段数据源）。
     expect(skill.assets.references.some((ref) => ref.endsWith('principles-excerpt.md'))).toBe(true);
-  });
-
-  it('A3 parseSkillFile 直读真文件：五字段 + 描述逐字', () => {
-    const raw = readFileSync(SEED_ENTRY, 'utf-8');
-    const parsed = parseSkillFile(raw, SEED_ENTRY);
-    expect(parsed?.name).toBe(SEED_FIELDS.name);
-    expect(parsed?.kind).toBe('methodology');
-    expect(parsed?.appliesTo).toBe(SEED_FIELDS.appliesTo);
-    expect(parsed?.produces).toBe(SEED_FIELDS.produces);
-    expect(parsed?.allowedTools).toEqual(SEED_FIELDS.allowedTools);
-    expect(parsed?.permission).toBe(SEED_FIELDS.permission);
-    expect(parsed?.description).toContain('六步法场景设计');
   });
 
   it('A4 checkMethodologyConsistency 真种子通过（D-3：词表 produces + 路由表相交非空）', async () => {

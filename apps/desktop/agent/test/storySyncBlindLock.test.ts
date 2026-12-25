@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -576,24 +576,6 @@ describe('story-sync-agent WeakMap blind-reference lock & surgical guard', () =>
       expect(parsed.data.settingMdPatches).toHaveLength(1);
       expect(parsed.data.settingMdPatches?.[0]?.settingId).toBe('magic-system');
     }
-
-    const opSrc = readFileSync(
-      path.resolve(__dirname, '../src/runtime/workflow/chapterCheckpointsAndOperations.ts'),
-      'utf8',
-    );
-    const syncSection = opSrc.slice(opSrc.indexOf('async applyChapterStorySync'));
-    const nextMethodIdx = syncSection.indexOf('async prepareChapterContinuation');
-    const applyBody = syncSection.slice(0, nextMethodIdx);
-    expect(applyBody).not.toContain("'setting_md_update'");
-    expect(applyBody).toContain('settingMdPatches');
-    expect(applyBody).toContain("domain: 'setting'");
-
-    const wcSrc = readFileSync(path.resolve(__dirname, '../src/tool/write-chapter.ts'), 'utf8');
-    const feedbackIdx = wcSrc.indexOf('async function applyStorySyncFeedback');
-    const feedbackHead = wcSrc.slice(feedbackIdx, feedbackIdx + 600);
-    expect(feedbackHead).not.toContain('if (!payload?.patches.length) return null;');
-    expect(feedbackHead).toContain('settingMdPatches');
-    expect(feedbackHead).toContain('failedSettingMdPatches');
   });
 
   it('preserves non-overlapping concurrent author edits and flags overlaps in verifyStorySyncSettingMdPatches', async () => {

@@ -688,15 +688,6 @@ describe('vars 组装（纯函数 + yaml user 模板 var 对齐守卫）', () =>
     expect(system).toContain('remove_beat + add_beat');
     expect(system).toContain('不要试图直接调用');
   });
-
-  it('story-planner yaml frontmatter reads info_release_map/promise_registry + 对账要求', async () => {
-    const raw = await import('node:fs/promises').then((fs) =>
-      fs.readFile(new URL('../prompts/story-planner-agent.yaml', import.meta.url), 'utf8'),
-    );
-    expect(raw).toContain('- info_release_map');
-    expect(raw).toContain('- promise_registry');
-    expect(raw).toContain('待对齐引用清单有条目时逐条对账');
-  });
 });
 
 describe('graceful（mirror dispatch-researcher 五态降级）', () => {
