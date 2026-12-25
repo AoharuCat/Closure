@@ -21,7 +21,7 @@ import { isEmbeddingSweepInflight, startBackgroundEmbeddingSweep } from '../db/e
 import { resetAutoBackfillCooldown } from '../db/embeddingAutoBackfill';
 import { vectorIntegrationAvailable, vectorIntegrationDescriptor } from '../db/vectorIntegration';
 import { getLogger } from '../logger';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { defineDomainAction } from '../security/domainAction';
 
 export interface RegisterClosureCraftIpcOptions {
   /** Cooperative abort signal wired from app quit drain. */
@@ -29,8 +29,11 @@ export interface RegisterClosureCraftIpcOptions {
 }
 
 export function registerClosureCraftIpc(options: RegisterClosureCraftIpcOptions = {}): void {
-  registerGuardedIpc<[], CraftRebuildResult>('closure:rebuild-craft-kb', {
+  defineDomainAction<[], CraftRebuildResult>({
+    channel: 'closure:rebuild-craft-kb',
     frame: 'main',
+    auth: 'frame-only',
+    sandboxWrite: 'allow',
     idempotent: false,
     handler: async (): Promise<CraftRebuildResult> => {
       if (!vectorIntegrationAvailable()) {

@@ -80,7 +80,7 @@ import {
 } from '../core/restrictedBlockSanitizer';
 import { collectAdultProjectEpisodeIds } from '../db/worldStateRepository';
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { runWithModelRetryObserver } from '../model/modelRetryContext';
 import type { SessionPermissionMode } from '@closure/desktop-agent';
 import type { BrowserWindow } from 'electron';
@@ -1450,9 +1450,15 @@ export function registerClosureChainIpc(
     project: unknown,
   ) => CapturedNativeProjectAuthorization,
 ) {
-  registerGuardedIpc<[unknown], PreWriteReadinessIpcResult>('closure:check-prewrite-readiness', {
-    frame: 'main',
-    handler: async (event, rawInput: unknown): Promise<PreWriteReadinessIpcResult> => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  const resolveChainTarget = (input: unknown) => {
+    const p = (input as { projectPath?: unknown } | null | undefined)?.projectPath;
+    return typeof p === 'string' && p.trim() ? { projectPath: p } : undefined;
+  };
+  reg.action<[unknown], PreWriteReadinessIpcResult>({
+    channel: 'closure:check-prewrite-readiness',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, rawInput: unknown): Promise<PreWriteReadinessIpcResult> => {
       const parsed = checkPreWriteReadinessInputSchema.safeParse(rawInput);
       if (!parsed.success) {
         const invalidItem: PreWriteFailedCheck = {
@@ -1507,16 +1513,11 @@ export function registerClosureChainIpc(
     },
   });
 
-  registerGuardedIpc<[RunChapterChainInput], RunChapterChainSummary>('closure:run-chapter-chain', {
-    frame: 'main',
-    extractSandboxTarget: (input) => ({
-      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-    }),
-    handler: async (event, input: RunChapterChainInput): Promise<RunChapterChainSummary> => {
-      assertNotShowcaseSandboxBilling({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-        event,
-      });
+  reg.action<[RunChapterChainInput], RunChapterChainSummary>({
+    channel: 'closure:run-chapter-chain',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: async ({ event }, input: RunChapterChainInput): Promise<RunChapterChainSummary> => {
       const parsed = runChapterChainExtendedInputSchema.safeParse(input);
       if (!parsed.success)
         return {
@@ -2781,93 +2782,76 @@ export function registerClosureChainIpc(
     );
   };
   registeredResumeChapterChainHandler = handleResumeChapterChain;
-  registerGuardedIpc<[ResumeChapterChainInput], RunChapterChainSummary>(
-    'closure:resume-chapter-chain',
-    {
-      frame: 'main',
-      extractSandboxTarget: (input) => ({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-      }),
-      handler: handleResumeChapterChain,
-    },
-  );
+  reg.action<[ResumeChapterChainInput], RunChapterChainSummary>({
+    channel: 'closure:resume-chapter-chain',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: ({ event }, input) => handleResumeChapterChain(event, input),
+  });
 
   // Story 7.1 Route 1：B trigger 选区指挥精修——编译改稿意图（design §1[2] / §4.2）。
   // UI 在 draft checkpoint pause 后用户选段 + 粗指令 → 本 IPC 派 revision-optimizer → 返 RevisionIntent
   // （用户确认关用）OR null（编译失败 graceful）。确认后 UI 调 resumeChapterChain(action=redo, revisionIntent)。
-  registerGuardedIpc<[CompileRevisionIntentInput], CompileRevisionIntentResult>(
-    'closure:compile-revision-intent',
-    {
-      frame: 'main',
-      extractSandboxTarget: (input) => ({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-      }),
-      handler: async (
-        event,
-        input: CompileRevisionIntentInput,
-      ): Promise<CompileRevisionIntentResult> => {
-        assertNotShowcaseSandboxBilling({
-          projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-          event,
-        });
-        const parsed = compileRevisionIntentInputSchema.safeParse(input);
-        if (!parsed.success) {
-          return {
-            intent: null,
-            error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-          };
-        }
-        const { projectPath } = parsed.data;
-        assertSenderBoundToProject(event, {
-          projectDir: projectPath,
-          channel: 'closure:compile-revision-intent',
-        });
-        try {
-          assertWritableSafePath(projectPath);
-        } catch (err) {
-          if (isShowcaseSandboxReadonlyError(err)) throw err;
-          const msg = err instanceof Error ? err.message : String(err);
-          return { intent: null, error: `projectPath rejected: ${msg}` };
-        }
-        const runtime = getAgentRuntime();
-        const outcome = await dispatchRevisionOptimizerForIpc(runtime, parsed.data);
-        // dogfood R2 #90：error 文本按实际失败因分三类（此前「optimizer 不可用 / dispatch 失败 / parse 失败」
-        // 三因混一句，用户实碰后无法自诊）。UI 侧 intentCompileError 直显本字符串（i18n 模板透传，零 UI 改动）。
-        if (outcome.status === 'optimizer-unavailable') {
-          return {
-            intent: null,
-            error:
-              '意图编译失败：revision-optimizer 不可用（运行时未接线或版本过旧），请重启应用或手改',
-          };
-        }
-        if (outcome.status === 'dispatch-failed') {
-          // err.message 摘要（截 300 字防超长堆栈文本糊死提示行；全文已在 dispatch warn 日志）。
-          const brief =
-            outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
-          return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
-        }
-        if (outcome.status === 'parse-failed') {
-          return {
-            intent: null,
-            error: `意图编译失败：优化器输出不符合 RevisionIntent 结构（原文 ${outcome.contentLength} 字已截断记入主进程日志，可查日志归因），请重述或手改`,
-          };
-        }
-        return { intent: outcome.intent };
-      },
+  reg.action<[CompileRevisionIntentInput], CompileRevisionIntentResult>({
+    channel: 'closure:compile-revision-intent',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: async (
+      { event },
+      input: CompileRevisionIntentInput,
+    ): Promise<CompileRevisionIntentResult> => {
+      const parsed = compileRevisionIntentInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return {
+          intent: null,
+          error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        };
+      }
+      const { projectPath } = parsed.data;
+      assertSenderBoundToProject(event, {
+        projectDir: projectPath,
+        channel: 'closure:compile-revision-intent',
+      });
+      try {
+        assertWritableSafePath(projectPath);
+      } catch (err) {
+        if (isShowcaseSandboxReadonlyError(err)) throw err;
+        const msg = err instanceof Error ? err.message : String(err);
+        return { intent: null, error: `projectPath rejected: ${msg}` };
+      }
+      const runtime = getAgentRuntime();
+      const outcome = await dispatchRevisionOptimizerForIpc(runtime, parsed.data);
+      // dogfood R2 #90：error 文本按实际失败因分三类（此前「optimizer 不可用 / dispatch 失败 / parse 失败」
+      // 三因混一句，用户实碰后无法自诊）。UI 侧 intentCompileError 直显本字符串（i18n 模板透传，零 UI 改动）。
+      if (outcome.status === 'optimizer-unavailable') {
+        return {
+          intent: null,
+          error:
+            '意图编译失败：revision-optimizer 不可用（运行时未接线或版本过旧），请重启应用或手改',
+        };
+      }
+      if (outcome.status === 'dispatch-failed') {
+        // err.message 摘要（截 300 字防超长堆栈文本糊死提示行；全文已在 dispatch warn 日志）。
+        const brief =
+          outcome.message.length > 300 ? `${outcome.message.slice(0, 300)}…` : outcome.message;
+        return { intent: null, error: `意图编译失败：优化器派发失败（${brief}），请重试或手改` };
+      }
+      if (outcome.status === 'parse-failed') {
+        return {
+          intent: null,
+          error: `意图编译失败：优化器输出不符合 RevisionIntent 结构（原文 ${outcome.contentLength} 字已截断记入主进程日志，可查日志归因），请重述或手改`,
+        };
+      }
+      return { intent: outcome.intent };
     },
-  );
+  });
 
   // ── 链流程重排 W4（R6）：closure:re-extract-chapter（链外重提取，D4 同项目单 run 闸）──
-  registerGuardedIpc<[unknown], ReExtractChapterResult>('closure:re-extract-chapter', {
-    frame: 'main',
-    extractSandboxTarget: (input) => ({
-      projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-    }),
-    handler: async (event, input): Promise<ReExtractChapterResult> => {
-      assertNotShowcaseSandboxBilling({
-        projectPath: (input as { projectPath?: unknown } | null | undefined)?.projectPath,
-        event,
-      });
+  reg.action<[unknown], ReExtractChapterResult>({
+    channel: 'closure:re-extract-chapter',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveChainTarget,
+    handler: async ({ event }, input): Promise<ReExtractChapterResult> => {
       const parsed = reExtractChapterInputSchema.safeParse(input);
       if (!parsed.success) {
         return {
@@ -3005,94 +2989,93 @@ export function registerClosureChainIpc(
   });
 
   // Chapter derivation freshness status query (`synopsisStale` + `summaryPresent`).
-  registerGuardedIpc<[unknown], ChapterDerivationStatusResult>(
-    'closure:chapter-derivation-status',
-    {
-      frame: 'main',
-      handler: async (event, input): Promise<ChapterDerivationStatusResult> => {
-        const parsed = chapterDerivationStatusInputSchema.safeParse(input);
-        if (!parsed.success) {
-          return { chapters: [] };
-        }
-        const { projectPath, chapterId } = parsed.data;
-        assertSenderBoundToProject(event, {
-          projectDir: projectPath,
-          channel: 'closure:chapter-derivation-status',
-        });
-        try {
-          assertSafePath(projectPath);
-        } catch {
-          return { chapters: [] };
-        }
-        try {
-          const { loadProject } = await import('../sync');
-          const doc = loadProject(projectPath) as Record<string, unknown> | null;
-          if (doc === null) return { chapters: [] };
+  reg.action<[unknown], ChapterDerivationStatusResult>({
+    channel: 'closure:chapter-derivation-status',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, input): Promise<ChapterDerivationStatusResult> => {
+      const parsed = chapterDerivationStatusInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return { chapters: [] };
+      }
+      const { projectPath, chapterId } = parsed.data;
+      assertSenderBoundToProject(event, {
+        projectDir: projectPath,
+        channel: 'closure:chapter-derivation-status',
+      });
+      try {
+        assertSafePath(projectPath);
+      } catch {
+        return { chapters: [] };
+      }
+      try {
+        const { loadProject } = await import('../sync');
+        const doc = loadProject(projectPath) as Record<string, unknown> | null;
+        if (doc === null) return { chapters: [] };
 
-          // episodes/chapters defensive 抽取（mirror mentionLedgerDegrade 抽取形态）。
-          const rawEpisodes = doc.episode_outlines;
-          const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
-          if (!Array.isArray(rawChapters)) return { chapters: [] };
-          const episodes = Array.isArray(rawEpisodes)
-            ? rawEpisodes
-                .map((ep) => ep as { id?: unknown; index?: unknown })
-                .filter(
-                  (ep): ep is { id: string; index: number } =>
-                    typeof ep.id === 'string' && typeof ep.index === 'number',
-                )
-            : [];
-          const chapters = rawChapters
-            .map((ch) => ch as { id?: unknown; derivationStale?: unknown })
-            .filter(
-              (ch): ch is { id: string; derivationStale?: unknown } => typeof ch.id === 'string',
-            );
-
-          // db 章摘要行（projectId 未注册 → 空 = 全章未提取，如实）。
-          const projectId = getProject(path.resolve(projectPath))?.projectId;
-          const summaries = projectId ? listChapterSummaries(projectId) : [];
-          const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
-          const { readChapterDerivationStateMapReadOnly } = await import(
-            '../db/chapterDerivationState'
+        // episodes/chapters defensive 抽取（mirror mentionLedgerDegrade 抽取形态）。
+        const rawEpisodes = doc.episode_outlines;
+        const rawChapters = (doc.novel as { chapters?: unknown } | undefined)?.chapters;
+        if (!Array.isArray(rawChapters)) return { chapters: [] };
+        const episodes = Array.isArray(rawEpisodes)
+          ? rawEpisodes
+              .map((ep) => ep as { id?: unknown; index?: unknown })
+              .filter(
+                (ep): ep is { id: string; index: number } =>
+                  typeof ep.id === 'string' && typeof ep.index === 'number',
+              )
+          : [];
+        const chapters = rawChapters
+          .map((ch) => ch as { id?: unknown; derivationStale?: unknown })
+          .filter(
+            (ch): ch is { id: string; derivationStale?: unknown } => typeof ch.id === 'string',
           );
-          const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
 
-          const entries = chapters
-            .filter((ch) => chapterId === undefined || ch.id === chapterId)
-            .map((ch) => {
-              const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
-              const row = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
-              const synopsisStale =
-                typeof row?.summary.degradedNote === 'string' &&
-                row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE);
-              const summaryPresent = row !== undefined;
-              const sqliteState = derivationStateMap.get(ch.id);
-              const derivationStaleFlag =
-                sqliteState !== undefined ? sqliteState.stale : ch.derivationStale === true;
-              return {
-                chapterId: ch.id,
-                ...(episodeId !== undefined ? { episodeId } : {}),
-                summaryPresent,
-                synopsisStale,
-                stale: synopsisStale || !summaryPresent || derivationStaleFlag,
-              };
-            });
-          return { chapters: entries };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          getLogger().warn(
-            { err: msg, projectPath },
-            'closure:chapter-derivation-status failed → empty (best-effort query)',
-          );
-          return { chapters: [] };
-        }
-      },
+        // db 章摘要行（projectId 未注册 → 空 = 全章未提取，如实）。
+        const projectId = getProject(path.resolve(projectPath))?.projectId;
+        const summaries = projectId ? listChapterSummaries(projectId) : [];
+        const summaryByEpisode = new Map(summaries.map((row) => [row.episodeId, row]));
+        const { readChapterDerivationStateMapReadOnly } = await import(
+          '../db/chapterDerivationState'
+        );
+        const derivationStateMap = readChapterDerivationStateMapReadOnly(projectPath);
+
+        const entries = chapters
+          .filter((ch) => chapterId === undefined || ch.id === chapterId)
+          .map((ch) => {
+            const episodeId = resolveEpisodeIdForChapter(episodes, chapters, ch.id);
+            const row = episodeId !== undefined ? summaryByEpisode.get(episodeId) : undefined;
+            const synopsisStale =
+              typeof row?.summary.degradedNote === 'string' &&
+              row.summary.degradedNote.includes(MENTION_SYNOPSIS_STALE_NOTE);
+            const summaryPresent = row !== undefined;
+            const sqliteState = derivationStateMap.get(ch.id);
+            const derivationStaleFlag =
+              sqliteState !== undefined ? sqliteState.stale : ch.derivationStale === true;
+            return {
+              chapterId: ch.id,
+              ...(episodeId !== undefined ? { episodeId } : {}),
+              summaryPresent,
+              synopsisStale,
+              stale: synopsisStale || !summaryPresent || derivationStaleFlag,
+            };
+          });
+        return { chapters: entries };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        getLogger().warn(
+          { err: msg, projectPath },
+          'closure:chapter-derivation-status failed → empty (best-effort query)',
+        );
+        return { chapters: [] };
+      }
     },
-  );
+  });
 
   // 2A 写后改稿三层防遗忘闭环：持久化 stale 章节清单只读 IPC（冷重启不丢失，供 UI Toast 与写作页提示）。
-  registerGuardedIpc<[string], StaleChapterNoticeItem[]>('closure:list-stale-chapters', {
-    frame: 'main',
-    handler: async (event, projectPath: string): Promise<StaleChapterNoticeItem[]> => {
+  reg.action<[string], StaleChapterNoticeItem[]>({
+    channel: 'closure:list-stale-chapters',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, projectPath: string): Promise<StaleChapterNoticeItem[]> => {
       if (typeof projectPath !== 'string' || projectPath.trim().length === 0) return [];
       assertSenderBoundToProject(event, {
         projectDir: projectPath,

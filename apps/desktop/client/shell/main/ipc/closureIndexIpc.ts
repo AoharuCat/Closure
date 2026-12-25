@@ -47,7 +47,7 @@ import { rebuildProjectVectorSources } from '../db/vectorRebuild';
  */
 import type { IndexStatus, StoryRebuildResult } from '@closure/shared-contracts';
 import { isVectorArmDegraded } from '@closure/shared-contracts/server';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
   assertSenderBoundToProject,
@@ -187,10 +187,18 @@ export interface RegisterClosureIndexIpcOptions {
 }
 
 export function registerClosureIndexIpc(options: RegisterClosureIndexIpcOptions = {}): void {
-  registerGuardedIpc('closure:index-status', {
-    frame: 'main',
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  const resolveProjectIdTarget = (input: { projectId?: string } | undefined) => {
+    const pid = typeof input?.projectId === 'string' ? input.projectId : undefined;
+    const resolvedPath = pid ? getProjectById(pid)?.path : undefined;
+    return pid ? { projectId: pid, projectPath: resolvedPath } : undefined;
+  };
+  reg.action({
+    channel: 'closure:index-status',
+    sandboxWrite: 'allow',
+    resolveProjectTarget: resolveProjectIdTarget,
     handler: async (
-      event,
+      { event },
       input: { projectId?: string; triggerAutoBackfill?: boolean },
     ): Promise<IndexStatus> => {
       const projectId = input?.projectId?.trim() || null;
@@ -347,18 +355,13 @@ export function registerClosureIndexIpc(options: RegisterClosureIndexIpcOptions 
     },
   });
 
-  registerGuardedIpc('closure:rebuild-story-index', {
-    frame: 'main',
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: (input: { projectId?: string } | undefined) => {
-      const pid = typeof input?.projectId === 'string' ? input.projectId : undefined;
-      const resolvedPath = pid ? getProjectById(pid)?.path : undefined;
-      return { projectId: pid, projectPath: resolvedPath };
-    },
-    handler: async (event, input: { projectId: string }): Promise<StoryRebuildResult> => {
+  reg.action({
+    channel: 'closure:rebuild-story-index',
+    sandboxWrite: 'billing',
+    resolveProjectTarget: resolveProjectIdTarget,
+    handler: async ({ event }, input: { projectId: string }): Promise<StoryRebuildResult> => {
       const projectId = input?.projectId;
       const projectPath = projectId ? getProjectById(projectId)?.path : undefined;
-      assertNotShowcaseSandboxBilling({ projectId, projectPath, event });
       if (projectId) {
         assertSenderBoundToProject(event, {
           projectId,

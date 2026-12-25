@@ -5,7 +5,7 @@ import {
 } from '@closure/shared-contracts';
 import { signalWithCeiling } from './requestTimeoutPolicyStore';
 import { randomUUID } from 'node:crypto';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import type {
   GenerateEmbeddingPayload,
   GenerateImagePayload,
@@ -174,22 +174,25 @@ export function registerModelGatewayIpc() {
   // shape, so validation lives here rather than in the handlers.
   // Text generation uses the trusted sender/project native route; only explicit
   // model safety refusals fall back when enhancedGeneration.safetyRefusalFallback is enabled.
-  registerGuardedIpc('model:generate-text', {
-    frame: 'main',
-    handler: async (event, payload: GenerateTextPayload) => {
-      assertNotShowcaseSandboxBilling({ event });
-      const parsed = generateTextPayloadSchema.parse(payload);
-      const senderId = event.sender?.id;
-      return runModelGenerateTextWithEnhancedFallback(parsed, senderId);
-    },
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'frame-only' });
+  reg.action({
+    channel: 'model:generate-text',
+    sandboxWrite: 'billing',
+    handler: async ({ event }, payload: GenerateTextPayload) =>
+      runModelGenerateTextWithEnhancedFallback(
+        generateTextPayloadSchema.parse(payload),
+        event.sender?.id,
+      ),
   });
-  registerGuardedIpc('model:rerank', {
-    frame: 'main',
-    handler: async (event, payload: RerankPayload) => {
-      assertNotShowcaseSandboxBilling({ event });
-      const projectPath = resolveSenderWatchedProjectDirSafe(event.sender?.id);
-      return handleRerank(rerankPayloadSchema.parse(payload), undefined, projectPath);
-    },
+  reg.action({
+    channel: 'model:rerank',
+    sandboxWrite: 'billing',
+    handler: async ({ event }, payload: RerankPayload) =>
+      handleRerank(
+        rerankPayloadSchema.parse(payload),
+        undefined,
+        resolveSenderWatchedProjectDirSafe(event.sender?.id),
+      ),
   });
 }
 // Non-streaming background ceiling uses `resolveRequestTimeoutBudget` (standard default: 1200s).

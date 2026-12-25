@@ -6,7 +6,7 @@ import {
 import { withMaterialResourceAdmission } from '../db/materialIndexer';
 /** 材料库管理面 IPC（11 invoke 通道 + material:changed 广播），含权威双轨、跨项目隔离与安全导入/删除。 */
 import type { IpcMainInvokeEvent } from 'electron';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
@@ -2505,68 +2505,58 @@ export function registerMaterialIpc(
   > = {},
 ): void {
   const handlers = (event: IpcMainInvokeEvent) => createMaterialIpcHandlers({ ...deps, event });
-  registerGuardedIpc('materials:global-library-status', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event) => handlers(event).getGlobalMaterialLibraryStatus(),
-  });
-  registerGuardedIpc('materials:initialize-global-library', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).initializeGlobalMaterialLibrary(input),
-  });
-  registerGuardedIpc('materials:list', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).listMaterials(input),
-  });
-  registerGuardedIpc('materials:get', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).getMaterial(input),
-  });
-  registerGuardedIpc('materials:delete', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).deleteMaterial(input),
-  });
-  registerGuardedIpc('materials:reingest', {
-    frame: 'main',
-    syncPrecheck: true,
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).reingestMaterial(input),
-  });
-  registerGuardedIpc('materials:import', {
-    frame: 'main',
-    syncPrecheck: true,
-    sandboxPolicy: 'deny-showcase-billing',
-    extractSandboxTarget: extractMaterialScopeSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).importMaterials(input),
-  });
-  registerGuardedIpc('materials:update-provenance', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).updateProvenance(input),
-  });
-  registerGuardedIpc('materials:update-name', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialIdSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).updateName(input),
-  });
-  registerGuardedIpc('materials:import-online', {
-    frame: 'main',
-    syncPrecheck: true,
-    extractSandboxTarget: extractMaterialScopeSandboxTarget,
-    handler: (event, input: unknown) => handlers(event).importOnlineMaterial(input),
-  });
-  registerGuardedIpc('materials:search-online', {
-    frame: 'main',
-    syncPrecheck: true,
-    handler: (event, input: unknown) => handlers(event).searchOnlineSources(input),
-  });
+  const reg = createDomainActionRegistrar({ auth: 'optional-project-bound', syncPrecheck: true });
+  const act = (
+    channel: string,
+    opts: {
+      auth?: 'frame-only';
+      sandboxWrite?: 'write' | 'billing';
+      resolveProjectTarget?: (
+        raw: unknown,
+      ) => { projectId: string; projectPath?: string } | undefined;
+    },
+    fn: (event: IpcMainInvokeEvent, input: unknown) => unknown,
+  ) => reg.action({ channel, ...opts, handler: ({ event }, input: unknown) => fn(event, input) });
+  act('materials:global-library-status', { auth: 'frame-only' }, (e) =>
+    handlers(e).getGlobalMaterialLibraryStatus(),
+  );
+  act('materials:initialize-global-library', { auth: 'frame-only' }, (e, i) =>
+    handlers(e).initializeGlobalMaterialLibrary(i),
+  );
+  act('materials:list', {}, (e, i) => handlers(e).listMaterials(i));
+  act('materials:get', {}, (e, i) => handlers(e).getMaterial(i));
+  act(
+    'materials:delete',
+    { sandboxWrite: 'write', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).deleteMaterial(i),
+  );
+  act(
+    'materials:reingest',
+    { sandboxWrite: 'billing', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).reingestMaterial(i),
+  );
+  act(
+    'materials:import',
+    { sandboxWrite: 'billing', resolveProjectTarget: extractMaterialScopeSandboxTarget },
+    (e, i) => handlers(e).importMaterials(i),
+  );
+  act(
+    'materials:update-provenance',
+    { sandboxWrite: 'write', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).updateProvenance(i),
+  );
+  act(
+    'materials:update-name',
+    { sandboxWrite: 'write', resolveProjectTarget: extractMaterialIdSandboxTarget },
+    (e, i) => handlers(e).updateName(i),
+  );
+  act(
+    'materials:import-online',
+    { sandboxWrite: 'billing', resolveProjectTarget: extractMaterialScopeSandboxTarget },
+    (e, i) => handlers(e).importOnlineMaterial(i),
+  );
+  act('materials:search-online', { auth: 'frame-only' }, (e, i) =>
+    handlers(e).searchOnlineSources(i),
+  );
   registerMaterialPromoteToGlobalIpc({ getGlobalLibraryStatus: deps.getGlobalLibraryStatus });
 }

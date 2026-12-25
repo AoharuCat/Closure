@@ -9,7 +9,7 @@ import {
   promiseWorkspaceReadInputSchema,
   promiseWorkspaceOpenSourceInputSchema,
 } from '@closure/shared-contracts/server';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import { assertWritableSafePath } from '../core/pathGuard';
 import { createSceneAuthorCapture } from './sceneAuthorContext';
 import {
@@ -28,9 +28,17 @@ export function registerPromiseWorkspaceIpc(
   rendererDocumentUrl: string,
 ): void {
   const capture = createSceneAuthorCapture(getMainWindow, rendererDocumentUrl);
-  registerGuardedIpc('promise-workspace:open-source', {
-    frame: 'main',
-    handler: async (event, raw: unknown): Promise<PromiseWorkspaceOpenSourceResult> => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'optional-project-bound' });
+  reg.action<[unknown], PromiseWorkspaceOpenSourceResult>({
+    channel: 'promise-workspace:open-source',
+    sandboxWrite: 'allow',
+    onGuardRejected: (error) => ({
+      ok: false,
+      code: 'source-open-refused',
+      message: error.message,
+      effect: 'none',
+    }),
+    handler: async ({ event }, raw: unknown): Promise<PromiseWorkspaceOpenSourceResult> => {
       const input = promiseWorkspaceOpenSourceInputSchema.safeParse(raw);
       if (!input.success)
         return { ok: false, code: 'invalid-input', message: input.error.message, effect: 'none' };
@@ -55,9 +63,16 @@ export function registerPromiseWorkspaceIpc(
       }
     },
   });
-  registerGuardedIpc('promise-workspace:read', {
-    frame: 'main',
-    handler: async (event, raw: unknown): Promise<PromiseWorkspaceReadResult> => {
+  reg.action<[unknown], PromiseWorkspaceReadResult>({
+    channel: 'promise-workspace:read',
+    sandboxWrite: 'allow',
+    onGuardRejected: (error) => ({
+      ok: false,
+      code: 'author-read-refused',
+      message: error.message,
+      effect: 'none',
+    }),
+    handler: async ({ event }, raw: unknown): Promise<PromiseWorkspaceReadResult> => {
       const input = promiseWorkspaceReadInputSchema.safeParse(raw);
       if (!input.success)
         return { ok: false, code: 'invalid-input', message: input.error.message, effect: 'none' };
@@ -82,14 +97,10 @@ export function registerPromiseWorkspaceIpc(
       }
     },
   });
-  registerGuardedIpc('promise-workspace:commit', {
-    frame: 'main',
-    handler: async (event, raw: unknown): Promise<PromiseAuthorCommitResult> => {
-      assertNotShowcaseSandboxWrite({
-        projectDir:
-          raw && typeof raw === 'object' ? (raw as { projectDir?: unknown }).projectDir : undefined,
-        event,
-      });
+  reg.action({
+    channel: 'promise-workspace:commit',
+    sandboxWrite: 'write',
+    handler: async ({ event }, raw: unknown): Promise<PromiseAuthorCommitResult> => {
       const input = promiseAuthorCommitInputSchema.safeParse(raw);
       if (!input.success)
         return { ok: false, code: 'invalid-input', message: input.error.message, effect: 'none' };

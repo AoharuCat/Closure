@@ -54,7 +54,7 @@ import {
   issueTransientFileGrant,
 } from '../core/pathGuard';
 import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
@@ -937,9 +937,11 @@ export function registerProjectIpc() {
 
   /* ── Dialog-based (user picks path via OS dialog — inherently safe) ── */
 
-  registerGuardedIpc('project:pick-directory', {
-    frame: 'main',
-    handler: async (event) => {
+  const reg = createDomainActionRegistrar({ frame: 'main', auth: 'frame-only' });
+  reg.action({
+    channel: 'project:pick-directory',
+    sandboxWrite: 'allow',
+    handler: async ({ event }) => {
       const picked = await pickExistingProjectDirectory(event, projectsRoot);
       if (!picked) return null;
       const allowed = normalizeProjectRegistryPath(allowPath(picked));
@@ -948,9 +950,10 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc('project:pick-cover-image', {
-    frame: 'main',
-    handler: async (event) => {
+  reg.action({
+    channel: 'project:pick-cover-image',
+    sandboxWrite: 'allow',
+    handler: async ({ event }) => {
       const result = await showOpenDialogForEvent(event, {
         properties: ['openFile'],
         filters: expandLinuxCaseInsensitiveFilters([
@@ -981,9 +984,10 @@ export function registerProjectIpc() {
   registerWritingRulesAndBatchIpc();
 
   /* ── Stage 1 (<200ms) & Stage 2A Two-Stage Async Project Open (#228) ── */
-  registerGuardedIpc<[string], ProjectShellSnapshot | null>(PROJECT_HYDRATION_CHANNELS.openShell, {
-    frame: 'main',
-    handler: async (event, projectDirInput: string): Promise<ProjectShellSnapshot | null> => {
+  reg.action<[string], ProjectShellSnapshot | null>({
+    channel: PROJECT_HYDRATION_CHANNELS.openShell,
+    sandboxWrite: 'allow',
+    handler: async ({ event }, projectDirInput: string): Promise<ProjectShellSnapshot | null> => {
       assertSafePath(projectDirInput);
       const unwatchEpochAtStart = projectUnwatchEpoch;
       const isCancelledOrDestroyed = (): boolean =>
@@ -1109,151 +1113,148 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc<[string, number?], ReconcileChaptersMetaResult | null>(
-    PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
-    {
-      frame: 'main',
-      handler: async (
-        event,
-        projectDirInput: string,
-        openEpoch?: number,
-      ): Promise<ReconcileChaptersMetaResult | null> => {
-        assertSenderBoundToProject(event, {
-          projectDir: projectDirInput,
-          channel: PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
-        });
-        assertSafePath(projectDirInput);
-        const unwatchEpochAtStart = projectUnwatchEpoch;
-        const projectDir = path.resolve(projectDirInput);
-        if (!existsSync(projectDir)) return null;
+  reg.action<[string, number?], ReconcileChaptersMetaResult | null>({
+    channel: PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
+    auth: 'project-bound',
+    sandboxWrite: 'allow',
+    handler: async (
+      { event },
+      projectDirInput: string,
+      openEpoch?: number,
+    ): Promise<ReconcileChaptersMetaResult | null> => {
+      assertSenderBoundToProject(event, {
+        projectDir: projectDirInput,
+        channel: PROJECT_HYDRATION_CHANNELS.reconcileChaptersMeta,
+      });
+      assertSafePath(projectDirInput);
+      const unwatchEpochAtStart = projectUnwatchEpoch;
+      const projectDir = path.resolve(projectDirInput);
+      if (!existsSync(projectDir)) return null;
 
-        const checkStaleEpoch = (): boolean => {
-          if (projectUnwatchEpoch !== unwatchEpochAtStart) return true;
-          if (typeof openEpoch !== 'number') return false;
-          const activeEpoch = getCurrentProjectOpenEpoch(projectDir);
-          return activeEpoch !== undefined && activeEpoch !== openEpoch;
-        };
+      const checkStaleEpoch = (): boolean => {
+        if (projectUnwatchEpoch !== unwatchEpochAtStart) return true;
+        if (typeof openEpoch !== 'number') return false;
+        const activeEpoch = getCurrentProjectOpenEpoch(projectDir);
+        return activeEpoch !== undefined && activeEpoch !== openEpoch;
+      };
+      if (checkStaleEpoch()) return null;
+
+      const { loadProject } = await import('../sync');
+      const loadedDoc = loadProject(projectDir);
+      const storedChapters = mapStoredChaptersFromDocument(loadedDoc as Record<string, any> | null);
+
+      const chaptersDir = path.join(projectDir, 'chapters');
+      let mdNames: string[] = [];
+      try {
+        const entries = await fsPromises.readdir(chaptersDir, { withFileTypes: true });
+        mdNames = entries
+          .filter((e) => e.isFile() && !isMacosSystemJunkName(e.name) && /\.md$/i.test(e.name))
+          .map((e) => e.name);
+      } catch {
+        mdNames = [];
+      }
+
+      const diskChapters: DiskChapterMeta[] = [];
+      let yieldedCount = 0;
+      for (const fileName of mdNames) {
         if (checkStaleEpoch()) return null;
-
-        const { loadProject } = await import('../sync');
-        const loadedDoc = loadProject(projectDir);
-        const storedChapters = mapStoredChaptersFromDocument(
-          loadedDoc as Record<string, any> | null,
-        );
-
-        const chaptersDir = path.join(projectDir, 'chapters');
-        let mdNames: string[] = [];
-        try {
-          const entries = await fsPromises.readdir(chaptersDir, { withFileTypes: true });
-          mdNames = entries
-            .filter((e) => e.isFile() && !isMacosSystemJunkName(e.name) && /\.md$/i.test(e.name))
-            .map((e) => e.name);
-        } catch {
-          mdNames = [];
-        }
-
-        const diskChapters: DiskChapterMeta[] = [];
-        let yieldedCount = 0;
-        for (const fileName of mdNames) {
+        yieldedCount += 1;
+        if (yieldedCount >= 15) {
+          yieldedCount = 0;
+          await yieldToEventLoop();
           if (checkStaleEpoch()) return null;
-          yieldedCount += 1;
-          if (yieldedCount >= 15) {
-            yieldedCount = 0;
-            await yieldToEventLoop();
-            if (checkStaleEpoch()) return null;
-          }
-          const fullPath = path.join(chaptersDir, fileName);
-          const contentFile = `chapters/${fileName}`;
-          const cacheKey = fileStatCacheKey(fullPath);
-          try {
-            const st = await fsPromises.stat(fullPath);
-            const cached = chapterFileMetaCache.get(cacheKey);
-            if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
-              diskChapters.push(cached.diskChapter);
-              incrementalWordCountCache.set(cacheKey, {
-                mtimeMs: st.mtimeMs,
-                size: st.size,
-                count: cached.diskChapter.wordCount,
-              });
-              continue;
-            }
-            const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
-            const parsed = parseDiskChapterMeta(fileName, contentFile, text);
-            if (chapterFileMetaCache.size >= MAX_CHAPTER_FILE_CACHE_ENTRIES) {
-              const oldest = chapterFileMetaCache.keys().next().value;
-              if (oldest !== undefined) chapterFileMetaCache.delete(oldest);
-            }
-            chapterFileMetaCache.set(cacheKey, {
-              mtimeMs: st.mtimeMs,
-              size: st.size,
-              diskChapter: parsed,
-            });
+        }
+        const fullPath = path.join(chaptersDir, fileName);
+        const contentFile = `chapters/${fileName}`;
+        const cacheKey = fileStatCacheKey(fullPath);
+        try {
+          const st = await fsPromises.stat(fullPath);
+          const cached = chapterFileMetaCache.get(cacheKey);
+          if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+            diskChapters.push(cached.diskChapter);
             incrementalWordCountCache.set(cacheKey, {
               mtimeMs: st.mtimeMs,
               size: st.size,
-              count: parsed.wordCount,
+              count: cached.diskChapter.wordCount,
             });
-            diskChapters.push(parsed);
-          } catch {
-            // Skip unreadable/vanished chapter file.
+            continue;
           }
+          const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
+          const parsed = parseDiskChapterMeta(fileName, contentFile, text);
+          if (chapterFileMetaCache.size >= MAX_CHAPTER_FILE_CACHE_ENTRIES) {
+            const oldest = chapterFileMetaCache.keys().next().value;
+            if (oldest !== undefined) chapterFileMetaCache.delete(oldest);
+          }
+          chapterFileMetaCache.set(cacheKey, {
+            mtimeMs: st.mtimeMs,
+            size: st.size,
+            diskChapter: parsed,
+          });
+          incrementalWordCountCache.set(cacheKey, {
+            mtimeMs: st.mtimeMs,
+            size: st.size,
+            count: parsed.wordCount,
+          });
+          diskChapters.push(parsed);
+        } catch {
+          // Skip unreadable/vanished chapter file.
         }
+      }
 
-        const chapters =
-          diskChapters.length === 0
-            ? []
-            : mergeSortedDiskWithStored(sortChapterOrderingEntries(diskChapters), storedChapters);
-        const changed = JSON.stringify(chapters) !== JSON.stringify(storedChapters);
+      const chapters =
+        diskChapters.length === 0
+          ? []
+          : mergeSortedDiskWithStored(sortChapterOrderingEntries(diskChapters), storedChapters);
+      const changed = JSON.stringify(chapters) !== JSON.stringify(storedChapters);
 
-        // Incremental total project word count across non-/inbox .md/.txt files (reusing chapters cache).
-        let totalWordCount = 0;
-        const proseFiles = await collectCountableProseFiles(projectDir, 10);
-        for (const fullPath of proseFiles) {
+      // Incremental total project word count across non-/inbox .md/.txt files (reusing chapters cache).
+      let totalWordCount = 0;
+      const proseFiles = await collectCountableProseFiles(projectDir, 10);
+      for (const fullPath of proseFiles) {
+        if (checkStaleEpoch()) return null;
+        yieldedCount += 1;
+        if (yieldedCount >= 15) {
+          yieldedCount = 0;
+          await yieldToEventLoop();
           if (checkStaleEpoch()) return null;
-          yieldedCount += 1;
-          if (yieldedCount >= 15) {
-            yieldedCount = 0;
-            await yieldToEventLoop();
-            if (checkStaleEpoch()) return null;
-          }
-          const cacheKey = fileStatCacheKey(fullPath);
-          try {
-            const st = await fsPromises.stat(fullPath);
-            const cachedWc = incrementalWordCountCache.get(cacheKey);
-            if (cachedWc && cachedWc.mtimeMs === st.mtimeMs && cachedWc.size === st.size) {
-              totalWordCount += cachedWc.count;
-              continue;
-            }
-            const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
-            const count = countManuscriptWords(text);
-            if (incrementalWordCountCache.size >= MAX_WORD_COUNT_CACHE_ENTRIES) {
-              const oldest = incrementalWordCountCache.keys().next().value;
-              if (oldest !== undefined) incrementalWordCountCache.delete(oldest);
-            }
-            incrementalWordCountCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, count });
-            totalWordCount += count;
-          } catch {
-            // Skip unreadable file.
-          }
         }
-
-        const effectiveEpoch = openEpoch ?? getCurrentProjectOpenEpoch(projectDir) ?? 0;
-        if (effectiveEpoch > 0) {
-          markProjectChaptersReconciled(projectDir, effectiveEpoch, chapters.length);
+        const cacheKey = fileStatCacheKey(fullPath);
+        try {
+          const st = await fsPromises.stat(fullPath);
+          const cachedWc = incrementalWordCountCache.get(cacheKey);
+          if (cachedWc && cachedWc.mtimeMs === st.mtimeMs && cachedWc.size === st.size) {
+            totalWordCount += cachedWc.count;
+            continue;
+          }
+          const text = decodeFileToUtf8(await fsPromises.readFile(fullPath));
+          const count = countManuscriptWords(text);
+          if (incrementalWordCountCache.size >= MAX_WORD_COUNT_CACHE_ENTRIES) {
+            const oldest = incrementalWordCountCache.keys().next().value;
+            if (oldest !== undefined) incrementalWordCountCache.delete(oldest);
+          }
+          incrementalWordCountCache.set(cacheKey, { mtimeMs: st.mtimeMs, size: st.size, count });
+          totalWordCount += count;
+        } catch {
+          // Skip unreadable file.
         }
+      }
 
-        return {
-          openEpoch: effectiveEpoch,
-          chapters,
-          totalWordCount,
-          changed,
-        };
-      },
+      const effectiveEpoch = openEpoch ?? getCurrentProjectOpenEpoch(projectDir) ?? 0;
+      if (effectiveEpoch > 0) {
+        markProjectChaptersReconciled(projectDir, effectiveEpoch, chapters.length);
+      }
+
+      return {
+        openEpoch: effectiveEpoch,
+        chapters,
+        totalWordCount,
+        changed,
+      };
     },
-  );
+  });
 
   /* ── Local project registration (SQLite) ── */
-  registerGuardedIpc<
+  reg.action<
     [
       {
         projectId?: string;
@@ -1264,13 +1265,14 @@ export function registerProjectIpc() {
         coverImage?: string;
       },
     ]
-  >('project:ensure-registration', {
-    frame: 'main',
-    extractSandboxTarget: (input) => ({
+  >({
+    channel: 'project:ensure-registration',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (input) => ({
       projectId: input?.projectId,
       projectPath: input?.path ?? input?.localFingerprint,
     }),
-    handler: async (event, input) => {
+    handler: async ({ event }, input) => {
       const localFingerprint = normalizeProjectRegistryPath(path.resolve(input.localFingerprint));
       const projectPath = normalizeProjectRegistryPath(
         path.resolve(input.path ?? input.localFingerprint),
@@ -1305,8 +1307,9 @@ export function registerProjectIpc() {
   });
 
   // Durable project list for ProjectsPage (survives app version changes / reinstalls).
-  registerGuardedIpc('project:list-registered', {
-    frame: 'main',
+  reg.action({
+    channel: 'project:list-registered',
+    sandboxWrite: 'allow',
     handler: async () => {
       const { readProjectDocumentReadOnly } = await import('../sync');
       const projects: RegisteredProject[] = [];
@@ -1383,44 +1386,38 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc<[{ localFingerprint: string; coverImage?: string }]>(
-    'project:touch-registration',
-    {
-      frame: 'main',
-      extractSandboxTarget: (input) => ({ projectPath: input?.localFingerprint }),
-      handler: async (event, input) => {
-        assertNotShowcaseSandboxWrite({ projectPath: input?.localFingerprint, event });
-        touchProject(input);
-      },
+  reg.action<[{ localFingerprint: string; coverImage?: string }]>({
+    channel: 'project:touch-registration',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (input) => ({ projectPath: input?.localFingerprint }),
+    handler: async (_ctx, input) => {
+      touchProject(input);
     },
-  );
-
-  registerGuardedIpc<[string, string]>('project:duplicate', {
-    frame: 'main',
-    extractSandboxTarget: (projectPath) => ({ projectPath }),
-    handler: async (event, projectPath, name) => {
-      assertNotShowcaseSandboxWrite({ projectPath, event });
+  });
+  reg.action<[string, string]>({
+    channel: 'project:duplicate',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (projectPath) => ({ projectPath }),
+    handler: async (_ctx, projectPath, name) => {
       assertWritableSafePath(projectPath);
       return duplicateProject(projectPath, name);
     },
   });
-
-  registerGuardedIpc<[string, string]>('project:rename', {
-    frame: 'main',
-    extractSandboxTarget: (projectPath) => ({ projectPath }),
-    handler: async (event, projectPath, name) => {
-      assertNotShowcaseSandboxWrite({ projectPath, event });
+  reg.action<[string, string]>({
+    channel: 'project:rename',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (projectPath) => ({ projectPath }),
+    handler: async (_ctx, projectPath, name) => {
       assertWritableSafePath(projectPath);
       await teardownWatchedProjectForLifecycle(projectPath, 'rename');
       return renameProject(projectPath, name);
     },
   });
-
-  registerGuardedIpc<[string]>('project:delete', {
-    frame: 'main',
-    extractSandboxTarget: (projectPath) => ({ projectPath }),
-    handler: async (event, projectPath) => {
-      assertNotShowcaseSandboxWrite({ projectPath, event });
+  reg.action<[string]>({
+    channel: 'project:delete',
+    sandboxWrite: 'write',
+    resolveProjectTarget: (projectPath) => ({ projectPath }),
+    handler: async (_ctx, projectPath) => {
       assertWritableSafePath(projectPath);
       // W3 级联：删项目先杀其后台子 agent（防 bg 子 run 向将删目录续写）——取消数记日志不阻塞删除。
       const cancelled = cancelBgTasksForProject(projectPath);
@@ -1436,9 +1433,10 @@ export function registerProjectIpc() {
   });
 
   /* ── Filesystem watcher (auto-refresh on external changes) ── */
-  registerGuardedIpc<[string]>('project:watch', {
-    frame: 'main',
-    handler: async (event, projectDir) => {
+  reg.action<[string]>({
+    channel: 'project:watch',
+    sandboxWrite: 'allow',
+    handler: async ({ event }, projectDir) => {
       if (typeof projectDir !== 'string' || !projectDir.trim() || !path.isAbsolute(projectDir)) {
         throw new Error('Invalid project directory for project:watch');
       }
@@ -1514,8 +1512,9 @@ export function registerProjectIpc() {
     },
   });
 
-  registerGuardedIpc('project:unwatch', {
-    frame: 'main',
+  reg.action({
+    channel: 'project:unwatch',
+    sandboxWrite: 'allow',
     handler: async () => {
       projectUnwatchEpoch += 1;
       try {

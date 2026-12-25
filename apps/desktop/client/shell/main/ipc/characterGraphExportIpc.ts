@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog } from 'electron';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { defineDomainAction } from '../security/domainAction';
 import { assertNotManagedProjectDocument } from './managedProjectDocument';
 import {
   assertExternalSaveDialogPath,
@@ -11,8 +11,11 @@ import { assertNotShowcaseSandboxWrite } from '../core/showcaseExecutionPolicy';
 
 /** Installation proposal: one confirmed JSON export, never a renderer-supplied path or path grant. */
 export function registerCharacterGraphExportIpc(): void {
-  registerGuardedIpc<[unknown], 'saved' | 'cancelled'>('character-graph:save-export', {
+  defineDomainAction<[unknown], 'saved' | 'cancelled'>({
+    channel: 'character-graph:save-export',
     frame: 'main',
+    auth: 'frame-only',
+    sandboxWrite: 'allow',
     idempotent: false,
     assertSender: (event) => {
       if (
@@ -24,7 +27,7 @@ export function registerCharacterGraphExportIpc(): void {
         throw new Error('character-graph-export:untrusted-frame');
       }
     },
-    handler: async (event, contents: unknown): Promise<'saved' | 'cancelled'> => {
+    handler: async ({ event }, contents: unknown): Promise<'saved' | 'cancelled'> => {
       const window = BrowserWindow.fromWebContents(event.sender);
       if (!window || window.isDestroyed())
         throw new Error('character-graph-export:window-unavailable');

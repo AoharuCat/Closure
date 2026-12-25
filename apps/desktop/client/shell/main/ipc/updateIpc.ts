@@ -6,7 +6,7 @@ import type { UpdateCheckResult, UpdateEvent } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
 import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
 import { getAppVersion } from '../appVersion';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { createDomainActionRegistrar } from '../security/domainAction';
 
 // electron-updater is CommonJS. Accessing `.autoUpdater` is a GETTER that
 // constructs NsisUpdater and reads `app.getVersion()` eagerly — doing that at
@@ -292,20 +292,27 @@ export function registerUpdateIpc(windowGetter: () => BrowserWindow | null): voi
   if (registered) return;
   registered = true;
 
-  registerGuardedIpc('app:get-version', {
+  const reg = createDomainActionRegistrar({
     frame: 'main',
+    auth: 'frame-only',
+    redactDto: true,
     idempotent: false,
+  });
+
+  reg.action({
+    channel: 'app:get-version',
+    sandboxWrite: 'allow',
     handler: () => getAppVersion(),
   });
-  registerGuardedIpc('update:check', {
-    frame: 'main',
-    idempotent: false,
+  reg.action({
+    channel: 'update:check',
+    sandboxWrite: 'allow',
     handler: () => checkForUpdate(),
   });
 
-  registerGuardedIpc('update:download', {
-    frame: 'main',
-    idempotent: false,
+  reg.action({
+    channel: 'update:download',
+    sandboxWrite: 'allow',
     handler: async () => {
       // Only NSIS installs can self-download. Portable builds open the releases
       // page instead (the renderer also handles `manual`, this is a safety net).
@@ -319,9 +326,9 @@ export function registerUpdateIpc(windowGetter: () => BrowserWindow | null): voi
     },
   });
 
-  registerGuardedIpc('update:install', {
-    frame: 'main',
-    idempotent: false,
+  reg.action({
+    channel: 'update:install',
+    sandboxWrite: 'allow',
     handler: async () => {
       if (!canSelfUpdate()) {
         // Dev / portable fallback: open the releases page for a manual swap.

@@ -4,7 +4,7 @@ import {
   WORLD_SIM_V2_IPC_CHANNELS,
   type CharacterGraphGetDualTrackSnapshotResult,
 } from '@closure/shared-contracts';
-import { registerGuardedIpc } from '../security/guardedIpc';
+import { defineDomainAction } from '../security/domainAction';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
@@ -168,13 +168,16 @@ export function registerCharacterGraphIpc(options: CharacterGraphRegistrationOpt
       (await captureNativeGraph(captured, event, true)).owner,
   });
 
-  const unregisterDualTrack = registerGuardedIpc<
+  const unregisterDualTrack = defineDomainAction<
     [unknown],
     CharacterGraphGetDualTrackSnapshotResult
-  >(WORLD_SIM_V2_IPC_CHANNELS.getDualTrackSnapshot, {
+  >({
+    channel: WORLD_SIM_V2_IPC_CHANNELS.getDualTrackSnapshot,
     frame: 'main',
+    auth: 'optional-project-bound',
+    sandboxWrite: 'allow',
     idempotent: false,
-    handler: async (event, raw: unknown): Promise<CharacterGraphGetDualTrackSnapshotResult> => {
+    handler: async ({ event }, raw: unknown): Promise<CharacterGraphGetDualTrackSnapshotResult> => {
       if (closed) {
         return { ok: false, error: 'character-graph:registration-closed' };
       }
