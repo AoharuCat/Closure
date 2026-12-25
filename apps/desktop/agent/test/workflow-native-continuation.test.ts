@@ -34,22 +34,21 @@ vi.mock('../../client/shell/main/runtime/piDurable/modelsGateway', async (origin
   };
 });
 const model = { keyId: 'TEST-output-continuation', modelId: 'TEST-offline-native' };
-vi.mock('../../client/shell/main/ipc/modelGatewayIpc', () => ({
-  resolveModel: (ref: ModelRef) => ({
-    ...ref,
-    protocol: 'openai-compatible',
-    capability: 'text',
-    baseUrl: 'https://offline.invalid/v1',
-    apiKey: 'TEST-never-used',
-  }),
-  handleGenerateText: () => {
-    throw new Error('unowned physical executor');
-  },
-  handleGenerateTextStream: () => {
-    throw new Error('unowned physical executor');
-  },
-}));
-vi.mock('../../client/shell/main/ipc/configIpc', () => ({
+vi.mock('../../client/shell/main/runtime/modelGateway/modelResolution', async (original) => {
+  const actual =
+    await original<typeof import('../../client/shell/main/runtime/modelGateway/modelResolution')>();
+  return {
+    ...actual,
+    resolveModel: (ref: ModelRef) => ({
+      ...ref,
+      protocol: 'openai-compatible',
+      capability: 'text',
+      baseUrl: 'https://offline.invalid/v1',
+      apiKey: 'TEST-never-used',
+    }),
+  };
+});
+vi.mock('../../client/shell/main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../client/shell/main/ipc/projectIpc', () => ({
@@ -85,7 +84,7 @@ import {
 } from '../../client/shell/main/runtime/nativeChapterSourceReceipt';
 import { ensureProject, getProject } from '../../client/shell/main/db/projectRepository';
 import { closeDb as closeShellDb } from '../../client/shell/main/db';
-import { allowPath, revokePath } from '../../client/shell/main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../client/shell/main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const roots: string[] = [],

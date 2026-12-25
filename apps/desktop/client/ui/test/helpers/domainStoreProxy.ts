@@ -38,3 +38,67 @@ export function createDomainStoreProxy<TState extends object>(
   };
   return proxy;
 }
+
+export function resetChapterReviewStore(domainStore: StoreApi<any>): void {
+  domainStore.setState({
+    pausedReviewBySession: {},
+    reviewPresentationUnavailableBySession: {},
+    reviewResumingBySession: {},
+    reviewResumeErrorBySession: {},
+    reviewSelectionBySession: {},
+    compiledIntentBySession: {},
+    intentCompilingBySession: {},
+    intentCompileErrorBySession: {},
+  });
+}
+
+export function attachChapterReviewStore<TState extends object>(
+  baseStore: StoreApi<TState>,
+  chapterReviewStore: StoreApi<any>,
+  options?: { syncAppStore?: boolean; initAppState?: Record<string, unknown> },
+): { store: StoreApi<TState>; dispose: () => void } {
+  resetChapterReviewStore(chapterReviewStore);
+  if (options?.initAppState) useAppStore.setState(options.initAppState as never);
+  const getMerged = (): TState => ({ ...baseStore.getState(), ...chapterReviewStore.getState() });
+  const dispose = options?.syncAppStore
+    ? useAppStore.subscribe((next, prev) => {
+        const patch: Record<string, unknown> = {};
+        if (next.chainRunBySession !== prev.chainRunBySession && next.chainRunBySession) {
+          patch.chainRunBySession = next.chainRunBySession;
+        }
+        if (
+          next.chainRunAnchorByProject !== prev.chainRunAnchorByProject &&
+          next.chainRunAnchorByProject
+        ) {
+          patch.chainRunAnchorByProject = next.chainRunAnchorByProject;
+        }
+        if (Object.keys(patch).length > 0) baseStore.setState(patch as never);
+      })
+    : () => {};
+  const store: StoreApi<TState> = {
+    ...baseStore,
+    getState: getMerged,
+    getInitialState: getMerged,
+    setState: (partial, replace) => {
+      const obj = typeof partial === 'function' ? partial(getMerged()) : partial;
+      if (obj && typeof obj === 'object' && 'pausedReviewBySession' in obj) {
+        chapterReviewStore.setState({
+          pausedReviewBySession: (obj as Record<string, unknown>).pausedReviewBySession,
+        });
+      }
+      baseStore.setState(partial as never, replace as never);
+      if (options?.syncAppStore) {
+        const s = baseStore.getState() as Record<string, unknown>;
+        useAppStore.setState({
+          currentProject: s.currentProject as never,
+          activeChapterId: s.activeChapterId as never,
+          resolvedLocale: s.resolvedLocale as never,
+          modelConfig: s.modelConfig as never,
+          chainRunBySession: s.chainRunBySession as never,
+          agentSessionId: s.agentSessionId as never,
+        } as never);
+      }
+    },
+  };
+  return { store, dispose };
+}

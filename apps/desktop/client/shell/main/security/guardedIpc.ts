@@ -13,11 +13,15 @@ import type {
 import {
   GUARDED_IPC_SANDBOX_READONLY_ERROR,
   assertBaselineShowcaseSandboxTarget,
+  clearPendingLazyStubIfIpc,
   createLazyGuardedStub,
   deleteLiveGuardedHandlerIfCurrent,
+  deletePendingLazyStubIfCurrent,
+  hasPendingLazyStub,
   inferSandboxTargetFromArgs,
   isSandboxRestrictedPolicy,
   setLiveGuardedHandler,
+  setPendingLazyStub,
   type GuardedIpcFramePolicy,
   type GuardedIpcSandboxEnforcer,
   type GuardedIpcSandboxTarget,
@@ -278,8 +282,10 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
   const allowInternalMainCall = framePolicy === 'main-or-internal';
   const ipc = options.ipc ?? ipcMain;
 
-  if (options.idempotent !== false) {
+  const replacingLazyStub = hasPendingLazyStub(channel, ipc);
+  if (options.idempotent !== false || replacingLazyStub) {
     ipc.removeHandler?.(channel);
+    clearPendingLazyStubIfIpc(channel, ipc);
   }
 
   const runPrechecks = (event: IpcMainInvokeEvent, rawArgs: unknown[]): unknown[] => {
@@ -385,6 +391,7 @@ export function registerLazyGuardedIpc(
 
   if (options.idempotent !== false) {
     ipc.removeHandler?.(channel);
+    clearPendingLazyStubIfIpc(channel, ipc);
   }
 
   let disposed = false;
@@ -395,10 +402,12 @@ export function registerLazyGuardedIpc(
   });
 
   ipc.handle(channel, stub);
+  setPendingLazyStub(channel, stub, ipc);
 
   return () => {
     if (disposed) return;
     disposed = true;
+    deletePendingLazyStubIfCurrent(channel, stub);
     deleteLiveGuardedHandlerIfCurrent(channel, stub);
     ipc.removeHandler?.(channel);
   };

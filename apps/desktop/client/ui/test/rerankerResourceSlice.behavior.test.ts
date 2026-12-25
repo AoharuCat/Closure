@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type {
   RerankerResourceAction,
   RerankerResourceResult,
@@ -7,9 +6,9 @@ import type {
   RerankerResourcesDesktopApi,
 } from '@closure/shared-contracts';
 import {
-  createRerankerResourceSlice,
-  type RerankerResourceSlice,
-} from '../src/shared/store/rerankerResourceSlice';
+  useRerankerResourceStore,
+  type RerankerResourceState as RerankerResourceSlice,
+} from '../src/shared/store/rerankerResourceStore';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -36,9 +35,18 @@ const resourceSnapshot = (
 });
 
 let bridge: RerankerResourcesDesktopApi;
-let store: ReturnType<typeof makeStore>;
+let store: typeof useRerankerResourceStore;
 
-const makeStore = () => create<RerankerResourceSlice>()(createRerankerResourceSlice);
+const makeStore = () => {
+  useRerankerResourceStore.setState({
+    rerankerResourceSnapshot: null,
+    rerankerResourceReading: false,
+    rerankerResourceSubscribed: false,
+    rerankerResourcePendingAction: null,
+    rerankerResourceError: null,
+  });
+  return useRerankerResourceStore;
+};
 
 beforeEach(() => {
   bridge = {

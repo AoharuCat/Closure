@@ -31,7 +31,6 @@
  * （10s）：vi.waitFor 默认 1s 顶与包 testTimeout 无关——负载画像下事件循环可停滞多秒。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type {
   WorldChangedEvent,
   WorldOverview,
@@ -39,11 +38,12 @@ import type {
   WorldSubjectRow,
 } from '@closure/shared-contracts';
 import {
-  createWorldStateSlice,
+  useWorldStateStore,
   WORLD_EVENT_DEBOUNCE_MS,
-  type WorldStateSlice,
+  type WorldStateStoreState as WorldStateSlice,
   type WorldViewState,
-} from '../src/shared/store/worldStateSlice';
+} from '../src/shared/store/worldStateStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import type { SidebarPanel } from '../src/shared/store/types';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { storage } from '../src/shared/store/storage';
@@ -54,11 +54,11 @@ type TestState = WorldStateSlice & {
   activeSidebarPanel: SidebarPanel;
 };
 
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  activeSidebarPanel: 'world',
-  ...createWorldStateSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useWorldStateStore,
+  ['currentProject', 'activeSidebarPanel'],
+  { currentProject: null, activeSidebarPanel: 'world' },
+);
 
 // ── 文件级单 mock（spec/ui/testing.md 纪律：hand-made vi.fn 挂桥，beforeEach 清计数）──
 
@@ -150,7 +150,8 @@ const DEFAULT_VIEW: WorldViewState = {
 /** 落种项目 + 面板可见性（事件门控读 activeSidebarPanel——默认 'world' 让事件测试直跑，
  *  门控测试显式传 'explorer'）。 */
 function seedProject(project: TestProject | null, panel: SidebarPanel = 'world') {
-  useTestStore.setState({ currentProject: project, activeSidebarPanel: panel });
+  useTestStore.setState({ currentProject: project });
+  useTestStore.setState({ activeSidebarPanel: panel });
 }
 
 beforeEach(async () => {
@@ -604,13 +605,12 @@ describe('W11d 分段「时点 / 主体」+ 主体分组收起（持久化）', 
     s.toggleWorldSubjectGroup('character');
     expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
 
-    const useSecondStore = create<TestState>()((...args) => ({
-      currentProject: PROJECT_A,
-      activeSidebarPanel: 'world',
-      ...createWorldStateSlice(...args),
-    }));
-    useSecondStore.getState().hydrateWorldViewState();
-    expect(useSecondStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
+    useTestStore.setState({
+      worldView: DEFAULT_VIEW,
+      worldViewHydratedPath: null,
+    });
+    useTestStore.getState().hydrateWorldViewState();
+    expect(useTestStore.getState().worldView.collapsedSubjectTypes).toEqual(['group']);
   });
 
   it('旧快照缺 segment：L3 视图回落「主体」，其余回落「时点」；缺 collapsedSubjectTypes 回落空数组', () => {
@@ -674,14 +674,13 @@ describe('视图态持久化 + 项目隔离（#86 / state-management spec）', (
       collapsedSubjectTypes: [],
     });
 
-    // 模拟刷新：新 store 实例（内存回默认）+ 同项目水合 → 视图态恢复。
-    const useSecondStore = create<TestState>()((...args) => ({
-      currentProject: PROJECT_A,
-      activeSidebarPanel: 'world',
-      ...createWorldStateSlice(...args),
-    }));
-    useSecondStore.getState().hydrateWorldViewState();
-    expect(useSecondStore.getState().worldView).toEqual(saved);
+    // 模拟刷新：内存回默认 + 同项目水合 → 视图态恢复。
+    useTestStore.setState({
+      worldView: DEFAULT_VIEW,
+      worldViewHydratedPath: null,
+    });
+    useTestStore.getState().hydrateWorldViewState();
+    expect(useTestStore.getState().worldView).toEqual(saved);
   });
 
   it('畸形持久化快照被形态守卫挡下：缺必需字段回默认层', () => {

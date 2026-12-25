@@ -23,13 +23,13 @@
  * testTimeout 无关——负载画像下事件循环可停滞多秒。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
 import type { MaterialSummary, MaterialsImportResult } from '@closure/shared-contracts';
 import {
-  createMaterialsSlice,
+  useMaterialsStore,
   MATERIALS_EVENT_DEBOUNCE_MS,
-  type MaterialsSlice,
-} from '../src/shared/store/materialsSlice';
+  type MaterialsState as MaterialsSlice,
+} from '../src/shared/store/materialsStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 
 type TestState = MaterialsSlice & {
@@ -37,11 +37,11 @@ type TestState = MaterialsSlice & {
   activePage: string;
 };
 
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: null,
-  activePage: 'materials',
-  ...createMaterialsSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useMaterialsStore,
+  ['currentProject', 'activePage'],
+  { currentProject: null, activePage: 'materials' },
+);
 
 // ── 文件级单 mock（spec/ui/testing.md 纪律：hand-made vi.fn 挂桥，beforeEach 清计数）──
 
@@ -495,13 +495,9 @@ describe('删除 / 订阅 / 项目隔离', () => {
         },
       },
     };
-    const fresh = create<TestState>()((...args) => ({
-      currentProject: null,
-      activePage: 'materials',
-      ...createMaterialsSlice(...args),
-    }));
-    fresh.getState().subscribeMaterialEvents();
-    expect(fresh.getState().materialsEventsSubscribed).toBe(false);
+    useMaterialsStore.setState({ materialsEventsSubscribed: false });
+    useMaterialsStore.getState().subscribeMaterialEvents();
+    expect(useMaterialsStore.getState().materialsEventsSubscribed).toBe(false);
   });
 
   it('项目重置清清单/详情/导入态（registerProjectReset 自注册）', () => {

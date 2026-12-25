@@ -63,6 +63,34 @@ export interface RegisterLazyGuardedIpcOptions {
 }
 
 const liveGuardedHandlers = new Map<string, GuardedIpcLiveHandler>();
+const pendingLazyStubHandlers = new Map<
+  string,
+  { readonly stub: GuardedIpcLiveHandler; readonly ipc: object }
+>();
+
+export function setPendingLazyStub(
+  channel: string,
+  stub: GuardedIpcLiveHandler,
+  ipc: object,
+): void {
+  pendingLazyStubHandlers.set(channel, { stub, ipc });
+}
+
+export function hasPendingLazyStub(channel: string, ipc: object): boolean {
+  return pendingLazyStubHandlers.get(channel)?.ipc === ipc;
+}
+
+export function clearPendingLazyStubIfIpc(channel: string, ipc: object): void {
+  if (pendingLazyStubHandlers.get(channel)?.ipc === ipc) {
+    pendingLazyStubHandlers.delete(channel);
+  }
+}
+
+export function deletePendingLazyStubIfCurrent(channel: string, stub: GuardedIpcLiveHandler): void {
+  if (pendingLazyStubHandlers.get(channel)?.stub === stub) {
+    pendingLazyStubHandlers.delete(channel);
+  }
+}
 
 export function setLiveGuardedHandler(channel: string, handler: GuardedIpcLiveHandler): void {
   liveGuardedHandlers.set(channel, handler);

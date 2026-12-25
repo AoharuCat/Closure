@@ -1,5 +1,4 @@
-/** Legacy research/checkpoint payloads remain readable history. Cold selection
- * must not recreate executable review actions or overwrite renderer-only originals. */
+/** Legacy payloads remain readable history without recreating executable review actions. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createStore, useStore } from 'zustand';
@@ -8,10 +7,10 @@ import {
   type AgentSessionSlice,
 } from '../src/shared/store/agentSessionSlice';
 import {
-  createChapterReviewSlice,
+  useChapterReviewStore,
   projectResearchReviewHistory,
-  type ChapterReviewSlice,
-} from '../src/shared/store/chapterReviewSlice';
+  type ChapterReviewState as ChapterReviewSlice,
+} from '../src/shared/store/chapterReviewStore';
 import { createAgentDiffSlice, type AgentDiffSlice } from '../src/shared/store/agentDiffSlice';
 import type { ChainBufferState } from '../src/shared/store/chainStreamBuffer';
 import type { AgentMessage } from '../src/shared/api/agent';
@@ -19,7 +18,7 @@ import { AgentMessageItem } from '../src/features/agent-panel/AgentMessageItem';
 import { CandidateQuestionCard } from '../src/features/agent-panel/CandidateQuestionCard';
 import { selectWorkbenchRetainedRecords } from '../src/shared/store/workbenchRetainedRecords';
 import { __clearAgentEventTracks, rememberDeletedSession } from '../src/shared/store/agentEvents';
-
+import { attachChapterReviewStore } from './helpers/domainStoreProxy';
 const api = vi.hoisted(() => ({
   fetchAgentSession: vi.fn(),
   listAgentSessions: vi.fn(),
@@ -33,7 +32,11 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../src/shared/api/agent', () => api);
 vi.mock('../src/shared/store/appStore', () => ({
-  useAppStore: (selector: (state: State) => unknown) => useStore(activeStore, selector),
+  useAppStore: Object.assign((sel: (s: State) => unknown) => useStore(activeStore, sel), {
+    getState: () => activeStore.getState(),
+    setState: (p: unknown) => activeStore.setState(p as never),
+    subscribe: (l: Parameters<typeof activeStore.subscribe>[0]) => activeStore.subscribe(l),
+  }),
 }));
 
 type State = AgentSessionSlice &
@@ -106,11 +109,9 @@ function durable(status = 'paused', updatedAt = 100) {
   ];
 }
 function fixture() {
-  return createStore<State>()((...args) => ({
+  const base = createStore<State>()((...args) => ({
     ...createAgentSessionSlice(...args),
-    ...createChapterReviewSlice(...args),
-    // Only the real question actions are exercised; unused file-diff dependencies
-    // stay outside this focused store, as in the existing slice-composition seam.
+    ...useChapterReviewStore.getState(),
     ...createAgentDiffSlice(...(args as unknown as Parameters<typeof createAgentDiffSlice>)),
     currentProject: { path: '/research-project' },
     activeChapterId: null,
@@ -120,6 +121,7 @@ function fixture() {
     setPendingPatch: vi.fn(),
     restoreNativeAuthorProposals: vi.fn(async () => true),
   }));
+  return attachChapterReviewStore(base, useChapterReviewStore).store;
 }
 beforeEach(() => {
   localStorage.clear();
@@ -244,8 +246,6 @@ describe('cold research history after approval retirement', () => {
     async (status) => {
       api.fetchAgentSession.mockResolvedValue(session({ chainModelHistory: durable(status, 200) }));
       await activeStore.getState().switchAgentSession('research-session');
-      // Persisted running mirrors cannot resurrect an active run. Its older raw
-      // tool history remains readable, and qualified current-state reads are separate.
       expect(activeStore.getState().chainRunBySession['research-session'].status).toBe(
         status === 'running' ? 'paused' : status,
       );

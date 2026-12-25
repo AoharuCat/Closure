@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { create } from 'zustand';
-import { createLintSlice, type LintSlice } from '../src/shared/store/lintSlice';
+import { useLintStore, type LintState as LintSlice } from '../src/shared/store/lintStore';
+import { createDomainStoreProxy } from './helpers/domainStoreProxy';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { useToastStore } from '../src/shared/store/toastStore';
 import type { LintFullReport, LintScanFullResult } from '@closure/shared-contracts';
@@ -17,12 +17,15 @@ type TestState = LintSlice & {
   reloadFile: (path: string) => Promise<void>;
 };
 
-const useTestStore = create<TestState>()((...args) => ({
-  currentProject: { path: 'C:/proj' },
-  resolvedLocale: 'en-US',
-  reloadFile: vi.fn(async () => undefined),
-  ...createLintSlice(...args),
-}));
+const useTestStore = createDomainStoreProxy<TestState>(
+  useLintStore,
+  ['currentProject', 'resolvedLocale', 'reloadFile'],
+  {
+    currentProject: { path: 'C:/proj' },
+    resolvedLocale: 'en-US',
+    reloadFile: vi.fn(async () => undefined),
+  },
+);
 
 const SAMPLE_REPORT: LintFullReport = {
   chapters: [
