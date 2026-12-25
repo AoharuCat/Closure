@@ -5,7 +5,7 @@ import {
   recordArcAuditRequestSchema,
   type WorkbenchTarget,
 } from '@closure/shared-contracts';
-import { resolveSettingMdTarget, slugifySettingDoc } from './toolHandlers/settingMdHandlers';
+import { resolveSettingMdTarget, slugifySettingDoc } from './settingSlug';
 
 const FIELDS: Readonly<Record<string, string>> = {
   outline_update: 'outline',
@@ -94,8 +94,6 @@ export function workbenchEffectTargets(
     return [{ domain: 'setting', id: resolveSettingMdTarget(projectDir, params) }];
   }
   if (toolId === 'author_profile_update') return [{ domain: 'profile', id: 'author' }];
-  // Agent tool path strictly forbids cross-mode (all_ages <-> r18) switches (human-only via `writing-rules:save`),
-  // so `configure_writing_style_and_rules` only writes `settings/writing-rules.json` and never mutates `project.yaml`.
   if (toolId === 'configure_writing_style_and_rules')
     return [{ domain: 'file', id: 'settings/writing-rules.json' }];
   if (toolId === 'card_schema_update')
@@ -366,14 +364,11 @@ export function workbenchEffectTargets(
       ];
     throw new Error('workbench-effect-target-required');
   }
-  // Existing source and derived writes stay on their episode-qualified native effect path.
   const episode = params.episodeId ?? params.episode_id;
   if (episode !== undefined) return [{ domain: 'derived', id: string(episode) }];
   throw new Error('workbench-effect-target-unregistered');
 }
 
-// Typed source writers retain their own occurrence/source/receipt gates. Generic
-// file effects cannot bypass those protocols with a broad project file target.
 export function assertWorkbenchSourceEffectSupported(
   toolId: string,
   params: Record<string, unknown>,
@@ -399,8 +394,6 @@ export function assertWorkbenchSourceEffectSupported(
     .relative(path.resolve(projectDir), path.resolve(projectDir, params.filePath))
     .replace(/\\/g, '/')
     .toLowerCase();
-  // Source files use their typed producer-qualified tools; generic file writes
-  // still support ordinary exact-scope project notes outside these source paths.
   if (
     /^(?:chapters|settings)(?:\/|$)/.test(relative) ||
     ['project.yaml', 'project.yml'].includes(relative)

@@ -30,11 +30,7 @@ export const DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES: readonly WorkspaceConsolid
   ]);
 
 export type WorkspaceConsolidationStatus =
-  | 'skipped-sandbox'
-  | 'no-source-dbs'
-  | 'already-consolidated'
-  | 'dry-run'
-  | 'consolidated';
+  'skipped-sandbox' | 'no-source-dbs' | 'already-consolidated' | 'dry-run' | 'consolidated';
 
 export interface WorkspaceConsolidatedSourceSummary {
   readonly kind: WorkspaceConsolidationSourceKind;

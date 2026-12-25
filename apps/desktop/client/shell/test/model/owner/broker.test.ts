@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLocalResources } from '../../../main/runtime/localResources';
+import { createLocalResources } from '../../../main/core/localResources';
 import { RuntimeBroker } from '../../../main/model/localEmbedding/owner/broker';
 import { ResidencyOwner } from '../../../main/model/localEmbedding/owner/lifecycle';
 import {

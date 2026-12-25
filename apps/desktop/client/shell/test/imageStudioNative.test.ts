@@ -73,7 +73,7 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: () => h.activeRoot,
   getSenderWatchedProjectAssociation: () => h.association,
 }));
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   assertSafePath(root: string) {
     if (!h.roots.has(root)) throw new Error('unapproved fixture root');
   },
@@ -104,7 +104,7 @@ vi.mock('../main/fs/projectWriteLock', async (importOriginal) => ({
     return fn();
   },
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: (event: unknown) => h.notifications(event),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

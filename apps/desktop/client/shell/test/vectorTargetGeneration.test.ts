@@ -11,7 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import { saveProject } from '../main/sync';
 import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import type { VectorIntegrationOwner, TargetVectorGeneration } from '../main/db/vectorIntegration';
 import type { VectorGenerationAdmission } from '../main/db/vectorRebuild';
 import * as vectors from '../main/db/vectorIntegration';
@@ -20,7 +20,7 @@ import * as registry from '../main/db/projectRepository';
 import * as assets from '../main/db/assetRepository';
 import * as writer from '../main/db/closureIndexer';
 import { registeredAssetEntryId } from '../main/db/registeredAssetIdentity';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
 import Database from 'better-sqlite3';
 import { vectorDigest, type VectorBinding } from '../main/db/vectorStore';

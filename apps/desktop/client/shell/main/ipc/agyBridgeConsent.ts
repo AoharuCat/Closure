@@ -43,9 +43,7 @@ export interface AgySettingsParseCorrupt {
   message: string;
 }
 export type AgySettingsParseResult =
-  | AgySettingsParseOk
-  | AgySettingsParseEmpty
-  | AgySettingsParseCorrupt;
+  AgySettingsParseOk | AgySettingsParseEmpty | AgySettingsParseCorrupt;
 
 /**
  * 用户真实 settings 文本解析（容错读）：缺失/0 字节/纯空白 → empty（副本基 `{}`）；

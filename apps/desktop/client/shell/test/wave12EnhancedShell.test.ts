@@ -128,7 +128,7 @@ import {
 import { wrapWorldSimLlmWithEnhancedFallback } from '../main/ipc/worldSimV2Ipc';
 import { captureNativeModelBilling } from '../main/runtime/piDurable/nativeEnhancedModelBilling';
 import { BetterSqliteAdapter } from '../main/runtime/piDurable/sqliteAdapter';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const root = mkdtempSync(path.join(tmpdir(), 'wave12-enhanced-shell-'));

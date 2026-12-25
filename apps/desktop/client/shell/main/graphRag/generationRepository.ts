@@ -9,7 +9,7 @@ import {
   type SourceRefIdentity,
 } from '@closure/shared-contracts';
 import { sdkNwmProjectionSchema, sdkNwmViewBindingSchema } from '@closure/shared-contracts/server';
-import { canonicalJsonString } from '../runtime/storeRuntimeCore';
+import { canonicalJsonString } from '../core/storeRuntimeCore';
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const sdkNwmGenerationPayloadSchema = z.strictObject({

@@ -8,7 +8,7 @@ import {
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { resolveClosureConfigDir, resolveClosureDataDir } from '../bootstrap/closureUserDirs';
 import { getLogger } from '../logger';
-import { isSafePath } from './pathGuard';
+import { isSafePath } from '../core/pathGuard';
 import {
   ADULT_DELETE_ERR,
   ADULT_SAVE_ERR,

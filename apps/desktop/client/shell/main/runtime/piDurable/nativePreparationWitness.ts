@@ -14,7 +14,7 @@ import { cliObservedBudgetSchema } from '@closure/shared-contracts';
 import { isPlainObject, readRunBudgetFromBindingJson } from './runBudget';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { ClosurePiAuthority } from './authority';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { PiNativePhysicalModelOperands } from '@closure/shared-contracts';
 import type { NativeToolImageCarrierDelivery } from './nativeToolImageDelivery';
 import { realKeyIdOf } from './providerIdentity';
@@ -702,8 +702,7 @@ export interface NativeCompactionPreparationContext {
   readonly onUsage?: (usage: GenerationUsage) => void;
 }
 export type NativeCarrierPreparationContext =
-  | NativePreparationContext
-  | NativeCompactionPreparationContext;
+  NativePreparationContext | NativeCompactionPreparationContext;
 const current = new AsyncLocalStorage<NativeCarrierPreparationContext | undefined>();
 
 export function currentNativePreparationWitness(): PiNativePreparationWitness | undefined {

@@ -119,7 +119,7 @@ import {
 } from './milestoneCheckpointService';
 import { createDomainActionRegistrar, type DomainActionContext } from '../security/domainAction';
 import { readCardSchemaOptionalSync } from './toolHandlers/cardSchemaAndGraphHandlers';
-import { sendWorldChanged } from './worldNotify';
+import { sendWorldChanged } from '../core/worldNotify';
 import { readModelConfigFromDisk } from './configIpc';
 import {
   isEnhancedSafetyRefusalSignal,
@@ -133,7 +133,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   guardWorldSimCommitPayload,
   resolveCanonMemoryPolicyForTarget,
@@ -141,7 +141,7 @@ import {
 import {
   hasAdultRestrictedTextContent,
   pruneRestrictedJsonValue,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 // ── 变更推送（按窗 watchedDir 定向推送，best-effort 绝不阻写路径）──
 
 export interface WorldSimV2ChangedEvent {

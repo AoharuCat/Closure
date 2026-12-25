@@ -11,7 +11,7 @@ vi.mock('../main/logger', () => ({
 }));
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { latestSourceObservation, reconcileProjectSources } from '../main/fs/sourceObserver';
 import { sourceObservationSchema, SOURCE_OBSERVATION_CHANNELS } from '@closure/shared-contracts';
 

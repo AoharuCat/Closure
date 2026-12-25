@@ -37,7 +37,7 @@ import Database from 'better-sqlite3';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 // electron 面：捕获 ipcMain.handle 注册表 + 假窗口广播面（mcpEntryIpc 直证）。
 // dialogueHost 图内唯一 electron 拉手是 modelGatewayIpc（下方另 mock 成脚本化

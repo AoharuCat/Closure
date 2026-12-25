@@ -9,7 +9,7 @@ import type { AtlasAgentToolContext } from '../../../atlas/agentActions';
 import { runConfiguredAtlasChild } from '@closure/desktop-agent';
 import { stableStringify } from '@closure/shared-contracts/atlas';
 import { readNativeWorkbenchTaskOrigin } from '../nativeWorkbenchTaskOrigin';
-import { withWorkbenchWriteGuard } from '../workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../../../core/workbenchWriteGuard';
 import {
   requireAtlasOperation,
   type AtlasStepIdentity,
@@ -127,7 +127,7 @@ import {
 import { encodeNativeImageReference } from '../nativeGenerationTransport';
 import { qualifyToolImageReferences } from '../../../ipc/toolImageReferences';
 import { reportedModelIdentityOf } from '../providerIdentity';
-import { assertSafePath, assertWithinProject } from '../../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../../../core/pathGuard';
 import {
   withDocumentParseNativeOwnerOpening,
   type DocumentParseIndexResources,
@@ -173,7 +173,7 @@ import {
   isValidAtlasSyncChapterReadCall,
 } from './hostTurnHelpers';
 import { PREPARATION_ORIGIN_MEMO } from '../nativePreparationWitness';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
 import {
   PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE,

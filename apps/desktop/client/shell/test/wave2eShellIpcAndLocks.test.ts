@@ -70,11 +70,11 @@ vi.mock('../main/ipc/gitIpc', async (importOriginal) => {
   };
 });
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { registerLintIpc } from '../main/ipc/lintIpc';
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
 import { handleToolExecute, listRegisteredTools } from '../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';
 import { projectStructuredReadHandler } from '../main/ipc/toolHandlers/projectHandlers';
 import { storySyncApplyHandler } from '../main/ipc/toolHandlers/storySyncHandlers';
@@ -935,7 +935,7 @@ describe('Wave 2E: Shell IPC, Card Locks, Provenance, Rules/Persona Persistence 
         path.join(shellRoot, 'main/ipc/toolHandlers/writingRulesAndBatchHandlers.ts'),
         path.join(shellRoot, 'main/ipc/agentIpc.ts'),
         path.join(shellRoot, 'main/ipc/toolExecution.ts'),
-        path.join(shellRoot, 'main/ipc/workbenchEffects.ts'),
+        path.join(shellRoot, 'main/core/workbenchEffects.ts'),
         path.join(shellRoot, 'main/ipc/projectIpc.ts'),
         path.join(shellRoot, 'main/ipc/projectMetaIpc.ts'),
         path.join(shellRoot, 'main/ipc/lintIpc.ts'),

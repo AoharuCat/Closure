@@ -9,7 +9,7 @@ import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 
 const BINARY_EXTENSIONS = new Set([
   '.png',

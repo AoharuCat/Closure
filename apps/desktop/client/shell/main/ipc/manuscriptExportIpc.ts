@@ -35,7 +35,7 @@ import {
 import { resolveDialogOwnerWindow, showSaveDialogForEvent } from '../platform/macosDialog';
 import { getProject } from '../db/projectRepository';
 import { registerGuardedIpc } from '../security/guardedIpc';
-import { authorizedNativeProject } from './nativeProjectAuthority';
+import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
   allowRevealableFile,
   assertExternalSaveDialogPath,
@@ -43,12 +43,12 @@ import {
   assertWithinProject,
   assertWritableSafePath,
   isSafePath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   resolveSenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   enforceRawPdfExportHtmlForTrack,
   mapSnapshotChaptersForExport,

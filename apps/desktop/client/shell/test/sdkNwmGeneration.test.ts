@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Json, SdkNwmOperationResult, SourceRef } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../main/core/storeRuntimeCore';
 import {
   acquireSdkNwmLease,
   activateSdkNwmGeneration,

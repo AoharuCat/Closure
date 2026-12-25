@@ -40,7 +40,7 @@ import {
 } from './settingMd';
 import { listChapterSummaries } from './worldStateRepository';
 import { getLogger } from '../logger';
-import { readProjectChapterTrackMetadata } from '../ipc/showcaseExecutionPolicy';
+import { readProjectChapterTrackMetadata } from '../core/showcaseExecutionPolicy';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { invalidateSdkNwmProject } from './sdkNwmSchema';
 import { readCachedRawProjectYamlWithSha } from '../sync';
@@ -744,12 +744,7 @@ export function readChapterSynopsis(
  * reindex 会按新组料走全路径，无自动重跑（不产生未预算的付费重嵌）。
  */
 export type ChapterReindexOutcome =
-  | 'written'
-  | 'hash-skip'
-  | 'missing'
-  | 'empty'
-  | 'superseded'
-  | 'unavailable';
+  'written' | 'hash-skip' | 'missing' | 'empty' | 'superseded' | 'unavailable';
 
 export interface ChapterReindexResult {
   outcome: ChapterReindexOutcome;

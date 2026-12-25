@@ -55,7 +55,7 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => ({
 }));
 
 import { registerAgentIpc } from '../main/ipc/agentIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -159,12 +159,9 @@ afterEach(async () => {
   rmBestEffort(state.root);
 });
 afterAll(() => {
-  if (enabled)
+  if (enabled && process.env.CLOSURE_LIVE_RECEIPTS_PATH)
     writeFileSync(
-      path.join(
-        repo,
-        '.trellis/tasks/10-11-cli-bridge-claude/research/original-image-20261017/native-sdk-receipts.json',
-      ),
+      path.resolve(repo, process.env.CLOSURE_LIVE_RECEIPTS_PATH),
       JSON.stringify(
         {
           scope:
@@ -183,13 +180,10 @@ describe.runIf(enabled)('real native Claude original image release', () => {
       const remote = await api('text'),
         sdk = await loadClaudeSdk();
       const large = readFileSync(
-        path.join(
-          repo,
-          '.trellis/tasks/10-11-cli-bridge-core-agy/research/agy135-native-media-20261016/fixture-history-8383999.png',
-        ),
+        path.resolve(repo, process.env.CLOSURE_LARGE_PNG_FIXTURE ?? 'large-fixture.png'),
       );
       const small = readFileSync(
-        path.join(repo, '.trellis/tasks/10-11-cli-bridge-acceptance/evidence/vision-fixture.png'),
+        path.resolve(repo, process.env.CLOSURE_SMALL_PNG_FIXTURE ?? 'small-fixture.png'),
       );
       const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
       mkdirSync(path.join(state.root, 'images'));

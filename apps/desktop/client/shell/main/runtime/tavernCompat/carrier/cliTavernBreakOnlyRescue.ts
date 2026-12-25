@@ -7,7 +7,7 @@ import {
   type CliTurnInput,
   type EnhancedPolicyTrack,
 } from '@closure/shared-contracts';
-import { resolveProjectEffectiveRatingTrack } from '../../../ipc/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../../../core/showcaseExecutionPolicy';
 import { reprepareOwnedCliTurn } from '../../cliBridge/providerRegistry';
 import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
 import { compileTavernPrompt } from '../l1';

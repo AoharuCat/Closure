@@ -17,7 +17,7 @@ import { readModelConfigFromDisk } from '../../../ipc/configIpc';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   compilePresetHeuristicBaselineMatrix,

@@ -25,7 +25,7 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   resolveWindowFromSender: vi.fn(),
 }));
 vi.mock('../main/research/researchSession', () => ({ getResearchSession: vi.fn() }));
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   allowPath: vi.fn(),
   allowReadableStaticRoot: vi.fn(),
 }));

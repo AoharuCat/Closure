@@ -1,6 +1,6 @@
 // The additive entry shares the original load lifecycle; backend and verifier are controlled here.
 import { expect, it, vi } from 'vitest';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
 import type {
   BackendSession,

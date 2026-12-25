@@ -26,7 +26,10 @@ import {
   type AtlasSyncSourceQualification,
 } from '../../atlas/syncReview';
 import { getWorldSubject } from '../../db/worldStateRepository';
-import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../nativeConsumedFiles';
+import {
+  readNativeConsumedFile,
+  nativeConsumedFileStateSchema,
+} from '../../fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
   nativeChapterSourceReadSchema,

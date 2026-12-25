@@ -33,11 +33,11 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { canonicalJsonHash, canonicalJsonString } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash, canonicalJsonString } from '../main/core/storeRuntimeCore';
 import {
   materializeAssetCardSource,
   assetCardIndexMatches,

@@ -75,7 +75,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { closeDb, getDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '../main/db/mentionLedgerRepository';
-import { allowPath, initProjectsRoot } from '../main/ipc/pathGuard';
+import { allowPath, initProjectsRoot } from '../main/core/pathGuard';
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
 import { runAuditRescueForProject } from '../main/ipc/toolHandlers/writingRulesAndBatchHandlers';

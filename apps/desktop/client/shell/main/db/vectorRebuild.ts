@@ -11,7 +11,7 @@ import {
   type SourceRef,
   type WorkSourceManifest,
 } from '@closure/shared-contracts';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import {
   assertDocumentParseIndexReadback,
   assertDocumentParseIndexSqlReadback,

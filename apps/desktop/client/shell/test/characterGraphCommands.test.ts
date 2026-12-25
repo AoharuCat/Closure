@@ -34,7 +34,7 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db/index';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
 import { ensureProject, getProject } from '../main/db/projectRepository';

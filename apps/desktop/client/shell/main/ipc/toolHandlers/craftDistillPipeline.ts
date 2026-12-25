@@ -953,9 +953,7 @@ function loadDistillableMaterial(
  * - `derived-changed`：done + 原件未变 + 派生 .md 变 → 讲法 stale 复核不重蒸（不烧 LLM）。
  */
 export type CraftDistillHashGateDecision =
-  | { action: 'proceed' }
-  | { action: 'skip-unchanged' }
-  | { action: 'derived-changed' };
+  { action: 'proceed' } | { action: 'skip-unchanged' } | { action: 'derived-changed' };
 
 export function decideCraftDistillHashGate(
   priorLedger: CraftDistillLedger | null,
@@ -976,8 +974,7 @@ export function decideCraftDistillHashGate(
 }
 
 type CraftDistillGateResult =
-  | { ok: true }
-  | { ok: false; reason: CraftDistillSkipReason; message?: string };
+  { ok: true } | { ok: false; reason: CraftDistillSkipReason; message?: string };
 
 /**
  * 蒸馏资格门·便宜档（**零文件 IO**——craft:distill-run invoke 同步循环专用，CR-2b-15）：
@@ -1032,11 +1029,7 @@ export function __clearCraftDistillInflightForTest(): void {
 
 /** 材料级失败档（distillMaterial never-throws 的失败回报面——'hash-unchanged' 是幂等 skip 非失败）。 */
 type DistillFailReason =
-  | 'not-found'
-  | 'not-ready'
-  | 'missing-derived'
-  | 'llm-unavailable'
-  | 'failed';
+  'not-found' | 'not-ready' | 'missing-derived' | 'llm-unavailable' | 'failed';
 
 export type DistillMaterialResult =
   | { ok: true; outcome: 'done'; ledger: CraftDistillLedger }

@@ -225,8 +225,7 @@ export function batchDeconP5DraftsByUtf8Bytes(
 }
 
 export type DeconP5SynthBatchOutcome =
-  | { ok: true; text: string }
-  | { ok: false; kind: 'capped' | 'failed'; message: string };
+  { ok: true; text: string } | { ok: false; kind: 'capped' | 'failed'; message: string };
 
 /**
  * Multi-round batch reduction for P5 `synthUser` when `maxSynthBytes` is set (ACP mode, 135 KB UTF-8).

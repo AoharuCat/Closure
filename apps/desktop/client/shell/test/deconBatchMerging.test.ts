@@ -83,7 +83,7 @@ import {
 } from '../main/decon/p1bP3aBatchExtractor';
 import { runDeconP3a } from '../main/decon/p3Label';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
-import { mapChaptersToBlockRanges } from '../main/ipc/toolHandlers/materialParagraphMap';
+import { mapChaptersToBlockRanges } from '../main/core/materialParagraphMap';
 
 let sqliteUsable = true;
 try {

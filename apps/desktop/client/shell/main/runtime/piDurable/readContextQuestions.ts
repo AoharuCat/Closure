@@ -24,7 +24,7 @@ import type {
 } from '@closure/shared-contracts';
 import { readPackageBOrdinalDomainRegistrations } from '../../narrativeTime/packageBOrdinalDomains';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import type { ReadContextProjectFacts } from './readContextProjectFacts';
+import type { ReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 import type { NativeLiveToolProducer } from './nativeOriginalRequestWitness';
 import { qualifyNativeAcceptedToolProducer } from './nativeOriginalRequestWitness';
 import { nativeSourceHash, nativeSourceJson } from './nativeOperationTool';
@@ -888,9 +888,7 @@ export function createReadContextQuestions(ports: Ports) {
   };
 
   type AuthorExecutionContinuationResult =
-    | { kind: 'context'; context: NativeReadContext }
-    | { kind: 'blocked' }
-    | { kind: 'no-history' };
+    { kind: 'context'; context: NativeReadContext } | { kind: 'blocked' } | { kind: 'no-history' };
 
   /**
    * Returns true if the conversation already has any committed answer to a

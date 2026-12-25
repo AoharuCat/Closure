@@ -69,7 +69,7 @@ import {
   isDeepInquiryStoreOpen,
 } from '../../main/runtime/deepInquiry/sqliteStore';
 import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const tempDirs: string[] = [];
 

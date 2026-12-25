@@ -24,8 +24,8 @@ import {
   qualifySource,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { assertSafePath } from '../ipc/pathGuard';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { assertSafePath } from '../core/pathGuard';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 import { readChapterSourceChecked, resolveEpisodeMetaForChapter } from './chapterChunkIndexer';
 

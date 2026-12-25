@@ -81,7 +81,7 @@ import {
   isInternalProjectMetadataPath,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   chapterArchiveReadHandler,

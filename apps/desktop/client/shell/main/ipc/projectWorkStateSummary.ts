@@ -21,11 +21,11 @@ import { withExistingDeepInquiryStoreReadonly } from '../runtime/deepInquiry/sql
 import { listBlockedGatewayClaimsForProject } from '../runtime/gatewayClaimsService';
 import { isNativeChapterChainLiveInProcess } from '../runtime/piDurable/dialogueHost/typesAndGuards';
 import { listInterruptedChapterChainEntriesDetached } from '../runtime/piDurable/interruptedChapterChains';
-import { normalizeProjectKey } from './pathGuard';
+import { normalizeProjectKey } from '../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 const MAX_CHARS = 2400;
 const ACTIVE_INQUIRY = new Set(['running', 'pending', 'awaiting-author', 'paused', 'partial']);

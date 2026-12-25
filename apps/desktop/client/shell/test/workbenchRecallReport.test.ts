@@ -42,7 +42,7 @@ import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { createNativeChapterSourceValidator } from '../main/runtime/nativeChapterSourceReceipt';
 import { currentNativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { readWorkbenchRecallSnapshot } from '../main/runtime/piDurable/workbenchRecallRead';
 import { writeChapterTool } from '../../../agent/src/tool/write-chapter';

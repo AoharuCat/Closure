@@ -8,7 +8,7 @@ import {
   type AssetRef,
   type AtlasWorkspace,
 } from '@closure/shared-contracts/atlas';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import { isMacosSystemRootSymlinkAncestor } from '../platform/macosPath';
 
 /** Main-created witness for the actual registered work and author snapshot.

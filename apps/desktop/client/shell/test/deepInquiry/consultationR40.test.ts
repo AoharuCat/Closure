@@ -35,7 +35,7 @@ import {
   dispatchParallelCardBoard,
 } from '../../main/runtime/deepInquiry/sisterNetwork';
 import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const tempDirs: string[] = [];
 

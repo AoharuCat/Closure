@@ -32,8 +32,8 @@ import { listSettingMdFiles } from '../../db/settingMdPaths';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+} from '../../core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
 import { findForbiddenUpdateMetaKey } from './settingMdSurgicalGuardBridge';
 import {
   captureStorySyncBaselinesFromDisk,

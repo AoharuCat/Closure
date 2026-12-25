@@ -19,9 +19,9 @@ import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { resolveDefaultNativeModelRef } from '../../ipc/modelGatewayIpc';
-import { buildProjectChapterTrackMap } from '../../ipc/showcaseExecutionPolicy';
-import * as sanitizer from '../../ipc/toolHandlers/restrictedBlockSanitizer';
-import { sendWorldChanged } from '../../ipc/worldNotify';
+import { buildProjectChapterTrackMap } from '../../core/showcaseExecutionPolicy';
+import * as sanitizer from '../../core/restrictedBlockSanitizer';
+import { sendWorldChanged } from '../../core/worldNotify';
 import { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';
 import * as dryRunMod from './focusedStateRepairDryRun';
 

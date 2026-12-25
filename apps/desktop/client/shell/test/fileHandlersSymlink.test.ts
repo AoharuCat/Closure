@@ -54,7 +54,7 @@ vi.mock('../main/db/mentionLedgerDegrade', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../main/db/mentionLedgerDegrade')>()),
   degradeMentionLedgerForChapterFile,
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI,
   registerShadowWorkspaceNotifyChecker: vi.fn(),
 }));

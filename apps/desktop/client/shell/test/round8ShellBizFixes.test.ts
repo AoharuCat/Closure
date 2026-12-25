@@ -92,11 +92,11 @@ import {
   registerCraftKbAndPresetHubIpc,
 } from '../main/ipc/craftKbAndPresetHubIpc';
 import { adoptSandboxBranchToUndercurrent } from '../main/ipc/deepInquiryIpc';
-import { allowPath, allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   _setClosureUserHomeForTest,
   configureWritingStyleAndRulesHandler,

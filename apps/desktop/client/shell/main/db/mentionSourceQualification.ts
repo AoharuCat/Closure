@@ -15,14 +15,14 @@ import {
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import {
   assertNativeChapterSourceCurrent,
   nativeConsumedFileStateSchema,
   readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { projectReadContextFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { projectReadContextFacts } from '../fs/readContextProjectFacts';
 import {
   queryMentionLedger,
   readMentionBasisJson,

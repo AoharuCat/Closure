@@ -18,7 +18,7 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
 
 export interface PromptPresetsStoreData {
   readonly version: 1;

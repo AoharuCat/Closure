@@ -80,7 +80,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
 
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   handleToolExecute,
   type ToolExecuteRequest,
@@ -91,7 +91,7 @@ import {
   readFileHandler,
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
 import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,

@@ -42,7 +42,7 @@ import {
 } from '../research/managedTools';
 import { getLogger } from '../logger';
 import { getSenderWatchedProjectDir } from './projectIpc';
-import { assertSafePath } from './pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
 import type {
   DocParserProbeResult,

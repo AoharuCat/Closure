@@ -21,8 +21,7 @@ export const TAVERN_REGEX_PLACEMENT = {
 } as const;
 
 export type TavernRegexPlacement =
-  | (typeof TAVERN_REGEX_PLACEMENT)[keyof typeof TAVERN_REGEX_PLACEMENT]
-  | number;
+  (typeof TAVERN_REGEX_PLACEMENT)[keyof typeof TAVERN_REGEX_PLACEMENT] | number;
 
 /**
  * SillyTavern `substituteRegex` modes:

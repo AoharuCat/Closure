@@ -59,14 +59,14 @@ vi.mock('../main/ipc/backupScheduler', () => ({
   noteProjectOpened: () => undefined,
   flushAllPendingForClose: async () => undefined,
 }));
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
+vi.mock('../main/core/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/core/toolNotify')>()),
   notifyUI: () => undefined,
   notifyProjectQuarantined: () => undefined,
 }));
 
 import { registerProjectIpc, getSenderWatchedProjectAssociation } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import {
   registerSourceUpdatesIpc,
   type SourceUpdateUiServices,

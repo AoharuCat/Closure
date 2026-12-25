@@ -1,4 +1,4 @@
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
 // Actual fresh WorkflowRuntime + builtin planner/dispatcher + native claims/child. Providers/config/auth mocked.

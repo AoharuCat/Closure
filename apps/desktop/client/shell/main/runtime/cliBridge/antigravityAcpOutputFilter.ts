@@ -37,12 +37,7 @@ export {
 };
 
 export type AcpExecutorErrorStage =
-  | 'building-toolbox'
-  | 'mcp-toolbox'
-  | 'auth'
-  | 'model'
-  | 'timeout'
-  | 'unknown';
+  'building-toolbox' | 'mcp-toolbox' | 'auth' | 'model' | 'timeout' | 'unknown';
 
 export function classifyAcpExecutorErrorStage(frameText: string): AcpExecutorErrorStage {
   const detail = frameText.trimStart().slice(ACP_AGENT_EXECUTOR_ERROR_PREFIX.length).toLowerCase();
@@ -238,11 +233,7 @@ function splitFirstLineBreak(input: string): { head: string; eol: string; rest: 
 }
 
 type FilterState =
-  | 'normal'
-  | 'hold-warning'
-  | 'hold-executor-with-reasoning'
-  | 'notice-line2'
-  | 'notice-line3';
+  'normal' | 'hold-warning' | 'hold-executor-with-reasoning' | 'notice-line2' | 'notice-line3';
 
 export interface AntigravityAcpOutputFilterOptions {
   readonly onEmit: (chunk: string) => void;

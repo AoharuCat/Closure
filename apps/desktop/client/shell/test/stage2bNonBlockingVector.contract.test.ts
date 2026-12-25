@@ -49,14 +49,14 @@ import {
 } from '../main/db/vectorIntegration';
 import { vectorPayloadKey, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { runWithEmbeddingSweepGate } from '../main/db/embeddingSweepGate';
 import {
   beginProjectOpenSession,
   cancelAllProjectOpenSessions,
   subscribeHydrationProgressForTest,
 } from '../main/ipc/projectOpenCoordinator';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { admitRegisteredProjectIdentity } from '../main/bootstrap/identityMigrationStartup';
 import { rmBestEffort } from './rmBestEffort';
 

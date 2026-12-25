@@ -58,7 +58,7 @@ import {
   mapTranscriptToWire,
   createEmitter,
 } from '../piDurable/modelsGateway';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 const sameArguments = (left: unknown, right: unknown) =>
   canonicalJsonHash(left as Json) === canonicalJsonHash(right as Json);
 import {
@@ -154,8 +154,7 @@ export interface NativeExternalHttpFallbackCandidate {
   ) => Promise<{ message: AssistantMessage; usage?: GenerationUsage }>;
 }
 export type NativeExternalFallbackCandidate =
-  | NativeExternalCliFallbackCandidate
-  | NativeExternalHttpFallbackCandidate;
+  NativeExternalCliFallbackCandidate | NativeExternalHttpFallbackCandidate;
 export interface NativeExternalFallbacks {
   readonly entries: readonly GenerateFallbackEntry[];
   readonly qualify: (

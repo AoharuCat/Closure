@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { MineruLocalSettings } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { getLogger } from '../logger';
 import { mineruProtocolTransport, type MineruProtocolTransport } from './mineruProtocol';
 import type {

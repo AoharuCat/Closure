@@ -86,7 +86,7 @@ import type {
 } from '../runtime/piDurable/globalMaterialOwner';
 import { getProjectById } from './projectRepository';
 import { getLogger } from '../logger';
-import { LOCAL_EXECUTE_PENDING_LIMIT, type LocalResources } from '../runtime/localResources';
+import { LOCAL_EXECUTE_PENDING_LIMIT, type LocalResources } from '../core/localResources';
 import { registeredAssetEntryId } from './registeredAssetIdentity';
 import {
   expectedVectorKinds,

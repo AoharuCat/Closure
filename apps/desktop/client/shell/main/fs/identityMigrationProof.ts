@@ -7,7 +7,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   type WorkspaceDomain,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { IdentityMigrationRefusal } from './identityMigration';
 
 // This reads A1's existing completed record. It neither issues authority nor

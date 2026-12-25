@@ -62,7 +62,7 @@ import {
   summarizeDeconStatsForPlotRuler,
 } from '../main/decon/p3Metrics';
 import { createDeconIpcHandlers, type DeconIpcHandlers } from '../main/ipc/deconIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { exposedDesktopApi } from '../preload/index';
 import { ipcRenderer } from 'electron';
 import { boot } from './piDurable/globalMaterialOwnerFixture';

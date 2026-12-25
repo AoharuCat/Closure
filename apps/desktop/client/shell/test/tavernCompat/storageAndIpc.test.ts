@@ -18,11 +18,11 @@ import {
 } from '@closure/shared-contracts';
 import { DEFAULT_PROJECT_GITIGNORE } from '../../main/fs/localHistory';
 import { COPY_EXCLUDED_PATHS } from '../../main/ipc/projectLifecycle';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   registerShowcaseSenderProjectResolver,
-} from '../../main/ipc/showcaseExecutionPolicy';
+} from '../../main/core/showcaseExecutionPolicy';
 import {
   notifyTavernActiveProjectChanged,
   registerTavernCompatIpc,

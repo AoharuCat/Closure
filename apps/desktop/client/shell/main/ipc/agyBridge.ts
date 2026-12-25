@@ -10,7 +10,7 @@ import { chmodSync, existsSync, realpathSync, unlinkSync } from 'node:fs';
 import fsp from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
-import { isSafePath } from './pathGuard';
+import { isSafePath } from '../core/pathGuard';
 import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
 import { sweepStaleAcpEphemeralWorkspaces } from '../runtime/cliBridge/antigravityAcpEphemeralIsolation';
 import {
@@ -62,6 +62,11 @@ import {
 } from '@closure/desktop-agent';
 import { handleToolExecute } from './toolExecution';
 import { withRetrievalQuerySession } from '../db/retrievalQuerySession';
+import {
+  getProductionAgyBridgeConsentStore as getCoreConsentStore,
+  registerAgyBridgeConsentStoreFactory,
+  setProductionAgyBridgeConsentStore,
+} from '../core/agyBridgeConsentStore';
 import {
   createAgyBridgeConsentStore,
   mergeAgySettingsWithPreauth,
@@ -2006,7 +2011,8 @@ export function installShellAgyBridgeCore(
 // consent.json`，测试经 deps 注入显式 store 绕开）。
 
 let productionRegistry: AgyBridgeRegistry | undefined;
-let productionConsentStore: AgyBridgeConsentStore | undefined;
+
+registerAgyBridgeConsentStoreFactory(() => createAgyBridgeConsentStore());
 
 /** 生产装配登记（main/index.ts whenReady；测试传 undefined 复位）。 */
 export function setProductionAgyBridgeRuntime(
@@ -2014,7 +2020,7 @@ export function setProductionAgyBridgeRuntime(
   store?: AgyBridgeConsentStore,
 ): void {
   productionRegistry = registry;
-  if (store !== undefined) productionConsentStore = store;
+  if (store !== undefined) setProductionAgyBridgeConsentStore(store);
 }
 
 /** 生产注册表（未装配 → undefined——调用方按未配置处理，不 throw）。 */
@@ -2022,13 +2028,7 @@ export function getProductionAgyBridgeRegistry(): AgyBridgeRegistry | undefined 
   return productionRegistry;
 }
 
-/**
- * 09-20 F17 W3（design §4-1）：UI 停止钮联动——abort 指定桥会话的在途本地工具执行
- * （本地执行缝 ToolContext.abort 持 record.abortController.signal；abort 后 write_chapter
- * 整链经 throwIfAborted 一并终止。此前用户点停止只 abort runtime/IPC 控制器，桥上链会
- * 继续跑到完成/自身失败）。只 abort 不 revoke——会话销毁归 turn 生产的 abort catch
- * 路径（既有 revoke 语义，turn 级所有权）。无会话 → false（幂等）。
- */
+/** UI 停止钮联动：仅 abort 指定桥会话在途工具执行（会话销毁仍归 turn abort 路径）；无会话返回 false。 */
 export function abortBridgeSession(sessionId: string): boolean {
   const record = productionRegistry?.getSession(sessionId);
   if (record === undefined) return false;
@@ -2042,8 +2042,5 @@ export function abortBridgeSession(sessionId: string): boolean {
 
 /** 生产同意存储（懒建；路径单源 defaultAgyBridgeConsentFilePath）。 */
 export function getProductionAgyBridgeConsentStore(): AgyBridgeConsentStore {
-  if (productionConsentStore === undefined) {
-    productionConsentStore = createAgyBridgeConsentStore();
-  }
-  return productionConsentStore;
+  return getCoreConsentStore() as AgyBridgeConsentStore;
 }

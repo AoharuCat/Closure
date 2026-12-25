@@ -57,7 +57,7 @@ import { closeDb } from '../main/db';
 import { enrichFactsWithEpisodeRefs } from '../main/db/narrativeReadQualification';
 import { ensureProject } from '../main/db/projectRepository';
 import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { upgradeAuthorDomainBeforeEdit } from '../main/characterGraph/authorDomainUpgrade';
 import { CHARACTER_GRAPH_ACTION_KIND } from '../main/characterGraph/nativeOwner';
@@ -67,14 +67,14 @@ import {
   getNativeProjectDocumentCacheStats,
   invalidateNativeProjectDocumentCache,
   resetNativeProjectDocumentCacheStats,
-} from '../main/runtime/nativeProjectDocumentCache';
+} from '../main/fs/nativeProjectDocumentCache';
 import * as native from '../main/runtime/piDurable/dialogueHostRegistry';
 import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
 import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '../main/runtime/piDurable/ownerFence';
 import {
   invalidateReadContextProjectFactsCache,
   readReadContextProjectFacts,
-} from '../main/runtime/piDurable/readContextProjectFacts';
+} from '../main/fs/readContextProjectFacts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { rmBestEffort } from './rmBestEffort';
 

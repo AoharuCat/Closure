@@ -121,7 +121,7 @@ const UNSUB_IPC =
 const NOOP_TBL: Readonly<Record<string, string>> = {
   'ipc/chatgptIpc': 'registerChatGPTIpc',
   'ipc/register05xIpc': 'register05xIpc',
-  'ipc/nativeProjectAuthority': 'captureAuthorizedNativeProject',
+  'core/nativeProjectAuthority': 'captureAuthorizedNativeProject',
   'ipc/preWriteStyleContextBridge': 'registerTextModelReadinessProbeBridge',
   'ipc/safeDeleteCoordinator': 'registerSafeDeleteIpc',
   'ipc/toolGatewayInstall': 'installToolGatewayShellCore',
@@ -297,8 +297,8 @@ function buildDefaultFactories(
       wasAntigravityCliUsed: fal,
       createSsrfGuardedImageDownloadFetch: unsub(),
     }),
-    'ipc/pathGuard': async (o) => ({
-      ...(await o<typeof import('../main/ipc/pathGuard')>()),
+    'core/pathGuard': async (o) => ({
+      ...(await o<typeof import('../main/core/pathGuard')>()),
       ...kv('initProjectsRoot,allowReadableStaticRoot', n),
     }),
     'ipc/projectOpenCoordinator': map('cancelAllProjectOpenSessions', n, {
@@ -306,7 +306,7 @@ function buildDefaultFactories(
     }),
     'ipc/showcaseSandboxIpc': map(sb),
     'ipc/tavernCompatIpc': map('registerTavernCompatIpc', n, { shutdownTavernCompatRuntime: an() }),
-    'ipc/toolNotify': map('notifyUI', n, {
+    'core/toolNotify': map('notifyUI', n, {
       registerShadowWorkspaceNotifyChecker: unsub(),
       subscribeToolEventsInternal: () => () => {},
     }),

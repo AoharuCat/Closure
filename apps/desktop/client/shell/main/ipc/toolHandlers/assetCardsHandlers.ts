@@ -46,11 +46,14 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
-import { hasAdultRestrictedTextContent, isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import {
+  hasAdultRestrictedTextContent,
+  isRestrictedJsonRecord,
+} from '../../core/restrictedBlockSanitizer';
 import { getLogger } from '../../logger';
 
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;

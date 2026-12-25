@@ -37,7 +37,7 @@ import {
 import { episodeOutlinesUpdateHandler } from '../../main/ipc/toolHandlers/episodeOutlinesHandlers';
 import { ensureProject, getProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   latestSourceObservation,
   resolveProjectWorkIdentity,

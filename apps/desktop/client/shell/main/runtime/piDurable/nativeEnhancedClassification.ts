@@ -18,7 +18,7 @@ import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,
 } from '../../model/localLlama/owner';
-import { canonicalJsonString } from '../storeRuntimeCore';
+import { canonicalJsonString } from '../../core/storeRuntimeCore';
 import { createNativeContentRatingService } from './nativeContentRating';
 import type {
   NativeContentRatingCandidateBinding,

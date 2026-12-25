@@ -36,14 +36,11 @@ import {
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGraphHandlers';
-import {
-  isRestrictedJsonRecord,
-  pruneRestrictedJsonValue,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from '../core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { projectReadContextFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { projectReadContextFacts } from '../fs/readContextProjectFacts';
 import { sourceUpdateOperation } from '../runtime/piDurable/sourceUpdateActions';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';

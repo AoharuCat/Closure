@@ -134,7 +134,7 @@ import { getPostAcceptAtlasAutoReflowHandler } from '../../../agent/src/tool/atl
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   clearAtlasSafetyAnchorMarkers,
   getLatestAtlasSafetyAnchorMarker,

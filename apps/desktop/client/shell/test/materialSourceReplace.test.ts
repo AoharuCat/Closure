@@ -64,8 +64,8 @@ import {
   executeMaterialSourceReplacement,
   parseMaterialSourceReplacement,
 } from '../main/ipc/materialSourceReplace';
-import { allowPath, issueTransientFileGrant } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, issueTransientFileGrant } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
 function sha256(text: string): string {

@@ -36,7 +36,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
 
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../main/core/storeRuntimeCore';
 import {
   EXTERNAL_AUTHORITY_COMPACT_THRESHOLD_BYTES,
   captureCompactExternalAuthoritySnapshot,

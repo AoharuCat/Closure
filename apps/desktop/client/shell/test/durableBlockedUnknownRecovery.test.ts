@@ -54,8 +54,8 @@ import { registerGatewayClaimsIpc } from '../main/ipc/gatewayClaimsIpc';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+} from '../main/core/showcaseExecutionPolicy';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 import { sqliteUsable } from './durableStoreTestHarness';
 
 describe('PiDurable 1.6.0 blocked-unknown recovery & pre-dispatch anchored invariants', () => {

@@ -39,7 +39,7 @@ vi.mock('../main/db/index', () => ({ getDb: vi.fn() }));
 vi.mock('../main/db/projectRepository', () => ({ getProjectById: vi.fn(), getProject: vi.fn() }));
 vi.mock('../main/db/sqliteVecLoader', () => ({}));
 vi.mock('../main/db/embeddingSweepGate', () => ({}));
-vi.mock('../main/ipc/pathGuard', () => ({ allowPath: vi.fn(), allowReadableStaticRoot: vi.fn() }));
+vi.mock('../main/core/pathGuard', () => ({ allowPath: vi.fn(), allowReadableStaticRoot: vi.fn() }));
 
 import {
   _setModelConfigDirForTest,

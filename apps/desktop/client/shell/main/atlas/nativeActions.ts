@@ -60,17 +60,14 @@ import {
 } from '../fs/sourceObserver';
 import { withProjectLock, isProjectLockHeld } from '../fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import {
   readNativeChapterProjectDocumentWithSha,
   nativeChapterCreativeMutations,
   assertNativeChapterSourceCurrent,
 } from '../runtime/nativeChapterSourceReceipt';
 import { nativeChapterSourceMutationSchema } from '../runtime/nativeChapterSourceSchemas';
-import {
-  nativeConsumedFileStateSchema,
-  readNativeConsumedFile,
-} from '../runtime/nativeConsumedFiles';
+import { nativeConsumedFileStateSchema, readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
 import { nativeSourceHash, nativeSourceJson } from '../runtime/piDurable/nativeOperationTool';
@@ -82,7 +79,7 @@ import {
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
-} from '../runtime/piDurable/readContextProjectFacts';
+} from '../fs/readContextProjectFacts';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import {
   LeafAuthorityRefusedError,

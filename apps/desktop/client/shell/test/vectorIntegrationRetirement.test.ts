@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import path from 'node:path';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { RetrievalQuerySession } from '../main/db/retrievalQuerySession';
 import type { EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 import type { VectorIntegrationOwner, VectorEmbeddingProvider } from '../main/db/vectorIntegration';

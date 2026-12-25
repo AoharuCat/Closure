@@ -18,16 +18,7 @@ import {
 // ── Document-kind dispatch (pure, exported for tests) ──
 
 export type DocumentKind =
-  | 'pdf'
-  | 'docx'
-  | 'text'
-  | 'epub'
-  | 'pptx'
-  | 'xlsx'
-  | 'csv'
-  | 'html'
-  | 'image'
-  | 'unsupported';
+  'pdf' | 'docx' | 'text' | 'epub' | 'pptx' | 'xlsx' | 'csv' | 'html' | 'image' | 'unsupported';
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const PPTX_MIME =

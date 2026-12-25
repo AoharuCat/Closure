@@ -29,7 +29,7 @@ import { listWorldPatches } from '../db/worldStateRepository';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { isSceneNodeBlockedForTrack } from '../ipc/dualTrackShellHelpers';
 
 export function clampMarkdownToTokenBudget(

@@ -8,7 +8,7 @@ import git, {
   type ServerRef,
 } from 'isomorphic-git';
 import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
-import { assertStrictlyInside } from '../ipc/pathGuard';
+import { assertStrictlyInside } from '../core/pathGuard';
 import { redactGitSecrets } from './gitHttpClient';
 import { CloudSyncError } from './types';
 

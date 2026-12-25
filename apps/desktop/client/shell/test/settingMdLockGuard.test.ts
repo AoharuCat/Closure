@@ -83,9 +83,9 @@ import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
 import { loadReadonlyWorldPatchesForChainArtifact } from '../main/db/projectLedgerTemporalLag';
 import { ensureProject } from '../main/db/projectRepository';
 import { applyStorySyncOnResume } from '../main/ipc/closureChainIpc';
-import { allowPath } from '../main/ipc/pathGuard';
-import { SHOWCASE_SANDBOX_SUBDIR } from '../main/ipc/showcaseExecutionPolicy';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { allowPath } from '../main/core/pathGuard';
+import { SHOWCASE_SANDBOX_SUBDIR } from '../main/core/showcaseExecutionPolicy';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import {
   applyAndPersistSettingMd,
   settingMdUpdateHandler,

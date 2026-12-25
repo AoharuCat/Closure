@@ -26,8 +26,8 @@ vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 // toolNotify partial mock：真实 ToolEvent union 保留（类型面），notifyUI 换 spy——降级
 // 事件面（W4）经 console.warn 拦截推 { type: 'cli:text-agent-fallback' }，断言推送载荷
 // 与单次旗（toolNotify 自身零逻辑改动）。
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return {
     ...actual,
     notifyUI,

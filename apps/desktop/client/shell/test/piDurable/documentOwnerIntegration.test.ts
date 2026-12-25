@@ -97,7 +97,7 @@ import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway'
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { currentNativeInboxDocumentContext } from '../../main/runtime/piDurable/nativeInboxDocumentContext';
 import { parseNativeInboxDocumentFromMain } from '../../main/runtime/piDurable/nativeInboxDocumentParser';
 import * as parser from '../../main/research/documentParseService';
@@ -116,7 +116,7 @@ import {
 } from '../../main/research/docParserConfigV2';
 import { createDocumentParseNativeStore } from '../../main/research/documentParseNativeStore';
 import type { DocumentParseJobOriginal } from '../../main/research/documentParseJob';
-import { captureAuthorizedNativeProject } from '../../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../../main/core/nativeProjectAuthority';
 import { createNativeRestoreWriteOwner } from '../../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import { sealProjectWritesForRestore } from '../../main/fs/projectWriteLock';
 import { rmBestEffort } from '../rmBestEffort';

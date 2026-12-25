@@ -20,7 +20,7 @@ import {
   captureWorkbenchInputOrigin,
   readWorkbenchInputOrigin,
 } from '../../main/runtime/piDurable/workbenchInputOrigin';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import { readExternalNativeCompletion } from '../../main/runtime/piDurable/nativeCompletionFacts';
 const databases: BetterSqliteAdapter[] = [];

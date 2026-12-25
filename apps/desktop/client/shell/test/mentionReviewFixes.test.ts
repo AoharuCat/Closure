@@ -39,7 +39,7 @@ import {
   MentionScanWorkLimitError,
 } from '../main/db/mentionSourceQualification';
 import { appendMentionQualificationOutput } from '../main/ipc/toolHandlers/mentionSourceRead';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const roots: string[] = [];

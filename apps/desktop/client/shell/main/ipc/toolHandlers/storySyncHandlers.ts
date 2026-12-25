@@ -35,7 +35,7 @@ import { withProjectLock } from '../../fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   resolveCanonMemoryPolicyForTarget,
   resolveSessionTrackScope,
@@ -49,7 +49,7 @@ import {
   type ProjectAdultIsolationScope,
 } from './creativeFieldDualTrackGuard';
 import { effectApplied } from './effectEvidence';
-import { isRestrictedJsonRecord } from './restrictedBlockSanitizer';
+import { isRestrictedJsonRecord } from '../../core/restrictedBlockSanitizer';
 import {
   collectRawYamlHiddenAdultCardIds,
   isAdultCardOrPayload,

@@ -10,7 +10,7 @@ import {
 } from '../../main/sync';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { withProjectLock } from '../../main/fs/projectWriteLock';
 import {
   changeScenePlans,

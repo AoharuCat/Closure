@@ -23,7 +23,7 @@ import {
   type ManuscriptExportVisualAssetRef,
   type ManuscriptExportVisualBundle,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import { decodeFileToUtf8 } from './decodeText';
 import { withProjectLock } from './projectWriteLock';
 import {

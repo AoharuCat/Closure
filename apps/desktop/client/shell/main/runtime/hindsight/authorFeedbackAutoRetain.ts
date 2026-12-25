@@ -11,10 +11,10 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import type { SessionPermissionMode } from '../../security/securityAndScopeMiddleware';
 import { assertNoSecretLeakInDto } from '../../security/strictSecretVault';
-import { notifyUI } from '../../ipc/toolNotify';
+import { notifyUI } from '../../core/toolNotify';
 import { reflectHindsightMentalModels } from './reflect';
 import { retainHindsightMemory } from './retain';
 import { recordSelfRevisionLesson } from './selfEvolution';
@@ -30,11 +30,7 @@ import {
 import { normalizeCanonicalKey } from './store';
 
 export type AuthorCraftCategory =
-  | 'prose_style'
-  | 'narrative_craft'
-  | 'character_voice'
-  | 'opening_craft'
-  | 'pacing_rhythm';
+  'prose_style' | 'narrative_craft' | 'character_voice' | 'opening_craft' | 'pacing_rhythm';
 
 export interface DetectedAuthorCraftOpinionSignal {
   readonly content: string;

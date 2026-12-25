@@ -20,7 +20,7 @@ import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
   captureAuthorizedNativeProject,
   type CapturedNativeProjectAuthorization,
-} from './nativeProjectAuthority';
+} from '../core/nativeProjectAuthority';
 import { getLogger } from '../logger';
 import { captureNativeEnhancedAuthorAction } from '../runtime/piDurable/nativeEnhancedAuthorAction';
 import {

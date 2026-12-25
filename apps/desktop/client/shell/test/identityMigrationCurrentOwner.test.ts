@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { createModels } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
@@ -24,7 +24,7 @@ import {
   completedWorkspaceMigration,
   userWorkspaceIdentity,
 } from '../main/fs/identityMigrationProof';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
 import { bindGlobalMaterialOwner } from '../main/db/materialIndexer';
 import Database from 'better-sqlite3';
 

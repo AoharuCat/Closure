@@ -12,7 +12,7 @@ import {
   normalizeRemoteEmbeddingDescriptor,
 } from '../main/model/remoteEmbeddingProvider';
 import { RetrievalQuerySession } from '../main/db/retrievalQuerySession';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import type { EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 
 const { directory, isolatedHome } = vi.hoisted(() => {
@@ -136,7 +136,7 @@ beforeAll(async () => {
   db = dbMod.getDb();
   closeDb = dbMod.closeDb;
   registry = await import('../main/db/projectRepository');
-  const { allowPath } = await import('../main/ipc/pathGuard');
+  const { allowPath } = await import('../main/core/pathGuard');
   allowPath(directory);
   assets = await import('../main/db/assetRepository');
   writer = await import('../main/db/closureIndexer');

@@ -20,7 +20,7 @@ import {
   type CraftDistillProgressEvent,
 } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
-import { resolveSenderActiveProjectScope } from './showcaseExecutionPolicy';
+import { resolveSenderActiveProjectScope } from '../core/showcaseExecutionPolicy';
 
 function normalizeComparePath(p: string): string {
   return path.resolve(p).replace(/\\/g, '/').toLowerCase();

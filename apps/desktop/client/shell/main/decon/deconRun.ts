@@ -165,8 +165,7 @@ export function enrichDeconRunningProgressEvent(
 export type DeconRunGateStop = 'paused' | 'cancelled' | 'stale' | 'not-found' | 'invalid-status';
 
 export type DeconRunGate =
-  | { ok: true; job: DeconJob }
-  | { ok: false; stop: DeconRunGateStop; message: string };
+  { ok: true; job: DeconJob } | { ok: false; stop: DeconRunGateStop; message: string };
 
 export function loadRunningDeconJob(jobId: string): DeconRunGate {
   const job = getDeconJob(jobId);

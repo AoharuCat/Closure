@@ -6,9 +6,9 @@ import {
   type WritingRulesConfig,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertWritableSafePath } from '../pathGuard';
-import { isShowcaseSandboxTarget } from '../showcaseExecutionPolicy';
-import { notifyUI } from '../toolNotify';
+import { assertWritableSafePath } from '../../core/pathGuard';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
+import { notifyUI } from '../../core/toolNotify';
 
 export interface ConfirmProjectWritingStyleResult {
   readonly ok: boolean;

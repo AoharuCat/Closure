@@ -14,7 +14,7 @@ import {
   terminateProcessTree,
   type TerminateProcessTreeOptions,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { activeChildGroups } from '../../platform/activeChildGroups';
 import { resolveManagedFfmpegExecutables, resolveManagedSystemFallbackDirs } from '../managedTools';
 

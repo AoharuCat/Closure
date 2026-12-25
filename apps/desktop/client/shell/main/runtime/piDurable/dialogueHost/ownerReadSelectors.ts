@@ -45,7 +45,7 @@ import {
 import { loadAgentPrompt, renderTemplate, parseAxisExtraction } from '@closure/desktop-agent';
 import { readNativeChapterAcceptedInputInTx } from '../nativeChapterAcceptedInput';
 import { resolveEpisodeMetaForChapter, readChapterSource } from '../../../db/chapterChunkIndexer';
-import { readNativeConsumedFile } from '../../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../../fs/nativeConsumedFiles';
 import { workbenchSourceUpdateActionInputSchema } from '@closure/shared-contracts';
 import {
   type DiscussionExecutionBudget,
@@ -70,7 +70,7 @@ import type {
 } from '@closure/shared-contracts';
 import { resolveModel } from '../../../ipc/modelGatewayIpc';
 import { readNativeBranchOrigin } from '../nativeBranchOrigin';
-import { assertSafePath } from '../../../ipc/pathGuard';
+import { assertSafePath } from '../../../core/pathGuard';
 import {
   type NativeLiveToolProducer,
   qualifyNativeAcceptedToolProducer,
@@ -154,7 +154,7 @@ import {
   type NativeOperationAttemptRow,
   readNativeOperationUsageInTx,
 } from '../nativeOperationUsage';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
 import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import { realKeyIdOf } from '../modelsGateway';
@@ -3077,8 +3077,7 @@ export function validateSourceUpdateRead(
 }
 
 export type NativeSourceUpdateUsageRead =
-  | { kind: 'other' }
-  | { kind: 'source-update'; usage: PiNativeOperationUsage };
+  { kind: 'other' } | { kind: 'source-update'; usage: PiNativeOperationUsage };
 
 /** Only an exact stored source-update root takes the detached read route.
  * Unrelated operations retain their pre-existing live host accounting context. */

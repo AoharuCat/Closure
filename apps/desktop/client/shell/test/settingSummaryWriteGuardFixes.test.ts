@@ -18,7 +18,7 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => ({
   app: { getPath: () => TEST_HOME },
 }));
-vi.mock('../main/ipc/showcaseExecutionPolicy', () => ({
+vi.mock('../main/core/showcaseExecutionPolicy', () => ({
   isShowcaseSandboxTarget: () => false,
   resolveProjectEffectiveRatingTrack: () => ({ track: 'general', allowAdult: false }),
 }));
@@ -46,7 +46,7 @@ import {
   resolveActiveDerivedSummaryOccurrenceKey,
   type NativeToolProducer,
 } from '../main/runtime/piDurable/nativeOperationTool';
-import { readNativeConsumedFile } from '../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
 import { nativeSettingFileMutation } from '../main/runtime/nativeChapterSourceReceipt';
 import { preserveStructuredAdmissionError } from '../../../agent/src/runtime/workflow/admissionError';
 

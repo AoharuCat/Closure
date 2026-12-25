@@ -7,14 +7,14 @@ import path from 'node:path';
 import * as yaml from 'yaml';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { assertSafePath, assertWritableSafePath } from './pathGuard';
+import { assertSafePath, assertWritableSafePath } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   buildProjectChapterTrackMap,
   isShowcaseSandboxReadonlyError,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { getLogger } from '../logger';
 import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../fs/projectWriteLock';
 import { DEFAULT_PROJECT_GITIGNORE, ensureExistingWorkspaceGitIgnores } from '../fs/localHistory';
@@ -53,7 +53,7 @@ import {
   isRestrictedAdultRelativePath,
   normalizeRelPathPreserveCase,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 
 const winFoldSegment = (segment: string): string => segment.toLowerCase().replace(/[. ]+$/u, '');
 

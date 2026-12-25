@@ -16,8 +16,8 @@ import {
 } from '@closure/shared-contracts';
 import { watchDir, type DirWatcher } from './watchFactory';
 import { projectWriteKey } from './projectWriteLock';
-import { assertSafePath } from '../ipc/pathGuard';
-import { notifyUI } from '../ipc/toolNotify';
+import { assertSafePath } from '../core/pathGuard';
+import { notifyUI } from '../core/toolNotify';
 import { getLogger } from '../logger';
 import { reportExternalChangeObservation } from './sourceObserver';
 

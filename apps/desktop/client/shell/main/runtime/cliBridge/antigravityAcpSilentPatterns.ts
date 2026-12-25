@@ -27,10 +27,7 @@ export const ACP_RETRYABLE_SILENT_ERROR_CODES: ReadonlySet<AcpSilentErrorCode> =
 ]);
 
 export type AcpSilentErrorFailureKind =
-  | 'acp-executor'
-  | 'acp-transport'
-  | 'rate-limit'
-  | 'auth-or-isolation';
+  'acp-executor' | 'acp-transport' | 'rate-limit' | 'auth-or-isolation';
 
 export class AntigravityAcpSilentError extends Error {
   readonly code: AcpSilentErrorCode;

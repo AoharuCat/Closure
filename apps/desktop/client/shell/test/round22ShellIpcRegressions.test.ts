@@ -138,10 +138,10 @@ import {
   consumeTransientFileGrant,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
-import { workbenchEffectTargets } from '../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../main/core/workbenchEffects';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
 function makeValidPng(label: string): Buffer {

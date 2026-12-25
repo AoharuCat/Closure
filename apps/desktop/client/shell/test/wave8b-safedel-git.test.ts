@@ -175,7 +175,7 @@ import {
   createAtlasSafetyAnchorCheckpoint,
   getLatestAtlasSafetyAnchorMarker,
 } from '../main/ipc/milestoneCheckpointService';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   executeChapterRollback,
   executeSafeDelete,

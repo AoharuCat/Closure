@@ -62,7 +62,7 @@ import {
   upsertVisualAsset,
 } from '../main/db/visualRegistryRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   executeSafeDelete,
   previewDeleteImpact,

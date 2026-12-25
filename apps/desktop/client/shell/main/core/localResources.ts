@@ -46,9 +46,6 @@ interface Lane {
  * Process-local physical admission only; it grants no model/source permission.
  * Callers acquire verified artifacts -> load -> execute, and must never hold an
  * execution slot while waiting for load or another execution slot.
- *
- * The callback MUST settle only after actual physical completion/disposal/exit.
- * A promise already raced against a caller timeout cannot establish that fact.
  */
 export function createLocalResources(): LocalResources {
   const lane = (cap: number): Lane => ({ pending: [], running: false, foregroundStarts: 0, cap });
@@ -57,7 +54,6 @@ export function createLocalResources(): LocalResources {
     load: lane(4),
     execute: lane(LOCAL_EXECUTE_PENDING_LIMIT),
   };
-  // Includes queued identities; physically cancelled work remains here until settlement.
   const accepted = new Map<string, Item>();
   let sealed = false;
   let draining: Promise<void> | undefined;
@@ -128,7 +124,6 @@ export function createLocalResources(): LocalResources {
           callerSettled = true;
           reject(signal?.reason);
           if (running) {
-            // Caller settlement is not physical settlement. Keep capacity/identity/drain.
             controller.abort(signal?.reason);
           } else {
             current.pending.splice(current.pending.indexOf(item), 1);
@@ -148,7 +143,6 @@ export function createLocalResources(): LocalResources {
               complete(false, error);
               return;
             }
-            // Observe both branches even after the outer caller has cancelled.
             void Promise.resolve(work).then(
               (value) => complete(true, value),
               (error: unknown) => complete(false, error),

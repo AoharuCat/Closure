@@ -14,6 +14,8 @@ import type { z } from 'zod';
 import { preserveNarrativeLegacyFields, projectDocumentSchema } from '@closure/shared-contracts';
 import YAML from 'yaml';
 import { canonicalizeFsPath } from './corruptRecovery';
+import { registerExecutionPolicyPorts } from '../core/executionPolicyPorts';
+import { deepFreezeValue } from '../fs/nativeProjectDocumentCache';
 import {
   CANON_SHARD_NAMES,
   assembleShardedProjectSync,
@@ -66,23 +68,7 @@ export function recordParsedProjectDocumentCacheMiss(): void {
 }
 
 export function deepFreezeObject<T>(root: T): Readonly<T> {
-  if (root === null || typeof root !== 'object') return root;
-  const stack: unknown[] = [root];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === null || typeof current !== 'object' || Object.isFrozen(current)) continue;
-    Object.freeze(current);
-    const values = Array.isArray(current)
-      ? current
-      : Object.values(current as Record<string, unknown>);
-    for (let i = 0; i < values.length; i += 1) {
-      const child = values[i];
-      if (child !== null && typeof child === 'object' && !Object.isFrozen(child)) {
-        stack.push(child);
-      }
-    }
-  }
-  return root;
+  return deepFreezeValue(root);
 }
 
 function projectFileCacheKey(filePath: string): string {
@@ -516,3 +502,10 @@ export function readStrictCachedProjectDocument(
 ): CachedProjectDocumentSnapshot | null {
   return readStrictCachedProjectDocumentInternal(projectPath, false);
 }
+
+registerExecutionPolicyPorts({
+  readCachedRawProjectYamlWithSha: (projectDir, options) => {
+    const cached = readCachedRawProjectYamlWithSha(projectDir, options);
+    return cached ? { doc: cached.doc as Record<string, unknown> } : undefined;
+  },
+});

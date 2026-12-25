@@ -11,7 +11,7 @@ import {
   type HindsightPromoteScopeResult,
   type HindsightRatingScope,
 } from '@closure/shared-contracts';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import {
   HindsightDualTrackViolationError,
   HindsightLockedConflictError,

@@ -117,12 +117,12 @@ import {
   clearTransientFileGrants,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { registerProjectFileIpc } from '../main/ipc/projectFileIpc';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   _setAuditRescueRunnerForTest,

@@ -49,7 +49,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { captureSdkNwmProjectBasis } from '../main/graphRag/nativeAuthorityBasis';
 import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';

@@ -87,7 +87,7 @@ import {
   latestPublishedWorldGeneration,
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { type ClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
 import {
   ensureDialogueHost,
@@ -101,7 +101,7 @@ import {
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import { rmBestEffort } from './rmBestEffort';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 
 let current: ClosureDialogueHost | undefined, root: string | undefined;

@@ -53,7 +53,7 @@ vi.mock('../main/ipc/milestoneCheckpointService', () => ({
 
 import { closeAllDbs, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
 import {
   executeSafeDelete,

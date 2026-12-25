@@ -25,7 +25,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { closeAllDbs, closeDb, getDb, openManagedSqliteDatabase } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';

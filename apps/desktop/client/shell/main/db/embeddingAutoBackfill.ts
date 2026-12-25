@@ -24,7 +24,7 @@ import {
 import { rebuildProjectVectorSources, rebuildRegisteredVectorSources } from './vectorRebuild';
 import { reindexAllCraft, scanAndReindexCraftKb } from './closureCraftIndexer';
 import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from './projectRepository';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import { getLogger } from '../logger';
 
 const MIN_RETRIGGER_COOLDOWN_MS = 5_000;

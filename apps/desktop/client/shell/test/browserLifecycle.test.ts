@@ -7,7 +7,7 @@ import type { BrowserLaunchOptions, OwnedChromium } from '../main/research/brows
 vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
 vi.mock('electron', () => ({ session: { fromPartition: vi.fn() } }));
 import { BrowserResearchRuntime } from '../main/research/browser/runtime';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

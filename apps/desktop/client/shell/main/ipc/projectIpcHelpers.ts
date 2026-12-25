@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { isMacosSystemJunkName, type SaveBase64ImageInput } from '@closure/shared-contracts';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
-import { assertWithinProject } from './pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 
 export type FileEntry = {
   name: string;

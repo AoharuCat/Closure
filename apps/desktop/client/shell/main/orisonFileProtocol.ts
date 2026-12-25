@@ -6,17 +6,21 @@ import * as yaml from 'yaml';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { getDb, isDbOpen } from './db/index';
 import { getEphemeralShowcaseProject } from './db/projectRepository';
-import { assertSafePath, consumeTransientFileGrantForPath, getProjectsRoot } from './ipc/pathGuard';
+import {
+  assertSafePath,
+  consumeTransientFileGrantForPath,
+  getProjectsRoot,
+} from './core/pathGuard';
 import {
   getActiveBoundProjectScopes,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   type SenderActiveProjectScope,
-} from './ipc/showcaseExecutionPolicy';
+} from './core/showcaseExecutionPolicy';
 import {
   isRestrictedAdultRelativePath,
   normalizeComparableRelPath,
-} from './ipc/toolHandlers/restrictedBlockSanitizer';
+} from './core/restrictedBlockSanitizer';
 
 export const CLOSURE_FILE_CSP = "default-src 'none'; sandbox";
 

@@ -39,8 +39,8 @@ vi.mock('../main/db/materialIndexer', () => ({
   backfillGlobalMaterials: async () => undefined,
   backfillProjectMaterials: (dir: string) => state.run('material-full', dir),
 }));
-vi.mock('../main/ipc/materialNotify', () => ({ sendMaterialChanged() {} }));
-vi.mock('../main/ipc/pathGuard', () => ({ assertSafePath() {} }));
+vi.mock('../main/core/materialNotify', () => ({ sendMaterialChanged() {} }));
+vi.mock('../main/core/pathGuard', () => ({ assertSafePath() {} }));
 import {
   startAssetCardsWatcher,
   stopAssetCardsWatcher,

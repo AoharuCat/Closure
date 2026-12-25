@@ -9,7 +9,7 @@ import {
   type EmbeddingRatingScope,
   type SharedEmbeddingCache,
 } from '../db/sharedEmbeddingCache';
-import { stripRestrictedTextBlocks } from '../ipc/toolHandlers/restrictedBlockSanitizer';
+import { stripRestrictedTextBlocks } from '../core/restrictedBlockSanitizer';
 import {
   deduplicateRetrievalResults,
   type DeduplicatableHit,

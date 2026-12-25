@@ -30,7 +30,7 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   isMaterialAdultRestricted,
   isMaterialAuthorizedForContext,
@@ -678,7 +678,7 @@ async function captureCraftReadContext(
     return undefined;
   }
   const [{ captureAuthorizedNativeProject }, { getSenderWatchedProjectDir }] = await Promise.all([
-    import('./nativeProjectAuthority'),
+    import('../core/nativeProjectAuthority'),
     import('./projectIpc'),
   ]);
   const projectPath = getSenderWatchedProjectDir(event.sender.id);

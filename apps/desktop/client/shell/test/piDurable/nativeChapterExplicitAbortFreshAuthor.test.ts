@@ -38,9 +38,9 @@ import {
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const mainRef = { keyId: 'explicit-abort-main', modelId: 'main' };
 const directorRef = { keyId: 'explicit-abort-director', modelId: 'director' };

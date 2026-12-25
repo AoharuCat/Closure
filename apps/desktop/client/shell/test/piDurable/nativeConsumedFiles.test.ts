@@ -12,10 +12,8 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, it, vi } from 'vitest';
 vi.mock('../../main/db', () => ({ closeDb: () => undefined }));
-import {
-  captureNativeSettingSources,
-  readNativeConsumedFile,
-} from '../../main/runtime/nativeConsumedFiles';
+import { captureNativeSettingSources } from '../../main/db/settingMdConsumedSources';
+import { readNativeConsumedFile } from '../../main/fs/nativeConsumedFiles';
 
 it('same-descriptor raw bytes distinguish an actual A-B-A file rewrite without a synthetic clock', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'consumed-file-'));

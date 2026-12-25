@@ -112,7 +112,7 @@ import {
   externalAuthorityRowMatches,
   captureExternalAuthoritySnapshot,
 } from '../externalAuthoritySnapshot';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import type { NativeChapterAuthorContinuation } from '../nativeChapterAuthorContinuation';
 import { discardNeverAdmittedTurnIdentity } from '../nativeEmptyOperationMap';
 import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../modelsGateway';

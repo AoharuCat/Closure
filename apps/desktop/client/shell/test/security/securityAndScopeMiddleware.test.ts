@@ -5,7 +5,7 @@ import {
   resolveEffectiveRatingTrack,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { ShowcaseSandboxReadonlyError } from '../../main/ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../../main/core/showcaseExecutionPolicy';
 import {
   SECURITY_MIDDLEWARE_STAGE_ORDER,
   SecurityMiddlewareError,

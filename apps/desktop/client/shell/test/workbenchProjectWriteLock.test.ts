@@ -9,7 +9,7 @@ import {
   runWithinProjectLock,
   withProjectLock,
 } from '../main/fs/projectWriteLock';
-import { withWorkbenchWriteGuard } from '../main/runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../main/core/workbenchWriteGuard';
 
 function barrier() {
   let release!: () => void;

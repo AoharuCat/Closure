@@ -78,9 +78,9 @@ import {
   prepareDocParserConfigWrite,
   readDocParserV2View,
 } from '../../main/research/docParserConfigV2';
-import { readNativeConsumedFile } from '../../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../main/fs/nativeConsumedFiles';
 import { EmbeddingSettings } from '../../main/model/embeddingSettings';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
 import { LocalEmbeddingProvider } from '../../main/model/localEmbedding/provider';
 import type {
@@ -91,7 +91,7 @@ import type {
 import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import { withMaterialResourceAdmission } from '../../main/db/materialIndexer';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { boot, fixture, mainFrame, unknownOccurrence } from './globalMaterialOwnerFixture';
 
 const model: ResolvedModel = {

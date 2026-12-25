@@ -53,7 +53,7 @@ import {
   setApplicationMenuCallbacks,
 } from '../main/appMenu';
 import { registerConfigIpc } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerWindowIpc } from '../main/ipc/windowIpc';
 import {
   APP_MENU_ACTION_CHANNEL,

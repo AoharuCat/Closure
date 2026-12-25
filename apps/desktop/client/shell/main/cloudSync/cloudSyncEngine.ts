@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type * as C from '@closure/shared-contracts';
-import { getProjectsRoot } from '../ipc/pathGuard';
+import { getProjectsRoot } from '../core/pathGuard';
 import {
   type CloudSyncAdapterFactory,
   createCloudSyncAdapterFactory,

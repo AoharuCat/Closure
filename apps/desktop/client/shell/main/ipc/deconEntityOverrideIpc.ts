@@ -20,7 +20,7 @@ import {
   type DomainActionRegistrar,
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
-import { resolveExecutionPolicy } from './showcaseExecutionPolicy';
+import { resolveExecutionPolicy } from '../core/showcaseExecutionPolicy';
 import type { DeconAuthContext, DeconJobAuthResult } from './deconQueryIpc';
 
 export const DECON_MUTATE_ENTITY_OVERRIDE_CHANNEL = 'decon:mutate-entity-override' as const;

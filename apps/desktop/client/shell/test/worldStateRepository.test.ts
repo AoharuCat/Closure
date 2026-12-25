@@ -45,7 +45,7 @@ import {
 import { type WorldPatchInput, type WorldGenerationAxisOutcomes } from '@closure/shared-contracts';
 import { buildCognitionSnapshot, buildPresenceSignal } from '@closure/shared-contracts/agent-tools';
 import { sourceBoundAnnotationSchema } from '@closure/shared-contracts/server';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../main/core/storeRuntimeCore';
 
 // better-sqlite3 ABI gate (mirror closureSchema.test.ts): skip the SQL suite
 // instead of failing when the native addon cannot load under plain-Node vitest.

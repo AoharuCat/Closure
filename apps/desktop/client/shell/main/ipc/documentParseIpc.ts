@@ -15,7 +15,7 @@ import {
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { requireCurrentMainFrame } from './nativeMainFrame';
 import { getSenderWatchedProjectDir } from './projectIpc';
-import { assertSafePath } from './pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import {
   captureProjectDocumentParserStateRead,
   ensureDocumentParserOwnerForProject,

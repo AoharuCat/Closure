@@ -34,7 +34,7 @@ import {
   type UtilityProcessChildLike,
 } from '../main/workers/computeWorkerClient';
 import type { ComputeWorkerRequestMessage } from '../main/workers/computeWorkerProtocol';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
 import { RerankerResources } from '../main/model/rerankerResources';
 import type { LocalRerankSession } from '../main/model/localReranker/types';

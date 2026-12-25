@@ -19,8 +19,8 @@ import {
   type WorkbenchRecallReadResult,
 } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from '../../db';
-import { assertSafePath, assertWithinProject } from '../../ipc/pathGuard';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import {
   qualifyNativeOriginalAnswer,
   qualifyNativeAcceptedToolProducer,

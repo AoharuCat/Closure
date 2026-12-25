@@ -64,7 +64,7 @@ import {
 import { closeDb, getDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import { latestWorldGeneration } from '../../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

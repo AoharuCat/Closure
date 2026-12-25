@@ -65,7 +65,7 @@ import {
   __getAgentImagePartsCoreForTest,
   installAgentImagePartsCore,
 } from '../main/ipc/agentImageParts';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { ensureProject } from '../main/db/projectRepository';
 import {

@@ -18,8 +18,8 @@ vi.mock('@closure/desktop-agent', async (original) => ({
   }),
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
 import {
   OPERATION_CALL_KEY_REVISION,

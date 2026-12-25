@@ -46,7 +46,7 @@ import {
   clearTransientFileGrants,
   initProjectsRoot,
   issueTransientFileGrant,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 
 // 尾段必须是 Closure（initProjectsRoot 语义：documents 参数 + '/Closure'），mirror
 // projectCreateGitInit.test.ts 的根构造。sources 放 Closure 根之外（模拟项目外部的

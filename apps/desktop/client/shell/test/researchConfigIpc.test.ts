@@ -92,16 +92,16 @@ vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
 vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
 vi.mock('../main/db/index', () => ({ getDb }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
-// The doc-parser sidecar IO (read/write) stays REAL so the aggregate round-trip
-// exercises it; only the network probe kernel is stubbed (its own logic lives
-// in docParserConfig.test.ts).
-vi.mock('../main/research/docParserConfigV2', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/research/docParserConfigV2')>();
-  return { ...actual, probeDocParser };
-});
+vi.mock('../main/research/docParserConfigV2', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/research/docParserConfigV2')>()),
+  probeDocParser,
+}));
 vi.mock('../main/research/visionAnalysis', () => ({ canaryProbeVision }));
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir }));
-vi.mock('../main/ipc/pathGuard', () => ({ assertSafePath: vi.fn(), assertWithinProject: vi.fn() }));
+vi.mock('../main/core/pathGuard', () => ({
+  assertSafePath: vi.fn(),
+  assertWithinProject: vi.fn(),
+}));
 const parserPorts = vi.hoisted(() => ({
   state: vi.fn(),
   action: vi.fn(),

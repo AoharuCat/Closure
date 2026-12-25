@@ -59,7 +59,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import {

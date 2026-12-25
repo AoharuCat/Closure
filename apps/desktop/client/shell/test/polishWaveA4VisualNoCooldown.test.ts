@@ -62,7 +62,7 @@ import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { getVisualAsset, upsertVisualAsset } from '../main/db/visualRegistryRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';

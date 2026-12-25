@@ -45,7 +45,7 @@ vi.mock('../main/logger', () => ({
 }));
 
 import { captureToolImages, qualifyToolImageReferences } from '../main/ipc/toolImageReferences';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   installAgentImagePartsCore,
   __setAgentImagePartsCoreForTest,

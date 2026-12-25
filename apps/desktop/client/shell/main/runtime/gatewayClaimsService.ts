@@ -9,7 +9,7 @@ import {
   releaseGatewayResourceClaim,
   type PiDurableGatewayHandle,
 } from './durableGatewayFacade';
-import { defaultDurableStoreClock } from './storeRuntimeCore';
+import { defaultDurableStoreClock } from '../core/storeRuntimeCore';
 
 function resolveCanonicalProjectRoot(projectPath: string): string {
   const abs = path.resolve(projectPath);

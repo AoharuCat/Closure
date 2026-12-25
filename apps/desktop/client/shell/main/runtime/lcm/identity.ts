@@ -21,12 +21,7 @@ export type LcmRetrievalScope = 'project-kb' | 'research-evidence' | 'conversati
  * 只有源的显式 status 传播；摘要文本不产生新的更高级 status。
  */
 export type LcmFactStatus =
-  | 'fact'
-  | 'inference'
-  | 'hypothesis'
-  | 'fiction'
-  | 'author-decision'
-  | 'unclassified';
+  'fact' | 'inference' | 'hypothesis' | 'fiction' | 'author-decision' | 'unclassified';
 
 export const LCM_FACT_STATUSES: readonly LcmFactStatus[] = [
   'fact',

@@ -8,7 +8,7 @@ import {
   storeFail,
   storeOk,
   type DurableRunStoreHandle,
-} from '../storeRuntimeCore';
+} from '../../core/storeRuntimeCore';
 import { applyClosurePiHostSchema } from './hostSchema';
 import { deriveTargetResources as deriveTargetResourcesBase } from './gatewayResourceTargets';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';

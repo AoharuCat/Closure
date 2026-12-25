@@ -25,10 +25,10 @@ import {
 } from '../main/runtime/piDurable/readContextQuestions';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import type { BetterSqliteTransactionContext } from '../main/runtime/piDurable/sqliteAdapter';
-import type { ReadContextProjectFacts } from '../main/runtime/piDurable/readContextProjectFacts';
+import type { ReadContextProjectFacts } from '../main/fs/readContextProjectFacts';
 import { sqliteUsable } from './durableStoreTestHarness';
 import { chapterReadHandler, chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { sceneGraphUpdateHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
 
 describe('Wave 10A Shell Runtime Regression Suite', () => {

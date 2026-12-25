@@ -15,9 +15,7 @@ export interface CloseGuardWindowLike {
 }
 
 export type CloseGuardIpcChannel =
-  | 'app:close-confirmed'
-  | 'app:close-guard-ack'
-  | 'app:close-cancelled';
+  'app:close-confirmed' | 'app:close-guard-ack' | 'app:close-cancelled';
 
 export interface CloseGuardIpcLike {
   on(

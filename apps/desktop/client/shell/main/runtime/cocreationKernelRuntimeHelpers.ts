@@ -25,10 +25,10 @@ import {
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
-} from '../ipc/pathGuard';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
-import { isRestrictedJsonRecord } from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from '../ipc/toolNotify';
+} from '../core/pathGuard';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { isRestrictedJsonRecord } from '../core/restrictedBlockSanitizer';
+import { notifyUI } from '../core/toolNotify';
 import { loadProject } from '../sync';
 import {
   buildDrawVariantKvMessages,

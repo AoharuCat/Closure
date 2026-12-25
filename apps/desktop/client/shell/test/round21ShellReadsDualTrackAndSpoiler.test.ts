@@ -77,7 +77,7 @@ import { closeDb, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
 import { ensureClosureMaterialRatingScopeColumn } from '../main/db/materialIndexer';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { initRepo } from '../main/ipc/gitIpc';
 import {
@@ -98,7 +98,7 @@ import {
 import {
   hasRestrictedFrontmatterDocument,
   stripRestrictedTextBlocks,
-} from '../main/ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../main/core/restrictedBlockSanitizer';
 
 const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

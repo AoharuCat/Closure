@@ -41,13 +41,13 @@ import { getSharedVisualPipelineService } from '../../imageStudio/visualPipeline
 import { detectRatingScopeFromText } from '../../imageStudio/visualProfileDb';
 import { loadProject } from '../../sync/localProjectRepository';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
-import { assertSafePath } from '../pathGuard';
+import { assertSafePath } from '../../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { broadcastVisualEvent, isProposalAdultOnly } from '../visualDirectorAuthHelpers';
-import { isRestrictedAdultRelativePath } from './restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '../../core/restrictedBlockSanitizer';
 import type { ToolHandler } from './types';
 
 function resolveProjectIdSafe(projectDir: string, explicitProjectId?: string): string {

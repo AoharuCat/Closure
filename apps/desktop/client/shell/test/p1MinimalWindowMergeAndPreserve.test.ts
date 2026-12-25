@@ -43,7 +43,7 @@ import {
   allowWritableProjectRoot,
   revokePath,
   revokeWritableProjectRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { deepInquiryReadHandler } from '../main/ipc/toolHandlers/deepInquiryHandlers';
 import {
   applyStorySyncSettingMdPatches,

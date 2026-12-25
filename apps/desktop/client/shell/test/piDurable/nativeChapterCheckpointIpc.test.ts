@@ -52,7 +52,7 @@ vi.mock('../../main/sync', async (original) => ({
   loadProject: (path: string) => JSON.parse(readFileSync(join(path, 'project.yaml'), 'utf8')),
 }));
 import { registerClosureChainIpc } from '../../main/ipc/closureChainIpc';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { closeDb as closeShellDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import {

@@ -5,7 +5,7 @@ vi.mock('node:fs', () => ({
   realpathSync: vi.fn((p: string) => p),
   existsSync: () => false,
 }));
-vi.mock('../../main/ipc/pathGuard', () => ({
+vi.mock('../../main/core/pathGuard', () => ({
   assertWithinProject: vi.fn(),
   assertStrictlyInside: vi.fn(),
   assertWritableSafePath: vi.fn(),
@@ -24,8 +24,8 @@ vi.mock('../../main/runtime/nativeChapterSourceReceipt', () => ({
   nativeChapterSourceMutationSchema: { parse: (value: unknown) => value },
   nativeConsumedFileStateSchema: {},
 }));
-vi.mock('../../main/runtime/nativeConsumedFiles', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/nativeConsumedFiles')>();
+vi.mock('../../main/fs/nativeConsumedFiles', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../main/fs/nativeConsumedFiles')>();
   return {
     ...actual,
     readNativeConsumedFile: vi.fn(() => ({
@@ -48,15 +48,15 @@ vi.mock('../../main/ipc/toolHandlers/chapterHandlers', () => ({
 vi.mock('../../main/sync', () => ({ applyFieldPatchesWithSkipped: vi.fn() }));
 vi.mock('@closure/shared-contracts/fs/atomicWrite', () => ({ atomicWriteFileSync: vi.fn() }));
 vi.mock('../../main/fs/localHistory', () => ({ snapshotToLocalHistory: vi.fn() }));
-vi.mock('../../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/ipc/toolNotify')>();
+vi.mock('../../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../main/core/toolNotify')>();
   return { ...actual, notifyUI: vi.fn() };
 });
 import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { notifyUI } from '../../main/ipc/toolNotify';
-import { assertStrictlyInside, assertWritableSafePath } from '../../main/ipc/pathGuard';
+import { notifyUI } from '../../main/core/toolNotify';
+import { assertStrictlyInside, assertWritableSafePath } from '../../main/core/pathGuard';
 import { reindexSettingMd } from '../../main/db/settingMdIndexer';
 import { chapterWriteHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
 import {
@@ -65,7 +65,7 @@ import {
   nativeSettingFileMutation,
   readNativeChapterProjectDocumentWithSha,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../../main/runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../main/fs/nativeConsumedFiles';
 import { applyFieldPatchesWithSkipped } from '../../main/sync';
 import { applyWorkbenchDescription } from '../../main/ipc/workbenchApply';
 beforeEach(() => {

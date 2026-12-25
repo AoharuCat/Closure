@@ -9,8 +9,8 @@ import {
   type ChapterTrackMetadata,
 } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
-import { buildProjectChapterTrackMap } from '../ipc/showcaseExecutionPolicy';
-import { isRestrictedAdultRelativePath } from '../ipc/toolHandlers/restrictedBlockSanitizer';
+import { buildProjectChapterTrackMap } from '../core/showcaseExecutionPolicy';
+import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
 import { resolveProductionThreeWayEmbedder } from '../graphRag/threeWayProductionBridge';
 import { getDb, isDbOpen, registerManagedDbCloser } from './index';
 import {

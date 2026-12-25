@@ -40,7 +40,7 @@ import {
 } from '../main/db/projectRepository';
 import { reindexRelationGraph } from '../main/db/relationIndexer';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { withProjectLock, isProjectLockHeld } from '../main/fs/projectWriteLock';
 import {
   createCardRelationsPort,

@@ -3,7 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { allowPath, revokePath, getProjectsRoot } from '../main/ipc/pathGuard';
+import { allowPath, revokePath, getProjectsRoot } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 import { createClosureChainIpcNativeFixture } from './closureChainIpcNativeFixture';
 
@@ -194,7 +194,7 @@ import {
   reconcileStaleProjectRuns,
   CHAIN_RUN_LEASE_ID,
 } from '../main/ipc/agentIpc';
-import { normalizeProjectKey } from '../main/ipc/pathGuard';
+import { normalizeProjectKey } from '../main/core/pathGuard';
 
 // Production registers once for the app lifetime（mirror agentIpcStreamEventPayload 形态）。
 registerAgentIpc(() => ({ webContents: { send } }) as unknown as BrowserWindow);

@@ -28,13 +28,13 @@ import {
 } from '../main/db/settingLinkQualification';
 import { scanSettingMdInventory } from '../main/db/settingMdPaths';
 import { parseSettingMd } from '../main/db/settingMd';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import * as vectors from '../main/db/vectorIntegration';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { rmBestEffort } from './rmBestEffort';
-import * as nativeFiles from '../main/runtime/nativeConsumedFiles';
-import * as pathGuard from '../main/ipc/pathGuard';
+import * as nativeFiles from '../main/fs/nativeConsumedFiles';
+import * as pathGuard from '../main/core/pathGuard';
 import { getLogger } from '../main/logger';
 import * as yaml from 'yaml';
 

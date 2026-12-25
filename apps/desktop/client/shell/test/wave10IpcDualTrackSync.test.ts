@@ -68,11 +68,11 @@ import { closeProjectSqliteDatabase, openProjectSqliteDatabase } from '../main/d
 import { listForeshadowItems } from '../main/foreshadow/foreshadowLedgerService';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { commitSimTick, listActorAgendaClocks } from '../main/db/worldSimV2Repository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_PROJECT_ID_CONST,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerWorldSimV2Ipc } from '../main/ipc/worldSimV2Ipc';
 import { registerCocreationKernelIpc } from '../main/ipc/cocreationKernelIpc';
 import { createCocreationKernelService } from '../main/runtime/cocreationKernelService';

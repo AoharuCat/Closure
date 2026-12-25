@@ -34,7 +34,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
 import { LEGACY_WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { assertWorkbenchWriteGuard } from '../runtime/piDurable/workbenchWriteGuard';
+import { assertWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
 import { assertNoPendingNativeRestore } from '../runtime/piDurable/nativeRestoreReceipt';
 import { pendingClosurePiStorageOpen } from '../runtime/piDurable/storage';
@@ -190,7 +190,7 @@ function enqueue<T>(
           const shadowCtx = await resolveShadowWorkspaceForLock(projectDir);
           if (shadowCtx) {
             const { assertNotShowcaseSandboxWrite } = await import(
-              '../ipc/showcaseExecutionPolicy'
+              '../core/showcaseExecutionPolicy'
             );
             assertNotShowcaseSandboxWrite({
               projectDir: shadowCtx.mainProjectPath,

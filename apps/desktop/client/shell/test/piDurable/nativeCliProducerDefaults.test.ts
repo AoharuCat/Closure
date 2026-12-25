@@ -99,7 +99,7 @@ import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
 } from '@closure/desktop-agent';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import {
   openClosureDialogueHost,

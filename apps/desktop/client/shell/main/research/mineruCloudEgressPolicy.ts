@@ -75,7 +75,7 @@ export async function isPdfTargetAdultRestricted(input: {
   if (!projectDir) return false;
 
   const { readWritingRulesBookProfile, resolveProjectEffectiveRatingTrack } = await import(
-    '../ipc/showcaseExecutionPolicy'
+    '../core/showcaseExecutionPolicy'
   );
   if (readWritingRulesBookProfile(projectDir) === 'adult_native_r18') return true;
   const trackDecision = resolveProjectEffectiveRatingTrack(projectDir);
@@ -83,7 +83,7 @@ export async function isPdfTargetAdultRestricted(input: {
 
   if (!input.filePath) return false;
   const { collectProjectAdultMaterialRelKeys, isProjectFileAdultRestricted } = await import(
-    '../ipc/toolHandlers/restrictedBlockSanitizer'
+    '../core/restrictedBlockSanitizer'
   );
   const projectRoot = existsSync(projectDir)
     ? realpathSync.native(path.resolve(projectDir))
@@ -140,7 +140,7 @@ export async function evaluateMineruCloudEgressPolicy(input: {
 }): Promise<MineruCloudEgressDecision> {
   if (input.mode !== 'online') return { allowed: true };
   if (input.projectDir?.trim()) {
-    const { isShowcaseSandboxTarget } = await import('../ipc/showcaseExecutionPolicy');
+    const { isShowcaseSandboxTarget } = await import('../core/showcaseExecutionPolicy');
     if (isShowcaseSandboxTarget({ projectDir: input.projectDir })) {
       return {
         allowed: false,

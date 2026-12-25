@@ -115,7 +115,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   };
 });
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { handleToolExecute, listRegisteredTools } from '../main/ipc/toolExecution';
 import {
   WORKBENCH_DISCUSSION_READ_TOOLS,

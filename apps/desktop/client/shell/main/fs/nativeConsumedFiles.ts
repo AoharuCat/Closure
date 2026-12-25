@@ -1,20 +1,10 @@
 import { createHash } from 'node:crypto';
-import { z } from 'zod';
 import { isUtf8 } from 'node:buffer';
-import {
-  closeSync,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readdirSync,
-  readSync,
-  type BigIntStats,
-} from 'node:fs';
-import path from 'node:path';
-import type { PiNativeConsumedFileState, PiNativeSettingSource } from '@closure/shared-contracts';
-import { deriveSettingId, parseSettingMd } from '../db/settingMd';
-import { assertWithinProject } from '../ipc/pathGuard';
-import { migratedProjectOperand } from '../fs/identityMigrationProof';
+import { closeSync, fstatSync, lstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
+import { z } from 'zod';
+import type { PiNativeConsumedFileState } from '@closure/shared-contracts';
+import { assertWithinProject } from '../core/pathGuard';
+import { migratedProjectOperand } from './identityMigrationProof';
 
 export const nativeConsumedFileStateSchema = z
   .object({
@@ -57,6 +47,7 @@ export function readNativeConsumedFile(
   if (projectPath !== undefined) filePath = migratedProjectOperand(filePath, projectPath);
   let link: ReturnType<typeof lstatSync>;
   try {
+    // sync-fs-allow: moved-security-guard
     link = lstatSync(filePath);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
@@ -65,8 +56,10 @@ export function readNativeConsumedFile(
   }
   if (!link.isFile() || link.isSymbolicLink() || link.nlink !== 1)
     throw new Error('native-consumed-file-kind-unsupported');
+  // sync-fs-allow: moved-security-guard
   const fd = openSync(filePath, 'r');
   try {
+    // sync-fs-allow: moved-security-guard
     const before = fstatSync(fd, { bigint: true });
     if (!before.isFile() || before.nlink !== 1n || before.size > BigInt(BYTE_LIMIT))
       throw new Error('native-consumed-file-window-unsupported');
@@ -74,12 +67,15 @@ export function readNativeConsumedFile(
     let count = 0;
     while (count <= BYTE_LIMIT) {
       const buffer = Buffer.allocUnsafe(Math.min(64 * 1024, BYTE_LIMIT + 1 - count));
+      // sync-fs-allow: moved-security-guard
       const read = readSync(fd, buffer, 0, buffer.length, null);
       if (read === 0) break;
       chunks.push(buffer.subarray(0, read));
       count += read;
     }
+    // sync-fs-allow: moved-security-guard
     const after = fstatSync(fd, { bigint: true });
+    // sync-fs-allow: moved-security-guard
     const current = lstatSync(filePath, { bigint: true });
     if (
       count > BYTE_LIMIT ||
@@ -101,56 +97,7 @@ export function readNativeConsumedFile(
       },
     };
   } finally {
+    // sync-fs-allow: moved-security-guard
     closeSync(fd);
   }
-}
-
-/** Complete bounded settings inventory; absence is factual only for this exact original capture. */
-export function captureNativeSettingSources(projectPath: string): readonly PiNativeSettingSource[] {
-  const result: PiNativeSettingSource[] = [];
-  const ids = new Set<string>();
-  let total = 0;
-  const visit = (directory: string, depth: number) => {
-    assertWithinProject(projectPath, directory);
-    if (depth > 16) throw new Error('native-setting-source-depth-unsupported');
-    let stat: ReturnType<typeof lstatSync>;
-    try {
-      stat = lstatSync(directory);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT' && depth === 0) return;
-      throw error;
-    }
-    if (!stat.isDirectory() || stat.isSymbolicLink())
-      throw new Error('native-setting-source-directory-unsupported');
-    for (const name of readdirSync(directory).sort()) {
-      const filePath = path.join(directory, name);
-      assertWithinProject(projectPath, filePath);
-      const child = lstatSync(filePath);
-      if (child.isSymbolicLink()) throw new Error('native-setting-source-link-unsupported');
-      if (child.isDirectory()) {
-        visit(filePath, depth + 1);
-        continue;
-      }
-      if (!name.toLowerCase().endsWith('.md')) continue;
-      if (result.length >= 4096) throw new Error('native-setting-source-window-unsupported');
-      const read = readNativeConsumedFile(filePath, projectPath);
-      if (read.bytes === null) throw new Error('native-setting-source-disappeared');
-      total += read.bytes.length;
-      if (total > 64 * 1024 * 1024) throw new Error('native-setting-source-window-unsupported');
-      const settingId = deriveSettingId(
-        name,
-        parseSettingMd(read.bytes.toString('utf8')).frontmatter,
-      );
-      if (!settingId || ids.has(settingId))
-        throw new Error('native-setting-source-identity-ambiguous');
-      ids.add(settingId);
-      result.push({
-        settingId,
-        relativePath: path.relative(projectPath, filePath).replace(/\\/g, '/'),
-        source: read.source,
-      });
-    }
-  };
-  visit(path.join(projectPath, 'settings'), 0);
-  return result;
 }

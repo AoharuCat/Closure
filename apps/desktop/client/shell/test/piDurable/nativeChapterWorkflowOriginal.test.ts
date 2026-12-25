@@ -122,7 +122,7 @@ import {
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const projects: string[] = [];
 const hosts: ClosureDialogueHost[] = [];

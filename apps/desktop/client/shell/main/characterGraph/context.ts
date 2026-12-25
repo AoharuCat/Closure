@@ -40,16 +40,16 @@ import {
 } from '../db/worldStateRepository';
 import { readCardSchemaOptionalSync } from '../ipc/toolHandlers/cardSchemaAndGraphHandlers';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
 import { narrowDualTrackDocSchema, narrowGraphContextDocSchema } from './readonlyGraphState';
 import { graphSelectionProjection } from './selectionIdentity';

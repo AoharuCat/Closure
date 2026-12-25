@@ -49,8 +49,8 @@ vi.mock('../main/db/sqliteVecVectorStore', () => ({
 
 import { createAgyBridgeRegistry, type BridgeSessionRecord } from '../main/ipc/agyBridge';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { ShowcaseSandboxReadonlyError } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { ShowcaseSandboxReadonlyError } from '../main/core/showcaseExecutionPolicy';
 import {
   ACP_BOUNDARY_ENDED_CANCEL_REASON,
   createAntigravityAcpAdapter,
@@ -73,7 +73,7 @@ import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { BetterSqliteAdapter } from '../main/runtime/piDurable/sqliteAdapter';
 import { readWorkbenchMessageReceipt } from '../main/runtime/piDurable/workbenchMessages';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../main/core/storeRuntimeCore';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 import { rmBestEffort } from './rmBestEffort';

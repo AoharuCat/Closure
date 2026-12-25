@@ -58,7 +58,7 @@ import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter'
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
 import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
 import { nativeSubmissionBinding } from '../../main/runtime/piDurable/boundary';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import {
   exactLoopbackFetch,

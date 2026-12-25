@@ -74,7 +74,7 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
 }));
 vi.mock('../../main/ipc/projectFileIpc', () => ({ registerProjectFileIpc: vi.fn() }));
 vi.mock('../../main/ipc/projectMetaIpc', () => ({ registerProjectMetaIpc: vi.fn() }));
-vi.mock('../../main/ipc/toolNotify', () => ({
+vi.mock('../../main/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(),
@@ -91,7 +91,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', async (original) => ({
 
 import { closeDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { registerProjectIpc } from '../../main/ipc/projectIpc';
 import { registerScenePlanIpc } from '../../main/ipc/scenePlanIpc';
 import { registerFieldSyncIpc } from '../../main/ipc/fieldSyncIpc';

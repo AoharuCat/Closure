@@ -56,10 +56,10 @@ vi.mock('electron', () => ({
     { fromWebContents: vi.fn(() => undefined) },
   ),
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   authorizedNativeProject: boundary.authorize,
 }));
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   allowRevealableFile: boundary.allowRevealableFile,
   assertWritableSafePath: boundary.assertWritableSafePath,
   assertExternalSaveDialogPath: boundary.assertExternalSaveDialogPath,
@@ -67,7 +67,7 @@ vi.mock('../main/ipc/pathGuard', () => ({
   assertWithinProject: boundary.assertWithinProject,
   isSafePath: boundary.isSafePath,
 }));
-vi.mock('../main/ipc/showcaseExecutionPolicy', () => ({
+vi.mock('../main/core/showcaseExecutionPolicy', () => ({
   assertNotShowcaseSandboxWrite: boundary.assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject: boundary.assertSenderBoundToProject,
   resolveSenderActiveProjectScope: boundary.resolveSenderActiveProjectScope,

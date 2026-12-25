@@ -17,17 +17,17 @@ import {
 } from '../db/projectDatabase';
 import { runWithinProjectLock } from '../fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { sendMaterialChanged } from '../ipc/materialNotify';
-import { assertWithinProject, assertWritableSafePath } from '../ipc/pathGuard';
+import { sendMaterialChanged } from '../core/materialNotify';
+import { assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedAdultRelativePath,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { getLogger } from '../logger';
 import {
   expandCjkSubTerms,

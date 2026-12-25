@@ -1578,8 +1578,7 @@ export interface SpatialLadderMetrics {
 }
 
 export type SpatialLadderChapterFactsInput =
-  | ReadonlyMap<number, DeconFacts>
-  | ReadonlyArray<{ chapterIndex: number; facts: DeconFacts }>;
+  ReadonlyMap<number, DeconFacts> | ReadonlyArray<{ chapterIndex: number; facts: DeconFacts }>;
 
 function normalizeChapterFactsList(
   input: SpatialLadderChapterFactsInput,

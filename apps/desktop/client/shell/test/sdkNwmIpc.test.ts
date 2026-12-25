@@ -29,7 +29,7 @@ vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
 vi.mock('../main/graphRag/nativeAuthority', () => ({
   buildSdkNwmIndex: (input: unknown) => fixture.build(input),
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   captureAuthorizedNativeProject: (_event: unknown, projectPath: string) => {
     const association = fixture.association;
     return {
@@ -42,7 +42,7 @@ vi.mock('../main/ipc/nativeProjectAuthority', () => ({
   },
 }));
 import { registerSdkNwmIpc } from '../main/ipc/sdkNwmIpc';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 
 function setup() {
   const frame = { url: 'file:///closure/index.html' };

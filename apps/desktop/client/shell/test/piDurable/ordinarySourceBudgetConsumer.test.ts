@@ -120,7 +120,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 }));
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';

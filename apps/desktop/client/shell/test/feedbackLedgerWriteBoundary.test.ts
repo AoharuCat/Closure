@@ -28,7 +28,7 @@ vi.mock('../main/fs/projectWriteLock', () => ({
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 import { feedbackLedgerWriteHandler } from '../main/ipc/toolHandlers/feedbackLedgerHandlers';
-import { withWorkbenchWriteGuard } from '../main/runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../main/core/workbenchWriteGuard';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 function context(controller = new AbortController()): ToolHandlerContext {

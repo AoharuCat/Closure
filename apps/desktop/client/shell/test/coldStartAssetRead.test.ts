@@ -35,8 +35,8 @@ vi.mock('electron', () => ({
 vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: mocks.warn, debug: mocks.debug, info: mocks.info, error: mocks.error }),
 }));
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return { ...actual, notifyUI: mocks.notifyUI };
 });
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => {
@@ -61,7 +61,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { closeDb, getDb, isDbOpen } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 
 const SAMPLE_CARDS_YAML = [

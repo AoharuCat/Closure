@@ -24,7 +24,7 @@ import {
   type LocalLlamaResourceRoots,
 } from '../main/model/localLlama/resources';
 import { LocalLlamaOwner, type LocalLlamaRegistration } from '../main/model/localLlama/owner';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { dispatchNativeDecisionHttp } from '../main/runtime/piDurable/nativeDecisionHttp';
 import {
   createNativeDecisionExecutor,

@@ -73,11 +73,11 @@ import {
   allowReadableStaticRoot,
   clearTransientFileGrants,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { createHostEnhancedAndChapterSupport } from '../main/runtime/piDurable/dialogueHost/hostEnhancedAndChapterSupport';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 

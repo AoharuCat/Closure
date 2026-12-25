@@ -3,7 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const { handle, warn, info, error, send, runtimeState } = vi.hoisted(() => ({

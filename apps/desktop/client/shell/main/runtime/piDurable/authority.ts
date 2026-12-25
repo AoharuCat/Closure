@@ -1148,9 +1148,8 @@ export class ClosurePiAuthority {
 }
 
 /** 新决定 id 的便捷铸造（宿主侧；无全局状态）。 */
-export function newDecisionId(): string {
-  return `decision-${randomUUID()}`;
-}
+import { newDecisionId } from '../../core/piDurableLeafErrors';
+export { newDecisionId };
 
 function evaluateNativeAuthority(
   defaults: { defaultOwnerScope?: PiNativeOwnerScope; now: () => number },

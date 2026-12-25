@@ -8,7 +8,7 @@
  */
 import { app, type BrowserWindow } from 'electron';
 import { z } from 'zod';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {

@@ -66,7 +66,7 @@ import {
   initProjectsRoot,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   resolveCreateParent,
   validateNewProjectParent,
@@ -76,7 +76,7 @@ import {
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
   hasSenderProjectBootstrapGrant,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 
 let tmpBase = '';
 let projectsRoot = '';

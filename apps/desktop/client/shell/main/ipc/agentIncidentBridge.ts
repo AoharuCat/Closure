@@ -36,7 +36,7 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 const STUB_AGENT_NAMES = new Set(['chapter-chain-dogfood', 'chapter-reextract']);
 

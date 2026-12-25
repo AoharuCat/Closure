@@ -38,7 +38,7 @@ import {
   createNode,
 } from '../main/ipc/gitIpc';
 import { createGitRestoreCoordinator } from '../main/ipc/gitRestoreCoordinator';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { getDb, closeDb } from '../main/db';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import {

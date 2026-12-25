@@ -18,10 +18,7 @@ import type { ResearchNetConfig } from '@closure/shared-contracts';
 export { runWithAuthProxyIdleTimeout };
 
 export type AuthProxyErrorCode =
-  | 'invalid-url'
-  | 'insecure-protocol'
-  | 'invalid-proxy'
-  | 'network-failed';
+  'invalid-url' | 'insecure-protocol' | 'invalid-proxy' | 'network-failed';
 
 /**
  * Sanitized auth transport error. Never embeds tokens, request bodies, query

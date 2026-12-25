@@ -11,7 +11,7 @@ import {
   isShowcaseSandboxReadonlyError,
   resolveSenderActiveProjectScope,
   type SenderActiveProjectScope,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,

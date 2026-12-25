@@ -38,8 +38,8 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../showcaseExecutionPolicy';
-import { notifyUI } from '../toolNotify';
+} from '../../core/showcaseExecutionPolicy';
+import { notifyUI } from '../../core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,

@@ -11,7 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 import {
   PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,

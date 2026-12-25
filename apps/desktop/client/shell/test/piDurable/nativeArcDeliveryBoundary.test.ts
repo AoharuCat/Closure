@@ -47,7 +47,7 @@ import { closeDb } from '../../main/db/index';
 import { ensureProject } from '../../main/db/projectRepository';
 import { arcSummaryHistoryProjection } from '../../main/db/arcSummaryQualification';
 import { listLatestArcSummaries } from '../../main/db/arcSummaryRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { chapterReadHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
 import { recordArcAuditHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
 import {

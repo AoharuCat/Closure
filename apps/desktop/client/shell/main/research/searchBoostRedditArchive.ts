@@ -12,11 +12,7 @@ export const REDDIT_MAX_PAGES = 6;
 export const REDDIT_MAX_SCOPES = 5;
 export const REDDIT_DEFAULT_WINDOW_DAYS = 30;
 export type ArchiveOp =
-  | 'posts/search'
-  | 'posts/ids'
-  | 'comments/search'
-  | 'comments/ids'
-  | 'comments/tree';
+  'posts/search' | 'posts/ids' | 'comments/search' | 'comments/ids' | 'comments/tree';
 
 /** One process-wide queue, including all searchers and readers. */
 let nextStart = 0;

@@ -461,7 +461,7 @@ vi.mock('../main/ipc/toolHandlers/onlineMaterial', async (importOriginal) => {
 });
 
 import { createMaterialIpcHandlers, registerMaterialIpc } from '../main/ipc/materialIpc';
-import { sendMaterialChanged } from '../main/ipc/materialNotify';
+import { sendMaterialChanged } from '../main/core/materialNotify';
 import {
   getMaterialRow,
   registerMaterial as registerMaterialActual,
@@ -470,8 +470,8 @@ import { onlineStemForUrl, onlineTruncationNote } from '../main/ipc/toolHandlers
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
-import { allowPath, issueTransientFileGrant } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, issueTransientFileGrant } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import {
   __clearMaterialLLMCoreForTest,
   materialIdFor,

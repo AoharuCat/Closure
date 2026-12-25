@@ -29,7 +29,7 @@ vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
 import { BrowserResearchRuntime } from '../main/research/browser/runtime';
 import { launchOwnedChromium } from '../main/research/browser/chromium';
 import type { OwnedChromium } from '../main/research/browser/chromium';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 const html = `<!doctype html><meta charset="utf-8"><style>
 body{font:22px sans-serif;background:#162b38;color:#cceedd;margin:20px}button,input{font:inherit}

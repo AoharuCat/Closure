@@ -5,8 +5,8 @@ import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import { getProject } from '../../db/projectRepository';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { assertWithinProject, assertWritableSafePath } from '../../ipc/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../ipc/showcaseExecutionPolicy';
+import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
 import { ingestMaterial } from '../../ipc/toolHandlers/materialIngest';
 import {
   mergeSearchHits,

@@ -161,7 +161,7 @@ import {
   encodeRawPixelsToPng,
   hasPngStealthPayloadSync,
 } from '../main/imageStudio/visualPixelCodec';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   DOC_ZIP_MAX_SINGLE_ENTRY_BYTES,
   extractEpubText,

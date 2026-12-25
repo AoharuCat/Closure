@@ -68,8 +68,8 @@ import {
   initProjectsRoot,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import {
   MAX_VPACK_IMPORT_BYTES,
   broadcastVisualEvent,

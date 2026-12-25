@@ -6,9 +6,9 @@ import { closeAllDbs } from '../main/db/index';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
-import { subscribeToolEventsInternal, type ToolEvent } from '../main/ipc/toolNotify';
+} from '../main/core/showcaseExecutionPolicy';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import { subscribeToolEventsInternal, type ToolEvent } from '../main/core/toolNotify';
 import { SecurityMiddlewareError } from '../main/security/securityAndScopeMiddleware';
 import {
   HindsightDualTrackViolationError,

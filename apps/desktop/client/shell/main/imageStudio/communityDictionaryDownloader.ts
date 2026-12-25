@@ -40,9 +40,9 @@ import {
   consumeTransientFileGrantForPath,
   issueTransientFileGrant,
   type TransientFileGrant,
-} from '../ipc/pathGuard';
+} from '../core/pathGuard';
 import { isSensitiveImportSource } from '../ipc/projectFileIpc';
-import { isRestrictedAdultRelativePath } from '../ipc/toolHandlers/restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
 import { assertPublicHttpUrl } from '../research/netGuard';
 import {
   downloadVerifiedArtifactToBuffer,

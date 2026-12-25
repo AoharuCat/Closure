@@ -31,13 +31,13 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: () => (f.association ? f.path : undefined),
   getSenderWatchedProjectAssociation: () => f.association,
 }));
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   assertSafePath: vi.fn(),
   assertWithinProject: (a: string, b: string) => {
     if (a !== b) throw new Error('mismatch');
   },
 }));
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { assertNativeEnhancedAuthorAction } from '../main/runtime/piDurable/nativeEnhancedAuthorAction';
 import { registerEnhancedGenerationRuntimeIpc } from '../main/ipc/enhancedGenerationRuntimeIpc';
 

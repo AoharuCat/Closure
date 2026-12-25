@@ -8,7 +8,7 @@ import {
 } from '@closure/shared-contracts';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { nativeConsumedFileStateSchema } from '../runtime/nativeConsumedFiles';
+import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import { getProjectById } from './projectRepository';
 
 /** This proof describes only deterministic author-graph materialization, never historical events or write permission. */

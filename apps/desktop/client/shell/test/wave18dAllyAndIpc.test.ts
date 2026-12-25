@@ -59,7 +59,7 @@ vi.mock('../main/runtime/deepInquiry/novelContextTools', async () => {
   };
 });
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerCraftIpc } from '../main/ipc/craftIpc';
 import {
   buildExpertProfileCatalogForIpc,

@@ -163,7 +163,7 @@ vi.mock('../../main/db/projectRepository', () => ({
   listProjects: () => [],
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { isDbOpen, openManagedSqliteDatabase } from '../../main/db';
 import { registerDeepInquiryIpc, unregisterDeepInquiryIpc } from '../../main/ipc/deepInquiryIpc';

@@ -48,7 +48,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
     throw new Error('no real provider');
   },
 }));
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import { ensureProject, getProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
@@ -58,7 +58,7 @@ import {
   readNativeChapterWorldSource,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { chapterWriteHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
-import { withWorkbenchWriteGuard } from '../../main/runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../../main/core/workbenchWriteGuard';
 import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,

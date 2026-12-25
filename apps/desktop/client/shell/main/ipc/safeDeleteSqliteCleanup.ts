@@ -24,7 +24,10 @@ import type {
   HindsightSource,
 } from '@closure/shared-contracts';
 import { loadProject } from '../sync/localProjectRepository';
-import { assertNotShowcaseSandboxWrite, isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import {
+  assertNotShowcaseSandboxWrite,
+  isShowcaseSandboxTarget,
+} from '../core/showcaseExecutionPolicy';
 
 export interface BackedUpSqliteRowsEntry {
   table: string;

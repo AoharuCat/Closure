@@ -26,7 +26,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     return transport.generate();
   },
 }));
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { closeDb } from '../main/db';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';

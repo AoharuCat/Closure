@@ -5,10 +5,7 @@ import {
 } from '@closure/shared-contracts';
 
 export type HighConflictBias =
-  | 'prefer_replace'
-  | 'conservative_skip'
-  | 'inherit_writer_yield'
-  | 'forbid_replace';
+  'prefer_replace' | 'conservative_skip' | 'inherit_writer_yield' | 'forbid_replace';
 
 export interface RoleArchetypeSpec {
   readonly role: TavernRoleArchetype;

@@ -94,7 +94,7 @@ vi.mock('../main/db/worldStateMaterialize', () => ({
 vi.mock('../main/sync', () => ({ loadProject: misc.loadProject }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: misc.warn, info: misc.info }) }));
 // 发射面 mock（三写入口断言 kind+载荷用）；真模块行为经 vi.importActual 单测（见末段 describe）。
-vi.mock('../main/ipc/worldNotify', () => ({
+vi.mock('../main/core/worldNotify', () => ({
   WORLD_CHANGED_CHANNEL: 'world:changed',
   sendWorldChanged: misc.sendWorldChanged,
 }));
@@ -753,9 +753,9 @@ describe('sendWorldChanged 广播器（真模块）', () => {
       { webContents: { send: send1 } },
       { webContents: { send: send2 } },
     ]);
-    const actual =
-      await vi.importActual<typeof import('../main/ipc/worldNotify')>('../main/ipc/worldNotify');
-
+    const actual = await vi.importActual<typeof import('../main/core/worldNotify')>(
+      '../main/core/worldNotify',
+    );
     const payload = {
       projectId: '00001',
       kind: 'slice-written' as const,
@@ -771,9 +771,9 @@ describe('sendWorldChanged 广播器（真模块）', () => {
     electron.getAllWindows.mockImplementation(() => {
       throw new Error('BrowserWindow unavailable');
     });
-    const actual =
-      await vi.importActual<typeof import('../main/ipc/worldNotify')>('../main/ipc/worldNotify');
-
+    const actual = await vi.importActual<typeof import('../main/core/worldNotify')>(
+      '../main/core/worldNotify',
+    );
     expect(() => actual.sendWorldChanged({ projectId: 'p', kind: 'reset' })).not.toThrow();
     expect(misc.warn).toHaveBeenCalled();
   });
@@ -787,9 +787,9 @@ describe('sendWorldChanged 广播器（真模块）', () => {
       { webContents: { send: send1 } },
       { webContents: { send: send2 } },
     ]);
-    const actual =
-      await vi.importActual<typeof import('../main/ipc/worldNotify')>('../main/ipc/worldNotify');
-
+    const actual = await vi.importActual<typeof import('../main/core/worldNotify')>(
+      '../main/core/worldNotify',
+    );
     expect(() => actual.sendWorldChanged({ projectId: 'p', kind: 'amendment' })).not.toThrow();
     expect(send2).toHaveBeenCalledWith('world:changed', { projectId: 'p', kind: 'amendment' });
   });

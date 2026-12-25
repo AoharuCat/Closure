@@ -1,6 +1,9 @@
 import type { CreateSessionInput, WorkflowRuntime } from '@closure/desktop-agent';
 import type { WorkbenchAuthority } from '@closure/shared-contracts';
-import { isShowcaseSandboxReadonlyError, isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import {
+  isShowcaseSandboxReadonlyError,
+  isShowcaseSandboxTarget,
+} from '../core/showcaseExecutionPolicy';
 
 type BootstrapSession = {
   id: string;

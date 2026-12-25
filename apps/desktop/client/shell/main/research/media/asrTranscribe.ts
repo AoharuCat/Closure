@@ -12,7 +12,7 @@ import {
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { readModelConfigFromDisk } from '../../ipc/configIpc';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { systemFetch } from '../../net/systemFetch';
 import { activeChildGroups } from '../../platform/activeChildGroups';
 import { getHydratedPosixPath } from '../../platform/macosShellPath';

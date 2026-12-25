@@ -7,7 +7,7 @@ import {
   STYLE_EXEMPLAR_SCENE_TYPES,
   styleExemplarSceneTypeSchema,
 } from '@closure/shared-contracts';
-import { mapChaptersToBlockRanges } from '../ipc/toolHandlers/materialParagraphMap';
+import { mapChaptersToBlockRanges } from '../core/materialParagraphMap';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 
 export const EXEMPLAR_WINDOW_MIN_CHARS = 1_500;

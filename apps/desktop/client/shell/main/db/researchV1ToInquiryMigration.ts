@@ -76,10 +76,7 @@ export const LEGACY_RESEARCH_V1_TABLES = [
 ] as const;
 
 export type ResearchV1MigrationStatus =
-  | 'skipped-sandbox'
-  | 'no-legacy-db'
-  | 'already-migrated'
-  | 'migrated';
+  'skipped-sandbox' | 'no-legacy-db' | 'already-migrated' | 'migrated';
 
 export interface ResearchV1MigrationResult {
   readonly status: ResearchV1MigrationStatus;

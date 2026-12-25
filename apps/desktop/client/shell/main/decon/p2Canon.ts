@@ -33,7 +33,7 @@ import {
   DEFAULT_TERM_REGEX_CHUNK_SIZE,
   compileChunkedTermRegexes,
   mapBlocksToChapterIndex,
-} from '../ipc/toolHandlers/materialParagraphMap';
+} from '../core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,

@@ -57,9 +57,9 @@ import {
   sanitizeProbeErrorMessage,
 } from '../main/ipc/modelCapabilityProbeIpc';
 import { runWritingRulesDryRunForProject } from '../main/ipc/writingRulesDryRunIpc';
-import { allowWritableProjectRoot, initProjectsRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, initProjectsRoot } from '../main/core/pathGuard';
 import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
-import { ShowcaseSandboxReadonlyError } from '../main/ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../main/core/showcaseExecutionPolicy';
 
 const NOOP_POST_WRITE = {
   publishDerivedSourceFile: async () => {},

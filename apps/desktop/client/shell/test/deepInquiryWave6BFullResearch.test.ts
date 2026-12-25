@@ -6,7 +6,7 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { serializeAtlasDocument, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   buildWikiCacheKey,
   getResearchCacheEntry,

@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyAtlas, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { saveAtlasPng, type AtlasPngExportImage } from '../main/atlas/fileIo';
 import {
   ATLAS_IMAGE_LIMITS,

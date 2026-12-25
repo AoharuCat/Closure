@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { LocalResources } from '../../runtime/localResources';
+import type { LocalResources } from '../../core/localResources';
 import { createSharedFlight, type SharedFlight } from '../../research/searchBoostFlight';
 import {
   LocalRerankCleanupError,

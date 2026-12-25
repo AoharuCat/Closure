@@ -6,7 +6,7 @@ import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../fs/proje
 import { getLogger } from '../logger';
 import { noteSemanticCheckpointCommitted } from './backupScheduler';
 import { currentBranch, getGitRoot, isGitRepo, stageChangedFiles, statusCount } from './gitIpc';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '../core/toolNotify';
 
 export type MilestoneCheckpointCategory =
   | 'milestone'

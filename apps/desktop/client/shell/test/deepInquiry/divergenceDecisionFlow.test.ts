@@ -29,7 +29,7 @@ vi.mock('../../main/ipc/agentIpc', () => ({
   }),
 }));
 
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { subscribeDeepInquiryEvents } from '../../main/runtime/deepInquiry/eventBus';
 import {
   createInquiryRun,

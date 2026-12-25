@@ -10,7 +10,7 @@ import { listProjects } from '../../db/projectRepository';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { sanitizeIncidentText } from '../../observability/runtimeIncidentInbox';
 import {
   rehydrateShadowWorkspaceRegistration,

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { getProject } from '../../db/projectRepository';
 import { resolveReadCharacterSubject } from '../../db/retrievalIdentity';
-import { readReadContextProjectFacts } from './readContextProjectFacts';
+import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 
 /** Stable card-to-world identities form part of the frozen native source witness. */
 export function readQualifiedReadContextFacts(projectPath: string) {

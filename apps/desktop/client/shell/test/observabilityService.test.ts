@@ -10,7 +10,7 @@ import {
   type SafeLogRecord,
 } from '@closure/shared-contracts';
 import { ObservationService } from '../main/observability/service';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { sha256 } from '../main/observability/files';
 
 const json = (value: unknown) =>

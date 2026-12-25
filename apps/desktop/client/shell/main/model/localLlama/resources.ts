@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, lstatSync, realpathSync } from 'node:fs';
 import { lstat, open, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { assertPathChainLinkFreeUnderBase } from '../linuxCanonicalRootGuard';
 import { LocalLlamaError, localLlamaCatalogSchema, type LocalLlamaCatalog } from './catalog';
 import {

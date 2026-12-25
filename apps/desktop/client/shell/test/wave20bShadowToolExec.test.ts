@@ -31,14 +31,14 @@ import {
   projectDocumentSchema,
 } from '@closure/shared-contracts';
 import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 import {
   executeShadowBranchToolCall,
   isShadowWorkspacePath,
 } from '../main/ipc/shadowToolExecution';
-import { resolveProjectEffectiveRatingTrack } from '../main/ipc/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../main/core/showcaseExecutionPolicy';
 import { handleToolExecute, listRegisteredTools } from '../main/ipc/toolExecution';
-import { notifyUI, subscribeToolEventsInternal } from '../main/ipc/toolNotify';
+import { notifyUI, subscribeToolEventsInternal } from '../main/core/toolNotify';
 import {
   cleanupShadowBranchWorkspace,
   createShadowBranchWorkspace,
@@ -53,7 +53,7 @@ import {
   acquireProjectHindsightDbForRead,
   closeAllHindsightDbs,
 } from '../main/runtime/hindsight/store';
-import { withWorkbenchWriteGuard } from '../main/runtime/piDurable/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '../main/core/workbenchWriteGuard';
 import { loadProject, saveProject } from '../main/sync';
 
 function createTempProject(rootDir: string, name: string): string {

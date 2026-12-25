@@ -46,16 +46,16 @@ import {
   issueTransientFileGrant,
   normalizeProjectKey,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { validatePrivateProfileRoot } from '../main/bootstrap/privateProfile';
 import { projectWriteKey } from '../main/fs/projectWriteLock';
 import { registerSelfWrite, unwatchProject, watchProject } from '../main/fs/projectWatcher';
 import * as watchFactory from '../main/fs/watchFactory';
-import * as toolNotify from '../main/ipc/toolNotify';
+import * as toolNotify from '../main/core/toolNotify';
 import {
   isRestrictedAdultRelativePath,
   normalizeComparableRelPath,
-} from '../main/ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../main/core/restrictedBlockSanitizer';
 import { assertValidProjectAssetRelativePath } from '../main/imageStudio/visualDiskScanAuthority';
 import { captureManuscriptExportSnapshot } from '../main/fs/manuscriptExportSnapshot';
 import { fetchClosureFile, relativeIfInside } from '../main/orisonFileProtocol';

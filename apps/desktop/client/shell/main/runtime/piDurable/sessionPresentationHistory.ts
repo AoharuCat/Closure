@@ -7,7 +7,7 @@ import type {
   PiNativeSessionHistoryInput,
   PiNativeSessionHistoryResult,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../ipc/pathGuard';
+import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
 import {
   collectRefusalRollbackOmittedIdsFromRows,
   REFUSAL_ROLLBACK_OMIT_KIND,

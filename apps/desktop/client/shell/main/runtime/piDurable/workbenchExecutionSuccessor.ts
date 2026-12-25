@@ -6,7 +6,7 @@ import {
   workbenchRequestSchemas,
 } from '@closure/shared-contracts';
 import type { Json, WorkbenchAuthority } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import { WORKBENCH_ANSWER_KIND, WORKBENCH_QUESTION_KIND } from './workbenchAuthority';

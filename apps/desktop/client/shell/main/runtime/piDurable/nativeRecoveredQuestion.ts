@@ -3,7 +3,7 @@ import {
   type PiNativeRecoveredAuthorQuestion,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import { readRecoveredReadContext } from './readContextQuestions';
 import { readQualifiedReadContextFacts as readReadContextProjectFacts } from './readQualifiedReadContextFacts';

@@ -97,9 +97,9 @@ import {
 } from '../main/db/catalogRepository';
 import { upsertFeedbackLedger } from '../main/db/feedbackLedgerRepository';
 import { upsertArcSummary } from '../main/db/arcSummaryRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { isProjectLockHeld } from '../main/fs/projectWriteLock';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import {
   cardSchemaReadHandler,
   cardSchemaUpdateHandler,

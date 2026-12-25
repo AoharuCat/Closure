@@ -1,6 +1,6 @@
 import { createEmptyProjectDocument } from '../main/sync';
-import { allowPath } from '../main/ipc/pathGuard';
-import { readReadContextProjectFacts } from '../main/runtime/piDurable/readContextProjectFacts';
+import { allowPath } from '../main/core/pathGuard';
+import { readReadContextProjectFacts } from '../main/fs/readContextProjectFacts';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import { readNativeChapterWorldSource } from '../main/runtime/nativeChapterSourceReceipt';
 import { ensureProject } from '../main/db/projectRepository';

@@ -7,12 +7,7 @@ const MAX_PROXY_URL_LENGTH = 512;
 const MAX_PAC_URL_LENGTH = 2048;
 
 export type NormalizedProxyProtocol =
-  | 'http:'
-  | 'https:'
-  | 'socks4:'
-  | 'socks4a:'
-  | 'socks5:'
-  | 'socks5h:';
+  'http:' | 'https:' | 'socks4:' | 'socks4a:' | 'socks5:' | 'socks5h:';
 
 export interface ParsedProxyEndpoint {
   /** Canonical protocol (`socks:` normalized to `socks5:`). */

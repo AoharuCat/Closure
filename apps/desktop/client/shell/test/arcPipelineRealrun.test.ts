@@ -65,7 +65,7 @@ vi.mock('../main/ipc/toolHandlers/nativeCreativeFieldApply', () => ({
 }));
 
 import { loadProject, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   growthCurveUpdateHandler,
   pacingCurveUpdateHandler,

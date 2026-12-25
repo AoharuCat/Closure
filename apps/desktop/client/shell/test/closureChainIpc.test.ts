@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rmBestEffort } from './rmBestEffort';
-import { allowPath, assertSafePath } from '../main/ipc/pathGuard';
+import { allowPath, assertSafePath } from '../main/core/pathGuard';
 import {
   createClosureChainIpcNativeFixture,
   persistIpcFixtureCandidate,

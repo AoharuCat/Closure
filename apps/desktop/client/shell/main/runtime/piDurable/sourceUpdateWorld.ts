@@ -36,7 +36,7 @@ import {
 import { readChapterSourceChecked } from '../../db/chapterChunkIndexer';
 import { readNativeChapterProjectDocumentWithSha } from '../nativeChapterSourceReceipt';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { projectReadContextFacts } from './readContextProjectFacts';
+import { projectReadContextFacts } from '../../fs/readContextProjectFacts';
 import {
   nativeSourceHash,
   currentNativeToolOccurrence,

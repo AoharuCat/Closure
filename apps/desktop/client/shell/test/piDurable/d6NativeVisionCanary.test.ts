@@ -84,7 +84,7 @@ vi.mock('../../main/logger', () => ({
 }));
 
 import { registerResearchConfigIpc } from '../../main/ipc/researchConfigIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   CANARY_EXPECTED_CHAR,
   CANARY_IMAGE_B64,

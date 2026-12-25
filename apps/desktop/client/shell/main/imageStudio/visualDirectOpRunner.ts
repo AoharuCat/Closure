@@ -37,7 +37,7 @@ import {
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { readModelConfigFromDisk } from '../ipc/configIpc';
 import { resolveModel } from '../ipc/modelGatewayIpc';
-import { assertStrictlyInside, assertWritableSafePath } from '../ipc/pathGuard';
+import { assertStrictlyInside, assertWritableSafePath } from '../core/pathGuard';
 import { reserveImageConnection, waitForImageConnection } from './imageOperationConnection';
 import type { EffectiveVisualPlan } from './imageOperationPacing';
 import { parseNovelAiImageResponse } from './novelAiImageResponse';

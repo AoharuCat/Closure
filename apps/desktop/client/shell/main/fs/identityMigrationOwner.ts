@@ -6,7 +6,7 @@ import { getLoadablePath } from '@photostructure/sqlite-vec';
 import { CURRENT_SQLITE_SCHEMA_VERSION } from '@earendil-works/pi-durable/storage/sqlite';
 import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../runtime/piDurable/hostSchema';
 import { IdentityMigrationRefusal } from './identityMigration';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import { nativeGlobalMaterialBindingSchema } from '@closure/shared-contracts';
 
 function refuse(code: 'busy' | 'foreign-identity' | 'unsupported-format', reason: string): never {

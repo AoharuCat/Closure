@@ -42,13 +42,13 @@ import path from 'node:path';
 import type { ModelRef, PiNativeOneShotInput } from '@closure/shared-contracts';
 import { resolveModel } from '../ipc/modelGatewayIpc';
 import { resolveModelForProject } from '../runtime/modelGateway/localOnlyPolicy';
-import { assertWritableSafePath } from '../ipc/pathGuard';
+import { assertWritableSafePath } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   runRoutedNativeOneShot,
   runRoutedNativeVisionOneShot,
@@ -111,8 +111,7 @@ export function sniffImageFormat(buffer: Buffer): SniffedImageFormat | null {
 // ── Pre-validation (pure code + nativeImage probe/resize) ──
 
 export type PreparedVisionImage =
-  | { ok: true; buffer: Buffer; mimeType: string; note?: string }
-  | { ok: false; reason: string };
+  { ok: true; buffer: Buffer; mimeType: string; note?: string } | { ok: false; reason: string };
 
 /** Validation only for an admitted native CLI vision target. Never rewrites pixels. */
 export function prepareOriginalVisionImage(

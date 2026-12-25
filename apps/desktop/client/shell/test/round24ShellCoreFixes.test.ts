@@ -139,9 +139,9 @@ import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { getDeconJob, upsertDeconJob, upsertDeconProduct } from '../main/db/closure-decon';
 import { cleanChapterDerivedStateInProjectSqlite } from '../main/ipc/safeDeleteSqliteCleanup';
 import { createDeconIpcHandlers, listInterruptedDeconJobs } from '../main/ipc/deconIpc';
-import { allowPath, initProjectsRoot, revokePath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
-import { subscribeToolEventsInternal, type ToolEvent } from '../main/ipc/toolNotify';
+import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
+import { subscribeToolEventsInternal, type ToolEvent } from '../main/core/toolNotify';
 import { createEmptyProjectDocument, saveProject } from '../main/sync/localProjectRepository';
 import {
   DEFAULT_MIN_LOG_FLUSH_BUDGET_MS,

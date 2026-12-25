@@ -31,9 +31,9 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from './pathGuard';
-import type { notifyUI } from './toolNotify';
-import { hasRestrictedFrontmatterDocument } from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/pathGuard';
+import type { notifyUI } from '../core/toolNotify';
+import { hasRestrictedFrontmatterDocument } from '../core/restrictedBlockSanitizer';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

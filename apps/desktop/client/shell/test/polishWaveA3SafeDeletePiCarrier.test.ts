@@ -82,7 +82,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
 
 import { closeAllDbs, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   executeChapterRollback,
   executeSafeDelete,

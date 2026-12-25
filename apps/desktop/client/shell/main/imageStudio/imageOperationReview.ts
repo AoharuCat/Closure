@@ -12,8 +12,8 @@ import type {
   ImageOperationSource,
   ImageOperationPixelObservation,
 } from '@closure/shared-contracts';
-import type { CapturedNativeProjectAuthorization } from '../ipc/nativeProjectAuthority';
-import { assertWithinProject } from '../ipc/pathGuard';
+import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
+import { assertWithinProject } from '../core/pathGuard';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import { prepareOriginalVisionImage } from '../research/visionAnalysis';
 import {

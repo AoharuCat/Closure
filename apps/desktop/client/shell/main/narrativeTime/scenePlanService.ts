@@ -1,4 +1,4 @@
-import { BYTE_LIMIT } from '../runtime/nativeConsumedFiles';
+import { BYTE_LIMIT } from '../fs/nativeConsumedFiles';
 import {
   commitSceneGraphStructureInputSchema,
   retainScenePlanState,
@@ -26,7 +26,7 @@ import {
 } from '@closure/shared-contracts';
 import { withProjectLock } from '../fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

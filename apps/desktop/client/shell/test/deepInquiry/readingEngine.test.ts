@@ -34,7 +34,7 @@ import {
   startDeepReadingSession,
 } from '../../main/runtime/deepInquiry/readingEngine';
 import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const tempDirs: string[] = [];
 

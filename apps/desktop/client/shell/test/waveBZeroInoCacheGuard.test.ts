@@ -76,7 +76,7 @@ import { ensureProject, getProject } from '../main/db/projectRepository';
 import { captureVectorSource } from '../main/db/vectorIntegration';
 import { vectorDigest } from '../main/db/vectorStore';
 import { createObserveSourceLivePassCache, observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 let sqliteUsable = true;

@@ -79,7 +79,7 @@ import {
   getMaterialRow,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { allowPath, issueTransientFileGrant, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, issueTransientFileGrant, revokePath } from '../main/core/pathGuard';
 import { findMediaExecutable } from '../main/research/media/mediaProcess';
 import { registerMediaToolHandlers } from '../main/research/media/mediaToolHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';

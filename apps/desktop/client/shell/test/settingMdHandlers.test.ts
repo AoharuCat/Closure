@@ -87,7 +87,7 @@ vi.mock('../main/ipc/toolHandlers/nativeFormalSourceApply', () => ({
 }));
 
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   settingMdUpdateHandler,
   slugifySettingDoc,

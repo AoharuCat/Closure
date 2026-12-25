@@ -67,7 +67,7 @@ import {
   issueTransientFileGrant,
   allowPath,
   revokePath,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import { registerProjectFileIpc, renameSyncWithRetry } from '../main/ipc/projectFileIpc';
 import {
   downloadVerifiedArtifactToFile,

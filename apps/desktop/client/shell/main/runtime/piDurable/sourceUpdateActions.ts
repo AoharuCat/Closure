@@ -34,8 +34,8 @@ import {
 } from '../../fs/sourceObserver';
 import { withProjectLock } from '../../fs/projectWriteLock';
 import { readChapterSource, resolveEpisodeMetaForChapter } from '../../db/chapterChunkIndexer';
-import { assertWithinProject } from '../../ipc/pathGuard';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import { assertWithinProject } from '../../core/pathGuard';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import {
   createNativeChapterSourceValidator,
   nativeChapterWorldSource,

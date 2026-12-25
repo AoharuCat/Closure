@@ -22,8 +22,8 @@ import {
   registerCloudSyncIpc,
   registerCloudSyncMainWiring,
 } from '../../main/ipc/cloudSyncIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../../main/ipc/showcaseExecutionPolicy';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../../main/core/showcaseExecutionPolicy';
 import type { DomainActionLockRunner } from '../../main/security/domainAction';
 
 const { watcherHandlers, savedHandlers, toolEventHandlers, teardownHandlers } = vi.hoisted(() => ({
@@ -46,8 +46,8 @@ vi.mock('../../main/sync', () => ({
     return () => savedHandlers.delete(cb);
   }),
 }));
-vi.mock('../../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/ipc/toolNotify')>();
+vi.mock('../../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../main/core/toolNotify')>();
   return {
     ...actual,
     subscribeToolEventsInternal: vi.fn((cb) => {

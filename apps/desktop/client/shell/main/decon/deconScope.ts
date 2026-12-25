@@ -14,8 +14,7 @@ export interface DeconScopeChapterLike {
 }
 
 export type DeconScopeNormalizeResult =
-  | { ok: true; scope: DeconScopeConfig }
-  | { ok: false; message: string };
+  { ok: true; scope: DeconScopeConfig } | { ok: false; message: string };
 
 /** Job-scoped product unit keys used when a non-full scope runs P1a/P1c without polluting material-level tables. */
 export const DECON_SCOPED_P1A_PRODUCT_UNIT = 'dictionary';

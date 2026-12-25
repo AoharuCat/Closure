@@ -1,7 +1,7 @@
 import { openManagedSqliteDatabase } from '../../db';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import {
   isPlainObject,

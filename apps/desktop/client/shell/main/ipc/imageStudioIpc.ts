@@ -28,7 +28,10 @@ import {
   type StudioWireResult,
 } from '@closure/shared-contracts/contracts/image-studio';
 import { defineGuardedIpcDomain, GUARDED_IPC_SANDBOX_READONLY_ERROR } from '../security/guardedIpc';
-import { captureAuthorizedNativeProject, requireCurrentMainFrame } from './nativeProjectAuthority';
+import {
+  captureAuthorizedNativeProject,
+  requireCurrentMainFrame,
+} from '../core/nativeProjectAuthority';
 import { loadVerifiedProjectDocument } from './projectIdentity';
 import { getProject } from '../db/projectRepository';
 import { listAssets, upsertAsset } from '../db/assetRepository';
@@ -43,7 +46,7 @@ import {
 } from '../imageStudio/visualDualTrackGuard';
 import { buildProjectPath } from './projectIpcHelpers';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '../core/toolNotify';
 import { reportProjectDocumentSaved, observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import {
   ensureImageOperationApiForProject,

@@ -2,7 +2,7 @@ import { afterEach, afterAll, beforeEach, describe, expect, it, vi } from 'vites
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
-import { getProjectsRoot } from '../main/ipc/pathGuard';
+import { getProjectsRoot } from '../main/core/pathGuard';
 import { MAX_BG_PER_PROJECT } from '@closure/desktop-agent';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -107,7 +107,7 @@ import {
   CHAIN_RUN_LEASE_ID,
 } from '../main/ipc/agentIpc';
 import { getBgTaskRegistry, cancelBgTasksForProject } from '@closure/desktop-agent';
-import { normalizeProjectKey } from '../main/ipc/pathGuard';
+import { normalizeProjectKey } from '../main/core/pathGuard';
 import { projectWriteKey } from '../main/fs/projectWriteLock';
 import { randomUUID } from 'node:crypto';
 

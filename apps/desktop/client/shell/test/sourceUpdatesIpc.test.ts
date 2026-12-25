@@ -29,7 +29,7 @@ vi.mock('electron', () => ({
     ) => fixture.handlers.set(name, handler),
   },
 }));
-vi.mock('../main/ipc/nativeProjectAuthority', () => ({
+vi.mock('../main/core/nativeProjectAuthority', () => ({
   captureAuthorizedNativeProject: fixture.capture,
 }));
 vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));

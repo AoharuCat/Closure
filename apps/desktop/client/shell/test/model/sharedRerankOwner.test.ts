@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { files, targets } from './cpuTargetFixtures';
-import { createLocalResources } from '../../main/runtime/localResources';
+import { createLocalResources } from '../../main/core/localResources';
 import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
 import {
   createEmbeddingWorkerService,

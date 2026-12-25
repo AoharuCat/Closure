@@ -47,7 +47,7 @@ import {
   queryArcSummaryHandler,
   recordArcAuditHandler,
 } from '../main/ipc/toolHandlers/arcLedgerHandlers';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 import { rmBestEffort } from './rmBestEffort';
 

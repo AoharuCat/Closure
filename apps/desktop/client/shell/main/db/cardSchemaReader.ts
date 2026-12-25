@@ -6,7 +6,7 @@ import {
   cardSchemaSpecSchema,
   type CardSchemaSpec,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 
 /** Read `<project>/.closure/setting/card-schema.yaml` if present; absent/blank yields an empty valid spec. */
 export function readCardSchemaOptionalSync(projectDir: string): CardSchemaSpec {

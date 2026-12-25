@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   dialog: {},
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { closeDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';

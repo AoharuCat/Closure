@@ -53,13 +53,13 @@ import {
   type DocParserConfig,
   type SearchConfig,
 } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../pathGuard';
+import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { getDb } from '../../db/index';
 import * as projectRepositoryMod from '../../db/projectRepository';
 import {
@@ -73,7 +73,7 @@ import { runVisionAnalysis, type VisionAnalysisResult } from '../../research/vis
 import { readSearchConfig } from '../../research/searchConfig';
 import { readDocParserConfig } from '../../research/docParserConfigV2';
 import { researchFetchAllowlist } from './fetchHandlers';
-import { isRestrictedAdultRelativePath } from './restrictedBlockSanitizer';
+import { isRestrictedAdultRelativePath } from '../../core/restrictedBlockSanitizer';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
 // ── Constants ──

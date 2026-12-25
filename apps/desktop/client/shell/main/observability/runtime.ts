@@ -24,12 +24,12 @@ import {
   revokeReadableStaticRoot,
   revokeRevealableRoot,
   revokeTransientFileGrant,
-} from '../ipc/pathGuard';
+} from '../core/pathGuard';
 import {
   ensureSaveDialogExtension,
   expandLinuxCaseInsensitiveFilters,
 } from '../ipc/linuxDialogFilters';
-import { subscribeToolEventsInternal } from '../ipc/toolNotify';
+import { subscribeToolEventsInternal } from '../core/toolNotify';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { ObservationService } from './service';
 import { ObservationFault } from './files';

@@ -6,15 +6,15 @@ import {
 } from '@closure/shared-contracts';
 import type { GraphLayout } from '@closure/shared-contracts/contracts/character-graph';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { projectReadContextFacts } from '../runtime/piDurable/readContextProjectFacts';
+import { projectReadContextFacts } from '../fs/readContextProjectFacts';
 import {
   assertGraphContextLocator,
   boundedGraphRequest,

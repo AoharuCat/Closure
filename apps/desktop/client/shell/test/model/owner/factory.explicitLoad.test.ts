@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createLocalResources } from '../../../main/runtime/localResources';
+import { createLocalResources } from '../../../main/core/localResources';
 import { createTrustedEmbeddingOwner } from '../../../main/model/localEmbedding/owner/factory';
 import type {
   TransportEvent,

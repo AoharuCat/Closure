@@ -52,7 +52,7 @@ import {
 } from '../main/model/localLlama/h2oResourceService';
 import { LocalLlamaOwner, type LocalLlamaRegistration } from '../main/model/localLlama/owner';
 import { admitLocalLlamaResources } from '../main/model/localLlama/resources';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { createNativeDecisionExecutor } from '../main/runtime/piDurable/nativeDecisionExecutor';
 
 const ORIGINAL_FETCH = globalThis.fetch;

@@ -68,14 +68,14 @@ function getPrefsPath(): string {
 vi.spyOn(os, 'homedir').mockReturnValue(PREFS_HOME);
 
 import { registerConfigIpc } from '../main/ipc/configIpc';
-import { allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import { fetchClosureFile, resolveClosureFilePath } from '../main/orisonFileProtocol';
 import { setGuardedIpcSandboxEnforcer } from '../main/security/guardedIpc';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   assertNotShowcaseSandboxWrite,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   MAX_WALLPAPER_FILE_BYTES,
   decodeWallpaperClosureFileUrl,

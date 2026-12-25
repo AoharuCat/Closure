@@ -189,7 +189,7 @@ export async function consumeEphemeralRevisionNoteForChapter(
   chapterId: string,
 ): Promise<EphemeralRevisionNote | null> {
   const { isProjectLockHeld, withProjectLock } = await import('./projectWriteLock');
-  const { isShowcaseSandboxTarget } = await import('../ipc/showcaseExecutionPolicy');
+  const { isShowcaseSandboxTarget } = await import('../core/showcaseExecutionPolicy');
   const run = async (): Promise<EphemeralRevisionNote | null> => {
     const rulesPath = path.resolve(projectPath, 'settings', 'writing-rules.json');
     if (!existsSync(rulesPath)) return null;

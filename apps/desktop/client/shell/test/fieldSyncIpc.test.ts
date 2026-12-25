@@ -22,7 +22,7 @@ vi.mock('../main/atlas/locationCardAdmission', () => ({
 }));
 
 import { registerFieldSyncIpc } from '../main/ipc/fieldSyncIpc';
-import { allowPath, allowReadableStaticRoot } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot } from '../main/core/pathGuard';
 import { isProjectLockHeld } from '../main/fs/projectWriteLock';
 import { rmBestEffort } from './rmBestEffort';
 

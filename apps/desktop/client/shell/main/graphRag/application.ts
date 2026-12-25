@@ -14,7 +14,7 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import type { SdkNwmGenerations } from './generation';
 import { SdkNwmConfiguration, SdkNwmApplicationError } from './configuration';
 import type { SdkNwmOperationAuthority, SdkNwmRuntime, SdkNwmRuntimeOptions } from './runtime';

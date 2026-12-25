@@ -14,7 +14,7 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import { resolveChapterChainSovereigntySlots } from '../compiler';
 import {
   getDefaultTavernAssetStore,

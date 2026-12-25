@@ -30,7 +30,7 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: warnMock, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   handleShellOpenExternal,
   handleShellOpenPath,

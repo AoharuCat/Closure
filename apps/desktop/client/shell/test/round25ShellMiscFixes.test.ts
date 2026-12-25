@@ -103,8 +103,8 @@ import {
   initProjectsRoot,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerWorkbenchIpc } from '../main/ipc/workbenchIpc';
 import {

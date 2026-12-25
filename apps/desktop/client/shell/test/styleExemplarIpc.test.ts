@@ -54,7 +54,7 @@ import {
 } from '../main/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob } from '../main/decon/deconJob';
-import { allowWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot } from '../main/core/pathGuard';
 import { composeDerivedText } from '../main/ipc/toolHandlers/materialIngest';
 import {
   DEFAULT_TERM_REGEX_CHUNK_SIZE,
@@ -62,7 +62,7 @@ import {
   findIntersectingBlockRange,
   mapBlocksToChapterIndex,
   mapChaptersToBlockRanges,
-} from '../main/ipc/toolHandlers/materialParagraphMap';
+} from '../main/core/materialParagraphMap';
 import { confirmProjectWritingStyleSync } from '../main/ipc/toolHandlers/styleConfirmationSync';
 import {
   createStyleExemplarHandlers,

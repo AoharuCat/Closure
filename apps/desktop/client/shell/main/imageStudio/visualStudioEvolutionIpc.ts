@@ -21,7 +21,7 @@ import {
   VISUAL_STUDIO_EVENT_CHANNELS,
   VISUAL_STUDIO_IPC_CHANNELS,
 } from '@closure/shared-contracts/contracts/channels';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import { registerGuardedIpc } from '../security/guardedIpc';
 import { liveStudioDraftMirror } from './liveStudioDraftMirror';
 import {

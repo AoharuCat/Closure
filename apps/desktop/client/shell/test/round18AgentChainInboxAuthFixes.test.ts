@@ -181,8 +181,8 @@ import {
   allowReadableStaticRoot,
   revokePath,
   revokeReadableStaticRoot,
-} from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import {
   listInterruptedCraftDistills,
   reconcileOrphanCraftDistills,

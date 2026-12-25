@@ -4,8 +4,8 @@ import {
   workbenchLocalSessionResultSchema,
 } from '@closure/shared-contracts';
 import { registerGuardedIpc } from '../security/guardedIpc';
-import { captureAuthorizedNativeProject } from './nativeProjectAuthority';
-import { normalizeProjectKey } from './pathGuard';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
+import { normalizeProjectKey } from '../core/pathGuard';
 import { ensureWorkbenchLocalSessionConversation } from '../runtime/piDurable/dialogueHostRegistry';
 
 /** Explicit local author action only. This initializes no turn or reading authority. */

@@ -71,7 +71,7 @@ import {
 } from '../main/db/vectorIntegration';
 import { vectorDigest } from '../main/db/vectorStore';
 import { createObserveSourceLivePassCache, observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { installSyntheticVectorOwner } from './helpers/syntheticVectorOwner';
 import { rmBestEffort } from './rmBestEffort';
 

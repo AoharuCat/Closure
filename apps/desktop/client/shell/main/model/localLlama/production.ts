@@ -12,7 +12,7 @@ import {
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import type { LocalResources } from '../../runtime/localResources';
+import type { LocalResources } from '../../core/localResources';
 import { LocalLlamaError, localLlamaCatalogSchema } from './catalog';
 import { LOCAL_LLAMA_CATALOG_FILENAME } from './llamaRuntimeDownloader';
 import {
@@ -27,8 +27,7 @@ import { resolveRuntimeResourcesRoot } from '../devRuntimeResourcesRoot';
 const LEGACY_LOCAL_LLAMA_MANIFEST_FILENAME = 'manifest.json' as const;
 
 export type ProductionLocalLlama =
-  | { supplied: true; owner: LocalLlamaOwner }
-  | { supplied: false; reason: string };
+  { supplied: true; owner: LocalLlamaOwner } | { supplied: false; reason: string };
 
 export interface ResolvedProductionLocalLlamaPaths {
   readonly baseDir: string;

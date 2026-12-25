@@ -98,11 +98,11 @@ vi.mock('../main/ipc/gitIpc', async (importOriginal) => ({
 }));
 
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { persistCandidateTitlesForChapter } from '../main/ipc/closureChainIpc';
 import { registerImportedChapterUnderLock } from '../main/ipc/projectMetaIpc';
 import { registerLintIpc } from '../main/ipc/lintIpc';

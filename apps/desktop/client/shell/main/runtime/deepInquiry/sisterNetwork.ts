@@ -91,7 +91,7 @@ import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import {
   clampMarkdownToR52Limit,
   persistSisterCardIfStoreOpen,

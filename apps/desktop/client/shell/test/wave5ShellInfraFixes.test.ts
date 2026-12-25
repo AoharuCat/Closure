@@ -54,7 +54,7 @@ import {
   getRevealableRoots,
   getWritableProjectRoots,
   registerShowcaseWriteGuard,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   captureChapterFileHashSnapshot,
   reconcileDerivedIndexesAfterGitTransition,

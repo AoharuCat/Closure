@@ -11,7 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { sceneGraphReadHandler } from '../../main/ipc/toolHandlers/sceneGraphHandlers';
 import { authorCarrier } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 

@@ -69,8 +69,8 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
 
 describe('pi-durable zombie host recovery, onReport logging, and fail-closed latch conservation', () => {
   const dirs: string[] = [];
-  let allowPath!: typeof import('../../main/ipc/pathGuard').allowPath;
-  let revokePath!: typeof import('../../main/ipc/pathGuard').revokePath;
+  let allowPath!: typeof import('../../main/core/pathGuard').allowPath;
+  let revokePath!: typeof import('../../main/core/pathGuard').revokePath;
   let registry!: typeof import('../../main/runtime/piDurable/dialogueHostRegistry');
 
   beforeEach(async () => {
@@ -79,7 +79,7 @@ describe('pi-durable zombie host recovery, onReport logging, and fail-closed lat
     harness.errors.length = 0;
     harness.warnings.length = 0;
     harness.runtimes.length = 0;
-    const pathGuard = await import('../../main/ipc/pathGuard');
+    const pathGuard = await import('../../main/core/pathGuard');
     allowPath = pathGuard.allowPath;
     revokePath = pathGuard.revokePath;
     registry = await import('../../main/runtime/piDurable/dialogueHostRegistry');

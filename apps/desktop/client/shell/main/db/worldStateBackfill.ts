@@ -5,7 +5,7 @@ import {
   resetWorldState,
 } from './worldStateRepository';
 import { sourceLifecycleRefSchema } from '@closure/shared-contracts';
-import { sendWorldChanged } from '../ipc/worldNotify';
+import { sendWorldChanged } from '../core/worldNotify';
 // materialize 组装函数 + episode 归类器自 worldStateMaterialize 复用（CR-8，8.1 修复批：该核心已从
 // ipc/toolHandlers/worldStateHandlers 下潜到 db 层——本模块不再反向 import ipc 层；Step 3 特意导出的
 // 复用点不变，本模块只做「归类 + 逐 episode 容错循环」，不复制任何汇编逻辑）。
@@ -229,10 +229,7 @@ export async function rebuildChapterSummaries(
  * 闭包的 legacy 代（空 sourceRefs **或** 非空但全无版本绑定/全畸形——root 2026-10-21
  * post-review：两类同属「从未可证明提取」）——显式用户缺口恢复的行动项（计划只列出，不自动重放）。 */
 export type WorldBackfillGapReason =
-  | 'never-extracted'
-  | 'attempt-failed'
-  | 'source-changed'
-  | 'unproved-basis';
+  'never-extracted' | 'attempt-failed' | 'source-changed' | 'unproved-basis';
 
 /** 单个待补提取 episode。 */
 export interface WorldBackfillGap {

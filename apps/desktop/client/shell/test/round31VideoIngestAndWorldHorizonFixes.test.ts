@@ -36,7 +36,7 @@ import { ensureProject, getProject } from '../main/db/projectRepository';
 import { commitSimTick } from '../main/db/worldSimV2Repository';
 import { insertWorldSlice } from '../main/db/worldStateRepository';
 import * as projectWatcher from '../main/fs/projectWatcher';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   _resetWorldSimV2WiringStateForTest,
   buildChapterSubtextPacket,

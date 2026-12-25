@@ -27,7 +27,7 @@ import {
 import { validateOutlineQualityGates } from '../../../agent/src/tool/outline-quality-gates';
 import { formatSignalDigest, startBatchTool } from '../../../agent/src/tool/batch-tools';
 import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerCocreationKernelIpc } from '../main/ipc/cocreationKernelIpc';
 import {
   createCocreationKernelService,

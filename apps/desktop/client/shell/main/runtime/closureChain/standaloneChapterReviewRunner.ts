@@ -25,19 +25,19 @@ import {
   assertSafePath,
   assertStrictlyInside,
   assertWithinProject,
-} from '../../ipc/pathGuard';
+} from '../../core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { readWritingRulesSync } from '../../ipc/toolHandlers/cardSchemaAndGraphHandlers';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { getLogger } from '../../logger';
 
 export interface ReviewExistingChapterResult {

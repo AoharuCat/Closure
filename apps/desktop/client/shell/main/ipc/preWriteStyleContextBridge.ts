@@ -21,9 +21,9 @@ import { mergeDeconStyleCard } from '../decon/styleExport';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
 import { readRedactedModelConfigFromDisk, readTaskModelSlots } from './configIpc';
-import { assertWritableSafePath, isSafePath } from './pathGuard';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
-import { notifyUI } from './toolNotify';
+import { assertWritableSafePath, isSafePath } from '../core/pathGuard';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { notifyUI } from '../core/toolNotify';
 
 export const STYLE_EXEMPLARS_REL_PATH = 'settings/style-exemplars.json';
 const STYLE_EXEMPLARS_NOTIFY_PATH = '/settings/style-exemplars.json';

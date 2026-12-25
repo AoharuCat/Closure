@@ -129,14 +129,14 @@ import {
   registerDeepInquiryIpc,
   unregisterDeepInquiryIpc,
 } from '../main/ipc/deepInquiryIpc';
-import { allowPath, allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import { releaseProjectHandles } from '../main/ipc/projectLifecycle';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   assertNotShowcaseSandboxWrite,
   installShowcasePathWriteGuard,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import {
   buildChapterSubtextPacket,
   buildWorldSimDashboardState,

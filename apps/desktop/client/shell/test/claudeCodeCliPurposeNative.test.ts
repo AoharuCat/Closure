@@ -41,7 +41,7 @@ import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
 import { cleanup } from './claudeCodeCliQualificationFixture';
 import {

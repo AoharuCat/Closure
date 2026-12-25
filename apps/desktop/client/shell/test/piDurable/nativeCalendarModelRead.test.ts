@@ -63,9 +63,9 @@ import {
 import { closeDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { workbenchEffectTargets } from '../../main/ipc/workbenchEffects';
+import { workbenchEffectTargets } from '../../main/core/workbenchEffects';
 import { readNativeChapterProjectDocumentWithSha } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   closeAllDialogueHosts,

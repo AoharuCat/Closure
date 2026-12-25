@@ -20,11 +20,11 @@ import {
   readProjectChapterTrackMetadata,
   readWritingRulesBookProfile,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 
 export function isAuthoritativeDualTrackHybridProject(
   projectDir: string | null | undefined,

@@ -60,7 +60,7 @@ import {
   createControlledVisualPipelineExecutor,
   VisualPipelineService,
 } from '../main/imageStudio/visualPipelineService';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 import {
   assessVisualOpportunitiesHandler,
   proposeVisualGenerationHandler,

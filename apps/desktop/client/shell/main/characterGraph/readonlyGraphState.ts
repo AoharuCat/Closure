@@ -9,11 +9,11 @@ import {
 import { integerSchema } from '@closure/shared-contracts/server';
 import { getDb } from '../db/index';
 import { getProjectById } from '../db/projectRepository';
-import { assertSafePath } from '../ipc/pathGuard';
+import { assertSafePath } from '../core/pathGuard';
 import {
   readNativeProjectDocumentCached,
   type CachedNativeProjectDocResult,
-} from '../runtime/nativeProjectDocumentCache';
+} from '../fs/nativeProjectDocumentCache';
 
 /** Narrow schema for `openCharacterGraphContext` (avoids full 140万字 `projectDocumentSchema.parse`). */
 export const narrowGraphContextDocSchema = z

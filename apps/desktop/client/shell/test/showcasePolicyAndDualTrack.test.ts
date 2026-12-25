@@ -80,7 +80,7 @@ import {
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
 import { resolveAssetCardForReadContext } from '../main/db/narrativeReadQualification';
-import { allowPath, allowReadableStaticRoot, assertWritableSafePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, assertWritableSafePath } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
@@ -92,7 +92,7 @@ import {
   registerShowcaseSenderProjectResolver,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { purgeShowcaseGlobalSqliteData } from '../main/ipc/showcaseSandboxIpc';
 import {
   registerCraftKbAndPresetHubIpc,

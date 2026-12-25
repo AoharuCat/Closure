@@ -18,7 +18,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { isShowcaseSandboxTarget } from '../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 
 const ORISON_DIR = WORKSPACE_DIRECTORY_NAME;
 const HISTORY_DIR = 'history';

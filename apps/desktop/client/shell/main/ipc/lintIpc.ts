@@ -45,7 +45,7 @@ import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import type {
   BookDistributionProfile,
   DistributionMode,
@@ -84,7 +84,7 @@ import {
 } from '../runtime/piDurable/nativeOneShotRouting';
 import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
 import { randomUUID } from 'node:crypto';
-import { assertSafePath, assertWritableSafePath } from './pathGuard';
+import { assertSafePath, assertWritableSafePath } from '../core/pathGuard';
 import { decodeFileToUtf8 } from '../fs/decodeText';
 import { withProjectLock } from '../fs/projectWriteLock';
 import {

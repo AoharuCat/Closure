@@ -66,13 +66,13 @@ import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './toolHandlers/cardSchemaAndGraphHandlers';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import * as projectRepository from '../db/projectRepository';
 import {
   deleteCustomWorldTable,
@@ -88,7 +88,7 @@ import {
   type CustomWorldTablesRadarSummary,
   type MutateCustomWorldTableResult,
 } from '../db/worldCustomTablesRepository';
-import { sendWorldChanged } from './worldNotify';
+import { sendWorldChanged } from '../core/worldNotify';
 import { getLatestCommittedSimTick, listWorldSimPatches } from '../db/worldSimV2Repository';
 import {
   collectAdultProjectEpisodeIds,
@@ -935,8 +935,7 @@ export const worldCustomTableDetailRequestSchema = z.object({
 });
 export type WorldCustomTableDetailRequest = z.infer<typeof worldCustomTableDetailRequestSchema>;
 export type WorldCustomTableDetailResponse =
-  | (CustomWorldTableDetail & { asOf?: CustomWorldTableAsOfSnapshot })
-  | null;
+  (CustomWorldTableDetail & { asOf?: CustomWorldTableAsOfSnapshot }) | null;
 
 export const worldCustomTableUpsertRequestSchema = z.object({
   projectId: z.string().min(1),

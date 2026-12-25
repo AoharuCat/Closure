@@ -29,8 +29,7 @@ import { NATIVE_ORIGINAL_IMAGE_BYTES } from '../research/imagePayloadLimits';
  * 结构一致性由 visionAnalysis.test.ts 与本文件测试 + CR 复核钉住。
  */
 export type PreparedImageInput =
-  | { ok: true; buffer: Buffer; mimeType: string; note?: string }
-  | { ok: false; reason: string };
+  { ok: true; buffer: Buffer; mimeType: string; note?: string } | { ok: false; reason: string };
 
 /** 转述 prompt（R2.4 固定文案：逐字转录 / 画面 / 构图风格，只依据所见不得编造）。 */
 export const IMAGE_RELAY_PROMPT =
@@ -329,8 +328,7 @@ async function defaultListProjectDirs(): Promise<string[]> {
 // ── visionModel 转述（mirror runVisionAnalysis 三层派发，降级文本替换 manual 导出） ──
 
 type RelayOutcome =
-  | { ok: true; description: string }
-  | { ok: false; kind: 'failed'; message: string };
+  { ok: true; description: string } | { ok: false; kind: 'failed'; message: string };
 
 /**
  * CR-34 工具（modelGatewayIpc.signalWithCeiling）的本地镜像——防环不 import（本模块被

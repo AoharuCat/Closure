@@ -59,7 +59,7 @@ import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanS
 import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
 import { createNativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 const now = new Date('2026-10-17T12:00:00Z'),
   materialId = 'mat-000000000519';

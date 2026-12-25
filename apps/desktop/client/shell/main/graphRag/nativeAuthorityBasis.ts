@@ -2,8 +2,8 @@ import { lstatSync } from 'node:fs';
 import path from 'node:path';
 import { getProjectById } from '../db/projectRepository';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertSafePath, assertWithinProject } from '../ipc/pathGuard';
-import { readNativeConsumedFile } from '../runtime/nativeConsumedFiles';
+import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
 
 /** Version of the deterministic published-assertion/chunk projection consumed

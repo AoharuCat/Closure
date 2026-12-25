@@ -21,7 +21,7 @@ import {
   type VulkanPrecheckReasonCode,
   type VulkanPrecheckStatus,
 } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath } from '../ipc/pathGuard';
+import { assertNotInternalProjectMetadataPath } from '../core/pathGuard';
 import {
   validateDarwinHomebrewSymlinkTarget,
   type ValidateManagedToolPathDeps,

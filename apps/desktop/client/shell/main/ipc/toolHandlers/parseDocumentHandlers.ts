@@ -16,12 +16,12 @@ import {
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   assertWritableSafePath,
-} from '../pathGuard';
+} from '../../core/pathGuard';
 import {
   assertSenderBoundToProject,
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { isManagedProjectDocumentPath } from '../managedProjectDocument';
 import { chapterIdOfChapterFilePath } from '../../db/mentionLedgerDegrade';
 import * as projectRepoMod from '../../db/projectRepository';
@@ -33,9 +33,9 @@ import {
   isProjectFileAdultRestricted,
   normalizeComparableRelPath,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { withProjectLock } from '../../fs/projectWriteLock';
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '../../core/toolNotify';
 import { getLogger } from '../../logger';
 import {
   NON_UTF8_SUSPECT_RATIO,
@@ -1118,7 +1118,7 @@ async function evaluateParseDocScope(
     ] = await Promise.all([
       import('./closureHandlers'),
       import('../../db/narrativeReadQualification'),
-      import('../../runtime/piDurable/readContextProjectFacts'),
+      import('../../fs/readContextProjectFacts'),
     ]);
     const gate = computeChapterGateFromReadContext(
       readContext!,
@@ -1396,8 +1396,7 @@ export interface ResolveInboxAttachmentOk {
 }
 
 export type ResolveInboxAttachmentResult =
-  | ResolveInboxAttachmentOk
-  | { ok: false; error: string; kind?: 'scanned' };
+  ResolveInboxAttachmentOk | { ok: false; error: string; kind?: 'scanned' };
 
 export interface StoreAttachmentDescriptionInput {
   projectPath: string;
@@ -1410,8 +1409,7 @@ export interface StoreAttachmentDescriptionInput {
 }
 
 export type StoreAttachmentDescriptionResult =
-  | { ok: true; contentHash: string }
-  | { ok: false; error: string };
+  { ok: true; contentHash: string } | { ok: false; error: string };
 
 export interface InboxAttachmentIpcHandlers {
   parseInboxDoc: (

@@ -436,7 +436,7 @@ import {
 } from '../main/runtime/piDurable/dialogueHost';
 import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb } from '../main/db';
 import { readPackageBOrdinalDomainRegistrations } from '../main/narrativeTime/packageBOrdinalDomains';

@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { openManagedSqliteDatabase } from '../../db';
-import { isShowcaseSandboxTarget } from '../../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import {
   WORKSPACE_DIRECTORY_NAME,
   foldPathForDenyOrKey,

@@ -60,7 +60,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { closeDb, getDb } from '../main/db/index';
 import { ensureProject, getProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
@@ -90,7 +90,7 @@ import { searchClosure } from '../main/db/closureRetrieval';
 import * as vectorIntegration from '../main/db/vectorIntegration';
 import { rerankCandidates, setLocalRerankResolver } from '../main/db/closureRerank';
 import { LocalRerankerProvider } from '../main/model/localReranker/provider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
 import { getCraftKbUserDir } from '../main/db/craftKbPaths';

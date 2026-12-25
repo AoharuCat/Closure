@@ -5,7 +5,7 @@ import type { PiInvocationCarrier } from '@closure/shared-contracts';
 import { workbenchMessageInputSchema } from '@closure/shared-contracts';
 import type { NativeSupplementBoundary } from '../cliBridge/nativeExternalTurn';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import { isPlainObject } from './runBudget';
 interface NativeRecord {

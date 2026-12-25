@@ -110,7 +110,7 @@ import {
 } from '../main/imageStudio/visualPipelineService';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerConfigIpc } from '../main/ipc/configIpc';
-import { assertSafePath, assertWritableSafePath } from '../main/ipc/pathGuard';
+import { assertSafePath, assertWritableSafePath } from '../main/core/pathGuard';
 import { getGlobalMaterialsRoot } from '../main/db/materialIndexer';
 import { setScopePrefs } from '../main/imageStudio/communityDictionaryDownloader';
 

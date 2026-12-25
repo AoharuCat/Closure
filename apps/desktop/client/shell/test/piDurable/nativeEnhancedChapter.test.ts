@@ -31,7 +31,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperation', () => ({
   }),
 }));
 vi.mock('../../main/runtime/piDurable/nativeOperationTool', async () => {
-  const { canonicalJsonHash } = await import('../../main/runtime/storeRuntimeCore');
+  const { canonicalJsonHash } = await import('../../main/core/storeRuntimeCore');
   return {
     currentNativeToolOccurrence: () => state.occurrence,
     nativeSourceHash: (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value))),
@@ -48,7 +48,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 
 import { closeDb } from '../../main/db/index';
 import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import { acceptNativeChapterCandidateHandler } from '../../main/ipc/nativeChapterCandidateApply';
 import {

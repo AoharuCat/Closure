@@ -17,8 +17,8 @@ import {
 } from '@closure/shared-contracts';
 import { sdkNwmViewBindingSchema } from '@closure/shared-contracts/server';
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
-import { normalizeProjectKey } from '../ipc/pathGuard';
-import { canonicalJsonString } from '../runtime/storeRuntimeCore';
+import { normalizeProjectKey } from '../core/pathGuard';
+import { canonicalJsonString } from '../core/storeRuntimeCore';
 import { SdkNwmRuntimeError, type SdkNwmOperationAuthority, type SdkNwmRuntime } from './runtime';
 import {
   acquireSdkNwmLease,

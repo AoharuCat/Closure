@@ -41,7 +41,7 @@ import { join } from 'node:path';
 import { assertProjectRestoreAdmissionOpen } from '../../../fs/projectWriteLock';
 import type { ConversationId } from '@earendil-works/pi-durable';
 import { readSessionPresentationHistory } from '../sessionPresentationHistory';
-import { normalizeProjectKey } from '../../../ipc/pathGuard';
+import { normalizeProjectKey } from '../../../core/pathGuard';
 import { captureNativeOriginalRequestRecord } from '../nativeOriginalRequestBookend';
 import { parseNativeLiveToolOccurrence } from '../nativeOriginalRequestWitness';
 import { nativeSubmissionBinding } from '../boundary';

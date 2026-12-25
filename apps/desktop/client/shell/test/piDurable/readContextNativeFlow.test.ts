@@ -46,7 +46,7 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { allowPath } from '../../main/ipc/pathGuard';
+import { allowPath } from '../../main/core/pathGuard';
 import {
   episodeOutlinesSchema,
   recoveredAuthorQuestionRequestId,
@@ -57,7 +57,7 @@ import { closeDb } from '../../main/db';
 import { ensureProject, getProject } from '../../main/db/projectRepository';
 import { reindexChapter } from '../../main/db/chapterChunkIndexer';
 import { queryStoryHandler } from '../../main/ipc/toolHandlers/closureHandlers';
-import { revokePath } from '../../main/ipc/pathGuard';
+import { revokePath } from '../../main/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
 import { readPackageBOrdinalDomainRegistrations } from '../../main/narrativeTime/packageBOrdinalDomains';
 import { askAuthorTool } from '../../../../agent/src/tool/ask-author';

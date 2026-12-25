@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import type { BrowserWindow } from 'electron';
 import { WORKSPACE_DIRECTORY_NAME, type InterruptedWorkItem } from '@closure/shared-contracts';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const mocks = vi.hoisted(() => ({

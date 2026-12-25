@@ -154,7 +154,7 @@ vi.mock('../../main/ipc/backupScheduler', () => ({
   noteProjectOpened: () => undefined,
   flushAllPendingForClose: async () => undefined,
 }));
-vi.mock('../../main/ipc/toolNotify', () => ({
+vi.mock('../../main/core/toolNotify', () => ({
   notifyUI: () => undefined,
   notifyProjectQuarantined: () => undefined,
   registerShadowWorkspaceNotifyChecker: () => undefined,
@@ -301,9 +301,9 @@ import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/sea
 import { registerAgentIpc } from '../../main/ipc/agentIpc';
 import { registerClosureChainIpc } from '../../main/ipc/closureChainIpc';
 import { registerProjectIpc } from '../../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db';
 import {

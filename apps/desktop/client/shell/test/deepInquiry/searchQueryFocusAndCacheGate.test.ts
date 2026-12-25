@@ -6,7 +6,7 @@ import {
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
 } from '../../main/db/projectDatabase';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   buildUrlCacheKey,
   buildWikiCacheKey,

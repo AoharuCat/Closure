@@ -13,7 +13,7 @@ import {
   materialIdFor,
   materialSourcePath,
 } from '../../ipc/toolHandlers/materialIngest';
-import { BYTE_LIMIT, readNativeConsumedFile } from '../nativeConsumedFiles';
+import { BYTE_LIMIT, readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
 import { nativeSourceHash } from './nativeOperationTool';
 import { isPlainObject } from './runBudget';
@@ -25,7 +25,7 @@ import {
   derivedTranscriptMappingSchema,
   transcriptRevisionSchema,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import { readTranscriptEvidence } from '../../research/media/transcriptEvidence';
 
 export function validateCueArtifactIntent(value: unknown): NativeCueArtifactIntent {

@@ -131,7 +131,7 @@ async function main() {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('../main/core/localResources');
     const { vectorDigest } = await import('../main/db/vectorStore');
     const recipe = createRecipe({
       mode: 'local',
@@ -184,7 +184,7 @@ async function main() {
     const { SqliteVecVectorStore } = await import('../main/db/sqliteVecVectorStore');
     const { vectorPayloadKey } = await import('../main/db/vectorStore');
     const { queryRelationsHandler } = await import('../main/ipc/toolHandlers/closureHandlers');
-    const { allowPath } = await import('../main/ipc/pathGuard');
+    const { allowPath } = await import('../main/core/pathGuard');
     const { settingLinkNativeScope } = await import('./settingLinkNativeScope');
     const db = dbModule.getDb();
     for (const directory of [a, b]) {

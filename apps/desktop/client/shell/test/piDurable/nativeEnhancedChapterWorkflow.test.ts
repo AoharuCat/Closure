@@ -310,7 +310,7 @@ import { createNativeChapterSourceValidator } from '../../main/runtime/nativeCha
 import { readNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb as closeShellDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
 
 const roots: string[] = [],

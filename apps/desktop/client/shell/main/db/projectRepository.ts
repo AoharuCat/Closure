@@ -1,14 +1,14 @@
 import type Database from 'better-sqlite3';
 import path from 'node:path';
 import { foldPathForDenyOrKey, normalizeUnicodePath } from '@closure/shared-contracts';
-import { getDb } from './index';
+import { getDb, isDbOpen } from './index';
+import { bindProjectExecutionPolicyPorts } from './projectExecutionPolicyPort';
 import {
   KNOWN_GLOBAL_SQLITE_TABLES,
   PROJECT_SCOPED_SQLITE_TABLES,
   type ProjectScopedCleanupStrategy,
   type ProjectScopedSqliteTableSpec,
 } from './projectScopedTables';
-
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   isWindowsDrivePath,
@@ -84,23 +84,14 @@ function findProjectRowByFingerprint(db: Database.Database, rawFingerprint: stri
   return undefined;
 }
 
-function normalizeShowcasePathKey(targetPath: string): string {
-  return foldPathForDenyOrKey(path.resolve(targetPath));
-}
-
 function matchesEphemeralShowcasePath(candidatePath: string | undefined): boolean {
   if (!ephemeralShowcaseProject || !candidatePath) return false;
-  const candidateKey = normalizeShowcasePathKey(candidatePath);
-  if (candidateKey === normalizeShowcasePathKey(ephemeralShowcaseProject.localFingerprint)) {
-    return true;
-  }
-  if (
-    ephemeralShowcaseProject.path &&
-    candidateKey === normalizeShowcasePathKey(ephemeralShowcaseProject.path)
-  ) {
-    return true;
-  }
-  return false;
+  const key = (p: string) => foldPathForDenyOrKey(path.resolve(p));
+  const candidateKey = key(candidatePath);
+  return (
+    candidateKey === key(ephemeralShowcaseProject.localFingerprint) ||
+    Boolean(ephemeralShowcaseProject.path && candidateKey === key(ephemeralShowcaseProject.path))
+  );
 }
 
 export function registerEphemeralShowcaseProject(record: ProjectRecord): ProjectRecord {
@@ -729,3 +720,11 @@ export function touchProject(input: { localFingerprint: string; coverImage?: str
     );
   }
 }
+
+bindProjectExecutionPolicyPorts({
+  showcaseProjectId: SHOWCASE_SANDBOX_PROJECT_ID,
+  isDbOpen,
+  getEphemeralShowcasePath: () => getEphemeralShowcaseProject()?.path,
+  getProject,
+  listProjects,
+});

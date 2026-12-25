@@ -18,7 +18,7 @@ import {
   type ExecutionPolicy,
   type ResolveMainProjectRatingTrackOptions,
   type ShowcaseTargetInput,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 /**
  * Fixed immutable execution order of the Closure 0.5.0 security & scope onion pipeline:

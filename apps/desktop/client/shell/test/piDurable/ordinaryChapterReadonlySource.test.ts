@@ -45,7 +45,7 @@ vi.mock('../../main/db/worldStateRepository', async (importOriginal) => ({
 }));
 import { buildWorldSnapshotHandler } from '../../main/ipc/toolHandlers/worldStateHandlers';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { ensureProject, getProject } from '../../main/db/projectRepository';
 import { getDb, closeDb } from '../../main/db';
 import { readNativeChapterWorldSource } from '../../main/runtime/nativeChapterSourceReceipt';

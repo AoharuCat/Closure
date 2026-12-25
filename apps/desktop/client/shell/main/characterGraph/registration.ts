@@ -7,12 +7,12 @@ import {
 import { registerGuardedIpc } from '../security/guardedIpc';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import { assertProjectRestoreAdmissionOpen } from '../fs/projectWriteLock';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { installNativeCharacterGraph } from '../runtime/piDurable/dialogueHostRegistry';
 import type {
   CharacterGraphNativeInstallation,

@@ -74,11 +74,11 @@ import {
   allowReadableStaticRoot,
   revokePath,
   revokeReadableStaticRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   ShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { createAnalyzeImageHandler } from '../main/ipc/toolHandlers/analyzeImageHandlers';
 import type { ToolHandler, ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 import { createSsrfGuardedFetch } from '../main/net/ssrfPinnedTransport';

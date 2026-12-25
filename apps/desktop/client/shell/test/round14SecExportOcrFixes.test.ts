@@ -102,12 +102,12 @@ import {
   allowReadableStaticRoot,
   revokePath,
   revokeReadableStaticRoot,
-} from '../main/ipc/pathGuard';
+} from '../main/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   SHOWCASE_SANDBOX_SUBDIR,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
 import { rmBestEffort } from './rmBestEffort';
 

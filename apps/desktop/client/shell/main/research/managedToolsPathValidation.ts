@@ -2,7 +2,7 @@ import { accessSync, constants as fsConstants, lstatSync, realpathSync } from 'n
 import os from 'node:os';
 import path from 'node:path';
 import type { ResearchManagedToolId } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath } from '../ipc/pathGuard';
+import { assertNotInternalProjectMetadataPath } from '../core/pathGuard';
 import {
   validateDarwinHomebrewSymlinkTarget,
   type ValidateManagedToolPathDeps,

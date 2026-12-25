@@ -76,8 +76,8 @@ vi.mock('../main/ipc/projectFileIpc', async (importOriginal) => {
   };
 });
 
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return {
     ...actual,
     notifyUI: vi.fn((event: Record<string, unknown>) => {
@@ -88,12 +88,12 @@ vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
 
 import { closeAllDbs } from '../main/db/index';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { allowPath, allowReadableStaticRoot, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
 import {
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
   registerShowcaseSenderProjectResolver,
-} from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/showcaseExecutionPolicy';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import {
   _setAuditRescueRunnerForTest,

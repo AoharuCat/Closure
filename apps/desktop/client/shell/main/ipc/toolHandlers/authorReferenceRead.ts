@@ -31,20 +31,20 @@ import { getProject } from '../../db/projectRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { observeSourceLive } from '../../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
-import { readReadContextProjectFacts } from '../../runtime/piDurable/readContextProjectFacts';
+import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 import { detectShardedProjectOnDisk, loadProjectReadonly } from '../../sync';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import path from 'node:path';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { researchArchiveRead } from './researchArchiveRead';
 import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
 

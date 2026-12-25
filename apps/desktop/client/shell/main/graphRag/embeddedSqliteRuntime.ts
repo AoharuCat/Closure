@@ -22,7 +22,7 @@ import {
   sdkNwmCommandSchema,
   sdkNwmRuntimeConfigSchema,
 } from '@closure/shared-contracts/server';
-import { canonicalJsonString } from '../runtime/storeRuntimeCore';
+import { canonicalJsonString } from '../core/storeRuntimeCore';
 
 export const SDK_NWM_BUILD_COMPLETE_MARKER = '__closure_sdk_nwm_build_complete__' as const;
 export const SDK_NWM_GRAPH_PREFIX = 'sdk_nwm_' as const;

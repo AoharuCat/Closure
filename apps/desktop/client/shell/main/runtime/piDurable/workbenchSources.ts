@@ -7,7 +7,7 @@ import {
   sourceQualificationSchema,
   derivedQualificationSchema,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 const digest = (value: unknown) => canonicalJsonHash(value as Json);
 /** One bounded output read. Source refs and the author's candidate status remain untouched. */

@@ -92,11 +92,14 @@ import { getLogger } from '../../logger';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '../../core/restrictedBlockSanitizer';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

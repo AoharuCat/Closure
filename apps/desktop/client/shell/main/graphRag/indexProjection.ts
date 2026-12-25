@@ -15,7 +15,7 @@ import {
   listWorldPatches,
   listWorldSubjects,
 } from '../db/worldStateRepository';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import { narrativeAssertionsFromGeneration } from './narrativePublication';
 import { buildNarrativeSdkProjection } from './narrativeProjection';
 import { captureSdkNwmScopeView, type SdkNwmScopeCapture, type SdkNwmScopeGap } from './scopeView';

@@ -10,7 +10,7 @@ import {
   type CodexRpcConnection,
 } from '@closure/model-protocols/codex-cli';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../../ipc/pathGuard';
+import { assertWithinProject } from '../../../core/pathGuard';
 import { mergeLinuxPathWithUserBins } from '../../../bootstrap/linuxShellEnv';
 import { getHydratedPosixPath } from '../../../platform/macosShellPath';
 import {

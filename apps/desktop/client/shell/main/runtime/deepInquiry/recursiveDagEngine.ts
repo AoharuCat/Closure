@@ -22,8 +22,8 @@ import {
   type ModelRetryStatusEvent,
 } from '@closure/shared-contracts';
 import { getLogger } from '../../logger';
-import { resolveProjectEffectiveRatingTrack } from '../../ipc/showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
 import {
   buildSisterTrackFieldsFromRun,
   dedupeTrimmedStrings as dedupeStrings,

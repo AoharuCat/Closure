@@ -13,7 +13,7 @@ import { projectWriteKey } from '../fs/projectWriteLock';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import { getLogger } from '../logger';
 import { SdkNwmApplication } from './application';
 import { SdkNwmApplicationError, SdkNwmConfiguration } from './configuration';

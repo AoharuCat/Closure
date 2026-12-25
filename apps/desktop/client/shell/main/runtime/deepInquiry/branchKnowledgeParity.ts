@@ -17,11 +17,11 @@ import {
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
 import { getBundledSkillsDir } from '../../db/craftKbPaths';
-import { isShowcaseSandboxTarget } from '../../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import {
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { compileEffectiveAuthorOpinionsBlock } from '../hindsight/recall';
 import { resolveProjectHindsightDbPath } from '../hindsight/store';
 

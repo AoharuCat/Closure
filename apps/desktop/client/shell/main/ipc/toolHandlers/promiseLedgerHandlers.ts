@@ -60,10 +60,13 @@ import { withProjectLock } from '../../fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
-import { isRestrictedJsonRecord, pruneRestrictedJsonValue } from './restrictedBlockSanitizer';
+import {
+  isRestrictedJsonRecord,
+  pruneRestrictedJsonValue,
+} from '../../core/restrictedBlockSanitizer';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

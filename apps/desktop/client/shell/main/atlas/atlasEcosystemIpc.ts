@@ -109,20 +109,20 @@ import {
   assertAtlasWriteGateOpen,
   getAtlasSessionRevisionEpoch,
 } from '../ipc/gitRestoreCoordinator';
-import { captureAuthorizedNativeProject } from '../ipc/nativeProjectAuthority';
-import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../ipc/pathGuard';
+import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
+import { assertNotInternalProjectMetadataPath, assertWithinProject } from '../core/pathGuard';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import {
   isShowcaseSandboxTarget,
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
-import { notifyUI } from '../ipc/toolNotify';
+} from '../core/restrictedBlockSanitizer';
+import { notifyUI } from '../core/toolNotify';
 import { getLogger } from '../logger';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { inspectLocationCardChangesForAtlas } from './locationLifecycle';

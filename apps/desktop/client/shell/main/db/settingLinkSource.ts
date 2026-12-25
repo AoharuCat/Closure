@@ -5,11 +5,8 @@ import * as yaml from 'yaml';
 import { z } from 'zod';
 import type Database from 'better-sqlite3';
 import { sourceLifecycleRefSchema, type SourceRef } from '@closure/shared-contracts';
-import {
-  readNativeConsumedFile,
-  nativeConsumedFileStateSchema,
-} from '../runtime/nativeConsumedFiles';
-import { normalizeProjectKey } from '../ipc/pathGuard';
+import { readNativeConsumedFile, nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+import { normalizeProjectKey } from '../core/pathGuard';
 import { deriveSettingId, parseSettingMd } from './settingMd';
 import {
   buildSettingCardLookup,

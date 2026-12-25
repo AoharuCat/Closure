@@ -1,7 +1,7 @@
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 /**
  * Single source of truth for resolving whether a project (and optional chapter

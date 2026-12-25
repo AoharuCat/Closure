@@ -72,8 +72,8 @@ import {
   closeAllDeepInquiryStores,
 } from '../main/runtime/deepInquiry/sqliteStore';
 import { summarizeDeepInquiryForRadar } from '../main/runtime/deepInquiry/novelContextTools';
-import { allowPath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
 import { registerCharacterGraphIpc } from '../main/characterGraph/registration';
 import { readDualTrackCharacterGraphSnapshot } from '../main/characterGraph/producer';

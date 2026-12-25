@@ -5,8 +5,8 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
-import { assertWithinProject, assertWritableSafePath } from '../pathGuard';
-import { notifyUI } from '../toolNotify';
+import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
+import { notifyUI } from '../../core/toolNotify';
 import type { ToolHandler } from './types';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { effectApplied, effectNoOp } from './effectEvidence';
@@ -33,7 +33,7 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
 import { readCardSchemaOptionalSync } from './cardSchemaAndGraphHandlers';
 import {
@@ -41,7 +41,7 @@ import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import {
   collectProjectAdultIsolationScope,
   valueContainsAdultSignal,

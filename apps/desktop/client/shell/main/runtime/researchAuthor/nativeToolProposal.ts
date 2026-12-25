@@ -16,8 +16,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { isSafeSettingSlug } from '../../ipc/toolHandlers/settingMdHandlers';
-import { assertWithinProject } from '../../ipc/pathGuard';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { assertWithinProject } from '../../core/pathGuard';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from '../piDurable/runBudget';
 import {
   observeCreativeFieldBaseline,

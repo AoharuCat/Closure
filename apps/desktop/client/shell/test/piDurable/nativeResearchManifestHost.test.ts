@@ -48,7 +48,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', () => ({
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { ensureProject } from '../../main/db/projectRepository';
 import { closeDb } from '../../main/db/index';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';

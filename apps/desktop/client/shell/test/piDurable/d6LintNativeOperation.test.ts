@@ -51,7 +51,7 @@ vi.mock('../../main/logger', () => ({
 }));
 
 import { registerLintIpc } from '../../main/ipc/lintIpc';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

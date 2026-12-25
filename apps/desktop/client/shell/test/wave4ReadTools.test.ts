@@ -35,7 +35,7 @@ import {
   MAX_WORLD_READ_PATCHES_CAP,
   resolveEffectiveMaxPatches,
 } from '../main/db/qualifiedWorldRead';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   growthCurveReadHandler,
   pacingCurveReadHandler,

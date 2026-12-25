@@ -11,7 +11,7 @@ import {
   type Json,
   type RatingScope,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash, canonicalJsonString } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash, canonicalJsonString } from '../core/storeRuntimeCore';
 import {
   readNativeChapterProjectDocumentWithSha,
   observeNativeChapterCreativeSource,

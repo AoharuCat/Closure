@@ -16,7 +16,7 @@ import {
   resolveVerifiedContextWindowTokens,
 } from '../main/runtime/cocreationRuntimeHooks';
 import { recordStyleDiffOp } from '../main/runtime/cocreationKernelLedgerService';
-import { resolveProjectEffectiveRatingTrack } from '../main/ipc/showcaseExecutionPolicy';
+import { resolveProjectEffectiveRatingTrack } from '../main/core/showcaseExecutionPolicy';
 import type { ResolvedSecurityScope } from '../main/security/securityAndScopeMiddleware';
 import { isAuthorizedDirectWriteMode } from '@closure/desktop-agent';
 

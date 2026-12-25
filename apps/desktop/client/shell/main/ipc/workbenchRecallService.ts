@@ -2,7 +2,7 @@ import { type WorldFieldEvidenceProjection } from '@closure/shared-contracts';
 import { worldFieldEvidenceProjectionSchema } from '@closure/shared-contracts/server';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
-import { canonicalJsonHash } from '../runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
 import path from 'node:path';
 import {
   estimateTextTokens,

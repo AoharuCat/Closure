@@ -47,11 +47,11 @@ import { evaluateResearchUrlSync, getResearchSession, RESEARCH_PARTITION } from 
 import { assertPublicHttpUrl, SsrfBlockedError, type SsrfBlockReason } from './netGuard';
 import { preprocessPage } from './searchBoostPagePreprocess';
 import { extractContentWithDefuddle } from './contentExtractors/defuddleExtractor';
-import { assertWritableSafePath } from '../ipc/pathGuard';
+import { assertWritableSafePath } from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 
 // ── Constants (design D10 / WP5 scope) ──
 

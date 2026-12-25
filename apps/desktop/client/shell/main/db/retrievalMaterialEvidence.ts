@@ -39,7 +39,7 @@ export async function readMaterialEvidence(
     assertQualifiedSourceReadsCurrent,
     resolveProjectWorkIdentity,
   } = await import('../fs/sourceObserver');
-  const { readNativeConsumedFile } = await import('../runtime/nativeConsumedFiles');
+  const { readNativeConsumedFile } = await import('../fs/nativeConsumedFiles');
   const { normalizeMaterialText } = await import('../ipc/toolHandlers/materialIngest');
   signal.throwIfAborted();
   const material = indexer.getMaterialRow(materialId);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ShowcaseSandboxReadonlyError } from '../../../ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../../../core/showcaseExecutionPolicy';
 import { TavernAllowlistError, type TavernDomainAllowlistGuard } from './domainAllowlistGuard';
 import { TAVERN_EVENTS, TAVERN_SANDBOX_PROTOCOL } from './tavernHelperShim';
 import {

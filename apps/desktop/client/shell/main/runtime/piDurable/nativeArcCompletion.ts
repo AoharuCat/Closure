@@ -17,7 +17,7 @@ import {
 } from '@closure/shared-contracts';
 import { parseArcAuditOutput } from '@closure/desktop-agent';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import {
   nativeConsumedFileStateSchema,
   readNativeChapterProjectDocumentWithSha,
@@ -25,7 +25,7 @@ import {
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../nativeChapterSourceReceipt';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   parseNativeToolProducer,

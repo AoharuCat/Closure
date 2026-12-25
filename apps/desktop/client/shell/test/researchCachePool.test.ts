@@ -33,9 +33,9 @@ import {
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
 } from '../main/db/projectDatabase';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { EngineGate } from '../main/research/netGuard';
-import { SHOWCASE_SANDBOX_SUBDIR } from '../main/ipc/showcaseExecutionPolicy';
+import { SHOWCASE_SANDBOX_SUBDIR } from '../main/core/showcaseExecutionPolicy';
 import { rmBestEffort } from './rmBestEffort';
 
 let sqliteUsable = true;

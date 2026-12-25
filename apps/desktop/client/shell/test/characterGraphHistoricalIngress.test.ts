@@ -26,7 +26,7 @@ import { ensureProject } from '../main/db/projectRepository';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertWorldSubject } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { CHARACTER_GRAPH_LIMITS } from '../main/characterGraph/context';
 import {
   CHARACTER_GRAPH_ACTION_KIND,

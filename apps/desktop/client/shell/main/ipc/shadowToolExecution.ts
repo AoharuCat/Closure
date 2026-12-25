@@ -71,17 +71,17 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   isSafePath,
-} from './pathGuard';
+} from '../core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   runWithShadowRatingTrackClamp,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   executeShadowUnifiedReadFacade,
   isShadowUnifiedReadFacade,
 } from './shadowUnifiedReadBridge';
-import { registerShadowWorkspaceNotifyChecker } from './toolNotify';
+import { registerShadowWorkspaceNotifyChecker } from '../core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   valueContainsAdultSignal,
@@ -93,7 +93,7 @@ import {
   isRestrictedAdultRelativePath,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from './toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { handleScreenwritingBlueprintCommit } from './toolHandlers/screenwritingBlueprintHandlers';
 import { configureWritingStyleAndRulesHandler } from './toolHandlers/writingRulesAndBatchHandlers';
 import type { ToolExecuteResponse } from './toolHandlers/types';

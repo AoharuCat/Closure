@@ -35,7 +35,7 @@ import {
   type TavernSandboxHostWindowLike,
   type TavernSandboxViewLike,
 } from '../../main/runtime/tavernCompat/sandbox';
-import { ShowcaseSandboxReadonlyError } from '../../main/ipc/showcaseExecutionPolicy';
+import { ShowcaseSandboxReadonlyError } from '../../main/core/showcaseExecutionPolicy';
 import { assertNoSecretLeakInDto } from '../../main/security/strictSecretVault';
 
 const REAL_TWINTAIL_PATH = process.env.CLOSURE_TAVERN_PRESET_PATH ?? '';

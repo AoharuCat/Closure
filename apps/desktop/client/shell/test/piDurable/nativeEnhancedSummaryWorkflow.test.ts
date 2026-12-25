@@ -105,7 +105,7 @@ import { DOC_SUMMARY_PROMPT } from '../../main/db/docSummary';
 import { setDocSummaryNativeRouter } from '../../main/db/docSummaryNativeRoute';
 import { ensureProject } from '../../main/db/projectRepository';
 import { settingEntryId } from '../../main/db/settingMdIndexer';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import {

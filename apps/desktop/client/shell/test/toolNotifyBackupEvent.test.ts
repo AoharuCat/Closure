@@ -22,7 +22,7 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: loggerWarn, info: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
 }));
 
-import { notifyUI, subscribeToolEventsInternal, type ToolEvent } from '../main/ipc/toolNotify';
+import { notifyUI, subscribeToolEventsInternal, type ToolEvent } from '../main/core/toolNotify';
 
 describe('backup:auto 事件面（C4.2 CR-9 / CR-10）', () => {
   // send / loggerWarn 是文件级共享 mock——per-test 清计数（本文件两用例各自断言次数）。

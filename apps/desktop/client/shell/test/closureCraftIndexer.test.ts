@@ -1104,7 +1104,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('../main/core/localResources');
     const controller = new AbortController();
     const cause = new Error('author-cancelled-during-craft-vectors');
     args.nativeSummaryContext = { ...args.nativeSummaryContext, abortSignal: controller.signal };
@@ -1316,7 +1316,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
     const { createRecipe, describeEmbeddingRecipe } = await import(
       '../main/model/localEmbedding/recipe'
     );
-    const { createLocalResources } = await import('../main/runtime/localResources');
+    const { createLocalResources } = await import('../main/core/localResources');
 
     const bundledRoot = path.join(TEST_HOME, 'bundled-locale-race');
     mkdirSync(path.join(bundledRoot, 'character'), { recursive: true });

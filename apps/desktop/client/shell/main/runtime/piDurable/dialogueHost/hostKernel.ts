@@ -12,7 +12,7 @@ import { readModelConfigFromDisk } from '../../../ipc/configIpc';
 import {
   assertNotShowcaseSandboxWrite,
   resolveProjectEffectiveRatingTrack,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import { readNativeEnhancedGoalState, nativeEnhancedGoalId } from '../nativeEnhancedGoalStore';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';

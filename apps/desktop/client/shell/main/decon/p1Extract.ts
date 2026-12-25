@@ -22,10 +22,7 @@ import {
   upsertDeconPassState,
 } from '../db/closure-decon';
 import { getLogger } from '../logger';
-import {
-  findIntersectingBlockRange,
-  mapChaptersToBlockRanges,
-} from '../ipc/toolHandlers/materialParagraphMap';
+import { findIntersectingBlockRange, mapChaptersToBlockRanges } from '../core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,

@@ -51,8 +51,8 @@ import {
 } from '../main/db/materialIndexer';
 import { closeDb, getDb } from '../main/db';
 import { ensureProject, getProject } from '../main/db/projectRepository';
-import { allowPath, issueTransientFileGrant } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath, issueTransientFileGrant } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { installMaterialLLMCore } from '../main/ipc/toolHandlers/materialIngest';
 import { MATERIAL_ONLINE_CATEGORIES } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';

@@ -101,18 +101,18 @@ import {
   upsertForeshadowViaPromiseRegistry,
 } from '../db/foreshadowIndexer';
 import { withProjectLock } from '../fs/projectWriteLock';
-import { assertWritableSafePath } from '../ipc/pathGuard';
+import { assertWritableSafePath } from '../core/pathGuard';
 import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
 import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
 import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';

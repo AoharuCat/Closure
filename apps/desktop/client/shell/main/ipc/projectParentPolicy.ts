@@ -13,9 +13,9 @@ import {
   isSystemSensitiveDirectoryPath,
   issueTransientFileGrant,
   realResolve,
-} from './pathGuard';
+} from '../core/pathGuard';
 import { isInsideOrAtExistingProject } from './projectPathOwnership';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 
 export const CREATE_PROJECT_PARENT_PURPOSE = 'create-project-parent';
 export const CREATE_PROJECT_PARENT_TTL_MS = 5 * 60_000;

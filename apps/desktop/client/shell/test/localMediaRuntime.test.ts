@@ -15,7 +15,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalMediaRuntime } from '../main/research/media/localMediaRuntime';
 import { findMediaExecutable } from '../main/research/media/mediaProcess';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn() {}, info() {}, error() {}, debug() {} }),

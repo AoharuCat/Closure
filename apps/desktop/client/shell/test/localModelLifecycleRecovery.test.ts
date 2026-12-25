@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_DECISION_ROUTING_CONFIG, type ModelConfig } from '@closure/shared-contracts';
 import { LLAMA_DECISION_SOURCE_REVISION } from '@closure/model-protocols';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { H2O_CATALOG_PRESET } from '../main/model/localLlama/h2oCatalogPreset';
 import {
   H2oResourceService,

@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import type { TextGenerationResponse } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
 import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';

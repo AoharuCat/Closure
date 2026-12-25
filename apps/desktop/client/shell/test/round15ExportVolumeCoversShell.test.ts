@@ -10,7 +10,7 @@ import {
   type VisualExportProjectBindings,
 } from '../main/fs/manuscriptExportVisuals';
 import type { InlineVisualPathAuthorityEntry } from '../main/fs/manuscriptExportSanitizer';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);

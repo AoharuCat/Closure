@@ -70,7 +70,7 @@ vi.mock('../main/db/projectRepository', () => ({
   listProjects: vi.fn(() => []),
   touchProject: vi.fn(),
 }));
-vi.mock('../main/ipc/toolNotify', () => ({
+vi.mock('../main/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
@@ -102,13 +102,13 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureNativeOperationForAuthor: vi.fn(),
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   getSenderWatchedProjectAssociation,
   getSenderWatchedProjectDir,
   registerProjectIpc,
 } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import {
   registerGitIpc,
   setRestoreProjectRunChecker,

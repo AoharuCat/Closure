@@ -20,7 +20,7 @@ import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
   captureAuthorizedNativeProject,
   type CapturedNativeProjectAuthorization,
-} from './nativeProjectAuthority';
+} from '../core/nativeProjectAuthority';
 import { registerSourceUpdateCatalogIpc } from './sourceUpdateCatalogIpc';
 import type { DerivedAxisUsageNativePorts, readDerivedAxisUsage } from '../db/derivedAxisUsage';
 

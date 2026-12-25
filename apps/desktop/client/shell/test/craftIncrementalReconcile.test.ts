@@ -20,7 +20,7 @@ import * as vectors from '../main/db/vectorIntegration';
 import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
 import { vectorPayloadKey, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { rebuildRegisteredVectorSources, vectorRebuildDiagnostics } from '../main/db/vectorRebuild';
 import { reconcileEmbeddingIndexOnStartup } from '../main/db/embeddingIndexReconcile';
 import { isEmbeddingSweepInflight, waitForEmbeddingSweepIdle } from '../main/db/embeddingSweepGate';

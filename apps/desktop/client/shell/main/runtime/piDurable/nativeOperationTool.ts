@@ -19,7 +19,8 @@ import {
   nativeChapterSourceTargetIdentity,
   nativeChapterSourceReadSchema,
 } from '../nativeChapterSourceReceipt';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash, nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+export { nativeSourceHash, nativeSourceJson };
 import {
   isChapterReadEvidenceDisposition,
   isFailedNoEffectOperationSettlement,
@@ -49,9 +50,6 @@ import {
   readAtlasOuterRow,
   readAtlasSealedRefusalInTx,
 } from '../../atlas/agentOperationRecords';
-export const nativeSourceJson = (value: unknown): Json => JSON.parse(JSON.stringify(value)) as Json;
-export const nativeSourceHash = (value: unknown) => canonicalJsonHash(nativeSourceJson(value));
-
 async function settleAtlasOperationErrorFromActualState(
   input: { adapter: BetterSqliteAdapter; services: PiGatewayServices },
   producer: NativeToolProducer,

@@ -11,8 +11,8 @@ import {
   chapterStateSummarySchema,
   type Json,
 } from '@closure/shared-contracts';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
-import { canonicalJsonHash } from '../main/runtime/storeRuntimeCore';
+import { allowPath, revokePath } from '../main/core/pathGuard';
+import { canonicalJsonHash } from '../main/core/storeRuntimeCore';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../main/runtime/piDurable/nativeSessionPresentationWitness';
 import { OPERATION_REVISION } from '../main/runtime/piDurable/nativeOperation';
 import { readCurrentChapterReview } from '../main/runtime/piDurable/currentChapterReview';

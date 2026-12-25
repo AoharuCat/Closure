@@ -73,8 +73,8 @@ vi.mock('../main/runtime/chatgptPlan', () => ({
 vi.mock('../main/fs/projectWatcher', () => ({
   registerSelfWrite: (...args: unknown[]) => mocks.registerSelfWrite(...args),
 }));
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/ipc/toolNotify')>();
+vi.mock('../main/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
   return { ...actual, notifyUI: (...args: unknown[]) => mocks.notifyUI(...args) };
 });
 vi.mock('../main/ipc/chapterTitleSync', () => ({

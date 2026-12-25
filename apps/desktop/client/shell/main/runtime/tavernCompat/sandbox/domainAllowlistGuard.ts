@@ -7,7 +7,7 @@ import type {
 import {
   isShowcaseSandboxTarget,
   ShowcaseSandboxReadonlyError,
-} from '../../../ipc/showcaseExecutionPolicy';
+} from '../../../core/showcaseExecutionPolicy';
 import type { DnsLookupFn } from '../../../research/netGuard';
 import {
   allowlistKey,

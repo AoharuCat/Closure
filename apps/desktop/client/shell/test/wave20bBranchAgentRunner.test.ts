@@ -24,8 +24,8 @@ import {
   type BranchDryRunMergeReport,
 } from '@closure/shared-contracts';
 import { closeAllDbs } from '../main/db/index';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
-import { SHOWCASE_SANDBOX_SUBDIR } from '../main/ipc/showcaseExecutionPolicy';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import { SHOWCASE_SANDBOX_SUBDIR } from '../main/core/showcaseExecutionPolicy';
 import {
   buildShadowBranchToolSchemas,
   listAllowedShadowBranchTools,

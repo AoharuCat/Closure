@@ -54,6 +54,11 @@ export function canonicalJsonHash(value: Json | undefined | null): string {
   return createHash('sha256').update(canonicalJsonString(value)).digest('hex');
 }
 
+/** Absorbed from `runtime/piDurable/nativeOperationTool.ts` so `db/`/`core/` stay acyclic. */
+export const nativeSourceJson = (value: unknown): Json => JSON.parse(JSON.stringify(value)) as Json;
+export const nativeSourceHash = (value: unknown): string =>
+  canonicalJsonHash(nativeSourceJson(value));
+
 export function openStoreBase(
   _options: Record<string, unknown>,
 ):

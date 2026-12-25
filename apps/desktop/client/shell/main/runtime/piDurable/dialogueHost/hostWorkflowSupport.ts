@@ -75,7 +75,7 @@ import type {
 } from '../../../db/docSummaryNativeRoute';
 import { DOC_SUMMARY_PROMPT } from '../../../db/docSummary';
 import { getCraftKbUserDir } from '../../../db/craftKbPaths';
-import { isSafePath } from '../../../ipc/pathGuard';
+import { isSafePath } from '../../../core/pathGuard';
 import {
   type NativeEnhancedSummaryIntake,
   readNativeEnhancedSummaryIntake,
@@ -88,7 +88,7 @@ import {
   renderTemplate,
 } from '@closure/desktop-agent';
 import { resolveEpisodeMetaForChapter, readChapterSource } from '../../../db/chapterChunkIndexer';
-import { readNativeConsumedFile } from '../../nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../../fs/nativeConsumedFiles';
 import { latestWorldGeneration } from '../../../db/worldStateRepository';
 import { writeWorldEventsHandler } from '../../../ipc/toolHandlers/worldStateHandlers';
 import {
@@ -154,7 +154,7 @@ import {
   createNativeChapterSourceValidator,
 } from '../../nativeChapterSourceReceipt';
 import { PREPARATION_ORIGIN_MEMO } from '../nativePreparationWitness';
-import { canonicalJsonHash } from '../../storeRuntimeCore';
+import { canonicalJsonHash } from '../../../core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../sqliteAdapter';
 import {
   withNativeReadonlySnapshot,

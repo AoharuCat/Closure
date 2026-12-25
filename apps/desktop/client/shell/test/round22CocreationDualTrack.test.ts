@@ -16,7 +16,7 @@ import {
   type SelectDrawVariantIpcResult,
 } from '@closure/shared-contracts';
 import { registerCocreationKernelIpc } from '../main/ipc/cocreationKernelIpc';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   drawVariantsHandler,
   safeEntityRenameHandler,

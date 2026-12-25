@@ -13,7 +13,7 @@ import {
   type EntryHit,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { reindexChapter, chapterEntryId } from '../main/db/chapterChunkIndexer';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
 import { _setBundledSkillsDirForTest, getCraftKbUserDir } from '../main/db/craftKbPaths';

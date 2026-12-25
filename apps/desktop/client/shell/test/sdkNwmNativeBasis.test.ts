@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { rmBestEffort } from './piDurable/piDurableFixture';
 import {
   captureSdkNwmProjectBasis,
@@ -20,7 +20,7 @@ vi.mock('../main/fs/sourceObserver', () => ({
   }),
 }));
 vi.mock('../main/runtime/piDurable/nativeOperationTool', async () => ({
-  nativeSourceHash: (await import('../main/runtime/storeRuntimeCore')).canonicalJsonHash,
+  nativeSourceHash: (await import('../main/core/storeRuntimeCore')).canonicalJsonHash,
 }));
 const root = mkdtempSync(path.join(tmpdir(), 'sdk-native-basis-'));
 let sequence = 0;

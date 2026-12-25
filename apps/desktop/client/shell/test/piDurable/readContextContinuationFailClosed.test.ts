@@ -14,7 +14,7 @@ import {
 } from '../../main/runtime/piDurable/readContextQuestions';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-import type { ReadContextProjectFacts } from '../../main/runtime/piDurable/readContextProjectFacts';
+import type { ReadContextProjectFacts } from '../../main/fs/readContextProjectFacts';
 
 interface Harness {
   db: Database.Database;

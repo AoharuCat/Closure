@@ -124,7 +124,7 @@ import {
 } from '../../runtime/deepInquiry/branchMergeCoordinator';
 import { formatConflictLineWithWindow } from '../../runtime/deepInquiry/branchTextMergeAdapter';
 import { emitDeepInquiryEvent } from '../../runtime/deepInquiry/eventBus';
-import { assertWithinProject, assertWritableSafePath } from '../pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
 import { publishDerivedSourceFileBestEffort } from '../projectFileIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -132,9 +132,9 @@ import {
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { createMilestoneCheckpoint } from '../milestoneCheckpointService';
-import { notifyUI } from '../toolNotify';
+import { notifyUI } from '../../core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   collectProjectAdultIsolationScope,
@@ -147,7 +147,7 @@ import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { slugifySettingDoc } from './settingMdHandlers';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandler } from './types';

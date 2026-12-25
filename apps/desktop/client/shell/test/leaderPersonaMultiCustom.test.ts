@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import {
   _setClosureUserHomeForTest,
   loadGlobalLeaderPersona,

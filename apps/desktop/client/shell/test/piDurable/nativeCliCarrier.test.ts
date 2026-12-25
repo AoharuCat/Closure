@@ -56,7 +56,7 @@ import {
 } from '../../main/ipc/agentImageParts';
 import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
 import { captureToolImages } from '../../main/ipc/toolImageReferences';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];

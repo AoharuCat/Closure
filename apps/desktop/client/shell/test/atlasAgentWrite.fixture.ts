@@ -31,9 +31,9 @@ import {
 import { setExecuteToolFn } from '../../../agent/src/tool/remote';
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { captureAuthorizedNativeProject } from '../main/ipc/nativeProjectAuthority';
+import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import {
   closeAllDialogueHosts,

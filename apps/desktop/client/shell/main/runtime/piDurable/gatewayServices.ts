@@ -50,7 +50,7 @@ import {
   cliObservedBudgetSchema,
   isCliProtocol,
 } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import { nativeSubmissionBinding } from './boundary';
 import {
   captureResearchSummaryAttempt,
@@ -122,7 +122,18 @@ import {
   type NativeModelBudgetReceipt,
   type NativeModelPriceCalculatedSettlement,
 } from './nativeModelBudget';
-import { formatModelAdmissionErrorCode } from './modelAdmissionCodes';
+import {
+  LeafAuthorityRefusedError,
+  LeafDispatchRefusedError,
+  LeafOccurrenceConflictError,
+  ModelAdmissionDeniedError,
+} from '../../core/piDurableLeafErrors';
+export {
+  LeafAuthorityRefusedError,
+  LeafDispatchRefusedError,
+  LeafOccurrenceConflictError,
+  ModelAdmissionDeniedError,
+};
 const decisionIdentity = (value: unknown): string =>
   canonicalJsonHash(JSON.parse(JSON.stringify(value)) as Json);
 
@@ -141,47 +152,6 @@ const decisionIdentity = (value: unknown): string =>
 // 拒绝语义：latch = 纯 throw 零行（进程无 admission 事实）；guard/authority 拒绝
 // = denied/hold 行随事务落盘（审计出处）+ 事务外 typed throw（marker-return 模式，
 // 在 tx 内 throw 会连审计行一起回滚）。
-
-export class ModelAdmissionDeniedError extends Error {
-  readonly code: string;
-  constructor(readonly denialReason: string) {
-    super(`model request admission denied: ${denialReason}`);
-    this.name = 'ModelAdmissionDeniedError';
-    this.code = formatModelAdmissionErrorCode(denialReason);
-  }
-}
-
-export class LeafOccurrenceConflictError extends Error {
-  constructor(
-    readonly conflictReason: 'args-mismatch' | 'manifest-revision-mismatch' | 'in-flight',
-    readonly detail: string,
-  ) {
-    super(`gateway leaf occurrence conflict: ${conflictReason} (${detail})`);
-    this.name = 'LeafOccurrenceConflictError';
-  }
-}
-
-/** A-01 leaf 资格拒绝（begin 时）：typed code + 零 effects（occurrence 不落盘）。 */
-export class LeafAuthorityRefusedError extends Error {
-  constructor(
-    readonly code: PiAuthorityRefusalCode,
-    readonly detail: string,
-  ) {
-    super(`gateway leaf authority refused: ${code} (${detail})`);
-    this.name = 'LeafAuthorityRefusedError';
-  }
-}
-
-/** A-01 leaf 派发期资格拒绝（begin 与 dispatch 之间 authority 变更）。 */
-export class LeafDispatchRefusedError extends Error {
-  constructor(
-    readonly code: PiAuthorityRefusalCode,
-    readonly detail: string,
-  ) {
-    super(`gateway leaf dispatch refused: ${code} (${detail})`);
-    this.name = 'LeafDispatchRefusedError';
-  }
-}
 
 export class EvidenceRejectedError extends Error {
   constructor(readonly detail: string) {

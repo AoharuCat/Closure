@@ -279,7 +279,7 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { allowPath, revokePath } from '../../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { registry } from '../../../../agent/src/tool/registry';
 import { handleToolExecute, listRegisteredTools } from '../../main/ipc/toolExecution';
 const hosts: ClosureDialogueHost[] = [],

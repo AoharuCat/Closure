@@ -52,7 +52,7 @@ import {
   type NativeModelBudgetReceipt,
 } from '../../main/runtime/piDurable/nativeModelBudget';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { canonicalJsonHash } from '../../main/runtime/storeRuntimeCore';
+import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
 import type { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
 import { rmBestEffort } from './piDurableFixture';
 

@@ -7,7 +7,7 @@ import {
   foldPathForDenyOrKey,
 } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from '../../db';
-import { isShowcaseSandboxTarget } from '../../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import type { BetterSqliteTransactionContext } from '../piDurable/sqliteAdapter';
 import { currentCommitSeq, entriesAtCommitSeq } from '../piDurable/hostFacts';
 import type { LcmEntryRef, LcmRetrievalScope } from './identity';

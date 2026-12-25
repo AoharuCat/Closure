@@ -30,7 +30,7 @@ import {
   promiseWorkspaceOpenSourceInputSchema,
 } from '@closure/shared-contracts/server';
 import { readChapterSourceChecked } from '../db/chapterChunkIndexer';
-import { assertWithinProject } from '../ipc/pathGuard';
+import { assertWithinProject } from '../core/pathGuard';
 import {
   collectAdultProjectEpisodeIds,
   latestPublishedWorldGeneration,
@@ -45,12 +45,12 @@ import {
   buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../ipc/showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   hasRestrictedFrontmatterDocument,
   isRestrictedJsonRecord,
-} from '../ipc/toolHandlers/restrictedBlockSanitizer';
+} from '../core/restrictedBlockSanitizer';
 import {
   readScenePlanDocument,
   type ScenePlanHostContext,

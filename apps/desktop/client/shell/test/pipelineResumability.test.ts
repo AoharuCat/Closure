@@ -33,7 +33,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { closeDb } from '../main/db/index';
 import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import { ensureProject } from '../main/db/projectRepository';
 import { derivedRelPathForMaterial, upsertMaterialRow } from '../main/db/materialIndexer';
 import { insertCraftTerm } from '../main/db/closureCraftTermRepository';

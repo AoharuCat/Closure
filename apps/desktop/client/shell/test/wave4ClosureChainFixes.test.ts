@@ -63,8 +63,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-vi.mock('../main/ipc/toolNotify', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/toolNotify')>()),
+vi.mock('../main/core/toolNotify', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/core/toolNotify')>()),
   notifyUI,
 }));
 
@@ -107,7 +107,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
 import { closeDb, getDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '../main/db/mentionLedgerRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
 import { rmBestEffort } from './rmBestEffort';
 

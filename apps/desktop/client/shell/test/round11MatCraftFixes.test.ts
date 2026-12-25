@@ -77,8 +77,8 @@ import {
   clearTransientFileGrants,
   issueTransientFileGrant,
   revokePath,
-} from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+} from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import { createCraftIpcHandlers } from '../main/ipc/craftIpc';
 import { __clearCraftDistillInflightForTest } from '../main/ipc/toolHandlers/craftDistillPipeline';

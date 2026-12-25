@@ -78,8 +78,8 @@ import {
   upsertActorAgendaClock,
   upsertFactionWorldClock,
 } from '../main/db/worldSimV2Repository';
-import { allowPath } from '../main/ipc/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/ipc/showcaseExecutionPolicy';
+import { allowPath } from '../main/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
 import {
   registerWorldIpc,
   type WorldCustomTableDetailResponse,

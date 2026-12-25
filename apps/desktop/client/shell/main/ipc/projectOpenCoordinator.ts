@@ -20,9 +20,9 @@ import { isEmbeddingSweepInflight } from '../db/embeddingSweepGate';
 import { SHOWCASE_SANDBOX_PROJECT_ID, getProject } from '../db/projectRepository';
 import { migrateLegacyResearchV1ToInquiry } from '../db/researchV1ToInquiryMigration';
 import { DeepInquirySqliteStore } from '../runtime/deepInquiry/sqliteStore';
-import { isShowcaseSandboxTarget } from './showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
 import * as sdkNwmProduction from '../graphRag/applicationProduction';
-import { notifyUI } from './toolNotify';
+import { notifyUI } from '../core/toolNotify';
 import { getLogger } from '../logger';
 
 export const HYDRATION_PROGRESS_THROTTLE_MS = 200;

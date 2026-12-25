@@ -26,7 +26,7 @@ import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   type ShowcaseTargetObject,
-} from '../../ipc/showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import { assertRefLocalForProject, resolveModelForProject } from './localOnlyPolicy';
 import type { resolveModel } from './modelResolution';
 

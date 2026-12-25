@@ -81,7 +81,7 @@ import { closeDb, getDb } from '../main/db';
 import { closeVectorIntegration, installVectorIntegration } from '../main/db/vectorIntegration';
 import { registeredAssetEntryId } from '../main/db/registeredAssetIdentity';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { archiveProject, ensureProject, listProjects } from '../main/db/projectRepository';
 import { upsertAsset, updateAsset, listAssets } from '../main/db/assetRepository';
 import { reindexAsset } from '../main/db/closureIndexer';
@@ -126,7 +126,7 @@ import {
   validateExpectedSources,
 } from '../main/fs/sourceObserver';
 import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 
 const roots: string[] = [];
 const resourcesDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath');

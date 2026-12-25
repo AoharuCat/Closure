@@ -81,8 +81,7 @@ export const atlasArchiveRequestSchema = z
   .strict();
 export type AtlasArchiveRequest = z.infer<typeof atlasArchiveRequestSchema>;
 export type AtlasArchiveDelivery =
-  | AtlasNativeDelivery
-  | { status: 'needs-mapping' | 'rejected'; diagnostics: Diagnostic[] };
+  AtlasNativeDelivery | { status: 'needs-mapping' | 'rejected'; diagnostics: Diagnostic[] };
 export interface AtlasArchivePreview {
   previewId: string;
   capture: AtlasFileCapture;

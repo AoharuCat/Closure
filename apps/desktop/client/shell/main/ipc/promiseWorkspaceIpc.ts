@@ -10,12 +10,12 @@ import {
   promiseWorkspaceOpenSourceInputSchema,
 } from '@closure/shared-contracts/server';
 import { registerGuardedIpc } from '../security/guardedIpc';
-import { assertWritableSafePath } from './pathGuard';
+import { assertWritableSafePath } from '../core/pathGuard';
 import { createSceneAuthorCapture } from './sceneAuthorContext';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
-} from './showcaseExecutionPolicy';
+} from '../core/showcaseExecutionPolicy';
 import {
   commitPromiseAuthorChange,
   readPromiseWorkspace,

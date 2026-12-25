@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject, loadProject } from '../main/sync';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
 import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
 import {
@@ -33,7 +33,7 @@ import {
   reindexAll,
   registeredAssetEntryId,
 } from '../main/db/closureIndexer';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { readImageAssetFile, IMAGE_ASSET_PREPROCESSING } from '../main/fs/imageAssetSource';
 
 vi.mock('node:os', async (importOriginal) => {

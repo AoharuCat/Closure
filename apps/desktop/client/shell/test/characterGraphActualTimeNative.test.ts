@@ -58,7 +58,7 @@ import {
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

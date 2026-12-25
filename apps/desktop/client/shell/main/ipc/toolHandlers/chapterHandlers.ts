@@ -9,7 +9,7 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../pathGuard';
+} from '../../core/pathGuard';
 import {
   assertChapterWritableOnTrack,
   commitChapterWriteUnlocked,
@@ -26,7 +26,7 @@ import {
 import { getProject } from '../../db/projectRepository';
 import { listChapterSummaries } from '../../db/worldStateRepository';
 import { readChapterSource } from '../../db/chapterChunkIndexer';
-import { readNativeConsumedFile } from '../../runtime/nativeConsumedFiles';
+import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
 import { effectApplied } from './effectEvidence';
 import { getLogger } from '../../logger';
 import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
@@ -40,15 +40,15 @@ import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
+} from '../../core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from './restrictedBlockSanitizer';
+} from '../../core/restrictedBlockSanitizer';
 import { computeChapterGateFromReadContext } from './closureHandlers';
 import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
-import { readReadContextProjectFacts } from '../../runtime/piDurable/readContextProjectFacts';
+import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
 
 const CHAPTERS_DIR = 'chapters';
 

@@ -11,12 +11,12 @@ import { readFeedbackLedger } from '../main/db/feedbackLedgerRepository';
 import { ensureProject } from '../main/db/projectRepository';
 import { getCustomWorldTable } from '../main/db/worldCustomTablesRepository';
 import { listWorldPatches } from '../main/db/worldStateRepository';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/ipc/pathGuard';
+import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   isShowcaseSandboxReadonlyError,
-} from '../main/ipc/showcaseExecutionPolicy';
-import { subscribeToolEventsInternal, type ToolEvent } from '../main/ipc/toolNotify';
+} from '../main/core/showcaseExecutionPolicy';
+import { subscribeToolEventsInternal, type ToolEvent } from '../main/core/toolNotify';
 import {
   commitShadowTreeToProjectBranch,
   ensureProjectGitBaselineCommit,

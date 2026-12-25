@@ -17,7 +17,7 @@ import {
 import * as vectors from '../main/db/vectorIntegration';
 import { type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
 import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
-import { createLocalResources } from '../main/runtime/localResources';
+import { createLocalResources } from '../main/core/localResources';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
 import {
   openClosurePiDurableRuntime,

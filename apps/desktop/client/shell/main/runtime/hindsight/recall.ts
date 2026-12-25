@@ -10,7 +10,7 @@ import {
   type HindsightRecallResult,
   type HindsightRecalledUnit,
 } from '@closure/shared-contracts';
-import { isShowcaseSandboxTarget } from '../../ipc/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
 import { HARD_MENTAL_MODEL_MAX_TOKENS } from './reflect';
 import {
   computeScopeAndRecencyWeight,

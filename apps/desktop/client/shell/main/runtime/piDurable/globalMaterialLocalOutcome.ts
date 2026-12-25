@@ -1,7 +1,7 @@
 import { lstatSync } from 'node:fs';
 import path from 'node:path';
 import { materialSchema, type Material } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../ipc/pathGuard';
+import { assertWithinProject } from '../../core/pathGuard';
 import {
   derivedRelPathFor,
   materialIdFor,
@@ -26,8 +26,7 @@ export interface LocalMaterialFileObservation {
   readonly ctimeNs: string;
 }
 export type LocalMaterialSourceObservation =
-  | LocalMaterialFileObservation
-  | { readonly kind: 'missing' };
+  LocalMaterialFileObservation | { readonly kind: 'missing' };
 export const KNOWN_LOCAL_FAILURE_REASONS = [
   'too-large',
   'parse-failed',

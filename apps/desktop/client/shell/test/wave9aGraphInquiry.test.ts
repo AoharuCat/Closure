@@ -90,7 +90,7 @@ import {
   listWorldSimEdges,
   rollbackSimTick,
 } from '../main/db/worldSimV2Repository';
-import { allowPath, revokePath } from '../main/ipc/pathGuard';
+import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   adoptSandboxBranchToUndercurrent,
   registerDeepInquiryIpc,

@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../storeRuntimeCore';
+import { canonicalJsonHash } from '../../core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import { workbenchMessageInputSchema } from '@closure/shared-contracts';
 import type {

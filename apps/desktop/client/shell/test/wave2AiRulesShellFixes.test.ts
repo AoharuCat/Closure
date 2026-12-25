@@ -39,7 +39,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureResearchToolParentForProject: vi.fn(),
 }));
 
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { queryNovelTemporalContext } from '../main/runtime/deepInquiry/novelContextTools';
 import { WorkbenchDraftStore } from '../main/runtime/piDurable/workbenchDrafts';
 import { workbenchWriteDraftHandler } from '../main/ipc/toolHandlers/workbenchHandlers';

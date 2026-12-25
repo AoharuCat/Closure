@@ -99,7 +99,7 @@ vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   resolveOrdinaryRunPlan: () => ({ planId: 'fixture-original-plan' }),
 }));
-vi.mock('../main/ipc/pathGuard', () => ({
+vi.mock('../main/core/pathGuard', () => ({
   assertSafePath,
   assertWritableSafePath: assertSafePath,
 }));

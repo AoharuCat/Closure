@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { assertWithinProject, normalizeProjectKey } from '../ipc/pathGuard';
+import { assertWithinProject, normalizeProjectKey } from '../core/pathGuard';
 import { registerMediaToolHandlers } from './media/mediaToolHandlers';
 import type { MediaObservation } from '@closure/shared-contracts/contracts/media-evidence';
 import type {

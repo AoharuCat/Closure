@@ -7,7 +7,7 @@
 // dialogue leader 运行中删除维持现行为（design §3 显式非目标——本守卫只守链 stub）。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserWindow } from 'electron';
-import { getProjectsRoot } from '../main/ipc/pathGuard';
+import { getProjectsRoot } from '../main/core/pathGuard';
 
 const {
   handle,

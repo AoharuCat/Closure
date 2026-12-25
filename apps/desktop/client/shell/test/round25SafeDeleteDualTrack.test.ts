@@ -79,7 +79,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
 import { closeAllDbs, getDb } from '../main/db/index';
 import { ensureProject } from '../main/db/projectRepository';
 import { bindVisualAssetUse, upsertVisualAsset } from '../main/db/visualRegistryRepository';
-import { allowPath } from '../main/ipc/pathGuard';
+import { allowPath } from '../main/core/pathGuard';
 import { executeChapterRollback, previewDeleteImpact } from '../main/ipc/safeDeleteCoordinator';
 import {
   deleteImpactPreviewHandler,

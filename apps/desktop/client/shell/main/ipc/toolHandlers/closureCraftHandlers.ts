@@ -33,9 +33,9 @@ import { normalizeCraftRatingScope, parseCraftMd } from '../../db/craftMd';
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../showcaseExecutionPolicy';
-import { isSafePath } from '../pathGuard';
-import { stripRestrictedTextBlocks } from './restrictedBlockSanitizer';
+} from '../../core/showcaseExecutionPolicy';
+import { isSafePath } from '../../core/pathGuard';
+import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
 import { retrievalEvidenceWindow } from '../../db/retrievalEvidenceWindow';
 // Task4（2026-10-21）：craft 全局车道的材料 chunk 证据资格。纯静态引入（模块全纯，无 db 链）。
 import { ABSENT_CONTRACT_BY_KIND } from '../../db/retrievalSourceQualification';
@@ -83,11 +83,7 @@ async function collectMaterialSpanNotes(
 }
 
 export type MaterialChunkEvidenceStatus =
-  | 'current'
-  | 'stale'
-  | 'unverified'
-  | 'unavailable'
-  | 'partial';
+  'current' | 'stale' | 'unverified' | 'unavailable' | 'partial';
 
 export interface MaterialChunkHitEvidence {
   status: MaterialChunkEvidenceStatus;

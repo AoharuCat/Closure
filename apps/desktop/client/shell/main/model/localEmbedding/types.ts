@@ -1,4 +1,4 @@
-import type { LocalResourcePriority } from '../../runtime/localResources';
+import type { LocalResourcePriority } from '../../core/localResources';
 import type { PiNativeGlobalMaterialScope } from '@closure/shared-contracts';
 import type { RetainedDocumentParseRegionSource } from './documentParseRegion';
 
