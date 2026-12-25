@@ -69,6 +69,7 @@ export interface TavernCompatState {
   activeMatrix: TavernRoleRoutingMatrix | null;
   matrixLoading: boolean;
   compileProgress: TavernCompileProgress | null;
+  smartCompileRevision: number;
   activeScriptButtons: TavernActiveScriptButtons[];
   pendingAllowlistQueue: TavernAllowlistPrompt[];
   allowlistEntries: TavernDomainAllowlistEntry[];
@@ -121,6 +122,7 @@ const EMPTY_PROJECT_SCOPED_STATE = {
   activeMatrix: null as TavernRoleRoutingMatrix | null,
   matrixLoading: false,
   compileProgress: null as TavernCompileProgress | null,
+  smartCompileRevision: 0,
   activeScriptButtons: [] as TavernActiveScriptButtons[],
   pendingAllowlistQueue: [] as TavernAllowlistPrompt[],
   allowlistEntries: [] as TavernDomainAllowlistEntry[],

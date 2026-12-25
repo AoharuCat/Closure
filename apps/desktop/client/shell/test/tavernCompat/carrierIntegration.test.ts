@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  registerL3RuntimePorts,
+  resetL3RuntimePortsForTest,
+} from '@closure/shell-core/core/l3RuntimePorts';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 import {
   DEFAULT_ALL_AGES_TRACK_POLICY,
@@ -64,25 +68,25 @@ function createTempDir(): string {
   tempDirs.push(dir);
   return dir;
 }
-
-afterEach(() => {
-  setGenerationUsageSink(undefined);
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!;
-    rmSync(dir, { recursive: true, force: true });
-  }
+beforeEach(() => {
+  registerL3RuntimePorts({
+    tavernCompat: { executeWithTavernCompatIfArmed: executeWithTavernCompatIfArmed as never },
+  });
 });
-
+afterEach(() => {
+  resetL3RuntimePortsForTest();
+  setGenerationUsageSink(undefined);
+  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+});
 function makeSseStream(chunks: readonly string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
   return new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const c of chunks) controller.enqueue(enc.encode(c));
-      controller.close();
+    start(c) {
+      for (const x of chunks) c.enqueue(enc.encode(x));
+      c.close();
     },
   });
 }
-
 function makeTestPreset(): TavernPresetAsset {
   const raw = JSON.stringify({
     temperature: 0.9,
@@ -125,13 +129,9 @@ function makeTestPreset(): TavernPresetAsset {
     prompt_order: [
       {
         character_id: 100001,
-        order: [
-          { identifier: 'main_style', enabled: true },
-          { identifier: 'worldInfoBefore', enabled: true },
-          { identifier: 'chatHistory', enabled: true },
-          { identifier: 'cond_dark', enabled: true },
-          { identifier: 'cond_escalation', enabled: true },
-        ],
+        order: ['main_style', 'worldInfoBefore', 'chatHistory', 'cond_dark', 'cond_escalation'].map(
+          (identifier) => ({ identifier, enabled: true }),
+        ),
       },
     ],
   });

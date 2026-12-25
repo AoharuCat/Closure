@@ -3,6 +3,7 @@
  * Uses `import type` exclusively so server-side Zod schemas never enter the renderer bundle.
  */
 import type {
+  EnhancedPolicyTrack,
   TavernActiveScriptButtons,
   TavernCompatPushEvent,
   TavernCompileMatrixRequest,
@@ -10,6 +11,7 @@ import type {
   TavernDiagnosticEntry,
   TavernDisclaimerReceipt,
   TavernDomainAllowlistEntry,
+  TavernDryRunPresetResult,
   TavernMutateAssetRequest,
   TavernMutateAssetResult,
   TavernPresetAsset,
@@ -25,6 +27,7 @@ import type {
   TavernSaveBindingRequest,
   TavernSaveBindingResult,
   TavernScriptAsset,
+  TavernSmartRecommendationItem,
   TavernTriggerButtonRequest,
   TavernTriggerButtonResult,
 } from '@closure/shared-contracts';
@@ -134,6 +137,48 @@ export async function tavernQueryScriptButtons(
 ): Promise<TavernActiveScriptButtons[]> {
   const res = await tavernQuery({ kind: 'script_buttons', projectPath });
   return res?.kind === 'script_buttons' ? res.groups : [];
+}
+
+export async function tavernQueryDryRunPreset(params: {
+  presetId: string;
+  projectPath?: string | null;
+  track?: EnhancedPolicyTrack;
+  characterId?: number;
+}): Promise<TavernDryRunPresetResult | null> {
+  const res = await tavernQuery({
+    kind: 'dry_run_preset',
+    presetId: params.presetId,
+    ...(params.projectPath ? { projectPath: params.projectPath } : {}),
+    ...(params.track ? { track: params.track } : {}),
+    ...(params.characterId !== undefined ? { characterId: params.characterId } : {}),
+  });
+  return res?.kind === 'dry_run_preset' ? res.dryRun : null;
+}
+
+export async function tavernApplySmartRecommendations(params: {
+  projectPath: string;
+  presetId?: string;
+  track?: EnhancedPolicyTrack;
+  recommendations: readonly TavernSmartRecommendationItem[];
+}): Promise<TavernMutateAssetResult> {
+  return tavernMutateAsset({
+    action: 'apply_smart_recommendations',
+    projectPath: params.projectPath,
+    ...(params.presetId ? { presetId: params.presetId } : {}),
+    ...(params.track ? { track: params.track } : {}),
+    recommendations: [...params.recommendations],
+  });
+}
+
+export async function tavernCancelSmartCompile(params?: {
+  presetId?: string;
+  presetSha256?: string;
+}): Promise<TavernMutateAssetResult> {
+  return tavernMutateAsset({
+    action: 'cancel_smart_compile',
+    ...(params?.presetId ? { presetId: params.presetId } : {}),
+    ...(params?.presetSha256 ? { presetSha256: params.presetSha256 } : {}),
+  });
 }
 
 export async function tavernMutateAsset(

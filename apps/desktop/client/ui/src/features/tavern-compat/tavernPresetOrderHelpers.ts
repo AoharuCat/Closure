@@ -1,7 +1,9 @@
 import type {
+  TavernDryRunEntry,
   TavernPresetAsset,
   TavernPresetPromptEntry,
   TavernPromptOrderGroup,
+  TavernPromptSmartAnnotation,
 } from '@closure/shared-contracts';
 import type { ResolvedPromptRow } from './TavernPresetPromptRow';
 import type { PromptFilterMode } from './TavernPresetToolbar';
@@ -26,6 +28,11 @@ export function buildEffectiveGroups(preset: TavernPresetAsset): TavernPromptOrd
   ];
 }
 
+/**
+ * Strictly mirrors SillyTavern `PromptManager.getPromptsForCharacter()`:
+ * renders ONLY prompts explicitly mounted inside `activeGroup.order` in exact ST order.
+ * Detached prompts are NEVER appended here (use `resolveDetachedPromptEntries` for the bottom pool).
+ */
 export function resolveOrderedPromptRows(
   preset: TavernPresetAsset | null,
   activeGroup: TavernPromptOrderGroup | null,
@@ -33,11 +40,9 @@ export function resolveOrderedPromptRows(
   if (!preset || !activeGroup) return [];
   const byId = new Map(preset.prompts.map((entry) => [entry.identifier, entry]));
   const rows: ResolvedPromptRow[] = [];
-  const seen = new Set<string>();
   for (const orderItem of activeGroup.order) {
     const entry = byId.get(orderItem.identifier);
     if (!entry) continue;
-    seen.add(orderItem.identifier);
     rows.push({
       identifier: orderItem.identifier,
       enabled: orderItem.enabled,
@@ -45,30 +50,66 @@ export function resolveOrderedPromptRows(
       entry,
     });
   }
-  for (const entry of preset.prompts) {
-    if (seen.has(entry.identifier)) continue;
-    rows.push({
-      identifier: entry.identifier,
-      enabled: entry.enabled !== false,
-      orderIndex: rows.length,
-      entry,
-    });
-  }
   return rows;
+}
+
+/** Returns prompts absent from `activeGroup.order` for the collapsible detached pool. */
+export function resolveDetachedPromptEntries(
+  preset: TavernPresetAsset | null,
+  activeGroup: TavernPromptOrderGroup | null,
+): TavernPresetPromptEntry[] {
+  if (!preset || !activeGroup) return [];
+  const mounted = new Set(activeGroup.order.map((item) => item.identifier));
+  return preset.prompts.filter((entry) => !mounted.has(entry.identifier));
+}
+
+export function isPromptIsolatedOrInvalid(
+  _row: ResolvedPromptRow,
+  annotation?: TavernPromptSmartAnnotation,
+  dryRunEntry?: TavernDryRunEntry,
+): boolean {
+  if (
+    dryRunEntry?.status === 'pruned_xml_shell' ||
+    dryRunEntry?.status === 'empty_marker' ||
+    dryRunEntry?.status === 'detached'
+  ) {
+    return true;
+  }
+  if (!annotation) return false;
+  if (
+    annotation.functionalCategory === 'rp_only' ||
+    annotation.functionalCategory === 'xml_shell' ||
+    annotation.functionalCategory === 'broken_extension' ||
+    annotation.functionalCategory === 'note_comment'
+  ) {
+    return true;
+  }
+  return (
+    annotation.effectiveness === 'recommend_disable' ||
+    annotation.effectiveness === 'inert_extension' ||
+    annotation.effectiveness === 'inert_shell' ||
+    annotation.effectiveness === 'detached'
+  );
 }
 
 export function filterPromptRows(
   allRows: readonly ResolvedPromptRow[],
   search: string,
   filterMode: PromptFilterMode,
+  annotationById?: ReadonlyMap<string, TavernPromptSmartAnnotation>,
+  dryRunById?: ReadonlyMap<string, TavernDryRunEntry>,
 ): ResolvedPromptRow[] {
   const query = search.trim().toLowerCase();
   return allRows.filter((row) => {
+    const ann = annotationById?.get(row.identifier);
+    const dry = dryRunById?.get(row.identifier);
     if (filterMode === 'enabled' && !row.enabled) return false;
     if (filterMode === 'marker' && !row.entry.marker) return false;
-    if (filterMode === 'in_chat' && row.entry.injection_position !== 1) return false;
+    if (filterMode === 'effective' && isPromptIsolatedOrInvalid(row, ann, dry)) return false;
+    if (filterMode === 'isolated' && !isPromptIsolatedOrInvalid(row, ann, dry)) return false;
     if (!query) return true;
-    return `${row.entry.name} ${row.identifier} ${row.entry.content ?? ''}`
+    const reason = ann?.reason ?? '';
+    return `${row.entry.name} ${row.identifier} ${row.entry.content ?? ''} ${reason}`
       .toLowerCase()
       .includes(query);
   });
@@ -124,6 +165,21 @@ export function buildDeletedPromptPatch(
       order: grp.order.filter((o) => o.identifier !== identifier),
     })),
   };
+}
+
+export function buildAttachDetachedPromptPatch(
+  effectiveGroups: readonly TavernPromptOrderGroup[],
+  safeGroupIdx: number,
+  identifier: string,
+): TavernPromptOrderGroup[] {
+  return effectiveGroups.map((grp, idx) => {
+    if (idx !== safeGroupIdx) return grp;
+    if (grp.order.some((item) => item.identifier === identifier)) return grp;
+    return {
+      ...grp,
+      order: [...grp.order, { identifier, enabled: false }],
+    };
+  });
 }
 
 export function downloadJsonBlob(exportedJson: string, filename: string): void {

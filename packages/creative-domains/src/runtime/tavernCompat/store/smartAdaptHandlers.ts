@@ -16,16 +16,13 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
-import {
-  buildDryRunContextForProject,
-  estimateCjkAwareTokens,
-} from '../carrier/closureContextAdapter';
+import { buildDryRunContextForProject } from '../carrier/closureContextAdapter';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   annotatePresetSmartHeuristically,
   computeMatrixCacheKey,
 } from '../compiler';
-import { BUILTIN_ST_MARKERS, compileTavernPrompt, resolvePromptOrder } from '../l1';
+import { dryRunCompileTavernPreset, inspectPresetPromptDependencies } from '../l1';
 import type { TavernAssetStore } from './assetStore';
 import { readGlobalTavernBinding } from './globalBindingStore';
 import {
@@ -98,15 +95,16 @@ export function executeDryRunPreset(
     macroVarOverrides: binding?.macroVarOverrides,
   });
   const markerSourceById = new Map(ctx.markerSources.map((s) => [s.marker, s]));
-  const preferredCharacterIds =
-    req.characterId !== undefined ? [req.characterId, 100001, 100000] : [100001, 100000];
-  const order = resolvePromptOrder(preset, preferredCharacterIds);
-  const inOrderSet = new Set(order.items.map((item) => item.entry.identifier));
-  const enabledMap = new Map(order.items.map((item) => [item.entry.identifier, item.enabled]));
+  const markerSourceLabels: Record<string, string> = {};
+  for (const ms of ctx.markerSources) {
+    markerSourceLabels[ms.marker] = ms.label;
+  }
 
-  const compiled = compileTavernPrompt(preset, {
-    preferredCharacterIds,
+  const dry = dryRunCompileTavernPreset({
+    preset,
+    characterId: req.characterId,
     markers: ctx.markers,
+    markerSourceLabels,
     macroContext: ctx.macroContext,
     promptEnabledOverrides: binding?.promptEnabledOverrides,
     promptContentOverrides: binding?.promptContentOverrides,
@@ -116,7 +114,18 @@ export function executeDryRunPreset(
     regexScripts: preset.embeddedRegexScripts,
     applyPromptRegex: true,
   });
-  const enabledSet = new Set(compiled.enabledPromptIds);
+
+  const dependencies = inspectPresetPromptDependencies(
+    preset,
+    dry.selectedOrderCharacterId ?? undefined,
+  );
+  const depById = new Map(dependencies.map((d) => [d.identifier, d]));
+  const promptById = new Map(preset.prompts.map((p) => [p.identifier, p]));
+  const orderGroup =
+    dry.selectedOrderCharacterId !== null
+      ? preset.prompt_order.find((g) => g.character_id === dry.selectedOrderCharacterId)
+      : undefined;
+  const enabledOrderById = new Map((orderGroup?.order ?? []).map((o) => [o.identifier, o.enabled]));
 
   const rules = readWritingRulesDigest(trimmedPath);
   const cacheKey = computeMatrixCacheKey({
@@ -132,84 +141,97 @@ export function executeDryRunPreset(
       ? cachedMatrix.smartAnnotations
       : annotatePresetSmartHeuristically(preset);
 
-  const entries: TavernDryRunEntry[] = preset.prompts.map((entry) => {
-    const id = entry.identifier;
-    const isMarker = entry.marker === true || BUILTIN_ST_MARKERS.has(id);
-    const inPromptOrder = inOrderSet.has(id);
+  const entries: TavernDryRunEntry[] = dry.entries.map((item) => {
+    const id = item.identifier;
+    const rawPrompt = promptById.get(id);
+    const dep = depById.get(id);
+    const ms = item.isMarker ? markerSourceById.get(id) : undefined;
     const hasOverride =
       binding?.promptEnabledOverrides !== undefined &&
       Object.prototype.hasOwnProperty.call(binding.promptEnabledOverrides, id);
+    const inPromptOrder = item.status !== 'detached';
     const effectiveEnabled = hasOverride
       ? Boolean(binding!.promptEnabledOverrides![id])
       : inPromptOrder
-        ? Boolean(enabledMap.get(id))
-        : entry.enabled !== false;
-    const ms = isMarker ? markerSourceById.get(id) : undefined;
-    const rawContent = entry.content ?? '';
-    const previewText = isMarker ? (ms?.preview ?? '') : rawContent.slice(0, 180);
-    const charCount = isMarker ? (ms?.charCount ?? 0) : rawContent.length;
-    const realTokens = isMarker ? (ms?.tokenCount ?? 0) : estimateCjkAwareTokens(rawContent);
-    const status: TavernDryRunEntry['status'] = !inPromptOrder
-      ? 'detached'
-      : !effectiveEnabled
-        ? 'disabled'
-        : isMarker && !ms?.hasData
-          ? 'empty_marker'
-          : enabledSet.has(id) || (isMarker && Boolean(ms?.hasData))
-            ? 'active'
-            : 'disabled';
+        ? Boolean(enabledOrderById.get(id))
+        : rawPrompt?.enabled !== false;
+    const rawContent = rawPrompt?.content ?? '';
+    const charCount = item.isMarker ? (ms?.charCount ?? 0) : rawContent.length;
+    const previewText = item.isMarker
+      ? (ms?.preview ?? '')
+      : (item.previewText || rawContent).slice(0, 180);
+    const baseAnnotation = annotations[id];
+    const annotation =
+      baseAnnotation ??
+      (dep?.dependsOnSkippedExtension
+        ? {
+            identifier: id,
+            functionalCategory: 'broken_extension' as const,
+            effectiveness: 'inert_extension' as const,
+            recommendedEnabled: false,
+            reason: `依赖已跳过扩展（${dep.extensionReasons.join(', ')}）`,
+            source: 'heuristic' as const,
+          }
+        : undefined);
     return {
       identifier: id,
-      name: entry.name ?? '',
-      ...(entry.role ? { role: entry.role } : {}),
+      name: item.name,
+      role: item.role === 'tool' ? 'system' : item.role,
       enabled: effectiveEnabled,
-      isMarker,
+      isMarker: item.isMarker,
       inPromptOrder,
-      status,
-      realTokens,
+      status: item.status,
+      realTokens: item.realTokens,
       charCount,
-      ...(ms ? { mappedSourceLabel: ms.label } : {}),
+      ...(ms
+        ? { mappedSourceLabel: ms.label }
+        : item.mappedSourceLabel
+          ? { mappedSourceLabel: item.mappedSourceLabel }
+          : {}),
       previewText,
-      ...(annotations[id] ? { annotation: annotations[id] } : {}),
+      ...(annotation ? { annotation } : {}),
     };
   });
 
   let staticPrefixTokens = 0;
   let dynamicTokens = 0;
   let chatHistoryTokens = 0;
-  const compiledMessages: TavernDryRunCompiledMessage[] = compiled.messages.map((m) => {
-    const tokens = estimateCjkAwareTokens(m.content);
+  const compiledMessages: TavernDryRunCompiledMessage[] = dry.compiledMessages.map((m, idx) => {
+    const rawZone = dry.compileResult.messages[idx]?.cacheZone;
     const zone: TavernDryRunCompiledMessage['zone'] =
-      m.cacheZone === 'static_prefix'
+      rawZone === 'static_prefix'
         ? 'static_prefix'
-        : m.cacheZone === 'chat_history'
+        : rawZone === 'chat_history'
           ? 'chat_history'
-          : m.cacheZone === 'post_history'
+          : rawZone === 'post_history'
             ? 'post_history'
             : 'dynamic_in_chat';
-    if (zone === 'static_prefix') staticPrefixTokens += tokens;
-    else if (zone === 'chat_history') chatHistoryTokens += tokens;
-    else dynamicTokens += tokens;
+    if (zone === 'static_prefix') staticPrefixTokens += m.tokens;
+    else if (zone === 'chat_history') chatHistoryTokens += m.tokens;
+    else dynamicTokens += m.tokens;
     return {
       role: m.role,
-      tokens,
+      tokens: m.tokens,
       zone,
-      sourceIdentifiers: [...m.sourceIds],
+      sourceIdentifiers: [...m.sourceIdentifiers],
       previewText: m.content.slice(0, 200),
     };
   });
 
   const unresolvedMacroVars = [
-    ...new Set(
-      compiled.macroDiagnostics.map((d) => `${d.kind}:${d.sample ?? d.detail}`).filter(Boolean),
-    ),
+    ...new Set([
+      ...dry.unresolvedMacroVars,
+      ...dry.compileResult.macroDiagnostics
+        .map((d) => `${d.kind}:${d.sample ?? d.detail}`)
+        .filter(Boolean),
+    ]),
   ];
 
   return {
     presetId: preset.id,
     presetSha256: preset.sha256,
     track,
-    selectedOrderCharacterId: order.characterId,
+    selectedOrderCharacterId: dry.selectedOrderCharacterId,
     totalTokens: staticPrefixTokens + dynamicTokens + chatHistoryTokens,
     staticPrefixTokens,
     dynamicTokens,
@@ -219,7 +241,7 @@ export function executeDryRunPreset(
     entries,
     markerSources: ctx.markerSources,
     compiledMessages,
-    prunedXmlShellIds: [],
+    prunedXmlShellIds: dry.prunedXmlShellIds,
     unresolvedMacroVars,
   };
 }

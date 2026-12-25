@@ -9,9 +9,9 @@
 }
 
 .fui-DialogSurface.closure-app-dialog.tavern-workbench-dialog {
-  --closure-app-dialog-width: min(1160px, calc(100vw - 32px));
-  --closure-app-dialog-max-height: min(840px, calc(100dvh - 32px));
-  height: min(840px, calc(100dvh - 32px));
+  --closure-app-dialog-width: min(1280px, calc(100vw - 32px));
+  --closure-app-dialog-max-height: min(860px, calc(100dvh - 32px));
+  height: min(860px, calc(100dvh - 32px));
   display: flex;
   flex-direction: column;
 }
@@ -372,14 +372,15 @@
 
 .tavern-preset-row {
   display: grid;
-  grid-template-columns: 24px 36px 76px minmax(160px, 1fr) auto 58px 44px 64px;
+  grid-template-columns: 24px 36px 76px minmax(180px, 1fr) 72px 44px 64px;
   align-items: center;
   gap: var(--space-xs);
-  min-height: 48px;
+  min-height: 54px;
   padding: var(--space-2xs) var(--space-sm);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--colorNeutralBackground1);
   color: var(--on-surface);
+  cursor: pointer;
   transition: background-color var(--duration-faster) var(--curve-easy-ease);
 }
 
@@ -387,8 +388,28 @@
   background: var(--hover-overlay);
 }
 
+.tavern-preset-row[data-selected="true"] {
+  background: var(--colorBrandBackground2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 .tavern-preset-row[data-disabled-entry="true"] {
   color: var(--on-surface-variant);
+}
+
+.tavern-preset-row__title-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.tavern-preset-row__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3xs);
+  min-width: 0;
 }
 
 .tavern-preset-row__index,
@@ -1163,6 +1184,214 @@ html[data-motion="reduced"] .tavern-preset-row {
   font-size: var(--fontSizeBase200);
   color: var(--on-surface-variant);
   padding: var(--space-xs) 0;
+}
+
+/* 75% / 25% Single Unified Tavern Workbench Split */
+.tavern-workbench-split {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr);
+  gap: var(--space-sm);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tavern-workbench-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.tavern-smart-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-3xs);
+}
+
+.tavern-smart-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusLarge);
+  background: var(--surface-container-low);
+  min-width: 0;
+}
+
+.tavern-smart-card__title {
+  font-size: var(--fontSizeBase200);
+  font-weight: 600;
+  color: var(--on-surface);
+  margin: 0;
+}
+
+.tavern-smart-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+}
+
+.tavern-smart-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2xs);
+}
+
+.tavern-smart-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium);
+  background: var(--colorNeutralBackground1);
+  min-width: 0;
+}
+
+.tavern-smart-kpi__val {
+  font-size: var(--fontSizeBase400);
+  font-weight: 600;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.tavern-smart-kpi__label {
+  font-size: var(--fontSizeBase100);
+  color: var(--on-surface-variant);
+}
+
+.tavern-smart-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.tavern-smart-detail {
+  flex: 1 0 auto;
+}
+
+.tavern-smart-detail__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.tavern-smart-detail__name {
+  font-size: var(--fontSizeBase300);
+  color: var(--on-surface);
+}
+
+.tavern-smart-detail__empty,
+.tavern-smart-detail__reason {
+  margin: 0;
+  font-size: var(--fontSizeBase200);
+  line-height: 1.45;
+  color: var(--on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.tavern-smart-detail__meta,
+.tavern-smart-detail__roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.tavern-smart-detail__preview {
+  margin: 0;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium);
+  background: var(--colorNeutralBackground1);
+  font-family: var(--font-mono);
+  font-size: var(--fontSizeBase100);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.tavern-detached-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium);
+  background: var(--colorNeutralBackground1);
+  overflow: hidden;
+}
+
+.tavern-detached-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tavern-detached-row:last-child {
+  border-bottom: 0;
+}
+
+.tavern-dry-run-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.tavern-dry-run-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.tavern-dry-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.tavern-dry-run-marker-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.9fr) minmax(140px, 1.4fr) auto;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium);
+  background: var(--surface-container-low);
+  font-size: var(--fontSizeBase200);
+}
+
+.tavern-dry-run-msg-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--borderRadiusMedium);
+  background: var(--surface-container-low);
+}
+
+@media (max-width: 960px) {
+  .tavern-workbench-split {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .tavern-workbench-main,
+  .tavern-smart-sidebar {
+    overflow-y: visible;
+  }
 }
 
 .tavern-override-footnote {

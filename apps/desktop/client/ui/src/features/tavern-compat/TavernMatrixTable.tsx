@@ -180,6 +180,7 @@ export function TavernMatrixStatusNotices({
   activeMatrix,
   styleSovereignty,
   onJumpToLocalModel,
+  onRecompileWithDecisionModel,
 }: {
   t: TavernTranslateFn;
   compileProgress: TavernCompileProgress | null;
@@ -188,6 +189,7 @@ export function TavernMatrixStatusNotices({
   activeMatrix: TavernRoleRoutingMatrix | null;
   styleSovereignty: string;
   onJumpToLocalModel: () => void;
+  onRecompileWithDecisionModel?: () => void;
 }) {
   const progressFraction =
     compileProgress && compileProgress.total > 0
@@ -227,12 +229,25 @@ export function TavernMatrixStatusNotices({
           intent="info"
           compact
           animated={false}
-          action={{
-            label: t('tavernCompat.matrix.configureDecisionModelAction'),
-            onClick: onJumpToLocalModel,
-          }}
+          data-testid="tavern-matrix-heuristic-upgrade-notice"
+          action={
+            decisionModelAvailable === true && onRecompileWithDecisionModel
+              ? {
+                  label: t('tavernCompat.matrix.compileWithDecisionModelAction'),
+                  onClick: onRecompileWithDecisionModel,
+                  'data-testid': 'tavern-matrix-upgrade-decision-btn',
+                }
+              : {
+                  label: t('tavernCompat.matrix.configureDecisionModelAction'),
+                  onClick: onJumpToLocalModel,
+                }
+          }
         >
-          {t('tavernCompat.matrix.heuristicFallbackNotice')}
+          {t(
+            decisionModelAvailable === true
+              ? 'tavernCompat.matrix.heuristicUpgradeAvailableNotice'
+              : 'tavernCompat.matrix.heuristicFallbackNotice',
+          )}
         </InlineNotice>
       ) : null}
 

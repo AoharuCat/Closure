@@ -341,9 +341,13 @@ export function TavernPromptEditDrawer({
         ) : null}
 
         <div className="tavern-form-grid-2">
-          <Field label={t('tavernCompat.presets.fieldTriggers')}>
+          <Field
+            label={t('tavernCompat.presets.fieldTriggers')}
+            hint={t('tavernCompat.presets.fieldTriggersHint')}
+          >
             <Input
               value={draft.injection_trigger}
+              placeholder="normal, continue, regenerate, swipe, impersonate, quiet"
               disabled={disabled}
               onChange={(_, data) =>
                 setDraft((prev) => ({ ...prev, injection_trigger: data.value }))
@@ -351,7 +355,10 @@ export function TavernPromptEditDrawer({
             />
           </Field>
 
-          <Field label={t('tavernCompat.presets.fieldForbidOverrides')}>
+          <Field
+            label={t('tavernCompat.presets.fieldForbidOverrides')}
+            hint={t('tavernCompat.presets.fieldForbidOverridesHint')}
+          >
             <Switch
               checked={draft.forbid_overrides}
               disabled={disabled}

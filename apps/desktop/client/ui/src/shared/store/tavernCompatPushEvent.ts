@@ -16,6 +16,8 @@ export interface TavernCompileProgress {
   total: number;
   currentPromptName?: string;
   backend: 'decision_model' | 'heuristic_fallback';
+  status?: 'running' | 'completed' | 'failed' | 'cancelled';
+  error?: string;
 }
 
 export interface TavernAllowlistPrompt {
@@ -33,6 +35,7 @@ export interface TavernPushEventSlice {
   globalBinding: TavernProjectBinding | null;
   projectBinding: TavernProjectBinding | null;
   compileProgress: TavernCompileProgress | null;
+  smartCompileRevision: number;
   activeScriptButtons: TavernActiveScriptButtons[];
   pendingAllowlistQueue: TavernAllowlistPrompt[];
   diagnostics: TavernDiagnosticEntry[];
@@ -134,6 +137,25 @@ export function applyTavernPushEvent(
       set((state) => ({
         faultByScriptId: { ...state.faultByScriptId, [event.scriptId]: event.reason },
       }));
+      return;
+    }
+    case 'matrix_progress': {
+      if (event.status === 'running') {
+        set({
+          compileProgress: {
+            presetId: event.presetId,
+            completed: event.completedEntries,
+            total: event.totalEntries,
+            backend: event.backend,
+            status: 'running',
+          },
+        });
+      } else {
+        set((state) => ({
+          compileProgress: null,
+          smartCompileRevision: state.smartCompileRevision + 1,
+        }));
+      }
       return;
     }
     case 'sandbox_toast':

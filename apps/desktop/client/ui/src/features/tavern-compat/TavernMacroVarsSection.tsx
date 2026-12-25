@@ -14,7 +14,7 @@ import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { notifySandboxReadonly } from '../tour/sandboxGuard';
 import { persistTavernProjectBindingPatch } from './tavernBindingOverrides';
-import { scanPresetMacroVariables } from './tavernPresetGrouping';
+import { scanPresetMacroVariables } from './tavernMacroScanner';
 
 export interface TavernMacroVarsSectionProps {
   preset: TavernPresetAsset | null;

@@ -381,6 +381,7 @@ export function TavernRoutingMatrixTab({
           activeMatrix={activeMatrix}
           styleSovereignty={effectiveBinding.styleSovereignty}
           onJumpToLocalModel={onJumpToLocalModel}
+          onRecompileWithDecisionModel={() => void handleCompile(false)}
         />
 
         <div className="tavern-toolbar">
