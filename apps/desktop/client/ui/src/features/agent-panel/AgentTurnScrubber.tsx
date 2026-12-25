@@ -194,10 +194,7 @@ export function AgentTurnScrubber({
   };
 
   return (
-    <nav
-      className="agent-turn-scrubber wb-turn-rail closure-glass"
-      aria-label={t('workbench.turnRail.label')}
-    >
+    <nav className="agent-turn-scrubber wb-turn-rail" aria-label={t('workbench.turnRail.label')}>
       {turns.map((turn, idx) => {
         const isActive = turn.id === activeId || (activeId === null && idx === turns.length - 1);
         const isHovered = hoveredIndex === idx;
