@@ -2,9 +2,12 @@
 /**
  * Closure 0.5.0+ — Test Hygiene & Ratchet Guard (`scripts/quality/check-test-standards.mjs`)
  *   T1 (`no-non-guardrail-source-regex-lock`) — blocks non-allowlisted repo-source `readFileSync`
- *       locks (`.css`, `.tsx`, `prompts/*.yaml`, `SKILL.md`, `src/prompt/`, `shared/i18n/*.yaml`).
+ *       locks (`.css`, `.tsx`, `.ts`, `.mjs`, `.cjs`, `.json`, `prompts/*.yaml`, `SKILL.md`, `src/prompt/`, `shared/i18n/*.yaml`).
  *   T2 (`no-per-page-i18n-test`) — zero-debt hard block against non-allowlisted `*i18n*.test.ts(x)`.
- *   T3 (`no-wave-fragment-test-name`) — blocks new `wave*`/`round*`/`polish*` test filenames.
+ *   T3 (`no-wave-fragment-test-name`) — blocks new `wave*`/`round*`/`polish*`/`p[0-3]*`/`w[0-9]+[a-z]?*`/`cr[0-9]+*` test filenames.
+ *   T4 (`max-vi-mock-per-test-file`) — caps `vi.mock(...) <= 3` per test file (ratcheted per-file `maxCount`).
+ *   T5 (`no-mock-call-mirror-test`) — blocks new test files with `vi.mock >= 3 && toHaveBeenCalled* >= 15`.
+ *   T6 (`max-test-file-lines`) — caps new test files at `<= 600` lines (ratcheted per-file `maxLines`).
  */
 
 import fs from 'node:fs';
@@ -23,7 +26,15 @@ export const RULES = {
   T1: 'no-non-guardrail-source-regex-lock',
   T2: 'no-per-page-i18n-test',
   T3: 'no-wave-fragment-test-name',
+  T4: 'max-vi-mock-per-test-file',
+  T5: 'no-mock-call-mirror-test',
+  T6: 'max-test-file-lines',
 };
+
+export const MAX_VI_MOCKS_PER_FILE = 3;
+export const MOCK_MIRROR_VI_MOCK_THRESHOLD = 3;
+export const MOCK_MIRROR_CALLED_THRESHOLD = 15;
+export const MAX_TEST_FILE_LINES = 600;
 
 const SCAN_ROOTS = ['apps', 'packages'];
 const IGNORED_DIRS = new Set([
@@ -38,7 +49,7 @@ const IGNORED_DIRS = new Set([
 ]);
 const TEST_FILE_RE = /\.test\.(?:ts|tsx|js|jsx|mjs|cjs)$/i;
 const I18N_TEST_NAME_RE = /i18n/i;
-const WAVE_FRAGMENT_NAME_RE = /^(?:wave|round|polish)/i;
+const WAVE_FRAGMENT_NAME_RE = /^(?:wave|round|polish|p[0-3]|w[0-9]+[a-z]?|cr[0-9]+)/i;
 
 /** Official guardrail allowlist (canonical repo-relative paths). */
 export const OFFICIAL_T1_ALLOWLIST = new Set([
@@ -69,17 +80,34 @@ export const OFFICIAL_T2_ALLOWLIST = new Set([
 ]);
 
 const REPO_SOURCE_TARGET_RE =
-  /(?:\.css\b|\.tsx\b|prompts\/[^'"`\s)]+\.ya?ml\b|SKILL\.md\b|src\/prompt\/|shared\/i18n\/[^'"`\s)]*\.ya?ml\b|shared\/i18n['"`/])/i;
+  /(?:\.(?:css|tsx|ts|mjs|cjs|json)\b|prompts\/[^'"`\s)]+\.ya?ml\b|SKILL\.md\b|src\/prompt\/|shared\/i18n\/[^'"`\s)]*\.ya?ml\b|shared\/i18n['"`/])/i;
+const VI_MOCK_CALL_RE = /\bvi\.(?:mock|doMock)\s*\(/g;
+const TO_HAVE_BEEN_CALLED_RE = /\btoHaveBeenCalled\w*\s*\(/g;
 const REPO_ROOT_HINT_RE =
   /\b(?:__dirname|import\.meta\.dirname|import\.meta\.url|REPO_ROOT|repoRoot|SRC_DIR|srcDir|UI_ROOT|uiRoot|AGENT_ROOT|agentRoot|SHELL_ROOT|shellRoot|I18N_DIR|i18nDir|PROMPTS_DIR|promptsDir|PROMPT_DIR|promptDir|readSrc|readSource|readCss|readRepoFile|readUiFile)\b|\.\.\/(?:src|main|test|shared|prompts|styles|features|components)|(?:apps|packages)\/[a-z0-9-]+\//i;
 const TMP_PATH_HINT_RE =
   /\b(?:tmp|tmpdir|temp|tempDir|tmpDir|tmpRoot|mkdtemp|mkdtempSync|projectDir|projectPath|fixtureDir|outDir|sandboxDir|workDir|scratchDir)\b/i;
 const STRING_LITERAL_RE = /(['"`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g;
-const READ_FILE_SYNC_RE = /\breadFileSync\s*\(/g;
+const READ_FILE_SYNC_RE = /\b(?:readFileSync|readFile)\s*\(/g;
 
 const toPosix = (p) => p.replace(/\\/g, '/');
 const isTmpOnlyExpr = (expr) => TMP_PATH_HINT_RE.test(expr) && !REPO_ROOT_HINT_RE.test(expr);
 const entryKey = (e) => `${e.rule}::${e.file}`;
+
+function countLinesFast(text) {
+  if (text.length === 0) return 0;
+  let count = 1;
+  let idx = -1;
+  while ((idx = text.indexOf('\n', idx + 1)) !== -1) count += 1;
+  return count;
+}
+
+function countRegexMatches(text, re) {
+  re.lastIndex = 0;
+  let count = 0;
+  while (re.exec(text) !== null) count += 1;
+  return count;
+}
 
 function stripComments(source) {
   let out = '';
@@ -142,9 +170,9 @@ function matchTarget(args, repoVars) {
 }
 
 function findRepoSourceReadTarget(code) {
-  if (!code.includes('readFileSync')) return null;
+  if (!code.includes('readFileSync') && !code.includes('readFile')) return null;
   const repoVars = new Map();
-  const declRe = /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;\n]{1,360})/g;
+  const declRe = /\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;]{1,420})/g;
   let m;
   while ((m = declRe.exec(code)) !== null) {
     if (isTmpOnlyExpr(m[2])) continue;
@@ -161,7 +189,7 @@ function findRepoSourceReadTarget(code) {
     }
   }
   const wrapperRe =
-    /(?:function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^)]*\)(?:\s*:\s*[^={\n]+)?\s*\{[^}]{0,320}\breadFileSync\s*\(|(?:const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\([^)]*\)(?:\s*:\s*[^=>{\n]+)?\s*=>\s*(?:\{[^}]{0,320})?\breadFileSync\s*\()/g;
+    /(?:function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\([^)]*\)(?:\s*:\s*[^={\n]+)?\s*\{[^}]{0,320}\b(?:readFileSync|readFile)\s*\(|(?:const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\([^)]*\)(?:\s*:\s*[^=>{\n]+)?\s*=>\s*(?:\{[^}]{0,320})?\b(?:readFileSync|readFile)\s*\()/g;
   const wrapperFns = new Set();
   while ((m = wrapperRe.exec(code)) !== null) wrapperFns.add(m[1] || m[2]);
   for (const fnName of wrapperFns) {
@@ -190,32 +218,92 @@ export function analyzeTestFile(relPath, sourceText) {
     findings.push({
       rule: RULES.T3,
       file: normalized,
-      reason: `wave/round/polish fragment "${baseName}"`,
+      reason: `wave/round/polish/p/w/cr fragment "${baseName}"`,
     });
   }
-  if (!OFFICIAL_T1_ALLOWLIST.has(normalized) && sourceText.includes('readFileSync')) {
-    const target = findRepoSourceReadTarget(stripComments(sourceText));
+  const stripped =
+    sourceText.includes('readFileSync') ||
+    sourceText.includes('readFile') ||
+    sourceText.includes('vi.mock') ||
+    sourceText.includes('vi.doMock') ||
+    sourceText.includes('toHaveBeenCalled')
+      ? stripComments(sourceText)
+      : '';
+  if (
+    !OFFICIAL_T1_ALLOWLIST.has(normalized) &&
+    (sourceText.includes('readFileSync') || sourceText.includes('readFile'))
+  ) {
+    const target = findRepoSourceReadTarget(stripped);
     if (target)
       findings.push({ rule: RULES.T1, file: normalized, reason: `readFileSync lock (${target})` });
+  }
+  const viMockCount = stripped ? countRegexMatches(stripped, VI_MOCK_CALL_RE) : 0;
+  const calledCount = stripped ? countRegexMatches(stripped, TO_HAVE_BEEN_CALLED_RE) : 0;
+  if (viMockCount > MAX_VI_MOCKS_PER_FILE) {
+    findings.push({
+      rule: RULES.T4,
+      file: normalized,
+      reason: `vi.mock count ${viMockCount} > ${MAX_VI_MOCKS_PER_FILE}`,
+      maxCount: viMockCount,
+    });
+  }
+  if (viMockCount >= MOCK_MIRROR_VI_MOCK_THRESHOLD && calledCount >= MOCK_MIRROR_CALLED_THRESHOLD) {
+    findings.push({
+      rule: RULES.T5,
+      file: normalized,
+      reason: `mock-call mirror (vi.mock=${viMockCount}, toHaveBeenCalled*=${calledCount})`,
+    });
+  }
+  const lineCount = countLinesFast(sourceText);
+  if (lineCount > MAX_TEST_FILE_LINES) {
+    findings.push({
+      rule: RULES.T6,
+      file: normalized,
+      reason: `test file lines ${lineCount} > ${MAX_TEST_FILE_LINES}`,
+      maxLines: lineCount,
+    });
   }
   return findings;
 }
 
 export const sortEntries = (entries) =>
   [...entries]
-    .map((e) => ({ rule: e.rule, file: toPosix(e.file) }))
+    .map((e) => {
+      const out = { rule: e.rule, file: toPosix(e.file) };
+      if (typeof e.maxCount === 'number') out.maxCount = e.maxCount;
+      if (typeof e.maxLines === 'number') out.maxLines = e.maxLines;
+      return out;
+    })
     .sort((a, b) => a.rule.localeCompare(b.rule) || a.file.localeCompare(b.file));
 
 export function compareAgainstBaseline(currentEntries, baselineEntries) {
   const cur = sortEntries(currentEntries);
   const base = sortEntries(baselineEntries);
-  const curSet = new Set(cur.map(entryKey));
-  const baseSet = new Set(base.map(entryKey));
-  return {
-    added: cur.filter((e) => !baseSet.has(entryKey(e))),
-    removed: base.filter((e) => !curSet.has(entryKey(e))),
-    unchanged: cur.filter((e) => baseSet.has(entryKey(e))),
-  };
+  const curMap = new Map(cur.map((e) => [entryKey(e), e]));
+  const baseMap = new Map(base.map((e) => [entryKey(e), e]));
+  const added = [];
+  const removed = [];
+  const unchanged = [];
+  for (const e of cur) {
+    const b = baseMap.get(entryKey(e));
+    if (!b) {
+      added.push(e);
+    } else if (typeof e.maxCount === 'number' && typeof b.maxCount === 'number') {
+      if (e.maxCount > b.maxCount) added.push(e);
+      else if (e.maxCount < b.maxCount) removed.push(b);
+      else unchanged.push(e);
+    } else if (typeof e.maxLines === 'number' && typeof b.maxLines === 'number') {
+      if (e.maxLines > b.maxLines) added.push(e);
+      else if (e.maxLines < b.maxLines) removed.push(b);
+      else unchanged.push(e);
+    } else {
+      unchanged.push(e);
+    }
+  }
+  for (const b of base) {
+    if (!curMap.has(entryKey(b))) removed.push(b);
+  }
+  return { added, removed, unchanged };
 }
 
 function collectTestFilesUnder(rootDir) {
@@ -264,7 +352,14 @@ export function scanTestFiles(rootDir = DEFAULT_ROOT, { files } = {}) {
 }
 
 function countByRule(findings) {
-  const counts = { [RULES.T1]: 0, [RULES.T2]: 0, [RULES.T3]: 0 };
+  const counts = {
+    [RULES.T1]: 0,
+    [RULES.T2]: 0,
+    [RULES.T3]: 0,
+    [RULES.T4]: 0,
+    [RULES.T5]: 0,
+    [RULES.T6]: 0,
+  };
   for (const f of findings) counts[f.rule] = (counts[f.rule] ?? 0) + 1;
   return counts;
 }
@@ -314,8 +409,48 @@ export function runSelfTest() {
       analyzeTestFile('apps/desktop/client/ui/test/i18nEngine.test.ts', '').length === 0,
     ],
     [
-      'T3 catches wave* filename',
-      analyzeTestFile('apps/ui/test/wave99Foo.test.tsx', '').some((f) => f.rule === RULES.T3),
+      'T1 catches .ts/.mjs/.cjs/.json readFileSync',
+      analyzeTestFile(
+        'apps/ui/test/a.test.ts',
+        `readFileSync(resolve(__dirname, '../src/foo.ts'), 'utf8')`,
+      ).some((f) => f.rule === RULES.T1) &&
+        analyzeTestFile(
+          'apps/ui/test/b.test.ts',
+          `readFileSync(resolve(__dirname, '../src/bar.mjs'), 'utf8')`,
+        ).some((f) => f.rule === RULES.T1) &&
+        analyzeTestFile(
+          'apps/ui/test/c.test.ts',
+          `readFileSync(resolve(__dirname, '../src/baz.json'), 'utf8')`,
+        ).some((f) => f.rule === RULES.T1),
+    ],
+    [
+      'T3 catches wave/round/polish/p1/w4/cr fragment filenames',
+      ['wave99Foo.test.tsx', 'p1Fix.test.ts', 'w4Guard.test.ts', 'cr12Hotfix.test.ts'].every((n) =>
+        analyzeTestFile(`apps/ui/test/${n}`, '').some((f) => f.rule === RULES.T3),
+      ),
+    ],
+    [
+      'T4 caps vi.mock > 3 per file',
+      analyzeTestFile('apps/ui/test/m.test.ts', `vi.mock('a'); vi.mock('b'); vi.mock('c');`).every(
+        (f) => f.rule !== RULES.T4,
+      ) &&
+        analyzeTestFile(
+          'apps/ui/test/m.test.ts',
+          `vi.mock('a'); vi.mock('b'); vi.mock('c'); vi.mock('d');`,
+        ).some((f) => f.rule === RULES.T4 && f.maxCount === 4),
+    ],
+    [
+      'T5 catches vi.mock >= 3 && toHaveBeenCalled* >= 15',
+      analyzeTestFile(
+        'apps/ui/test/mirror.test.ts',
+        `vi.mock('a'); vi.mock('b'); vi.mock('c');\n${'expect(fn).toHaveBeenCalledWith(1);\n'.repeat(15)}`,
+      ).some((f) => f.rule === RULES.T5),
+    ],
+    [
+      'T6 caps test file lines > 600',
+      analyzeTestFile('apps/ui/test/len.test.ts', 'const a = 1;\n'.repeat(601)).some(
+        (f) => f.rule === RULES.T6 && f.maxLines === 602,
+      ),
     ],
     ['T3 allows domain filename', analyzeTestFile('apps/ui/test/editor.test.tsx', '').length === 0],
     [
@@ -424,6 +559,9 @@ function main() {
     return;
   }
 
+  const unprunedRemoved = opts.strictRatchet && !isScoped ? cmp.removed : [];
+  const ok = blocking.length === 0 && unprunedRemoved.length === 0;
+
   if (opts.json) {
     console.log(
       JSON.stringify({
@@ -432,7 +570,7 @@ function main() {
         counts: countByRule(scan.findings),
         added: cmp.added,
         removed: cmp.removed,
-        ok: opts.strictRatchet || isScoped ? blocking.length === 0 : t2Violations.length === 0,
+        ok,
       }),
     );
   } else {
@@ -443,14 +581,17 @@ function main() {
       const detail = scan.findings.find((f) => f.rule === v.rule && f.file === v.file);
       console.error(`  [FAIL] ${v.rule}: ${v.file}${detail ? ` (${detail.reason})` : ''}`);
     }
-    if (!isScoped && cmp.removed.length > 0)
+    if (unprunedRemoved.length > 0) {
+      console.error(
+        `  [FAIL] strict-ratchet: ${unprunedRemoved.length} resolved baseline entry/entries not pruned — run --update-baseline.`,
+      );
+    } else if (!isScoped && cmp.removed.length > 0) {
       console.log(
         `[check-test-standards] TIP: ${cmp.removed.length} resolved — run --update-baseline to tighten.`,
       );
+    }
   }
-  process.exit(
-    t2Violations.length > 0 || ((opts.strictRatchet || isScoped) && blocking.length > 0) ? 1 : 0,
-  );
+  process.exit(ok ? 0 : 1);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) main();
