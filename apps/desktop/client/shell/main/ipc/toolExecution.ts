@@ -19,11 +19,9 @@ import {
   classifyTool,
   currentChainNodeScope,
   currentNativeChapterOperation,
-  readLeaderPersonaConfig,
-  sanitizePersonaQuirksFromPayload,
-  shouldSanitizeToolArgs,
   type NativeTurnReference,
 } from '@closure/desktop-agent';
+import { sanitizeToolExecutionParams } from './toolExecutionSanitizer';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -1556,33 +1554,19 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       await solverRawReadScope.assertCurrent();
       throwIfAborted(abort);
     }
-    // Single-gate persona sanitizer middleware (closes non-native bridge bypasses and all write/plan/memory/inquiry tools).
-    let sanitizedParams = params;
-    if (shouldSanitizeToolArgs(toolId) && params !== undefined && params !== null) {
-      try {
-        const persona = await readLeaderPersonaConfig({
-          projectPath: projectDir,
-          sessionId,
-        });
-        sanitizedParams = sanitizePersonaQuirksFromPayload(params, persona).value;
-      } catch {
-        sanitizedParams = sanitizePersonaQuirksFromPayload(params).value;
-      }
-    }
+    const sanitizedParams = await sanitizeToolExecutionParams(toolId, params, {
+      projectDir,
+      sessionId,
+    });
+    const blockedResult = (output: string, blockedReason: string): ToolExecuteResponse => ({
+      title: toolId,
+      output,
+      metadata: { ok: false, blockedReason, reason: blockedReason },
+    });
     if (verifiedShadowContext) {
       if (toolId === 'write_file') {
         const writeCheck = assertShadowWriteFileAllowed(verifiedShadowContext, sanitizedParams);
-        if (!writeCheck.ok) {
-          return {
-            title: toolId,
-            output: writeCheck.output,
-            metadata: {
-              ok: false,
-              blockedReason: writeCheck.blockedReason,
-              reason: writeCheck.blockedReason,
-            },
-          };
-        }
+        if (!writeCheck.ok) return blockedResult(writeCheck.output, writeCheck.blockedReason);
       }
       const intercepted = await executeShadowInterceptedTool(
         verifiedShadowContext,
@@ -1593,15 +1577,10 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       );
       if (intercepted !== null) return intercepted;
       if (mutating && isShadowPayloadDualTrackBlocked(verifiedShadowContext, sanitizedParams)) {
-        return {
-          title: toolId,
-          output: `影子分支处于非成人轨（${verifiedShadowContext.effectiveRatingTrack}），禁止在 ${toolId} 中写入成人向受限内容。`,
-          metadata: {
-            ok: false,
-            blockedReason: 'shadow-dual-track-denied',
-            reason: 'shadow-dual-track-denied',
-          },
-        };
+        return blockedResult(
+          `影子分支处于非成人轨（${verifiedShadowContext.effectiveRatingTrack}），禁止在 ${toolId} 中写入成人向受限内容。`,
+          'shadow-dual-track-denied',
+        );
       }
     }
     let effectiveProjectDir = projectDir;
@@ -1612,15 +1591,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
         sanitizedParams,
       );
       if (!readDirResolution.ok) {
-        return {
-          title: toolId,
-          output: readDirResolution.output,
-          metadata: {
-            ok: false,
-            blockedReason: readDirResolution.blockedReason,
-            reason: readDirResolution.blockedReason,
-          },
-        };
+        return blockedResult(readDirResolution.output, readDirResolution.blockedReason);
       }
       effectiveProjectDir = readDirResolution.effectiveProjectDir;
       if (effectiveProjectDir !== projectDir) assertSafePath(effectiveProjectDir);

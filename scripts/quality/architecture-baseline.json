@@ -2,7 +2,7 @@
   "schema": "closure.architecture-baseline.v1",
   "godFileMaxLines": 800,
   "newFileMaxLines": 500,
-  "totalViolations": 1758,
+  "totalViolations": 1757,
   "byRule": {
     "no-bare-sqlite-database": 0,
     "no-bare-ipc-handle": 0,
@@ -13,7 +13,7 @@
     "no-db-layer-inversion": 0,
     "no-main-process-import-cycle": 0,
     "no-renderer-server-contract-import": 0,
-    "no-new-file-over-500-lines": 370,
+    "no-new-file-over-500-lines": 369,
     "no-fluent-namespace-import": 0,
     "no-direct-desktop-bridge": 0,
     "no-bare-set-interval": 0,
@@ -1112,10 +1112,10 @@
       "file": "apps/desktop/client/shell/main/ipc/toolExecution.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "2251 lines (limit 800)",
-      "line": 2251,
+      "sample": "2240 lines (limit 800)",
+      "line": 2240,
       "count": 1,
-      "maxLines": 2251
+      "maxLines": 2240
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/shell/main/ipc/toolHandlers/arcLedgerHandlers.ts|<file-lines>|max-lines:800",
@@ -4049,10 +4049,10 @@
       "file": "packages/shared-contracts/src/contracts/pre-write-valve.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "952 lines (limit 800)",
-      "line": 952,
+      "sample": "950 lines (limit 800)",
+      "line": 950,
       "count": 1,
-      "maxLines": 952
+      "maxLines": 950
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/promise-projection.ts|<file-lines>|max-lines:800",
@@ -4159,10 +4159,10 @@
       "file": "packages/shared-contracts/src/contracts/writing-rules-presets.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1256 lines (limit 800)",
-      "line": 1256,
+      "sample": "1126 lines (limit 800)",
+      "line": 1126,
       "count": 1,
-      "maxLines": 1256
+      "maxLines": 1126
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/contracts/writing-rules.ts|<file-lines>|max-lines:800",
@@ -4170,10 +4170,10 @@
       "file": "packages/shared-contracts/src/contracts/writing-rules.ts",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "1147 lines (limit 800)",
-      "line": 1147,
+      "sample": "1132 lines (limit 800)",
+      "line": 1132,
       "count": 1,
-      "maxLines": 1147
+      "maxLines": 1132
     },
     {
       "fingerprint": "no-god-file-over-800-lines|packages/shared-contracts/src/ipc.ts|<file-lines>|max-lines:800",
@@ -4789,17 +4789,6 @@
       "line": 550,
       "count": 1,
       "maxLines": 550
-    },
-    {
-      "fingerprint": "no-new-file-over-500-lines|apps/desktop/agent/src/writing-rules/titlePolicyCompiler.ts|<file-lines>|max-lines:500",
-      "rule": "no-new-file-over-500-lines",
-      "file": "apps/desktop/agent/src/writing-rules/titlePolicyCompiler.ts",
-      "symbol": "<file-lines>",
-      "anchor": "max-lines:500",
-      "sample": "503 lines (limit 500)",
-      "line": 503,
-      "count": 1,
-      "maxLines": 503
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/shell/main/appMenu.ts|<file-lines>|max-lines:500",
@@ -6556,10 +6545,10 @@
       "file": "apps/desktop/client/ui/src/features/tour/ShowcaseReplayPanel.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "757 lines (limit 500)",
-      "line": 757,
+      "sample": "756 lines (limit 500)",
+      "line": 756,
       "count": 1,
-      "maxLines": 757
+      "maxLines": 756
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/tour/tourStore.ts|<file-lines>|max-lines:500",
@@ -6589,10 +6578,10 @@
       "file": "apps/desktop/client/ui/src/features/writing-rules/ChapterTitlePolicySection.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:500",
-      "sample": "585 lines (limit 500)",
-      "line": 585,
+      "sample": "543 lines (limit 500)",
+      "line": 543,
       "count": 1,
-      "maxLines": 585
+      "maxLines": 543
     },
     {
       "fingerprint": "no-new-file-over-500-lines|apps/desktop/client/ui/src/features/writing-rules/FiveStageStyleSection.tsx|<file-lines>|max-lines:500",
@@ -13927,7 +13916,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "57411e263574db60",
       "sample": "return existsSync(full) ? realpathSync.native(full) : full;",
-      "line": 1736,
+      "line": 1723,
       "count": 1
     },
     {
@@ -13937,7 +13926,7 @@
       "symbol": "executeHandler->existsSync",
       "anchor": "f86573709ccbb768",
       "sample": "const realProjectRoot = existsSync(projectDir)",
-      "line": 1730,
+      "line": 1717,
       "count": 1
     },
     {
@@ -13947,7 +13936,7 @@
       "symbol": "normalizeProjectDirForSessionMatch->existsSync",
       "anchor": "72e39d773bb01ea5",
       "sample": "const canonical = existsSync(resolved) ? realpathSync.native(resolved) : resolved;",
-      "line": 748,
+      "line": 749,
       "count": 1
     },
     {

@@ -54,7 +54,10 @@ export {
   getSession as getAgentSession,
   updateStatus as updateSessionStatus,
   updateSessionTitle,
+  addMessageAwaited,
+  flushSessionTranscript,
   type UpdateSessionTitleResult,
+  type AddMessageAwaitedOutcome,
 } from './agent/session';
 export {
   setSessionTitleModelResolver,
@@ -73,6 +76,7 @@ export {
   type SessionTitleModelResolver,
   type SessionTitleSlot,
 } from './agent/sessionAutoTitle';
+export { generate, setGenerateTextFn } from './provider/ipc-provider';
 export type {
   GenerateTextFn,
   GenerateTextRequest,
@@ -80,8 +84,8 @@ export type {
   GenerateTextCallbacks,
   GenerateTextUsage,
 } from './provider/ipc-provider';
+export { setExecuteToolFn, makeAdhocProxyTool } from './tool/remote';
 export type { ExecuteToolFn } from './tool/remote';
-export { setGenerateTextFn } from './provider/ipc-provider';
 export {
   setBridgeTurnFn,
   setAgyBridgeModeResolver,
@@ -199,8 +203,6 @@ export type {
   PendingProtocolCall,
   PairingAnomaly,
 } from './agent/sessionTranscriptSink';
-export { addMessageAwaited, flushSessionTranscript } from './agent/session';
-export type { AddMessageAwaitedOutcome } from './agent/session';
 export {
   setDurableRunBridge,
   getDurableRunBridge,
@@ -219,9 +221,7 @@ export type { RunSnapshot } from './contracts/run';
 export { summarizeRunSnapshot } from './runtime/chainRunner';
 export { CHAPTER_CHECKPOINT_STAGES } from './nodes/chapter-checkpoint-stages';
 export { RunStateStore } from './runtime/runState';
-export { generate } from './provider/ipc-provider';
-export { setExecuteToolFn } from './tool/remote';
-export { setPromptsBaseDir } from './prompt/agentPrompt';
+export { setPromptsBaseDir, loadAgentPrompt } from './prompt/agentPrompt';
 export { setBundledSkillsRoots, listMethodologies } from './skill/catalog';
 export {
   checkMethodologyConsistency,
@@ -237,8 +237,6 @@ export {
   assignmentFallbackChain,
   assignmentContextWindowTokens,
   assignmentThinkingKind,
-} from './runtime/taskModelRouting';
-export {
   setModelPoolResolver,
   setModelPoolCatalogResolver,
   resolvePool,
@@ -247,9 +245,7 @@ export {
 export { setContextPolicyProvider, readContextPolicy } from './runtime/contextPolicy';
 export { registerBuiltinTools } from './tool/builtin';
 export { registry, getLocalToolDefinition } from './tool/registry';
-export { makeAdhocProxyTool } from './tool/remote';
-export { createQuestionChannel } from './runtime/questionChannel';
-export type { PendingQuestionChannel } from './runtime/questionChannel';
+export { createQuestionChannel, type PendingQuestionChannel } from './runtime/questionChannel';
 export type { ToolContext, ChildStreamEvent, SkillExecutorRef, ToolResult } from './types';
 export type { AgyBridgeNoticeData } from './types';
 export {
@@ -303,9 +299,12 @@ export {
   type RuntimeIncidentsProvider,
 } from './runtime/workflow/sessionStateProvidersAndRadar';
 export { applyEditedDraft, recountDraftWordCount } from './nodes/chapter-nodes';
-export { readStyleCardBody, buildStyleContext } from './tool/style-card';
-export { parseStyleSections } from './tool/style-card';
-export type { StyleSectionKey } from './tool/style-card';
+export {
+  readStyleCardBody,
+  buildStyleContext,
+  parseStyleSections,
+  type StyleSectionKey,
+} from './tool/style-card';
 export {
   getLintEngine,
   aggregateFullReport,
@@ -335,7 +334,6 @@ export {
   worldExtractionPromptVariables,
   worldEventWriteRequest,
 } from './nodes/world-extractor-node';
-export { loadAgentPrompt } from './prompt/agentPrompt';
 export * from './prompt/template';
 export * from './runtime/columnarKvPromptEncoder';
 export * from './context/steppedSlidingWindow';
@@ -449,8 +447,8 @@ export {
   M2_STRICT_ONESHOT_ROLES,
   M2_ZERO_TOOL_ISOLATED_ROLES,
   classifyM2RoleAccess,
+  type M2RoleAccessMode,
 } from './agent/agentDefinitions';
-export type { M2RoleAccessMode } from './agent/agentDefinitions';
 
 export {
   buildVisualCanonAuditContext,

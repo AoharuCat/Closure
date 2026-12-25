@@ -10,6 +10,9 @@ import {
   conditionalFeedbackRulesListSchema,
   ephemeralRevisionNoteSchema,
 } from './conditional-feedback';
+import { DEFAULT_BANNED_TITLE_PATTERNS } from './writing-rules-title-presets';
+
+export { DEFAULT_BANNED_TITLE_PATTERNS };
 export const sexualRatingTierSchema = sexContentLevelSchema;
 export type SexualRatingTier = SexContentLevel;
 export const violenceRatingTierSchema = violenceContentLevelSchema;
@@ -71,35 +74,6 @@ export const TITLE_ANTI_CLONE_MODES = [
 
 export const titleAntiCloneModeSchema = z.enum(TITLE_ANTI_CLONE_MODES);
 export type TitleAntiCloneMode = z.infer<typeof titleAntiCloneModeSchema>;
-
-export const DEFAULT_BANNED_TITLE_PATTERNS = [
-  '暗流涌动',
-  '命运的齿轮',
-  '暴风雨前',
-  '新的开始',
-  '新的征程',
-  '未知的挑战',
-  '宿命的对决',
-  '悄然改变',
-  '山雨欲来',
-  '迷雾重重',
-  '余波未平',
-  '初露锋芒',
-  '一触即发',
-  '风暴前夕',
-  '觉醒之时',
-  // 新一代高频 AI 味与冷僻物账单拼盘黑名单
-  '半盏冷茶',
-  '失温临界',
-  '雾银刻度',
-  '违约金',
-  '停表',
-  '借寿红账',
-  '命运交响',
-  '停摆的指针',
-  '未寄出的信',
-  '潮湿的秘密',
-] as const;
 
 export const chapterTitleGeneralChecksSchema = z.object({
   enforceLengthRange: z.boolean().default(true),

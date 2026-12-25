@@ -10,22 +10,18 @@ import {
   type TavernSamplingOverridePolicy,
 } from '@closure/shared-contracts';
 import { tavernQueryPresetDetail } from '../../shared/api/tavernCompatApi';
-import { Badge, Button, FluentIcon } from '../../shared/components/fluent';
+import { FluentIcon } from '../../shared/components/fluent';
 import { VirtualList } from '../../shared/components/VirtualList';
 import { PanelLoading } from '../../shared/components/panel/PanelStates';
-import { SettingsExpander } from '../../shared/components/settings/SettingsCard';
 import { EmptyState } from '../../shared/components/shells';
 import { useI18n } from '../../shared/i18n/useI18n';
 import { useAppStore } from '../../shared/store/appStore';
 import { useTavernCompatStore } from '../../shared/store/tavernCompatStore';
 import { useTavernListDragReorder } from './useTavernListDragReorder';
 import { useTavernPresetSmartState } from './useTavernPresetSmartState';
-import { TavernPromptEditDrawer } from './TavernPromptEditDrawer';
+import { TavernDetachedPoolSection } from './TavernDetachedPoolSection';
+import { TavernPresetOrderOverlays } from './TavernPresetOrderOverlays';
 import { TavernSamplingParamsSection } from './TavernSamplingParamsSection';
-import { TavernOverlapWarningDialog } from './TavernOverlapWarningDialog';
-import { TavernDisclaimerDialog } from './TavernDisclaimerDialog';
-import { TavernDryRunPreviewDrawer } from './TavernDryRunPreviewDrawer';
-import { TavernNovelizePromptDrawer } from './TavernNovelizePromptDrawer';
 import { TavernPresetPromptRow, type ResolvedPromptRow } from './TavernPresetPromptRow';
 import { TavernPresetToolbar, type PromptFilterMode } from './TavernPresetToolbar';
 import { TavernExtensionInspectionBanner } from './TavernExtensionInspectionBanner';
@@ -61,17 +57,16 @@ export interface TavernPresetOrderTabProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function TavernPresetOrderTab(props: TavernPresetOrderTabProps) {
-  const {
-    scope,
-    projectPath,
-    track = 'all_ages',
-    isSandboxShowcase,
-    activePresetId,
-    onActivePresetChange,
-    onJumpToLocalModel,
-    onDirtyChange,
-  } = props;
+export function TavernPresetOrderTab({
+  scope,
+  projectPath,
+  track = 'all_ages',
+  isSandboxShowcase,
+  activePresetId,
+  onActivePresetChange,
+  onJumpToLocalModel,
+  onDirtyChange,
+}: TavernPresetOrderTabProps) {
   const locale = useAppStore((s) => s.resolvedLocale ?? 'zh-CN');
   const { t } = useI18n(locale);
   const loadOverview = useTavernCompatStore((s) => s.loadOverview);
@@ -168,10 +163,10 @@ export function TavernPresetOrderTab(props: TavernPresetOrderTabProps) {
       applyPromptEnabledOverrides(baseRows, overrideScopePath, trackConfig.promptEnabledOverrides),
     [baseRows, overrideScopePath, trackConfig.promptEnabledOverrides],
   );
-  const overrideCount = useMemo(
-    () =>
-      countActivePromptOverrides(baseRows, overrideScopePath, trackConfig.promptEnabledOverrides),
-    [baseRows, overrideScopePath, trackConfig.promptEnabledOverrides],
+  const overrideCount = countActivePromptOverrides(
+    baseRows,
+    overrideScopePath,
+    trackConfig.promptEnabledOverrides,
   );
 
   const smart = useTavernPresetSmartState({
@@ -196,13 +191,9 @@ export function TavernPresetOrderTab(props: TavernPresetOrderTabProps) {
     () => filterPromptRows(allRows, search, filterMode, smart.annotationById, smart.dryRunById),
     [allRows, filterMode, search, smart.annotationById, smart.dryRunById],
   );
-  const selectedRow = useMemo(
-    () =>
-      selectedPromptId
-        ? (allRows.find((r) => r.identifier === selectedPromptId) ?? null)
-        : (visibleRows[0] ?? null),
-    [allRows, selectedPromptId, visibleRows],
-  );
+  const selectedRow = selectedPromptId
+    ? (allRows.find((r) => r.identifier === selectedPromptId) ?? null)
+    : (visibleRows[0] ?? null);
 
   const actions = useTavernPresetOrderActions({
     scope: effectiveScope,
@@ -293,17 +284,6 @@ export function TavernPresetOrderTab(props: TavernPresetOrderTabProps) {
     [actions],
   );
 
-  const novelizerPrompt = useMemo(
-    () =>
-      novelizerPromptId
-        ? (preset?.prompts.find((p) => p.identifier === novelizerPromptId) ?? null)
-        : null,
-    [novelizerPromptId, preset?.prompts],
-  );
-  const existingIdentifiers = useMemo(
-    () => preset?.prompts.map((p) => p.identifier) ?? [],
-    [preset],
-  );
   const activeExtensions = !extensionsDismissed
     ? (importExtensions ?? preset?.detectedExtensions)
     : undefined;
@@ -410,47 +390,12 @@ export function TavernPresetOrderTab(props: TavernPresetOrderTabProps) {
                 )}
               </div>
 
-              {detachedEntries.length > 0 ? (
-                <SettingsExpander
-                  defaultExpanded={false}
-                  icon={<FluentIcon name="attach" />}
-                  header={t('tavernCompat.presets.detachedPoolTitle', {
-                    count: detachedEntries.length,
-                  })}
-                  description={t('tavernCompat.presets.detachedPoolDesc')}
-                  className="tavern-sampling-section"
-                  data-testid="tavern-detached-pool"
-                >
-                  <div className="tavern-detached-list">
-                    {detachedEntries.map((entry) => (
-                      <div
-                        key={entry.identifier}
-                        className="tavern-detached-row"
-                        data-testid={`tavern-detached-row-${entry.identifier}`}
-                      >
-                        <div className="tavern-preset-row__main">
-                          <span className="closure-truncate tavern-preset-row__name">
-                            {entry.name || entry.identifier}
-                          </span>
-                          <span className="closure-mono closure-muted">{entry.identifier}</span>
-                        </div>
-                        <Badge appearance="outline" color="subtle" size="small">
-                          {t('tavernCompat.dryRun.statuses.detached')}
-                        </Badge>
-                        <Button
-                          appearance="secondary"
-                          size="small"
-                          disabled={isSandboxShowcase || saving}
-                          data-testid={`tavern-attach-detached-${entry.identifier}`}
-                          onClick={() => void actions.handleAttachDetachedPrompt(entry.identifier)}
-                        >
-                          {t('tavernCompat.presets.attachDetachedBtn')}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </SettingsExpander>
-              ) : null}
+              <TavernDetachedPoolSection
+                entries={detachedEntries}
+                disabled={isSandboxShowcase || saving}
+                onAttach={(id) => void actions.handleAttachDetachedPrompt(id)}
+                t={t}
+              />
 
               <TavernMacroVarsSection
                 preset={preset}
@@ -508,64 +453,34 @@ export function TavernPresetOrderTab(props: TavernPresetOrderTabProps) {
         />
       </div>
 
-      <TavernDryRunPreviewDrawer
-        open={dryRunOpen}
-        dryRun={smart.dryRun}
-        loading={smart.dryRunLoading}
-        onRefresh={() => {
-          smart.refreshDryRun();
-        }}
-        onClose={() => setDryRunOpen(false)}
-      />
-      <TavernPromptEditDrawer
-        open={drawerOpen}
-        entry={editingEntry}
-        isNew={drawerIsNew}
-        existingIdentifiers={existingIdentifiers}
-        disabled={isSandboxShowcase}
-        onSave={actions.handleSaveEntry}
-        onClose={() => setDrawerOpen(false)}
-        onDirtyChange={setDrawerDirty}
-      />
-      <TavernNovelizePromptDrawer
-        open={Boolean(novelizerPrompt)}
+      <TavernPresetOrderOverlays
+        preset={preset}
         projectPath={projectPath}
-        presetId={activePresetId}
-        prompt={novelizerPrompt}
-        existingOverride={
-          novelizerPromptId
-            ? (effectiveBinding.promptContentOverrides?.[novelizerPromptId] ?? null)
-            : null
-        }
-        currentStyleSovereignty={effectiveBinding.styleSovereignty}
-        decisionModelAvailable={decisionModelAvailable}
+        activePresetId={activePresetId}
         isSandboxShowcase={isSandboxShowcase}
-        onJumpToLocalModel={onJumpToLocalModel ?? (() => undefined)}
-        onApplyOverride={smart.handleApplyPromptOverride}
-        onRevertOverride={smart.handleRevertPromptOverride}
-        onClose={() => setNovelizerPromptId(null)}
-      />
-      <TavernOverlapWarningDialog
-        open={pendingImport?.step === 'overlap'}
-        scriptName={pendingImport?.originalFilename ?? ''}
-        assessment={pendingImport?.assessment ?? null}
-        onAbandon={() => setPendingImport(null)}
-        onProceedAnyway={() =>
+        decisionModelAvailable={decisionModelAvailable}
+        styleSovereignty={effectiveBinding.styleSovereignty}
+        promptContentOverrides={effectiveBinding.promptContentOverrides}
+        smart={smart}
+        dryRunOpen={dryRunOpen}
+        onCloseDryRun={() => setDryRunOpen(false)}
+        drawerOpen={drawerOpen}
+        drawerIsNew={drawerIsNew}
+        editingEntry={editingEntry}
+        onSaveEntry={actions.handleSaveEntry}
+        onCloseDrawer={() => setDrawerOpen(false)}
+        onDrawerDirtyChange={setDrawerDirty}
+        novelizerPromptId={novelizerPromptId}
+        onCloseNovelizer={() => setNovelizerPromptId(null)}
+        onJumpToLocalModel={onJumpToLocalModel}
+        pendingImport={pendingImport}
+        onAbandonImport={() => setPendingImport(null)}
+        onProceedImport={() =>
           setPendingImport((prev) => (prev ? { ...prev, step: 'disclaimer' } : null))
         }
-      />
-      <TavernDisclaimerDialog
-        open={pendingImport?.step === 'disclaimer'}
-        scope="script_import"
-        filename={pendingImport?.originalFilename}
-        overlapAssessment={pendingImport?.assessment}
-        persistReceipt={false}
-        onCancel={() => setPendingImport(null)}
-        onAccepted={() => {
-          const item = pendingImport;
-          setPendingImport(null);
-          if (item) void actions.finalizePresetImport(item.rawJson, item.originalFilename, true);
-        }}
+        onAcceptDisclaimer={(item) =>
+          void actions.finalizePresetImport(item.rawJson, item.originalFilename, true)
+        }
       />
     </div>
   );
