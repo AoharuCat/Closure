@@ -3,6 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse, parseAllDocuments } from 'yaml';
 import type { Plugin } from 'vite';
+import {
+  CORE_HOISTED_KEY_PATHS,
+  CORE_HOISTED_TOP_KEYS,
+  I18N_CORE_DOMAIN_SET,
+  I18N_FEATURE_DOMAINS,
+  I18N_FEATURE_DOMAIN_SET,
+  type I18nFeatureDomain,
+} from '../src/shared/i18n/domains';
 
 export const VIRTUAL_I18N_MANIFEST_ID = 'virtual:closure-i18n/manifest';
 export const VIRTUAL_I18N_LOCALE_PREFIX = 'virtual:closure-i18n/locale/';
@@ -10,7 +18,8 @@ export const VIRTUAL_I18N_LOCALE_PREFIX = 'virtual:closure-i18n/locale/';
 const RESOLVED_MANIFEST_ID = `\0${VIRTUAL_I18N_MANIFEST_ID}`;
 const RESOLVED_LOCALE_PREFIX = `\0${VIRTUAL_I18N_LOCALE_PREFIX}`;
 const SAFE_LOCALE_RE = /^[a-zA-Z0-9-]+$/;
-const LOCALE_SHARD_RE = /^([a-zA-Z0-9-]+)-p([12])$/;
+const FEATURE_DOMAIN_ALTERNATION = I18N_FEATURE_DOMAINS.join('|');
+const LOCALE_TARGET_RE = new RegExp(`^([a-zA-Z0-9-]+)-(core|${FEATURE_DOMAIN_ALTERNATION})$`);
 const UTF8_BOM = 0xfeff;
 
 export type I18nMessageTree = Record<string, unknown>;
@@ -139,6 +148,35 @@ export function deepMergeI18nMessages(
   return target;
 }
 
+function getAtPath(root: I18nMessageTree, keyPath: string): unknown {
+  let cursor: unknown = root;
+  for (const seg of keyPath.split('.')) {
+    if (!isPlainObject(cursor) || !Object.prototype.hasOwnProperty.call(cursor, seg)) {
+      return undefined;
+    }
+    cursor = cursor[seg];
+  }
+  return cursor;
+}
+
+function setAtPath(root: I18nMessageTree, keyPath: string, value: unknown): void {
+  const segments = keyPath.split('.');
+  let cursor: I18nMessageTree = root;
+  for (let i = 0; i < segments.length - 1; i += 1) {
+    const seg = segments[i];
+    const existing = cursor[seg];
+    if (isPlainObject(existing)) {
+      cursor = existing;
+    } else {
+      const next: I18nMessageTree = {};
+      cursor[seg] = next;
+      cursor = next;
+    }
+  }
+  const leaf = segments[segments.length - 1];
+  cursor[leaf] = structuredClone(value);
+}
+
 /** Discover all locale directories under `i18nDir` that contain at least one `.yaml` file. */
 export function discoverLocaleDirs(i18nDir: string): string[] {
   if (!fs.existsSync(i18nDir)) return [];
@@ -163,15 +201,17 @@ export interface CompiledLocaleResult {
   readonly sourceFiles: readonly string[];
 }
 
-export interface CompiledLocaleShardsResult extends CompiledLocaleResult {
-  readonly shards: readonly [I18nMessageTree, I18nMessageTree];
-  readonly shardFiles: readonly [readonly string[], readonly string[]];
+export interface CompiledLocaleSplitResult extends CompiledLocaleResult {
+  readonly core: I18nMessageTree;
+  readonly domains: Readonly<Record<I18nFeatureDomain, I18nMessageTree>>;
+  readonly topKeyToDomain: Readonly<Record<string, I18nFeatureDomain>>;
+  readonly coreFiles: readonly string[];
 }
 
 interface ParsedLocaleFile {
   readonly fileName: string;
+  readonly domainName: string;
   readonly absPath: string;
-  readonly bytes: number;
   readonly doc: I18nMessageTree;
   readonly topKeys: readonly string[];
 }
@@ -204,8 +244,8 @@ function readAndValidateLocaleFiles(
     });
     files.push({
       fileName,
+      domainName: fileName.slice(0, -'.yaml'.length),
       absPath,
-      bytes: Buffer.byteLength(raw, 'utf8'),
       doc,
       topKeys: Object.keys(doc),
     });
@@ -228,102 +268,118 @@ export function compileLocaleDirectory(localeDir: string, locale: string): Compi
 }
 
 /**
- * Compile `localeDir` with full cross-file collision checks and partition its YAML files
- * into 2 byte-balanced shards whose top-level keys are strictly disjoint, so shallow merge
- * `{ ...p1, ...p2 }` reproduces `compileLocaleDirectory().messages` identically.
+ * Compile `localeDir` with full cross-file collision checks and split into:
+ *   - `core`: the 4 eager Core domains + verbatim hoisted shell chrome leaf keys
+ *   - `domains`: the 12 lazy Feature domains (keyed by `<domain>.yaml` basename)
+ *   - `topKeyToDomain`: reverse map from every Feature top-level namespace key to its domain
  */
-export function compileLocaleDirectorySharded(
+export function compileLocaleCoreAndDomains(
   localeDir: string,
   locale: string,
-): CompiledLocaleShardsResult {
+): CompiledLocaleSplitResult {
   const { merged, files } = readAndValidateLocaleFiles(localeDir, locale);
 
-  // Union files that share any top-level key into one atomic group so shallow merge
-  // across p1/p2 can never clobber a shared top-level namespace.
-  const parent = files.map((_, idx) => idx);
-  const find = (i: number): number => {
-    while (parent[i] !== i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  };
-  const keyToFileIdx = new Map<string, number>();
-  for (let i = 0; i < files.length; i += 1) {
-    for (const key of files[i].topKeys) {
-      const prev = keyToFileIdx.get(key);
-      if (prev === undefined) {
-        keyToFileIdx.set(key, i);
-      } else {
-        const ra = find(prev);
-        const rb = find(i);
-        if (ra !== rb) parent[rb] = ra;
-      }
-    }
+  const core: I18nMessageTree = {};
+  const coreOrigins = new Map<string, string>();
+  const coreFiles: string[] = [];
+  const domains = {} as Record<I18nFeatureDomain, I18nMessageTree>;
+  for (const domain of I18N_FEATURE_DOMAINS) {
+    domains[domain] = {};
   }
+  const topKeyToDomain: Record<string, I18nFeatureDomain> = {};
 
-  const groupMap = new Map<
-    number,
-    { bytes: number; firstFile: string; items: ParsedLocaleFile[] }
-  >();
-  for (let i = 0; i < files.length; i += 1) {
-    const root = find(i);
-    const entry = groupMap.get(root);
-    if (entry) {
-      entry.bytes += files[i].bytes;
-      entry.items.push(files[i]);
-    } else {
-      groupMap.set(root, {
-        bytes: files[i].bytes,
-        firstFile: files[i].fileName,
-        items: [files[i]],
-      });
-    }
-  }
-
-  const groups = [...groupMap.values()].sort(
-    (a, b) => b.bytes - a.bytes || a.firstFile.localeCompare(b.firstFile),
-  );
-
-  const shardTrees: [I18nMessageTree, I18nMessageTree] = [{}, {}];
-  const shardFiles: [string[], string[]] = [[], []];
-  const shardBytes: [number, number] = [0, 0];
-  const shardOrigins: [Map<string, string>, Map<string, string>] = [new Map(), new Map()];
-
-  for (const group of groups) {
-    const targetIdx: 0 | 1 = shardBytes[0] <= shardBytes[1] ? 0 : 1;
-    shardBytes[targetIdx] += group.bytes;
-    for (const item of group.items) {
-      shardFiles[targetIdx].push(item.fileName);
-      deepMergeI18nMessages(shardTrees[targetIdx], item.doc, {
+  for (const file of files) {
+    if (I18N_CORE_DOMAIN_SET.has(file.domainName)) {
+      coreFiles.push(file.absPath);
+      deepMergeI18nMessages(core, file.doc, {
         locale,
-        currentFile: `${locale}/${item.fileName}`,
-        keyOrigin: shardOrigins[targetIdx],
+        currentFile: `${locale}/${file.fileName}`,
+        keyOrigin: coreOrigins,
+      });
+    } else if (I18N_FEATURE_DOMAIN_SET.has(file.domainName)) {
+      const featureDomain = file.domainName as I18nFeatureDomain;
+      domains[featureDomain] = file.doc;
+      for (const topKey of file.topKeys) {
+        topKeyToDomain[topKey] = featureDomain;
+      }
+    } else {
+      // Unknown domain YAML (e.g. ad-hoc file) folds into core so no key is silently dropped.
+      coreFiles.push(file.absPath);
+      deepMergeI18nMessages(core, file.doc, {
+        locale,
+        currentFile: `${locale}/${file.fileName}`,
+        keyOrigin: coreOrigins,
       });
     }
   }
 
-  shardFiles[0].sort((a, b) => a.localeCompare(b));
-  shardFiles[1].sort((a, b) => a.localeCompare(b));
+  for (const keyPath of CORE_HOISTED_KEY_PATHS) {
+    const value = getAtPath(merged, keyPath);
+    if (value !== undefined && getAtPath(core, keyPath) === undefined) {
+      setAtPath(core, keyPath, value);
+    }
+  }
 
   return {
     locale,
     messages: merged,
+    core,
+    domains,
+    topKeyToDomain,
     sourceFiles: files.map((f) => f.absPath),
-    shards: shardTrees,
-    shardFiles,
+    coreFiles,
   };
 }
 
-function parseLocaleVirtualSpec(spec: string): { locale: string; shard: 1 | 2 | null } {
-  const shardMatch = LOCALE_SHARD_RE.exec(spec);
-  if (shardMatch) {
-    return { locale: shardMatch[1], shard: Number(shardMatch[2]) as 1 | 2 };
+function buildTopKeyToDomainManifest(
+  i18nDir: string,
+  locales: readonly string[],
+): Record<string, I18nFeatureDomain> {
+  const map: Record<string, I18nFeatureDomain> = {};
+  const ordered = locales.includes('en-US')
+    ? ['en-US', ...locales.filter((l) => l !== 'en-US')]
+    : [...locales];
+
+  for (const locale of ordered) {
+    const localeDir = path.join(i18nDir, locale);
+    for (const domain of I18N_FEATURE_DOMAINS) {
+      const filePath = path.join(localeDir, `${domain}.yaml`);
+      if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) continue;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const doc = parseSingleYamlDocument(raw, `${locale}/${domain}.yaml`);
+      for (const topKey of Object.keys(doc)) {
+        const existing = map[topKey];
+        if (existing && existing !== domain) {
+          throw new Error(
+            `[closure-i18n] Top-level key "${topKey}" overlaps between feature domains "${existing}" and "${domain}" in "${locale}"`,
+          );
+        }
+        map[topKey] = domain;
+      }
+    }
+  }
+
+  const sorted: Record<string, I18nFeatureDomain> = {};
+  for (const key of Object.keys(map).sort((a, b) => a.localeCompare(b))) {
+    sorted[key] = map[key];
+  }
+  return sorted;
+}
+
+type LocaleVirtualTarget = 'core' | I18nFeatureDomain | null;
+
+function parseLocaleVirtualSpec(spec: string): { locale: string; target: LocaleVirtualTarget } {
+  const targetMatch = LOCALE_TARGET_RE.exec(spec);
+  if (targetMatch) {
+    return {
+      locale: targetMatch[1],
+      target: targetMatch[2] as 'core' | I18nFeatureDomain,
+    };
   }
   if (!SAFE_LOCALE_RE.test(spec)) {
     throw new Error(`[closure-i18n] Invalid locale identifier: "${spec}"`);
   }
-  return { locale: spec, shard: null };
+  return { locale: spec, target: null };
 }
 
 function serializeAsJsonParseModule(data: I18nMessageTree): string {
@@ -343,23 +399,25 @@ function resolveDefaultI18nDir(): string {
 
 /**
  * Vite plugin that precompiles `apps/desktop/client/ui/src/shared/i18n/<locale>/*.yaml`
- * into per-locale lazy JSON modules at build/dev/test time.
+ * into 1 eager Core bundle (`<locale>-core-*.js`) + 12 lazy Feature domain bundles
+ * (`<locale>-<domain>-*.js`) per locale at build/dev/test time.
  *
  * - Eliminates runtime synchronous `js-yaml` parsing on cold start.
  * - Deep-merges per-locale YAML files and fails fast on cross-file key collisions.
- * - Code-splits every locale into its own async Rollup chunk via `virtual:closure-i18n/manifest`.
+ * - Hoists the exact shell chrome leaf keys into `core` without mutating any YAML file.
+ * - Code-splits every locale's core and feature domains into async Rollup chunks.
  * - Supports dev HMR when any YAML file under `i18n/` is edited, added, or removed.
  */
 export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plugin {
   const i18nDir = path.resolve(options?.i18nDir ?? resolveDefaultI18nDir());
-  const shardedLocaleCache = new Map<string, CompiledLocaleShardsResult>();
+  const splitLocaleCache = new Map<string, CompiledLocaleSplitResult>();
 
   return {
     name: 'closure-i18n-precompile',
     enforce: 'pre',
 
     buildStart() {
-      shardedLocaleCache.clear();
+      splitLocaleCache.clear();
     },
 
     resolveId(id) {
@@ -377,20 +435,32 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
     load(id) {
       if (id === RESOLVED_MANIFEST_ID) {
         const locales = discoverLocaleDirs(i18nDir);
-        const loaderEntries = locales
+        const topKeyToDomain = buildTopKeyToDomainManifest(i18nDir, locales);
+        const coreLoaderEntries = locales
           .map((locale) => {
-            const p1 = JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}-p1`);
-            const p2 = JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}-p2`);
-            return (
-              `  ${JSON.stringify(locale)}: () => ` +
-              `Promise.all([import(${p1}), import(${p2})]).then(([a, b]) => ({ default: { ...a.default, ...b.default } })),`
-            );
+            const coreId = JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}-core`);
+            return `  ${JSON.stringify(locale)}: () => import(${coreId}),`;
           })
           .join('\n');
+        const domainLoaderEntries = locales
+          .map((locale) => {
+            const inner = I18N_FEATURE_DOMAINS.map((domain) => {
+              const modId = JSON.stringify(`${VIRTUAL_I18N_LOCALE_PREFIX}${locale}-${domain}`);
+              return `    ${JSON.stringify(domain)}: () => import(${modId}),`;
+            }).join('\n');
+            return `  ${JSON.stringify(locale)}: Object.freeze({\n${inner}\n  }),`;
+          })
+          .join('\n');
+
         return [
           `export const availableLocales = Object.freeze(${JSON.stringify(locales)});`,
-          `export const localeLoaders = Object.freeze({`,
-          loaderEntries,
+          `export const i18nFeatureDomains = Object.freeze(${JSON.stringify(I18N_FEATURE_DOMAINS)});`,
+          `export const topKeyToDomain = Object.freeze(${JSON.stringify(topKeyToDomain)});`,
+          `export const localeCoreLoaders = Object.freeze({`,
+          coreLoaderEntries,
+          `});`,
+          `export const localeDomainLoaders = Object.freeze({`,
+          domainLoaderEntries,
           `});`,
           '',
         ].join('\n');
@@ -398,18 +468,21 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
 
       if (id.startsWith(RESOLVED_LOCALE_PREFIX)) {
         const spec = id.slice(RESOLVED_LOCALE_PREFIX.length);
-        const { locale, shard } = parseLocaleVirtualSpec(spec);
+        const { locale, target } = parseLocaleVirtualSpec(spec);
         const localeDir = path.join(i18nDir, locale);
-        if (shard !== null) {
-          let compiled = shardedLocaleCache.get(locale);
+        if (target !== null) {
+          let compiled = splitLocaleCache.get(locale);
           if (!compiled) {
-            compiled = compileLocaleDirectorySharded(localeDir, locale);
-            shardedLocaleCache.set(locale, compiled);
+            compiled = compileLocaleCoreAndDomains(localeDir, locale);
+            splitLocaleCache.set(locale, compiled);
           }
           for (const filePath of compiled.sourceFiles) {
             this.addWatchFile(filePath);
           }
-          return serializeAsJsonParseModule(compiled.shards[shard - 1]);
+          if (target === 'core') {
+            return serializeAsJsonParseModule(compiled.core);
+          }
+          return serializeAsJsonParseModule(compiled.domains[target] ?? {});
         }
         const compiled = compileLocaleDirectory(localeDir, locale);
         for (const filePath of compiled.sourceFiles) {
@@ -433,16 +506,35 @@ export function i18nPrecompilePlugin(options?: I18nPrecompilePluginOptions): Plu
         if (!matches || !resolved.endsWith('.yaml')) return;
 
         const rel = path.relative(i18nDir, resolved);
-        const locale = rel.split(path.sep)[0];
+        const parts = rel.split(path.sep);
+        const locale = parts[0];
+        const fileName = parts[1];
         if (!locale || !SAFE_LOCALE_RE.test(locale)) return;
 
+        const domainName = fileName ? fileName.slice(0, -'.yaml'.length) : '';
+        const cachedBefore = splitLocaleCache.get(locale);
         const localeLower = locale.toLowerCase();
-        for (const cachedKey of [...shardedLocaleCache.keys()]) {
+        for (const cachedKey of [...splitLocaleCache.keys()]) {
           if (cachedKey === locale || cachedKey.toLowerCase() === localeLower) {
-            shardedLocaleCache.delete(cachedKey);
+            splitLocaleCache.delete(cachedKey);
           }
         }
-        for (const suffix of ['', '-p1', '-p2']) {
+
+        const targetsToInvalidate = new Set<string>(['']);
+        if (I18N_FEATURE_DOMAIN_SET.has(domainName)) {
+          targetsToInvalidate.add(`-${domainName}`);
+          const domainDoc = cachedBefore?.domains[domainName as I18nFeatureDomain];
+          const touchesHoisted =
+            !domainDoc ||
+            Object.keys(domainDoc).some((topKey) => CORE_HOISTED_TOP_KEYS.has(topKey));
+          if (touchesHoisted) {
+            targetsToInvalidate.add('-core');
+          }
+        } else {
+          targetsToInvalidate.add('-core');
+        }
+
+        for (const suffix of targetsToInvalidate) {
           const localeMod = server.moduleGraph.getModuleById(
             `${RESOLVED_LOCALE_PREFIX}${locale}${suffix}`,
           );

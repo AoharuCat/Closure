@@ -47,8 +47,10 @@ export const BUNDLE_BUDGETS = {
   vendorReact: { raw: 250 * KIB, gzip: 80 * KIB },
   initialJsTotal: { raw: 3072 * KIB, gzip: 960 * KIB },
   maxNonLocaleChunk: { raw: 900 * KIB, gzip: 270 * KIB },
-  maxLocaleChunk: { raw: 1400 * KIB, gzip: 400 * KIB },
-  maxLocaleTotal: { raw: 1600 * KIB, gzip: 440 * KIB },
+  maxLocaleCoreChunk: { raw: 480 * KIB, gzip: 140 * KIB },
+  maxLocaleFeatureChunk: { raw: 220 * KIB, gzip: 65 * KIB },
+  maxLocaleChunk: { raw: 480 * KIB, gzip: 140 * KIB },
+  maxLocaleTotal: { raw: 1650 * KIB, gzip: 450 * KIB },
   entryStylesheet: { raw: 230 * KIB, gzip: 45 * KIB },
   initialCss: { raw: 240 * KIB, gzip: 48 * KIB },
   stylesheet: { raw: 230 * KIB, gzip: 45 * KIB },
@@ -64,8 +66,10 @@ export const MAIN_BUNDLE_BUDGETS = {
 
 export const WARN_THRESHOLD_RATIO = 0.85;
 
-const LOCALE_CHUNK_RE =
-  /^(zh-CN|zh-TW|en-US|ja-JP|ko-KR|es-ES|fr-FR|de-DE|pt-BR|ru-RU)-.*\.(?:js|mjs)$/;
+const LOCALE_PREFIX = '(zh-CN|zh-TW|en-US|ja-JP|ko-KR|es-ES|fr-FR|de-DE|pt-BR|ru-RU)';
+const LOCALE_CORE_CHUNK_RE = new RegExp(`^${LOCALE_PREFIX}-core-.*\\.(?:js|mjs)$`);
+const LOCALE_FEATURE_CHUNK_RE = new RegExp(`^${LOCALE_PREFIX}-(?!core-)[a-zA-Z]+-.*\\.(?:js|mjs)$`);
+const LOCALE_CHUNK_RE = new RegExp(`^${LOCALE_PREFIX}-.*\\.(?:js|mjs)$`);
 const VENDOR_FLUENT_RE = /^vendor-fluent-.*\.(?:js|mjs)$/;
 const VENDOR_REACT_RE = /^vendor-react-.*\.(?:js|mjs)$/;
 
@@ -255,7 +259,11 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
       const isEntry = filename === entryScript;
       const isInitialJs = initialJsSet.has(filename);
       const isCreditsPage = /^OpenSourceCreditsPage-.*\.(?:js|mjs)$/.test(filename);
-      const localeMatch = LOCALE_CHUNK_RE.exec(filename);
+      const localeCoreMatch = LOCALE_CORE_CHUNK_RE.exec(filename);
+      const localeFeatureMatch = !localeCoreMatch ? LOCALE_FEATURE_CHUNK_RE.exec(filename) : null;
+      const localeMatch = localeCoreMatch ?? localeFeatureMatch ?? LOCALE_CHUNK_RE.exec(filename);
+      const isLocaleCoreChunk = Boolean(localeCoreMatch);
+      const isLocaleFeatureChunk = Boolean(localeFeatureMatch);
       const isLocaleChunk = Boolean(localeMatch);
       const localeCode = localeMatch ? localeMatch[1] : null;
       const isVendorFluent = VENDOR_FLUENT_RE.test(filename);
@@ -268,6 +276,8 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
         isInitialJs,
         isCreditsPage,
         isLocaleChunk,
+        isLocaleCoreChunk,
+        isLocaleFeatureChunk,
         localeCode,
         isVendorFluent,
         isVendorReact,
@@ -295,6 +305,16 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
         const b = budgets.entryScript;
         if (raw > b.raw || gzip > b.gzip) {
           violations.push({ kind: 'entryScript', filename, raw, gzip, budget: b });
+        }
+      } else if (isLocaleCoreChunk) {
+        const b = budgets.maxLocaleCoreChunk ?? budgets.maxLocaleChunk ?? budgets.maxScriptChunk;
+        if (b && (raw > b.raw || gzip > b.gzip)) {
+          violations.push({ kind: 'maxLocaleCoreChunk', filename, raw, gzip, budget: b });
+        }
+      } else if (isLocaleFeatureChunk) {
+        const b = budgets.maxLocaleFeatureChunk ?? budgets.maxLocaleChunk ?? budgets.maxScriptChunk;
+        if (b && (raw > b.raw || gzip > b.gzip)) {
+          violations.push({ kind: 'maxLocaleFeatureChunk', filename, raw, gzip, budget: b });
         }
       } else if (isLocaleChunk) {
         const b = budgets.maxLocaleChunk ?? budgets.maxScriptChunk;
@@ -398,6 +418,10 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
   const largestChunk = scripts.filter((s) => !s.isEntry).sort((a, b) => b.raw - a.raw)[0] ?? null;
   const largestNonLocaleChunk =
     scripts.filter((s) => !s.isEntry && !s.isLocaleChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
+  const largestLocaleCoreChunk =
+    scripts.filter((s) => s.isLocaleCoreChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
+  const largestLocaleFeatureChunk =
+    scripts.filter((s) => s.isLocaleFeatureChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
   const largestLocaleChunk =
     scripts.filter((s) => s.isLocaleChunk).sort((a, b) => b.raw - a.raw)[0] ?? null;
   const localeTotalsList = [...localeTotals.values()].sort((a, b) => b.raw - a.raw);
@@ -532,7 +556,44 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
       budgets.maxNonLocaleChunk.gzip,
     );
   }
-  if (largestLocaleChunk && budgets.maxLocaleChunk) {
+  if (largestLocaleCoreChunk && budgets.maxLocaleCoreChunk) {
+    collectWarn(
+      warnings,
+      'maxLocaleCoreChunk.raw',
+      `max locale core chunk (${largestLocaleCoreChunk.filename}) raw`,
+      largestLocaleCoreChunk.raw,
+      budgets.maxLocaleCoreChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'maxLocaleCoreChunk.gzip',
+      `max locale core chunk (${largestLocaleCoreChunk.filename}) gzip`,
+      largestLocaleCoreChunk.gzip,
+      budgets.maxLocaleCoreChunk.gzip,
+    );
+  }
+  if (largestLocaleFeatureChunk && budgets.maxLocaleFeatureChunk) {
+    collectWarn(
+      warnings,
+      'maxLocaleFeatureChunk.raw',
+      `max locale feature chunk (${largestLocaleFeatureChunk.filename}) raw`,
+      largestLocaleFeatureChunk.raw,
+      budgets.maxLocaleFeatureChunk.raw,
+    );
+    collectWarn(
+      warnings,
+      'maxLocaleFeatureChunk.gzip',
+      `max locale feature chunk (${largestLocaleFeatureChunk.filename}) gzip`,
+      largestLocaleFeatureChunk.gzip,
+      budgets.maxLocaleFeatureChunk.gzip,
+    );
+  }
+  if (
+    largestLocaleChunk &&
+    budgets.maxLocaleChunk &&
+    !largestLocaleCoreChunk &&
+    !largestLocaleFeatureChunk
+  ) {
     collectWarn(
       warnings,
       'maxLocaleChunk.raw',
@@ -634,6 +695,8 @@ export function checkBundleBudget(distDir = DEFAULT_DIST_DIR, budgets = BUNDLE_B
     initialCssTotal,
     largestChunk,
     largestNonLocaleChunk,
+    largestLocaleCoreChunk,
+    largestLocaleFeatureChunk,
     largestLocaleChunk,
     largestLocaleTotal,
     localeTotals: localeTotalsList,
@@ -675,6 +738,8 @@ function runCli(argv) {
           initialCssTotal: result.initialCssTotal,
           largestChunk: result.largestChunk,
           largestNonLocaleChunk: result.largestNonLocaleChunk,
+          largestLocaleCoreChunk: result.largestLocaleCoreChunk,
+          largestLocaleFeatureChunk: result.largestLocaleFeatureChunk,
           largestLocaleChunk: result.largestLocaleChunk,
           largestLocaleTotal: result.largestLocaleTotal,
           localeTotals: result.localeTotals,
@@ -735,7 +800,21 @@ function runCli(argv) {
       `[bundle-size] largest non-locale JS chunk: ${result.largestNonLocaleChunk.filename} ${formatKiB(result.largestNonLocaleChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxNonLocaleChunk.raw)} (${formatKiB(result.largestNonLocaleChunk.gzip)} gzip)`,
     );
   }
-  if (result.largestLocaleChunk) {
+  if (result.largestLocaleCoreChunk) {
+    console.log(
+      `[bundle-size] largest locale core chunk: ${result.largestLocaleCoreChunk.filename} ${formatKiB(result.largestLocaleCoreChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleCoreChunk.raw)} (${formatKiB(result.largestLocaleCoreChunk.gzip)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleCoreChunk.gzip)} gzip)`,
+    );
+  }
+  if (result.largestLocaleFeatureChunk) {
+    console.log(
+      `[bundle-size] largest locale feature chunk: ${result.largestLocaleFeatureChunk.filename} ${formatKiB(result.largestLocaleFeatureChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleFeatureChunk.raw)} (${formatKiB(result.largestLocaleFeatureChunk.gzip)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleFeatureChunk.gzip)} gzip)`,
+    );
+  }
+  if (
+    result.largestLocaleChunk &&
+    !result.largestLocaleCoreChunk &&
+    !result.largestLocaleFeatureChunk
+  ) {
     console.log(
       `[bundle-size] largest locale JS chunk: ${result.largestLocaleChunk.filename} ${formatKiB(result.largestLocaleChunk.raw)} / ${formatKiB(BUNDLE_BUDGETS.maxLocaleChunk.raw)} (${formatKiB(result.largestLocaleChunk.gzip)} gzip)`,
     );

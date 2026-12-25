@@ -10,7 +10,7 @@ import { CloseBehaviorDialog, TraySystemBridge } from '../shared/components/Clos
 import { ErrorBoundary } from '../shared/components/ErrorBoundary';
 import { PageSkeleton } from '../shared/components/PageSkeleton';
 import { ContentTransition } from '../shared/components/motion';
-import { useI18n } from '../shared/i18n/useI18n';
+import { ensureI18nDomains, useI18n } from '../shared/i18n/useI18n';
 import { useToolEvents } from '../shared/hooks/useToolEvents';
 import { useCloseGuard } from '../shared/hooks/useCloseGuard';
 import { useFirstOpenMount } from '../shared/hooks/useDialogExitLifecycle';
@@ -35,19 +35,25 @@ export { sanitizeWallpaperUrl };
 const WorkspacePage = lazy(() =>
   import('../pages/workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
 );
-const GuideHub = lazy(() =>
-  import('../features/onboarding/GuideHub').then((m) => ({ default: m.GuideHub })),
-);
+const GuideHub = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['guide']),
+    import('../features/onboarding/GuideHub'),
+  ]);
+  return { default: m.GuideHub };
+});
 const StaleChapterLeaveDialog = lazy(() =>
   import('../features/writing/StaleChapterLeaveDialog').then((m) => ({
     default: m.StaleChapterLeaveDialog,
   })),
 );
-const DiagnosticReportDialog = lazy(() =>
-  import('../features/observability/DiagnosticReportDialog').then((m) => ({
-    default: m.DiagnosticReportDialog,
-  })),
-);
+const DiagnosticReportDialog = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['settings']),
+    import('../features/observability/DiagnosticReportDialog'),
+  ]);
+  return { default: m.DiagnosticReportDialog };
+});
 const StyleInputDialog = lazy(async () => {
   const [, mod] = await Promise.all([
     import('../features/agent-panel/style-input-dialog.css'),
@@ -64,11 +70,13 @@ const AgyBridgeConsentDialog = lazy(async () => {
   return { default: mod.AgyBridgeConsentDialog };
 });
 // App-level blocking modal for sandbox plugin outbound network allowlist approvals (0 B boot delta).
-const TavernAllowlistApprovalDialog = lazy(() =>
-  import('../features/tavern-compat/TavernAllowlistApprovalDialog').then((m) => ({
-    default: m.TavernAllowlistApprovalDialog,
-  })),
-);
+const TavernAllowlistApprovalDialog = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['models']),
+    import('../features/tavern-compat/TavernAllowlistApprovalDialog'),
+  ]);
+  return { default: m.TavernAllowlistApprovalDialog };
+});
 
 export function App() {
   useOnboardingActionBridge();
@@ -126,6 +134,7 @@ export function App() {
   const tavernAllowlistMounted = useFirstOpenMount(tavernAllowlistCount > 0);
   const guideOpen = useAppStore((s) => s.guideOpen);
   const guideMounted = useFirstOpenMount(guideOpen);
+  const newProjectDialogOpen = useAppStore((s) => s.newProjectDialogOpen);
   const reportDialogOpen = useAppStore((s) => s.reportDialogOpen);
   const reportDialogMounted = useFirstOpenMount(reportDialogOpen);
   const pendingStaleLeavePrompt = useAppStore((s) => s.pendingStaleLeavePrompt);
@@ -184,6 +193,11 @@ export function App() {
   ]);
 
   useEffect(() => initObservability(), [initObservability]);
+
+  useEffect(() => {
+    if (!newProjectDialogOpen) return;
+    void ensureI18nDomains(['outline', 'models'], resolvedLocale);
+  }, [newProjectDialogOpen, resolvedLocale]);
 
   // Lightweight wallpaper availability check: if the file was deleted externally
   // or corrupted, auto-revoke html[data-wallpaper="on"] so panels degrade to solid

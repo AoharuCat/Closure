@@ -15,7 +15,7 @@ import '../../features/model-settings/agy-text-agent.css';
 import '../../features/model-settings/model-providers.css';
 import '../../features/model-settings/model-roles.css';
 import { useAppStore } from '../store/appStore';
-import { useI18n } from '../i18n/useI18n';
+import { ensureI18nDomains, useI18n } from '../i18n/useI18n';
 import { useShallow } from 'zustand/react/shallow';
 import {
   Button,
@@ -283,6 +283,19 @@ function SettingsDialogContent({
     }
     wasOpen.current = dialogOpen;
   }, [dialogOpen, targetSection]);
+
+  useEffect(() => {
+    if (!dialogOpen) return;
+    void ensureI18nDomains(
+      ['settings', 'models', 'outline', 'research', 'craft', 'visualStudio'],
+      s.resolvedLocale,
+    );
+  }, [dialogOpen, s.resolvedLocale]);
+
+  useEffect(() => {
+    if (!dialogOpen || activePage !== 'kb-index') return;
+    void ensureI18nDomains(['world'], s.resolvedLocale);
+  }, [activePage, dialogOpen, s.resolvedLocale]);
 
   // A request id lets an existing, still-open dialog revisit the same target.
   // Clearing the search keeps the target page visible in the filtered nav.

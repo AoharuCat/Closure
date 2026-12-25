@@ -347,7 +347,7 @@ test('Rule 16: blocks bare app.getVersion() in shell/main/** while exempting app
   );
 });
 
-test('check-bundle-size enforces separate non-locale vs locale chunk caps and initialJsTotal', () => {
+test('check-bundle-size enforces separate non-locale vs locale core/feature chunk caps and initialJsTotal', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-bundle-v2-test-'));
   try {
     const assetsDir = path.join(tmpDir, 'assets');
@@ -364,13 +364,43 @@ test('check-bundle-size enforces separate non-locale vs locale chunk caps and in
     fs.writeFileSync(path.join(assetsDir, 'index-AAA.js'), 'console.log("ok");\n');
     fs.writeFileSync(path.join(assetsDir, 'vendor-react-BBB.js'), 'export const r = 1;\n');
     fs.writeFileSync(path.join(assetsDir, 'index-AAA.css'), 'body { color: #000; }\n');
-    // 1000 KiB locale chunk passes (cap 1400 KiB), while 1000 KiB non-locale chunk fails (cap 900 KiB)
-    const bigLocale = `export const dict = "${'a'.repeat(1000 * 1024)}";\n`;
-    fs.writeFileSync(path.join(assetsDir, 'ru-RU-CCC.js'), bigLocale);
+    // 450 KiB core chunk & 190 KiB feature chunk pass (caps 480 / 220 KiB)
+    fs.writeFileSync(
+      path.join(assetsDir, 'ru-RU-core-CCC.js'),
+      `export const dict = "${'a'.repeat(450 * 1024)}";\n`,
+    );
+    fs.writeFileSync(
+      path.join(assetsDir, 'ru-RU-outline-DDD.js'),
+      `export const dict = "${'b'.repeat(190 * 1024)}";\n`,
+    );
     const okRes = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
     assert.equal(okRes.passed, true);
 
-    fs.writeFileSync(path.join(assetsDir, 'SomeFeature-DDD.js'), bigLocale);
+    // Oversized feature chunk (250 KiB > 220 KiB) fails maxLocaleFeatureChunk
+    fs.writeFileSync(
+      path.join(assetsDir, 'ru-RU-settings-EEE.js'),
+      `export const dict = "${'c'.repeat(250 * 1024)}";\n`,
+    );
+    const badFeat = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
+    assert.equal(badFeat.passed, false);
+    assert.ok(badFeat.violations.some((v) => v.kind === 'maxLocaleFeatureChunk'));
+    fs.unlinkSync(path.join(assetsDir, 'ru-RU-settings-EEE.js'));
+
+    // Oversized core chunk (500 KiB > 480 KiB) fails maxLocaleCoreChunk
+    fs.writeFileSync(
+      path.join(assetsDir, 'zh-CN-core-FFF.js'),
+      `export const dict = "${'d'.repeat(500 * 1024)}";\n`,
+    );
+    const badCore = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
+    assert.equal(badCore.passed, false);
+    assert.ok(badCore.violations.some((v) => v.kind === 'maxLocaleCoreChunk'));
+    fs.unlinkSync(path.join(assetsDir, 'zh-CN-core-FFF.js'));
+
+    // 1000 KiB non-locale chunk fails maxNonLocaleChunk (cap 900 KiB)
+    fs.writeFileSync(
+      path.join(assetsDir, 'SomeFeature-GGG.js'),
+      `export const dict = "${'e'.repeat(1000 * 1024)}";\n`,
+    );
     const badRes = checkBundleBudget(tmpDir, BUNDLE_BUDGETS);
     assert.equal(badRes.passed, false);
     assert.ok(badRes.violations.some((v) => v.kind === 'maxNonLocaleChunk'));
@@ -519,10 +549,15 @@ test('check-bundle-size enforces per-locale shard total sum, dist/main budget, a
     );
     fs.writeFileSync(path.join(assetsDir, 'index-AAA.js'), 'console.log("ok");\n');
     fs.writeFileSync(path.join(assetsDir, 'index-AAA.css'), 'body{}\n');
-    // Split ru-RU across two 850 KiB shards: each passes single-chunk cap (1400 KiB), sum 1700 KiB > 1600 KiB!
-    const shard = (tag) => `export const ${tag} = "${'x'.repeat(850 * 1024)}";\n`;
-    fs.writeFileSync(path.join(assetsDir, 'ru-RU-p1.js'), shard('p1'));
-    fs.writeFileSync(path.join(assetsDir, 'ru-RU-p2.js'), shard('p2'));
+    // Split ru-RU across core + feature shards whose sum exceeds 1650 KiB cap
+    const shard = (tag, kib) => `export const ${tag} = "${'x'.repeat(kib * 1024)}";\n`;
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-core-AAA.js'), shard('c', 450));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-outline-BBB.js'), shard('f1', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-settings-CCC.js'), shard('f2', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-models-DDD.js'), shard('f3', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-visualStudio-EEE.js'), shard('f4', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-setting-FFF.js'), shard('f5', 210));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-craft-GGG.js'), shard('f6', 210));
     const res = checkBundleBudget(rendererDir, BUNDLE_BUDGETS);
     assert.equal(res.passed, false);
     assert.ok(res.violations.some((v) => v.kind === 'maxLocaleTotal'));

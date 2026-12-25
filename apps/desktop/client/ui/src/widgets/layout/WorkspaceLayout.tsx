@@ -16,7 +16,7 @@ import { Button, FluentIcon, Tooltip } from '../../shared/components/fluent';
 import { ContentTransition, FadeRise, SlideIn } from '../../shared/components/motion';
 import { useAppStore } from '../../shared/store/appStore';
 import { hasActiveBlockingModal } from '../../shared/store/modalStackStore';
-import { useI18n } from '../../shared/i18n/useI18n';
+import { ensureI18nDomains, useI18n } from '../../shared/i18n/useI18n';
 import { useProjectTreeResize, useAgentPanelResize } from '../../shared/hooks/usePanelResize';
 import { useBottomPanelLayout } from '../../features/bottom-panel/useBottomPanelLayout';
 import { useAutoSave } from '../../shared/hooks/useAutoSave';
@@ -41,39 +41,50 @@ const AgentPanel = lazy(async () => {
 const BottomPanel = lazy(() =>
   import('../../features/bottom-panel/BottomPanel').then((m) => ({ default: m.BottomPanel })),
 );
-const ShowcaseSandboxBanner = lazy(() =>
-  import('../../features/tour/ShowcaseSandboxBanner').then((m) => ({
-    default: m.ShowcaseSandboxBanner,
-  })),
-);
-const SpotlightTourOverlay = lazy(() =>
-  import('../../features/tour/SpotlightTourOverlay').then((m) => ({
-    default: m.SpotlightTourOverlay,
-  })),
-);
+const ShowcaseSandboxBanner = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['guide']),
+    import('../../features/tour/ShowcaseSandboxBanner'),
+  ]);
+  return { default: m.ShowcaseSandboxBanner };
+});
+const SpotlightTourOverlay = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['guide']),
+    import('../../features/tour/SpotlightTourOverlay'),
+  ]);
+  return { default: m.SpotlightTourOverlay };
+});
 
-const ProjectTree = lazy(() =>
-  import('../../features/project-tree/ProjectTree').then((m) => ({ default: m.ProjectTree })),
-);
+const ProjectTree = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
+    import('../../features/project-tree/ProjectTree'),
+  ]);
+  return { default: m.ProjectTree };
+});
 const SearchPanel = lazy(() =>
   import('../../features/search-panel/SearchPanel').then((m) => ({ default: m.SearchPanel })),
 );
 const TimelinePanel = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['world']),
     import('../../shared/styles/editor/timeline.css'),
     import('../../features/timeline/TimelinePanel'),
   ]);
   return { default: m.TimelinePanel };
 });
 const WorldStatePanel = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['world']),
     import('../../features/world-state/world-state.css'),
     import('../../features/world-state/WorldStatePanel'),
   ]);
   return { default: m.WorldStatePanel };
 });
 const OverviewPage = lazy(async () => {
-  const [, , m] = await Promise.all([
+  const [, , , m] = await Promise.all([
+    ensureI18nDomains(['outline']),
     import('../../shared/styles/editor/outline.css'),
     import('../../features/foreshadow/foreshadow.css'),
     import('../../features/overview/OverviewPage'),
@@ -81,7 +92,8 @@ const OverviewPage = lazy(async () => {
   return { default: m.OverviewPage };
 });
 const OutlineEditor = lazy(async () => {
-  const [, , , m] = await Promise.all([
+  const [, , , , m] = await Promise.all([
+    ensureI18nDomains(['outline']),
     import('../../shared/styles/editor/outline.css'),
     import('../../shared/styles/editor/calendar-rules.css'),
     import('../../features/foreshadow/foreshadow.css'),
@@ -90,17 +102,23 @@ const OutlineEditor = lazy(async () => {
   return { default: m.OutlineEditor };
 });
 const ImageGenEditor = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
     import('../../shared/styles/editor/image-studio.css'),
     import('../../features/editor/visualAssets/studio/ImageStudioEditor'),
   ]);
   return { default: m.ImageStudioEditor };
 });
-const AssetsPanel = lazy(() =>
-  import('../../features/assets/AssetsPanel').then((m) => ({ default: m.AssetsPanel })),
-);
+const AssetsPanel = lazy(async () => {
+  const [, m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
+    import('../../features/assets/AssetsPanel'),
+  ]);
+  return { default: m.AssetsPanel };
+});
 const StructurePage = lazy(async () => {
-  const [, , , , m] = await Promise.all([
+  const [, , , , , m] = await Promise.all([
+    ensureI18nDomains(['outline']),
     import('../../features/structure/structure.css'),
     import('../../features/structure/scene-detail-pane.css'),
     import('../../shared/styles/editor/calendar-rules.css'),
@@ -110,7 +128,8 @@ const StructurePage = lazy(async () => {
   return { default: m.StructurePage };
 });
 const SettingPage = lazy(async () => {
-  const [, , , m] = await Promise.all([
+  const [, , , , m] = await Promise.all([
+    ensureI18nDomains(['setting']),
     import('../../features/setting/setting.css'),
     import('../../shared/styles/editor/file.css'),
     import('../../shared/styles/editor/tiptap.css'),
@@ -119,14 +138,16 @@ const SettingPage = lazy(async () => {
   return { default: m.SettingPage };
 });
 const CharacterGraphWorkspace = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['world', 'setting']),
     import('../../features/characterGraph/characterGraph.css'),
     import('../../features/characterGraph/CharacterGraphWorkspace'),
   ]);
   return { default: m.CharacterGraphWorkspace };
 });
 const AtlasWorkspace = lazy(async () => {
-  const [, m] = await Promise.all([
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['atlas']),
     import('../../features/atlas/atlas.css'),
     import('../../features/atlas/AtlasWorkspace'),
   ]);
@@ -141,20 +162,24 @@ const WritingPage = lazy(async () => {
   ]);
   return { default: m.WritingPage };
 });
-const WritingRulesPage = lazy(() =>
-  import('../../features/writing-rules/WritingRulesPage').then((m) => ({
-    default: m.WritingRulesPage,
-  })),
-);
-const FileTabBar = lazy(async () => {
+const WritingRulesPage = lazy(async () => {
   const [, m] = await Promise.all([
+    ensureI18nDomains(['decon']),
+    import('../../features/writing-rules/WritingRulesPage'),
+  ]);
+  return { default: m.WritingRulesPage };
+});
+const FileTabBar = lazy(async () => {
+  const [, , m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
     import('../../shared/styles/editor/file.css'),
     import('../../features/editor/FileTabBar'),
   ]);
   return { default: m.FileTabBar };
 });
 const FileEditor = lazy(async () => {
-  const [, , , m] = await Promise.all([
+  const [, , , , m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
     import('../../shared/styles/editor/file.css'),
     import('../../shared/styles/editor/tiptap.css'),
     import('../../shared/styles/editor/script.css'),
@@ -163,7 +188,8 @@ const FileEditor = lazy(async () => {
   return { default: m.FileEditor };
 });
 const SplitFileEditor = lazy(async () => {
-  const [, , , m] = await Promise.all([
+  const [, , , , m] = await Promise.all([
+    ensureI18nDomains(['visualStudio']),
     import('../../shared/styles/editor/file.css'),
     import('../../shared/styles/editor/tiptap.css'),
     import('../../shared/styles/editor/script.css'),
