@@ -24,18 +24,18 @@ import {
   nativeSourceHash,
   nativeSourceJson,
 } from './nativeOperationTool';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import {
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { readNativeChapterAcceptedInputFromSnapshot } from './dialogueHost/readSelectors/detachedOwnerReaders';
-import { MANUAL_CHAPTER_RESULT_KIND } from './nativeRecipeConstants';
+import { MANUAL_CHAPTER_RESULT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
 export { MANUAL_CHAPTER_RESULT_KIND };
 type Reader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 /** Native facts only. This projection grants/claims/resumes nothing. */

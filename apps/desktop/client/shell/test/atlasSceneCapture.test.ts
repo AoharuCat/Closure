@@ -11,7 +11,7 @@ import {
   type AuthorityRef,
   type QualificationPort,
 } from '@closure/shared-contracts/atlas';
-import { projectAtlasStory } from '../main/atlas/storyProjection';
+import { projectAtlasStory } from '@closure/creative-domains/atlas/storyProjection';
 
 const scope = {
   projectId: '12345',

@@ -10,14 +10,14 @@ import {
   nativeSourceHash,
   parseNativeToolProducer,
 } from '../../nativeOperationTool';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   readRecoveredAuthorQuestion,
   RECOVERED_QUESTION_REVISION,
-} from '../../nativeRecoveredQuestion';
-import { createReadContextQuestions } from '../../readContextQuestions';
-import { readQualifiedReadContextFacts as readReadContextProjectFacts } from '../../readQualifiedReadContextFacts';
-import { isPlainObject } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRecoveredQuestion';
+import { createReadContextQuestions } from '@closure/pi-runtime-host/runtime/piDurable/readContextQuestions';
+import { readQualifiedReadContextFacts as readReadContextProjectFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   type NativeTurnControls,
   originalThinkingControl,

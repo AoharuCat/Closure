@@ -28,7 +28,7 @@ import { captureResearchToolParentForProject as captureResearchToolParentViaPort
 const captureResearchToolParentForProject = ((
   ...args: Parameters<typeof CaptureResearchToolParentFn>
 ) => captureResearchToolParentViaPort(...args)) as typeof CaptureResearchToolParentFn;
-import { BrowserResearchRuntime } from './browser/runtime';
+import { BrowserResearchRuntime } from '@closure/media-research/research/browser/runtime';
 import { registerBrowserToolHandlers } from './browser/toolHandlers';
 import { readBrowserArtifact, RegisteredBrowserSnapshotRegistry } from './browserSnapshotRegistry';
 

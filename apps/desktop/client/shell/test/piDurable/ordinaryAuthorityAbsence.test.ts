@@ -69,7 +69,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import { listenLoopback, exactLoopbackFetch } from './ownerScopeBindingFixture';
 import { finishAuthorityFixture } from './ordinaryAuthorityFixture';

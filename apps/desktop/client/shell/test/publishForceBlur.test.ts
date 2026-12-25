@@ -77,7 +77,7 @@ import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { upsertVisualAsset } from '@closure/storage-engine/db/visualRegistryRepository';
 import { allowPath, initProjectsRoot, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
-import type { RunVisualPublishPipelineResult } from '../main/imageStudio/visualPublishService';
+import type { RunVisualPublishPipelineResult } from '@closure/media-research/imageStudio/visualPublishService';
 import { rmBestEffort } from './rmBestEffort';
 
 function makeMainFrameEvent(senderId = 17001): IpcMainInvokeEvent {

@@ -24,12 +24,12 @@ import {
 } from '@closure/storage-engine/db/closure-decon';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
 import { extractMaterialId } from './deconJob';
-import { parseJsonObjectSlice } from './deconLlmCore';
+import { parseJsonObjectSlice } from '@closure/creative-domains/decon/deconLlmCore';
 import { buildDeconNameCandidates } from './p1Dictionary';
 import {
   getEffectiveDeconDictionary as getScopedDeconDictionary,
   listEffectiveDeconEntities as listScopedDeconEntities,
-} from './p1ScopedStore';
+} from '@closure/creative-domains/decon/p1ScopedStore';
 import {
   EXEMPLAR_LLM_MAX_TOKENS,
   MAP_LLM_MAX_TOKENS,

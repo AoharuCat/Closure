@@ -71,8 +71,8 @@ import {
   MODEL,
   REVISION,
 } from '@closure/storage-engine/model/localEmbedding/catalog';
-import { ArtifactStore } from '../../main/model/localEmbedding/artifactStore';
-import { verifyArtifactsForLoad } from '../../main/model/localEmbedding/artifacts';
+import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import { verifyArtifactsForLoad } from '@closure/pi-runtime-host/model/localEmbedding/artifacts';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 const offlinePublicUrlGuard = (targetUrl: string, signal?: AbortSignal) =>

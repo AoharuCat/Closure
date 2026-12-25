@@ -8,7 +8,7 @@ import {
 import {
   readSourceUpdateActionHistoryInTx,
   type SourceUpdateResumePlan,
-} from '../../sourceUpdateResumeFacts';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import { sessionRefusal } from '../types/ownerGuards';
 import {
   type PiNativeOperationOneShotInput,

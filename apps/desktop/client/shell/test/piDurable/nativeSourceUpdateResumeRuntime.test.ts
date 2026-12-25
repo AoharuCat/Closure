@@ -24,7 +24,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { getDb } from '@closure/storage-engine/db';
 import {
   readSourceUpdateStageState,
@@ -62,7 +62,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,
@@ -163,8 +163,8 @@ import {
   waitForSummaryIndexQueue,
 } from '../../main/db/worldStateMaterialize';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   allowed: string[] = [];
 afterEach(async () => {

@@ -63,7 +63,7 @@ import {
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 const syntheticPendingStepTask = defineTask<
   {
     executorVersion: string;

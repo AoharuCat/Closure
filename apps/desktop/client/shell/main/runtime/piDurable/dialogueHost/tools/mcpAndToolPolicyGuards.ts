@@ -1,12 +1,12 @@
 import { resolveVerifiedContextWindowTokens } from '../../../cocreationRuntimeHooks';
-import { currentChatgptPlanTurn } from '../../chatgptPlanNative';
+import { currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { qualifyNativeOriginalAnswer } from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { qualifyNativeToolInputScope } from '../../nativeToolRoundEvidence';
-import { estimatePreparedContextUsage } from '../../preparedContextUsage';
-import { captureWorkbenchInputOrigin, readWorkbenchInputOrigin } from '../../workbenchInputOrigin';
-import { evaluateAdmittedTurnFacts } from '../guards/admittedTurnFacts';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { qualifyNativeToolInputScope } from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
+import { estimatePreparedContextUsage } from '@closure/pi-runtime-host/runtime/piDurable/preparedContextUsage';
+import { captureWorkbenchInputOrigin, readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
+import { evaluateAdmittedTurnFacts } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/guards/admittedTurnFacts';
 import { buildVerifiedGatewayModelInput } from '../hostRuntimeHelpers';
 import {
   AGENT_TOOLS_EXTENSION_NAME,

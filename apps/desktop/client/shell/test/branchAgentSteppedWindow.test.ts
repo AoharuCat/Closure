@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GenerationMessage } from '@closure/shared-contracts';
 
-vi.mock('../main/runtime/deepInquiry/branchGitPlumbing', () => ({
+vi.mock('@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing', () => ({
   hasShadowTreeChangesSinceCommit: vi.fn(async () => false),
   commitShadowTreeToProjectBranch: vi.fn(),
   computeGitBlobOid: vi.fn(() => '0'.repeat(40)),
@@ -14,8 +14,8 @@ vi.mock('../main/runtime/deepInquiry/branchGitPlumbing', () => ({
 }));
 
 import { runDeepInquiryBranchWriter } from '../main/runtime/deepInquiry/branchAgentRunner';
-import type { BranchKnowledgeParitySnapshot } from '../main/runtime/deepInquiry/branchKnowledgeParity';
-import { foldBranchMessagesSteppedInPlace } from '../main/runtime/deepInquiryKvHelpers';
+import type { BranchKnowledgeParitySnapshot } from '@closure/creative-domains/runtime/deepInquiry/branchKnowledgeParity';
+import { foldBranchMessagesSteppedInPlace } from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
 
 function hashMessages(msgs: readonly GenerationMessage[]): string {
   return createHash('sha256').update(JSON.stringify(msgs)).digest('hex');

@@ -43,9 +43,9 @@ import {
   parseNativeToolProducer,
   NATIVE_TOOL_PRODUCER_REVISION,
 } from './nativeOperationTool';
-import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
-import { isPlainObject } from './runBudget';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { listWorldSubjects, resolveWorldSubjectIdentity } from '../../db/worldStateRepository';
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const record = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});

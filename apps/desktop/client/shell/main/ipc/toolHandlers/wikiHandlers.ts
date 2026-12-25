@@ -4,7 +4,7 @@
  */
 import { getLogger } from '@closure/shell-core/logger';
 import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
-import { netFetch } from '../../research/netFetch';
+import { netFetch } from '@closure/media-research/research/netFetch';
 import { assertPublicHttpUrl, EngineGate, urlOrigin } from '@closure/shell-core/research/netGuard';
 import {
   buildWikiArticleUrl,
@@ -18,9 +18,9 @@ import {
   resolveConfiguredWikiSites,
   resolveWikiSiteLanguage,
   type WikiSite,
-} from '../../research/wikiSites';
-import { splitBilingualQueryVariants } from '../../research/searchBoostFusion';
-import { focusFilter } from '../../research/searchBoostPageService';
+} from '@closure/media-research/research/wikiSites';
+import { splitBilingualQueryVariants } from '@closure/media-research/research/searchBoostFusion';
+import { focusFilter } from '@closure/media-research/research/searchBoostPageService';
 import {
   buildWikiCacheKey,
   getResearchCacheEntry,
@@ -29,8 +29,8 @@ import {
 import {
   isManagedEngineReady,
   managedSearch,
-} from '../../research/contentExtractors/managedEngineBridge';
-import { readSearchConfig } from '../../research/searchConfig';
+} from '@closure/media-research/research/contentExtractors/managedEngineBridge';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
 import { runWebSearchCore } from './searchHandlers';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 

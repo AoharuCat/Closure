@@ -19,7 +19,7 @@ import {
   createGatewayModels,
   type GatewayDispatchCall,
   type GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import {
   delay,

@@ -1,14 +1,14 @@
 import JSZip from 'jszip';
 import { afterEach, expect, it, vi } from 'vitest';
 import { requestNovelAiImageBytes } from '../../../../../packages/model-protocols/src/novelAiImage';
-import { prepareNovelAiImageRequest } from '../main/imageStudio/novelAiImageRequest';
-import { parseNovelAiImageResponse } from '../main/imageStudio/novelAiImageResponse';
+import { prepareNovelAiImageRequest } from '@closure/media-research/imageStudio/novelAiImageRequest';
+import { parseNovelAiImageResponse } from '@closure/media-research/imageStudio/novelAiImageResponse';
 import {
   applyStudioCommand,
   loadStudioState,
   persistStudioState,
   type StudioStorePorts,
-} from '../main/imageStudio/store';
+} from '@closure/media-research/imageStudio/store';
 
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',

@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createWorkerEndpoint,
   type WorkerService,
-} from '../../../main/model/localEmbedding/owner/worker';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/worker';
 import {
   PROTOCOL,
   routeOf,
   type ObservationMessage,
   type ReplyMessage,
   type WorkMessage,
-} from '../../../main/model/localEmbedding/owner/protocol';
-import { LocalEmbeddingError } from '../../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
+import { LocalEmbeddingError } from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 const observe = vi.fn<(message: ObservationMessage) => void>();
 beforeEach(() => {

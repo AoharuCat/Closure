@@ -3,7 +3,7 @@ import {
   createNativeChapterSourceValidator,
   readNativeChapterWorldSource,
 } from '../../../nativeChapterSourceReceipt';
-import { bindNativeEnhancedBudget } from '../../nativeEnhancedBudget';
+import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
 import {
   assertNativeManualChapterCurrentInTx,
   consumeNativeManualChapterCapture,
@@ -16,7 +16,7 @@ import {
   projectNativeManualChapterInTx,
   readNativeMentionByteAssemblyDetached,
 } from '../../nativeManualChapterRead';
-import { type NativeOperationSnapshot, OPERATION_REVISION } from '../../nativeOperation';
+import { type NativeOperationSnapshot, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '../../nativeOperationTool';
 import { sessionRefusal } from '../types/ownerGuards';
 import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';

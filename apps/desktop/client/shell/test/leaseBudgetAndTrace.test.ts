@@ -50,8 +50,8 @@ import {
   RuntimeThreePointTrace,
   getDeepInquiryModelDriver,
   setDeepInquiryModelDriverForTests,
-} from '../main/runtime/deepInquiry/modelDriver';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 describe('Wave 18A: Category Lease Budget Gate & RuntimeThreePointTrace', () => {
   afterEach(() => {

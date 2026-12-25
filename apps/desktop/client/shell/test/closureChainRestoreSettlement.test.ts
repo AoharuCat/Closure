@@ -63,7 +63,7 @@ vi.mock('../main/runtime/piDurable/nativeManualChapterRead', () => ({
   readNativeManualChapterLandingDetached: async () =>
     state.manualLanded ? { landed: true } : undefined,
 }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   captureRoutedNativeOperation: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({

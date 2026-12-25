@@ -18,7 +18,7 @@ import {
 } from '../main/sync';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';
-import { PiAdmissionAuthorityError } from '../main/runtime/piDurable/authority';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import type {
   AtlasLocationLifecycleRequest,

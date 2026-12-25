@@ -1,5 +1,5 @@
-import * as localOnlyAdapters from '../../../modelGateway/localOnlyAdapters';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import * as localOnlyAdapters from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
 import { ATLAS_STEP_REVISION } from '../../atlasHostProxy';
 import { ARC_RECIPE_REVISION } from '../../nativeArcCompletion';
@@ -18,15 +18,15 @@ import {
   OPERATION_LINEAGE_REVISION,
   OPERATION_ORIGIN_REVISION,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeToolManifest as captureToolManifest } from '../../nativeOperationTool';
 import {
   type NativeOriginalRequestWitness,
   parseNativeLiveToolOccurrence,
-} from '../../nativeOriginalRequestWitness';
-import { readTurnControls } from '../../piBlobStore';
-import { sameRunBudgetBindingBlock } from '../../runBudget';
-import type { DiscussionExecutionBudget } from '../../workbenchDiscussionPlans';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { DiscussionExecutionBudget } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import {
   type NativeTurnControls,
   originalThinkingControl,

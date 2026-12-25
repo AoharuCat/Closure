@@ -17,7 +17,7 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 
-vi.mock('../../main/runtime/cliBridge/consent', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/consent', () => ({
   readCliBridgeConsent: () => ({ state: 'ok' }),
 }));
 
@@ -56,7 +56,7 @@ vi.mock('../../main/runtime/deepInquiry/novelContextTools', async () => {
   };
 });
 
-vi.mock('../../main/runtime/deepInquiry/branchGitPlumbing', () => ({
+vi.mock('@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing', () => ({
   hasShadowTreeChangesSinceCommit: vi.fn(async () => false),
   commitShadowTreeToProjectBranch: vi.fn(),
   computeGitBlobOid: vi.fn(() => '0'.repeat(40)),
@@ -72,10 +72,10 @@ import {
   foldBranchMessagesSteppedInPlace,
   SISTER_USER_PROMPT_MAX_BYTES,
   utf8ByteLength,
-} from '../../main/runtime/deepInquiryKvHelpers';
-import { AllyCardRunner } from '../../main/runtime/deepInquiry/allyCardRunner';
+} from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
+import { AllyCardRunner } from '@closure/creative-domains/runtime/deepInquiry/allyCardRunner';
 import { runDeepInquiryBranchWriter } from '../../main/runtime/deepInquiry/branchAgentRunner';
-import type { BranchKnowledgeParitySnapshot } from '../../main/runtime/deepInquiry/branchKnowledgeParity';
+import type { BranchKnowledgeParitySnapshot } from '@closure/creative-domains/runtime/deepInquiry/branchKnowledgeParity';
 import {
   budgetAllyTurnHistory,
   budgetMarkdownSectionsUtf8,
@@ -86,14 +86,14 @@ import {
   DI_READING_MAX_BYTES,
   DI_SISTER_FOLLOWUP_MAX_BYTES,
   synthesizeFinalReportWithMapReduce,
-} from '../../main/runtime/deepInquiry/deepInquiryPromptGuard';
-import { sealCardDeliveryOnDisk } from '../../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryPromptGuard';
+import { sealCardDeliveryOnDisk } from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   getDeepInquiryModelDriver,
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { docList } from '../../main/runtime/deepInquiry/pageIndexTools';
 import {
   runDeepReadingAction,
@@ -103,8 +103,8 @@ import { consultCompletedSisterCard } from '../../main/runtime/deepInquiry/siste
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../../main/runtime/deepInquiry/sqliteStore';
-import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 const AGY_ACP_CONFIG: ModelConfig = {
   keys: [

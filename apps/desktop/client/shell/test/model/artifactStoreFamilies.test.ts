@@ -9,7 +9,7 @@ import {
   ArtifactStore,
   RERANK_ARTIFACT_ID,
   type ArtifactStoreOptions,
-} from '../../main/model/localEmbedding/artifactStore';
+} from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 const offlinePublicUrlGuard = (targetUrl: string, signal?: AbortSignal) =>
@@ -36,7 +36,7 @@ vi.mock('@closure/storage-engine/model/localEmbedding/catalog', async () => {
     })),
   };
 });
-vi.mock('../../main/model/localReranker/catalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localReranker/catalog', async () => {
   const { createHash } = await import('node:crypto');
   return {
     GTE_MODEL: 'TEST/reranker',

@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -34,7 +34,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -42,7 +42,7 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   done: Array<() => void> = [];
 afterEach(async () => {

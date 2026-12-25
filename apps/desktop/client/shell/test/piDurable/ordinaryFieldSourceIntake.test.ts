@@ -42,7 +42,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,
@@ -68,7 +68,7 @@ import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeOrdinarySource,
   readNativeOrdinarySource,
@@ -77,7 +77,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   roots: string[] = [],
   aborts: AbortController[] = [];

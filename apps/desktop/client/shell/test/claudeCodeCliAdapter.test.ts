@@ -26,26 +26,26 @@ import type {
   SDKUserMessage,
 } from '@closure/claude-cli-sdk';
 import { CLAUDE_CALL_TOKEN } from '../../../../../packages/model-protocols/src/claudeCodeCli/protocol';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   claudeEnvironment,
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
 import {
   abortable,
   abortError,
   killOwnedClaudeProcess,
   OwnedClaudeProcesses,
-} from '../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import {
   ClaudeCliTurnError,
   ClaudeToolReplies,
   createClaudeTurn,
   type ClaudeSdk,
-} from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { claudeStructuredOutput } from '../main/runtime/cliBridge/claudeCode/structuredOutput';
-import { createClaudeImageBodyBinding } from '../main/runtime/cliBridge/claudeCode/imageRequestBody';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { claudeStructuredOutput } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/structuredOutput';
+import { createClaudeImageBodyBinding } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageRequestBody';
 
 const qualifyFixtureCompatibility = async () => ({
   identity: 'fixture-compatible-code',

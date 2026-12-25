@@ -25,7 +25,7 @@ import {
   sameSourceIdentity,
   sameSourceRevision,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,
@@ -58,16 +58,16 @@ import {
   readEffectiveDocParserV2View,
   captureDocumentParserConfig,
   assertDocumentParserConfigCurrent,
-} from './docParserConfigV2';
+} from '@closure/media-research/research/docParserConfigV2';
 import {
   checkAutoOnlineCloudEgress,
   throwIfExplicitOnlineCloudBlocked,
-} from './mineruCloudEgressPolicy';
-import { captureDocumentParserRuntime } from './documentParserRuntime';
+} from '@closure/media-research/research/mineruCloudEgressPolicy';
+import { captureDocumentParserRuntime } from '@closure/media-research/research/documentParserRuntime';
 import {
   createDocumentParseNativeStore,
   type DocumentParseNativeStore,
-} from './documentParseNativeStore';
+} from '@closure/media-research/research/documentParseNativeStore';
 import {
   newDocumentParseJob,
   executeDocumentParseJob,
@@ -83,7 +83,7 @@ import {
   type DocumentParseOriginal,
   type DocumentParseJobOriginal,
   type DocumentParseNativeInboxOriginal,
-} from './documentParseJob';
+} from '@closure/media-research/research/documentParseJob';
 import {
   readDocumentParseArtifact,
   readDocumentParseArtifactMetadata,
@@ -93,13 +93,13 @@ import {
   retainDocumentParseDownload,
   type DocumentParseArtifact,
   type DocumentParseImageRead,
-} from './documentParseArtifacts';
-import { documentParseIndexInput } from './documentParseIndexInput';
-import { captureDocumentParsePublication } from './documentParsePublication';
+} from '@closure/media-research/research/documentParseArtifacts';
+import { documentParseIndexInput } from '@closure/media-research/research/documentParseIndexInput';
+import { captureDocumentParsePublication } from '@closure/media-research/research/documentParsePublication';
 import {
   readDocumentParseSource,
   type DocumentParseNativeInboxContext,
-} from './documentParseSource';
+} from '@closure/media-research/research/documentParseSource';
 export type { DocumentParseNativeInboxContext, DocumentParseImageRead };
 type AnyParseJob = DocumentParseJob<DocumentParseJobOriginal>;
 const materialJob = (job: AnyParseJob): job is DocumentParseJob =>
@@ -1207,7 +1207,7 @@ async function captureCurrentOriginal(
     throw new Error('mineru-source-unqualified');
   const read = readDocumentParseSource(r.full, r.resolved.materialsRoot);
   const recipe = documentParseRecipe(config, runtime);
-  const { readPdfPageCount } = await import('./docParsing');
+  const { readPdfPageCount } = await import('@closure/media-research/research/docParsing');
   const metadata = await readPdfPageCount(read.bytes);
   assertDocumentParserConfigCurrent(config);
   runtime?.assertCurrent();
@@ -2221,7 +2221,7 @@ export async function parseNativeInboxDocumentPdf(
                 cached && cachedArtifact && usableCache(cached, cachedArtifact)
                   ? cached
                   : undefined;
-              const { readPdfPageCount } = await import('./docParsing');
+              const { readPdfPageCount } = await import('@closure/media-research/research/docParsing');
               const metadata = await readPdfPageCount(bytes);
               const original = {
                 ...structuredClone(preparing()),

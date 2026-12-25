@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import { LocalRerankerProvider } from '../main/model/localReranker/provider';
-import { LocalEmbeddingError } from '../main/model/localEmbedding/types';
+import { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
+import { LocalEmbeddingError } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   buildEvidenceWindow,
   RERANK_SOURCE_CHAR_LIMIT,

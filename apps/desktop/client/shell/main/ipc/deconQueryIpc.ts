@@ -32,7 +32,7 @@ import { buildDeconOpeningReference } from '../decon/deconOpeningReference';
 import {
   getEffectiveDeconDictionary as getScopedDict,
   listEffectiveDeconEntities as listScopedEntities,
-} from '../decon/p1ScopedStore';
+} from '@closure/creative-domains/decon/p1ScopedStore';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

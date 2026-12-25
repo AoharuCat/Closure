@@ -37,7 +37,7 @@ import {
   type GitFileDiff,
 } from '@closure/shared-contracts';
 import { gitRestoreInputSchema, type GitRestoreResult } from '@closure/shared-contracts';
-import { createNativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   reconcileAtlasAfterGitTransition,
   reconcileDerivedIndexesAfterGitTransition,
@@ -688,7 +688,7 @@ export async function executeGitBranchSwitchDirect(
         /* best-effort inquiry drain */
       }
       try {
-        (await import('../runtime/deepInquiry/sqliteStore')).closeDeepInquiryStoreForProject(root);
+        (await import('@closure/creative-domains/runtime/deepInquiry/sqliteStore')).closeDeepInquiryStoreForProject(root);
       } catch {
         /* ignore */
       }

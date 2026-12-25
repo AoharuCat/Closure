@@ -27,25 +27,25 @@ import {
   extractPortablePreferencesYaml,
   mergePortablePreferencesYaml,
   sanitizeCloneDirectoryName,
-} from './cloudSyncKeyGuard';
-import { classifyEndpoint } from './cloudSyncNetworkGuard';
+} from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
+import { classifyEndpoint } from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
 import {
   allocateLocalProjectIdDefault,
   resolveProjectHindsightAllowAdult,
-} from './cloudSyncPolicyGuard';
+} from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import * as Pull from './cloudSyncPullApplier';
 import { type CloudSyncRemoteAdapter, ensureRemoteAdapter } from './cloudSyncRemoteAdapter';
-import { CLOUD_SYNC_FORBIDDEN_DTO_KEYS, type StoredCloudSyncConfig } from './cloudSyncVaultStore';
-import { redactGitSecrets } from './gitHttpClient';
-import { exportHindsightToJsonl, importHindsightFromJsonl } from './hindsightJsonlCodec';
+import { CLOUD_SYNC_FORBIDDEN_DTO_KEYS, type StoredCloudSyncConfig } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
+import { redactGitSecrets } from '@closure/creative-domains/cloudSync/gitHttpClient';
+import { exportHindsightToJsonl, importHindsightFromJsonl } from '@closure/creative-domains/cloudSync/hindsightJsonlCodec';
 import {
   assertNoSymlinkPath,
   assertPortablePathSafe,
   normalizePortablePath,
-} from './portablePathRules';
-import * as Tree from './portableSyncTree';
-import { mergeAndWriteChapterSwipesJson } from './swipesSyncCodec';
-import * as T from './types';
+} from '@closure/creative-domains/cloudSync/portablePathRules';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import { mergeAndWriteChapterSwipesJson } from '@closure/creative-domains/cloudSync/swipesSyncCodec';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export { LOCAL_ONLY_PREFERENCE_KEYS, extractPortablePreferencesYaml, mergePortablePreferencesYaml };
 

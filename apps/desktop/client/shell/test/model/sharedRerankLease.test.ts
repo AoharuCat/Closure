@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
-import { RuntimeBroker } from '../../main/model/localEmbedding/owner/broker';
-import { GTE_GRAPH_BYTES } from '../../main/model/localEmbedding/owner/rerankProxy';
-import { MAX_RETAINED_RGB_BYTES } from '../../main/model/localEmbedding/recipe';
+import { RuntimeBroker } from '@closure/pi-runtime-host/model/localEmbedding/owner/broker';
+import { GTE_GRAPH_BYTES } from '@closure/pi-runtime-host/model/localEmbedding/owner/rerankProxy';
+import { MAX_RETAINED_RGB_BYTES } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import {
   routeOf,
   type OwnedTransport,
   type TransportEvent,
   type WorkMessage,
-} from '../../main/model/localEmbedding/owner/protocol';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
 
 function carrier() {
   let listener!: (event: TransportEvent) => void;

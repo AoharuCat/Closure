@@ -11,8 +11,8 @@ import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sy
 import {
   nativeFieldEnvelopes,
   nativeTargetsOf,
-} from '../main/runtime/researchAuthor/nativeToolProposal';
-import { qualifyNativeLiveToolProducer } from '../main/runtime/piDurable/nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/nativeToolProposal';
+import { qualifyNativeLiveToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   fixture,
   hosts,

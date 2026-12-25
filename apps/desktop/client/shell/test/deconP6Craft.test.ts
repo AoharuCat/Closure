@@ -102,7 +102,7 @@ import {
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
 import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
-import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import type { NativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import {
   createDeconJob,
   startDeconJob,

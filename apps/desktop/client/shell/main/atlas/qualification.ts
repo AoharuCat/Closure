@@ -24,14 +24,14 @@ import {
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
 import type { ActualTimeRead, AcceptedPatchTimeWork } from '../narrativeTime/acceptedPatchTimes';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { projectAtlasStory, type StoryEventQualification } from './storyProjection';
+import { projectAtlasStory, type StoryEventQualification } from '@closure/creative-domains/atlas/storyProjection';
 import {
   parseAtlasBindingTarget,
   readAtlasBindingCatalog,
   type AtlasBindingRead,
 } from './bindingTargets';
 
-import { atlasSourceRef } from './sourceRefLeaf';
+import { atlasSourceRef } from '@closure/creative-domains/atlas/sourceRefLeaf';
 export { atlasSourceRef };
 const result = (status: Qualification['status'], code?: string): Qualification => ({
   status,

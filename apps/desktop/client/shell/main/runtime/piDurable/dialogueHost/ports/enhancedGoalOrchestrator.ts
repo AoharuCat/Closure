@@ -1,32 +1,32 @@
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { nativeChapterSourceMutationReceiptSchema } from '../../../nativeChapterSourceReceipt';
 import {
   type ArchivableNativeEnhancedGoalState,
   collectLiveEnhancedGoalIds,
   isEnhancedGoalStopSaveState,
   supersedePriorEnhancedGoalsInTx,
-} from '../../enhancedGoalLifecycle';
-import { nativeEnhancedRole } from '../../nativeEnhancedAttempts';
+} from '@closure/pi-runtime-host/runtime/piDurable/enhancedGoalLifecycle';
+import { nativeEnhancedRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import {
   nativeEnhancedGeneratorAvailable,
   selectNativeDirectAssignments,
-} from '../../nativeEnhancedCapture';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   carrierKeyForSelection,
   withNativeEnhancedCarrierLease,
-} from '../../nativeEnhancedCarrierGuard';
-import { nativeEnhancedDecisionOperationId } from '../../nativeEnhancedDecisionAdmission';
-import { runNativeEnhancedGoal as driveNativeEnhancedGoal } from '../../nativeEnhancedGoal';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCarrierGuard';
+import { nativeEnhancedDecisionOperationId } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
+import { runNativeEnhancedGoal as driveNativeEnhancedGoal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
 import {
   nativeEnhancedGoalId,
   nativeEnhancedGoalView,
   readNativeEnhancedGoalState,
   writeNativeEnhancedGoalState,
-} from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { classifyNativeEnhancedInputMedia } from '../../nativeEnhancedMedia';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { isCliProtocol } from '@closure/shared-contracts';
 import { resolve } from 'node:path';
 import type { DomainPortsDeps } from './domainPortsDeps';

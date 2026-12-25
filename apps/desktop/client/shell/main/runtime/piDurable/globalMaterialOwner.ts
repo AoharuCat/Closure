@@ -14,12 +14,12 @@ import {
   type PiNativeGlobalMaterialParserOriginal,
   type PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import { openClosurePiDurableRuntime, type ClosurePiDurableRuntime } from './factory';
-import { openingStoreKey } from './storage';
-import { CLOSURE_PI_HOST_SCHEMA_VERSION, applyClosurePiHostSchema } from './hostSchema';
-import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from './sqliteAdapter';
+import { openClosurePiDurableRuntime, type ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { openingStoreKey } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { CLOSURE_PI_HOST_SCHEMA_VERSION, applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
-import type { NativeRestoreResourceHold } from './nativeRestoreAuthorWrite';
+import type { NativeRestoreResourceHold } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { requireCurrentMainFrame } from '../../ipc/nativeMainFrame';
@@ -33,7 +33,7 @@ import {
 } from './globalMaterialRelocation';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
 import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   assertLocalFailureProjection,
   localFailureProjection,

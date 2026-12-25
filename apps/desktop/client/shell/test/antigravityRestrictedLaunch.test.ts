@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createServer, type Socket } from 'node:net';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { agyOwnedEnvironment, prepareAgyLaunch } from '../main/runtime/cliBridge/antigravityLaunch';
+import { agyOwnedEnvironment, prepareAgyLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityLaunch';
 import {
   agyRestrictedInvocationDeadline,
   attestAgyRuntimeAttributes,
@@ -15,8 +15,8 @@ import {
   MAX_RESTRICTED_STDOUT_LINE_CHARS,
   resolveAgyRestrictedHelper,
   startAgyRestrictedProcess,
-} from '../main/runtime/cliBridge/antigravityRestrictedLaunch';
-import { prepareAgyMcpRuntime } from '../main/runtime/cliBridge/antigravityMcpRuntime';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityRestrictedLaunch';
+import { prepareAgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
 
 const isWin32X64 = process.platform === 'win32' && process.arch === 'x64';
 const proofs: unknown[] = [];

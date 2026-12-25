@@ -1,12 +1,12 @@
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveEnhancedConfigForSessionTrack } from '../../../../ipc/dualTrackShellHelpers';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
-import { createNativeContentRatingStore } from '../../nativeContentRatingStore';
-import { issueNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
+import { createNativeContentRatingStore } from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingStore';
+import { issueNativeEnhancedAttempt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import {
   nativeEnhancedGeneratorAvailable,
   selectNativeDirectAssignments,
-} from '../../nativeEnhancedCapture';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   chapterGoalLocator,
   prepareNativeEnhancedChapter,
@@ -14,7 +14,7 @@ import {
   readNativeEnhancedChapterPublication,
 } from '../../nativeEnhancedChapter';
 import { evaluateNativePreflightSources } from '../../nativeEnhancedClassification';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { nativeSourceHash, withCurrentNativeToolSourceGuard } from '../../nativeOperationTool';
 import type { Json } from '@closure/shared-contracts';
 import type { DomainPortsDeps } from './domainPortsDeps';

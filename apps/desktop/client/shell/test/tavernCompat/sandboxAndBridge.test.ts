@@ -34,7 +34,7 @@ import {
   type TavernSandboxElectronFactory,
   type TavernSandboxHostWindowLike,
   type TavernSandboxViewLike,
-} from '../../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import { ShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 

@@ -1,20 +1,20 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { isNeverAdmittedOperationMap } from '../../nativeEmptyOperationMap';
-import { consumeNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { isNeverAdmittedOperationMap } from '@closure/pi-runtime-host/runtime/piDurable/nativeEmptyOperationMap';
+import { consumeNativeEnhancedAttempt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   JSON_COMPLETION_ALLOWANCE_REVISION,
   qualifyNativeJsonCompletionAllowance,
-} from '../../nativeJsonCompletion';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeJsonCompletion';
 import {
   MARKDOWN_OUTPUT_ALLOCATION_REVISION,
   qualifyNativeMarkdownOutputAllocation,
-} from '../../nativeMarkdownOutputAllocation';
-import { readNativeModelRetryCapture } from '../../nativeModelRetry';
-import { parseNativeConfiguredRole } from '../../nativeOperation';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { WRITER_READONLY_FALLBACK_LOCATOR } from '../../nativeWriterReadonlyFallback';
-import { isPlainObject } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeMarkdownOutputAllocation';
+import { readNativeModelRetryCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
+import { parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { WRITER_READONLY_FALLBACK_LOCATOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeWriterReadonlyFallback';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readNativeSourceUpdateInTx } from '../../sourceUpdateActions';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';

@@ -51,8 +51,8 @@ import {
   __setAgentImagePartsCoreForTest,
   __getAgentImagePartsCoreForTest,
 } from '../main/ipc/agentImageParts';
-import { prepareVisionImage, prepareOriginalVisionImage } from '../main/research/visionAnalysis';
-import { pruneMediaDirBestEffort } from '../main/research/renderCapture';
+import { prepareVisionImage, prepareOriginalVisionImage } from '@closure/media-research/research/visionAnalysis';
+import { pruneMediaDirBestEffort } from '@closure/media-research/research/renderCapture';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -60,10 +60,10 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../main/runtime/piDurable/modelsGateway';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import { readNativeToolImageDeliveryForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { oneShotResultToTextResponse } from '../main/runtime/piDurable/nativeOneShotRouting';
+import { oneShotResultToTextResponse } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { rmBestEffort } from './rmBestEffort';
 
 const root = mkdtempSync(join(tmpdir(), 'first-party-tool-images-'));

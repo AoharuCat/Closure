@@ -11,7 +11,7 @@ import * as indexer from '../db/materialIndexer';
 import * as projectRepo from '@closure/storage-engine/db/projectRepository';
 import { isSqliteVecAvailable } from '@closure/storage-engine/db/sqliteVecLoader';
 import { VECTOR_POLICIES } from '../db/vectorIntegration';
-import { isDeconPipelineInflight } from '../decon/deconInflight';
+import { isDeconPipelineInflight } from '@closure/creative-domains/decon/deconInflight';
 import { getLogger } from '@closure/shell-core/logger';
 import {
   defineDomainAction,

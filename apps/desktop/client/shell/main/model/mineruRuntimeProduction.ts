@@ -10,14 +10,14 @@ import {
   normalizeScopePathForCompare,
 } from '@closure/shell-core/platform/macosPath';
 import type { MineruLeaseProviderOptions } from '../research/mineruLeaseProvider';
-import { MINERU_SUPPORTED_LOCAL_VERSIONS } from '../research/mineruProtocol';
-import { createMineruResourceInventory } from '../research/documentParserRuntime';
+import { MINERU_SUPPORTED_LOCAL_VERSIONS } from '@closure/media-research/research/mineruProtocol';
+import { createMineruResourceInventory } from '@closure/media-research/research/documentParserRuntime';
 import {
   describeMineruPosixPlatformSupport,
   type MineruPosixPlatformSupport,
 } from '../runtime/mineruOwnedPosixProcess';
 import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 export { describeMineruPosixPlatformSupport, type MineruPosixPlatformSupport };
 
 // From the released Task9 ordinary helper source, not the provisioned tree or

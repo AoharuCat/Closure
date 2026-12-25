@@ -45,22 +45,22 @@ import {
   buildMediaWikiParseHtmlUrl,
   detectMediaWikiTarget,
   fetchMediaWikiFastLane,
-} from '../main/research/contentExtractors/mediaWikiFastLane';
+} from '@closure/media-research/research/contentExtractors/mediaWikiFastLane';
 import {
   extractContentWithDefuddle,
   flattenNestedHtmlTables,
-} from '../main/research/contentExtractors/defuddleExtractor';
+} from '@closure/media-research/research/contentExtractors/defuddleExtractor';
 import {
   bm25ContentFilter,
   buildMarkdownWithCitations,
   pruningContentFilter,
-} from '../main/research/contentExtractors/crawl4aiFilters';
-import { setManagedResearchEngineForTests } from '../main/research/contentExtractors/managedEngineBridge';
+} from '@closure/media-research/research/contentExtractors/crawl4aiFilters';
+import { setManagedResearchEngineForTests } from '@closure/media-research/research/contentExtractors/managedEngineBridge';
 import {
   decodeWebBytes,
   preprocessPage,
   sniffHtmlCharset,
-} from '../main/research/searchBoostPagePreprocess';
+} from '@closure/media-research/research/searchBoostPagePreprocess';
 import {
   RENDER_OBSERVER_SCRIPT,
   RENDER_READ_MUTATIONS_SCRIPT,
@@ -69,24 +69,24 @@ import {
   detectCaptchaChallenge,
   type RenderCaptureFs,
   type RenderWindow,
-} from '../main/research/renderCapture';
-import { buildChromeBrowserUa, isApiLikeUrl } from '../main/research/netFetch';
-import { parseBraveWebHtml } from '../main/research/searchEngines';
+} from '@closure/media-research/research/renderCapture';
+import { buildChromeBrowserUa, isApiLikeUrl } from '@closure/media-research/research/netFetch';
+import { parseBraveWebHtml } from '@closure/media-research/research/searchEngines';
 import {
   SHARED_RANKING_WEIGHTS,
   splitBilingualQueryVariants,
-} from '../main/research/searchBoostFusion';
+} from '@closure/media-research/research/searchBoostFusion';
 import {
   buildSearchBoostEngineRegistry,
   resetExaFreeSessionForTests,
-} from '../main/research/searchBoostEngines';
+} from '@closure/media-research/research/searchBoostEngines';
 import { EngineGate, createSearchResultCache } from '@closure/shell-core/research/netGuard';
 import {
   WIKI_SITE_PRESETS,
   buildWikiArticleUrl,
   extractDynamicWikiSitesFromUrls,
   parseMediaWikiUrlToSite,
-} from '../main/research/wikiSites';
+} from '@closure/media-research/research/wikiSites';
 import {
   articleUrl,
   createWikiReadHandler,

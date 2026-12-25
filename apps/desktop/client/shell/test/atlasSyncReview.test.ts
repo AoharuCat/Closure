@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { AtlasProjectStorage } from '../main/atlas/projectStorage';
+import { AtlasProjectStorage } from '@closure/creative-domains/atlas/projectStorage';
 import { registry, projectToolSpecForNative } from '@closure/desktop-agent';
 import {
   type AtlasSyncProposeParams,
@@ -18,10 +18,10 @@ import { makeAtlasCommand, type SpatialObject } from '@closure/shared-contracts/
 import { publishedOriginal, mapInput } from './atlasSyncReview.fixture';
 import { listAtlasStoryEvents } from '../main/atlas/storyAuthoring';
 import { readAtlasBindingCatalog } from '../main/atlas/bindingTargets';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { atlasSyncBytesHash } from '../main/atlas/syncReview';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { AtlasNativeDelivery } from '../main/atlas/nativeActions';
 
 const cases = [

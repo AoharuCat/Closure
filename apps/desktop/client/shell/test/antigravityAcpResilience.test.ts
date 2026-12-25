@@ -11,7 +11,7 @@ import {
 import { agent as uAgent, methods as uMethods } from '@agentclientprotocol/sdk/unstable';
 import * as sc from '@closure/shared-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { prepareAgyAcpLaunch } from '../main/runtime/cliBridge/antigravityAcpLaunch';
+import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 
 const isolated = vi.hoisted(() => ({ home: `${process.env.TEMP ?? process.cwd()}/closure-res` }));
 vi.mock('node:os', async (orig) => {
@@ -32,17 +32,17 @@ vi.mock('@closure/shell-core/logger', () => ({
 }));
 
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
-import * as ad from '../main/runtime/cliBridge/antigravityAcpAdapter';
-import * as cli from '../main/runtime/cliBridge/antigravityAcpClient';
-import * as hp from '../main/runtime/cliBridge/antigravityAcpHostPool';
-import { AntigravityAcpOutputFilter } from '../main/runtime/cliBridge/antigravityAcpOutputFilter';
-import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';
-import * as sp from '../main/runtime/cliBridge/antigravityAcpSessionPool';
-import * as tn from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
-import * as guard from '../main/runtime/cliBridge/nativeReleaseGuard';
+import * as ad from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import * as cli from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import * as hp from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+import { AntigravityAcpOutputFilter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpOutputFilter';
+import { resetAcpSchedulersForTest } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
+import * as sp from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSessionPool';
+import * as tn from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import * as guard from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
-import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
+import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire } from './antigravityAcpFixture';
 
 type ResCbs = sc.CliTurnCallbacks & { onAttemptDiscarded?: () => void };

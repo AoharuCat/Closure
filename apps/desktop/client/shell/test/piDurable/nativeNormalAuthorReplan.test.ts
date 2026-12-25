@@ -12,7 +12,7 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { z } from '../../../../agent/node_modules/zod';
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -65,12 +65,12 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {

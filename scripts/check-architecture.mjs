@@ -26,6 +26,7 @@
  *  19. `no-new-eager-import-in-main-index`  — Ratchets static top-level runtime imports in `shell/main/index.ts` (forces lazy domain registration)
  *  20. `no-unwired-orphan-module`           — Static import-graph check flagging `shell/main/**` non-entry/non-index/non-test `.ts` modules with 0 production business importers (barrel `index.ts` `export *` and `dispose*`-only hooks excluded)
  *  21. `no-raw-os-shell-command`            — 0-debt hard error banning direct OS shell/CLI invocations outside `platform/adapter/**`, `shared-contracts/src/platform/posixProcess.ts`, and `scripts/**`
+ *  22. `no-electron-in-headless-packages`   — 0-debt hard error banning `electron` imports in L1–L5 packages and `BrowserWindow` references in L4–L5 packages (`packages/{shell-core,storage-engine,pi-runtime-host,media-research,creative-domains}/src/**`)
  *
  * Usage:
  *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
@@ -75,9 +76,15 @@ const SKIP_DIRS = new Set([
 
 const WORKSPACE_PACKAGE_ROOTS = [
   'packages/shared-contracts',
+  'packages/native-core',
   'packages/model-protocols',
   'packages/story-sync',
   'packages/novelai-core',
+  'packages/shell-core',
+  'packages/storage-engine',
+  'packages/pi-runtime-host',
+  'packages/media-research',
+  'packages/creative-domains',
   'apps/desktop/client/shell',
   'apps/desktop/client/ui',
   'apps/desktop/agent',
@@ -85,9 +92,40 @@ const WORKSPACE_PACKAGE_ROOTS = [
   'apps/diagnostics-worker',
 ];
 
+const HEADLESS_PACKAGE_LAYERS = new Map([
+  ['packages/shell-core', 1],
+  ['packages/storage-engine', 2],
+  ['packages/pi-runtime-host', 3],
+  ['packages/media-research', 4],
+  ['packages/creative-domains', 5],
+]);
+
+const WORKSPACE_LAYER_BY_PKG_NAME = new Map([
+  ['@closure/shell-core', 1],
+  ['@closure/storage-engine', 2],
+  ['@closure/pi-runtime-host', 3],
+  ['@closure/media-research', 4],
+  ['@closure/creative-domains', 5],
+  ['@closure/desktop-shell', 6],
+]);
+
+function headlessLayerOf(normFile) {
+  for (const [prefix, layer] of HEADLESS_PACKAGE_LAYERS.entries()) {
+    if (normFile.startsWith(`${prefix}/src/`)) return layer;
+  }
+  return 0;
+}
+
+function targetLayerOfSpecifier(specText) {
+  if (!specText.startsWith('@closure/')) return 0;
+  const parts = specText.split('/');
+  const pkgName = `${parts[0]}/${parts[1]}`;
+  return WORKSPACE_LAYER_BY_PKG_NAME.get(pkgName) ?? 0;
+}
+
 const RENDERER_PREFIXES = ['apps/desktop/client/ui/src/', 'apps/desktop/client/shell/renderer/'];
 
-const EXEMPT_SQLITE_FILES = new Set(['apps/desktop/client/shell/main/db/index.ts']);
+const EXEMPT_SQLITE_FILES = new Set(['packages/storage-engine/src/db/index.ts']);
 
 const EXEMPT_IPC_HANDLE_FILES = new Set(['apps/desktop/client/shell/main/security/guardedIpc.ts']);
 
@@ -210,16 +248,16 @@ const DISPOSE_METHOD_NAME_RE = /^dispose/i;
 const MAIN_EXCLUDED_ENTRY_FILES = new Set([
   'apps/desktop/client/shell/main/index.ts',
   'apps/desktop/client/shell/main/bootstrapEntry.ts',
-  'apps/desktop/client/shell/main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
-  'apps/desktop/client/shell/main/model/localEmbedding/owner/ortNodeEntry.ts',
-  'apps/desktop/client/shell/main/stubs/nodeSqlite.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/owner/ortNodeEntry.ts',
+  'packages/shell-core/src/stubs/nodeSqlite.ts',
 ]);
 
 // Roots for reachability BFS.
 const MAIN_REACHABILITY_ROOTS = [
   'apps/desktop/client/shell/main/bootstrapEntry.ts',
   'apps/desktop/client/shell/main/index.ts',
-  'apps/desktop/client/shell/main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+  'packages/pi-runtime-host/src/model/localEmbedding/owner/embeddingUtilityEntry.ts',
 ];
 
 const GLOBAL_HOST_NAMES = new Set(['window', 'globalThis', 'self']);
@@ -236,7 +274,7 @@ const FORBIDDEN_RENDERER_PATTERNS = [
   /^node:/,
   /^better-sqlite3(?:\/|$)/,
   /^@earendil-works\/pi-/,
-  /^@closure\/native-core(?:\/|$)/,
+  /^@closure\/(?:native-core|shell-core|storage-engine|pi-runtime-host|media-research|creative-domains)(?:\/|$)/,
 ];
 
 const FORBIDDEN_RENDERER_SERVER_CONTRACT_PATTERNS = [
@@ -617,6 +655,17 @@ function needsAstScan(relPath, text) {
   if (relPath === MAIN_INDEX_PATH) return true;
   // Rule 21: raw OS shell commands outside platform/adapter/**
   if (!isExemptFromRawOsShellRule(relPath) && RAW_OS_SHELL_PREFILTER_RE.test(text)) return true;
+  // Rule 22: headless package electron / BrowserWindow / upward layer import checks
+  const hl = headlessLayerOf(relPath);
+  if (
+    hl > 0 &&
+    !isTestFile(relPath) &&
+    (QUOTED_ELECTRON_SPEC_RE.test(text) ||
+      text.includes('@closure/') ||
+      (hl >= 4 && text.includes('BrowserWindow')))
+  ) {
+    return true;
+  }
 
   return false;
 }
@@ -684,6 +733,7 @@ export function analyzeSourceText(relPath, text) {
   const checkAppStoreSlices = normFile === APPSTORE_PATH;
   const checkMainEagerImports = normFile === MAIN_INDEX_PATH;
   const checkRawOsShell = !isExemptFromRawOsShellRule(normFile) && !isTestFile(normFile);
+  const srcHeadlessLayer = isTestFile(normFile) ? 0 : headlessLayerOf(normFile);
 
   let cachedLines = null;
   function getLineTextCached(lineNumber) {
@@ -902,6 +952,27 @@ export function analyzeSourceText(relPath, text) {
         `import:${specText}`,
         `Forbidden renderer import: ${specText}`,
       );
+    }
+
+    // Rule 22: Headless packages (L1-L5) must not import electron or depend upward on higher layers
+    if (srcHeadlessLayer > 0) {
+      if (specText === 'electron' || specText.startsWith('electron/')) {
+        recordFinding(
+          'no-electron-in-headless-packages',
+          specNode,
+          `L${srcHeadlessLayer}->electron`,
+          `Forbidden electron import in L${srcHeadlessLayer} package: ${specText}`,
+        );
+      }
+      const dstLayer = targetLayerOfSpecifier(specText);
+      if (dstLayer > srcHeadlessLayer) {
+        recordFinding(
+          'no-db-layer-inversion',
+          specNode,
+          `layer-inversion:L${srcHeadlessLayer}->L${dstLayer}`,
+          `Upward layer import forbidden: ${specText}`,
+        );
+      }
     }
 
     // Rule 9: Renderer forbidden server/agent-only shared-contracts subpaths
@@ -1408,6 +1479,21 @@ export function analyzeSourceText(relPath, text) {
       }
     }
 
+    // Rule 22: L4-L5 packages must not reference BrowserWindow (except comments/strings/property keys)
+    if (
+      srcHeadlessLayer >= 4 &&
+      ts.isIdentifier(node) &&
+      node.text === 'BrowserWindow' &&
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)
+    ) {
+      recordFinding(
+        'no-electron-in-headless-packages',
+        node,
+        `L${srcHeadlessLayer}->BrowserWindow`,
+        getLineTextCached(getLineNumber(sf, node.getStart(sf))),
+      );
+    }
+
     // Rule 12: Direct `window.closureDesktop` in `ui/src/**` outside `callDesktop.ts`
     if (checkDesktopBridge && !isInsideTypeNode(node)) {
       if (ts.isPropertyAccessExpression(node) && node.name.text === 'closureDesktop') {
@@ -1502,6 +1588,7 @@ export function summarizeByRule(entries) {
     'no-new-eager-import-in-main-index': 0,
     'no-unwired-orphan-module': 0,
     'no-raw-os-shell-command': 0,
+    'no-electron-in-headless-packages': 0,
   };
   for (const e of entries) {
     counts[e.rule] = (counts[e.rule] ?? 0) + e.count;
@@ -2248,7 +2335,7 @@ export function runSelfTest() {
   assert(dbBad.length === 3, `Rule 1 expected 3 bare sqlite hits, got ${dbBad.length}`);
 
   const dbExempt = analyzeSourceText(
-    'apps/desktop/client/shell/main/db/index.ts',
+    'packages/storage-engine/src/db/index.ts',
     `import Database from 'better-sqlite3'; export function openManagedSqliteDatabase(p: string) { return new Database(p); }`,
   ).filter((f) => f.rule === 'no-bare-sqlite-database');
   assert(dbExempt.length === 0, `Rule 1 single-source exemption failed: got ${dbExempt.length}`);
@@ -2768,10 +2855,26 @@ export function runSelfTest() {
     `Rule 21 expected 4 raw OS shell hits & 0 exempt hits, got ${r21Bad.length}/${r21Exempt.length}`,
   );
 
+  // 23. Rule 22 (no-electron-in-headless-packages) + upward layer inversion across L1-L5
+  const r22L1 = analyzeSourceText(
+    'packages/shell-core/src/bad.ts',
+    `import { app } from 'electron'; import { x } from '@closure/pi-runtime-host/index'; export { app, x };`,
+  );
+  const r22L4 = analyzeSourceText(
+    'packages/media-research/src/bad.ts',
+    `export function mk(w: BrowserWindow) { return w; }`,
+  ).filter((f) => f.rule === 'no-electron-in-headless-packages');
+  assert(
+    r22L1.some((f) => f.rule === 'no-electron-in-headless-packages') &&
+      r22L1.some((f) => f.rule === 'no-db-layer-inversion' && f.symbol === 'layer-inversion:L1->L3') &&
+      r22L4.length === 1,
+    `Rule 22 failed: L1=${r22L1.map((f) => f.rule).join(',')}, L4=${r22L4.length}`,
+  );
+
   if (errors.length > 0) {
     throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
   }
-  return { passed: true, checks: 31 };
+  return { passed: true, checks: 32 };
 }
 
 function buildBaselinePayload(scan) {

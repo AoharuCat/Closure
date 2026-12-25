@@ -81,7 +81,7 @@ import {
   createRecipe,
   describeEmbeddingRecipe,
   EMBEDDING_POLICY,
-} from '../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { reconcileProjectSourcesAsync } from '../main/fs/sourceObserver';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';

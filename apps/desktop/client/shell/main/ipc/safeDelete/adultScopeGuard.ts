@@ -21,7 +21,7 @@ import {
 } from '@closure/storage-engine/db/visualRegistryRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
-import type { StudioState } from '../../imageStudio/store';
+import type { StudioState } from '@closure/media-research/imageStudio/store';
 import { hasDeepInquirySqliteAsync, hasSqliteTable } from './typesAndSchemas';
 
 export const SAFE_DELETE_ADULT_PRUNE = { stripAuthorOnly: false, stripAdultOnly: true } as const;
@@ -455,7 +455,7 @@ export async function isDeepInquiryTargetAdultRestricted(
     if (!(await hasDeepInquirySqliteAsync(projectPath))) return false;
     const [inqMod, { withExistingDeepInquiryStoreReadonly }] = await Promise.all([
       import('../../runtime/deepInquiry/inquiryGraphV20'),
-      import('../../runtime/deepInquiry/sqliteStore'),
+      import('@closure/creative-domains/runtime/deepInquiry/sqliteStore'),
     ]);
     const inqScope = inqMod.collectDeepInquiryAdultScope(projectPath);
     return withExistingDeepInquiryStoreReadonly(

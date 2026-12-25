@@ -5,8 +5,8 @@ import { ALLOW_PUBLIC_GIT_REPO_CONFIRM_TOKEN } from '@closure/shared-contracts';
 import git from 'isomorphic-git';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assertNoGitSecretLeakInDto, normalizeGitRepoUrl } from '../../main/cloudSync';
-import { createCloudSyncGitHttpClient, redactGitSecrets } from '../../main/cloudSync/gitHttpClient';
-import { GitHubDeviceOAuthManager } from '../../main/cloudSync/gitHubApiClient';
+import { createCloudSyncGitHttpClient, redactGitSecrets } from '@closure/creative-domains/cloudSync/gitHttpClient';
+import { GitHubDeviceOAuthManager } from '@closure/creative-domains/cloudSync/gitHubApiClient';
 import {
   cleanupTempDirs,
   configureGitEngine,

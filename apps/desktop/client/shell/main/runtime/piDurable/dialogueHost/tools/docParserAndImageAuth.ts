@@ -2,14 +2,14 @@ import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pa
 import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../../../../fs/sourceObserver';
 import type { ImageOperationCaller } from '../../../../imageStudio/imageOperation';
-import type { DocumentParseOriginal } from '../../../../research/documentParseJob';
+import type { DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
 import {
   type DocumentParseIndexRead,
   type DocumentParseIndexResources,
   getDocumentParseIndexResources as getRegisteredDocumentParseIndexResources,
   withDocumentParseNativeOwnerOpening,
 } from '../../../../research/documentParseService';
-import { verifyOrRenewDocumentOwnerLease } from '../ownerLeaseCheck';
+import { verifyOrRenewDocumentOwnerLease } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/ownerLeaseCheck';
 import type { ProjectHostState } from '../types/internalHostState';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { join } from 'node:path';

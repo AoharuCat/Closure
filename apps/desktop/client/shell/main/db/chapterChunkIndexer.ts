@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import {
   captureVectorSource,
   prepareWriterVectors,
@@ -71,7 +72,7 @@ const migratedClosureEntryRatingScopeDbs = new WeakSet<object>();
  * Wave A1 · 根治 M-P0-06 路径 A：为 `closure_entry` 幂等补齐物理 `rating_scope` 列与索引
  * （向后兼容旧库，不触碰 `db/index.ts`）。非成人轨检索在 SQL 层直接隔离 `'adult_only'` 间章块。
  */
-export function ensureClosureEntryRatingScopeColumn(db = getDb()): void {
+export function ensureClosureEntryRatingScopeColumn(db: Database.Database = getDb()): void {
   if (migratedClosureEntryRatingScopeDbs.has(db)) return;
   try {
     const cols = db.prepare('PRAGMA table_info("closure_entry")').all() as Array<{ name: string }>;

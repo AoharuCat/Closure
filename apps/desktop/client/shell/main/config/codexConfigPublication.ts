@@ -1,13 +1,13 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parseFlatYaml, type ApiKeyEntry } from '@closure/shared-contracts';
-import type { SavedCodexConnection } from '../runtime/cliBridge/codex/dedicatedLogin';
+import type { SavedCodexConnection } from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedLogin';
 import type {
   CodexConfigPublication,
   CodexConfigPublisher,
   CodexPublicationSelection,
   CodexPublicationState,
-} from '../runtime/cliBridge/codex/dedicatedPublication';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedPublication';
 import { getKeysDir } from '@closure/shell-core/config/configPathsAndSecrets';
 import { readModelConfig } from '@closure/shell-core/config/modelConfigReaders';
 

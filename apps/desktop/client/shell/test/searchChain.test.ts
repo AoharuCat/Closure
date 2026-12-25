@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
-import { ResearchNetworkError } from '../main/research/netFetch';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
 import {
   EngineGate,
   LruTtlCache,
@@ -23,14 +23,14 @@ import {
   EngineUnavailableError,
   type EngineAdapter,
   type SearchHit,
-} from '../main/research/searchEngines';
+} from '@closure/media-research/research/searchEngines';
 import {
   PER_ENGINE_RESULT_CAP,
   describeEngineFailure,
   runSearchChain,
   searchChainCacheKey,
   type SearchChainOutcome,
-} from '../main/research/searchChain';
+} from '@closure/media-research/research/searchChain';
 import type { SearchConfig } from '@closure/shared-contracts';
 
 const signal = new AbortController().signal;

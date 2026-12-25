@@ -41,23 +41,23 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
 import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
-import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
-import { AntigravityAcpConnectionRouter } from '../main/runtime/cliBridge/antigravityAcpClient';
-import { disposeAntigravityAcpHostPool } from '../main/runtime/cliBridge/antigravityAcpHostPool';
-import { resetAcpSchedulersForTest } from '../main/runtime/cliBridge/antigravityAcpScheduler';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { AntigravityAcpConnectionRouter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+import { resetAcpSchedulersForTest } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
 import {
   AntigravityAcpInputTransferError,
   AntigravityAcpSilentError,
   AntigravityAcpStreamIdleTimeoutError,
   createAntigravityAcpTurn,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   bindPreparedReleaseValidation,
   registerNativeReleaseValidation,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { createHostToolsAndProjection } from '../main/runtime/piDurable/dialogueHost/tools/createToolsAndProjection';
-import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
+import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 type PiInvocationCarrier = Parameters<NativeExternalTurn['stream']>[3];

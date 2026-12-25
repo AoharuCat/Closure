@@ -2,10 +2,10 @@ import { app } from 'electron';
 import path from 'node:path';
 import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { updateModelConfigFromMain } from '../config/modelConfigWriters';
-import { RERANK_ARTIFACT_ID } from './localEmbedding/artifactStore';
+import { RERANK_ARTIFACT_ID } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import type { EmbeddingSettings } from './embeddingSettings';
 import { RerankerResources } from './rerankerResources';
-import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 
 /** Fixed trusted Main roots shared by the Core bootstrap and resource facade. */
 export function productionRerankerRoots(): { packageRoot: string; writableRoot: string } {

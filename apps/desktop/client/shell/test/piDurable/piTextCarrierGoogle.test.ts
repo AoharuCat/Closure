@@ -11,15 +11,15 @@ import { setGenerationUsageSink } from '@closure/model-protocols';
 import {
   generatePiTextAttempt,
   classifyPiTextFailure,
-} from '../../main/runtime/piDurable/piTextCarrier';
-import { googleEndpoint, googlePromptPriceBand } from '../../main/runtime/piDurable/googleNative';
-import { googleModelLimits } from '../../main/runtime/piDurable/googleNative';
-import { createNativePhysicalCallAccounting } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { googleEndpoint, googlePromptPriceBand } from '@closure/pi-runtime-host/runtime/piDurable/googleNative';
+import { googleModelLimits } from '@closure/pi-runtime-host/runtime/piDurable/googleNative';
+import { createNativePhysicalCallAccounting } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 const selectedAuth = vi.hoisted(() => ({ current: true, calls: 0 }));
 // This physical SDK fixture does not open Storage; avoid the package teardown importing the unrelated database graph.
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
-vi.mock('../../main/runtime/piDurable/googleCredentials', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/googleCredentials', () => ({
   resolveSelectedGoogleAuth: () => ({
     accessToken: 'synthetic-selected-token',
     assertDispatchCurrent: () => {

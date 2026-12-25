@@ -138,18 +138,18 @@ const NOOP_TBL: Readonly<Record<string, string>> = {
   'db/chapterChunkWatcher': 'startChapterChunkWatcher,stopChapterChunkWatcher',
   'db/closureRerank': 'setLocalRerankResolver',
   'db/craftKbWatcher': 'startCraftKbWatcher,stopCraftKbWatcher',
-  'db/docSummaryNativeRoute': 'setDocSummaryNativeRouter',
+  '@closure/storage-engine/db/docSummaryNativeRoute': 'setDocSummaryNativeRouter',
   'db/materialWatcher':
     'startGlobalMaterialWatcher,stopGlobalMaterialWatcher,stopProjectMaterialWatcher',
   'db/settingMdWatcher': 'startSettingMdWatcher,stopSettingMdWatcher',
   'decon/deconLlmCore': 'installDeconLlmCoreProduction',
   'fs/projectWatcher': 'watchProject,unwatchProject,registerSelfWrite',
-  'model/optionalDecisionRunner': 'setOptionalDecisionLocalRuntimeResolver',
+  '@closure/pi-runtime-host/model/optionalDecisionRunner': 'setOptionalDecisionLocalRuntimeResolver',
   'observability/runtime': 'startObservability,stopObservability',
   orisonFileProtocol: 'fetchOrisonFile,fetchClosureFile',
-  'runtime/codeMode/resources': 'configureCodeModeResources',
-  'runtime/deepInquiry/sqliteStore': 'closeAllDeepInquiryStores',
-  'runtime/piDurable/nativeOneShotRouting': 'runRoutedNativeOneShot',
+  '@closure/pi-runtime-host/runtime/codeMode/resources': 'configureCodeModeResources',
+  '@closure/creative-domains/runtime/deepInquiry/sqliteStore': 'closeAllDeepInquiryStores',
+  '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting': 'runRoutedNativeOneShot',
   'runtime/restoreResourceHolds': 'sealProjectWatchersForRestore,sealProjectTranscriptsForRestore',
   sync: 'subscribeProjectSaved,saveProject,loadProject',
   'bootstrap/globalMaterialFirstRelease':
@@ -157,10 +157,10 @@ const NOOP_TBL: Readonly<Record<string, string>> = {
 };
 const ASYNC_TBL: Readonly<Record<string, string>> = {
   'db/closureCraftIndexer': 'scanAndReindexCraftKb',
-  'db/derivedIndexBus': 'disposeDerivedIndexBus',
+  'db/derivedIndexBus': 'disposeDerivedIndexBus,cancelAndDrainProject',
   'db/embeddingIndexReconcile': 'reconcileEmbeddingIndexOnStartup',
-  'net/appProxyManager': 'initAppProxyManager,shutdownAppProxy',
-  'runtime/cliBridge/antigravityAcpHostPool': 'disposeAntigravityAcpHostPool',
+  '@closure/shell-core/net/appProxyManager': 'initAppProxyManager,shutdownAppProxy',
+  '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool': 'disposeAntigravityAcpHostPool',
   'runtime/deepInquiry/inquiryGraphV20': 'stopAndDrainAllInquiryRuns',
   'runtime/deepInquiry/readingEngine': 'stopAndDrainAllReadingSessions',
   'runtime/piDurable/globalMaterialOwner': 'closeAllGlobalMaterialOwners',
@@ -178,7 +178,7 @@ function buildDefaultFactories(
 ): Record<string, MainIndexStubFactory> {
   const f: Record<string, MainIndexStubFactory> = {};
   const set = (p: string, fn: MainIndexStubFactory) => {
-    f[`../main/${p}`] = fn;
+    f[p.startsWith('@closure/') ? p : `../main/${p}`] = fn;
   };
   for (const x of SIMPLE_IPC.split(',')) set(`ipc/${x}Ipc`, map(`register${cap(x)}Ipc`));
   for (const x of UNSUB_IPC.split(',')) set(`ipc/${x}Ipc`, map(`register${cap(x)}Ipc`, unsub));
@@ -371,7 +371,7 @@ function buildDefaultFactories(
       withDocumentParseNativeOwnerOpening: <T>(op: () => T) => op(),
     }),
     'research/managedResearchEngine': async (o) => ({
-      ...(await o<typeof import('../main/research/managedResearchEngine')>()),
+      ...(await o<typeof import('@closure/media-research/research/managedResearchEngine')>()),
       stopManagedResearchEngine: an(),
     }),
     'runtime/deepInquiry/resumabilityBridge': () => ({

@@ -85,8 +85,8 @@ import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
   ATTACHMENT_SIMILARITY_THRESHOLD,
   shingleSimilarity,
-} from '../../research/attachmentMeta';
-import { NON_UTF8_SUSPECT_RATIO, decodeTextDocumentWithMeta } from '../../research/docParsing';
+} from '@closure/media-research/research/attachmentMeta';
+import { NON_UTF8_SUSPECT_RATIO, decodeTextDocumentWithMeta } from '@closure/media-research/research/docParsing';
 import {
   FIXED_LENGTH_TARGET_CHARS,
   rescanOutlierSegments,
@@ -196,8 +196,8 @@ export type MaterialGenerateText = (input: {
 
 export interface MaterialLLMCore {
   createOperation?: (
-    options: import('./nativePipelineOperation').NativePipelineOperationOptions,
-  ) => import('./nativePipelineOperation').NativePipelineOperation;
+    options: import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+  ) => import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation;
   /**
    * 便宜档单次生成。**生产装配（Wave C 接线）**：extraction 任务档（C3.2 六档中与「机械分析」
    * 语义对齐的档位——「提取·汇编」；分章候选行判别 = 结构提取任务）→ `resolveTaskModel('extraction')`
@@ -218,8 +218,8 @@ export function installMaterialLLMCore(next: MaterialLLMCore): void {
 
 /** Main author intake only; the normal watcher never calls this grant-capture seam. */
 export function createMaterialNativeOperation(
-  options: import('./nativePipelineOperation').NativePipelineOperationOptions,
-): import('./nativePipelineOperation').NativePipelineOperation | undefined {
+  options: import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+): import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation | undefined {
   return llmCore?.createOperation?.(options);
 }
 

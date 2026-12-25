@@ -11,7 +11,7 @@ const fixture = vi.hoisted(() => ({
   runtime: vi.fn(),
   attest: vi.fn(),
 }));
-vi.mock('../main/runtime/cliBridge/antigravityAcpQualification', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQualification', () => ({
   qualifyInstalledAntigravityAcp: async (executable: string) => {
     fixture.contract();
     return {
@@ -21,7 +21,7 @@ vi.mock('../main/runtime/cliBridge/antigravityAcpQualification', () => ({
     };
   },
 }));
-vi.mock('../main/runtime/cliBridge/antigravityMcpRuntime', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime', () => ({
   prepareAgyMcpRuntime: fixture.runtime,
 }));
 vi.mock('node:child_process', async (original) => ({
@@ -29,7 +29,7 @@ vi.mock('node:child_process', async (original) => ({
   spawn: fixture.spawn,
   execFile: fixture.exec,
 }));
-vi.mock('../main/runtime/cliBridge/antigravityRestrictedLaunch', async () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityRestrictedLaunch', async () => ({
   attestAgyRuntimeAttributes: fixture.attest,
   // Unit-level pool facade double. The native token/Job implementation is
   // exercised separately by antigravityRestrictedLaunch.test.ts.
@@ -107,7 +107,7 @@ import {
   prepareAgyLaunch,
   spawnQualifiedAgy,
   type AgyQualifiedLaunch,
-} from '../main/runtime/cliBridge/antigravityLaunch';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityLaunch';
 
 let root: string, executable: string;
 const leases: AgyQualifiedLaunch[] = [];

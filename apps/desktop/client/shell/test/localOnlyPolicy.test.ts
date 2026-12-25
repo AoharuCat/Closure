@@ -29,15 +29,15 @@ import {
   isProjectLocalOnly,
   resolveModelForProject,
   scopeConfigForLocalOnly,
-} from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   resolveDefaultNativeModelRef,
   resolveEmbeddingModel,
   resolveRerankModel,
   resolveSummaryModel,
-} from '../main/runtime/modelGateway/modelResolution';
-import { resolveEnhancedSafetyFallbackModelRef } from '../main/runtime/piDurable/nativeEnhancedSafetyFallback';
-import { createOptionalDecisionRunner } from '../main/model/optionalDecisionRunner';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { resolveEnhancedSafetyFallbackModelRef } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
+import { createOptionalDecisionRunner } from '@closure/pi-runtime-host/model/optionalDecisionRunner';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-policy-'));
 

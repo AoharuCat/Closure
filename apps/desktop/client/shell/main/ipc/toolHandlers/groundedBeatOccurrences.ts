@@ -22,7 +22,7 @@ import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readChapterSourceChecked } from '../../db/chapterChunkIndexer';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readNativeManualChapterDetached } from '../../runtime/piDurable/nativeManualChapterRead';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../runtime/piDurable/nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import {
   assertNativeChapterSourceCurrent,
   readNativeChapterProjectDocumentWithSha,

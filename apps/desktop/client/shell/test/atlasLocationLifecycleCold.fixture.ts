@@ -50,7 +50,7 @@ import {
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { installAtlasNativeHost } from '../main/atlas/nativeActions';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';

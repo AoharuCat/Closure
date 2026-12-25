@@ -27,18 +27,18 @@ import type { ChainNodeDef } from '../../../../agent/src/contracts/run';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../../main/runtime/piDurable/hostSchema';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { createNativeChapterCheckpointStore } from '../../main/runtime/piDurable/nativeChapterCheckpoint';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { PREPARATION_ORIGIN_MEMO } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { createNativeChapterCheckpointStore } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpoint';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   qualifyNativeAcceptedToolProducer,
   readNativeCancelledChapterOwner,
-} from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   observeNativeChapterCreativeSource,
   readNativeChapterProjectDocument,

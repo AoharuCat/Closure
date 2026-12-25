@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createGlobalMaterialRunBudget } from '../main/model/globalMaterialRunBudget';
-import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
+import { createGlobalMaterialRunBudget } from '@closure/pi-runtime-host/model/globalMaterialRunBudget';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 let fixtureRoot: string;

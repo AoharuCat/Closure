@@ -27,6 +27,7 @@ import { resolveSenderActiveProjectScope } from '@closure/shell-core/core/showca
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
 import { renderPdfViaHiddenElectronWindow } from '../platform/electronPdfRenderer';
 import { createElectronHostPlatformAdapter } from '../platform/electronUiBindings';
+import { registerElectronDomainPorts } from './registerDomainPorts';
 
 let registered = false;
 
@@ -236,6 +237,7 @@ export function registerElectronHostPorts(): void {
     session: safeOpt(() => electron.session) as never,
     net: safeOpt(() => electron.net) as never,
   }));
+  registerElectronDomainPorts();
 }
 
 /** Test-only reset seam allowing repeated registration across isolated suites. */

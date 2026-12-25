@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('unexpected HTTP');
@@ -37,8 +37,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
 const cleanups: Array<() => void> = [];
 const roots: string[] = [],

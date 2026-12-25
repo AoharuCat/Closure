@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 // 注：注入缝下 stub 即网关——payload.fallbacks + onFallback 是 GatewayDispatchFn
 // 的合同面（mirror handleGenerateTextStream 的链回退环；modelGatewayIpc.ts:826-846
 // 的 eligible-failure 推进语义由 stub 忠实模拟）。
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error(
@@ -36,11 +36,11 @@ import type {
 } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type {
   GatewayDispatchCall,
   GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 // ── MR-3 D2 fixture leaf：request isolation（I02 admission-before-mutation +

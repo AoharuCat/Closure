@@ -23,7 +23,7 @@ import type {
   ModelRef,
   ResolvedModel,
 } from '@closure/shared-contracts';
-import { resolveModel } from '../runtime/modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   clearBridgeNonMethodologyActiveSkill,
   defaultAgyBridgeHomeRoot,
@@ -41,8 +41,8 @@ import {
   type AgyBridgeConsentStore,
 } from '@closure/shell-core/ipc/agyBridgeConsent';
 import { isEmptyTurnFailure, observeAgyCliAgentState } from './agyCliLog';
-import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
-import { disposeAntigravityAcpHostPool } from '../runtime/cliBridge/antigravityAcpHostPool';
+import { resolveDefaultAgyRealHome } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityHostHome';
+import { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
 import { getLogger } from '@closure/shell-core/logger';
 
 // ── agy MCP 工具桥 IPC + 车道生产实现（子4 W4）──

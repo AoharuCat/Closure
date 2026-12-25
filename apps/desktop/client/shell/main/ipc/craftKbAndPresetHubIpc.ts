@@ -87,7 +87,7 @@ import {
   getMaterialRow,
   relInMaterialsOfSourcePath,
 } from '../db/materialIndexer';
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import { getLogger } from '@closure/shell-core/logger';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { assertSafePath, isSafePath } from '@closure/shell-core/core/pathGuard';

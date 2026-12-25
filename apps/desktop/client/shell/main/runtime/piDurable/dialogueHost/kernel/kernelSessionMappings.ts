@@ -1,18 +1,18 @@
 import type { PiNativeOperationRef, PiRunBudgetBindingBlock } from '@closure/shared-contracts';
 import type { Conversation, ConversationId } from '@earendil-works/pi-durable';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { isClosurePiRuntimeAdapterClosed } from '../../factory';
-import { readNativeBranchOrigin, readNativeForkPoint } from '../../nativeBranchOrigin';
-import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { isClosurePiRuntimeAdapterClosed } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { readNativeBranchOrigin, readNativeForkPoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
+import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   type NativeEnhancedSummaryIntake,
   readNativeEnhancedSummaryIntake,
-} from '../../nativeEnhancedSummary';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import { assertNativeSourceUpdateCurrentInTx } from '../../sourceUpdateActions';
-import { readSourceUpdateActionHistoryInTx } from '../../sourceUpdateResumeFacts';
-import { type BetterSqliteTransactionContext, SqliteQueueBusyError } from '../../sqliteAdapter';
-import { WorkbenchCheckpoints } from '../../workbenchCheckpoints';
+import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import { type BetterSqliteTransactionContext, SqliteQueueBusyError } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { WorkbenchCheckpoints } from '@closure/pi-runtime-host/runtime/piDurable/workbenchCheckpoints';
 import { createNativeOwnerReadSelectors } from '../readSelectors/createOwnerReadSelectors';
 import type { ProjectHostState } from '../types/internalHostState';
 import {

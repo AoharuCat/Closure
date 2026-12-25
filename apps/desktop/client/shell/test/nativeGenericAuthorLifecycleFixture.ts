@@ -12,8 +12,8 @@ import type {
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
-vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
-  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: (model: unknown) => model,
@@ -46,7 +46,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 import { genreContractUpdateHandler } from '../main/ipc/toolHandlers/genreContractHandlers';
 import { assetCardsUpdateHandler } from '../main/ipc/toolHandlers/assetCardsHandlers';

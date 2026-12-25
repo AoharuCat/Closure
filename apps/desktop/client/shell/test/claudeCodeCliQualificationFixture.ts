@@ -4,9 +4,9 @@ import type { CliTurnInput } from '@closure/shared-contracts';
 import {
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
-import { loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
+import { loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 
 export const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {

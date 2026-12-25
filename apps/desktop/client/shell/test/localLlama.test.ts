@@ -25,14 +25,14 @@ import {
 import {
   admitLocalLlamaResources,
   type LocalLlamaResourceRoots,
-} from '../main/model/localLlama/resources';
-import { LocalLlamaOwner, type LocalLlamaRegistration } from '../main/model/localLlama/owner';
+} from '@closure/pi-runtime-host/model/localLlama/resources';
+import { LocalLlamaOwner, type LocalLlamaRegistration } from '@closure/pi-runtime-host/model/localLlama/owner';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import { dispatchNativeDecisionHttp } from '../main/runtime/piDurable/nativeDecisionHttp';
+import { dispatchNativeDecisionHttp } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp';
 import {
   createNativeDecisionExecutor,
   type NativeDecisionExecutorOptions,
-} from '../main/runtime/piDurable/nativeDecisionExecutor';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionExecutor';
 const electron = vi.hoisted(() => ({ root: '', user: '' }));
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => electron.root, getPath: () => electron.user },
@@ -40,7 +40,7 @@ vi.mock('electron', () => ({
 import {
   createProductionLocalLlama,
   resolveProductionLocalLlamaPaths,
-} from '../main/model/localLlama/production';
+} from '@closure/pi-runtime-host/model/localLlama/production';
 import { inspectLinuxProcessIdentity } from '@closure/shell-core/platform/adapter/linux/udsAndProc';
 import {
   parseLinuxProcStatStartTime,

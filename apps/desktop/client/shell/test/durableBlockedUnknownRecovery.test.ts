@@ -43,13 +43,13 @@ import {
 import {
   deriveTargetResources,
   isProvablySideEffectFreeHistoricalFalsePositive,
-} from '../main/runtime/piDurable/gatewayReconcile';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayReconcile';
 import {
   listBlockedGatewayClaimsForProject,
   releaseBlockedGatewayClaimForProject,
 } from '../main/runtime/gatewayClaimsService';
 import { sealProjectWritesForRestore } from '@closure/storage-engine/fs/projectWriteLock';
-import type { NativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { registerGatewayClaimsIpc } from '../main/ipc/gatewayClaimsIpc';
 import {
   registerShowcaseSenderProjectResolver,

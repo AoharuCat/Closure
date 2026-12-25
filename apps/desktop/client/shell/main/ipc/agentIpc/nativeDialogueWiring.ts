@@ -6,20 +6,20 @@ import {
   type PlanWorldBackfillPort,
 } from '@closure/shared-contracts';
 import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
-import { readCliBridgeConsent } from '../../runtime/cliBridge/consent';
+import { readCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   getCliProviderAdapter,
   qualifyCliExecution,
-} from '../../runtime/cliBridge/providerRegistry';
-import { resolveNativeModelRefForProject } from '../../runtime/modelGateway/localOnlyAdapters';
-import * as localPolicy from '../../runtime/modelGateway/localOnlyPolicy';
-import { resolveModel } from '../../runtime/modelGateway/modelResolution';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { resolveNativeModelRefForProject } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import * as localPolicy from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../runtime/nativeChapterSourceReceipt';
 import { nativeDialoguePorts } from '../../runtime/piDurable/dialogueHostRegistry';
 import {
   readRoutedNativeOperationSourceReceipts,
   readRoutedNativeOperationSourceRevisions,
-} from '../../runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { createAgyBridgeLaneModeResolver, type agyBridgeProductionDeps } from '../agyBridgeIpc';
 
 export function buildNativeDialoguePorts(params: {

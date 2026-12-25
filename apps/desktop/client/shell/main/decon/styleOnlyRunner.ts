@@ -21,7 +21,7 @@ import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
 } from '../ipc/toolHandlers/materialIngest';
-import { DECON_ARC_CHARS } from './deconBudget';
+import { DECON_ARC_CHARS } from '@closure/creative-domains/decon/deconBudget';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import {
   DECON_STALE_NOTE,

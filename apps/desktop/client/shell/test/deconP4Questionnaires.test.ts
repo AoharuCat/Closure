@@ -43,7 +43,7 @@ import {
   buildDeconP4SystemPrompt,
   type DeconP4BookDimensionId,
   type DeconP4Granularity,
-} from '../main/decon/p4Questionnaires';
+} from '@closure/creative-domains/decon/p4Questionnaires';
 
 // E10.3b W3a：P4 手艺问题单纯函数面——粒度登记对拍 / 13 维全覆盖 / 立场段四条 /
 // 每维正典词汇注入抽查 / 词形单源（契约枚举 zip）/ 输出契约形状 / 书级问题单（P5 注入面）/

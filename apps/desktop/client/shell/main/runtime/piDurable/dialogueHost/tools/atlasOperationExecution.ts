@@ -15,15 +15,15 @@ import {
   requireAtlasOperation,
   sealAtlasAdmissionRefusal,
 } from '../../atlasHostProxy';
-import { PiAdmissionAuthorityError } from '../../authority';
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '../../nativeOperation';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
 } from '../../nativeOperationTool';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
-import { extractResearchWriterEpisodeId } from '../hostTurnHelpers';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { extractResearchWriterEpisodeId } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/hostTurnHelpers';
 import type { ProjectHostState } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import { runConfiguredAtlasChild } from '@closure/desktop-agent';

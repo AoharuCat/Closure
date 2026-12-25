@@ -25,11 +25,11 @@ import { setTaskSlotResolver } from '../../../../agent/src/runtime/taskModelRout
 import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhancedGeneration/workspace';
 import type { WorkbenchSourceUpdatePrepareInput } from '../../../../../../packages/shared-contracts/src/contracts/workbench-source-update';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../../packages/shared-contracts/src/contracts/workspace-paths';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 const physical = vi.hoisted(() => ({
   home: '',
   decision: undefined as
-    | typeof import('../../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+    | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
     | undefined,
 }));
 // Files, configuration, SQLite, native authority, driver, compiler, validators,
@@ -45,8 +45,8 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -67,8 +67,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../../main/runtime/piDurable/sourceUpdateActions';
 import { readSourceUpdateStageState } from '../../main/runtime/sourceUpdates/sourceUpdateProducer';
 import { rmBestEffort } from '../rmBestEffort';

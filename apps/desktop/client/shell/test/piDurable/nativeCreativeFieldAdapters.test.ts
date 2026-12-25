@@ -48,13 +48,13 @@ import {
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type { ToolHandler } from '../../main/ipc/toolHandlers/types';
 const route = vi.hoisted(() => ({
   ports: {} as NativeDialoguePorts,
@@ -72,7 +72,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,

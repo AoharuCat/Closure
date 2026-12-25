@@ -1,16 +1,16 @@
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
-import { assertNativeEnhancedDecisionModelsCurrent } from '../../nativeEnhancedCapture';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { readNativeEnhancedResearchReportIntake } from '../../nativeEnhancedResearchReport';
+import { assertNativeEnhancedDecisionModelsCurrent } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { readNativeEnhancedResearchReportIntake } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedResearchReport';
 import {
   type NativeEnhancedSummaryIntake,
   readNativeEnhancedSummaryIntake,
-} from '../../nativeEnhancedSummary';
-import { parseNativeConfiguredRole } from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
+import { parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type {
   PiNativeChapterSourceMutationReceipt,
   PiNativeEnhancedGoalRunInput,

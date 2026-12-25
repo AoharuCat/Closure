@@ -37,15 +37,15 @@ import {
   hasBranchAdultRestrictedValue,
   redactBranchReportForDualTrack,
   stripBenignNegativeAdultSchemaFlags,
-} from './branchDualTrackGuard';
-import { assertDualTrackBranchMergeBoundary } from './deepInquiryDualTrackGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/branchDualTrackGuard';
+import { assertDualTrackBranchMergeBoundary } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 import {
   createMainMergeCommitFromFiles,
   discardProjectBranchRef,
   normalizeLocalBranchName,
   readCommitFileMap,
   readWorkingTreeTrackedFileMap,
-} from './branchGitPlumbing';
+} from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
 import {
   parseBranchJournalContent,
   replayBranchJournal,
@@ -56,7 +56,7 @@ import {
 import {
   cleanupShadowBranchWorkspace,
   listActiveShadowWorkspacesForProject,
-} from './branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   buildFileDiffSummary,
   buildMergeConflictId,
@@ -66,13 +66,13 @@ import {
   mergeProjectYamlThreeWay,
   mergeShardedProjectThreeWay,
   mergeTextThreeWay,
-} from './branchStructuredMerge';
+} from '@closure/creative-domains/runtime/deepInquiry/branchStructuredMerge';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
   withExistingDeepInquiryStoreReadonly,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 // ── Types ──
 

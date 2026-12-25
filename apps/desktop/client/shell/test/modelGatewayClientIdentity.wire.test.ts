@@ -54,7 +54,7 @@ import {
   setClientIdentityVersionsForTest,
   resetClientIdentityVersionsForTest,
 } from '../main/ipc/clientIdentity';
-import { realKeyIdOf } from '../main/runtime/piDurable/modelsGateway';
+import { realKeyIdOf } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { apiKeyEntrySchema, modelConfigSchema } from '@closure/shared-contracts';
 import { ProtocolHttpError } from '@closure/model-protocols';
 

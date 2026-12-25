@@ -13,7 +13,7 @@ import {
   assertNotShowcaseSandboxWrite,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { getLogger } from '@closure/shell-core/logger';
-import { enrichSlotAssignment } from '../../runtime/modelGateway/modelResolution';
+import { enrichSlotAssignment } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { nativeDialoguePorts } from '../../runtime/piDurable/dialogueHostRegistry';
 import type { DomainActionRegistrar } from '../../security/domainAction';
 import { abortBridgeSession } from '../agyBridge';

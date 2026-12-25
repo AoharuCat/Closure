@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _setChromiumLaunchDepsForTest,
   launchOwnedChromium,
-} from '../main/research/browser/chromium';
+} from '@closure/media-research/research/browser/chromium';
 import {
   assertOwnedBrowserProfileDir,
   buildLinuxChromiumLaunchConfig,
@@ -20,7 +20,7 @@ import {
   readDevToolsActivePortWsUrl,
   resolveLinuxBrowserProfileDir,
   resolveSnapBrowserPackageName,
-} from '../main/research/browser/linuxBrowserSupport';
+} from '@closure/media-research/research/browser/linuxBrowserSupport';
 import { rmBestEffort } from './rmBestEffort';
 
 function makeFakeChild(pid = 54321) {

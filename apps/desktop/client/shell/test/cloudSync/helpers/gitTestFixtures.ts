@@ -11,13 +11,13 @@ import {
   type CloudSyncEngineOptions,
 } from '../../../main/cloudSync/cloudSyncEngine';
 import type { PullApplierDeps } from '../../../main/cloudSync/cloudSyncPullApplier';
-import { CloudSyncVaultStore } from '../../../main/cloudSync/cloudSyncVaultStore';
+import { CloudSyncVaultStore } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
 import {
   type CloudObjectMeta,
   type CloudPutResult,
   type CloudStorageBackend,
   CloudSyncError,
-} from '../../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/types';
 import {
   type StrictSecretVault,
   createStrictSecretVault,

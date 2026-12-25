@@ -31,7 +31,7 @@ import {
 import {
   _setChromiumLaunchDepsForTest,
   launchOwnedChromium,
-} from '../main/research/browser/chromium';
+} from '@closure/media-research/research/browser/chromium';
 import {
   _resetManagedToolsStateForTest,
   _setManagedToolsDepsForTest,
@@ -39,16 +39,16 @@ import {
   getManagedToolsSnapshotSync,
   isAllowedManagedToolExecutableName,
   resolveManagedWhisperRuntime,
-} from '../main/research/managedTools';
+} from '@closure/media-research/research/managedTools';
 import { resolveYtDlpProcessEnv } from '../main/research/media/publicVideoIngest';
-import { resolveAsrProcessEnv } from '../main/research/media/asrTranscribe';
+import { resolveAsrProcessEnv } from '@closure/media-research/research/media/asrTranscribe';
 import {
   createOwnedPosixProcess,
   describeMineruPosixPlatformSupport,
 } from '../main/runtime/mineruOwnedPosixProcess';
 import { supplyProductionMineruRuntimeResources } from '../main/model/mineruRuntimeProduction';
 import { isAllowedMineruPrivatePath } from '../main/research/mineruLeaseProvider';
-import { isMineruPathLinkFree } from '../main/research/documentParserRuntime';
+import { isMineruPathLinkFree } from '@closure/media-research/research/documentParserRuntime';
 import { rmBestEffort } from './rmBestEffort';
 vi.mock('electron', () => ({
   app: {

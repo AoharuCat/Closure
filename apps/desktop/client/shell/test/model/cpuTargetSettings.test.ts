@@ -20,7 +20,7 @@ vi.mock('@closure/model-protocols', () => ({
     throw new Error('TEST HTTP must not execute');
   },
 }));
-vi.mock('../../main/model/localEmbedding/artifactStore', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifactStore', () => ({
   ArtifactStore: class {
     subscribe() {
       return () => {};

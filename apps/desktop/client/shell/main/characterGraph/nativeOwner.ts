@@ -35,7 +35,7 @@ import { getDb } from '@closure/storage-engine/db';
 import { getLogger } from '@closure/shell-core/logger';
 import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
 import {
   currentNativeToolSourceGuard,
@@ -52,8 +52,8 @@ import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readCont
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
-} from '../runtime/piDurable/nativeReadonlySnapshot';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   CHARACTER_GRAPH_TOOLS,
   createCharacterGraphWritePort,
@@ -97,7 +97,7 @@ import {
   GRAPH_SELECTION_PROJECTION_PREFIX,
   GRAPH_SELECTION_REQUEST_PREFIX,
   parseGraphSelectionProjection,
-} from './selectionIdentity';
+} from '@closure/creative-domains/characterGraph/selectionIdentity';
 import { readGraphActualPatchTimes, type GraphAcceptedPublicationReader } from './actualTime';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import {
@@ -109,7 +109,7 @@ import {
   graphOwnerSelectionSchema as selectionSchema,
   graphOwnerSubmissionSchema as submissionSchema,
   readCharacterGraphLayoutState,
-} from './readonlyGraphState';
+} from '@closure/creative-domains/characterGraph/readonlyGraphState';
 export { CHARACTER_GRAPH_ACTION_KIND };
 const key = z.string().min(1).max(256);
 const requestSchema = z.union([

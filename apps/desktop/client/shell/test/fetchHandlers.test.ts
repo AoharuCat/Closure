@@ -67,15 +67,15 @@ vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info })
 
 import type { SearchConfig } from '@closure/shared-contracts';
 import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
-import { ResearchNetworkError } from '../main/research/netFetch';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
 import {
   SearchBoostPageError,
   createSearchBoostPageCache,
-} from '../main/research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostPageService';
 import type {
   CaptureRenderedPageOptions,
   RenderCaptureOutcome,
-} from '../main/research/renderCapture';
+} from '@closure/media-research/research/renderCapture';
 import {
   WEB_FETCH_DEFAULT_MAX_CHARS,
   WEB_FETCH_MAX_CHARS_LIMIT,

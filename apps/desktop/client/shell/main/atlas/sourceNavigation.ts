@@ -7,7 +7,7 @@ import {
 } from '@closure/shared-contracts/atlas';
 import { sourceLifecycleRefSchema as sourceRefSchema } from '@closure/shared-contracts';
 import type { GraphNavigationTarget } from '@closure/shared-contracts/contracts/character-graph-bridge';
-import { AtlasRepositoryError } from './repository';
+import { AtlasRepositoryError } from '@closure/creative-domains/atlas/repository';
 import { createCharacterGraphNavigationDelivery } from '../characterGraph/navigationDelivery';
 import { assertQualifiedSourceReadsCurrent, qualifySource } from '../fs/sourceObserver';
 import type { installAtlasNativeHost } from './nativeActions';

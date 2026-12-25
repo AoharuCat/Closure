@@ -26,14 +26,14 @@ import { saveProject } from '@closure/storage-engine/sync/localProjectRepository
 import {
   LocalOnlyModelBlockedError,
   resolveModelForProject,
-} from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   nativeInputForProject,
   resolveNativeModelRefForProject,
   resolveUnifiedLocalOnlyTarget,
-} from '../main/runtime/modelGateway/localOnlyAdapters';
-import { ModelResolutionError, resolveModel } from '../main/runtime/modelGateway/modelResolution';
-import type { UnifiedSlotOneShotParams } from '../main/runtime/piDurable/slotOneShotSupport';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import { ModelResolutionError, resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import type { UnifiedSlotOneShotParams } from '@closure/pi-runtime-host/runtime/piDurable/slotOneShotSupport';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-sentinel-'));
 

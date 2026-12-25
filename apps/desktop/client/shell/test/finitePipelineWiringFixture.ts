@@ -8,13 +8,13 @@ import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import type {
   NativePipelineCall,
   NativePipelineOperation,
   NativePipelineOperationOptions,
-} from '../main/ipc/toolHandlers/nativePipelineOperation';
+} from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { rmBestEffort } from './rmBestEffort';
 
 type WireInput = {

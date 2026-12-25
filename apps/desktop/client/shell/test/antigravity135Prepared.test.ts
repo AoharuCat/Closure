@@ -7,7 +7,7 @@ import {
   createAcpEphemeralWorkspace,
   disposeAllAcpEphemeralWorkspaces,
   sweepStaleAcpEphemeralWorkspaces,
-} from '../main/runtime/cliBridge/antigravityAcpEphemeralIsolation';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpEphemeralIsolation';
 
 const cleanups: Array<() => Promise<void>> = [];
 

@@ -1,13 +1,13 @@
-import { readExternalNativeCompletion } from '../../nativeCompletionFacts';
+import { readExternalNativeCompletion } from '@closure/pi-runtime-host/runtime/piDurable/nativeCompletionFacts';
 import {
   type NativeLiveToolProducer,
   type NativeOriginalRequestWitness,
   type NativeReadContextIdentity,
   readNativeOriginalRequestWitness,
   readNativeReadContextIdentity,
-} from '../../nativeOriginalRequestWitness';
-import { RUN_BUDGET_TASK_HOLD_SCAN_LIMIT, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { RUN_BUDGET_TASK_HOLD_SCAN_LIMIT, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeOriginalOriginInput,
   type NativeOwnerReadContext,

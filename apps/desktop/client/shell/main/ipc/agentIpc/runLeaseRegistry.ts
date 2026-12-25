@@ -9,7 +9,7 @@ import {
   projectWriteKey,
 } from '@closure/storage-engine/fs/projectWriteLock';
 import { getLogger } from '@closure/shell-core/logger';
-import type { NativeRestoreWriteOwner } from '../../runtime/piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { abortBridgeSession } from '../agyBridge';
 import * as projectIpc from '../projectIpc';
 import {

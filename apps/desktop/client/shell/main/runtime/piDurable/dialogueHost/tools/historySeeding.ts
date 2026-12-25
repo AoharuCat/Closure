@@ -1,5 +1,5 @@
-import { filterNativeEnhancedConversationHistory } from '../../nativeEnhancedConversation';
-import { encodeNativeImageReference } from '../../nativeGenerationTransport';
+import { filterNativeEnhancedConversationHistory } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { encodeNativeImageReference } from '@closure/pi-runtime-host/runtime/piDurable/nativeGenerationTransport';
 import { IMPORT_API, type ProjectHostState } from '../types/internalHostState';
 import type { PiNativeHistoryMessage, PiNativeUserContent } from '@closure/shared-contracts';
 import type {

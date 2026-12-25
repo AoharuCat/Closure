@@ -19,7 +19,7 @@ import {
   MANUSCRIPT_EXPORT_LIMITS,
   type ManuscriptExportReadPorts,
   type ManuscriptExportRequest,
-} from '../main/fs/manuscriptExportSnapshot';
+} from '@closure/media-research/fs/manuscriptExportSnapshot';
 
 const sha = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
 function observingReadSync(observe: (fd: number, count: number) => void): typeof fs.readSync {

@@ -22,8 +22,8 @@ import {
   applyClosureCodeModeSchema,
   openClosureCodeModeLayer,
   registerCodeModeManifests,
-} from '../../main/runtime/codeMode';
-import type { ClosureCodeModeLayer, CodeModeLocalTool } from '../../main/runtime/codeMode';
+} from '@closure/pi-runtime-host/runtime/codeMode';
+import type { ClosureCodeModeLayer, CodeModeLocalTool } from '@closure/pi-runtime-host/runtime/codeMode';
 import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable';
 
 export const CODEMODE_TEST_ACTOR = 'mr5-codemode-actor';

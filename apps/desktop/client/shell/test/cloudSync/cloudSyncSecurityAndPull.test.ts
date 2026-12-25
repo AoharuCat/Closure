@@ -8,22 +8,22 @@ import {
   assertNotShowcaseSync,
   evaluateProjectCloudSyncPolicy,
   validateLocalOnlyPublicCloudOverride,
-} from '../../main/cloudSync/cloudSyncPolicyGuard';
+} from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import {
   applyCloudSyncPull,
   backfillVisualManifestToRegistry,
   type PullApplierDeps,
 } from '../../main/cloudSync/cloudSyncPullApplier';
-import { CloudSyncVaultStore } from '../../main/cloudSync/cloudSyncVaultStore';
+import { CloudSyncVaultStore } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
 import {
   extractLocalProjectIdFromYaml,
   readLocalSyncState,
-} from '../../main/cloudSync/portableSyncTree';
+} from '@closure/creative-domains/cloudSync/portableSyncTree';
 import {
   CloudSyncError,
   type CloudStorageBackend,
   type VisualManifestV1,
-} from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/types';
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {

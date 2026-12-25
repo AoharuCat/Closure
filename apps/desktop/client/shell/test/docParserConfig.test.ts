@@ -70,7 +70,7 @@ import {
   resetDocParserProbe,
   writeDocParserConfig,
   type DocParserProbeFetcher,
-} from '../main/research/docParserConfigV2';
+} from '@closure/media-research/research/docParserConfigV2';
 import type { DocParserConfig } from '@closure/shared-contracts';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-doc-parser-config');

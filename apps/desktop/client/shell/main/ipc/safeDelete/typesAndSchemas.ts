@@ -19,7 +19,7 @@ import {
 import { getDb } from '@closure/storage-engine/db';
 import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { existsAsync, readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
-import { STUDIO_STATE_RELATIVE, type StudioState } from '../../imageStudio/store';
+import { STUDIO_STATE_RELATIVE, type StudioState } from '@closure/media-research/imageStudio/store';
 
 export const SAFE_DELETE_IPC_CHANNELS = {
   previewImpact: 'delete:preview-impact',

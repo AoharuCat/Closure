@@ -1,4 +1,4 @@
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '../../nativeOperation';
+import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   type NativeLiveToolProducer,
@@ -8,17 +8,17 @@ import {
   qualifyNativeLiveToolProducer,
   qualifyNativeOriginalAnswer,
   qualifyNativeWorkbenchToolProducer,
-} from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   nativeId,
   type NativeOriginalOriginInput,
   type NativeOwnerReadContext,
   sessionRefusal,
 } from '../types/ownerGuards';
-import { readCachedBindingJson } from './bindingJsonCache';
+import { readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 import { isUnansweredChapterLocalRoot } from './unansweredChapterLocalRoot';
 
 export function createOriginalProducerSelector(projectPath: string, actor: string) {

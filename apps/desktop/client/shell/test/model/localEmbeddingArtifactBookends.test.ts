@@ -30,7 +30,7 @@ it('detects an earlier file changing during later hashing and after a verified a
       })(),
   }));
   try {
-    const { verifyArtifactsForLoad } = await import('../../main/model/localEmbedding/artifacts');
+    const { verifyArtifactsForLoad } = await import('@closure/pi-runtime-host/model/localEmbedding/artifacts');
     await expect(verifyArtifactsForLoad(root)).rejects.toMatchObject({ code: 'artifact-invalid' });
     mutateDuringHash = false;
     await writeFile(path.join(root, 'README.md'), 'good');

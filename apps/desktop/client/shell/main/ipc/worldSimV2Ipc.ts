@@ -18,7 +18,7 @@ import type {
 } from '@closure/desktop-agent';
 import * as desktopLocalBff from '../sync';
 import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
-import { assertLocalOnlyPrimary } from '../runtime/modelGateway/localOnlyAdapters';
+import { assertLocalOnlyPrimary } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 import {
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
   WORLD_SIM_UNDERCURRENT_COLLISIONS_MAX_CHARS,
@@ -130,7 +130,7 @@ import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigR
 import {
   isEnhancedSafetyRefusalSignal,
   resolveEnhancedSafetyFallbackModelRef,
-} from '../runtime/piDurable/nativeEnhancedSafetyFallback';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite as assertNotShowcaseSandboxWritePolicy,

@@ -7,18 +7,18 @@ import {
   CodexManagedAuthService,
   type CodexManagedSource,
   type CodexManagedAuthTestPorts,
-} from '../main/runtime/cliBridge/codex/managedAuth';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth';
 import {
   CodexManagedAuthStore,
   type StoredManagedAuth,
-} from '../main/runtime/cliBridge/codex/managedAuthStore';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthStore';
 import {
   applyManagedRefresh,
   exactManagedTransform,
   readManagedDocument,
   type ManagedAuthDocument,
-} from '../main/runtime/cliBridge/codex/managedAuthDocument';
-import { createCodexProfile } from '../main/runtime/cliBridge/codex/profile';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthDocument';
+import { createCodexProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import { dedicatedFixture, dedicatedDocument } from './fixtures/codexDedicatedFixture';
 
 const idToken = (user = 'synthetic-user') =>

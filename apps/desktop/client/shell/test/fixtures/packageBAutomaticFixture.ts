@@ -14,7 +14,7 @@ import {
 import { upsertWorldSubject } from '../../main/db/worldStateRepository';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 /** Real saved prose/project, registry, native originals, accepted publication and
  * receipts. Only the physical model response is bounded offline TEST data. */

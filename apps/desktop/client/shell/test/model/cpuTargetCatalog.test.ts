@@ -5,13 +5,13 @@ import { targets, fixtureCatalogs, withTarget, entry } from './cpuTargetFixtures
 import {
   getEmbeddingRuntimeFiles,
   getOrtComponentFiles,
-} from '../../main/model/localEmbedding/owner/runtimeCatalog';
-import { embeddingRuntimeCatalog } from '../../main/model/localEmbedding/owner/admission';
-import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
-import { createRecipe } from '../../main/model/localEmbedding/recipe';
-import { createTransformersBackend } from '../../main/model/localEmbedding/transformersBackend';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog';
+import { embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import { createTrustedEmbeddingOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import { createRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createTransformersBackend } from '@closure/pi-runtime-host/model/localEmbedding/transformersBackend';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import type { RuntimeBuild } from '../../main/model/localEmbedding/types';
+import type { RuntimeBuild } from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 const native = (files: readonly { path: string }[]) =>
   files.filter((file) => /(?:\.node|\.dll|\.so(?:\.\d+)*|\.dylib)$/i.test(file.path));

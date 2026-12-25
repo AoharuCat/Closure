@@ -32,8 +32,8 @@ import {
   OPENROUTER_STORE_FILENAME,
   OpenRouterStore,
   OpenRouterStoreError,
-} from '../main/auth/openrouter/openrouterStore';
-import { OpenRouterPkceAuth } from '../main/auth/openrouter/pkceAuth';
+} from '@closure/pi-runtime-host/auth/openrouter/openrouterStore';
+import { OpenRouterPkceAuth } from '@closure/pi-runtime-host/auth/openrouter/pkceAuth';
 
 describe('OpenRouterStore Linux Fail-Closed diagnostics & PKCE CJK/openExternal hardening', () => {
   let tmpDir: string;

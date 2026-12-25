@@ -38,7 +38,7 @@ import {
   saveStudioNetworkSettings,
   saveStudioRelayAccount,
   testStudioNetworkSettings,
-} from '../main/imageStudio/studioPreferencesStore';
+} from '@closure/media-research/imageStudio/studioPreferencesStore';
 import {
   STRICT_VAULT_CIPHERTEXT_PREFIX,
   StrictSecretVaultError,

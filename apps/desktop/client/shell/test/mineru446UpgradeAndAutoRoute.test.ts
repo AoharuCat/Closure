@@ -20,20 +20,20 @@ import {
   invalidateProvisionedMineruTiersCache,
   prepareDocParserConfigWrite,
   readDocParserV2View,
-} from '../main/research/docParserConfigV2';
-import { decodeDocumentParseArchive } from '../main/research/documentParseArtifacts';
+} from '@closure/media-research/research/docParserConfigV2';
+import { decodeDocumentParseArchive } from '@closure/media-research/research/documentParseArtifacts';
 import {
   MINERU_ONNX_WEIGHTS_FILES,
   MINERU_RUNTIME_MATRIX,
   resolveMineruRuntimeTarget,
-} from '../main/research/mineruCatalog';
+} from '@closure/media-research/research/mineruCatalog';
 import {
   autoParsePdfWithMineru,
   evaluateMineruCloudEgressPolicy,
   extractPollProgressFingerprint,
   formatOcrTruncationWarning,
 } from '../main/research/mineruAutoRoute';
-import { MineruResourceDownloader } from '../main/research/mineruResourceDownloader';
+import { MineruResourceDownloader } from '@closure/media-research/research/mineruResourceDownloader';
 import { createParseDocumentHandler } from '../main/ipc/toolHandlers/parseDocumentHandlers';
 import { globalDocumentParserPending } from '../main/runtime/piDurable/globalDocumentParserPending';
 
@@ -695,7 +695,7 @@ describe('3-mode auto-route, dual-track/00000 cloud guard, OCR truncation, and P
       rootBindingRevision: 1,
     };
     const { DOCUMENT_PARSE_KEY_SEPARATOR } = await import(
-      '../main/research/documentParseNativeStore'
+      '@closure/media-research/research/documentParseNativeStore'
     );
     const key = `${JSON.stringify(scope)}${DOCUMENT_PARSE_KEY_SEPARATOR}job-sh-1`;
     const job = {
@@ -759,7 +759,7 @@ describe('3-mode auto-route, dual-track/00000 cloud guard, OCR truncation, and P
 
   it('detects provisioned MinerU tiers across userData dual-root and rejects unknown parserVersion', async () => {
     const { detectProvisionedMineruTiersSync, invalidateProvisionedMineruTiersCache } =
-      await import('../main/research/docParserConfigV2');
+      await import('@closure/media-research/research/docParserConfigV2');
     const root = makeTempDir('closure-dual-root-');
     const emptyRes = path.join(root, 'empty-res');
     mkdirSync(emptyRes, { recursive: true });
@@ -812,7 +812,7 @@ describe('3-mode auto-route, dual-track/00000 cloud guard, OCR truncation, and P
 
   it('enforces 00000 sandbox and R18 cloud guard on Web Research PDFs and explicit retry actions', async () => {
     const { throwIfExplicitOnlineCloudBlocked } = await import(
-      '../main/research/mineruCloudEgressPolicy'
+      '@closure/media-research/research/mineruCloudEgressPolicy'
     );
     const { autoParsePdfWithMineru, tryAutoParseWebPdf } = await import(
       '../main/research/mineruAutoRoute'

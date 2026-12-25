@@ -5,7 +5,7 @@ import type {
   ChatGPTActionResult,
   ChatGPTDesktopApi,
 } from '@closure/shared-contracts/contracts/chatgpt';
-import type { ChatGPTService } from '../main/auth/chatgpt/service';
+import type { ChatGPTService } from '@closure/pi-runtime-host/auth/chatgpt/service';
 
 const electron = vi.hoisted(() => ({
   handle: vi.fn(),

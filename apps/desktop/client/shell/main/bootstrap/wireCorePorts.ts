@@ -24,12 +24,12 @@ export { registerUpdateIpc, checkForUpdateOnStartup } from '../ipc/updateIpc';
 export { registerModelProviderIpc } from '../ipc/modelProviderIpc';
 export { registerModelGatewayIpc } from '../ipc/modelGatewayIpc';
 export { registerChatGPTIpc } from '../ipc/chatgptIpc';
-export { ChatGPTFault } from '../auth/chatgpt/errors';
+export { ChatGPTFault } from '@closure/pi-runtime-host/auth/chatgpt/errors';
 export {
   createProductionOpenRouterService,
   type OpenRouterService,
-} from '../auth/openrouter/service';
-export { createAuthProxyAwareFetch } from '../auth/authProxyFetch';
+} from '@closure/pi-runtime-host/auth/openrouter/service';
+export { createAuthProxyAwareFetch } from '@closure/pi-runtime-host/auth/authProxyFetch';
 export { registerOpenRouterIpc } from '../ipc/openrouterIpc';
 export {
   getProductionAgyBridgeRegistry,
@@ -45,16 +45,16 @@ export { installUsageMeteringProduction, registerUsageIpc } from '../ipc/usageIp
 export { registerTextModelReadinessProbeBridge } from '../ipc/preWriteStyleContextBridge';
 export { createProductionEmbeddingSettings } from '../model/embeddingSettingsProduction';
 export { createProductionRerankerResources } from '../model/rerankerResourcesProduction';
-export { createGlobalMaterialRunBudget } from '../model/globalMaterialRunBudget';
+export { createGlobalMaterialRunBudget } from '@closure/pi-runtime-host/model/globalMaterialRunBudget';
 export {
   createH2oResourceService,
   type H2oResourceService,
-} from '../model/localLlama/h2oResourceService';
+} from '@closure/pi-runtime-host/model/localLlama/h2oResourceService';
 export {
   reclaimStaleLocalLlamaLease,
   resolveLocalLlamaLeasePath,
-} from '../model/localLlama/runtimeLease';
-export { setOptionalDecisionLocalRuntimeResolver } from '../model/optionalDecisionRunner';
+} from '@closure/pi-runtime-host/model/localLlama/runtimeLease';
+export { setOptionalDecisionLocalRuntimeResolver } from '@closure/pi-runtime-host/model/optionalDecisionRunner';
 export { registerEmbeddingSettingsIpc } from '../ipc/embeddingSettingsIpc';
 export { registerRerankerResourcesIpc } from '../ipc/rerankerResourcesIpc';
 export { registerLocalLlamaResourcesIpc } from '../ipc/localLlamaResourcesIpc';
@@ -104,8 +104,8 @@ export {
 } from '../runtime/piDurable/globalMaterialOwner';
 export * as globalMaterialNative from '../runtime/piDurable/globalMaterialOwner';
 export * as globalMaterialLegacyReaders from './globalMaterialLegacyState';
-export { disposeAntigravityAcpHostPool } from '../runtime/cliBridge/antigravityAcpHostPool';
-export { configureCodeModeResources } from '../runtime/codeMode/resources';
+export { disposeAntigravityAcpHostPool } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
+export { configureCodeModeResources } from '@closure/pi-runtime-host/runtime/codeMode/resources';
 export * as projectWatcherMod from '../fs/projectWatcher';
 export { stopAssetCardsWatcher } from '../db/assetCardsWatcher';
 export { stopSettingMdWatcher } from '../db/settingMdWatcher';

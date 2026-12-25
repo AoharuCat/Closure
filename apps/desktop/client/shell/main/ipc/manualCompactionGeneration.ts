@@ -4,11 +4,11 @@ import {
   buildCompactionInstructions,
   extractVerbalConstraintsFromSummary,
   extractVerbalConstraintsFromTexts,
-} from '../runtime/lcm/summarizerPrompt';
+} from '@closure/pi-runtime-host/runtime/lcm/summarizerPrompt';
 import {
   captureRoutedNativeOperation,
   runRoutedNativeSessionCompaction,
-} from '../runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 const MANUAL_COMPACTION_TARGET_TOKENS = 2_000;
 

@@ -43,13 +43,13 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) 
   ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: readConfig,
 }));
-vi.mock('../main/research/visionAnalysis', async (original) => ({
-  ...(await original<typeof import('../main/research/visionAnalysis')>()),
+vi.mock('@closure/media-research/research/visionAnalysis', async (original) => ({
+  ...(await original<typeof import('@closure/media-research/research/visionAnalysis')>()),
   prepareVisionImage: prepareImage,
 }));
 // Inject the current Pi physical carrier; the retired protocol facade is not the HTTP executor.
-vi.mock('../main/runtime/piDurable/piTextCarrier', async (original) => ({
-  ...(await original<typeof import('../main/runtime/piDurable/piTextCarrier')>()),
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (original) => ({
+  ...(await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>()),
   generatePiTextAttempt: physical,
 }));
 // The registered attachment, real gateway fallback loop, host and SQLite admission remain installed.

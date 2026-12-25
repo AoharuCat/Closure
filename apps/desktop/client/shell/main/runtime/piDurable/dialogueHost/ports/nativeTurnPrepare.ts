@@ -1,8 +1,8 @@
 import { resolveVerifiedContextWindowTokens } from '../../../cocreationRuntimeHooks';
-import * as localOnlyAdapters from '../../../modelGateway/localOnlyAdapters';
+import * as localOnlyAdapters from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
-import { currentChatgptPlanTurn } from '../../chatgptPlanNative';
-import { resolveAssignmentProviderId } from '../../modelsGateway';
+import { currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import { resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { ATLAS_SYNC_RECIPE_REVISION } from '../../nativeAtlasSyncReview';
 import {
   nativeVisionIntake,
@@ -10,21 +10,21 @@ import {
   parseNativeOperationSnapshot,
   readNativeOperationCapture,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   readRecoveredAuthorQuestion,
   RECOVERED_QUESTION_REVISION,
-} from '../../nativeRecoveredQuestion';
-import { sameRunBudgetBindingBlock } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRecoveredQuestion';
+import { sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   readWorkbenchChildRound,
   WORKBENCH_CHILD_ROUND_ACTION_REVISION,
   WORKBENCH_CHILD_ROUND_BUDGET_REVISION,
   WORKBENCH_CHILD_ROUND_REVISION,
   workbenchChildRoundRequestId,
-} from '../../workbenchChildRounds';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
 import { buildVerifiedGatewayModelInput } from '../hostRuntimeHelpers';
-import { hasRootInteractiveDialogueTool } from '../hostTurnHelpers';
+import { hasRootInteractiveDialogueTool } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/hostTurnHelpers';
 import type { TurnOutcome } from '../types/internalHostState';
 import { nativeId, permitsNativeMode, sessionRefusal } from '../types/ownerGuards';
 import {

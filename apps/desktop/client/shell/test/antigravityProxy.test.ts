@@ -17,7 +17,7 @@ import {
   resetAntigravityProxyCacheForTest,
   resolveAntigravityOutboundProxy,
   resolveAntigravityProxyEnvironment,
-} from '../main/runtime/cliBridge/antigravityProxy';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityProxy';
 import {
   parseGnomeGsettingsProxy,
   parseKdeKioslavercProxy,

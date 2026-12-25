@@ -1,16 +1,16 @@
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { isProjectNativeActive } from '../../nativeActivation';
-import { filterNativeEnhancedConversationHistory } from '../../nativeEnhancedConversation';
+import { isProjectNativeActive } from '@closure/pi-runtime-host/runtime/piDurable/nativeActivation';
+import { filterNativeEnhancedConversationHistory } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 import { assertNativeEnhancedHistoryVisible } from '../../nativeEnhancedVisibility';
 import {
   OPERATION_ORIGIN_REVISION,
   parseNativeConfiguredRole,
   readNativeOperationCapture,
-} from '../../nativeOperation';
-import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { computePostCompactionContextUsage } from '../hostRuntimeHelpers';
 import { readFilteredNativeHistoryPage } from '../preWriteCheckpoint';
-import { filterRefusalRollbackEntries } from '../refusalTurnRollback';
+import { filterRefusalRollbackEntries } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
 import type { TurnOutcome } from '../types/internalHostState';
 import { type ConfiguredOrigin, nativeId, sessionRefusal } from '../types/ownerGuards';
 import {

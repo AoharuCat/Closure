@@ -42,8 +42,8 @@ import {
   readAtlasOuterProducer,
 } from '../main/atlas/agentOperationRecords';
 import type { AtlasStoredOuterRow } from '../main/atlas/agentOperationRecords';
-import type { ClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
 

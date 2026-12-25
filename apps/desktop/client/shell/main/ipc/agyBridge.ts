@@ -11,14 +11,14 @@ import fsp from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { isSafePath } from '@closure/shell-core/core/pathGuard';
-import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
-import { sweepStaleAcpEphemeralWorkspaces } from '../runtime/cliBridge/antigravityAcpEphemeralIsolation';
+import { resolveDefaultAgyRealHome } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityHostHome';
+import { sweepStaleAcpEphemeralWorkspaces } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpEphemeralIsolation';
 import {
   claimAgyOwnedWorkingDirectory,
   releaseAgyOwnedWorkingDirectory,
   spawnQualifiedAgy,
-} from '../runtime/cliBridge/antigravityLaunch';
-import { afterRestrictedAgyPipeClose } from '../runtime/cliBridge/antigravityRestrictedLaunch';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityLaunch';
+import { afterRestrictedAgyPipeClose } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityRestrictedLaunch';
 import { fileURLToPath } from 'node:url';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {

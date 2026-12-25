@@ -5,13 +5,13 @@ import path from 'node:path';
 import { createModels } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { GitRestoreNativeLocator, GitRestoreResult } from '@closure/shared-contracts';
-import { openClosurePiStorage } from './storage';
-import { openClosurePiDurableRuntime } from './factory';
+import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import { writeNativeRestoreCheckpoint } from './nativeRestoreReceipt';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
+import { writeNativeRestoreCheckpoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 
 const fileOf = (projectPath: string) =>
   path.join(projectPath, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite');

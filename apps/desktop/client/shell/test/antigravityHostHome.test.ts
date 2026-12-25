@@ -21,7 +21,7 @@ vi.mock('@closure/shell-core/logger', () => ({
 import {
   resolveDefaultAgyRealHome,
   resolvePrivateProfileHostHome,
-} from '../main/runtime/cliBridge/antigravityHostHome';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityHostHome';
 
 let root: string;
 

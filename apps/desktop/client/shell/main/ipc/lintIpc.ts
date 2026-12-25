@@ -77,16 +77,16 @@ import {
   writeLintChapterLedger,
 } from '@closure/desktop-agent';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { runOptionalDecision } from '../model/optionalDecisionRunner';
+import { runOptionalDecision } from '@closure/pi-runtime-host/model/optionalDecisionRunner';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { ModelResolutionError } from '@closure/shell-core/core/modelResolutionPort';
-import { resolveModel } from '../runtime/modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   deriveOneShotRequestId,
   mapThinkingControlToNative,
   oneShotResultToTextResponse,
   runRoutedNativeOneShot,
-} from '../runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
 import { randomUUID } from 'node:crypto';
 import { assertSafePath, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';

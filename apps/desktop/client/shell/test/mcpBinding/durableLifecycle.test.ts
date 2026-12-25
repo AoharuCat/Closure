@@ -9,8 +9,8 @@
 import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
 import { LeafOccurrenceConflictError } from '../../main/runtime/piDurable';
-import { McpCatalogError } from '../../main/mcp/catalog';
-import type { CatalogToolEntry } from '../../main/mcp/catalog';
+import { McpCatalogError } from '@closure/pi-runtime-host/mcp/catalog';
+import type { CatalogToolEntry } from '@closure/pi-runtime-host/mcp/catalog';
 import {
   BINDING_ACTOR,
   countServerToolCalls,
@@ -26,7 +26,7 @@ import {
   waitForPidExit,
 } from './bindingFixture';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import type { McpProjectService } from '../../main/mcp/service';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
 
 const SERVER_ID = 'echo-srv';
 const SESSION = 'sess-lifecycle';

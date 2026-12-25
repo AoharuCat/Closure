@@ -18,7 +18,7 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 
 export interface DeferredVoid {

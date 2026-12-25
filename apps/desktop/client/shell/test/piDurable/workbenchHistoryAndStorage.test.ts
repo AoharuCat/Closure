@@ -3,11 +3,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Json } from '@closure/shared-contracts';
 import type { Message } from '@earendil-works/pi-ai';
-import type { LcmAssembleResult } from '../../main/runtime/lcm/assemble';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import type { LcmAssembleResult } from '@closure/pi-runtime-host/runtime/lcm/assemble';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import {
   archiveWorkbenchLegacyReview,
   migrateWorkbenchHistory,
@@ -17,14 +17,14 @@ import { WorkbenchDraftStore } from '../../main/runtime/piDurable/workbenchDraft
 import {
   readWorkbenchMessageTarget,
   readWorkbenchMessageReceipt,
-} from '../../main/runtime/piDurable/workbenchMessages';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 import {
   recordWorkbenchAnswer,
   recordWorkbenchQuestion,
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from '../../main/runtime/piDurable/workbenchAuthority';
-import { workbenchLcmMessages } from '../../main/runtime/piDurable/workbenchLcm';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
+import { workbenchLcmMessages } from '@closure/pi-runtime-host/runtime/piDurable/workbenchLcm';
 
 describe('workbenchHistory', () => {
   const opened: BetterSqliteAdapter[] = [];

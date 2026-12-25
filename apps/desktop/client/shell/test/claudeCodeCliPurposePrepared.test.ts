@@ -8,7 +8,7 @@ import {
   type CliTurnCallbacks,
 } from '@closure/shared-contracts';
 import { parseDeconFactsSegmentResponse } from '../main/decon/p1Extract';
-import { claudeStructuredOutput } from '../main/runtime/cliBridge/claudeCode/structuredOutput';
+import { claudeStructuredOutput } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/structuredOutput';
 import {
   formatResponse,
   preparedPurposeFixture,

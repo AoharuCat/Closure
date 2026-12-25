@@ -15,7 +15,7 @@ import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
   type StoredApplyPlanCandidate,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import {
   buildInquiryApplyPlanCandidates,
   stageInquiryApplyPlan,

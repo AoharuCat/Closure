@@ -11,17 +11,17 @@ import {
 import {
   resolveInquiryRunTrackExecutionContext,
   type InquiryRunTrackExecutionContext,
-} from './deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent } from './eventBus';
-import { syncNodeStatusFromCards } from './inquiryStateSync';
-import { MAX_CARD_DELIVERY_BYTES, verifySealedCardOnDisk } from './markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { syncNodeStatusFromCards } from '@closure/creative-domains/runtime/deepInquiry/inquiryStateSync';
+import { MAX_CARD_DELIVERY_BYTES, verifySealedCardOnDisk } from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import type { RunSisterCardsBatchResult } from './sisterNetwork';
-import { truncateUtf8WithNotice } from './sisterPromptUtf8';
+import { truncateUtf8WithNotice } from '@closure/creative-domains/runtime/deepInquiry/sisterPromptUtf8';
 import {
   isDeepInquiryStoreOpen,
   type DeepInquirySqliteStore,
   type StoredInquiryRunConfig,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 export interface DeepInquiryScopedTrackInput {
   readonly allowAdult?: boolean;

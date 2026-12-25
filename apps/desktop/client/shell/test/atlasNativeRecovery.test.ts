@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { saveProject } from '../main/sync';
 import { createEmptyAtlas, serializeAtlasDocument } from '@closure/shared-contracts/atlas';
-import type { BetterSqliteTransactionContext } from '../main/runtime/piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { fixture } from './atlasNative.fixture';
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;

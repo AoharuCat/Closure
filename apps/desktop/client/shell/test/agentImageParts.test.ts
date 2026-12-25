@@ -41,7 +41,7 @@ vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn, info: vi.fn(), error: vi.fn() }),
 }));
 
-import { prepareVisionImage } from '../main/research/visionAnalysis';
+import { prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import {
   IMAGE_RELAY_CEILING_MS,
   IMAGE_RELAY_PROMPT,
@@ -49,7 +49,7 @@ import {
   installAgentImagePartsCore,
   resolveImageParts as resolveKernel,
 } from '../main/ipc/agentImageParts';
-import type { NativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import type { NativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 // ── Fixtures ──
 

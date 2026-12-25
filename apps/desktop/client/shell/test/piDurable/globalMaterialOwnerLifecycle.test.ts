@@ -13,13 +13,13 @@ import path from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import * as factory from '../../main/runtime/piDurable/factory';
-import * as schema from '../../main/runtime/piDurable/hostSchema';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import * as schema from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   CLOSURE_PI_HOST_SCHEMA_VERSION,
   applyClosurePiHostSchema,
-} from '../../main/runtime/piDurable/hostSchema';
+} from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   adoptGlobalMaterialOwner,
   bootstrapGlobalMaterialOwner,
@@ -33,20 +33,20 @@ import {
   type GlobalMaterialOwnerRuntime,
   type GlobalMaterialRoots,
 } from '../../main/runtime/piDurable/globalMaterialOwner';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   OwnerFence,
   OwnerRejectedError,
   FenceViolationError,
-} from '../../main/runtime/piDurable/ownerFence';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
+} from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import { readNativeWorkbenchTaskOrigin } from '../../main/runtime/piDurable/nativeWorkbenchTaskOrigin';
-import { openClosurePiStorage } from '../../main/runtime/piDurable/storage';
+import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
 import {
   sealProjectWritesForRestore,
   withProjectLock,
 } from '@closure/storage-engine/fs/projectWriteLock';
-import { createNativeRestoreWriteOwner } from '../../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   boot,
   fixture,

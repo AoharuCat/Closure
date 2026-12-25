@@ -1,13 +1,13 @@
 import type {
   NativeExternalOwnerValidation,
   NativeToolResultReceipt,
-} from '../../../cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   externalAuthorityMatches,
   externalAuthorityRowMatches,
-} from '../../externalAuthoritySnapshot';
-import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '../../nativeOriginalRequestWitness';
-import { assertWorkbenchExternalSuccessor } from '../../workbenchExternalSuccessor';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { assertWorkbenchExternalSuccessor } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExternalSuccessor';
 import { assertNativeHttpSuccessorInTx } from '../guards/httpSuccessorGuard';
 import { assertNativeToolSourceInTx } from '../guards/toolSourceGuard';
 import type { ProjectHostState } from '../types/internalHostState';

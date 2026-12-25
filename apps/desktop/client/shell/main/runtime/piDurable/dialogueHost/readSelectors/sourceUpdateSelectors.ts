@@ -1,37 +1,37 @@
 import { createHash } from 'node:crypto';
 import type { ModelRef, PiNativeOperationRef, ResolvedModel } from '@closure/shared-contracts';
-import { readNativeBranchOrigin } from '../../nativeBranchOrigin';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { MODEL_RETRY_REVISION } from '../../nativeModelRetry';
+import { readNativeBranchOrigin } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { MODEL_RETRY_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import {
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, type NativeToolProducer } from '../../nativeOperationTool';
 import {
   qualifyNativeOriginalAnswer,
   qualifyNativeOriginalConsumedSystem,
-} from '../../nativeOriginalRequestWitness';
-import { readTurnControls } from '../../piBlobStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 import {
   isPlainObject,
   parseAttemptRunBudgetHold,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   type NativeSourceUpdateArtifact,
   readNativeSourceUpdateInTx,
   sourceUpdateModelConfigSha256,
 } from '../../sourceUpdateActions';
-import { readSourceUpdateActionHistoryInTx } from '../../sourceUpdateResumeFacts';
+import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import {
   type NativeSourceUpdateAnswer,
   reconstructNativeEnhancedSourceUpdateWorld,
   reconstructNativeSourceUpdateWorld,
 } from '../../sourceUpdateWorld';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { assertConfiguredRoleControls, sessionRefusal } from '../types/ownerGuards';
 

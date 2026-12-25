@@ -10,13 +10,13 @@ import {
   importOrtComponent,
   type EmbeddingRuntimeAdmission,
   type OrtComponentAdmission,
-} from '../../../main/model/localEmbedding/owner/admission';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import {
   createTrustedEmbeddingOwner,
   createNodeComponentOwner,
-} from '../../../main/model/localEmbedding/owner/factory';
-import { createEmbeddingWorkerService } from '../../../main/model/localEmbedding/owner/services';
-import { parseWorkerConfiguration } from '../../../main/model/localEmbedding/owner/services';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import { createEmbeddingWorkerService } from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
+import { parseWorkerConfiguration } from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 
 const hostCalibrated = embeddingRuntimeCatalog()?.checksumCalibrated === true;

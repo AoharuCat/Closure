@@ -15,13 +15,13 @@ import {
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,
-} from '../runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   ModelCapabilityProbeDeniedError,
   loadModelCapabilityProbeStore,
   runExplicitModelCapabilityProbe,
   type RunModelCapabilityProbeInput,
-} from '../runtime/modelGateway/modelCapabilityProbeService';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelCapabilityProbeService';
 import {
   createDomainActionRegistrar,
   type DomainActionContext,

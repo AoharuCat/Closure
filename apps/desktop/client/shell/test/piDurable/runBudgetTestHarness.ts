@@ -22,9 +22,9 @@ import type {
   ClosureDialogueHost,
   ClosureDialogueHostOptions,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 
 export const RB_KEY_ID = 'rb-fixture-key';

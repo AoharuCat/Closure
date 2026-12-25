@@ -18,16 +18,16 @@ import {
   SearchBoostEngineError,
   type ProviderQueryOpts,
   type SearchBoostHttpFn,
-} from '../main/research/searchBoostEngines';
+} from '@closure/media-research/research/searchBoostEngines';
 import type {
   SearchBoostHttpInit,
   SearchBoostResponse,
-} from '../main/research/searchBoostTransport';
+} from '@closure/media-research/research/searchBoostTransport';
 import {
   createSearchBoostRunBounds,
   searchBoostHttp,
   type SearchBoostInnerFetch,
-} from '../main/research/searchBoostTransport';
+} from '@closure/media-research/research/searchBoostTransport';
 import { EngineGate } from '@closure/shell-core/research/netGuard';
 
 // ── Fixture transport ──

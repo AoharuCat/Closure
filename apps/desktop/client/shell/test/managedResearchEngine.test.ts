@@ -14,7 +14,7 @@ import {
   resolveManagedResearchEngineBinaryPath,
   searchViaManagedEngine,
   stopManagedResearchEngine,
-} from '../main/research/managedResearchEngine';
+} from '@closure/media-research/research/managedResearchEngine';
 
 class FakeChildProcess extends EventEmitter {
   readonly stdin = new PassThrough();

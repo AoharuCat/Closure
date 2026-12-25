@@ -102,7 +102,7 @@ import {
   DECON_THINKING_TOKEN_FACTOR,
   estimateDeconCost,
   type DeconEstimateThinkingSlot,
-} from '../decon/deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 import {
   cancelInflightDeconPipeline,
   DeconJobGoneError,
@@ -114,7 +114,7 @@ import {
   registerInflightDeconPipeline,
   type DeconPipelineHandle,
 } from '../decon/deconRun';
-import type { DeconGenerateText } from '../decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   prepareDeconNativeOperation,
   cancelDeconNativeOperation,
@@ -124,7 +124,7 @@ import {
 import { runDeconP1a } from '../decon/p1Dictionary';
 import { runDeconP1b } from '../decon/p1Extract';
 import { runDeconP1c } from '../decon/p1Aggregate';
-import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from '../decon/p1ScopedStore';
+import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from '@closure/creative-domains/decon/p1ScopedStore';
 import { runDeconP2 } from '../decon/p2Canon';
 import { runDeconP3a } from '../decon/p3Label';
 import {
@@ -147,7 +147,7 @@ import {
   runDeconP5SceneAnnotation,
 } from '../decon/p5Output';
 import { runDeconP6 } from '../decon/p6Craft';
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import { sendDeconProgress } from './deconNotify';
 import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
 import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';

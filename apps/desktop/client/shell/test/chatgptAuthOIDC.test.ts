@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { createChatGPTOIDCVerifier } from '../main/auth/chatgpt/oidc';
-import { AUTH_ORIGIN, AUTHORIZE_URL, TOKEN_URL } from '../main/auth/chatgpt/types';
+import { createChatGPTOIDCVerifier } from '@closure/pi-runtime-host/auth/chatgpt/oidc';
+import { AUTH_ORIGIN, AUTHORIZE_URL, TOKEN_URL } from '@closure/pi-runtime-host/auth/chatgpt/types';
 
 let pair: Awaited<ReturnType<typeof generateKeyPair>>;
 beforeAll(async () => {

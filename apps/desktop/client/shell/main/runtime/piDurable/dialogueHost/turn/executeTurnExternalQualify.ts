@@ -1,13 +1,13 @@
-import { assertCliInvocationCapabilities } from '../../../cliBridge/nativeExternalTurn';
-import { nativeReleaseConsent } from '../../../cliBridge/nativeReleaseGuard';
+import { assertCliInvocationCapabilities } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { nativeReleaseConsent } from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import {
   assertCliExecutionSelection,
   getCliProviderAdapter,
   qualifyCliExecution,
-} from '../../../cliBridge/providerRegistry';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import type { GatewayModelHardLimits } from '../../modelsGateway';
-import { resolveEffectiveTurnThinking } from '../turnThinkingControl';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import type { GatewayModelHardLimits } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { resolveEffectiveTurnThinking } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
 import {
   type NativeTurnControls,
   type ProjectHostState,

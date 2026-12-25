@@ -45,15 +45,15 @@ export { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRe
 import type {
   TavernCarrierCallOptions,
   TavernStreamReplacedNotice,
-} from '../runtime/tavernCompat/carrier';
-import { notifyStreamReplacedRetryEvent } from '../runtime/tavernCompat/carrier/refusalRetryHelpers';
-import type { TavernDecisionRunner } from '../runtime/tavernCompat/compiler';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier';
+import { notifyStreamReplacedRetryEvent } from '@closure/creative-domains/runtime/tavernCompat/carrier/refusalRetryHelpers';
+import type { TavernDecisionRunner } from '@closure/creative-domains/runtime/tavernCompat/compiler';
 import {
   createDefaultTavernDecisionRunner,
   deriveSafeTavernProjectId,
   isProjectTavernArmed,
-} from '../runtime/tavernCompat/store';
-import { broadcastTavernEventToWindows } from '../runtime/tavernCompat/store/runtimeSupport';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { broadcastTavernEventToWindows } from '@closure/creative-domains/runtime/tavernCompat/store/runtimeSupport';
 import { getActiveTavernCompatRuntime } from './tavernCompatIpc';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveImageParts } from './agentImageParts';
@@ -67,16 +67,16 @@ import {
   releaseProbeSafe,
 } from './modelGatewayBreakerSafe';
 import { getLogger } from '@closure/shell-core/logger';
-import { runRoutedHostContextOneShot } from '../runtime/piDurable/nativeOneShotRouting';
+import { runRoutedHostContextOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   isEnhancedSafetyRefusalSignal,
   resolveEnhancedSafetyFallbackModelRef,
-} from '../runtime/piDurable/nativeEnhancedSafetyFallback';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
 import {
   classifyPiTextFailure as classifyGenerationFailure,
   generatePiTextAttempt,
   type PiTextCarrierContext,
-} from '../runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   assertNotShowcaseSandboxBilling,
   resolveProjectEffectiveRatingTrack,
@@ -95,8 +95,8 @@ import {
   resolveModel,
   resolveRerankModel,
   resolveSummaryModel,
-} from '../runtime/modelGateway/modelResolution';
-import * as localPolicy from '../runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import * as localPolicy from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   fallbackErrorReason,
   loopModelFor,
@@ -105,7 +105,7 @@ import {
   scopeLocalOnlyTextPayload,
   tavernSecondaryFallbackModel,
   textProjectPath,
-} from '../runtime/modelGateway/localOnlyAdapters';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 const logger = getLogger();
 export {
   ModelResolutionError,

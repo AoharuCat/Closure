@@ -70,16 +70,16 @@ import {
   OpenRouterPkceAuth,
   computeS256CodeChallenge,
   generatePkcePair,
-} from '../main/auth/openrouter/pkceAuth';
+} from '@closure/pi-runtime-host/auth/openrouter/pkceAuth';
 import {
   OPENROUTER_STORE_FILENAME,
   OpenRouterStore,
-} from '../main/auth/openrouter/openrouterStore';
+} from '@closure/pi-runtime-host/auth/openrouter/openrouterStore';
 import {
   createOpenRouterService,
   parseOpenRouterDecisionModels,
   type OpenRouterConfigPort,
-} from '../main/auth/openrouter/service';
+} from '@closure/pi-runtime-host/auth/openrouter/service';
 import { registerOpenRouterIpc } from '../main/ipc/openrouterIpc';
 
 async function assertPortReleased(port: number): Promise<void> {

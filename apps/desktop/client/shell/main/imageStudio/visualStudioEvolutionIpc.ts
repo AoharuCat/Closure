@@ -45,19 +45,19 @@ import {
   runDirectorToolDirect,
   runImageOpDirect,
   type DirectVisualOpDeps,
-} from './visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   deleteFullPromptPreset,
   deletePromptBlock,
   listPromptBlocksAndPresets,
   saveFullPromptPreset,
   savePromptBlock,
-} from './visualPromptPresetsStore';
+} from '@closure/media-research/imageStudio/visualPromptPresetsStore';
 import type {
   VisualPipelineAnlasReader,
   VisualPipelineItemExecutor,
   VisualPipelineService,
-} from './visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 
 export interface RegisterVisualStudioEvolutionIpcOptions {
   readonly getProfileDir: () => string;

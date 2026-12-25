@@ -4,8 +4,8 @@ import type { CliTurnInput } from '@closure/shared-contracts';
 import {
   createClaudeImageTransport,
   type ClaudeImageTransportOptions,
-} from '../main/runtime/cliBridge/claudeCode/imageTransport';
-import type { ClaudeOriginalImage } from '../main/runtime/cliBridge/claudeCode/imageRequestBody';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageTransport';
+import type { ClaudeOriginalImage } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageRequestBody';
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {

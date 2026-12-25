@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeStoredConflicts } from '../../main/cloudSync/cloudSyncMergeResolver';
+import { writeStoredConflicts } from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
 import {
   CloudSyncScheduler,
   DEFAULT_CLOUD_SYNC_BUSY_RETRY_MS,
@@ -10,9 +10,9 @@ import {
   DEFAULT_CLOUD_SYNC_MAX_WAIT_MS,
   DEFAULT_CLOUD_SYNC_SHUTDOWN_BUDGET_MS,
   type CloudSyncSchedulerEngineAdapter,
-} from '../../main/cloudSync/cloudSyncScheduler';
-import { writeLocalSyncState } from '../../main/cloudSync/portableSyncTree';
-import { CLOUD_SYNC_SCHEMA_VERSION } from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/cloudSyncScheduler';
+import { writeLocalSyncState } from '@closure/creative-domains/cloudSync/portableSyncTree';
+import { CLOUD_SYNC_SCHEMA_VERSION } from '@closure/creative-domains/cloudSync/types';
 import { createMainShutdownCoordinator } from '../../main/lifecycle/mainShutdownCoordinator';
 
 vi.mock('electron', () => ({

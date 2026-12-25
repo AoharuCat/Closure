@@ -58,7 +58,7 @@ import {
   registerMaterial,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
+import { registerInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import {
   executeMaterialSourceReplacement,

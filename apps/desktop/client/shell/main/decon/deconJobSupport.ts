@@ -18,7 +18,7 @@ import { derivedRelPathForMaterial, getGlobalMaterialsRoot } from '../db/materia
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { splitParagraphBlocks } from '../ipc/toolHandlers/materialIngest';
 import { getLogger } from '@closure/shell-core/logger';
-import { isFullBookScope, resolveJobTargetChapters } from './deconScope';
+import { isFullBookScope, resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
 
 function readDerivedTextLocal(material: Material): string | null {
   const derivedRel = derivedRelPathForMaterial(material);

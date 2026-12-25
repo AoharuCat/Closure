@@ -184,7 +184,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   getDeepReadingDetail,
   listDeepReadingSessions,
@@ -194,7 +194,7 @@ import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   resolveInquiryDbPath,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

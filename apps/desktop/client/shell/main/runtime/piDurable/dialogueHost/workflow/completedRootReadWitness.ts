@@ -3,9 +3,9 @@ import {
   nativeConsumedFileStateSchema,
 } from '../../../nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { qualifyNativeOriginalAnswer } from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';

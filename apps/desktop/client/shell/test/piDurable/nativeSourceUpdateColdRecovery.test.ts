@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import type { ModelRef, ResolvedModel } from '@closure/shared-contracts';
-import { resolveModel } from '../../main/runtime/modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import type { Conversation } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   readNativeOperationCapture,
   captureNativeOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { getDb } from '@closure/storage-engine/db';
 import { readSourceUpdateStageState } from '../../main/runtime/sourceUpdates/sourceUpdateProducer';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
@@ -50,7 +50,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,
@@ -150,8 +150,8 @@ import {
   readNativeSourceUpdateDetached,
   findNativeSourceUpdatesDetached,
 } from '../../main/runtime/piDurable/sourceUpdateRead';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   allowed: string[] = [];
 afterEach(async () => {
@@ -346,8 +346,8 @@ async function prepareWorld(
 function native(root: string) {
   return new Database(path.join(root, '.closure/runtime/pi-durable.sqlite'), { readonly: true });
 }
-vi.mock('../../main/runtime/piDurable/factory', async (original) => {
-  const module = await original<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (original) => {
+  const module = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...module,
     openClosurePiDurableRuntime: async (

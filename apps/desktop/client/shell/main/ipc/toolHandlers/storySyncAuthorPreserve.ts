@@ -24,7 +24,7 @@ import {
 import {
   resolveLockedSpansForMarkdown,
   verifyMainLockedSegmentsPreserved,
-} from '../../runtime/deepInquiry/branchTextMergeAdapter';
+} from '@closure/creative-domains/runtime/deepInquiry/branchTextMergeAdapter';
 
 type ObjRec = Record<string, unknown>;
 type ObjMergeRes = { ok: true; merged: ObjRec } | { ok: false; reason: string };

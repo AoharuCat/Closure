@@ -57,7 +57,7 @@ import {
 import { searchCraft } from '../../db/closureCraftRetrieval';
 import { queryApprovedCraftTerms } from '../../db/closureCraftTermRepository';
 import { queryDeconReportSummaries } from '@closure/storage-engine/db/closure-decon';
-import { formatDeconCanonSearchLines } from './deconCanonSearchSummary';
+import { formatDeconCanonSearchLines } from '@closure/creative-domains/runtime/deepInquiry/deconCanonSearchSummary';
 import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import { listLatestArcSummaries } from '../../db/arcSummaryRepository';
@@ -119,7 +119,7 @@ import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const ALLOWED_CHAPTER_IDS_MAX = CLOSURE_CHAPTER_IDS_MAX;
 

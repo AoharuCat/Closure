@@ -1,11 +1,11 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { OwnerFence, OwnerRejectedError } from '../../main/runtime/piDurable/ownerFence';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { OwnerFence, OwnerRejectedError } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import {
   ModelAdmissionDeniedError,
   PiGatewayServices,
-} from '../../main/runtime/piDurable/gatewayServices';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 
 // ── MR-3 D1 S-04（E-D02）：owner fence 真实两进程 child runner ──
 //
@@ -221,7 +221,7 @@ describe.skipIf(!DB || !OUT)('pi-durable fresh-process child runner (S-04)', () 
         { NO_RETRY_NO_COMPACTION, makeFauxModels },
         { BACKGROUND_CONTEXT },
       ] = await Promise.all([
-        import('../../main/runtime/piDurable/factory'),
+        import('@closure/pi-runtime-host/runtime/piDurable/factory'),
         import('./piDurableFixture'),
         import('@earendil-works/chord/context'),
       ]);

@@ -17,8 +17,8 @@ import {
   NATIVE_CHAPTER_SOURCE_BASIS,
 } from '../../../agent/src/nodes/native-chapter-operation';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,

@@ -1,5 +1,5 @@
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
-import { createNativePipelineOperation } from './nativePipelineOperation';
+import { createNativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { installCraftDistillLlmCore, type CraftDistillGenerateText } from './craftDistillPipeline';
 
 export const CRAFT_DISTILL_DEFAULT_MAX_TOKENS = 8192;

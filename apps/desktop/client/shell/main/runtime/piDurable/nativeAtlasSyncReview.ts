@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { registerL3RuntimePorts } from '@closure/shell-core/core/l3RuntimePorts';
 import {
   atlasSyncCompletedLocatorSchema,
   atlasSyncCoverageSchema,
@@ -46,34 +47,34 @@ import {
 import {
   hasWholeChapterReadMetadata,
   queryRoleChapterReadOccurrences,
-} from './nativeChapterReadHelpers';
-import { PREPARATION_ORIGIN_MEMO, type NativeHttpPreparedInput } from './nativePreparationWitness';
-import type { NativeOriginalRequestBookend } from './nativeOriginalRequestBookend';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterReadHelpers';
+import { PREPARATION_ORIGIN_MEMO, type NativeHttpPreparedInput } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import {
   qualifyNativeAcceptedToolProducer,
   qualifyNativeOriginalAnswer,
   qualifyNativeOriginalConsumedSystem,
-} from './nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   isBoundedReadonlyToolId,
   isChapterReadToolId,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { readNativeAtlasOwnerSourcesInTx } from './dialogueHost/readSelectors/detachedOwnerReaders';
-import { ATLAS_SYNC_RECIPE_REVISION } from './nativeRecipeConstants';
+import { ATLAS_SYNC_RECIPE_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
 export { ATLAS_SYNC_RECIPE_REVISION };
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import type { ClosurePiDurableRuntime } from './factory';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { assertWorkbenchInheritedEffect } from './workbenchInheritance';
-import { WORKBENCH_ANSWER_KIND, WORKBENCH_QUESTION_KIND } from './workbenchAuthority';
+import { WORKBENCH_ANSWER_KIND, WORKBENCH_QUESTION_KIND } from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import {
   producerCaptureSchema,
   atlasSyncApplyProofSchema,
   type AtlasSyncProducerCapture,
   type AtlasSyncApplyProof,
-} from './nativeAtlasSyncProof';
-export { atlasSyncApplyProofSchema } from './nativeAtlasSyncProof';
-export type { AtlasSyncProducerCapture, AtlasSyncApplyProof } from './nativeAtlasSyncProof';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
+export { atlasSyncApplyProofSchema } from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
+export type { AtlasSyncProducerCapture, AtlasSyncApplyProof } from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
 const sha = atlasSyncShaSchema,
   id = z.string().min(1).max(4096),
   positive = z.number().int().positive();
@@ -1140,3 +1141,9 @@ function readQualifiedAtlasSyncReviewInTx(
     };
   return { status: 'qualified-no-impact', evidence };
 }
+registerL3RuntimePorts({
+  piDurableHttpInputObservers: {
+    recordAtlasSyncHttpInputInTx: (tx, witness, protocol, body, prepared) =>
+      recordAtlasSyncHttpInputInTx(tx as never, witness, protocol, body, prepared as never),
+  },
+});

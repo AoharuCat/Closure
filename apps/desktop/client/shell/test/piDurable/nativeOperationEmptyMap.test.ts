@@ -8,16 +8,16 @@ import { setTaskSlotResolver } from '@closure/desktop-agent';
 import type { PiNativeOperationOneShotInput } from '@closure/shared-contracts';
 import '../durableGatewayNativeWorkflowFixture'; // exact finite offline configuration, never account settings
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { captureNativeModelRetry } from '../../main/runtime/piDurable/nativeModelRetry';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { captureNativeModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
 const runtimes = vi.hoisted(
-  () => new Map<string, import('../../main/runtime/piDurable/factory').ClosurePiDurableRuntime>(),
+  () => new Map<string, import('@closure/pi-runtime-host/runtime/piDurable/factory').ClosurePiDurableRuntime>(),
 );
-vi.mock('../../main/runtime/piDurable/factory', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -29,7 +29,7 @@ vi.mock('../../main/runtime/piDurable/factory', async (original) => {
     },
   };
 });
-import { discardNeverAdmittedTurnIdentity } from '../../main/runtime/piDurable/nativeEmptyOperationMap';
+import { discardNeverAdmittedTurnIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeEmptyOperationMap';
 
 const ref = { keyId: 'durable-chapter-fixture', modelId: 'bounded-chapter' };
 const projects: string[] = [];

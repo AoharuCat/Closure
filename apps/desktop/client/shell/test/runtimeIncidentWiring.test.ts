@@ -15,14 +15,14 @@ import {
 import { createWebSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWikiReadHandler } from '../main/ipc/toolHandlers/wikiHandlers';
 import { EngineGate } from '@closure/shell-core/research/netGuard';
-import { WIKI_SITE_PRESETS } from '../main/research/wikiSites';
+import { WIKI_SITE_PRESETS } from '@closure/media-research/research/wikiSites';
 import {
   clearRuntimeIncidentListenersForTests,
   emitRuntimeIncident,
   registerRuntimeIncidentListener,
 } from '@closure/shell-core/observability/incidentSink';
 import { createRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
-import { TavernSandboxManager } from '../main/runtime/tavernCompat/sandbox/sandboxManager';
+import { TavernSandboxManager } from '@closure/creative-domains/runtime/tavernCompat/sandbox/sandboxManager';
 
 const NORMAL_PROJECT = path.resolve('/tmp/closure-w2-incident-normal');
 const SANDBOX_PROJECT = path.resolve('/tmp/showcase-sandbox/00000-demo');

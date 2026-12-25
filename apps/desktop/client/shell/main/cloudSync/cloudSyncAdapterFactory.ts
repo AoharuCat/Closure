@@ -1,20 +1,20 @@
 import type * as C from '@closure/shared-contracts';
-import { createDefaultGitConfig } from './cloudSyncGitVault';
-import { type CloudSyncDnsResolver, classifyEndpoint } from './cloudSyncNetworkGuard';
+import { createDefaultGitConfig } from '@closure/creative-domains/cloudSync/cloudSyncGitVault';
+import { type CloudSyncDnsResolver, classifyEndpoint } from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
 import {
   type CloudSyncRemoteAdapter,
   type RemoteProjectTarget,
   createS3RemoteAdapter,
 } from './cloudSyncRemoteAdapter';
-import type { CloudSyncVaultStore, StoredCloudSyncConfig } from './cloudSyncVaultStore';
+import type { CloudSyncVaultStore, StoredCloudSyncConfig } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
 import { type GitRemoteAdapterOptions, createGitRemoteAdapter } from './gitBackend';
 import {
   GitHubDeviceOAuthManager,
   createPrivateGitHubRepository,
   verifyGitHubRepository,
-} from './gitHubApiClient';
-import { createS3Backend } from './s3Backend';
-import * as T from './types';
+} from '@closure/creative-domains/cloudSync/gitHubApiClient';
+import { createS3Backend } from '@closure/creative-domains/cloudSync/s3Backend';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 type SettingsCmd<A extends C.CloudSyncSettingsCommand['action']> = Extract<
   C.CloudSyncSettingsCommand,

@@ -6,15 +6,15 @@ import type { ResolvedModel, TavernPresetAsset } from '@closure/shared-contracts
 import {
   executeWithTavernCompatIfArmed,
   type TavernCarrierExecutionMetadata,
-} from '../main/runtime/tavernCompat/carrier/tavernCarrierOrchestrator';
-import { computeSha256Hex } from '../main/runtime/tavernCompat/l1';
-import { compileTavernPrompt } from '../main/runtime/tavernCompat/l1/promptManager';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/tavernCarrierOrchestrator';
+import { computeSha256Hex } from '@closure/creative-domains/runtime/tavernCompat/l1';
+import { compileTavernPrompt } from '@closure/creative-domains/runtime/tavernCompat/l1/promptManager';
 import {
   _setGlobalTavernBindingPathForTest,
   cloneDefaultTavernBinding,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
-} from '../main/runtime/tavernCompat/store';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {

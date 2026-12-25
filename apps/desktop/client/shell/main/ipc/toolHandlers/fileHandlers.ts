@@ -1821,7 +1821,7 @@ async function loadInquiryMaterialIndexReadonly(
 ): Promise<InquiryMaterialIndex> {
   try {
     const { withExistingDeepInquiryStoreReadonly } = await import(
-      '../../runtime/deepInquiry/sqliteStore'
+      '@closure/creative-domains/runtime/deepInquiry/sqliteStore'
     );
     const {
       collectDeepInquiryAdultScope,

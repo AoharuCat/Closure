@@ -88,7 +88,7 @@ import {
   type InboxAttachmentIpcDeps,
   type InboxAttachmentIpcHandlers,
 } from '../main/ipc/toolHandlers/parseDocumentHandlers';
-import { loadAttachmentMeta } from '../main/research/attachmentMeta';
+import { loadAttachmentMeta } from '@closure/media-research/research/attachmentMeta';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 

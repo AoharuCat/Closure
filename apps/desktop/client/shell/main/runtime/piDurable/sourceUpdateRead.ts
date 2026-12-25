@@ -1,8 +1,8 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { readSourceUpdateActionHistoryInTx } from './sourceUpdateResumeFacts';
+import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import { projectSourceUpdateLastResult } from './sourceUpdateResultProjection';
-import { MODEL_RETRY_REVISION } from './nativeModelRetry';
-import { openNativeReadonlyStorage } from './nativeReadonlySnapshot';
+import { MODEL_RETRY_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
+import { openNativeReadonlyStorage } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -24,17 +24,17 @@ import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from './runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   OPERATION_REVISION,
   OPERATION_ORIGIN_REVISION,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
-import { readTurnControls } from './piBlobStore';
-import { nativeEnhancedRole, type NativeEnhancedAttemptBinding } from './nativeEnhancedAttempts';
-import { readNativeEnhancedGoalState } from './nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { nativeEnhancedRole, type NativeEnhancedAttemptBinding } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { readNativeSourceUpdateInTx, SOURCE_UPDATE_ACTION_KIND } from './sourceUpdateActions';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const fail = (reason: string): never => {
   throw new Error(`native-source-update-${reason}`);

@@ -1,12 +1,12 @@
-import { isClosurePiRuntimeAdapterClosed } from '../../factory';
-import { bindNativeEnhancedBudget } from '../../nativeEnhancedBudget';
-import type { NativeConfiguredRole } from '../../nativeOperation';
+import { isClosurePiRuntimeAdapterClosed } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
+import type { NativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   readRunBudgetFromBindingJson,
   RUN_BUDGET_DOMAIN_SCAN_LIMIT,
   scanConversationRunBudgetDomains,
-} from '../../runBudget';
-import { REFUSAL_ROLLBACK_OMIT_KIND } from '../refusalTurnRollback';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { REFUSAL_ROLLBACK_OMIT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
 import {
   type NativeTurnControls,
   type ProjectHostState,

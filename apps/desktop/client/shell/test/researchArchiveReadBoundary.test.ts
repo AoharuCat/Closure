@@ -6,7 +6,7 @@ vi.mock('@closure/desktop-agent', () => ({
     recordUnqualifiedResearchArchiveInput: observed.incomplete,
   }),
 }));
-vi.mock('../main/runtime/piDurable/nativeResearchManifest', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest', () => ({
   bindNativeResearchQueryResult: observed.bind,
 }));
 import { researchArchiveRead } from '../main/ipc/toolHandlers/researchArchiveRead';

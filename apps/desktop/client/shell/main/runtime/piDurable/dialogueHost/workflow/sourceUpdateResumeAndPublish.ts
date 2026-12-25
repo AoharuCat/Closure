@@ -1,15 +1,15 @@
 import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { assertQualifiedSourceReadsCurrent } from '../../../../fs/sourceObserver';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
-import { currentCommitSeq } from '../../hostFacts';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { currentCommitSeq } from '@closure/pi-runtime-host/runtime/piDurable/hostFacts';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   executeNativeOperationTool,
   nativeSourceHash,
   nativeSourceJson,
 } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   assertNativeSourceUpdateCurrentInTx,
   type NativeSourceUpdateArtifact,
@@ -22,8 +22,8 @@ import {
   SOURCE_UPDATE_RESUME_KIND,
   SOURCE_UPDATE_RESUME_RESULT_KIND,
   type SourceUpdateResumePlan,
-} from '../../sourceUpdateResumeFacts';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   readNativeSourceUpdateAxisCompletionsDetached,
   validateSourceUpdateRead,

@@ -8,14 +8,14 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { files, targets } from './cpuTargetFixtures';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
+import { createTrustedEmbeddingOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
 import {
   createEmbeddingWorkerService,
   parseWorkerConfiguration,
-} from '../../main/model/localEmbedding/owner/services';
-import { createWorkerEndpoint } from '../../main/model/localEmbedding/owner/worker';
-import { GTE_GRAPH_BYTES } from '../../main/model/localEmbedding/owner/rerankProxy';
-import { RuntimeBroker } from '../../main/model/localEmbedding/owner/broker';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
+import { createWorkerEndpoint } from '@closure/pi-runtime-host/model/localEmbedding/owner/worker';
+import { GTE_GRAPH_BYTES } from '@closure/pi-runtime-host/model/localEmbedding/owner/rerankProxy';
+import { RuntimeBroker } from '@closure/pi-runtime-host/model/localEmbedding/owner/broker';
 import {
   PROTOCOL,
   routeOf,
@@ -24,8 +24,8 @@ import {
   type ReplyMessage,
   type TransportEvent,
   type WorkMessage,
-} from '../../main/model/localEmbedding/owner/protocol';
-import { LocalRerankerProvider } from '../../main/model/localReranker/provider';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
+import { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import { LocalRerankCleanupError } from '@closure/shell-core/model/localReranker/types';
 import { EmbeddingSettings } from '../../main/model/embeddingSettings';
 import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
@@ -33,8 +33,8 @@ import { RerankerResources } from '../../main/model/rerankerResources';
 import type {
   ArtifactStoreOptions,
   ArtifactStoreSnapshot,
-} from '../../main/model/localEmbedding/artifactStore';
-import type { UtilityLauncher } from '../../main/model/localEmbedding/owner/transports';
+} from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import type { UtilityLauncher } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 import type { VectorIntegrationOwner } from '../../main/db/vectorIntegration';
 
 function deferred() {
@@ -57,7 +57,7 @@ const tiny = vi.hoisted(() => ({
   'tokenizer_config.json': '{}',
   'special_tokens_map.json': '{}',
 }));
-vi.mock('../../main/model/localReranker/catalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localReranker/catalog', async () => {
   const { createHash } = await import('node:crypto');
   return {
     GTE_MODEL: 'TEST/gte',
@@ -69,10 +69,10 @@ vi.mock('../../main/model/localReranker/catalog', async () => {
     })),
   };
 });
-vi.mock('../../main/model/localEmbedding/owner/runtimeCatalog', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog', () => ({
   getEmbeddingRuntimeCatalogs: () => state.catalogs,
 }));
-vi.mock('../../main/model/localEmbedding/artifacts', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifacts', () => ({
   verifyArtifactsForLoad: async (directory: string) => ({ directory, async assertUnchanged() {} }),
 }));
 vi.mock('../../main/db/vectorIntegration', () => ({
@@ -90,9 +90,9 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
     throw new Error('TEST no HTTP');
   },
 }));
-vi.mock('../../main/model/localEmbedding/artifactStore', async (importOriginal) => {
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifactStore', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../../main/model/localEmbedding/artifactStore')>();
+    await importOriginal<typeof import('@closure/pi-runtime-host/model/localEmbedding/artifactStore')>();
   const { ARTIFACT_ID: embedArtifactId } = await import(
     '@closure/storage-engine/model/localEmbedding/catalog'
   );

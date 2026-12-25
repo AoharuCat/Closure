@@ -11,7 +11,7 @@ import {
   ocrPdfPagesWithNativeOcr,
   resetNativeOcrCapabilityCacheForTest,
   resolveNativeOcrVia,
-} from '../main/research/nativeOcr';
+} from '@closure/media-research/research/nativeOcr';
 
 afterEach(() => {
   resetNativeOcrCapabilityCacheForTest();

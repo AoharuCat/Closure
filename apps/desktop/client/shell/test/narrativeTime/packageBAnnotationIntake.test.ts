@@ -7,7 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { loadAgentPrompt, renderTemplate } from '@closure/desktop-agent';
 import { upsertWorldSubject } from '../../main/db/worldStateRepository';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeSourceUpdateAction,
   parseNativeSourceUpdateArtifact,
@@ -15,8 +15,8 @@ import {
   sourceUpdatePromptVariables,
 } from '../../main/runtime/piDurable/sourceUpdateActions';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 
 afterEach(async () => {
   await disposeNativeAxisCompletionFixtures();

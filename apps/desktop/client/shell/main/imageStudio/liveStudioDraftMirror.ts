@@ -43,7 +43,7 @@ import {
   isVisualStylePackAdultOnly,
   lookupProjectIdByDir,
   normalizeVisualPathKey,
-} from './visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,

@@ -31,32 +31,32 @@ import { upsertVisualAsset } from '@closure/storage-engine/db/visualRegistryRepo
 import {
   clearImageConnectionUnknown,
   isImageConnectionUnknown,
-} from '../main/imageStudio/imageOperationConnection';
+} from '@closure/media-research/imageStudio/imageOperationConnection';
 import { buildCoverCompositeHtml } from '../main/imageStudio/visualCoverAndPosterRenderer';
-import { proposeCoverCompositionSchemes } from '../main/imageStudio/visualDirectorEngine';
+import { proposeCoverCompositionSchemes } from '@closure/media-research/imageStudio/visualDirectorEngine';
 import {
   buildProjectEvolutionGraph,
   diffEvolutionNodes,
   mutateEvolutionBranch,
   runDirectorToolDirect,
   runImageOpDirect,
-} from '../main/imageStudio/visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   buildNovelAiDispatchRequest,
   estimateNextItemAnlasCost,
   extractProposalDispatchExtras,
-} from '../main/imageStudio/visualPipelineExecutionHelpers';
+} from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
 import {
   estimateVisualProposalCost,
   VisualPipelineService,
-} from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   deleteFullPromptPreset,
   deletePromptBlock,
   listPromptBlocksAndPresets,
   saveFullPromptPreset,
   savePromptBlock,
-} from '../main/imageStudio/visualPromptPresetsStore';
+} from '@closure/media-research/imageStudio/visualPromptPresetsStore';
 import {
   allowWritableProjectRoot,
   revokeWritableProjectRoot,

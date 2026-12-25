@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => ({
       keyId: 'owned',
@@ -20,7 +20,7 @@ import {
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 it.each(['discussion', 'execution'] as const)(
   'captures and parses a real new %s author intake token without deriving a workbench grant',
   (mode) => {

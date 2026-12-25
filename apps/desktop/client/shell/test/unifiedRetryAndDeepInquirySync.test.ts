@@ -21,8 +21,8 @@ import {
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../main/runtime/deepInquiry/sqliteStore';
-import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   runSisterCardsBatch,
   sendSteerMessageToSister,
@@ -30,7 +30,7 @@ import {
 import {
   DynamicRequestLeaseTracker,
   setDeepInquiryModelDriverForTests,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   createInquiryRun,
   getInquiryRunDetail,

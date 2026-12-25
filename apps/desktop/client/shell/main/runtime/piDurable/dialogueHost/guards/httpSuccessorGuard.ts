@@ -1,26 +1,26 @@
 import type { Json, PiInvocationCarrier } from '@closure/shared-contracts';
 import type { Message, ToolCall } from '@earendil-works/pi-ai';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { NativeHttpBoundaryReceipt } from '../../../cliBridge/nativeExternalTurn';
+import type { NativeHttpBoundaryReceipt } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   externalAuthorityMatches,
   externalAuthorityRowMatches,
-} from '../../externalAuthoritySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
 import {
   externalTargetMatchesSelection,
   hasHttpInvocationHardLimits,
-} from '../../externalInvocationFacts';
-import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { assertWorkbenchExecutionSuccessor } from '../../workbenchExecutionSuccessor';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { assertWorkbenchExecutionSuccessor } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExecutionSuccessor';
 import {
   assertNativeToolLoadoutDelta,
   assertWorkbenchExternalSuccessor,
   readWorkbenchExternalSuccessorWindow,
-} from '../../workbenchExternalSuccessor';
-import { captureWorkbenchInputOrigin, readWorkbenchInputOrigin } from '../../workbenchInputOrigin';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchExternalSuccessor';
+import { captureWorkbenchInputOrigin, readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 import { type ProjectHostState, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 
 /** Read-only proof of a new native generation after one settled HTTP tool batch. */

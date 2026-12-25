@@ -30,7 +30,7 @@ import { scanSettingMdInventory } from '@closure/storage-engine/db/settingMdPath
 import { parseSettingMd } from '@closure/storage-engine/db/settingMd';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import * as vectors from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { rmBestEffort } from './rmBestEffort';
 import * as nativeFiles from '@closure/storage-engine/fs/nativeConsumedFiles';

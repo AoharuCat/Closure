@@ -22,7 +22,7 @@ import type {
   ResolvedModel,
 } from '@closure/shared-contracts';
 import { rmBestEffort } from './piDurableFixture';
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('unexpected HTTP dispatch');
@@ -42,15 +42,15 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { readNativeOriginalRequestWitness } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readNativeOriginalRequestWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import type {
   NativeExternalTurn,
   NativeExternalOwnerValidation,
   NativeToolSourceFact,
-} from '../../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   __getAgentImagePartsCoreForTest,
   __setAgentImagePartsCoreForTest,

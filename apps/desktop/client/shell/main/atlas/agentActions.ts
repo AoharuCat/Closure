@@ -36,23 +36,23 @@ import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import type { ToolHandlerContext, ToolExecuteResponse } from '../ipc/toolHandlers/types';
 import { workbenchEffectTargets } from '@closure/shell-core/core/workbenchEffects';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   parseNativeLiveToolOccurrence,
   qualifyNativeAuthorToolProducer,
   qualifyNativeWorkbenchToolProducer,
-} from '../runtime/piDurable/nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { assertWorkbenchInheritedEffect } from '../runtime/piDurable/workbenchInheritance';
 import {
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from '../runtime/piDurable/workbenchAuthority';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import type { AtlasNativeDelivery } from './nativeActions';
 
 export type AtlasAgentToolContext = ToolHandlerContext;

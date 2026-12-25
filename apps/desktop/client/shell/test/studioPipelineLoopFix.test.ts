@@ -48,21 +48,21 @@ import {
   planImageOperation,
   type ImagePlanningInput,
   type ImagePlanningNativePorts,
-} from '../main/imageStudio/imageOperationPlanning';
-import { resolveLockedVisualStylePack } from '../main/imageStudio/lockedStylePackHelper';
+} from '@closure/media-research/imageStudio/imageOperationPlanning';
+import { resolveLockedVisualStylePack } from '@closure/media-research/imageStudio/lockedStylePackHelper';
 import {
   assessVisualOpportunities,
   proposeCoverCompositionSchemes,
-} from '../main/imageStudio/visualDirectorEngine';
+} from '@closure/media-research/imageStudio/visualDirectorEngine';
 import {
   buildProjectEvolutionGraph,
   diffEvolutionNodes,
   forkEvolutionNode,
-} from '../main/imageStudio/visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   createControlledVisualPipelineExecutor,
   VisualPipelineService,
-} from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   allowWritableProjectRoot,
   revokeWritableProjectRoot,

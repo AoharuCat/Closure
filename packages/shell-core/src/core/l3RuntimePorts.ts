@@ -15,6 +15,7 @@ import type {
   EffectiveRatingTrack,
   EnhancedPolicyTrack,
   GenerateTextPayload,
+  GoalVerdict,
   ModelFallbackSwitchEvent,
   ModelRef,
   NativeDialoguePorts,
@@ -31,7 +32,7 @@ import type {
   TextGenerationRequest,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import type { GenerationDelta } from '@closure/model-protocols';
+import type { BridgeSessionOpenInput, GenerationDelta } from '@closure/model-protocols';
 import { getHostPlatformAdapter } from '../platform/adapter';
 import type { HostOpenDialogOptions } from '../platform/adapter/types';
 import { resolveHostPathsPort } from './hostPathsPort';
@@ -125,6 +126,18 @@ export interface L3VectorEmbeddingProvider<
   ): Promise<L3VectorEmbeddingResult>;
 }
 
+export interface L3BridgeCallRecord {
+  id: number;
+  toolId: string;
+  arguments?: unknown;
+  ok: boolean;
+  output?: string;
+  error?: string;
+  metadata?: Record<string, unknown>;
+  gate?: 'face' | 'policy' | 'self-review';
+  at: number;
+}
+
 /** Structural mirror of L6 `ipc/agyBridge.ts#BridgeSessionRecord`. */
 export interface L3BridgeSessionRecord {
   transport?: 'pipe' | 'http';
@@ -150,18 +163,21 @@ export interface L3BridgeSessionRecord {
   pipeName: string;
   token: string;
   abortController: AbortController;
-  callRecords: unknown[];
-  callListener?: (record: unknown) => void;
+  callRecords: L3BridgeCallRecord[];
+  callListener?: (record: L3BridgeCallRecord) => void;
   callOwner?: string;
   presentResult: { called: boolean; awaiting: boolean | undefined; summary?: string; at?: number };
   createdAt: number;
   lastActivityAt: number;
-  [key: string]: unknown;
+  inFlightCalls: number;
 }
 
 /** Structural mirror of L6 `ipc/agyBridge.ts#AgyBridgeRegistry`. */
 export interface L3AgyBridgeRegistry {
-  openSession(input: Record<string, unknown>): { pipeName: string; token: string };
+  openSession(input: BridgeSessionOpenInput & Record<string, unknown>): {
+    pipeName: string;
+    token: string;
+  };
   getSession(sessionId: string): L3BridgeSessionRecord | undefined;
   getByToken(token: string): L3BridgeSessionRecord | undefined;
   activeSessions(): L3BridgeSessionRecord[];
@@ -185,7 +201,7 @@ export interface L3ClippedParamDiagnostic {
   param: string;
   originalValue: unknown;
   reason: string;
-  protocol: string;
+  protocol: 'openai' | 'openai-chatgpt' | 'google' | 'anthropic' | 'cli';
   modelId?: string;
 }
 
@@ -202,9 +218,27 @@ export interface L3RefusalRetryBudget {
   totalUsed: number;
 }
 
+export type L3RefusalDetectedVia =
+  | 'none'
+  | 'protocol_fast_path'
+  | 'multilingual_fast_path'
+  | 'semantic_goal_verdict'
+  | 'heuristic_soft_refusal';
+
+export interface L3TavernBridgeDiagnostics {
+  readonly protocol: 'openai' | 'google' | 'anthropic';
+  readonly virtualUrl: string;
+  readonly lanesTraversed: readonly string[];
+  readonly tamperedHostIgnored: boolean;
+  readonly tamperedHeadersDropped: readonly string[];
+  readonly upstreamStatus: number;
+  readonly l2PromptReadyApplied: boolean;
+  readonly elapsedMs: number;
+}
+
 export interface L3TavernStreamReplacedNotice {
   readonly reason: string;
-  readonly detectedVia: string;
+  readonly detectedVia: L3RefusalDetectedVia;
   readonly streamedChunkCount: number;
   readonly escalatingTo: 'same-model' | 'tavern-compat' | 'tagged-direct' | 'tvd';
   readonly stage?: L3RefusalRetryStage;
@@ -224,7 +258,7 @@ export interface L3TavernCarrierExecutionMetadata {
   readonly replacedSlots: readonly string[];
   readonly relaxedAuditDimensions: readonly string[];
   readonly clippedParams: readonly L3ClippedParamDiagnostic[];
-  readonly bridgeDiagnostics?: unknown;
+  readonly bridgeDiagnostics?: L3TavernBridgeDiagnostics;
   readonly escalatedToTavernCompat: boolean;
   readonly sameModelRetriesUsed?: number;
   readonly backgroundBreakOnlyRescueUsed?: boolean;
@@ -233,15 +267,21 @@ export interface L3TavernCarrierExecutionMetadata {
   readonly interceptedDraftDiscarded: boolean;
 }
 
+export interface L3RefusalEscalationDecision {
+  readonly verdict: GoalVerdict;
+  readonly detectedVia: L3RefusalDetectedVia;
+  readonly interceptAndDiscardFromHistory: boolean;
+  readonly shouldEscalateToTavernCompat: boolean;
+  readonly secondaryFallback: TavernEscalationFallback;
+  readonly reason: string;
+  readonly requiresStreamReplacedNotice: boolean;
+}
+
 export interface L3TavernSecondaryFallbackContext {
   readonly originalRequest: TextGenerationRequest;
   readonly resolved: ResolvedModel;
   readonly policyTrack: EnhancedPolicyTrack;
-  readonly decision: {
-    readonly requiresStreamReplacedNotice: boolean;
-    readonly secondaryFallback: TavernEscalationFallback;
-    readonly [key: string]: unknown;
-  };
+  readonly decision: L3RefusalEscalationDecision;
   readonly failedResponse?: TextGenerationResponse;
   readonly failedError?: unknown;
 }
@@ -267,10 +307,10 @@ export interface L3TavernCarrierCallOptions {
   ) => Promise<TextGenerationResponse>;
   readonly deps?: {
     readonly onCommitAssistantMessage?: (
-      message: unknown,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      message: any,
       response: TextGenerationResponse,
     ) => void;
-    readonly [key: string]: unknown;
   };
 }
 

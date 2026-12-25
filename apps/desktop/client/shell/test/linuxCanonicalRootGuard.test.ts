@@ -6,7 +6,7 @@ import {
   assertPathChainLinkFreeUnderBase,
   getDefaultLinuxCanonicalRoots,
   isLinkFreeDirectoryUnderCanonicalRoot,
-} from '../main/model/linuxCanonicalRootGuard';
+} from '@closure/pi-runtime-host/model/linuxCanonicalRootGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 function trySymlink(target: string, linkPath: string, type: 'dir' | 'file' = 'dir'): boolean {

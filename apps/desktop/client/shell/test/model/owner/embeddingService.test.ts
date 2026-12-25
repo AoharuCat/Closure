@@ -1,17 +1,17 @@
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createEmbeddingWorkerService } from '../../../main/model/localEmbedding/owner/services';
-import { createRecipe } from '../../../main/model/localEmbedding/recipe';
+import { createEmbeddingWorkerService } from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
+import { createRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import {
   LocalEmbeddingError,
   type EmbeddingInput,
   type RuntimeBuild,
-} from '../../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   PROTOCOL,
   type ObservationPayload,
   type WorkMessage,
-} from '../../../main/model/localEmbedding/owner/protocol';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
 
 // Fixed module-boundary fixtures only. No real Transformers/native/model import is qualified.
 const controls = vi.hoisted(() => ({
@@ -29,7 +29,7 @@ const controls = vi.hoisted(() => ({
   module: Object.freeze({ controlled: true }),
   capability: Object.freeze({ controlled: 'opaque fixture' }),
 }));
-vi.mock('../../../main/model/localEmbedding/owner/admission', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/admission', () => ({
   async admitEmbeddingRuntime(directory: string, signal: AbortSignal) {
     controls.calls.push(['admit', directory, signal]);
     return { ...controls.capability, build: controls.build };
@@ -39,7 +39,7 @@ vi.mock('../../../main/model/localEmbedding/owner/admission', () => ({
     return controls.module;
   },
 }));
-vi.mock('../../../main/model/localEmbedding/transformersBackend', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/transformersBackend', () => ({
   createTransformersBackend(importer: () => Promise<unknown>) {
     controls.calls.push(['backend']);
     return {

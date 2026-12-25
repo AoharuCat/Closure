@@ -18,17 +18,17 @@ import type {
 import type { Context } from '@earendil-works/chord/context';
 import type { Conversation, Extension } from '@earendil-works/pi-durable';
 import type { ImageOperationProjectService } from '../../../../imageStudio/imageOperation';
-import type { McpProjectService } from '../../../../mcp';
-import type { ExternalAuthoritySnapshot } from '../../externalAuthoritySnapshot';
-import type { ClosurePiDurableRuntime } from '../../factory';
-import type { GatewayModelHardLimits, GatewayModelsHandle } from '../../modelsGateway';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp';
+import type { ExternalAuthoritySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import type { GatewayModelHardLimits, GatewayModelsHandle } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type { createNativeAuthorActionWriter } from '../../nativeAuthorActionWrite';
-import type { NativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import type { NativeConfiguredRole } from '../../nativeOperation';
-import type { NativeToolRoundObservation } from '../../nativeToolRoundEvidence';
-import type { SourceUpdateResumePlan } from '../../sourceUpdateResumeFacts';
-import type { NativeToolRoundScope } from '../../toolErrorRounds';
-import type { AdmittedTurnFacts } from '../guards/admittedTurnFacts';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import type { NativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import type { NativeToolRoundObservation } from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
+import type { SourceUpdateResumePlan } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import type { NativeToolRoundScope } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
+import type { AdmittedTurnFacts } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/guards/admittedTurnFacts';
 
 /** per-project 持有态（一个 host 实例一个项目；跨项目调用拒绝）。 */
 export interface ProjectHostState {

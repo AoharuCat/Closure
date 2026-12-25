@@ -8,7 +8,7 @@ import {
   projectEntry,
   readPartText,
   registerBlobRefs,
-} from '../../main/runtime/lcm';
+} from '@closure/pi-runtime-host/runtime/lcm';
 import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable';
 import {
   compactOnce,

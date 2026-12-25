@@ -23,7 +23,7 @@ import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
 import {
   hasActiveDeepWork,
   onProjectDeepWorkDrained,
-} from '../runtime/deepInquiry/multiOpenConcurrency';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
 import {
   addWatchedProjectDir,
   clearAllLiveWatchedProjectAssociations,
@@ -141,7 +141,7 @@ import {
 } from '@closure/desktop-agent';
 // MR-3 D2：项目关闭/切换收口 per-project pi-durable dialogue host（best-effort；租约 TTL 兜底）。
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { getLogger } from '@closure/shell-core/logger';
 import {
   admitRegisteredProjectIdentity,

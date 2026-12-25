@@ -1,21 +1,21 @@
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { resolveCliTurnMode } from '../../../cliBridge/consent';
+import { resolveCliTurnMode } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   assertCliInvocationCapabilities,
   NativeExternalFallbackConfigurationError,
   NativeExternalTurn,
-} from '../../../cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   assertCliExecutionSelection,
   getCliProviderAdapter,
   qualifyCliExecution,
   registerActiveCliTurn,
-} from '../../../cliBridge/providerRegistry';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { externalTargetMatchesSelection } from '../../externalInvocationFacts';
-import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../../modelsGateway';
-import { RUN_BUDGET_TASK_HOLD_SCAN_LIMIT } from '../../runBudget';
-import { resolveEffectiveTurnThinking } from '../turnThinkingControl';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { externalTargetMatchesSelection } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { RUN_BUDGET_TASK_HOLD_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { resolveEffectiveTurnThinking } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
 import type { ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { isPiTextCarrierProtocol } from '@closure/desktop-agent';
 import { ProtocolCapabilityError } from '@closure/model-protocols';
@@ -114,7 +114,7 @@ export function createExecuteTurnExternalBind(
       adapter,
       {
         protocol:
-          resolved.protocol as import('../../externalInvocationFacts').ExternalInvocationTarget['protocol'],
+          resolved.protocol as import('@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts').ExternalInvocationTarget['protocol'],
         executable: resolved.cliExecutable ?? '',
         ...(resolved.cliConfigRef ? { configRef: resolved.cliConfigRef } : {}),
         keyId: input.modelRef.keyId,

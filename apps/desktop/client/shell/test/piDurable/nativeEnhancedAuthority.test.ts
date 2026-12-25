@@ -28,7 +28,7 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
     throw new Error('no credentials in fixture');
   },
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => {
       if (ref.keyId === 'judge') {
@@ -56,8 +56,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { rmBestEffort } from './piDurableFixture';
 

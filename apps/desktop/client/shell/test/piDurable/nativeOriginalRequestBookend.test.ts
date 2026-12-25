@@ -9,7 +9,7 @@ const transport = vi.hoisted(() => ({ generate: undefined as (() => unknown) | u
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => ({
       ...ref,
@@ -28,8 +28,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import * as factory from '../../main/runtime/piDurable/factory';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   captureNativeOriginalRequestBookendForProject,
   captureResearchToolParentForProject,
@@ -40,7 +40,7 @@ import {
   captureNativeOriginalRequestBookend,
   type NativeOriginalRequestBookend,
   type NativeOriginalRequestParent,
-} from '../../main/runtime/piDurable/nativeOriginalRequestBookend';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';

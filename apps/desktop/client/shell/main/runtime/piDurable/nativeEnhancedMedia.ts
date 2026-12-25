@@ -11,18 +11,18 @@ import {
   piNativeImageReferenceEnvelopeSchema,
 } from '@closure/shared-contracts';
 import { readImageAssetFile } from '../../fs/imageAssetSource';
-import { prepareOriginalVisionImage, sniffImageFormat } from '../../research/imageSniff';
-import { nativeDecisionIdentity } from './nativeDecisionIdentity';
-import { encodeNativeImageReference } from './nativeGenerationTransport';
-import { nativeContentRatingQuestions } from './nativeContentRatingRubric';
-import type { FrozenDecisionSelection, NativeEnhancedCapture } from './nativeEnhancedCapture';
-import type { NativeEnhancedGoalState } from './nativeEnhancedGoalStore';
-import { NativeDecisionExecutionError } from './nativeDecisionHttp';
+import { prepareOriginalVisionImage, sniffImageFormat } from '@closure/media-research/research/imageSniff';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
+import { encodeNativeImageReference } from '@closure/pi-runtime-host/runtime/piDurable/nativeGenerationTransport';
+import { nativeContentRatingQuestions } from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingRubric';
+import type { FrozenDecisionSelection, NativeEnhancedCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { NativeDecisionExecutionError } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp';
 import type { NativeEnhancedClassificationPolicy } from './nativeEnhancedClassification';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,
-} from '../../model/localLlama/owner';
+} from '@closure/pi-runtime-host/model/localLlama/owner';
 
 export interface NativeEnhancedMedia {
   readonly text: string;

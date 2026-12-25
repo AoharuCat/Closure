@@ -26,12 +26,12 @@ import {
   validateOptionalVisualToolExecutablePath,
   type OptionalLocalVisualToolManager,
   type OptionalVisualToolPathValidationDeps,
-} from './optionalLocalVisualTools';
+} from '@closure/media-research/imageStudio/optionalLocalVisualTools';
 import {
   checkLinuxVulkanPrecheck,
   type LinuxVulkanPrecheckDeps,
   type VulkanPrecheckStatus,
-} from './linuxVulkanPrecheck';
+} from '@closure/media-research/imageStudio/linuxVulkanPrecheck';
 import { bindVisualAssetUse } from '@closure/storage-engine/db/visualRegistryRepository';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { reportProjectDocumentSaved } from '../fs/sourceObserver';
@@ -42,11 +42,11 @@ import {
   transcodeImageToFormat,
   wipePngMetadataAndStealthSync,
   type PublishOutputImageFormat,
-} from './visualPixelCodec';
+} from '@closure/media-research/imageStudio/visualPixelCodec';
 import type {
   PosterPackAvatarSlot,
   RunVisualPublishPipelineDependencies,
-} from './visualPublishService';
+} from '@closure/media-research/imageStudio/visualPublishService';
 
 async function runUpscalerProcess(
   executablePath: string,

@@ -13,14 +13,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   prepareTavernAttempt,
   type TavernAttemptPrepContext,
-} from '../main/runtime/tavernCompat/carrier/carrierAttemptPrep';
-import { prepareCliTavernTurn } from '../main/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
-import { adaptTavernParams, computeSha256Hex } from '../main/runtime/tavernCompat/l1';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierAttemptPrep';
+import { prepareCliTavernTurn } from '@closure/creative-domains/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
+import { adaptTavernParams, computeSha256Hex } from '@closure/creative-domains/runtime/tavernCompat/l1';
 import {
   cloneDefaultTavernBinding,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
-} from '../main/runtime/tavernCompat/store';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {

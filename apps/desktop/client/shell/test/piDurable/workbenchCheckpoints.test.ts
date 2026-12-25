@@ -12,9 +12,9 @@ import {
   isGitRepo,
   statusCount,
 } from '@closure/storage-engine/fs/gitOperations';
-import { WorkbenchCheckpoints } from '../../main/runtime/piDurable/workbenchCheckpoints';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import { WorkbenchCheckpoints } from '@closure/pi-runtime-host/runtime/piDurable/workbenchCheckpoints';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 const opened: BetterSqliteAdapter[] = [];
 beforeEach(() => {
   vi.resetAllMocks();

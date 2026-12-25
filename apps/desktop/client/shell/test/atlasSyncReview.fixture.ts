@@ -98,8 +98,8 @@ import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigR
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import { rmBestEffort } from './rmBestEffort';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';

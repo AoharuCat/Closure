@@ -10,17 +10,17 @@ import type {
   HookCallback,
 } from '@closure/claude-cli-sdk';
 import type { CliTurnInput, CliTurnCallbacks, PiNativeToolSpec } from '@closure/shared-contracts';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   createClaudeProfile,
   type ClaudeProfile,
-} from '../main/runtime/cliBridge/claudeCode/environment';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
 import {
   abortError,
   type OwnedClaudeProcesses,
-} from '../main/runtime/cliBridge/claudeCode/process';
-import type { ClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import type { ClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibility';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
+import type { ClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import type { ClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibility';
 
 class Queue implements AsyncIterable<SDKMessage> {
   private values: SDKMessage[] = [];

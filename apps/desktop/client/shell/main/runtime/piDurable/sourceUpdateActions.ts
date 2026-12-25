@@ -1,4 +1,4 @@
-import { readSourceUpdateActionHistoryInTx } from './sourceUpdateResumeFacts';
+import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import { createHash } from 'node:crypto';
 import {
   loadAgentPrompt,
@@ -20,7 +20,7 @@ import {
   type PiNativeOperationRef,
   type PiNativeToolSpec,
 } from '@closure/shared-contracts';
-import { resolveModel } from '../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   workbenchSourceUpdatePacketSchema,
   workbenchSourceUpdatePrepareInputSchema,
@@ -46,10 +46,10 @@ import {
   readNativeOperationCapture,
   parseNativeConfiguredRole,
   type NativeOperationCapture,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject } from './runBudget';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import path from 'node:path';
 
 import {
@@ -61,7 +61,7 @@ import {
   readNativeSourceUpdateInTx,
   type NativeSourceUpdateArtifact,
   type SourceUpdateAnnotationIdentities,
-} from './sourceUpdateKinds';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateKinds';
 export {
   SOURCE_UPDATE_ACTION_KIND,
   SOURCE_UPDATE_CLAIM_KIND,

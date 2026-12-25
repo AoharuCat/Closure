@@ -62,8 +62,8 @@ import {
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
 import { captureNativeOriginalRequestBookendForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   readWorkbenchRecallSnapshot,
   readRetainedWorkbenchRecallEvidence,

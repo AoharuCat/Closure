@@ -62,7 +62,7 @@ import {
   readSpatialFogExtension,
 } from '../../../../../packages/shared-contracts/src/atlas/travel-calibration';
 import { validateAtlasWorkspace } from '../../../../../packages/shared-contracts/src/atlas/validation';
-import { readManagedAtlasAsset } from '../main/atlas/managedAssets';
+import { readManagedAtlasAsset } from '@closure/creative-domains/atlas/managedAssets';
 import { admitRegisteredProjectIdentity } from '../main/bootstrap/identityMigrationStartup';
 import { readCharacterGraphAvatars } from '../main/characterGraph/avatars';
 import { listAssets } from '@closure/storage-engine/db/assetRepository';
@@ -104,7 +104,7 @@ import { seedShowcaseMaterialAndDecon } from '../main/ipc/showcaseSandboxSeed';
 import { loadShowcaseDirectorSeed } from '../main/ipc/showcaseVisualDirectorSeed';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerWorldCustomTablesIpc } from '../main/ipc/worldIpc';
-import { readQualifiedReadContextFacts } from '../main/runtime/piDurable/readQualifiedReadContextFacts';
+import { readQualifiedReadContextFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
 import { rmBestEffort } from './rmBestEffort';
 
 function countBodyChars(markdown: string): number {

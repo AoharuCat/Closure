@@ -81,6 +81,11 @@
       "import": "./src/contracts/character-pipeline-radar.ts",
       "default": "./src/contracts/character-pipeline-radar.ts"
     },
+    "./contracts/chapter-review-presentation": {
+      "types": "./src/contracts/chapter-review-presentation.ts",
+      "import": "./src/contracts/chapter-review-presentation.ts",
+      "default": "./src/contracts/chapter-review-presentation.ts"
+    },
     "./contracts/chatgpt": {
       "types": "./src/contracts/chatgpt.ts",
       "import": "./src/contracts/chatgpt.ts",

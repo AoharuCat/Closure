@@ -5,8 +5,8 @@ import { createModels, fauxAssistantMessage, fauxProvider } from '@earendil-work
 import type { Models, SimpleStreamOptions } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { Context } from '@earendil-works/chord/context';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 
 // ── MR-3 D1 测试夹具：隔离 temp DB + faux provider 模型集合（无网络、无凭据）──
 //

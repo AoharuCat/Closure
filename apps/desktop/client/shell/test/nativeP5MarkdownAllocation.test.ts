@@ -44,15 +44,15 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   createNativePipelineOperation,
   type NativePipelineCall,
-} from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-import { captureNativeModelRetry } from '../main/runtime/piDurable/nativeModelRetry';
+} from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { captureNativeModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import { rmBestEffort } from './piDurable/piDurableFixture';
 
 const proof: PiNativeMarkdownOutputAllocation = { version: 1, source: 'decon-p5-book-reading' };

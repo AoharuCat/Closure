@@ -1,13 +1,13 @@
-import { PiAdmissionAuthorityError } from '../../authority';
-import { bindNativeEnhancedBudget } from '../../nativeEnhancedBudget';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
 import {
   JSON_COMPLETION_ALLOWANCE_REVISION,
   qualifyNativeJsonCompletionAllowance,
-} from '../../nativeJsonCompletion';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeJsonCompletion';
 import {
   MARKDOWN_OUTPUT_ALLOCATION_REVISION,
   qualifyNativeMarkdownOutputAllocation,
-} from '../../nativeMarkdownOutputAllocation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeMarkdownOutputAllocation';
 import {
   type NativeOperationSnapshot,
   OPERATION_CALL_KEY_REVISION,
@@ -17,8 +17,8 @@ import {
   readNativeOperationCapture,
   serializeNativeOperationSnapshotWithBlobs,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
-import { stagePendingPiBlobs } from '../../piBlobStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { stagePendingPiBlobs } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import type {

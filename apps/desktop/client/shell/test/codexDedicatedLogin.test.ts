@@ -7,18 +7,18 @@ import {
   createCodexDedicatedLoginService,
   type CodexDedicatedLoginService,
   type CodexDedicatedLoginTestPorts,
-} from '../main/runtime/cliBridge/codex/dedicatedLogin';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedLogin';
 import {
   codexDeviceLoginResponse,
   qualifyCodexLoginSchemas,
-} from '../main/runtime/cliBridge/codex/loginProtocol';
-import { resolveCodexCommand } from '../main/runtime/cliBridge/codex/process';
-import { createCodexProfile } from '../main/runtime/cliBridge/codex/profile';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/loginProtocol';
+import { resolveCodexCommand } from '@closure/pi-runtime-host/runtime/cliBridge/codex/process';
+import { createCodexProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import { dedicatedFixture, dedicatedDocument } from './fixtures/codexDedicatedFixture';
 import {
   CodexConfigNotPublishedError,
   type CodexConfigPublication,
-} from '../main/runtime/cliBridge/codex/dedicatedPublication';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedPublication';
 
 const services: CodexDedicatedLoginService[] = [],
   cleanups: (() => Promise<void>)[] = [];

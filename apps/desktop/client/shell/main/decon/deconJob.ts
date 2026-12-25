@@ -41,9 +41,9 @@ import {
 } from '@closure/storage-engine/db/closure-decon';
 import { getDb } from '@closure/storage-engine/db';
 import { getLogger } from '@closure/shell-core/logger';
-import { isDeconPipelineInflight } from './deconInflight';
-import { validateDeconDimensions } from './deconBudget';
-import { normalizeAndPinDeconScope } from './deconScope';
+import { isDeconPipelineInflight } from '@closure/creative-domains/decon/deconInflight';
+import { validateDeconDimensions } from '@closure/creative-domains/decon/deconBudget';
+import { normalizeAndPinDeconScope } from '@closure/creative-domains/decon/deconScope';
 import { applyScopedDeconP1Inheritance, tryCarryoverDeconFacts } from './deconJobSupport';
 
 // ── E10.3a W2：拆解 job 状态机 + 断点重入底座 ──

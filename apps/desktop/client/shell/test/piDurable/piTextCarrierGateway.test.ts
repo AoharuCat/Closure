@@ -14,7 +14,7 @@ vi.mock('../../main/ipc/clientIdentity', () => ({
 vi.mock('../../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: vi.fn(() => {
     throw new Error('Physical transport must not recursively enter native host');
   }),
@@ -27,7 +27,7 @@ import {
   createGatewayModels,
   mapTranscriptToWire,
   resolveAssignmentProviderId,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 
 function configured(streamingDisabled = false): void {

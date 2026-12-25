@@ -1,17 +1,17 @@
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { assertQualifiedSourceReadsCurrent } from '../../../../fs/sourceObserver';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
 import {
   captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
 } from '../../nativeOperationTool';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   NativeResearchManifestCapture,
   readNativeResearchManifest as reopenNativeResearchManifest,
-} from '../../nativeResearchManifest';
-import { preparePiTextOperands } from '../../piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
+import { preparePiTextOperands } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import { readWorkbenchRecallIdentityFactsInTx } from '../../workbenchRecallRead';
 import { exactToolSubset } from '../types/ownerGuards';
 import type { RecallReadSetItem, SynchronousRecallConsumer } from '../types/publicContracts';

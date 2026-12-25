@@ -5,7 +5,7 @@ import {
   ShowcaseSandboxReadonlyError,
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
-import { createWorkbenchSourceProjection } from './workbenchSources';
+import { createWorkbenchSourceProjection } from '@closure/pi-runtime-host/runtime/piDurable/workbenchSources';
 import { readNativeWorkbenchTaskOrigin } from './nativeWorkbenchTaskOrigin';
 import { assertNativeManualChapterCurrentInTx } from './nativeManualChapterAction';
 import type { SourceLifecycleReadPort } from '@closure/shared-contracts/contracts/source-lifecycle';
@@ -27,8 +27,8 @@ import type {
   WorkbenchMessageReceipt,
   WorkbenchMessageTarget,
 } from '@closure/shared-contracts';
-import type { ClosurePiDurableRuntime } from './factory';
-import { withdrawStaleQueuedCompactions } from './compactionInboxHygiene';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import {
   assertWorkbenchInheritedEffect,
   readWorkbenchInheritedState,
@@ -40,13 +40,13 @@ import {
 } from './workbenchHistory';
 import { readWorkbenchDiscussion } from './workbenchDiscussion';
 import { WorkbenchDraftStore } from './workbenchDrafts';
-import { WorkbenchInputLine } from './workbenchInputLine';
+import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
 import {
   recordWorkbenchAnswer,
   recordWorkbenchQuestion,
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from './workbenchAuthority';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import {
   WORKBENCH_INPUT_KIND,
   isWorkbenchMessageCancelled,
@@ -56,7 +56,7 @@ import {
   qualifyWorkbenchMessageTarget,
   readWorkbenchMessageReceipt,
   workbenchMessageRequestId,
-} from './workbenchMessages';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 
 interface Host {
   runtime: ClosurePiDurableRuntime;
@@ -65,7 +65,7 @@ interface Host {
 }
 interface Options {
   readContextQuestions?: Pick<
-    ReturnType<typeof import('./readContextQuestions').createReadContextQuestions>,
+    ReturnType<typeof import('@closure/pi-runtime-host/runtime/piDurable/readContextQuestions').createReadContextQuestions>,
     'pending' | 'answer' | 'publishManual' | 'resolveManual'
   >;
   projectPath: string;
@@ -145,7 +145,7 @@ export function createWorkbenchPorts(options: Options): Pick<
     return { selected, allowAdult, store };
   };
   const assertTaskScope = (
-    tx: import('./sqliteAdapter').BetterSqliteTransactionContext,
+    tx: import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter').BetterSqliteTransactionContext,
     selected: { host: Host; conversationId: string },
     taskId: string,
   ): void => {
@@ -571,7 +571,7 @@ export function createWorkbenchPorts(options: Options): Pick<
         selected = await owner(input.projectPath, input.sessionId);
       }
       const assertNotReadonlySession = (
-        tx: import('./sqliteAdapter').BetterSqliteTransactionContext,
+        tx: import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter').BetterSqliteTransactionContext,
       ) => {
         const row = tx.getSync<{ permissions_json: string | null }>(
           "SELECT permissions_json FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",
@@ -588,7 +588,7 @@ export function createWorkbenchPorts(options: Options): Pick<
           throw new Error('workbench-readonly-session-cannot-escalate');
         }
       };
-      const ensureAuthorityRow = (tx: import('./sqliteAdapter').BetterSqliteTransactionContext) => {
+      const ensureAuthorityRow = (tx: import('@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter').BetterSqliteTransactionContext) => {
         if (
           !tx.getSync(
             "SELECT 1 FROM closure_pi_authority WHERE scope='conversation' AND scope_id=?",

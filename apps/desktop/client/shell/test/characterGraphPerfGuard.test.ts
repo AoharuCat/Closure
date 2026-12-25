@@ -69,8 +69,8 @@ import {
   resetNativeProjectDocumentCacheStats,
 } from '@closure/storage-engine/fs/nativeProjectDocumentCache';
 import * as native from '../main/runtime/piDurable/dialogueHostRegistry';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
-import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '../main/runtime/piDurable/ownerFence';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import {
   invalidateReadContextProjectFactsCache,
   readReadContextProjectFacts,

@@ -61,7 +61,7 @@ import {
 } from '@closure/storage-engine/db/closure-decon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterFullLabel as deconChapterFullLabel,

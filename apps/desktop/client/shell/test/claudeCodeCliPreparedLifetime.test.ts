@@ -5,13 +5,13 @@ import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@closure/claude-cli-sdk';
 import type { CliPreparedTurn, CliTurnCallbacks, CliTurnInput } from '@closure/shared-contracts';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   createClaudeProfile,
   type ClaudeProfile,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
-import type { ClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
+import type { ClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 
 class Queue implements AsyncIterable<SDKMessage> {
   private values: SDKMessage[] = [];

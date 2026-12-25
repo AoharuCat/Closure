@@ -7,7 +7,7 @@ import { WORKSPACE_DIRECTORY_NAME, type PiNativeTurnEvent } from '@closure/share
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => {
       throw new Error('finite resolver required');
@@ -24,7 +24,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 const ref = { keyId: 'finite-stock-retry', modelId: 'synthetic-http' };

@@ -11,18 +11,18 @@ import {
   withTarget,
   entry,
 } from './cpuTargetFixtures';
-import { createTrustedEmbeddingOwner } from '../../main/model/localEmbedding/owner/factory';
+import { createTrustedEmbeddingOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
 import {
   createEmbeddingWorkerService,
   parseWorkerConfiguration,
-} from '../../main/model/localEmbedding/owner/services';
-import { createWorkerEndpoint } from '../../main/model/localEmbedding/owner/worker';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/services';
+import { createWorkerEndpoint } from '@closure/pi-runtime-host/model/localEmbedding/owner/worker';
 import {
   admitEmbeddingRuntime,
   admitOrtComponent,
   importEmbeddingModule,
-} from '../../main/model/localEmbedding/owner/admission';
-import type { UtilityLauncher } from '../../main/model/localEmbedding/owner/transports';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import type { UtilityLauncher } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 
 const temporary = vi.hoisted(() => ({ roots: [] as string[], failWrite: false }));
@@ -49,7 +49,7 @@ afterAll(async () => {
   for (const root of temporary.roots)
     await expect(stat(root)).rejects.toMatchObject({ code: 'ENOENT' });
 });
-vi.mock('../../main/model/localEmbedding/owner/runtimeCatalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog', async () => {
   const fixture = await import('./cpuTargetFixtures');
   return {
     getEmbeddingRuntimeCatalogs: () => fixture.fixtureCatalogs,
@@ -61,7 +61,7 @@ vi.mock('../../main/model/localEmbedding/owner/runtimeCatalog', async () => {
     getOrtComponentFiles: () => fixture.fixtureCatalogs[0]!.files,
   };
 });
-vi.mock('../../main/model/localEmbedding/artifacts', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifacts', () => ({
   verifyArtifactsForLoad: async (directory: string) => ({ directory, async assertUnchanged() {} }),
 }));
 

@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Material, PiNativeGlobalMaterialPublication } from '@closure/shared-contracts';
-import type { GlobalMaterialOwnerRuntime } from '@closure/pi-runtime-host/runtime/piDurable/globalMaterialOwner';
+import type { L4DocumentParsePublicationOwner } from '@closure/shell-core/core/l4MediaPorts';
 
 /** Source evidence is captured by the real native owner, independently of the
  * raw PDF hash and normalized extraction hash. It grants no network authority. */
 export function captureDocumentParsePublication(
-  owner: GlobalMaterialOwnerRuntime,
+  owner: L4DocumentParsePublicationOwner,
   input: {
     sourcePath: string;
     sourceByteHash: string;

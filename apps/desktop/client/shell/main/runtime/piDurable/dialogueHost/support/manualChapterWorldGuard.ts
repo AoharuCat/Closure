@@ -1,7 +1,7 @@
 import { assertNativeManualChapterCurrentInTx } from '../../nativeManualChapterAction';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import {

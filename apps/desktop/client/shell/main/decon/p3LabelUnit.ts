@@ -8,7 +8,7 @@ import {
   type DeconSpan,
 } from '@closure/shared-contracts';
 import type { MaterialParagraphBlock } from '../ipc/toolHandlers/materialIngest';
-import type { DeconGenerateText } from './deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { toDeconAttemptFailure, type DeconUnitAttemptResult } from './deconPassUnitRunner';
 import { applyDeconCostUpdate, runDeconLlmCall, type DeconCostUpdatePayload } from './deconRun';
 import { buildDeconAnchor, isQuoteInSpan, type DeconP1bSegment } from './p1Extract';

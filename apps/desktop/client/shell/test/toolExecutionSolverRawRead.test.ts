@@ -92,12 +92,12 @@ import {
   searchHandler,
 } from '../main/ipc/toolHandlers/fileHandlers';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   withNativeEnhancedSolverVisibility,
   type SolverVisibility,

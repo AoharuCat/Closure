@@ -8,7 +8,7 @@ import {
   prepareAgyMcpRuntime,
   type AgyMcpRuntimeAttestor,
   type AgyMcpRuntimeInitializer,
-} from '../main/runtime/cliBridge/antigravityMcpRuntime';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
 import { rmBestEffort } from './piDurable/piDurableFixture';
 
 const roots: string[] = [],

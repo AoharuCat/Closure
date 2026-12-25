@@ -16,7 +16,7 @@ import {
 import { BYTE_LIMIT, readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   nativeCueArtifactIntentSchema,
   type NativeCueArtifactIntent,

@@ -3,8 +3,8 @@ import type {
   EmbeddingDimension,
   EmbeddingInput,
   EmbeddingRequestContext,
-} from '../../main/model/localEmbedding/types';
-import { createRecipe, describeEmbeddingRecipe } from '../../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { closeVectorIntegration, installVectorIntegration } from '../../main/db/vectorIntegration';
 

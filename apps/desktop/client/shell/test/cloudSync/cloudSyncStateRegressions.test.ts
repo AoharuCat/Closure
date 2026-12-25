@@ -12,17 +12,17 @@ import {
 import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { createStrictSecretVault } from '@closure/shell-core/security/strictSecretVault';
 import { CloudSyncEngine } from '../../main/cloudSync/cloudSyncEngine';
-import { resolveThreeWayTreeMerge } from '../../main/cloudSync/cloudSyncMergeResolver';
-import { CloudSyncScheduler } from '../../main/cloudSync/cloudSyncScheduler';
-import { CloudSyncVaultStore } from '../../main/cloudSync/cloudSyncVaultStore';
-import { encodeVisualManifestV1, readLocalSyncState } from '../../main/cloudSync/portableSyncTree';
+import { resolveThreeWayTreeMerge } from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
+import { CloudSyncScheduler } from '@closure/creative-domains/cloudSync/cloudSyncScheduler';
+import { CloudSyncVaultStore } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
+import { encodeVisualManifestV1, readLocalSyncState } from '@closure/creative-domains/cloudSync/portableSyncTree';
 import {
   CLOUD_SYNC_VISUAL_MANIFEST_REL_PATH,
   CloudSyncError,
   type CloudObjectMeta,
   type CloudStorageBackend,
   type SyncTreeManifest,
-} from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/types';
 
 type PutOpts = Parameters<CloudStorageBackend['putObject']>[2];
 

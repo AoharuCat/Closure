@@ -27,7 +27,7 @@ import {
   resolveGenrePlotRulerPreset,
 } from '@closure/shared-contracts';
 import { getDb } from '@closure/storage-engine/db';
-import { resolveJobTargetChapters } from './deconScope';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
 import {
   getDeconPassState,
   getDeconProduct,

@@ -1,11 +1,11 @@
 import type { CliCapabilities, CliProviderAdapter, CliTurnInput } from '@closure/shared-contracts';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import type { AgyBridgeProductionDeps } from '../../ipc/agyBridgeIpc';
-import { prepareCliTavernTurn } from '../tavernCompat/carrier/cliTavernL1L2Bridge';
-import { createAntigravityAcpAdapter } from './antigravityAcpAdapter';
-import { getCliProviderAdapter, registerCliProviderAdapter } from './providerRegistry';
+import { prepareCliTavernTurn } from '@closure/creative-domains/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { getCliProviderAdapter, registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 
-export { resolveAntigravityExecutable } from './antigravityCatalog';
+export { resolveAntigravityExecutable } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityCatalog';
 
 function readProductionRequestTimeoutPolicy() {
   try {

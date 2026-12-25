@@ -19,12 +19,12 @@ import {
   captureRuntimeObservers,
   emitCliRunPhase,
   wireExternalTurnRuntimeCallbacks,
-} from '../../main/runtime/cliBridge/acpPriorityContext';
+} from '@closure/pi-runtime-host/runtime/cliBridge/acpPriorityContext';
 import {
   notifyAcpApiErrorAttempt,
   waitForAcpEpochRetry,
-} from '../../main/runtime/cliBridge/antigravityAcpHangGuards';
-import { runAcpTurnWithPolicyRetry } from '../../main/runtime/cliBridge/antigravityAcpRetry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHangGuards';
+import { runAcpTurnWithPolicyRetry } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpRetry';
 import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 
 describe('Blocker #1 — background runPhase ALS isolation & terminal/abort observer gating', () => {

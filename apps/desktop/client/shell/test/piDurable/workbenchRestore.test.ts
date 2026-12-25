@@ -7,9 +7,9 @@ vi.mock('@closure/storage-engine/db', async (original) => {
     closeDb: () => undefined,
   };
 });
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import { invalidateWorkbenchRestoreOwners } from '../../main/runtime/piDurable/workbenchRestore';
 const opened: BetterSqliteAdapter[] = [];
 afterEach(async () => {

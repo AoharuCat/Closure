@@ -20,11 +20,11 @@ import {
   isVisualStylePackAdultOnly,
   lookupProjectIdByDir,
   normalizeVisualPathKey,
-} from '../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 export { isVisualStylePackAdultOnly, lookupProjectIdByDir, normalizeVisualPathKey };
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
-import { resolveRealPathWithAncestors } from '../imageStudio/visualDiskScanAuthority';
-import type { VisualPipelineService } from '../imageStudio/visualPipelineService';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
+import { resolveRealPathWithAncestors } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import type { VisualPipelineService } from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   assertExternalSaveDialogPath,
   assertNotInternalProjectMetadataPath,

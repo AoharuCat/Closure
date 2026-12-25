@@ -31,9 +31,9 @@ import {
 import type { ProxyResolveOptions } from '@closure/shell-core/platform/adapter/types';
 import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '@closure/shell-core/platform/adapter/sharedProxy';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
-import { resolveManagedFfmpegExecutables, resolveManagedYtDlpExecutable } from '../managedTools';
-import { parseSubtitleTextToCues, type AsrCue } from './asrTranscribe';
-import { terminateTree } from './mediaProcess';
+import { resolveManagedFfmpegExecutables, resolveManagedYtDlpExecutable } from '@closure/media-research/research/managedTools';
+import { parseSubtitleTextToCues, type AsrCue } from '@closure/media-research/research/media/asrTranscribe';
+import { terminateTree } from '@closure/media-research/research/media/mediaProcess';
 
 export const PUBLIC_VIDEO_MAX_BYTES = 150 * 1024 * 1024; // 150 MiB
 const MAX_VIDEO_REDIRECT_HOPS = 5;

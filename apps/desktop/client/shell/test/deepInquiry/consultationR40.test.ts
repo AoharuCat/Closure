@@ -29,12 +29,12 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   consultCompletedSisterCard,
   dispatchParallelCardBoard,
 } from '../../main/runtime/deepInquiry/sisterNetwork';
-import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
+import { closeAllDeepInquiryStores } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];

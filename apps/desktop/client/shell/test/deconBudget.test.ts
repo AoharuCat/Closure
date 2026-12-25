@@ -7,7 +7,7 @@ import {
   estimateDeconCost,
   validateDeconDimensions,
   wouldExceedDeconBudget,
-} from '../main/decon/deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 import { DECON_CRAFT_DIMENSION_IDS } from '@closure/shared-contracts';
 import type { DeconBudget, DeconCost } from '@closure/shared-contracts';
 

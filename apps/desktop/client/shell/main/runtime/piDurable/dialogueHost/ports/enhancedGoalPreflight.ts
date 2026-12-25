@@ -5,24 +5,24 @@ import {
   classifyEnhancedStopReason,
   deriveEnhancedGoalTargetKey,
   resolveEnhancedGoalTargetChapterIds,
-} from '../../enhancedGoalLifecycle';
-import { createNativeContentRatingStore } from '../../nativeContentRatingStore';
-import { nativeEnhancedBudgetFailureDimension } from '../../nativeEnhancedBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/enhancedGoalLifecycle';
+import { createNativeContentRatingStore } from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingStore';
+import { nativeEnhancedBudgetFailureDimension } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
 import {
   carrierKeyForSelection,
   withNativeEnhancedCarrierLease,
-} from '../../nativeEnhancedCarrierGuard';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCarrierGuard';
 import { chapterGoalLocator } from '../../nativeEnhancedChapter';
 import {
   createNativeEnhancedClassification,
   evaluateNativePreflightSources,
   resolveNativeEnhancedClassificationPolicy,
 } from '../../nativeEnhancedClassification';
-import { nativeEnhancedDecisionOperationId } from '../../nativeEnhancedDecisionAdmission';
+import { nativeEnhancedDecisionOperationId } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
 import {
   type EnhancedGoalTriggerReason,
   readNativeEnhancedGoalState,
-} from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { prepareNativeEnhancedMedia } from '../../nativeEnhancedMedia';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import { EnhancedHostStopError, type EnhancedStopReason } from '@closure/desktop-agent';
@@ -199,7 +199,7 @@ export async function prepareEnhancedGoalRun(params: {
           }),
       );
     });
-  const decide: import('../../nativeEnhancedRequirements').NativeEnhancedDecide = (request) => {
+  const decide: import('@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedRequirements').NativeEnhancedDecide = (request) => {
     if (!initial.capture.evaluator) throw new Error('native-enhanced-evaluator-unconfigured');
     return decision({
       ...request,

@@ -61,7 +61,6 @@ export interface OffscreenWebpWindowLike {
 export interface PixelTranscodeFallbackDeps {
   readonly nativeImageImpl?: NativeImageModuleLike | null;
   readonly createOffscreenWindow?: (options: Record<string, unknown>) => OffscreenWebpWindowLike;
-  readonly createBrowserWindow?: (options: Record<string, unknown>) => OffscreenWebpWindowLike;
   readonly timeoutMs?: number;
   readonly maxConcurrent?: number;
 }
@@ -289,7 +288,6 @@ export async function transcodeToWebpViaOffscreenCanvas(
 
   const createWin =
     options?.createOffscreenWindow ??
-    options?.createBrowserWindow ??
     (() => {
       const factory = getL4MediaPorts().createOffscreenWebpWindow;
       return typeof factory === 'function'

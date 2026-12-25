@@ -8,17 +8,17 @@ import yaml from 'yaml';
 import { CloudSyncEngine } from '../../main/cloudSync/cloudSyncEngine';
 import { LOCAL_ONLY_PREFERENCE_KEYS } from '../../main/cloudSync/cloudSyncGlobalService';
 import type { PullApplierDeps } from '../../main/cloudSync/cloudSyncPullApplier';
-import { CloudSyncVaultStore } from '../../main/cloudSync/cloudSyncVaultStore';
+import { CloudSyncVaultStore } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
 import {
   extractLocalProjectIdFromYaml,
   readLocalSyncState,
-} from '../../main/cloudSync/portableSyncTree';
+} from '@closure/creative-domains/cloudSync/portableSyncTree';
 import {
   CloudSyncError,
   type CloudObjectMeta,
   type CloudPutResult,
   type CloudStorageBackend,
-} from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/types';
 import { createStrictSecretVault } from '@closure/shell-core/security/strictSecretVault';
 
 vi.mock('electron', () => ({

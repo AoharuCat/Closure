@@ -77,7 +77,7 @@ import {
   createControlledVisualPipelineExecutor,
   readAutoMosaicsExternalHookConfig,
   saveAutoMosaicsExternalHookConfig,
-} from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   buildVisualPosterPackMetadata,
   detachBeforeWrite,
@@ -86,8 +86,8 @@ import {
   runVisualPublishPipeline,
   stageAssetForPublish,
   stripPngMetadataChunks,
-} from '../main/imageStudio/visualPublishService';
-import { STUDIO_STATE_RELATIVE } from '../main/imageStudio/store';
+} from '@closure/media-research/imageStudio/visualPublishService';
+import { STUDIO_STATE_RELATIVE } from '@closure/media-research/imageStudio/store';
 import { ipcMain } from 'electron';
 import {
   buildCharacterGraphPosterMetadata,
@@ -102,7 +102,7 @@ import {
   proposeVisualGenerationHandler,
 } from '../main/ipc/toolHandlers/imageHandlers';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
-import { resetSharedVisualPipelineService } from '../main/imageStudio/visualPipelineService';
+import { resetSharedVisualPipelineService } from '@closure/media-research/imageStudio/visualPipelineService';
 import { rmBestEffort } from './rmBestEffort';
 
 let projectDir: string;

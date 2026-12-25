@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 
 // No HTTP/config/account path: the actual native gateway is given one finite,
 // controlled carrier. MCP itself is the real main project service, not a mock.
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('unexpected HTTP');
@@ -21,10 +21,10 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   })),
 );
 
-import * as runtimeFactory from '../../main/runtime/piDurable/factory';
+import * as runtimeFactory from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { SqliteQueueBusyError } from '../../main/runtime/piDurable/sqliteAdapter';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { SqliteQueueBusyError } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { rmBestEffort } from './piDurableFixture';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 import {

@@ -92,7 +92,7 @@ import {
 import { searchClosure } from '../main/db/closureRetrieval';
 import * as vectorIntegration from '../main/db/vectorIntegration';
 import { rerankCandidates, setLocalRerankResolver } from '../main/db/closureRerank';
-import { LocalRerankerProvider } from '../main/model/localReranker/provider';
+import { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { searchCraft } from '../main/db/closureCraftRetrieval';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';

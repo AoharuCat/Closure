@@ -305,9 +305,15 @@ importers:
       '@closure/claude-cli-sdk':
         specifier: workspace:*
         version: link:main/runtime/cliBridge/claudeCode/sdk-runtime
+      '@closure/creative-domains':
+        specifier: workspace:*
+        version: link:../../../../packages/creative-domains
       '@closure/desktop-agent':
         specifier: workspace:*
         version: link:../../agent
+      '@closure/media-research':
+        specifier: workspace:*
+        version: link:../../../../packages/media-research
       '@closure/model-protocols':
         specifier: workspace:*
         version: link:../../../../packages/model-protocols
@@ -317,6 +323,9 @@ importers:
       '@closure/novelai-core':
         specifier: workspace:*
         version: link:../../../../packages/novelai-core
+      '@closure/pi-runtime-host':
+        specifier: workspace:*
+        version: link:../../../../packages/pi-runtime-host
       '@closure/shared-contracts':
         specifier: workspace:*
         version: link:../../../../packages/shared-contracts
@@ -597,6 +606,128 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-contracts
 
+  packages/creative-domains:
+    dependencies:
+      '@closure/desktop-agent':
+        specifier: workspace:*
+        version: link:../../apps/desktop/agent
+      '@closure/model-protocols':
+        specifier: workspace:*
+        version: link:../model-protocols
+      '@closure/native-core':
+        specifier: workspace:*
+        version: link:../native-core
+      '@closure/pi-runtime-host':
+        specifier: workspace:*
+        version: link:../pi-runtime-host
+      '@closure/shared-contracts':
+        specifier: workspace:*
+        version: link:../shared-contracts
+      '@closure/shell-core':
+        specifier: workspace:*
+        version: link:../shell-core
+      '@closure/storage-engine':
+        specifier: workspace:*
+        version: link:../storage-engine
+      '@earendil-works/pi-ai':
+        specifier: file:../../patches/pi-runtime/tarballs/pi-ai-1.11.0-closure.tgz
+        version: file:patches/pi-runtime/tarballs/pi-ai-1.11.0-closure.tgz(@modelcontextprotocol/sdk@1.32.3(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(google-auth-library@11.4.1(supports-color@7.2.0))(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
+      better-sqlite3:
+        specifier: 13.2.0
+        version: 13.2.0
+      isomorphic-git:
+        specifier: ^1.45.16
+        version: 1.45.16
+      jszip:
+        specifier: ^3.10.2
+        version: 3.10.2
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.3.0(@napi-rs/canvas@1.2.0)(@noble/hashes@1.8.0))(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/media-research:
+    dependencies:
+      '@closure/model-protocols':
+        specifier: workspace:*
+        version: link:../model-protocols
+      '@closure/novelai-core':
+        specifier: workspace:*
+        version: link:../novelai-core
+      '@closure/pi-runtime-host':
+        specifier: workspace:*
+        version: link:../pi-runtime-host
+      '@closure/shared-contracts':
+        specifier: workspace:*
+        version: link:../shared-contracts
+      '@closure/shell-core':
+        specifier: workspace:*
+        version: link:../shell-core
+      '@closure/storage-engine':
+        specifier: workspace:*
+        version: link:../storage-engine
+      '@earendil-works/chord':
+        specifier: file:../../patches/pi-runtime/tarballs/chord-1.11.0.tgz
+        version: file:patches/pi-runtime/tarballs/chord-1.11.0.tgz(esbuild@0.28.2)(react@19.3.1)(ws@8.23.4)
+      '@earendil-works/pi-durable':
+        specifier: file:../../patches/pi-runtime/tarballs/pi-durable-1.11.0-closure.tgz
+        version: file:patches/pi-runtime/tarballs/pi-durable-1.11.0-closure.tgz(@modelcontextprotocol/sdk@1.32.3(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(esbuild@0.28.2)(google-auth-library@11.4.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
+      better-sqlite3:
+        specifier: 13.2.0
+        version: 13.2.0
+      defuddle:
+        specifier: ^0.19.13
+        version: 0.19.13
+      dsh-video-storyboard:
+        specifier: 0.9.0
+        version: 0.9.0
+      jszip:
+        specifier: ^3.10.2
+        version: 3.10.2
+      linkedom:
+        specifier: ^0.18.15
+        version: 0.18.15
+      mammoth:
+        specifier: 1.13.1
+        version: 1.13.1
+      node-html-parser:
+        specifier: ^9.0.23
+        version: 9.0.23
+      pdfjs-dist:
+        specifier: ^6.5.438
+        version: 6.5.438
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
+      turndown:
+        specifier: ^7.2.5
+        version: 7.2.5
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      '@types/turndown':
+        specifier: ^5.0.6
+        version: 5.0.6
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.3.0(@napi-rs/canvas@1.2.0)(@noble/hashes@1.8.0))(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/model-protocols:
     dependencies:
       '@closure/shared-contracts':
@@ -647,6 +778,82 @@ importers:
   packages/native-core/npm/win32-x64-msvc: {}
 
   packages/novelai-core: {}
+
+  packages/pi-runtime-host:
+    dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 2.16.0
+        version: 2.16.0(@modelcontextprotocol/server@2.6.0)(zod@4.6.7)
+      '@closure/claude-cli-sdk':
+        specifier: workspace:*
+        version: link:../../apps/desktop/client/shell/main/runtime/cliBridge/claudeCode/sdk-runtime
+      '@closure/desktop-agent':
+        specifier: workspace:*
+        version: link:../../apps/desktop/agent
+      '@closure/model-protocols':
+        specifier: workspace:*
+        version: link:../model-protocols
+      '@closure/shared-contracts':
+        specifier: workspace:*
+        version: link:../shared-contracts
+      '@closure/shell-core':
+        specifier: workspace:*
+        version: link:../shell-core
+      '@closure/storage-engine':
+        specifier: workspace:*
+        version: link:../storage-engine
+      '@earendil-works/chord':
+        specifier: file:../../patches/pi-runtime/tarballs/chord-1.11.0.tgz
+        version: file:patches/pi-runtime/tarballs/chord-1.11.0.tgz(esbuild@0.28.2)(react@19.3.1)(ws@8.23.4)
+      '@earendil-works/pi-ai':
+        specifier: file:../../patches/pi-runtime/tarballs/pi-ai-1.11.0-closure.tgz
+        version: file:patches/pi-runtime/tarballs/pi-ai-1.11.0-closure.tgz(@modelcontextprotocol/sdk@1.32.3(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(google-auth-library@11.4.1(supports-color@7.2.0))(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
+      '@earendil-works/pi-codemode':
+        specifier: 1.11.0
+        version: 1.11.0
+      '@earendil-works/pi-durable':
+        specifier: file:../../patches/pi-runtime/tarballs/pi-durable-1.11.0-closure.tgz
+        version: file:patches/pi-runtime/tarballs/pi-durable-1.11.0-closure.tgz(@modelcontextprotocol/sdk@1.32.3(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.4)(esbuild@0.28.2)(google-auth-library@11.4.1(supports-color@7.2.0))(react@19.3.1)(supports-color@7.2.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
+      '@earendil-works/pi-schema':
+        specifier: 1.11.0
+        version: 1.11.0
+      '@electron/asar':
+        specifier: 4.3.4
+        version: 4.3.4
+      '@modelcontextprotocol/client':
+        specifier: 2.6.0
+        version: 2.6.0
+      '@modelcontextprotocol/node':
+        specifier: 2.1.3
+        version: 2.1.3(@modelcontextprotocol/server@2.6.0)
+      '@modelcontextprotocol/server':
+        specifier: 2.6.0
+        version: 2.6.0
+      better-sqlite3:
+        specifier: 13.2.0
+        version: 13.2.0
+      google-auth-library:
+        specifier: 11.4.1
+        version: 11.4.1(supports-color@7.2.0)
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
+      quickjs-wasi:
+        specifier: 3.10.0
+        version: 3.10.0
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/better-sqlite3':
+        specifier: ^9.6.0
+        version: 9.6.0
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(jsdom@31.3.0(@napi-rs/canvas@1.2.0)(@noble/hashes@1.8.0))(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/shared-contracts:
     dependencies:

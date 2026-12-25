@@ -4,21 +4,21 @@ import type {
   PiNativeOperationRef,
   PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import type { openClosurePiDurableRuntime } from '../../factory';
+import type { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   OPERATION_LINEAGE_REVISION,
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   assertNativeOperationToolsSettledInTx,
   resolveActiveDerivedSummaryOccurrenceKey,
 } from '../../nativeOperationTool';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   originalThinkingControl,

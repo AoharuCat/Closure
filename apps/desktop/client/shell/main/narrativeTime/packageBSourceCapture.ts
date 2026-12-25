@@ -53,7 +53,7 @@ import {
   readAcceptedGroundingSource,
   type AcceptedGroundingSource,
 } from './acceptedGroundingSource';
-import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
+import { readQualifiedReadContextFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
 const ADULT_PRUNE_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;
 
 function collectAnchorIdsDeep(value: unknown, out: Set<string>): void {

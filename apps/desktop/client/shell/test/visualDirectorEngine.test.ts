@@ -7,7 +7,7 @@ import {
   resolveEffectiveCharacterTier,
   scoreEventCgChapter,
   type VisualDirectorAssessmentInput,
-} from '../main/imageStudio/visualDirectorEngine';
+} from '@closure/media-research/imageStudio/visualDirectorEngine';
 
 function buildRichProjectInput(
   overrides: Partial<VisualDirectorAssessmentInput> = {},

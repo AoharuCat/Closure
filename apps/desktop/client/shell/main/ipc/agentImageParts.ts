@@ -19,7 +19,7 @@ import type {
 } from '@closure/shared-contracts';
 import { foldPathForDenyOrKey, isCliProtocol } from '@closure/shared-contracts';
 import { ProtocolCapabilityError, ProtocolSchemaError } from '@closure/model-protocols';
-import type { PiTextCarrierContext } from '../runtime/piDurable/piTextCarrier';
+import type { PiTextCarrierContext } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import { buildProjectPath, mimeTypeFromExt } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { getLogger } from '@closure/shell-core/logger';
 import { NATIVE_ORIGINAL_IMAGE_BYTES } from '@closure/shell-core/research/imagePayloadLimits';

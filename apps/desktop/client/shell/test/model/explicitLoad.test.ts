@@ -1,12 +1,12 @@
 // The additive entry shares the original load lifecycle; backend and verifier are controlled here.
 import { expect, it, vi } from 'vitest';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
+import { LocalEmbeddingRuntime } from '@closure/pi-runtime-host/model/localEmbedding/runtime';
 import type {
   BackendSession,
   EmbeddingRequestContext,
   LocalEmbeddingSelection,
-} from '../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

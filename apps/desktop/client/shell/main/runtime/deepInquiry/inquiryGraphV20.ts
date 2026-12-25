@@ -66,8 +66,8 @@ import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
-import { resolveAndValidateInquiryCreationTrack } from './deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent } from './eventBus';
+import { resolveAndValidateInquiryCreationTrack } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import { getLogger } from '@closure/shell-core/logger';
 import {
   buildWorldSandboxActorSisterTemplate,
@@ -75,15 +75,15 @@ import {
   resolveWorldSandboxParameters,
   WORLD_SANDBOX_FORMATION,
   WORLD_SANDBOX_REFEREE_TEMPLATE,
-} from './genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   buildSandboxActorIsolatedPrompt,
   type SandboxActorIsolatedPromptInput,
 } from './readingMarkdownHelpers';
 export { buildSandboxActorIsolatedPrompt, type SandboxActorIsolatedPromptInput };
-import { buildStructuralCoverageMapAudit } from './coverageMapAudit';
+import { buildStructuralCoverageMapAudit } from '@closure/creative-domains/runtime/deepInquiry/coverageMapAudit';
 import { completeWithStrictSchema, sandboxBranchesOutputSchema } from './inquiryReconcile';
-import { normalizeInquiryPathKey } from './livingGapTree';
+import { normalizeInquiryPathKey } from '@closure/creative-domains/runtime/deepInquiry/livingGapTree';
 import {
   buildWorkspaceArtifactRelDir,
   projectAuthorRulingMarkdown,
@@ -92,7 +92,7 @@ import {
   projectInquiryPlanMarkdown,
   sealCardDeliveryOnDisk,
   verifySealedCardOnDisk,
-} from './markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   DynamicRequestLeaseTracker,
   estimateTextTokens,
@@ -100,7 +100,7 @@ import {
   getDeepInquiryModelDriver,
   registerActiveRunLeaseTracker,
   unregisterActiveRunLeaseTracker,
-} from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { queryDeepInquiryAtlasContext, queryNovelTemporalContext } from './novelContextTools';
 import { buildVerifiedCitation } from './pageIndexTools';
 import {
@@ -113,7 +113,7 @@ import {
   type BranchWriterRunResult,
   type RunDeepInquiryBranchWriterInput,
 } from './branchAgentRunner';
-import { discardProjectBranchRef } from './branchGitPlumbing';
+import { discardProjectBranchRef } from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
 import { dryRunDeepInquiryBranchMerge } from './branchMergeCoordinator';
 import {
   cleanupShadowBranchWorkspace,
@@ -121,8 +121,8 @@ import {
   getProjectShadowSlotUsage,
   rehydrateShadowWorkspaceRegistration,
   resolveShadowWorkspaceContext,
-} from './branchShadowWorkspace';
-import { applyAuthorDecisionToStore, resolveDetailDecisionEcho } from './authorDecisionHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
+import { applyAuthorDecisionToStore, resolveDetailDecisionEcho } from '@closure/creative-domains/runtime/deepInquiry/authorDecisionHelpers';
 import {
   buildTerminalRunMilestoneDedupeKey,
   executeRecursiveInquiryDagLoop,
@@ -139,7 +139,7 @@ import {
   reportDeepInquiryBranchWriterFailure,
   reportDeepInquiryFailureIncident,
   shouldPreserveShadowWorkspaceOnError,
-} from './inquiryRecoveryHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import {
   buildInquiryBudgetRunPatch,
   computeInquiryBudgetTargets,
@@ -159,7 +159,7 @@ import {
   clearActiveSisterCardsForRun,
   registerActiveDeepWork,
   unregisterActiveDeepWork,
-} from './multiOpenConcurrency';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
@@ -167,7 +167,7 @@ import {
   withExistingDeepInquiryStoreReadonly,
   type DeepInquirySqliteStore,
   type StoredInquiryRunConfig,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 interface ActiveInquiryController {
   readonly runId: string;

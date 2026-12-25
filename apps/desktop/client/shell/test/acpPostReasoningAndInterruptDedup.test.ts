@@ -21,13 +21,13 @@ import {
   MAX_ACP_POST_REASONING_IDLE_TIMEOUT_MS,
   resolvePostReasoningIdleTimeoutMs,
   type AcpStreamIdleTimeoutEvent,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 vi.mock('../main/ipc/modelGatewayIpc', () => ({

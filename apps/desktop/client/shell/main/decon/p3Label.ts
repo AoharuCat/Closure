@@ -45,16 +45,16 @@ import {
   type DeconBoundaryStop,
   type DeconCostUpdatePayload,
 } from './deconRun';
-import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
-import { resolveJobTargetChapters } from './deconScope';
-import { getEffectiveDeconDictionary } from './p1ScopedStore';
+import { isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
+import { getEffectiveDeconDictionary } from '@closure/creative-domains/decon/p1ScopedStore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
 import { labelDeconP3aChapter } from './p3LabelUnit';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
 } from '@closure/storage-engine/db/chapterHeadings';
-import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import {
   buildChapterSegments,

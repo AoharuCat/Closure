@@ -11,12 +11,12 @@ import {
 } from '@closure/desktop-agent';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { captureNativeOperationForAuthor } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件
 // 恒经 createGatewayModels({ gatewayDispatch }) 注入脚本响应，真 gateway 派发在
 // D2 fixture 中不可达——mock 掉整模块，保持 piDurable 测试族零 electron 依赖的
 // 既有纪律（先例：agentIpcBgLane.test.ts 的同形 mock）。
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error(
@@ -52,8 +52,8 @@ import type {
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 // ── MR-3 D2 fixture leaf：dialogue/event lanes（V-matrix 投影面）──
 //
 // 经 openClosureDialogueHost({ resolveExternalModel: finiteHttpModelResolver([{ keyId: MODEL_KEY_ID, modelId: MODEL_ID }]), gateway: createGatewayModels({ gatewayDispatch }) })

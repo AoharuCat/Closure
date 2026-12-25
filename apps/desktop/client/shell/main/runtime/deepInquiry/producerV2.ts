@@ -67,9 +67,9 @@ import {
 import {
   CREATIVE_FIELD_DOC_KEY,
   observeCreativeFieldBaseline,
-} from '../researchAuthor/authorApplicationState';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { getDeepInquiryStore, type StoredApplyPlanCandidate } from './sqliteStore';
+import { getDeepInquiryStore, type StoredApplyPlanCandidate } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 export interface InquiryStageOutcomeItem {
   readonly candidateId: string;

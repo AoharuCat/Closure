@@ -1,17 +1,17 @@
 import type { ModelRef, ResolvedModel, WorkbenchChildRoundTarget } from '@closure/shared-contracts';
 import { resolveProjectWorkIdentity } from '../../../../fs/sourceObserver';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { adjudicateNativeAuthorityInTx } from '../../authority';
-import { classifyNativeOperationProjectionAmbiguousInTx } from '../../gatewayServices';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { adjudicateNativeAuthorityInTx } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { classifyNativeOperationProjectionAmbiguousInTx } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
 } from '../../nativeOperationTool';
-import { readTurnControls } from '../../piBlobStore';
-import { sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { readWorkbenchChildRound } from '../../workbenchChildRounds';
-import { createWorkbenchDiscussionReadSelectors } from '../../workbenchDiscussionPlans';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { readWorkbenchChildRound } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
+import { createWorkbenchDiscussionReadSelectors } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { type NativeOwnerReadContext, sessionRefusal } from '../types/ownerGuards';
 import { createAuthorityAndAncestrySelectors } from './authorityAndAncestry';

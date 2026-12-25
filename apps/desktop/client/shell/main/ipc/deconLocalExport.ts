@@ -21,7 +21,7 @@ import {
   listEffectiveDeconEntitiesWithAudit,
 } from '@closure/storage-engine/db/closure-decon';
 import { getDb } from '@closure/storage-engine/db';
-import { listEffectiveDeconEntities as listScopedEffectiveEntities } from '../decon/p1ScopedStore';
+import { listEffectiveDeconEntities as listScopedEffectiveEntities } from '@closure/creative-domains/decon/p1ScopedStore';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

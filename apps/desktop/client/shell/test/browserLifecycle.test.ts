@@ -3,10 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BrowserOwner } from '@closure/shared-contracts/contracts/browser-research';
-import type { BrowserLaunchOptions, OwnedChromium } from '../main/research/browser/chromium';
+import type { BrowserLaunchOptions, OwnedChromium } from '@closure/media-research/research/browser/chromium';
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 vi.mock('electron', () => ({ session: { fromPartition: vi.fn() } }));
-import { BrowserResearchRuntime } from '../main/research/browser/runtime';
+import { BrowserResearchRuntime } from '@closure/media-research/research/browser/runtime';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 function deferred<T>() {

@@ -2,16 +2,16 @@ import {
   recordRealFinalContextSnapshotFromRequest,
   resolveVerifiedContextWindowTokens,
 } from '../../../cocreationRuntimeHooks';
-import { currentChatgptPlanTurn } from '../../chatgptPlanNative';
+import { currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
 import {
   projectNativeEnhancedLcm,
   projectNativeEnhancedRequest,
-} from '../../nativeEnhancedContext';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedContext';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { qualifyNativeToolErrorRequest } from '../../nativeToolRoundEvidence';
-import { workbenchLcmMessages } from '../../workbenchLcm';
-import { WORKBENCH_INPUT_KIND } from '../../workbenchMessages';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { qualifyNativeToolErrorRequest } from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
+import { workbenchLcmMessages } from '@closure/pi-runtime-host/runtime/piDurable/workbenchLcm';
+import { WORKBENCH_INPUT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 import {
   buildVerifiedGatewayModelInput,
   persistAndCollectMidRunSteering,

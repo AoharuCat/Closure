@@ -11,10 +11,10 @@ import {
   captureNativeAuthorOperation,
   captureNativeOperation,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { setGenerationUsageSink, type GenerationCallRecord } from '@closure/model-protocols';
 import { isRetryableAssistantError, retryAssistantCall } from '@earendil-works/pi-ai/utils/retry';
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (selected: { keyId: string; modelId: string }) => ({
       ...selected,
@@ -35,27 +35,27 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   registerNativeChatgptPlan,
   PLAN_CONTEXT_WINDOW,
   PLAN_MAX_OUTPUT,
   type NativeChatgptPlanRegistration,
-} from '../../main/runtime/piDurable/chatgptPlanNative';
+} from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
 import {
   computeRunBudgetRequestAmount,
   parseAttemptRunBudgetHold,
-} from '../../main/runtime/piDurable/runBudget';
-import { apiDefaultsForProtocol } from '../../main/runtime/piDurable/apiGenerationDefaults';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { apiDefaultsForProtocol } from '@closure/pi-runtime-host/runtime/piDurable/apiGenerationDefaults';
 import {
   externalTargetMatchesSelection,
   isStrictHttpFallbackHold,
-} from '../../main/runtime/piDurable/externalInvocationFacts';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
 import {
   __setNativeRoutingPortsForTest,
   runRoutedNativeOneShot,
-} from '../../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { rmBestEffort } from './piDurableFixture';
 import { captureToolImages } from '../../main/ipc/toolImageReferences';
 import {

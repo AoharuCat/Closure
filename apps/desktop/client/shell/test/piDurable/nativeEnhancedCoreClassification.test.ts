@@ -24,9 +24,9 @@ import {
 } from '@earendil-works/pi-ai';
 import type { ContextView, ConversationId, EntryId, EntryRecord } from '@earendil-works/pi-durable';
 import { serializeConversation } from '../../node_modules/@earendil-works/pi-durable/dist/harness/compaction.js';
-import type { LcmAssembleResult } from '../../main/runtime/lcm/assemble';
+import type { LcmAssembleResult } from '@closure/pi-runtime-host/runtime/lcm/assemble';
 import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
-import { bindNativeEnhancedBudget } from '../../main/runtime/piDurable/nativeEnhancedBudget';
+import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
 import {
   assertNativeEnhancedModelsCurrent,
   assertNativeEnhancedDecisionModelsCurrent,
@@ -35,7 +35,7 @@ import {
   isEnhancedGenerationCapturedOrArmed,
   selectNativeTvdAssignment,
   type NativeEnhancedCapture,
-} from '../../main/runtime/piDurable/nativeEnhancedCapture';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   createNativeEnhancedClassification,
   resolveNativeEnhancedClassificationPolicy,
@@ -43,21 +43,21 @@ import {
   type NativeEnhancedClassificationMaterial,
   type NativeEnhancedClassificationProof,
 } from '../../main/runtime/piDurable/nativeEnhancedClassification';
-import { NativeDecisionExecutionError } from '../../main/runtime/piDurable/nativeDecisionHttp';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+import { NativeDecisionExecutionError } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import type {
   NativeContentRatingCandidateRecord,
   NativeContentRatingRecord,
   NativeContentRatingStore,
-} from '../../main/runtime/piDurable/nativeContentRatingTypes';
-import type { NativeEnhancedConversationVisibility } from '../../main/runtime/piDurable/nativeEnhancedConversation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingTypes';
+import type { NativeEnhancedConversationVisibility } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 import {
   projectNativeEnhancedCompaction,
   projectNativeEnhancedLcm,
   projectNativeEnhancedRequest,
   serializeNativeEnhancedCompaction,
-} from '../../main/runtime/piDurable/nativeEnhancedContext';
-import { qualifyNativeEnhancedDecision } from '../../main/runtime/piDurable/nativeEnhancedDecisionQualification';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedContext';
+import { qualifyNativeEnhancedDecision } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionQualification';
 
 describe('nativeEnhancedBudgetCapture', () => {
   const scope = {

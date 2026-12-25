@@ -1,5 +1,5 @@
-import { filterNativeEnhancedConversationHistory } from '../../nativeEnhancedConversation';
-import { finishWorkbenchCheckpointSafely } from '../../workbenchCheckpoints';
+import { filterNativeEnhancedConversationHistory } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { finishWorkbenchCheckpointSafely } from '@closure/pi-runtime-host/runtime/piDurable/workbenchCheckpoints';
 import {
   type CardRunRow,
   type ProjectHostState,

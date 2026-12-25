@@ -11,7 +11,7 @@ import { createAtlasContextHost } from '../main/atlas/contextHost';
 import { AtlasReadWork } from '../main/atlas/nativeRead';
 import { readPackageBOrdinalDomainRegistrations } from '../main/narrativeTime/packageBOrdinalDomains';
 import { latestPublishedWorldGeneration } from '../main/db/worldStateRepository';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { AcceptedPublicationReader } from '../main/narrativeTime/acceptedPatchTimes';
 
 /** Inline measurements only; every accepted read forwards the exact arguments. */

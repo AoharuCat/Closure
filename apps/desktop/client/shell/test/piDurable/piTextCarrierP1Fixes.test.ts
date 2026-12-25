@@ -6,7 +6,7 @@ import {
   setGenerationUsageSink,
   type GenerationCallRecord,
 } from '@closure/model-protocols';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 const baseModel: ResolvedModel = {
   keyId: 'k-test',

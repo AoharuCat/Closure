@@ -20,11 +20,11 @@ import {
   getProjectById,
 } from '@closure/storage-engine/db/projectRepository';
 import { reindexAsset, reindexAssetDelete } from '../db/closureIndexer';
-import { isAuthoritativeAdultCapableProject } from '../imageStudio/visualDualTrackGuard';
+import { isAuthoritativeAdultCapableProject } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   loadProjectVisualPathAuthorityMap,
   type VisualAssetPathAuthorityState,
-} from '../imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import {
   assertNotDangerousExecutableFile,

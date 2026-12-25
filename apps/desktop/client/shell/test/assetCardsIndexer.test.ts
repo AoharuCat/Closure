@@ -52,7 +52,7 @@ import {
   hasCurrentVectorProjection,
   VECTOR_POLICIES,
 } from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 

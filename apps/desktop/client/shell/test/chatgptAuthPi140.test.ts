@@ -16,8 +16,8 @@ import {
   type ChatGPTAttemptContext,
   type ChatGPTPiOptions,
   type ChatGPTPiOAuthPort,
-} from '../main/auth/chatgpt/piOAuth';
-import { DIRECT_SCOPE, RESOURCE, TOKEN_URL } from '../main/auth/chatgpt/types';
+} from '@closure/pi-runtime-host/auth/chatgpt/piOAuth';
+import { DIRECT_SCOPE, RESOURCE, TOKEN_URL } from '@closure/pi-runtime-host/auth/chatgpt/types';
 
 type CallbackRequest = { method: string; headers: { host: string }; url: string };
 type CallbackResponse = { writeHead(status: number): void; end(body: string): void };

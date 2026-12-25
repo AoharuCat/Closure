@@ -8,10 +8,10 @@ import {
   qualifySource,
 } from '../../../../fs/sourceObserver';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { sessionRefusal } from '../types/ownerGuards';
 import type {
   PiNativeSourceUpdatePublication,

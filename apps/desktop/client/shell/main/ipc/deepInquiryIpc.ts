@@ -129,9 +129,9 @@ import {
 import {
   canAuthorManageAdultInquiryRuns,
   isDualTrackHybridInquiryProject,
-} from '../runtime/deepInquiry/deepInquiryDualTrackGuard';
-import { emitDeepInquiryEvent, subscribeDeepInquiryEvents } from '../runtime/deepInquiry/eventBus';
-import { listExpertProfilesLayer1 } from '../runtime/deepInquiry/genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { emitDeepInquiryEvent, subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { listExpertProfilesLayer1 } from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   applyInquiryPlanChange,
   controlInquiryRun,
@@ -176,7 +176,7 @@ import {
   isDeepInquiryStoreOpen,
   resolveInquiryDbPath,
   withExistingDeepInquiryStoreReadonly,
-} from '../runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import {
   discardDeepInquiryBranch,
   dryRunDeepInquiryBranchMergeForTrack,
@@ -187,12 +187,12 @@ import {
   type DiscardDeepInquiryBranchResult,
   type ExecuteDeepInquiryBranchMergeResult,
 } from '../runtime/deepInquiry/branchMergeCoordinator';
-import { discardProjectBranchRef } from '../runtime/deepInquiry/branchGitPlumbing';
-import { readRunBranchMetadata } from '../runtime/deepInquiry/branchRunStoreHelpers';
+import { discardProjectBranchRef } from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
+import { readRunBranchMetadata } from '@closure/creative-domains/runtime/deepInquiry/branchRunStoreHelpers';
 import {
   cleanupShadowBranchWorkspace,
   listActiveShadowWorkspacesForProject,
-} from '../runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 
 export const DEEP_INQUIRY_BRANCH_CHANNELS = {
   branchDryRun: 'deepInquiry:branch-dry-run',

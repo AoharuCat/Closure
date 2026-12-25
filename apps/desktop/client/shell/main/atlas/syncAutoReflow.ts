@@ -44,7 +44,7 @@ import {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,
   getAtlasSessionRevisionEpoch,
-} from './writeGate';
+} from '@closure/creative-domains/atlas/writeGate';
 import { createAtlasSafetyAnchorCheckpointViaPort } from '@closure/shell-core/core/checkpointPort';
 import type { MilestoneCheckpointResult } from '../ipc/milestoneCheckpointService';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
@@ -62,7 +62,7 @@ import {
   type AtlasSyncConflictItem,
   type AtlasSyncConflictReason,
   type RecordAtlasSyncConflictInput,
-} from './syncConflictInbox';
+} from '@closure/creative-domains/atlas/syncConflictInbox';
 
 export interface AtlasLocalHistorySnapshotResult {
   captured: boolean;

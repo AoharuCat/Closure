@@ -7,7 +7,7 @@ import { createModels } from '@earendil-works/pi-ai';
 import {
   createNativeRestoreWriteOwner,
   type NativeRestoreWriteOwner,
-} from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   writeNativeRestoreOriginal,
   assertNativeRestoreStoreQuiescent,
@@ -15,8 +15,8 @@ import {
 import {
   readNativeRestoreCheckpoint,
   assertNoPendingNativeRestore,
-} from '../main/runtime/piDurable/nativeRestoreReceipt';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../main/runtime/piDurable/nativeAuthorActionWrite';
 import { nativeSourceHash, nativeSourceJson } from '../main/runtime/piDurable/nativeOperationTool';
 import {
@@ -24,7 +24,7 @@ import {
   withProjectLock,
   withRestoreProjectLock,
 } from '@closure/storage-engine/fs/projectWriteLock';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../main/runtime/piDurable/nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import type { GitRestoreResult } from '../../../../../packages/shared-contracts/src/contracts/git-restore';
 
 const roots: string[] = [];

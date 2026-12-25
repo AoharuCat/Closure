@@ -10,14 +10,14 @@ import type {
   PiNativeOperationRootInput,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 const captured = vi.hoisted(() => ({
   runtime: undefined as ClosurePiDurableRuntime | undefined,
   coalescing: false,
   defaultRef: { keyId: 'configured-default', modelId: 'configured-default-model' },
 }));
-vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -34,7 +34,7 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => ({
       ...(ref.keyId === 'default' ? captured.defaultRef : ref),
@@ -70,17 +70,17 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   captureNativeOperation,
   captureNativeAuthorOperation,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../../main/runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { rmBestEffort } from './piDurableFixture';
 const root = mkdtempSync(join(tmpdir(), 'native-operation-roles-'));
 const hosts: ClosureDialogueHost[] = [];

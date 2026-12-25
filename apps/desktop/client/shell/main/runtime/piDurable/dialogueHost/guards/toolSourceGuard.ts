@@ -6,15 +6,15 @@ import {
   type NativeToolResultReceipt,
   type NativeToolSourceExpectation,
   type NativeToolSourceFact,
-} from '../../../cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   externalAuthorityMatches,
   externalAuthorityRowMatches,
-} from '../../externalAuthoritySnapshot';
-import { externalTargetMatchesSelection } from '../../externalInvocationFacts';
-import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import { externalTargetMatchesSelection } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { type ProjectHostState, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 
 /** Re-read the executing claim, not merely an assistant with matching tool names. */

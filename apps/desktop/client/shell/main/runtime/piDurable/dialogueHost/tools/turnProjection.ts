@@ -6,17 +6,17 @@ import {
   emitConversationRunPhase,
   registerConversationRuntimeSink,
 } from '@closure/shell-core/model/runPhaseContext';
-import { EXTERNAL_USAGE } from '../../../cliBridge/nativeExternalTurn';
+import { EXTERNAL_USAGE } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import { computeStepTiming } from '../../../cocreationRuntimeHooks';
 import {
   PI_FALLBACK_DIAGNOSTIC_TYPE,
   PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE,
   realKeyIdOf,
-} from '../../modelsGateway';
-import { filterNativeEnhancedConversationHistory } from '../../nativeEnhancedConversation';
-import { compactTurnControlsPayload, stagePendingPiBlobs } from '../../piBlobStore';
-import { reportedModelIdentityOf } from '../../providerIdentity';
-import { createLiveCompactionProjection } from '../compactionProjection';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { filterNativeEnhancedConversationHistory } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { compactTurnControlsPayload, stagePendingPiBlobs } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { reportedModelIdentityOf } from '@closure/pi-runtime-host/runtime/piDurable/providerIdentity';
+import { createLiveCompactionProjection } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/compactionProjection';
 import {
   createProjectionRefusalObserver,
   recordCommittedToolResultOnHost,

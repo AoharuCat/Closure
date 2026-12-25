@@ -12,14 +12,14 @@ import {
   DECON_ACP_CHUNK_MAX_UTF8_BYTES,
   isDeconSlotAntigravityAcp,
   shouldTriggerDeconAdaptiveSplit,
-} from './deconAcpBudget';
+} from '@closure/creative-domains/decon/deconAcpBudget';
 import {
   buildDeconStaticPrefixPrompt,
   estimateDeconMessagesTokens,
   runAdaptiveDeconRequests,
   verifyDeconExampleQuotes,
   type DeconGenerateText,
-} from './deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import { applyDeconCostUpdate, runDeconLlmCall, type DeconCostUpdatePayload } from './deconRun';
 import { toDeconAttemptFailure, type DeconUnitAttemptResult } from './deconPassUnitRunner';
 import type { DeconFactsSegmentOutput, DeconP1bSegment } from './p1Extract';

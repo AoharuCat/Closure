@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // hostWorkflowSupport → modelGatewayIpc 会拉 electron/db 单例；本文件只验本地草稿作用域。
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => {
       throw new Error('workbench-history fixture: unexpected model resolve');
@@ -25,8 +25,8 @@ import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   BetterSqliteAdapter,
   type BetterSqliteTransactionContext,
-} from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+} from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   archiveWorkbenchLegacyReview,
   migrateWorkbenchHistory,

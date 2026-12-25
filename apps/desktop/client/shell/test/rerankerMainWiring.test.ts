@@ -3,8 +3,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { createElectronStub, registerDefaultMainIndexStubs } from './mainIndexStubHarness';
 import path from 'node:path';
 import os from 'node:os';
-import type { RunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-import type { GlobalMaterialRunBudget } from '../main/model/globalMaterialRunBudget';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import type { GlobalMaterialRunBudget } from '@closure/pi-runtime-host/model/globalMaterialRunBudget';
 import type { createRerankAssignmentResolver } from '../main/ipc/rerankAssignmentResolver';
 import type {
   ProductionMineruSupplyResult,
@@ -24,8 +24,8 @@ import type {
   getDocumentParseIndexResources,
   withDocumentParseNativeOwnerOpening,
 } from '../main/research/documentParseService';
-import type { DocumentParseJob, DocumentParseOriginal } from '../main/research/documentParseJob';
-import type { DocumentParseArtifact } from '../main/research/documentParseArtifacts';
+import type { DocumentParseJob, DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
+import type { DocumentParseArtifact } from '@closure/media-research/research/documentParseArtifacts';
 import { DEFAULT_DOC_PARSER_V2_SETTINGS } from '@closure/shared-contracts';
 import type { IpcMainInvokeEvent } from 'electron';
 import type { EmbeddingGlobalIndexCapture } from '../main/model/embeddingSettings';

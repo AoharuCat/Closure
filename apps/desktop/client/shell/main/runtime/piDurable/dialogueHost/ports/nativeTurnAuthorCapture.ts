@@ -1,9 +1,9 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
-import { bindNativeEnhancedBudget } from '../../nativeEnhancedBudget';
-import { captureNativeModelBilling } from '../../nativeEnhancedModelBilling';
+import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
+import { captureNativeModelBilling } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedModelBilling';
 import {
   type NativeConfiguredRole,
   type NativeOperationSnapshot,
@@ -12,17 +12,17 @@ import {
   parseNativeConfiguredRole,
   readNativeOperationCapture,
   serializeNativeOperationSnapshotWithBlobs,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeToolManifest as captureToolManifest } from '../../nativeOperationTool';
 import { readNativeOrdinarySource } from '../../nativeOrdinarySource';
-import { qualifyNativeOriginalAnswer } from '../../nativeOriginalRequestWitness';
-import { stagePendingPiBlobs } from '../../piBlobStore';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { stagePendingPiBlobs } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 import {
   readWorkbenchChildRound,
   WORKBENCH_CHILD_ROUND_ACTION_REVISION,
   WORKBENCH_CHILD_ROUND_REVISION,
-} from '../../workbenchChildRounds';
-import { stripSessionStateTrailer } from '../hostTurnHelpers';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
+import { stripSessionStateTrailer } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/hostTurnHelpers';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import type {

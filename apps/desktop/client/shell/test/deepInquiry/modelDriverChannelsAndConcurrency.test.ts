@@ -18,7 +18,7 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => activeModelConfigForTest,
 }));
 
-vi.mock('../../main/runtime/cliBridge/consent', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/consent', () => ({
   readCliBridgeConsent: () => ({ state: cliConsentStateForTest }),
 }));
 
@@ -50,14 +50,14 @@ import {
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
-} from '../../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   getDeepInquiryModelDriver,
   resolveInquiryRoleAssignment,
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   reconcileAllStaleDeepInquiryWorkOnStartup,
   recoverInterruptedDeepWork,
@@ -67,8 +67,8 @@ import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
   isDeepInquiryStoreOpen,
-} from '../../main/runtime/deepInquiry/sqliteStore';
-import { __setNativeRoutingPortsForTest } from '../../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createManifestArtifactStore,
   type ArtifactManifestFile,
-} from '../main/model/localEmbedding/artifactStore';
+} from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   expandGitHubMirrorUrls,
   expandHfMirrorUrls,

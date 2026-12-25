@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ThinkingControl } from '@closure/shared-contracts';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
-import { createClaudeProfile } from '../main/runtime/cliBridge/claudeCode/environment';
-import { createClaudeTurn } from '../main/runtime/cliBridge/claudeCode/sdkSession';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeProfile } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { createClaudeTurn } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 import { setup } from './claudeCodeCliQualificationFixture';
 
 const suite = process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1' ? describe : describe.skip;

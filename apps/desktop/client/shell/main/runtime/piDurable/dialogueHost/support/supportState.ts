@@ -2,12 +2,12 @@ import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveEnhancedConfigForSessionTrack } from '../../../../ipc/dualTrackShellHelpers';
-import type { NativeChapterAuthorContinuation } from '../../nativeChapterAuthorContinuation';
-import type { NativeEnhancedConversation } from '../../nativeEnhancedConversation';
-import type { NativeEnhancedDecisionOriginal } from '../../nativeEnhancedDecisionAdmission';
+import type { NativeChapterAuthorContinuation } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
+import type { NativeEnhancedConversation } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import type { NativeEnhancedDecisionOriginal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
 import type { SolverVisibility } from '../../nativeEnhancedVisibility';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { isSafetyRefusalAssistantMessage, isSafetyRefusalText } from '../refusalTurnRollback';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { isSafetyRefusalAssistantMessage, isSafetyRefusalText } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
 import type { ChapterAuthor, ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { liveNativeChapterChainChecks } from '../types/ownerGuards';
 import {

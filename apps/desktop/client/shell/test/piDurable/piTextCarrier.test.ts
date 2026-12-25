@@ -12,7 +12,7 @@ import type { GenerationCallRecord } from '@closure/model-protocols';
 import {
   classifyPiTextFailure,
   generatePiTextAttempt,
-} from '../../main/runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 // Physical provider cases do not open Storage. Do not import the unrelated database graph during package teardown.
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));

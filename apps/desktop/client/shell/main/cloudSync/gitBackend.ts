@@ -1,17 +1,17 @@
 import fs from 'node:fs';
 import type * as C from '@closure/shared-contracts';
 import git from 'isomorphic-git';
-import * as KG from './cloudSyncKeyGuard';
-import { type CloudSyncDnsResolver, classifyEndpoint } from './cloudSyncNetworkGuard';
+import * as KG from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
+import { type CloudSyncDnsResolver, classifyEndpoint } from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
 import type { CloudSyncRemoteAdapter, RemoteProjectTarget } from './cloudSyncRemoteAdapter';
 import * as Snap from './cloudSyncSnapshotService';
 import * as Ops from './gitBackendOps';
-import { type GitHttpAuth, createCloudSyncGitHttpClient } from './gitHttpClient';
-import { verifyGitHubRepository } from './gitHubApiClient';
-import * as Mirror from './gitMirrorManager';
-import * as TreeCodec from './gitTreeCodec';
-import * as Tree from './portableSyncTree';
-import * as T from './types';
+import { type GitHttpAuth, createCloudSyncGitHttpClient } from '@closure/creative-domains/cloudSync/gitHttpClient';
+import { verifyGitHubRepository } from '@closure/creative-domains/cloudSync/gitHubApiClient';
+import * as Mirror from '@closure/creative-domains/cloudSync/gitMirrorManager';
+import * as TreeCodec from '@closure/creative-domains/cloudSync/gitTreeCodec';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export {
   buildSnapshotTagRef,

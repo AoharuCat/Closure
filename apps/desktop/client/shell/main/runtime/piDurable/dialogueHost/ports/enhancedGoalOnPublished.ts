@@ -23,11 +23,11 @@ import {
   readNativeChapterProjectDocumentWithSha,
 } from '../../../nativeChapterSourceReceipt';
 import { createNativeContentRatingService } from '../../nativeContentRating';
-import { nativeDecisionIdentity } from '../../nativeDecisionIdentity';
-import { nativeEnhancedDecisionOperationId } from '../../nativeEnhancedDecisionAdmission';
-import type { NativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
+import { nativeEnhancedDecisionOperationId } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type {
   Json,
   PersistedContentRatingTag,

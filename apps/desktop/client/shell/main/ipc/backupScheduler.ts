@@ -14,7 +14,7 @@ import { getLogger } from '@closure/shell-core/logger';
 import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { createNode as createNodeImpl, isGitRepo, statusCount as statusCountImpl } from './gitIpc';
 import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
-import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { notifyUI, subscribeToolEventsInternal } from '@closure/shell-core/core/toolNotify';
 import { registerProjectBackupFlusher } from '@closure/shell-core/core/backupHooks';
 import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';

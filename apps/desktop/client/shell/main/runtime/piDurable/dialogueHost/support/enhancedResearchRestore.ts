@@ -1,19 +1,19 @@
-import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import {
   consumeNativeEnhancedAttempt,
   issueNativeEnhancedAttempt,
-} from '../../nativeEnhancedAttempts';
-import type { NativeEnhancedConversationReceipt } from '../../nativeEnhancedConversation';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import type { NativeEnhancedConversationReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   installNativeEnhancedResearchReportSchema,
   type NativeEnhancedResearchReportIntake,
   readNativeEnhancedResearchReportIntake,
-} from '../../nativeEnhancedResearchReport';
-import { OPERATION_ORIGIN_REVISION } from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedResearchReport';
+import { OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { type ConfiguredOrigin, nativeId } from '../types/ownerGuards';
 import type {

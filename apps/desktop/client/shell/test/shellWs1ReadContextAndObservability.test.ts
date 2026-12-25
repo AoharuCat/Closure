@@ -60,8 +60,8 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/runtime/modelGateway/modelResolution')>()),
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>()),
   resolveModel: () => ({
     keyId: 'owned',
     modelId: 'bounded',
@@ -105,7 +105,7 @@ import {
   isStrictOneShotRole,
   readNativeOperationCapture,
   resolveConfiguredRoleSelection,
-} from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   _resetSdkNwmBackgroundRefreshStateForTests,
   getSdkNwmBackgroundRefreshDiagnostic,

@@ -1,12 +1,12 @@
 import {
   CHAPTER_AUTHOR_CONTINUATION,
   type NativeChapterAuthorContinuation,
-} from '../../nativeChapterAuthorContinuation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
 import {
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
@@ -14,10 +14,10 @@ import {
 import {
   parseNativeLiveToolOccurrence,
   qualifyNativeOriginalAnswer,
-} from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { isPlainObject } from '../../runBudget';
-import { readWorkbenchInputOrigin } from '../../workbenchInputOrigin';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 import type { ChapterAuthor } from '../types/internalHostState';
 import { type ConfiguredOrigin, sessionRefusal } from '../types/ownerGuards';
 import type {

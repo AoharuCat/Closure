@@ -40,7 +40,7 @@ import type {
   EmbeddingInput,
   EmbeddingRequestContext,
   GlobalMaterialEmbeddingPort,
-} from '../model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   createRecipe,
   describeEmbeddingRecipe,
@@ -48,12 +48,12 @@ import {
   prepareInputs,
   MAX_RETAINED_RGB_BYTES,
   MAX_RGB_PIXELS,
-} from '../model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import {
   normalizeRemoteEmbeddingDescriptor,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
   type RemoteEmbeddingDescriptor,
-} from '../model/remoteEmbeddingProvider';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 import {
   applyRollbackGenerationRows,
   prepareRollbackSnapshotFile,

@@ -20,7 +20,7 @@ import type {
   installCharacterGraphNativeHost,
 } from '../../characterGraph/nativeOwner';
 import type { ImageOperationCaller } from '../../imageStudio/imageOperation';
-import type { DocumentParseOriginal } from '../../research/documentParseJob';
+import type { DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
 import { withDocumentParseNativeOwnerOpening } from '../../research/documentParseService';
 import {
   readPreparedNativeSourceUpdateDetached,
@@ -33,7 +33,7 @@ import {
   assertProjectRestoreAdmissionOpen,
   projectWriteKey,
 } from '@closure/storage-engine/fs/projectWriteLock';
-import type { NativeRestoreWriteOwner } from './nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { assertNativeRestoreStoreQuiescent } from './nativeRestoreMaintenance';
 import {
   captureNativeManualChapterAction,
@@ -46,16 +46,16 @@ import {
 } from './nativeManualChapterRead';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { captureNativeSourceUpdateAction } from './sourceUpdateActions';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
 import { getDialogueHostLifecycleControl } from './dialogueHost/kernel/kernelState';
 const DEEP_INQUIRY_TOOL_SET = new Set<string>(DEEP_INQUIRY_TOOL_IDS);
 import { existsSync } from 'node:fs';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { isEnhancedGenerationCapturedOrArmed } from './nativeEnhancedCapture';
-import { resolveModel } from '../modelGateway/modelResolution';
+import { isEnhancedGenerationCapturedOrArmed } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { isGoogleNativeModel } from '@closure/desktop-agent';
-import { getCliProviderAdapter, qualifyCliExecution } from '../cliBridge/providerRegistry';
+import { getCliProviderAdapter, qualifyCliExecution } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -69,7 +69,7 @@ import { searchClosure } from '../../db/closureRetrieval';
 import { rerankCandidates } from '../../db/closureRerank';
 import { currentRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
-import { withDelegatedReadChaptersOccurrence } from './nativeResearchManifest';
+import { withDelegatedReadChaptersOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 import {
   readSdkNwmGeneration,
   assertSdkNwmGenerationActive,
@@ -77,8 +77,8 @@ import {
 import { isCompatibleSupersetBasisContext } from '../../graphRag/generation';
 import { captureSdkNwmProjectBasis } from '../../graphRag/nativeAuthorityBasis';
 import { createSdkNwmNativeAuthority } from './sdkNwmNative';
-import { DEFAULT_HOST_MAX_VIEW_TOKENS } from '../lcm';
-import { isPlainObject } from './runBudget';
+import { DEFAULT_HOST_MAX_VIEW_TOKENS } from '@closure/pi-runtime-host/runtime/lcm';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   assertSafePath,
   assertWithinProject,
@@ -98,33 +98,33 @@ import {
   type RecallReadSetItem,
   type NativeSourceUpdatePublicationPorts,
 } from './dialogueHost';
-import { isProjectNativeActive } from './nativeActivation';
-import { applyModelHardLimitsConfig } from './modelHardLimitsConfig';
-import { createGatewayModels } from './modelsGateway';
-import { prepareProductionChatgptPlan } from '../chatgptPlan/production';
+import { isProjectNativeActive } from '@closure/pi-runtime-host/runtime/piDurable/nativeActivation';
+import { applyModelHardLimitsConfig } from '@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { prepareProductionChatgptPlan } from '@closure/pi-runtime-host/runtime/chatgptPlan/production';
 import {
   captureNativeOriginalRequestBookend,
   type NativeOriginalRequestBookend,
   type NativeOriginalRequestBookendInput,
-} from './nativeOriginalRequestBookend';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import type { ToolHandlerContext } from '../../ipc/toolHandlers/types';
 import {
   readNativeToolImageDeliveryInTx,
   type NativeToolImageDeliveryWitness,
-} from './nativeToolImageDelivery';
-import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeToolImageDelivery';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { AtlasAgentToolContext, AtlasNativeAgentResult } from '../../atlas/agentActions';
 import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
   type RunBudgetPlanStore,
-} from './runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import {
   captureNativeOperation,
   captureNativeVisionIntake,
   captureNativeAuthorOperation,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from './nativeOrdinarySource';
 import { getLogger } from '@closure/shell-core/logger';
 import {
@@ -134,7 +134,7 @@ import {
 import type { SdkNwmNativeIndexInput, SdkNwmNativeIndexAction } from './sdkNwmIndexAction';
 import type { SdkNwmNativeQueryInput } from './sdkNwmNative';
 import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
-import { closeAllDeepInquiryStores, closeDeepInquiryStore } from '../deepInquiry/sqliteStore';
+import { closeAllDeepInquiryStores, closeDeepInquiryStore } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 /** Sanitize LCM `projectKbSearch` hits: strip `setting_card` author secrets and (on non-adult tracks) `adultOnly` fields/cards. */
 export function sanitizeLcmKbSearchHits(
   hits: ReadonlyArray<{ entryId: string; sourceKind?: string; bodyText: string; score: number }>,
@@ -202,11 +202,11 @@ export const routeNativeDocSummaryForProject: import('@closure/storage-engine/db
     return host.routeNativeDocSummary(input);
   };
 let localDecisionRuntimeResolver:
-  | (() => import('../../model/localLlama/owner').LocalLlamaDecisionRuntime | undefined)
+  | (() => import('@closure/pi-runtime-host/model/localLlama/owner').LocalLlamaDecisionRuntime | undefined)
   | undefined;
 /** Main owns startup/quit; existing hosts resolve the current physical owner per call. */
 export function setNativeLocalDecisionRuntimeResolver(
-  resolve: () => import('../../model/localLlama/owner').LocalLlamaDecisionRuntime | undefined,
+  resolve: () => import('@closure/pi-runtime-host/model/localLlama/owner').LocalLlamaDecisionRuntime | undefined,
 ): void {
   assertNativeHostAdmissionOpen();
   localDecisionRuntimeResolver = resolve;
@@ -217,10 +217,10 @@ const enhancedGoalRestorers = new Map<
 >();
 const hostGateways = new WeakMap<
   Promise<ClosureDialogueHost>,
-  Pick<import('./modelsGateway').GatewayModelsHandle, 'setModelHardLimits'>
+  Pick<import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayModelsHandle, 'setModelHardLimits'>
 >();
 function syncConfiguredModelHardLimits(
-  gateway: Pick<import('./modelsGateway').GatewayModelsHandle, 'setModelHardLimits'>,
+  gateway: Pick<import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayModelsHandle, 'setModelHardLimits'>,
 ): void {
   let config: ReturnType<typeof readModelConfigFromDisk> | undefined;
   try {
@@ -410,7 +410,7 @@ export async function closeDialogueHostForIdentityMigration(projectPath: string)
 /** §5f.1：per-project plan store 单一身份（warn-once 语义跨 host 打开保持）。 */
 const planStores = new Map<string, RunBudgetPlanStore>();
 /** Main-only display history: readonly storage, no host startup/recovery/admission side effects. */
-export { readSessionPresentationHistory } from './sessionPresentationHistory';
+export { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 const planStoreFor = (projectPath: string): RunBudgetPlanStore => {
   const existing = planStores.get(projectPath);
   if (existing !== undefined) return existing;

@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
   },
   app: { isPackaged: false },
 }));
-import * as factory from '../../main/runtime/piDurable/factory';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import * as service from '../../main/research/documentParseService';
 import * as indexConsumer from '../../main/db/documentParseIndexConsumer';
 import {
@@ -60,19 +60,19 @@ import {
   documentParseRecipe,
   newDocumentParseJob,
   type DocumentParseOriginal,
-} from '../../main/research/documentParseJob';
-import * as nativeStore from '../../main/research/documentParseNativeStore';
-import * as parserRuntime from '../../main/research/documentParserRuntime';
+} from '@closure/media-research/research/documentParseJob';
+import * as nativeStore from '@closure/media-research/research/documentParseNativeStore';
+import * as parserRuntime from '@closure/media-research/research/documentParserRuntime';
 import {
   decodeDocumentParseArchive,
   documentParseManifestHash,
   persistDocumentParseArchive,
-} from '../../main/research/documentParseArtifacts';
-import { readDocumentParseSource } from '../../main/research/documentParseSource';
+} from '@closure/media-research/research/documentParseArtifacts';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
 import { ingestMaterial, derivedRelPathFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { readGlobalMaterialPublication } from '../../main/runtime/piDurable/globalMaterialPublication';
-import { captureDocumentParserConfig } from '../../main/research/docParserConfigV2';
+import { captureDocumentParserConfig } from '@closure/media-research/research/docParserConfigV2';
 import {
   assertDocumentParseIndexReadback,
   documentParseIndexProjection,
@@ -185,13 +185,13 @@ import {
   createRecipe,
   describeEmbeddingRecipe,
   MAX_BATCH,
-} from '../../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import type {
   BackendSession,
   EmbeddingDimension,
   LocalEmbeddingSelection,
   GlobalMaterialEmbeddingPort,
-} from '../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 function installModel(owner: GlobalMaterialOwnerRuntime, home: string) {
   const recipe = createRecipe({
@@ -1035,9 +1035,9 @@ it('GN17 actually empty retained markdown preserves complete extraction but refu
 
 // Actual API-v2 issuer + actual Task9 runtime/provider. Only physical model
 // verification/loading/inference is controlled, as in Task2's released fixture.
-import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
-import { LocalEmbeddingProvider } from '../../main/model/localEmbedding/provider';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { LocalEmbeddingRuntime } from '@closure/pi-runtime-host/model/localEmbedding/runtime';
+import { LocalEmbeddingProvider } from '@closure/pi-runtime-host/model/localEmbedding/provider';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 const heldActions: Array<{
   action: GlobalMaterialDerivedIndexAction;
   raw?: TargetVectorGeneration;

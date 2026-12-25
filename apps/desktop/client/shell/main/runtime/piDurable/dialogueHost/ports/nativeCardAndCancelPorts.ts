@@ -1,5 +1,5 @@
 import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
-import * as localOnlyAdapters from '../../../modelGateway/localOnlyAdapters';
+import * as localOnlyAdapters from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
 import type { CardRunRow, TurnOutcome } from '../types/internalHostState';
 import type {
   ModelRef,

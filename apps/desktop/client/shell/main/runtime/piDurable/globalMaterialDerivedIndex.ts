@@ -11,25 +11,25 @@ import {
 } from '../../db/materialIndexer';
 import type { TargetVectorGeneration, VectorIntegrationOwner } from '../../db/vectorIntegration';
 import type { DocumentParseIndexLocator } from '../../db/documentParseIndexConsumer';
-import type { DocumentParseJob } from '../../research/documentParseJob';
-import { DOCUMENT_PARSE_KEY_SEPARATOR } from '../../research/documentParseNativeStore';
-import { readDocumentParseSource } from '../../research/documentParseSource';
-import { readDocumentParseArtifact } from '../../research/documentParseArtifacts';
-import { assertDocumentParserConfigCurrent } from '../../research/docParserConfigV2';
-import type { GlobalEmbeddingRequestContext } from '../../model/localEmbedding/types';
+import type { DocumentParseJob } from '@closure/media-research/research/documentParseJob';
+import { DOCUMENT_PARSE_KEY_SEPARATOR } from '@closure/media-research/research/documentParseNativeStore';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
+import { readDocumentParseArtifact } from '@closure/media-research/research/documentParseArtifacts';
+import { assertDocumentParserConfigCurrent } from '@closure/media-research/research/docParserConfigV2';
+import type { GlobalEmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import { observeSourceLive } from '../../fs/sourceObserver';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,
 } from './globalMaterialOwner';
-import type { RunBudgetPlanStore } from './runPlanStore';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   globalDocumentParserPending,
   type GlobalParserDocumentRow,
 } from './globalDocumentParserPending';
-import type { BetterSqliteAdapter } from './sqliteAdapter';
+import type { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 export interface GlobalMaterialDerivedIndexSource {
   readonly source: SourceRef;

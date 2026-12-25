@@ -5,20 +5,20 @@ import {
   type NativeChapterSourceOccurrenceRow,
   readNativeChapterSourceReceiptsInTx,
 } from '../../../nativeChapterSourceReceipt';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,
   nativeToolSessionId,
   parseNativeToolProducer,
 } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readNativeSourceUpdateInTx, sourceUpdateOperation } from '../../sourceUpdateActions';
 import {
   assertSourceUpdateFamilyRetiredInTx,
   readSourceUpdateActionHistoryInTx,
-} from '../../sourceUpdateResumeFacts';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { permitsNativeMode, sessionRefusal } from '../types/ownerGuards';
 import {

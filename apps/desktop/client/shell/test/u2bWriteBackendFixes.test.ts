@@ -99,13 +99,13 @@ import {
   listProjects,
   normalizeProjectRegistryPath,
 } from '@closure/storage-engine/db/projectRepository';
-import { createAntigravityAcpMcpHttp } from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
+import { createAntigravityAcpMcpHttp } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocumentWithSha,
@@ -127,7 +127,7 @@ import {
   sealAgentRunsForRestore,
 } from '../main/ipc/agentIpc/runLeaseRegistry';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { enrichNativeSessionPresentation } from '../main/ipc/nativeSessionPresentation';
 
 const tempDirs: string[] = [];

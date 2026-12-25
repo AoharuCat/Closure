@@ -2,37 +2,37 @@ import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { coerceParseDocParams } from '../../../../ipc/toolHandlers/parseDocumentHandlers';
 import { qualifyToolImageReferences } from '../../../../ipc/toolImageReferences';
-import { resolvePdfToolTargetArg } from '../../../../research/mineruCloudEgressPolicy';
+import { resolvePdfToolTargetArg } from '@closure/media-research/research/mineruCloudEgressPolicy';
 import { loadProject } from '../../../../sync';
 import { NATIVE_CHAPTER_SOURCE_TOOL_IDS } from '../../../nativeChapterSourceReceipt';
 import {
   nativeFieldEnvelopes,
   nativeProfileEnvelope,
   nativeSettingEnvelope,
-} from '../../../researchAuthor/nativeToolProposal';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/nativeToolProposal';
 import { isAtlasBootstrapOperationInput } from '../../atlasHostProxy';
-import { assertPlanTurnCurrent, currentChatgptPlanTurn } from '../../chatgptPlanNative';
+import { assertPlanTurnCurrent, currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
 import { ATLAS_SYNC_RECIPE_REVISION } from '../../nativeAtlasSyncReview';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   type NativeEnhancedSummaryIntake,
   readNativeEnhancedSummaryIntake,
-} from '../../nativeEnhancedSummary';
-import { encodeNativeImageReference } from '../../nativeGenerationTransport';
-import { withNativeInboxDocumentContext } from '../../nativeInboxDocumentContext';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
+import { encodeNativeImageReference } from '@closure/pi-runtime-host/runtime/piDurable/nativeGenerationTransport';
+import { withNativeInboxDocumentContext } from '@closure/pi-runtime-host/runtime/piDurable/nativeInboxDocumentContext';
 import {
   isChapterReadToolId,
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { observeNativeResearchQuery } from '../../nativeResearchManifest';
-import { isPlainObject } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { observeNativeResearchQuery } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   isSingleChapterFullTextReadCall,
   isValidAtlasSyncChapterReadCall,
-} from '../hostTurnHelpers';
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/hostTurnHelpers';
 import type { ProjectHostState } from '../types/internalHostState';
 import { type ConfiguredOrigin, sessionRefusal } from '../types/ownerGuards';
 import type {

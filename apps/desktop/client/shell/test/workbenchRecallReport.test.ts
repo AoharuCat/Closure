@@ -38,12 +38,12 @@ import { finiteWriterPrelude } from '../../../agent/test/finiteChapterWorkflowFi
 import type { GenerateFn } from '../../../agent/src/nodes/llm-node';
 import { createWorkflowRuntime } from '@closure/desktop-agent';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createNativeChapterSourceValidator } from '../main/runtime/nativeChapterSourceReceipt';
-import { currentNativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 import { allowPath } from '@closure/shell-core/core/pathGuard';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { readWorkbenchRecallSnapshot } from '../main/runtime/piDurable/workbenchRecallRead';
 import { writeChapterTool } from '../../../agent/src/tool/write-chapter';
 import { setTaskSlotResolver } from '@closure/desktop-agent';

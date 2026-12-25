@@ -7,7 +7,7 @@ import {
   createPinnedHttpsRequestTransport,
   createSsrfGuardedFetch,
 } from '@closure/shell-core/net/ssrfPinnedTransport';
-import { createScopedMcpFetch, McpNetworkError } from '../../main/mcp/scopedFetch';
+import { createScopedMcpFetch, McpNetworkError } from '@closure/pi-runtime-host/mcp/scopedFetch';
 
 afterEach(() => {
   vi.restoreAllMocks();

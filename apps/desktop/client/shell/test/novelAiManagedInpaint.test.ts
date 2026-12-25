@@ -7,8 +7,8 @@ import {
   prepareNovelAiManagedInpaint,
   compositeNovelAiManagedInpaint,
   type NovelAiInpaintBaseRequest,
-} from '../main/imageStudio/novelAiManagedInpaint';
-import type { NovelAiPixelRect, NovelAiPixelSize } from '../main/imageStudio/novelAiManagedPixels';
+} from '@closure/media-research/imageStudio/novelAiManagedInpaint';
+import type { NovelAiPixelRect, NovelAiPixelSize } from '@closure/media-research/imageStudio/novelAiManagedPixels';
 import { resolveTestSharpResources } from './helpers/syntheticSharpResources';
 
 interface TestPipeline {

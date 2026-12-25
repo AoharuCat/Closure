@@ -68,14 +68,14 @@ import {
   nativeDialoguePorts,
   prepareOrdinaryAuthorRunPlan,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { currentNativePreparationWitness } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { currentNativePreparationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,
   nativeToolSessionId,
   parseNativeToolProducer,
 } from '../../main/runtime/piDurable/nativeOperationTool';
-import { readSessionPresentationHistory } from '../../main/runtime/piDurable/sessionPresentationHistory';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { authorCarrier } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 import { exactLoopbackFetch, listenLoopback, terminalTurn } from './ownerScopeBindingFixture';
 import { finishAuthorityFixture } from './ordinaryAuthorityFixture';

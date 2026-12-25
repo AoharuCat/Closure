@@ -20,18 +20,18 @@ import {
   AGY_COMPACTION_KEEP_RECENT_BYTES,
   AGY_COMPACTION_MAX_SUMMARY_PROMPT_BYTES,
   createAgyCompactionSettings,
-} from '../../main/runtime/cliBridge/antigravityAcpSessionPolicy';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSessionPolicy';
 import {
   canAdmitCompactionSummaryAttempt,
   isAcpSeedUpstreamOverflowError,
   resolveRollingSummaryPassportAction,
-} from '../../main/runtime/cliBridge/antigravityAcpHangGuards';
-import { wrapModelsForAdmission } from '../../main/runtime/piDurable/models';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHangGuards';
+import { wrapModelsForAdmission } from '@closure/pi-runtime-host/runtime/piDurable/models';
 import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import {
   extractVerbalConstraintsFromTexts,
   stripSessionStateNotesForConstraints,
-} from '../../main/runtime/lcm/summarizerPrompt';
+} from '@closure/pi-runtime-host/runtime/lcm/summarizerPrompt';
 import {
   dbPathIn,
   fauxModelRef,

@@ -13,7 +13,7 @@ import { resolveProductionEphemeralAgentOverlay } from '../main/runtime/cliBridg
 import {
   registerNativeReleaseValidation,
   validatePreparedNativeRelease,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import {
   applyCliTavernToCompletion,
   applyCliTavernToTurnInput,
@@ -21,13 +21,13 @@ import {
   prepareCliTavernTurn,
   reprepareCliTurnLeaseForBreakOnlyRescue,
   runCliTurnWithTavernBreakOnlyRescue,
-} from '../main/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
-import { computeSha256Hex } from '../main/runtime/tavernCompat/l1';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
+import { computeSha256Hex } from '@closure/creative-domains/runtime/tavernCompat/l1';
 import {
   _setGlobalTavernBindingPathForTest,
   cloneDefaultTavernBinding,
   createTavernAssetStore,
-} from '../main/runtime/tavernCompat/store';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
 
 const tempDirs: string[] = [];
 

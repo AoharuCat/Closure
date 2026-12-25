@@ -6,17 +6,17 @@ import type {
   DocSummaryNativeContext,
   DocSummaryNativeRouter,
 } from '@closure/storage-engine/db/docSummaryNativeRoute';
-import { consumeNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
-import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { consumeNativeEnhancedAttempt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   type NativeEnhancedSummaryIntake,
   nativeSummaryBodyHash,
   readNativeEnhancedSummaryIntake,
-} from '../../nativeEnhancedSummary';
-import { parseNativeConfiguredRole } from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
+import { parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { readTurnControls } from '../../piBlobStore';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   type ProjectHostState,

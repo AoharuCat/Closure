@@ -15,11 +15,11 @@ import {
   qualifyNativeProfileAppendSource,
   readNativeProfileSourceReceiptInTx,
 } from '../../main/runtime/piDurable/nativeProfileSourceReceipt';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => {
       throw new Error('profile-only intake must not resolve an unrelated model');
@@ -29,7 +29,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 import {
   captureNativeAuthorOperation,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { NATIVE_CHAPTER_SOURCE_TOOL_IDS } from '../../main/runtime/nativeChapterSourceReceipt';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');

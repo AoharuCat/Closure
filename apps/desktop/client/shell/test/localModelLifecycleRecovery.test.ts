@@ -14,28 +14,28 @@ import { H2O_CATALOG_PRESET } from '@closure/shell-core/model/localLlama/h2oCata
 import {
   H2oResourceService,
   type H2oOwnerHandle,
-} from '../main/model/localLlama/h2oResourceService';
+} from '@closure/pi-runtime-host/model/localLlama/h2oResourceService';
 import type { LocalLlamaCatalog } from '@closure/shell-core/model/localLlama/catalog';
-import { admitLocalLlamaResources } from '../main/model/localLlama/resources';
+import { admitLocalLlamaResources } from '@closure/pi-runtime-host/model/localLlama/resources';
 import {
   LocalLlamaOwner,
   type LocalLlamaDecisionBinding,
   type LocalLlamaRegistration,
-} from '../main/model/localLlama/owner';
+} from '@closure/pi-runtime-host/model/localLlama/owner';
 import {
   reclaimStaleLocalLlamaLease,
   resolveLocalLlamaLeasePath,
   sweepLocalLlamaDebris,
   writeLocalLlamaLease,
-} from '../main/model/localLlama/runtimeLease';
+} from '@closure/pi-runtime-host/model/localLlama/runtimeLease';
 import { createDarwinPlatformAdapter } from '@closure/shell-core/platform/adapter/darwin';
 import { isPidAlive } from '@closure/shell-core/platform/adapter/sharedProcess';
 import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '@closure/shell-core/platform/adapter/win32/processJob';
 import {
   createOptionalDecisionRunner,
   setOptionalDecisionLocalRuntimeResolver,
-} from '../main/model/optionalDecisionRunner';
-import { ArtifactStore } from '../main/model/localEmbedding/artifactStore';
+} from '@closure/pi-runtime-host/model/optionalDecisionRunner';
+import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   closeVectorIntegration,
   embedVectorDocument,
@@ -44,7 +44,7 @@ import {
   setVectorIntegrationColdStartHook,
   type VectorIntegrationOwner,
 } from '../main/db/vectorIntegration';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 
 const tempRoots = new Set<string>();
 const activeServices: H2oResourceService[] = [];

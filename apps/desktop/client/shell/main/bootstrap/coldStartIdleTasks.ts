@@ -50,7 +50,7 @@ export function createColdStartIdleController(
       studioPrefsScrubPromise = (async () => {
         try {
           const { scrubLegacyStudioPreferencesOnStartup } = await import(
-            '../imageStudio/studioPreferencesStore'
+            '@closure/media-research/imageStudio/studioPreferencesStore'
           );
           const scrubResult = scrubLegacyStudioPreferencesOnStartup();
           if (scrubResult.scrubbedFiles.length > 0) {

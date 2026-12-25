@@ -131,7 +131,7 @@ vi.mock('@closure/desktop-agent', () => ({
   assignmentFallbackChain,
 }));
 
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedNativeOneShot,
   deriveOneShotRequestId: (input: { source: string; invocationKey: string; attempt: number }) =>
     `oneshot:${input.source}:${input.invocationKey}#${input.attempt}`,
@@ -154,7 +154,7 @@ import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 import {
   createOptionalDecisionRunner,
   setOptionalDecisionLocalRuntimeResolver,
-} from '../main/model/optionalDecisionRunner';
+} from '@closure/pi-runtime-host/model/optionalDecisionRunner';
 import { exposedDesktopApi } from '../preload/index';
 
 function makeFakeSender() {

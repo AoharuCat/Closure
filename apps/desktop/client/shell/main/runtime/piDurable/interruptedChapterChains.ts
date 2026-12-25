@@ -18,8 +18,8 @@ import {
 import { getLogger } from '@closure/shell-core/logger';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isNativeChapterChainLiveInProcess } from './dialogueHost';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
-import { isPlainObject } from './runBudget';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 
 interface ChapterPointerRow {
   project_path: string;

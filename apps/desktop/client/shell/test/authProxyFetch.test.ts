@@ -5,7 +5,7 @@ import {
   isAuthLoopbackHost,
   resolveAuthProxy,
   sanitizeAuthUrlForLog,
-} from '../main/auth/authProxyFetch';
+} from '@closure/pi-runtime-host/auth/authProxyFetch';
 
 describe('authProxyFetch unified controlled proxy factory', () => {
   it('enforces strict priority: app explicit > OS system proxy > env HTTPS_PROXY/ALL_PROXY', async () => {

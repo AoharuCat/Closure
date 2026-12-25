@@ -11,15 +11,15 @@ import {
   listCommunityPacks,
   removeCommunityPack,
   setScopePrefs,
-} from '../main/imageStudio/communityDictionaryDownloader';
+} from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import {
   importLocalCodex,
   listCodexSources,
   removeCodexSource,
   toggleCodexSource,
-} from '../main/imageStudio/personalCodexImporter';
-import { exportPromptCardsToXlsxBuffer } from '../main/imageStudio/promptCardEngine';
-import { VisualDictionaryService } from '../main/imageStudio/visualDictionaryService';
+} from '@closure/media-research/imageStudio/personalCodexImporter';
+import { exportPromptCardsToXlsxBuffer } from '@closure/media-research/imageStudio/promptCardEngine';
+import { VisualDictionaryService } from '@closure/media-research/imageStudio/visualDictionaryService';
 
 /** Creates a minimal valid OOXML `.docx` buffer in memory using `jszip` (parsed offline by `mammoth`). */
 async function buildMinimalDocxBuffer(paragraphs: readonly string[]): Promise<Buffer> {

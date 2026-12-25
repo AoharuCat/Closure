@@ -20,10 +20,10 @@ vi.mock('electron', () => ({
     getSelectedStorageBackend: m.backend,
   },
 }));
-vi.mock('../main/runtime/cliBridge/codex/managedAuth', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth', () => ({
   createCodexManagedAuthService: m.managed,
 }));
-vi.mock('../main/runtime/cliBridge/codex/dedicatedLogin', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedLogin', () => ({
   createCodexDedicatedLoginService: m.dedicated,
 }));
 

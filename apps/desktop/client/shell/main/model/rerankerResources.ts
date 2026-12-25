@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { getLogger } from '@closure/shell-core/logger';
-import { ArtifactStore, RERANK_ARTIFACT_ID } from './localEmbedding/artifactStore';
-import { embeddingRuntimeCatalog } from './localEmbedding/owner/admission';
-import { GTE_MODEL, GTE_REVISION } from './localReranker/catalog';
-import { LocalRerankerProvider } from './localReranker/provider';
+import { ArtifactStore, RERANK_ARTIFACT_ID } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import { embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import { GTE_MODEL, GTE_REVISION } from '@closure/pi-runtime-host/model/localReranker/catalog';
+import { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import {
   createStandbyRerankerFacade,
   extractRerankerErrorCode as errorCode,

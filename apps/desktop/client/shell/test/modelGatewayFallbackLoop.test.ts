@@ -80,8 +80,8 @@ const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-gateway-fallback
 const ORIGINAL_FETCH = globalThis.fetch;
 
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 
 let nativeCliResponse:
   | ((model: ResolvedModel, request: TextGenerationRequest) => Promise<TextGenerationResponse>)

@@ -6,13 +6,13 @@ import {
   documentParserSnapshotKey,
   documentParserSnapshotSelfHostedToken,
   type DocumentParserConfigSnapshot,
-} from './docParserConfigV2';
-import { readPdfPageCount } from './docParsing';
-import { decodeDocumentParseArchive } from './documentParseArtifacts';
+} from '@closure/media-research/research/docParserConfigV2';
+import { readPdfPageCount } from '@closure/media-research/research/docParsing';
+import { decodeDocumentParseArchive } from '@closure/media-research/research/documentParseArtifacts';
 import {
   captureDocumentParserRuntime,
   documentParserLocalCapability,
-} from './documentParserRuntime';
+} from '@closure/media-research/research/documentParserRuntime';
 import {
   evaluateMineruCloudEgressPolicy,
   extractPollProgressFingerprint,
@@ -21,7 +21,7 @@ import {
   MINERU_CLOUD_EGRESS_BLOCKED_REASONS,
   type MineruCloudEgressBlockReason,
   type MineruCloudEgressDecision,
-} from './mineruCloudEgressPolicy';
+} from '@closure/media-research/research/mineruCloudEgressPolicy';
 import {
   fetchMineruHostedArtifact,
   fetchMineruLocalArtifact,
@@ -38,7 +38,7 @@ import {
   type MineruProtocolOptions,
   type MineruProtocolResult,
   type MineruProtocolTransport,
-} from './mineruProtocol';
+} from '@closure/media-research/research/mineruProtocol';
 
 export {
   evaluateMineruCloudEgressPolicy,
@@ -451,7 +451,7 @@ export async function parseBinaryMaterialViaAutoRoute(
     { parseNativeInboxDocumentFromMain },
   ] = await Promise.all([
     import('../ipc/toolHandlers/parseDocumentHandlers'),
-    import('../runtime/piDurable/nativeInboxDocumentContext'),
+    import('@closure/pi-runtime-host/runtime/piDurable/nativeInboxDocumentContext'),
     import('../runtime/piDurable/nativeInboxDocumentParser'),
   ]);
   const parseHandler = createParseDocumentHandler(

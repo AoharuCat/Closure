@@ -7,13 +7,13 @@ import Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME, type PiNativeOperationRef } from '@closure/shared-contracts';
 import type { RunSnapshot } from '@closure/desktop-agent';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   createNativeChapterCheckpointStore,
   type ChapterCheckpointQualification,
-} from '../../main/runtime/piDurable/nativeChapterCheckpoint';
-import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpoint';
+import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import {
   listInterruptedChapterChainEntriesDetached,
   listInterruptedChapterChainsDetached,
@@ -25,8 +25,8 @@ import {
   installDurableGatewayFacade,
 } from '../../main/runtime/durableGatewayFacade';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';

@@ -37,8 +37,8 @@ import {
   captureNativeOriginalRequestBookendForProject,
   closeDialogueHostsForProject,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import * as factory from '../main/runtime/piDurable/factory';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import { queryStoryHandler } from '../main/ipc/toolHandlers/closureHandlers';
 import { queryCraftHandler } from '../main/ipc/toolHandlers/closureCraftHandlers';

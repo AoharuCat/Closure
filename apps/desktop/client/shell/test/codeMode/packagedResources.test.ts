@@ -9,7 +9,7 @@ import {
   resolveCodeModePackageResources,
   resolveCodeModeWasmPath,
   resolveCodeModeWorkerUrl,
-} from '../../main/runtime/codeMode/resources';
+} from '@closure/pi-runtime-host/runtime/codeMode/resources';
 
 const testRoot = path.resolve(
   process.env.CLOSURE_RESOURCE_TEST_ROOT ?? path.join(tmpdir(), 'closure-resource-paths'),

@@ -10,7 +10,7 @@ import { getDb } from '@closure/storage-engine/db';
 import type { NarrativeReadScope, NarrativeReadWork } from '../db/narrativeReadQualification';
 import { latestPublishedWorldGeneration } from '../db/worldStateRepository';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';
 export interface AcceptedPatchTimeWork extends NarrativeReadWork {

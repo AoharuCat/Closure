@@ -6,9 +6,9 @@ import {
   prepareNativeModelPriceSettlement,
   type NativeModelBillingSnapshot,
   type NativeModelBudgetFacts,
-} from '../../main/runtime/piDurable/nativeModelBudget';
-import { nativeDecisionBudgetActual } from '../../main/runtime/piDurable/nativeDecisionBudget';
-import { nativeDecisionBillingReceipt } from '../../main/runtime/piDurable/nativeDecisionBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
+import { nativeDecisionBudgetActual } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionBudget';
+import { nativeDecisionBillingReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionBudget';
 import { prepareDecisionRequest, parseDecisionUsage } from '@closure/model-protocols';
 
 const snapshot: NativeModelBillingSnapshot = {

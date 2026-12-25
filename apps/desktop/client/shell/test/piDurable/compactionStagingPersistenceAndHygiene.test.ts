@@ -12,7 +12,7 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import { finiteHttpModelResolver } from './finiteModelResolver';
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error('compaction fixture: raw gateway dispatch reached');
@@ -40,10 +40,10 @@ import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
 } from '../../main/runtime/piDurable';
-import { withdrawStaleQueuedCompactions } from '../../main/runtime/piDurable/compactionInboxHygiene';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import { createWorkbenchPorts } from '../../main/runtime/piDurable/workbenchHost';
-import { WorkbenchInputLine } from '../../main/runtime/piDurable/workbenchInputLine';
-import { workbenchMessageRequestId } from '../../main/runtime/piDurable/workbenchMessages';
+import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
+import { workbenchMessageRequestId } from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import {
@@ -54,7 +54,7 @@ import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPath
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   carrierMetadata,
   dbPathIn,

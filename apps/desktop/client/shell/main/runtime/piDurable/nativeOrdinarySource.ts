@@ -16,7 +16,7 @@ import {
 import { captureNativeSettingSources } from '@closure/storage-engine/db/settingMdConsumedSources';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
-import { readNativeOperationCapture } from './nativeOperation';
+import { readNativeOperationCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 
 // This is an opaque main-process intake attachment, not another source ledger.
 // The native binding later stores the canonical projection and its original hash.

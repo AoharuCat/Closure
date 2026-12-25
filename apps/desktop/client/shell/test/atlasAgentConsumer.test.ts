@@ -92,14 +92,14 @@ import {
   closeDialogueHostsForProject,
   ensureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../main/runtime/piDurable/runPlanStore';
-import { WRITER_FALLBACK_READ_TOOLS } from '../main/runtime/piDurable/nativeWriterReadonlyFallback';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { WRITER_FALLBACK_READ_TOOLS } from '@closure/pi-runtime-host/runtime/piDurable/nativeWriterReadonlyFallback';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { rmBestEffort } from './rmBestEffort';
 
 let home: string | undefined, projectPath: string | undefined;

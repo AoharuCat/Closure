@@ -12,9 +12,9 @@ import { loadProject, saveProject } from '../../main/sync';
 import { sceneGraphSchema } from '@closure/shared-contracts';
 import * as hostRegistry from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   commitPromiseAuthorChange,
   readPromiseWorkspace,

@@ -17,14 +17,14 @@ import {
   OptionalLocalVisualToolManager,
   VisualPipelineError,
   resolveOptionalVisualToolPlatformSpec,
-} from '../main/imageStudio/optionalLocalVisualTools';
-import { encodeRawPixelsToPng } from '../main/imageStudio/visualPixelCodec';
+} from '@closure/media-research/imageStudio/optionalLocalVisualTools';
+import { encodeRawPixelsToPng } from '@closure/media-research/imageStudio/visualPixelCodec';
 import {
   buildDocxVisualPackage,
   buildEpub3ManuscriptBuffer,
   resolveManuscriptVisualBundle,
-} from '../main/fs/manuscriptExportVisuals';
-import { writeImageToClipboardBestEffort } from '../main/research/visionAnalysis';
+} from '@closure/media-research/fs/manuscriptExportVisuals';
+import { writeImageToClipboardBestEffort } from '@closure/media-research/research/visionAnalysis';
 import { rmBestEffort } from './rmBestEffort';
 
 const SAMPLE_PNG = encodeRawPixelsToPng(Buffer.alloc(16 * 16 * 3, 120), 16, 16, 2);

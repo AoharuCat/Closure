@@ -263,22 +263,18 @@ export function loadFullRuntimeManifest(repoRoot = DEFAULT_REPO_ROOT, options = 
   if (mode === 'full') {
     const embCatalogPath = path.join(
       repoRoot,
-      'apps',
-      'desktop',
-      'client',
-      'shell',
-      'main',
+      'packages',
+      'storage-engine',
+      'src',
       'model',
       'localEmbedding',
       'catalog.ts',
     );
     const rerankCatalogPath = path.join(
       repoRoot,
-      'apps',
-      'desktop',
-      'client',
-      'shell',
-      'main',
+      'packages',
+      'pi-runtime-host',
+      'src',
       'model',
       'localReranker',
       'catalog.ts',

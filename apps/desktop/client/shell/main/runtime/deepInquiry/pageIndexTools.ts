@@ -25,18 +25,18 @@ import {
   hasRestrictedFrontmatterFileSync,
   isRestrictedAdultRelativePath,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
-import { shingleSimilarity } from '../../research/attachmentMeta';
+import { shingleSimilarity } from '@closure/media-research/research/attachmentMeta';
 import {
   readDocumentParseArtifact,
   readDocumentParseImage,
   type DocumentParseArtifact,
-} from '../../research/documentParseArtifacts';
-import type { VisionAnalysisNativeContext } from '../../research/visionAnalysis';
+} from '@closure/media-research/research/documentParseArtifacts';
+import type { VisionAnalysisNativeContext } from '@closure/media-research/research/visionAnalysis';
 import {
   isBlockedDiskDoc,
   isMaterialAdultRestricted,
   resolveScopedDeepInquiryAllowAdult,
-} from './deepInquiryDualTrackGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 
 export interface PageIndexTrackOptions {
   readonly allowAdult?: boolean;
@@ -1382,7 +1382,7 @@ export async function docPageImage(
       sha256,
     });
   } else {
-    const { runVisionAnalysis } = await import('../../research/visionAnalysis');
+    const { runVisionAnalysis } = await import('@closure/media-research/research/visionAnalysis');
     const visionRes = await runVisionAnalysis({
       imageB64: Buffer.from(bytes).toString('base64'),
       mimeType: mime,

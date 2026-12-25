@@ -73,24 +73,24 @@ import {
   resolveH2oDownloadUrl,
   resolveH2oDownloadUrls,
 } from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
-import { admitLocalLlamaResources } from '../main/model/localLlama/resources';
+import { admitLocalLlamaResources } from '@closure/pi-runtime-host/model/localLlama/resources';
 import {
   LLAMA_RUNTIME_ALLOWED_DOMAINS,
   LLAMA_RUNTIME_REDIRECT_ALLOWED_DOMAINS,
   OFFICIAL_LLAMA_RUNTIME_WIN32_X64,
   downloadLlamaRuntime,
-} from '../main/model/localLlama/llamaRuntimeDownloader';
-import { createProductionLocalLlama } from '../main/model/localLlama/production';
+} from '@closure/pi-runtime-host/model/localLlama/llamaRuntimeDownloader';
+import { createProductionLocalLlama } from '@closure/pi-runtime-host/model/localLlama/production';
 import {
   H2oResourceService,
   type H2oConfigPort,
   type H2oOwnerHandle,
-} from '../main/model/localLlama/h2oResourceService';
+} from '@closure/pi-runtime-host/model/localLlama/h2oResourceService';
 import {
   registerLocalLlamaResourcesIpc,
   type LocalLlamaResourcesIpcService,
 } from '../main/ipc/localLlamaResourcesIpc';
-import type { LocalLlamaRegistration } from '../main/model/localLlama/owner';
+import type { LocalLlamaRegistration } from '@closure/pi-runtime-host/model/localLlama/owner';
 
 const trustedDocUrl = 'file:///Closure/renderer/index.html';
 

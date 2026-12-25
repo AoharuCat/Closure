@@ -5,9 +5,9 @@ import {
   validateChatGPTAttempt,
   validateChatGPTAuthorizationURL,
   type ChatGPTPiOAuthPort,
-} from '../main/auth/chatgpt/piOAuth';
-import { AUTHORIZE_URL, RESOURCE } from '../main/auth/chatgpt/types';
-import { reportChatGPTFailure, type ChatGPTOAuthFailureFacts } from '../main/auth/chatgpt/errors';
+} from '@closure/pi-runtime-host/auth/chatgpt/piOAuth';
+import { AUTHORIZE_URL, RESOURCE } from '@closure/pi-runtime-host/auth/chatgpt/types';
+import { reportChatGPTFailure, type ChatGPTOAuthFailureFacts } from '@closure/pi-runtime-host/auth/chatgpt/errors';
 
 const logger = vi.hoisted(() => ({ warn: vi.fn() }));
 vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => logger }));

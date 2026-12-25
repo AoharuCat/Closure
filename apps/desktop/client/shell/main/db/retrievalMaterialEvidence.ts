@@ -101,7 +101,7 @@ export async function readMaterialEvidence(
     const originalRelative = indexer.relInMaterialsOfSourcePath(material);
     if (originalRelative === null)
       return { ...fields, status: 'unavailable', reason: 'material-original-path-unavailable' };
-    const { readDocumentParseSource } = await import('../research/documentParseSource');
+    const { readDocumentParseSource } = await import('@closure/media-research/research/documentParseSource');
     const { readRetainedDocumentParse } = await import('../research/documentParseService');
     signal.throwIfAborted();
     let original: ReturnType<typeof readDocumentParseSource>;

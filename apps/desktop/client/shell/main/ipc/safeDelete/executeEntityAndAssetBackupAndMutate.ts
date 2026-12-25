@@ -6,7 +6,7 @@ import {
   getAtlasSyncConflictInboxPath,
   readAtlasSyncConflictInbox,
   resolveAtlasSyncConflict,
-} from '../../atlas/syncConflictInbox';
+} from '@closure/creative-domains/atlas/syncConflictInbox';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { getDb } from '@closure/storage-engine/db';
 import {
@@ -22,7 +22,7 @@ import {
   statOrNullAsync,
 } from '@closure/storage-engine/fs/asyncAtomicFs';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { STUDIO_STATE_RELATIVE, trashStudioMediaAsset } from '../../imageStudio/store';
+import { STUDIO_STATE_RELATIVE, trashStudioMediaAsset } from '@closure/media-research/imageStudio/store';
 import { deleteWorkbenchDraft } from '../../runtime/piDurable/workbenchDrafts';
 import {
   snapshotSettingCardDerivedSqliteRows,

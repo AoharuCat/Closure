@@ -49,7 +49,7 @@ import {
   VisualPipelineError,
   resolveOptionalVisualToolPlatformSpec,
   validateOptionalVisualToolExecutablePath,
-} from '../main/imageStudio/optionalLocalVisualTools';
+} from '@closure/media-research/imageStudio/optionalLocalVisualTools';
 import { createLocalVisualUpscalerRunner } from '../main/imageStudio/visualCoverAndPosterRenderer';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 

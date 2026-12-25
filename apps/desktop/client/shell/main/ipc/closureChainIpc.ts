@@ -16,7 +16,7 @@ import {
   readNativeManualChapterDetached,
   readNativeManualChapterLandingDetached,
 } from '../runtime/piDurable/nativeManualChapterRead';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import { nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   autoCreatedChapterFileContent,
@@ -152,7 +152,7 @@ import { installStyleRevisionPairsChainArtifactInjector } from '../runtime/cocre
 import {
   installTavernSovereigntyChainArtifactInjector,
   resolveTavernSovereigntyForChapterChain,
-} from '../runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
 export { installTavernSovereigntyChainArtifactInjector, resolveTavernSovereigntyForChapterChain };
 import {
   assertNotInternalProjectMetadataPath,
@@ -268,7 +268,7 @@ import {
   readNativeChapterProjectDocumentWithSha,
 } from '../runtime/nativeChapterSourceReceipt';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '@closure/storage-engine/db/mentionLedgerRepository';
-import { captureRoutedNativeOperation } from '../runtime/piDurable/nativeOneShotRouting';
+import { captureRoutedNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 

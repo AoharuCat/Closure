@@ -13,7 +13,7 @@ import {
   finishCliTurn,
 } from '../../../../../packages/model-protocols/src/antigravityCli/events';
 import { fakePoolEnv } from '../../../../../packages/model-protocols/test/antigravityCliFakes';
-import type { GatewayDispatchCall } from '../main/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const { handle, dispatch, resolveModel, cliRun, fixtureHome } = vi.hoisted(() => ({
   handle: vi.fn(),
   dispatch: vi.fn(),
@@ -80,8 +80,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 // Keep the installed real registry, host, models wrapper and transactions. Only physical transport is scripted.
-vi.mock('../main/runtime/piDurable/modelsGateway', async (original) => {
-  const real = await original<typeof import('../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const real = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...real,
     createGatewayModels: (options: Parameters<typeof real.createGatewayModels>[0]) =>
@@ -98,7 +98,7 @@ import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { closeDb as closeRegistryDb } from '@closure/storage-engine/db';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { closeDb as closeSessionDb } from '../../../agent/src/agent/persistence';
 const root = mkdtempSync(join(tmpdir(), 'native-installed-generation-'));
 fixtureHome.dir = join(root, 'home');

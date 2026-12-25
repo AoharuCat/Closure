@@ -70,7 +70,7 @@ import {
   type InquiryModelCallInput,
   type InquiryModelCallResult,
   type InquiryModelDriver,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   buildAwaitingAuthorDedupeKey,
   executeRecursiveInquiryDagLoop,
@@ -78,7 +78,7 @@ import {
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

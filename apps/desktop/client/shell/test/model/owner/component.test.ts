@@ -18,9 +18,9 @@ const hasRealArtifacts = vi.hoisted(() => {
   );
 });
 
-vi.mock('../../../main/model/localEmbedding/owner/admission', async (original) => {
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/admission', async (original) => {
   const actual =
-    await original<typeof import('../../../main/model/localEmbedding/owner/admission')>();
+    await original<typeof import('@closure/pi-runtime-host/model/localEmbedding/owner/admission')>();
   if (hasRealArtifacts) return actual;
   return {
     ...actual,
@@ -35,7 +35,7 @@ vi.mock('../../../main/model/localEmbedding/owner/admission', async (original) =
   };
 });
 
-import { createNodeComponentOwner } from '../../../main/model/localEmbedding/owner/factory';
+import { createNodeComponentOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
 
 it('runs real admitted Node ORT inference error release normal exit and fresh reopen in order', async () => {
   const root = path.resolve(process.cwd(), '..');

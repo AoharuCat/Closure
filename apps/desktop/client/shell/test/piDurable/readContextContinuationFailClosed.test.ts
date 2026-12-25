@@ -11,9 +11,9 @@ import {
   createReadContextQuestions,
   READ_ANSWER_KIND,
   READ_QUESTION_KIND,
-} from '../../main/runtime/piDurable/readContextQuestions';
+} from '@closure/pi-runtime-host/runtime/piDurable/readContextQuestions';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 
 interface Harness {

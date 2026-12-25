@@ -3,20 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedModel, TextGenerationRequest } from '@closure/shared-contracts';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   adjustRequestForDraftRollbackRetry,
   buildContinuationMessages,
-} from '../main/runtime/piDurable/piTextCarrierResilience';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrierResilience';
 import {
   isAcpRefusalResponseText,
   isThoughtLevelDowngradeTrigger,
   mapWarmupProbeFailure,
-} from '../main/runtime/cliBridge/antigravityAcpSilentPatterns';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSilentPatterns';
 import {
   AntigravityAcpStopError,
   AntigravityAcpWarmupRefusedError,
-} from '../main/runtime/cliBridge/antigravityAcpTurnHelpers';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurnHelpers';
 import { resolveProductionEphemeralAgentOverlay } from '../main/runtime/cliBridge/antigravityAdapter';
 import {
   mergeObjectStringsWithAuthorPreserve,

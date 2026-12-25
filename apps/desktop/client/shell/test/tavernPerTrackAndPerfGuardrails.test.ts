@@ -21,22 +21,22 @@ import {
   discoverCliProvider,
   invalidateCliDiscoveryCache,
   registerCliProviderAdapter,
-} from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   currentNativePreparationContext,
   runWithNativePreparationContext,
-} from '../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   installTavernSovereigntyChainArtifactInjector,
   resolveTavernSovereigntyForChapterChain,
-} from '../main/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/chapterChainSovereigntyBridge';
 import {
   type CliTavernTurnInput,
   prepareCliTavernTurn,
-} from '../main/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
-import { executeWithTavernCompatIfArmed } from '../main/runtime/tavernCompat/carrier/tavernCarrierOrchestrator';
-import { computeSha256Hex } from '../main/runtime/tavernCompat/l1';
-import { TavernDomainAllowlistGuard } from '../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/cliTavernL1L2Bridge';
+import { executeWithTavernCompatIfArmed } from '@closure/creative-domains/runtime/tavernCompat/carrier/tavernCarrierOrchestrator';
+import { computeSha256Hex } from '@closure/creative-domains/runtime/tavernCompat/l1';
+import { TavernDomainAllowlistGuard } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   _setGlobalTavernBindingPathForTest,
   cloneDefaultTavernBinding,
@@ -45,9 +45,9 @@ import {
   readEffectiveTavernBindingForTrack,
   readProjectTavernBindingIfExists,
   writeGlobalTavernBinding,
-} from '../main/runtime/tavernCompat/store';
-import { executeTavernSaveBinding } from '../main/runtime/tavernCompat/store/ipcQueryAndAllowlist';
-import { executeTavernSandboxPanel } from '../main/runtime/tavernCompat/store/ipcSandboxActions';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { executeTavernSaveBinding } from '@closure/creative-domains/runtime/tavernCompat/store/ipcQueryAndAllowlist';
+import { executeTavernSandboxPanel } from '@closure/creative-domains/runtime/tavernCompat/store/ipcSandboxActions';
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {

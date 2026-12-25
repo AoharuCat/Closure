@@ -35,14 +35,14 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
 }));
 
 import { createSearchResultCache, EngineGate } from '@closure/shell-core/research/netGuard';
-import { createSearchBoostRunBounds, searchBoostHttp } from '../main/research/searchBoostTransport';
+import { createSearchBoostRunBounds, searchBoostHttp } from '@closure/media-research/research/searchBoostTransport';
 import {
   createXPipeline,
   normalizePosts,
   snowflakeDate,
   xSourceIdentity,
   type XPost,
-} from '../main/research/searchBoostXPipeline';
+} from '@closure/media-research/research/searchBoostXPipeline';
 import {
   createStrictXSecretCodec,
   strictXSecretCodec,
@@ -55,8 +55,8 @@ import {
   refreshGrokSessionSingleFlight,
   resetGrokRefreshFlightsForTest,
   type XGrokSessionEntry,
-} from '../main/research/searchBoostXAuth';
-import { buildXToolConfig, runOfficialXSearchOnce } from '../main/research/searchBoostXSearch';
+} from '@closure/media-research/research/searchBoostXAuth';
+import { buildXToolConfig, runOfficialXSearchOnce } from '@closure/media-research/research/searchBoostXSearch';
 import {
   fallbackXSearch,
   parseOEmbedHtml,
@@ -64,14 +64,14 @@ import {
   parseTweets,
   resetGuestTokenForTest,
   type XDiscoveryState,
-} from '../main/research/searchBoostXFallback';
-import { mergeCommunityResults } from '../main/research/searchBoostXCommunity';
-import { fusedSearch } from '../main/research/searchBoostFusion';
+} from '@closure/media-research/research/searchBoostXFallback';
+import { mergeCommunityResults } from '@closure/media-research/research/searchBoostXCommunity';
+import { fusedSearch } from '@closure/media-research/research/searchBoostFusion';
 import {
   runXSearch,
   resetXFlightsForTest,
   type XSearchOutcome,
-} from '../main/research/searchBoostXRunner';
+} from '@closure/media-research/research/searchBoostXRunner';
 import { createWebSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWebFetchHandler } from '../main/ipc/toolHandlers/fetchHandlers';
 import { fetchOnlinePageAsMarkdown } from '../main/ipc/toolHandlers/onlineMaterial';

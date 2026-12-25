@@ -28,9 +28,9 @@ import {
   type AtlasLocationLifecycleDelivery,
 } from '../main/atlas/nativeActions';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import type { BetterSqliteTransactionContext } from '../main/runtime/piDurable/sqliteAdapter';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
-import { PiAdmissionAuthorityError } from '../main/runtime/piDurable/authority';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const card = (id: string, name = id) =>

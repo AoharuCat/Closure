@@ -4,13 +4,13 @@ import {
   codexAccountMetadata,
   readCodexCatalog,
 } from '@closure/model-protocols/codex-cli';
-import { createCodexProfile, openCodexProfile } from './profile';
-import { codexVersion, resolveCodexCommand } from './process';
+import { createCodexProfile, openCodexProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
+import { codexVersion, resolveCodexCommand } from '@closure/pi-runtime-host/runtime/cliBridge/codex/process';
 import {
   getDesktopCodexDedicatedLogin,
   getDesktopCodexManagedAuth,
 } from '../codexManagedAuthDesktop';
-import type { SavedCodexConnection } from './dedicatedSource';
+import type { SavedCodexConnection } from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedSource';
 
 /** Image Studio catalog only. Selection comes from the saved Main connection.
  * Catalog membership is not image entitlement; executeCodexImageOperation still

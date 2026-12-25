@@ -477,7 +477,7 @@ export function resolveConfiguredImageTargetStrict(
 
   let localBlock: LocalOnlyModelBlockedError | undefined;
   const resolve =
-    resolveModelRef as unknown as typeof import('../ipc/modelGatewayIpc').resolveModel;
+    resolveModelRef as unknown as typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution').resolveModel;
   for (const candidate of candidates) {
     try {
       const ref = { keyId: candidate.keyId, modelId: candidate.modelId };

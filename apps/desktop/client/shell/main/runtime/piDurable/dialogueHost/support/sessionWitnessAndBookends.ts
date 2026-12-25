@@ -4,9 +4,9 @@ import {
   type NativeOriginalRequestBookend,
   type NativeOriginalRequestBookendInput,
   type NativeOriginalRequestParent,
-} from '../../nativeOriginalRequestBookend';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import type { PiAuthorityBinding } from '@closure/shared-contracts';

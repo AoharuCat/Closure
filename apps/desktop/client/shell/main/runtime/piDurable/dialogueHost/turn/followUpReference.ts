@@ -1,5 +1,5 @@
-import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../../modelsGateway';
-import { readRunBudgetFromBindingJson } from '../../runBudget';
+import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { readRunBudgetFromBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   type NativeTurnControls,
   type ProjectHostState,

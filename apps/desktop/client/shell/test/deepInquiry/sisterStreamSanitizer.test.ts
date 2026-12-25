@@ -3,7 +3,7 @@ import {
   createSisterStreamSanitizer,
   parseSisterToolCalls,
   stripSisterToolCallMarkup,
-} from '../../main/runtime/deepInquiry/sisterStreamSanitizer';
+} from '@closure/creative-domains/runtime/deepInquiry/sisterStreamSanitizer';
 
 function streamInChunks(text: string, chunkSize: number): string {
   const sanitizer = createSisterStreamSanitizer();

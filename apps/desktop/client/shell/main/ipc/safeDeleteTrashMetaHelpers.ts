@@ -6,7 +6,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
   WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
-import { STUDIO_STATE_RELATIVE } from '../imageStudio/store';
+import { STUDIO_STATE_RELATIVE } from '@closure/media-research/imageStudio/store';
 import type { MilestoneCheckpointResult } from './milestoneCheckpointService';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import type {

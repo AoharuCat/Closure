@@ -7,7 +7,7 @@ import {
   type WorkbenchSourceUpdatePacket,
 } from '@closure/shared-contracts';
 import type { SourceUpdateStageRunResult } from '../sourceUpdates/sourceUpdateProducer';
-import type { SourceUpdateResultFact } from './sourceUpdateResumeFacts';
+import type { SourceUpdateResultFact } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 
 const nativeQualificationSchema = z.strictObject({
   status: workbenchSourceUpdateStageRunResultSchema.shape.qualification.unwrap().shape.status,

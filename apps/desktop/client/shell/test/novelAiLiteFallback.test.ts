@@ -5,12 +5,12 @@ import path from 'node:path';
 import {
   createNovelAiManagedPixels,
   loadNovelAiPixelEngine,
-} from '../main/imageStudio/novelAiManagedPixels';
+} from '@closure/media-research/imageStudio/novelAiManagedPixels';
 import {
   compositeNovelAiManagedInpaint,
   prepareNovelAiManagedInpaint,
   type NovelAiInpaintBaseRequest,
-} from '../main/imageStudio/novelAiManagedInpaint';
+} from '@closure/media-research/imageStudio/novelAiManagedInpaint';
 
 const tempDirs: string[] = [];
 function makeLiteResourcesDir(): string {

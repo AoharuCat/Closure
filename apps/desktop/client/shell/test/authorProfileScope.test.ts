@@ -33,7 +33,7 @@ import {
   AuthorProfileScopeRefusal,
   captureAuthorProfileTarget,
   qualifyAuthorProfileTarget,
-} from '../main/runtime/researchAuthor/authorProfileScope';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorProfileScope';
 
 const XDG_KEYS = [
   'XDG_CONFIG_HOME',

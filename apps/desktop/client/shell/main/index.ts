@@ -21,7 +21,7 @@ import {
   applyMemorySlimmingChromiumSwitches,
   startMainMemoryTrimMaintenance,
   stopMainMemoryTrimMaintenance,
-} from './runtime/memorySlimming';
+} from '@closure/pi-runtime-host/runtime/memorySlimming';
 import {
   attachBeforeInputShortcutGuard,
   attachMacosFullScreenSync,
@@ -74,7 +74,7 @@ import { updateModelConfigFromMain } from './config/modelConfigWriters';
 import { getModelDir } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createMainMineruInstallation } from './bootstrap/mineruInstallation';
 import { disposeAgyBridgeRuntime, setProtocolFetch } from '@closure/model-protocols';
-import { createProductionChatGPTAuth } from './auth/chatgpt/production';
+import { createProductionChatGPTAuth } from '@closure/pi-runtime-host/auth/chatgpt/production';
 import {
   closeDurableGatewayOnQuit,
   installDurableGatewayShellCore,
@@ -1178,7 +1178,7 @@ function registerAllIpc() {
     await reclaimStaleLeaseOnce();
     if (physicalQuitStarted || startupSignal.aborted) return;
     await Promise.allSettled([
-      import('./model/localLlama/runtimeLease').then(({ sweepLocalLlamaDebris }) =>
+      import('@closure/pi-runtime-host/model/localLlama/runtimeLease').then(({ sweepLocalLlamaDebris }) =>
         sweepLocalLlamaDebris({
           baseDir: localLlamaBaseDir,
           createdBeforeMs: startupEpochMs,
@@ -1855,7 +1855,7 @@ const drainAndCloseAllDeepInquiry = async (budgetMs: number): Promise<void> => {
     const [ig, re, store] = await Promise.all([
       import('./runtime/deepInquiry/inquiryGraphV20'),
       import('./runtime/deepInquiry/readingEngine'),
-      import('./runtime/deepInquiry/sqliteStore'),
+      import('@closure/creative-domains/runtime/deepInquiry/sqliteStore'),
     ]);
     await Promise.allSettled([
       ig.stopAndDrainAllInquiryRuns?.(budgetMs),

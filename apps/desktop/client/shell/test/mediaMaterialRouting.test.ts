@@ -80,7 +80,7 @@ import {
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
 import { allowPath, issueTransientFileGrant, revokePath } from '@closure/shell-core/core/pathGuard';
-import { findMediaExecutable } from '../main/research/media/mediaProcess';
+import { findMediaExecutable } from '@closure/media-research/research/media/mediaProcess';
 import { registerMediaToolHandlers } from '../main/research/media/mediaToolHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';
 import {
@@ -89,7 +89,7 @@ import {
   MEDIA_IMAGE_MAX_OUTPUT_BYTES,
   type MediaObservation,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { LocalMediaRuntime } from '../main/research/media/localMediaRuntime';
+import { LocalMediaRuntime } from '@closure/media-research/research/media/localMediaRuntime';
 import { rmBestEffort } from './rmBestEffort';
 import { boot, mainFrame, readDb } from './piDurable/globalMaterialOwnerFixture';
 

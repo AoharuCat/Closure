@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 }));
 
 import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from '../main/model/devRuntimeResourcesRoot';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 import { getAppVersion, resetAppVersionCacheForTest } from '../main/appVersion';
 
 const originalResourcesPathDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath');

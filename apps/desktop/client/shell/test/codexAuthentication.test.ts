@@ -38,7 +38,7 @@ import {
   CodexAuthenticationLifecycle,
   secureCodexAuthenticationRoot,
   CODEX_AUTHENTICATION_HELPER_TIMEOUT_MS,
-} from '../main/runtime/cliBridge/codex/authentication';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/authentication';
 
 const parent = process.platform === 'win32' ? 'C:\\合成 父目录' : '/virtual-parent';
 beforeEach(() => {
@@ -655,7 +655,7 @@ describe('parent-directory fs.watch lifecycle, error trigger, and managed pendin
       source,
       bytes,
       bytes,
-      managedStub as unknown as import('../main/runtime/cliBridge/codex/managedAuth').CodexManagedAuthLease,
+      managedStub as unknown as import('@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth').CodexManagedAuthLease,
     );
     await owner.initialize();
 

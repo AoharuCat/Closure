@@ -106,24 +106,24 @@ import { createNativeChapterOperation } from '../../../../agent/src/nodes/native
 import { runWithChainNodeScope } from '../../../../agent/src/runtime/chainNodeScope';
 import { closeDb as closeAgentDb } from '../../../../agent/src/agent/persistence';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   qualifyNativeOriginalAnswer,
   qualifyNativeOriginalConsumedSystem,
-} from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   assertNativeArcPublicationTarget,
   captureNativeArcRecipe,
   readNativeCompletedArcAudit,
 } from '../../main/runtime/piDurable/nativeArcCompletion';
 import { chapterReadHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   assertNativeOperationToolsSettledInTx,
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,
 } from '../../main/runtime/piDurable/nativeOperationTool';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   queryArcSummaryHandler,
   recordArcAuditHandler,
@@ -132,8 +132,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeOrdinarySource,
   readNativeOrdinarySource,

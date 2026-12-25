@@ -21,8 +21,8 @@ import type {
   EngineFailureReason,
   EngineFetcher,
   SearchHit,
-} from '../../research/searchEngines';
-import type { SearchBoostInnerFetch } from '../../research/searchBoostTransport';
+} from '@closure/media-research/research/searchEngines';
+import type { SearchBoostInnerFetch } from '@closure/media-research/research/searchBoostTransport';
 import {
   mergeFusedCandidates,
   normalizeSearchHit,
@@ -34,40 +34,40 @@ import {
   type MergedInput,
   type PublicFusedRow,
   type SearchBoostRanking,
-} from '../../research/searchBoostFusion';
-import { buildEngineAdapters, readSearchConfig } from '../../research/searchConfig';
-import { runSearchChain, type SearchChainOutcome } from '../../research/searchChain';
-import { runSearchBoostFusion, runSearchBoostFusionRows } from '../../research/searchBoostRunner';
+} from '@closure/media-research/research/searchBoostFusion';
+import { buildEngineAdapters, readSearchConfig } from '@closure/media-research/research/searchConfig';
+import { runSearchChain, type SearchChainOutcome } from '@closure/media-research/research/searchChain';
+import { runSearchBoostFusion, runSearchBoostFusionRows } from '@closure/media-research/research/searchBoostRunner';
 import {
   runXSearch,
   X_RUN_DEADLINE_MS,
   X_RUN_HTTP_BUDGET,
   type XSearchOutcome,
-} from '../../research/searchBoostXRunner';
+} from '@closure/media-research/research/searchBoostXRunner';
 import {
   runRedditSearch,
   REDDIT_OP_DEADLINE_MS,
   REDDIT_OP_HTTP_BUDGET,
   type RedditSearchOutcome,
-} from '../../research/searchBoostRedditRunner';
+} from '@closure/media-research/research/searchBoostRedditRunner';
 import {
   maskRedditIndexHit,
   refreshRedditSearchOutcome,
   validateRedditSearchWindow,
-} from '../../research/searchBoostRedditRunner';
+} from '@closure/media-research/research/searchBoostRedditRunner';
 import {
   redditPermalinkIdentity,
   type RedditPostEvidence,
-} from '../../research/searchBoostRedditModel';
-import { createSearchBoostRunBounds } from '../../research/searchBoostTransport';
-import { mergeCommunityResults } from '../../research/searchBoostXCommunity';
-import { createXPipeline, type XPost } from '../../research/searchBoostXPipeline';
+} from '@closure/media-research/research/searchBoostRedditModel';
+import { createSearchBoostRunBounds } from '@closure/media-research/research/searchBoostTransport';
+import { mergeCommunityResults } from '@closure/media-research/research/searchBoostXCommunity';
+import { createXPipeline, type XPost } from '@closure/media-research/research/searchBoostXPipeline';
 import {
   xIdentity,
   resolveEffectiveWeights,
   matchesDomains,
   normalizeDomains,
-} from '../../research/searchBoostFusion';
+} from '@closure/media-research/research/searchBoostFusion';
 import type { ToolHandler } from './types';
 
 // ── Constants ──

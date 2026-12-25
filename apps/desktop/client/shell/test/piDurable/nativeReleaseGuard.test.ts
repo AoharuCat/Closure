@@ -37,19 +37,19 @@ import {
   registerNativeReleaseValidation,
   retirePreparedReleaseValidations,
   validatePreparedNativeRelease,
-} from '../../main/runtime/cliBridge/nativeReleaseGuard';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import { __setAgentImagePartsCoreForTest } from '../../main/ipc/agentImageParts';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { prepareOriginalVisionImage, prepareVisionImage } from '../../main/research/visionAnalysis';
+import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import { rmBestEffort } from './piDurableFixture';
 
 const roots: string[] = [],

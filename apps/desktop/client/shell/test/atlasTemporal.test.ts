@@ -18,7 +18,7 @@ import {
   type QualificationPort,
   type StoryPatch,
 } from '@closure/shared-contracts/atlas';
-import { projectAtlasStory } from '../main/atlas/storyProjection';
+import { projectAtlasStory } from '@closure/creative-domains/atlas/storyProjection';
 
 const scope = { projectId: '12345', storyCut: { authority: 'fixture-time-boundary', id: '3' } };
 const patch: StoryPatch = {

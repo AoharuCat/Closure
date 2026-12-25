@@ -58,7 +58,7 @@ import {
   appendBranchJournalOp,
   resolveShadowWorkspaceContext,
   type ShadowWorkspaceRegistration,
-} from '../runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   acquireProjectHindsightDbForRead,
   promoteScopeAndReflect,
@@ -66,7 +66,7 @@ import {
   retainHindsightMemory,
   retractHindsightMemory,
 } from '@closure/storage-engine/runtime/hindsight';
-import { OVERVIEW_META_KEYS } from '../runtime/researchAuthor/authorApplicationState';
+import { OVERVIEW_META_KEYS } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import { applyFieldPatchesWithSkipped, loadProject, saveProject } from '../sync';
 import { assertNotManagedProjectDocument } from '@closure/storage-engine/ipc/managedProjectDocument';
 import {

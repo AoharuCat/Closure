@@ -106,7 +106,7 @@ vi.mock('../../../../agent/src/nodes/chapter-chain', async (importOriginal) => {
     }),
   };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => resolveFinite(ref),
     handleGenerateText: async (): Promise<never> => {
@@ -122,7 +122,7 @@ import { createWorkflowRuntime, registry, setTaskSlotResolver } from '@closure/d
 import { WRITER_READONLY_TOOL_IDS } from '../../../../agent/src/nodes/writer-node';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import {
   liveChapterRunner,
@@ -131,7 +131,7 @@ import {
   LIVE_CHAPTER_INTAKE_REF,
 } from './liveChapterOriginalFixture';
 import { rmBestEffort } from './piDurableFixture';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { NATIVE_TOOL_PRODUCER_REVISION } from '../../main/runtime/piDurable/nativeOperationTool';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';

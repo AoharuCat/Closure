@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
   admitOrtComponent,
   importOrtComponent,
-} from '../../../main/model/localEmbedding/owner/admission';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 
 // Private fixed catalog replacement only. Synthetic native.node is never imported/executed.
 const fixture = vi.hoisted(() => ({
@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({
   native: 'fixed synthetic native bytes',
   link: '',
 }));
-vi.mock('../../../main/model/localEmbedding/owner/runtimeCatalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/runtimeCatalog', async () => {
   const { createHash } = await import('node:crypto');
   const row = (name: string, value: string) =>
     Object.freeze({

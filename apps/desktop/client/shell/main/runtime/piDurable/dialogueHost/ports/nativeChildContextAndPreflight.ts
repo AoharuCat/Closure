@@ -1,22 +1,22 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { AtlasReadWork } from '../../atlasHostProxy';
-import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import { ARC_RECIPE_REVISION, captureNativeArcRecipe } from '../../nativeArcCompletion';
 import {
   ATLAS_SYNC_RECIPE_REVISION,
   captureAtlasSyncProducerInTx,
   captureNativeAtlasSyncRecipe,
 } from '../../nativeAtlasSyncReview';
-import { readNativeForkPoint } from '../../nativeBranchOrigin';
-import { filterNativeEnhancedConversationContext } from '../../nativeEnhancedConversation';
+import { readNativeForkPoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
+import { filterNativeEnhancedConversationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
-import { readWorkbenchChildRound } from '../../workbenchChildRounds';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { readWorkbenchChildRound } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
 import {
   type NativeTurnControls,
   originalThinkingControl,

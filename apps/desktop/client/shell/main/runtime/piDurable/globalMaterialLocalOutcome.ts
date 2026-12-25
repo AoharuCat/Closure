@@ -9,7 +9,7 @@ import {
 } from '@closure/shell-core/core/materialPaths';
 import { hashSourceFileBytes, materialFailureBackoffIdentity } from '../../db/materialIndexer';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   materialProjectionMatches,
   readGlobalMaterialPublication,

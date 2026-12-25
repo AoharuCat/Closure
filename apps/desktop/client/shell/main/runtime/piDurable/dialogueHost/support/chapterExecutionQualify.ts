@@ -1,4 +1,4 @@
-import { OPERATION_CALL_KEY_REVISION, OPERATION_ORIGIN_REVISION } from '../../nativeOperation';
+import { OPERATION_CALL_KEY_REVISION, OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
@@ -6,9 +6,9 @@ import {
   qualifyNativeConfiguredRoleToolProducer,
   qualifyNativeUncancelledChapterToolProducer,
   readNativeCancelledChapterOwner,
-} from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { type ConfiguredOrigin, sessionRefusal } from '../types/ownerGuards';
 import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { ChapterExecutionOrigin, SupportState } from './supportState';

@@ -50,11 +50,11 @@ import type {
   ImageOperationProjectService,
 } from '../../../../imageStudio/imageOperation';
 import type { ToolExecuteResponse, ToolHandlerContext } from '../../../../ipc/toolHandlers/types';
-import type { McpConnectResult, MigratedServerConfig } from '../../../../mcp';
-import type { LocalLlamaDecisionRuntime } from '../../../../model/localLlama/owner';
+import type { McpConnectResult, MigratedServerConfig } from '@closure/pi-runtime-host/mcp';
+import type { LocalLlamaDecisionRuntime } from '@closure/pi-runtime-host/model/localLlama/owner';
 import type { AcceptedPublicationReader } from '../../../../narrativeTime/acceptedPatchTimes';
 import type { ScenePlanHostContext } from '../../../../narrativeTime/scenePlanService';
-import type { DocumentParseOriginal } from '../../../../research/documentParseJob';
+import type { DocumentParseOriginal } from '@closure/media-research/research/documentParseJob';
 import type {
   DocumentParseIndexRead,
   DocumentParseIndexResources,
@@ -65,23 +65,23 @@ import type {
   CodeModeGlobalTool,
   CodeModeLocalTool,
   CodeModeMcpLeaf,
-} from '../../../codeMode';
-import type { LcmHostBudgets, LcmProjectKbPort, LcmRerankPort } from '../../../lcm';
-import type { resolveModel } from '../../../modelGateway/modelResolution';
+} from '@closure/pi-runtime-host/runtime/codeMode';
+import type { LcmHostBudgets, LcmProjectKbPort, LcmRerankPort } from '@closure/pi-runtime-host/runtime/lcm';
+import type { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import type { ClosureAuthorApplicationLane } from '../../../researchAuthor';
-import type { ClosurePiAuthority } from '../../authority';
-import type { GatewayServicesOptions, PiGatewayServices } from '../../gatewayServices';
-import type { GatewayModelsHandle } from '../../modelsGateway';
-import type { NativeDecisionQualification } from '../../nativeDecisionExecutor';
+import type { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import type { GatewayServicesOptions, PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import type { GatewayModelsHandle } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { NativeDecisionQualification } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionExecutor';
 import type { NativeEnhancedClassificationPolicy } from '../../nativeEnhancedClassification';
-import type { NativeEnhancedDecisionOriginal } from '../../nativeEnhancedDecisionAdmission';
+import type { NativeEnhancedDecisionOriginal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
 import type {
   NativeOriginalRequestBookend,
   NativeOriginalRequestBookendInput,
   NativeOriginalRequestParent,
-} from '../../nativeOriginalRequestBookend';
-import type { NativeRestoreWriteOwner } from '../../nativeRestoreAuthorWrite';
-import type { RunBudgetPlanStore } from '../../runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import type { SdkNwmNativeIndexAction, SdkNwmNativeIndexInput } from '../../sdkNwmIndexAction';
 import type { SdkNwmNativeQueryInput } from '../../sdkNwmNative';
 

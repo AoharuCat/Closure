@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
     decryptString: mocks.decrypt,
   },
 }));
-vi.mock('../main/runtime/cliBridge/codex/managedAuth', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth', () => ({
   createCodexManagedAuthService: mocks.create,
 }));
 

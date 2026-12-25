@@ -4,7 +4,7 @@ import {
   reassembleChunks,
   shouldChunkBlob,
   splitBlobIntoChunks,
-} from '../../main/cloudSync/chunkedBlobCodec';
+} from '@closure/creative-domains/cloudSync/chunkedBlobCodec';
 
 describe('chunkedBlobCodec', () => {
   it('uses 40 MiB default chunk size threshold', () => {

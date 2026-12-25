@@ -8,7 +8,7 @@ import {
   pickPublishToolPathInputSchema,
   type PickPublishToolPathResult,
 } from '@closure/shared-contracts';
-import type { OptionalLocalVisualToolManager } from '../imageStudio/optionalLocalVisualTools';
+import type { OptionalLocalVisualToolManager } from '@closure/media-research/imageStudio/optionalLocalVisualTools';
 import { defineDomainAction } from '../security/domainAction';
 import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import { asRecord } from './visualDirectorAuthHelpers';

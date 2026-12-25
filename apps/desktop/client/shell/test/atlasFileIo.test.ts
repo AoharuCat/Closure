@@ -15,14 +15,14 @@ import type { BrowserWindow } from 'electron';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AtlasWorkspace } from '@closure/shared-contracts/atlas';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
-import { decodeAtlasZip, encodeAtlasZip } from '../main/atlas/archiveCodec';
-import { chooseBaseImage, openAtlasArchive, saveAtlasArchive } from '../main/atlas/fileIo';
+import { decodeAtlasZip, encodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
+import { chooseBaseImage, openAtlasArchive, saveAtlasArchive } from '@closure/creative-domains/atlas/fileIo';
 import {
   decodeAtlasImageWithNativeImage,
   readManagedAtlasAssets,
   type AtlasFileCapture,
   type AtlasImageDecoder,
-} from '../main/atlas/managedAssets';
+} from '@closure/creative-domains/atlas/managedAssets';
 
 const dialogs = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn(), nativeDecode: vi.fn() }));
 const ioFault = vi.hoisted(() => ({ renameTo: undefined as string | undefined }));

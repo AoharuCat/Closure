@@ -15,9 +15,9 @@ import {
   prepareAcpPromptPayload,
   QUALIFIED_INPUT_TRANSFER_BYTES,
   splitUtf8TextBlocks,
-} from '../main/runtime/cliBridge/antigravityAcpPromptBuilder';
-import { tryPlanAcpChunkedSeedReplay } from '../main/runtime/cliBridge/antigravityAcpSeedReplay';
-import { SLASH_DEFUSE_MARKER } from '../main/runtime/cliBridge/antigravityAcpOutputFilter';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpPromptBuilder';
+import { tryPlanAcpChunkedSeedReplay } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpSeedReplay';
+import { SLASH_DEFUSE_MARKER } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpOutputFilter';
 
 const VALID_PNG_BASE64 = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
