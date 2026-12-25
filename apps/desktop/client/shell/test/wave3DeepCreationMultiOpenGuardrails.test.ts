@@ -409,9 +409,7 @@ describe('Wave 3A Deep Creation True Multi-Open Backend Guardrails (B1-B9)', () 
     expect(hasActiveDeepWork()).toBe(false);
 
     const indexSrc = readFileSync(path.resolve('main/index.ts'), 'utf8');
-    expect(indexSrc).toContain(
-      'hasMainProcessActiveWork: () => hasActiveDeepWork() || hasAnyInflightDeconPipeline()',
-    );
+    expect(indexSrc).toContain('hasMainProcessActiveWork: () => hasAnyMainProcessActiveWork()');
 
     expect(hasAnyInflightDeconPipeline()).toBe(false);
     expect(listInflightDeconJobIds()).toEqual([]);
