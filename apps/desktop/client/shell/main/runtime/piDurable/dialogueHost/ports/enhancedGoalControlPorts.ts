@@ -1,5 +1,5 @@
 import { qualifySource } from '../../../../fs/sourceObserver';
-import { readModelConfigFromDisk } from '../../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
 import { assertNativeEnhancedAuthorAction } from '../../nativeEnhancedAuthorAction';
 import { addNativeEnhancedBudgetInTx } from '../../nativeEnhancedBudget';
 import { assertNativeEnhancedDecisionModelsCurrent } from '../../nativeEnhancedCapture';

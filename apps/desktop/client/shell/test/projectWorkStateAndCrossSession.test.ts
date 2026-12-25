@@ -448,7 +448,7 @@ describe('Deep Inquiry cross-session owner rebind & deep_inquiry_read list mode'
     rebindInquiryRunOwnerSession(dir, 'run-wake-1', 'sess-rebound-9999');
 
     const notifyLeaderEvent = vi.fn().mockResolvedValue(true);
-    const agentIpcMod = await import('../main/ipc/agentIpc');
+    const agentIpcMod = await import('../main/ipc/agentIpc/runLeaseRegistry');
     vi.spyOn(agentIpcMod, 'getAgentRuntime').mockReturnValue({
       notifyLeaderEvent,
     } as unknown as ReturnType<typeof agentIpcMod.getAgentRuntime>);
@@ -746,7 +746,7 @@ describe('RuntimeIncidentInbox cross-session background subsystem visibility', (
 describe('agentIpc lease release drains pending leader wakeups', () => {
   it('calls drainPendingLeaderWakeupsForProject when acquireProjectRun().release() or releaseProjectRun() clears the leader lease', async () => {
     const agentPkg = await import('@closure/desktop-agent');
-    const agentIpc = await import('../main/ipc/agentIpc');
+    const agentIpc = await import('../main/ipc/agentIpc/runLeaseRegistry');
     const proj = makeTempProject();
 
     expect(typeof agentPkg.drainPendingLeaderWakeupsForProject).toBe('function');

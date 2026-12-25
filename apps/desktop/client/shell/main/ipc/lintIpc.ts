@@ -76,7 +76,7 @@ import {
   resolveTaskModel,
   writeLintChapterLedger,
 } from '@closure/desktop-agent';
-import { readModelConfigFromDisk } from './configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { runOptionalDecision } from '../model/optionalDecisionRunner';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { ModelResolutionError } from '../core/modelResolutionPort';

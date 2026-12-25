@@ -7,7 +7,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 const registeredProjectsForTest: Array<{ projectId: string; path: string; name: string }> = [];
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 

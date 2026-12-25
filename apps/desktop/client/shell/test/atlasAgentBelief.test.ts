@@ -52,7 +52,9 @@ vi.mock('electron', async () => {
     },
   };
 });
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,

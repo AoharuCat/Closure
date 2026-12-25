@@ -68,12 +68,12 @@ export {
   type DocumentParseLifecycleFence,
 } from '../research/documentParseService';
 export { installToolGatewayShellCore } from '../ipc/toolGatewayInstall';
+export { registerAgentIpc } from '../ipc/agentIpc';
 export {
   getAgentRuntime,
   isProjectLeaderRunActive,
-  registerAgentIpc,
   sealAgentRunsForRestore,
-} from '../ipc/agentIpc';
+} from '../ipc/agentIpc/runLeaseRegistry';
 export { registerWorkbenchIpc } from '../ipc/workbenchIpc';
 export {
   registerGitIpc,

@@ -25,7 +25,7 @@ export {
 } from './generationRepository';
 export {
   EmbeddedSqliteGraphRuntime,
-  SdkNwmRuntime,
+  EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
   SdkNwmRuntimeError,
   SDK_NWM_BUILD_COMPLETE_MARKER,
   SDK_NWM_EMBED_BATCH_SIZE,
@@ -35,11 +35,11 @@ export {
   deriveSdkNwmGraphName,
   validateSdkNwmGraphName,
   type EmbeddedSqliteGraphRuntimeOptions,
-  type SdkNwmRuntimeOptions,
+  type EmbeddedSqliteGraphRuntimeOptions as SdkNwmRuntimeOptions,
   type SdkNwmOperationAuthority,
   type SdkNwmNeighborTuple,
   type SdkNwmRetrieveSourceItem,
-} from './runtime';
+} from './embeddedSqliteRuntime';
 export {
   parseChunkRows,
   parseNeighborRows,

@@ -39,8 +39,10 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-gateway` },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
+}));
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: () => state.config.taskModels,
 }));
 vi.mock('../main/runtime/piDurable/piTextCarrier', async (importOriginal) => {

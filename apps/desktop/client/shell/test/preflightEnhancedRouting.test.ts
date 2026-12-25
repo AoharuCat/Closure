@@ -121,7 +121,7 @@ vi.mock('../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { closeDb } from '../main/db';
 import { ensureProject } from '../main/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../main/fs/sourceObserver';

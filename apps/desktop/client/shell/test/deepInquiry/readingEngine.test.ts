@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { ReadingActionKind } from '@closure/shared-contracts';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 

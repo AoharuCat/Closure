@@ -17,7 +17,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('Configuration lookup is not used by this Main service fixture');
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => {
     throw new Error('Global configuration is not used by this Main service fixture');
   },

@@ -238,7 +238,7 @@ export async function executeSourceUpdateRun(params: {
                     { clearChapterStaleAfterReExtractBestEffort },
                     { settleStorySyncSettingMdPatches },
                   ] = await Promise.all([
-                    import('../../../../ipc/agentIpc'),
+                    import('../../../../ipc/agentIpc/runLeaseRegistry'),
                     import('../../../../ipc/closureChainIpc'),
                     import('../../../../ipc/toolHandlers/settingMdSurgicalGuardBridge'),
                   ]);

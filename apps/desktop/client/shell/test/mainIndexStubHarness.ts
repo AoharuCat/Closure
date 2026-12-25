@@ -254,7 +254,8 @@ function buildDefaultFactories(
       n,
       { disposeSharedVisualPipelineService: an() },
     ),
-    'ipc/agentIpc': map('getAgentRuntime,registerAgentIpc,sealAgentRunsForRestore', n, {
+    'ipc/agentIpc': map('registerAgentIpc', n),
+    'ipc/agentIpc/runLeaseRegistry': map('getAgentRuntime,sealAgentRunsForRestore', n, {
       isProjectLeaderRunActive: vi.fn(fal),
     }),
     'ipc/agyBridge': map('setProductionAgyBridgeRuntime', n, {
@@ -280,10 +281,20 @@ function buildDefaultFactories(
         dispose: n(),
       })),
     }),
-    'ipc/configIpc': map(cfg, n, {
+    'ipc/configIpc': map(cfg, n),
+    'config/userPreferencesStore': () => ({
       readUserPreferencesFromDisk: emptyObj,
+      setUserPreferencesChangedListener: n(),
+      applyResearchProxyFromDisk: n(),
+      updateUserPreferencesFromMain: vi.fn((patch: unknown) => patch),
+    }),
+    'config/modelConfigReaders': () => ({
       readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
+    }),
+    'config/modelConfigWriters': () => ({
       updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
+    }),
+    'config/configPathsAndSecrets': () => ({
       getModelDir: vi.fn(() => ud(userDataDir)),
     }),
     'ipc/durableGatewayInstall': map(dur, n, { runDurableStartupRecovery: an() }),

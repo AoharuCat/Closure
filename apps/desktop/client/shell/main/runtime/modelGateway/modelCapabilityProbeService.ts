@@ -21,7 +21,7 @@ import {
 } from '@closure/shared-contracts/server';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { truncateForLedger } from '@closure/model-protocols';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,

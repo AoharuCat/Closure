@@ -4,7 +4,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/antiCollapseCompilerAndReviews.test.ts",
-      "maxLines": 954
+      "maxLines": 893
     },
     {
       "rule": "max-test-file-lines",
@@ -69,7 +69,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/chapter-nodes.test.ts",
-      "maxLines": 4165
+      "maxLines": 4024
     },
     {
       "rule": "max-test-file-lines",
@@ -84,7 +84,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/coldStartWorkingStyleRouting.test.ts",
-      "maxLines": 675
+      "maxLines": 673
     },
     {
       "rule": "max-test-file-lines",
@@ -94,7 +94,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/creationLoopContract.test.ts",
-      "maxLines": 1338
+      "maxLines": 1337
     },
     {
       "rule": "max-test-file-lines",
@@ -104,7 +104,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/dispatch-planners.test.ts",
-      "maxLines": 1163
+      "maxLines": 1154
     },
     {
       "rule": "max-test-file-lines",
@@ -158,11 +158,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/leaderPersonaAndBatchPrecheck.test.ts",
-      "maxLines": 605
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/methodology-proposal-station.test.ts",
       "maxLines": 1987
     },
@@ -185,16 +180,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/nativeChapterOperation.test.ts",
       "maxLines": 602
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/p1c2-agent-nodes-fixes.test.ts",
-      "maxLines": 974
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/p1SettingGateRulesPipeline.test.ts",
-      "maxLines": 606
     },
     {
       "rule": "max-test-file-lines",
@@ -233,21 +218,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/round19SettingPrefixAndJudge.test.ts",
-      "maxLines": 871
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/round28PublicSerializedAndSessionMeta.test.ts",
-      "maxLines": 625
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/round9AgentFixes.test.ts",
-      "maxLines": 602
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/runChapterChain.test.ts",
       "maxLines": 2531
     },
@@ -274,7 +244,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/six-step-seed.integration.test.ts",
-      "maxLines": 759
+      "maxLines": 747
     },
     {
       "rule": "max-test-file-lines",
@@ -284,7 +254,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/storySyncBlindLock.test.ts",
-      "maxLines": 662
+      "maxLines": 644
     },
     {
       "rule": "max-test-file-lines",
@@ -304,117 +274,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/agent/test/u3WriteBackendFixes.test.ts",
-      "maxLines": 789
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/w3a-cocreation-kernels.test.ts",
-      "maxLines": 1056
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/w3a-tools-compaction.test.ts",
-      "maxLines": 700
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/w3aPipelineQuality.test.ts",
-      "maxLines": 852
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave10a-contracts-agent-fixes.test.ts",
-      "maxLines": 792
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave10BriefAndChainHardening.test.ts",
-      "maxLines": 1241
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave12EnhancedAgent.test.ts",
-      "maxLines": 1360
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave19aProseJudgeAndDrift.test.ts",
-      "maxLines": 941
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave19bChainDualReviewAndAutonomous.test.ts",
-      "maxLines": 1243
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave19bLeaderRadarAndTools.test.ts",
-      "maxLines": 660
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave21aProseOrderAndProbes.test.ts",
-      "maxLines": 699
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave2AiRulesR18Fixes.test.ts",
-      "maxLines": 602
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave4-cr-fixes.test.ts",
-      "maxLines": 1126
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave6-council-and-research.test.ts",
-      "maxLines": 1388
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave6-facade-and-plot.test.ts",
-      "maxLines": 2138
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave7-ctx-tools-atlas.test.ts",
-      "maxLines": 1357
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave7-valve-theory.test.ts",
-      "maxLines": 1583
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave8-p0-agent-nodes.test.ts",
-      "maxLines": 1656
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave8-p0-agent-tools.test.ts",
-      "maxLines": 649
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave8a-director-completeness.test.ts",
-      "maxLines": 1626
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave8b-atlas-core.test.ts",
-      "maxLines": 890
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/wave8b-atlas-ecosystem.test.ts",
-      "maxLines": 1012
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/agent/test/waveR2SingleTrackChain.test.ts",
-      "maxLines": 819
+      "maxLines": 787
     },
     {
       "rule": "max-test-file-lines",
@@ -499,17 +359,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/afterPackSlim.darwin.test.ts",
-      "maxLines": 1319
+      "maxLines": 1313
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/agentImageParts.test.ts",
-      "maxLines": 1071
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/agentResumabilityIpc.test.ts",
-      "maxLines": 706
+      "maxLines": 1073
     },
     {
       "rule": "max-test-file-lines",
@@ -558,11 +413,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/antigravityAcpQuotaSaver.test.ts",
-      "maxLines": 740
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/antigravityAcpResilience.test.ts",
       "maxLines": 837
     },
@@ -584,7 +434,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/antigravityConcurrentNative.test.ts",
-      "maxLines": 780
+      "maxLines": 777
     },
     {
       "rule": "max-test-file-lines",
@@ -608,18 +458,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/arcLedgerHandlers.test.ts",
-      "maxLines": 890
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/assetCardsIndexer.test.ts",
       "maxLines": 727
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/atlasAgentBelief.test.ts",
-      "maxLines": 763
+      "maxLines": 765
     },
     {
       "rule": "max-test-file-lines",
@@ -649,7 +494,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/atlasTemporalNative.test.ts",
-      "maxLines": 665
+      "maxLines": 667
     },
     {
       "rule": "max-test-file-lines",
@@ -689,7 +534,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/characterGraphActualTimeNative.test.ts",
-      "maxLines": 937
+      "maxLines": 939
     },
     {
       "rule": "max-test-file-lines",
@@ -758,11 +603,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/closureChainIpc.test.ts",
-      "maxLines": 4177
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureCraftCardRepository.test.ts",
       "maxLines": 1039
     },
@@ -780,11 +620,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureDeconRepository.test.ts",
       "maxLines": 1907
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/closureIndexIpc.test.ts",
-      "maxLines": 787
     },
     {
       "rule": "max-test-file-lines",
@@ -814,7 +649,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/coldStartAssetRead.test.ts",
-      "maxLines": 608
+      "maxLines": 610
     },
     {
       "rule": "max-test-file-lines",
@@ -968,43 +803,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/docParserAdapters.test.ts",
-      "maxLines": 612
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/documentParseBackend.test.ts",
-      "maxLines": 3103
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/documentParseIndexConsumer.test.ts",
       "maxLines": 1642
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/documentParseIndexWriterPortFollowup01.test.ts",
-      "maxLines": 1093
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/documentParseService.test.ts",
-      "maxLines": 3737
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/durableBlockedUnknownRecovery.test.ts",
       "maxLines": 812
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/embeddingSettings.test.ts",
-      "maxLines": 1305
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/embeddingSettingsProduction.test.ts",
-      "maxLines": 2107
     },
     {
       "rule": "max-test-file-lines",
@@ -1024,7 +829,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/imageAssetProducer.test.ts",
-      "maxLines": 1235
+      "maxLines": 1237
     },
     {
       "rule": "max-test-file-lines",
@@ -1048,11 +853,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/interruptedWorkIsolation.test.ts",
-      "maxLines": 749
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/ipcSenderBindingFailClosed.test.ts",
       "maxLines": 614
     },
@@ -1073,18 +873,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/lintIpc.test.ts",
-      "maxLines": 1184
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/localEmbeddingRuntimeCatalogV2.test.ts",
       "maxLines": 725
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/localLlama.test.ts",
-      "maxLines": 784
+      "maxLines": 781
     },
     {
       "rule": "max-test-file-lines",
@@ -1094,7 +889,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/localModelLifecycleRecovery.test.ts",
-      "maxLines": 1150
+      "maxLines": 1143
     },
     {
       "rule": "max-test-file-lines",
@@ -1103,13 +898,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/localRerankerBackend.test.ts",
-      "maxLines": 900
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/macosBrowserAndTools.darwin.test.ts",
-      "maxLines": 739
+      "maxLines": 736
     },
     {
       "rule": "max-test-file-lines",
@@ -1149,17 +939,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/materialIndexer.test.ts",
-      "maxLines": 2084
+      "maxLines": 2083
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/materialIngest.test.ts",
-      "maxLines": 1624
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/materialIpc.test.ts",
-      "maxLines": 2657
+      "maxLines": 1621
     },
     {
       "rule": "max-test-file-lines",
@@ -1178,18 +963,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/mineruConfigStorage.test.ts",
-      "maxLines": 757
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/model/localEmbeddingRuntime.test.ts",
-      "maxLines": 1017
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/model/mineruRuntimeProduction.test.ts",
-      "maxLines": 1028
+      "maxLines": 1014
     },
     {
       "rule": "max-test-file-lines",
@@ -1208,23 +983,18 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/modelConfigIpc.test.ts",
-      "maxLines": 2897
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/modelGatewayClientIdentity.wire.test.ts",
-      "maxLines": 1012
+      "maxLines": 1010
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/modelGatewayFallbackLoop.test.ts",
-      "maxLines": 1868
+      "maxLines": 1869
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/modelGatewayIpc.test.ts",
-      "maxLines": 1788
+      "maxLines": 1789
     },
     {
       "rule": "max-test-file-lines",
@@ -1233,18 +1003,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/packageBGroundingCapture.test.ts",
-      "maxLines": 660
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/narrativeTime/rawReadScopeComposition.test.ts",
-      "maxLines": 1381
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/narrativeTime/sceneGraphStructureIpc.test.ts",
-      "maxLines": 1162
+      "maxLines": 1383
     },
     {
       "rule": "max-test-file-lines",
@@ -1264,27 +1024,22 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanToolsComposition.test.ts",
-      "maxLines": 717
+      "maxLines": 719
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/nativeGenericAuthorLifecycle.test.ts",
-      "maxLines": 683
+      "maxLines": 685
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/nativeHostQuitJoin.test.ts",
-      "maxLines": 926
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/nativeOriginalImagePreparation.test.ts",
-      "maxLines": 968
+      "maxLines": 928
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/nativeSessionPresentation.behavior.test.ts",
-      "maxLines": 1064
+      "maxLines": 1066
     },
     {
       "rule": "max-test-file-lines",
@@ -1294,7 +1049,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/numericFieldDerivation.test.ts",
-      "maxLines": 933
+      "maxLines": 935
     },
     {
       "rule": "max-test-file-lines",
@@ -1319,42 +1074,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/optionalDecisionAndConfig.test.ts",
-      "maxLines": 1021
+      "maxLines": 1019
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/ownedImageProducer.test.ts",
-      "maxLines": 925
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/p1LocalLlamaAndIpcFixes.test.ts",
-      "maxLines": 716
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/p1m2OutlineDelFixes.test.ts",
-      "maxLines": 722
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/p1m2SettingRagFixes.test.ts",
-      "maxLines": 776
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/p1m2VisualBeFixes.test.ts",
-      "maxLines": 1526
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/p1MinimalWindowMergeAndPreserve.test.ts",
-      "maxLines": 1093
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/p1r1SecNetPack.test.ts",
-      "maxLines": 736
+      "maxLines": 927
     },
     {
       "rule": "max-test-file-lines",
@@ -1374,7 +1099,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/antigravityAcpPreparedNative.test.ts",
-      "maxLines": 1438
+      "maxLines": 1439
     },
     {
       "rule": "max-test-file-lines",
@@ -1438,43 +1163,18 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d6ExactOneShotOrigin.test.ts",
-      "maxLines": 763
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d6LiveToolOrigin.test.ts",
-      "maxLines": 1135
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/d6NativeFullHarnessRoles.test.ts",
-      "maxLines": 879
+      "maxLines": 883
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/d6NativeOperationRoles.test.ts",
-      "maxLines": 1079
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeVisionCanary.test.ts",
-      "maxLines": 733
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/documentOwnerIntegration.test.ts",
-      "maxLines": 2147
+      "maxLines": 1081
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/executionAnswerHttpSuccessor.test.ts",
-      "maxLines": 1001
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/globalDocumentParseIndexRead.test.ts",
-      "maxLines": 2807
+      "maxLines": 1003
     },
     {
       "rule": "max-test-file-lines",
@@ -1493,43 +1193,23 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/globalMaterialOwnerReview.test.ts",
-      "maxLines": 2730
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/globalMaterialRelocationAndRecovery.test.ts",
       "maxLines": 845
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts",
-      "maxLines": 887
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/groundedBeatOccurrences.test.ts",
-      "maxLines": 1195
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/legacyAuthorInitialization.test.ts",
-      "maxLines": 754
+      "maxLines": 889
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/manualArcAuthorQuestion.test.ts",
-      "maxLines": 685
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/mentionSourceIntegration.test.ts",
-      "maxLines": 2379
+      "maxLines": 687
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeArcCompletion.test.ts",
-      "maxLines": 1991
+      "maxLines": 2008
     },
     {
       "rule": "max-test-file-lines",
@@ -1539,17 +1219,17 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeCalendarModelRead.test.ts",
-      "maxLines": 1097
+      "maxLines": 1099
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeCalendarReceiptRecovery.test.ts",
-      "maxLines": 879
+      "maxLines": 881
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeChapterBudget.test.ts",
-      "maxLines": 798
+      "maxLines": 800
     },
     {
       "rule": "max-test-file-lines",
@@ -1569,12 +1249,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeChapterWorkflowOriginal.test.ts",
-      "maxLines": 1017
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliAutoExecutable.test.ts",
-      "maxLines": 1641
+      "maxLines": 1019
     },
     {
       "rule": "max-test-file-lines",
@@ -1589,12 +1264,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeCliSummaryInvocations.test.ts",
-      "maxLines": 1270
+      "maxLines": 1267
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeCliTerminalUsageOrder.test.ts",
-      "maxLines": 817
+      "maxLines": 819
     },
     {
       "rule": "max-test-file-lines",
@@ -1604,7 +1279,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeCreativeFieldAdapters.test.ts",
-      "maxLines": 911
+      "maxLines": 913
     },
     {
       "rule": "max-test-file-lines",
@@ -1614,12 +1289,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChapterWorkflow.test.ts",
-      "maxLines": 1430
+      "maxLines": 1432
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedChatWorkflow.test.ts",
-      "maxLines": 641
+      "maxLines": 642
     },
     {
       "rule": "max-test-file-lines",
@@ -1634,57 +1309,47 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedMcpWorkflow.test.ts",
-      "maxLines": 874
+      "maxLines": 875
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedResearchWorkflow.test.ts",
-      "maxLines": 932
+      "maxLines": 930
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedSearchBoostWorkflow.test.ts",
-      "maxLines": 982
+      "maxLines": 980
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedSummaryWorkflow.test.ts",
-      "maxLines": 732
+      "maxLines": 734
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedToolParityWorkflow.test.ts",
-      "maxLines": 918
+      "maxLines": 916
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedWorldWorkflow.test.ts",
-      "maxLines": 868
+      "maxLines": 866
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeHttpUsageAccounting.test.ts",
-      "maxLines": 1430
+      "maxLines": 1432
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeLocationUnsupportedRetry.test.ts",
-      "maxLines": 782
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeManualChapterIntake.test.ts",
-      "maxLines": 1381
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeManualLedger.test.ts",
-      "maxLines": 1392
+      "maxLines": 784
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeModelBudgetPhysical.test.ts",
-      "maxLines": 679
+      "maxLines": 681
     },
     {
       "rule": "max-test-file-lines",
@@ -1704,57 +1369,57 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeOriginalRequestBookend.test.ts",
-      "maxLines": 653
+      "maxLines": 655
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeReadContextStockRetry.test.ts",
-      "maxLines": 733
+      "maxLines": 735
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeReleaseGuard.test.ts",
-      "maxLines": 686
+      "maxLines": 688
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeRemainingFormalAdapters.test.ts",
-      "maxLines": 654
+      "maxLines": 656
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeResearchManifest.test.ts",
-      "maxLines": 943
+      "maxLines": 945
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeResearchManifestHost.test.ts",
-      "maxLines": 1037
+      "maxLines": 1039
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeScenePlanContinuation.test.ts",
-      "maxLines": 825
+      "maxLines": 827
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeSessionBranching.test.ts",
-      "maxLines": 1457
+      "maxLines": 1459
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateActions.test.ts",
-      "maxLines": 847
+      "maxLines": 849
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateColdRecovery.test.ts",
-      "maxLines": 1392
+      "maxLines": 1394
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeSourceUpdateResumeRuntime.test.ts",
-      "maxLines": 1823
+      "maxLines": 1825
     },
     {
       "rule": "max-test-file-lines",
@@ -1764,7 +1429,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/ordinaryAuthorityAbsence.test.ts",
-      "maxLines": 897
+      "maxLines": 899
     },
     {
       "rule": "max-test-file-lines",
@@ -1779,17 +1444,17 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/ordinarySourceBudgetConsumer.test.ts",
-      "maxLines": 1222
+      "maxLines": 1224
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/ownerReadSelectorsUnansweredChapterRoot.test.ts",
-      "maxLines": 1296
+      "maxLines": 1298
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/ownerScopeBinding.test.ts",
-      "maxLines": 1012
+      "maxLines": 1014
     },
     {
       "rule": "max-test-file-lines",
@@ -1804,12 +1469,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/readContextNativeFlow.test.ts",
-      "maxLines": 1355
+      "maxLines": 1357
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/runtimeRootFixes.contract.test.ts",
-      "maxLines": 815
+      "maxLines": 817
     },
     {
       "rule": "max-test-file-lines",
@@ -1819,17 +1484,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/supplementNativeRoundScope.test.ts",
-      "maxLines": 1529
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/piDurable/supportedNativeExistingAdoption.test.ts",
-      "maxLines": 1087
+      "maxLines": 1531
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/workbenchDiscussionAdmission.test.ts",
-      "maxLines": 731
+      "maxLines": 733
     },
     {
       "rule": "max-test-file-lines",
@@ -1839,7 +1499,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/workbenchMixedHttpInput.test.ts",
-      "maxLines": 1449
+      "maxLines": 1451
     },
     {
       "rule": "max-test-file-lines",
@@ -1858,28 +1518,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/polishWaveA1InfraSec.test.ts",
-      "maxLines": 781
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/polishWaveA2DataHybrid.test.ts",
-      "maxLines": 714
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/polishWaveA4VisualNoCooldown.test.ts",
-      "maxLines": 836
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/preflightEnhancedRouting.test.ts",
       "maxLines": 2150
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/preflightNativeDeadline.test.ts",
-      "maxLines": 970
     },
     {
       "rule": "max-test-file-lines",
@@ -1898,11 +1538,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/projectRunGate.test.ts",
-      "maxLines": 601
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/projectWorkStateAndCrossSession.test.ts",
       "maxLines": 767
     },
@@ -1913,28 +1548,18 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/queryCraftHandler.test.ts",
-      "maxLines": 687
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/renderCapture.test.ts",
       "maxLines": 641
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/rerankerMainWiring.test.ts",
-      "maxLines": 1930
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/research/mineruLeaseProvider.test.ts",
-      "maxLines": 1623
+      "maxLines": 1938
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/researchArchiveNativeReuse.test.ts",
-      "maxLines": 3143
+      "maxLines": 3145
     },
     {
       "rule": "max-test-file-lines",
@@ -1945,11 +1570,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/researchAuthor/coldAuthorPresentation.test.ts",
       "maxLines": 665
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/researchConfigIpc.test.ts",
-      "maxLines": 1567
     },
     {
       "rule": "max-test-file-lines",
@@ -1975,281 +1595,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/rippleSourceProducer.test.ts",
       "maxLines": 824
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round10NetSecFixes.test.ts",
-      "maxLines": 645
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round11DeconVisFixes.test.ts",
-      "maxLines": 995
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round11DocxInqUpdFixes.test.ts",
-      "maxLines": 651
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round11MatCraftFixes.test.ts",
-      "maxLines": 858
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round12CraftCanonOnlineFixes.test.ts",
-      "maxLines": 1548
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round13MediaH2oFixes.test.ts",
-      "maxLines": 1109
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round13SandboxSqliteAtlasFixes.test.ts",
-      "maxLines": 815
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round13VisualPipeAuthFixes.test.ts",
-      "maxLines": 1050
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round14InqWorldRestoreFixes.test.ts",
-      "maxLines": 1324
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round14SecExportOcrFixes.test.ts",
-      "maxLines": 858
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round15BusLlamaGitFixes.test.ts",
-      "maxLines": 768
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round15ExportVolumeCoversShell.test.ts",
-      "maxLines": 699
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round16RadarWorldGraphFixes.test.ts",
-      "maxLines": 1129
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round17DualTrackWorldAtlasFixes.test.ts",
-      "maxLines": 1723
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round17IpcBindNotifyArtifactFixes.test.ts",
-      "maxLines": 971
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round18AgentChainInboxAuthFixes.test.ts",
-      "maxLines": 979
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round18VisualAuthForceBlurShell.test.ts",
-      "maxLines": 1218
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round19CharGraphAndStoryGraphDualTrack.test.ts",
-      "maxLines": 967
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round20AgentEffectsRegression.test.ts",
-      "maxLines": 733
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round20DualTrackReadAndMemoryLock.test.ts",
-      "maxLines": 1201
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round20ReviewRemediationDualTrack.test.ts",
-      "maxLines": 1174
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round21ShellNetMediaHardening.test.ts",
-      "maxLines": 1018
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round21ShellReadsDualTrackAndSpoiler.test.ts",
-      "maxLines": 1567
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round22CocreationDualTrack.test.ts",
-      "maxLines": 603
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round22ShellIpcRegressions.test.ts",
-      "maxLines": 855
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round22ShellTrackWriteWorldRadarFixes.test.ts",
-      "maxLines": 1215
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round23ShellIpcFixes.test.ts",
-      "maxLines": 694
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round24ShellCoreFixes.test.ts",
-      "maxLines": 1035
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round24ShellToolsFixes.test.ts",
-      "maxLines": 713
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round24VisualSecFixes.test.ts",
-      "maxLines": 624
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round25SafeDeleteDualTrack.test.ts",
-      "maxLines": 1043
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round25ShellMiscFixes.test.ts",
-      "maxLines": 930
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round25ShellToolDualTrack.test.ts",
-      "maxLines": 914
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round26DupAndTrashFixes.test.ts",
-      "maxLines": 760
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round26ShellCoreFixes.test.ts",
-      "maxLines": 743
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round27BatchRulesVisionFixes.test.ts",
-      "maxLines": 939
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round27WorldSimAndPublishFixes.test.ts",
-      "maxLines": 1285
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round28ChapterSecurityFixes.test.ts",
-      "maxLines": 682
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round28ShellDbAndCodexFixes.test.ts",
-      "maxLines": 948
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round29ExportSanitizerAndVisualTools.test.ts",
-      "maxLines": 629
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round29ResearchSsrfMcpAndLifecycle.test.ts",
-      "maxLines": 980
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round30CodexVisualDictAndProposeFixes.test.ts",
-      "maxLines": 1222
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round30SafeDeleteDupAndDeconAuthFixes.test.ts",
-      "maxLines": 1224
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round31AssetDictAndGitDualTrackFixes.test.ts",
-      "maxLines": 903
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round31DerivedIndexAndRecallDualTrack.test.ts",
-      "maxLines": 896
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round31VideoIngestAndWorldHorizonFixes.test.ts",
-      "maxLines": 687
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round32ProtoPathSearchFixes.test.ts",
-      "maxLines": 855
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round32VisualDictStatsAndPipelineLifecycle.test.ts",
-      "maxLines": 996
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round6SafeDeleteAndMedia.test.ts",
-      "maxLines": 962
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round6VisualExportFixes.test.ts",
-      "maxLines": 1043
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round7ShellLockFixes.test.ts",
-      "maxLines": 1041
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round8ShellBizFixes.test.ts",
-      "maxLines": 812
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round8ShellSecFixes.test.ts",
-      "maxLines": 869
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round9MatDeconFixes.test.ts",
-      "maxLines": 841
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/round9VisAtlasZipFixes.test.ts",
-      "maxLines": 811
     },
     {
       "rule": "max-test-file-lines",
@@ -2294,7 +1639,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/securitySurface.test.ts",
-      "maxLines": 1582
+      "maxLines": 1595
     },
     {
       "rule": "max-test-file-lines",
@@ -2315,11 +1660,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/settingMdLockGuard.test.ts",
       "maxLines": 980
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/shellWs2Ws3Closure.test.ts",
-      "maxLines": 733
     },
     {
       "rule": "max-test-file-lines",
@@ -2349,7 +1689,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sourceUpdateCatalog.test.ts",
-      "maxLines": 857
+      "maxLines": 853
     },
     {
       "rule": "max-test-file-lines",
@@ -2379,7 +1719,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sync/localProjectRepository.test.ts",
-      "maxLines": 2164
+      "maxLines": 2040
     },
     {
       "rule": "max-test-file-lines",
@@ -2394,7 +1734,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/tavernCompat/l1Engine.test.ts",
-      "maxLines": 988
+      "maxLines": 940
     },
     {
       "rule": "max-test-file-lines",
@@ -2413,11 +1753,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/tavernCompat/wave2aRegressions.test.ts",
-      "maxLines": 718
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/tavernPerTrackAndPerfGuardrails.test.ts",
       "maxLines": 693
     },
@@ -2429,17 +1764,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/u2bWriteBackendFixes.test.ts",
-      "maxLines": 1416
+      "maxLines": 1420
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/u3WriteBackendFixes.test.ts",
       "maxLines": 698
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/unifiedOneShotRouting.test.ts",
-      "maxLines": 728
     },
     {
       "rule": "max-test-file-lines",
@@ -2449,12 +1779,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/usageIpc.test.ts",
-      "maxLines": 1125
+      "maxLines": 1127
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/vectorSourceHandoff.test.ts",
-      "maxLines": 1403
+      "maxLines": 1405
     },
     {
       "rule": "max-test-file-lines",
@@ -2469,7 +1799,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/visualRegistryPipeline.test.ts",
-      "maxLines": 1607
+      "maxLines": 1605
     },
     {
       "rule": "max-test-file-lines",
@@ -2478,233 +1808,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/w3aMemoryLedgerAndForeshadow.test.ts",
-      "maxLines": 983
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/w3aThreeWayRetrieval.test.ts",
-      "maxLines": 686
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/wallpaperIpc.test.ts",
       "maxLines": 666
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave10aShellRuntimeFixes.test.ts",
-      "maxLines": 718
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave10CraftKbAndPresetHub.test.ts",
-      "maxLines": 1149
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave10IpcDualTrackSync.test.ts",
-      "maxLines": 899
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave10SecurityToolHandlers.test.ts",
-      "maxLines": 1093
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave11AcpAndAbortHardening.test.ts",
-      "maxLines": 648
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave11DeleteCleanup.test.ts",
-      "maxLines": 764
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave12AcpSwitchAndRetry.test.ts",
-      "maxLines": 623
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave12EnhancedShell.test.ts",
-      "maxLines": 2358
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave12InquiryAndRerank.test.ts",
-      "maxLines": 992
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave12PiDurableSlimming.test.ts",
-      "maxLines": 779
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave13AcpAskYield.test.ts",
-      "maxLines": 1044
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave13AcpPromptBudget.test.ts",
-      "maxLines": 857
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave14CompactionAuditProjection.test.ts",
-      "maxLines": 836
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave14SteeringRecoveryAndCancel.test.ts",
-      "maxLines": 1424
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave18bDeepInquiryEngine.test.ts",
-      "maxLines": 1510
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave18cLcmAndReadingDag.test.ts",
-      "maxLines": 986
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave18dAllyAndIpc.test.ts",
-      "maxLines": 1314
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave19aHindsightEngine.test.ts",
-      "maxLines": 988
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave19bHindsightIpcAndAutoRetain.test.ts",
-      "maxLines": 1019
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave19bOpeningArenaAndUnify.test.ts",
-      "maxLines": 1147
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave19bSchemaAndCompiler.test.ts",
-      "maxLines": 1135
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave20aContractsAndSqliteV22.test.ts",
-      "maxLines": 603
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave20aHybridMergeAndReplay.test.ts",
-      "maxLines": 1676
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave20aShadowGitPlumbing.test.ts",
-      "maxLines": 784
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave20bBranchAgentRunner.test.ts",
-      "maxLines": 972
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave20bLeaderBusAndIpc.test.ts",
-      "maxLines": 914
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave20bShadowToolExec.test.ts",
-      "maxLines": 826
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave21aPhilosophyLensAndCompiler.test.ts",
-      "maxLines": 692
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave2eShellIpcAndLocks.test.ts",
-      "maxLines": 1799
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave4ReadTools.test.ts",
-      "maxLines": 687
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave4ReviewRemediation.test.ts",
-      "maxLines": 817
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave5ShellInfraFixes.test.ts",
-      "maxLines": 759
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave5ShellRuntimeFixes.test.ts",
-      "maxLines": 1768
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave6DeepInquiryDirectApply.test.ts",
-      "maxLines": 1446
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave6HybridRetrieval.test.ts",
-      "maxLines": 2417
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave7AtlasCardsValve.test.ts",
-      "maxLines": 1432
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave7GitAndSafeDelete.test.ts",
-      "maxLines": 3472
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave7PiLoopsAndInquiry.test.ts",
-      "maxLines": 1216
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave8b-links.test.ts",
-      "maxLines": 1116
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave8b-safedel-git.test.ts",
-      "maxLines": 1727
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/wave9aGraphInquiry.test.ts",
-      "maxLines": 1348
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/waveR2E9AndWorldAmendUnification.test.ts",
-      "maxLines": 1004
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/weFixRevSec.test.ts",
-      "maxLines": 1154
+      "maxLines": 1155
     },
     {
       "rule": "max-test-file-lines",
@@ -2723,13 +1833,8 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/workbenchIpc.test.ts",
-      "maxLines": 735
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/workbenchRecall.test.ts",
-      "maxLines": 1251
+      "maxLines": 1253
     },
     {
       "rule": "max-test-file-lines",
@@ -2745,11 +1850,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/worldGenerationPublication.test.ts",
       "maxLines": 886
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/worldIpc.test.ts",
-      "maxLines": 992
     },
     {
       "rule": "max-test-file-lines",
@@ -2770,11 +1870,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/worldStateCheckpoint.test.ts",
       "maxLines": 728
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/shell/test/worldStateHandlers.test.ts",
-      "maxLines": 2129
     },
     {
       "rule": "max-test-file-lines",
@@ -3019,7 +2114,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/craftPage.test.tsx",
-      "maxLines": 1252
+      "maxLines": 1240
     },
     {
       "rule": "max-test-file-lines",
@@ -3080,11 +2175,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/imageOperationManaged.behavior.test.tsx",
       "maxLines": 1152
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/imageStudioHost.behavior.test.tsx",
-      "maxLines": 800
     },
     {
       "rule": "max-test-file-lines",
@@ -3198,53 +2288,13 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/p1c16CocreationAndDualTrack.test.tsx",
-      "maxLines": 969
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/p1c1NonChineseUiI18n.test.tsx",
       "maxLines": 982
     },
     {
       "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/p1c1UiFlowFixes.test.tsx",
-      "maxLines": 864
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/p1m1UiMicro1WritingAndEditor.test.tsx",
-      "maxLines": 607
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/p1m2UiDomain6Fixes.test.tsx",
-      "maxLines": 787
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/p1m3UiMicro3Fixes.test.tsx",
-      "maxLines": 982
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/p1r1UiWiringFixes.test.tsx",
-      "maxLines": 797
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/paintAtlas.collision.test.tsx",
       "maxLines": 674
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/polishWaveB2VisualUi.test.tsx",
-      "maxLines": 608
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/polishWaveB3ThemeAtlasGemini.test.tsx",
-      "maxLines": 729
     },
     {
       "rule": "max-test-file-lines",
@@ -3270,86 +2320,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/reviewFindingsCard.test.tsx",
       "maxLines": 612
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round10UiFixes.test.tsx",
-      "maxLines": 880
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round11UiMatFixes.test.tsx",
-      "maxLines": 601
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round15ExportVolumeCovers.test.tsx",
-      "maxLines": 606
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round15ThemeWritingStudioFixes.test.tsx",
-      "maxLines": 905
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round16SettingsExportModalsFixes.test.tsx",
-      "maxLines": 934
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round17EditorFindTimelineFixes.test.tsx",
-      "maxLines": 852
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round18EditorOutlineImeFixes.test.tsx",
-      "maxLines": 628
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round18UiRaceAndAgentStatusFixes.test.tsx",
-      "maxLines": 913
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round19FindReplaceAndUiGuards.test.tsx",
-      "maxLines": 872
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round25DeepInquirySliceRace.test.ts",
-      "maxLines": 625
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round27UiStoresRaceFixes.test.ts",
-      "maxLines": 662
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round28StoreResetAndWorldEpoch.test.ts",
-      "maxLines": 1051
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round29ExportFilterAndFileTabsRace.test.ts",
-      "maxLines": 790
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round30PendingEditReconcileAndReopenFixes.test.ts",
-      "maxLines": 1084
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round32VisualDictAndWritingRulesSync.test.ts",
-      "maxLines": 760
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/round8UiBizFixes.test.tsx",
-      "maxLines": 1045
     },
     {
       "rule": "max-test-file-lines",
@@ -3394,7 +2364,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/structuralCas.behavior.test.tsx",
-      "maxLines": 1672
+      "maxLines": 1664
     },
     {
       "rule": "max-test-file-lines",
@@ -3450,191 +2420,6 @@
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/ui/test/visualStudioWorkbench.test.tsx",
       "maxLines": 1602
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/w2UiAsyncShellAndCrudFixes.test.tsx",
-      "maxLines": 1543
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/w4bCocreationUi.test.tsx",
-      "maxLines": 1776
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wallpaperSettings.test.tsx",
-      "maxLines": 783
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave10GenreCascade.test.tsx",
-      "maxLines": 1099
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave10PresetHub.test.tsx",
-      "maxLines": 1096
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave11UiColdStartAndModals.test.tsx",
-      "maxLines": 734
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave12EnhancedUiRuntime.test.tsx",
-      "maxLines": 1201
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave12EnhancedUiSettings.test.tsx",
-      "maxLines": 764
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave12InquiryRulingUi.test.tsx",
-      "maxLines": 983
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave14NoticeBannerAndLinks.test.tsx",
-      "maxLines": 834
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave14QueueDrawerAndDefaultMode.test.tsx",
-      "maxLines": 698
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave15ChatUnify.test.tsx",
-      "maxLines": 646
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave18dAppEntryWiring.behavior.test.ts",
-      "maxLines": 946
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave18dPanoramaCore.behavior.test.tsx",
-      "maxLines": 1000
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave19cArenaCraftReceipt.test.ts",
-      "maxLines": 891
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave19cCharRulesInlineAi.test.ts",
-      "maxLines": 836
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave19cStructureOutline.test.ts",
-      "maxLines": 628
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave1AtlasUi.test.tsx",
-      "maxLines": 681
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave1WriteRulesUi.test.tsx",
-      "maxLines": 641
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave20cBranchMergeUi.test.tsx",
-      "maxLines": 704
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave2b4bUiUpgrades.behavior.test.tsx",
-      "maxLines": 806
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave3aOverviewAndPersona.test.tsx",
-      "maxLines": 903
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave3bOutlineMirrorAndPrecheck.test.tsx",
-      "maxLines": 658
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave3cSettingLocksAndTimeline.test.tsx",
-      "maxLines": 876
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave3DeepCreationMultiOpenUi.behavior.test.tsx",
-      "maxLines": 756
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave3dRulesLintExport.test.tsx",
-      "maxLines": 722
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave3eWritingDrawerAndRescue.test.tsx",
-      "maxLines": 940
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave4-cr-fixes-ui.test.tsx",
-      "maxLines": 935
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave4UiEditorFixes.test.tsx",
-      "maxLines": 1221
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave4UiReviewFixes.test.tsx",
-      "maxLines": 647
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave4UiWorkflowBridges.test.tsx",
-      "maxLines": 969
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave6CoreUiFixes.behavior.test.tsx",
-      "maxLines": 1471
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave6VisualStudioFixes.behavior.test.tsx",
-      "maxLines": 1585
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave7DeleteValveOutline.test.tsx",
-      "maxLines": 1589
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave7SettingCards.test.tsx",
-      "maxLines": 1005
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/wave7WorldAndGit.test.tsx",
-      "maxLines": 750
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "apps/desktop/client/ui/test/waveR1SafeDeleteAndCacheSync.test.tsx",
-      "maxLines": 715
     },
     {
       "rule": "max-test-file-lines",
@@ -3733,11 +2518,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "packages/model-protocols/test/w2aUnifiedTransportFoundation.test.ts",
-      "maxLines": 1335
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "packages/shared-contracts/test/local-model.test.ts",
       "maxLines": 753
     },
@@ -3794,7 +2574,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "packages/shared-contracts/tests/completeness-candidates.test.ts",
-      "maxLines": 1590
+      "maxLines": 1586
     },
     {
       "rule": "max-test-file-lines",
@@ -3863,26 +2643,6 @@
     },
     {
       "rule": "max-test-file-lines",
-      "file": "packages/shared-contracts/tests/wave10PresetContracts.test.ts",
-      "maxLines": 650
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "packages/shared-contracts/tests/wave1a-contracts-and-locks.test.ts",
-      "maxLines": 775
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "packages/shared-contracts/tests/wave1b-rules-taxonomy-persona.test.ts",
-      "maxLines": 711
-    },
-    {
-      "rule": "max-test-file-lines",
-      "file": "packages/shared-contracts/tests/wave9bVisualContracts.test.ts",
-      "maxLines": 1259
-    },
-    {
-      "rule": "max-test-file-lines",
       "file": "packages/shared-contracts/tests/world-custom-tables.test.ts",
       "maxLines": 607
     },
@@ -3939,7 +2699,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/agentDeleteSessionGuard.test.ts",
-      "maxCount": 9
+      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3948,23 +2708,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcAgyBridgeWiring.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/agentIpcBgLane.test.ts",
-      "maxCount": 9
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcBridgeNoticeLog.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcCompactSession.test.ts",
-      "maxCount": 5
+      "maxCount": 11
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -3973,48 +2718,13 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcMethodologyRecommendation.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/agentIpcQuestionChannel.test.ts",
       "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcRecallAdmission.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcStreamDispatch.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcStreamEventPayload.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/agentIpcTaskSlotWiring.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentIpcTextAgentWiring.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentResumabilityIpc.test.ts",
-      "maxCount": 15
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/agentSessionPresentationIpc.behavior.test.ts",
-      "maxCount": 20
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4038,11 +2748,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/antigravityAcpQuotaSaver.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/antigravityAcpResilience.test.ts",
       "maxCount": 5
     },
@@ -4063,11 +2768,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/arcLedgerHandlers.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/atlasAgentBelief.test.ts",
       "maxCount": 4
     },
@@ -4080,11 +2780,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/authorProfileScope.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/catalogHandlers.test.ts",
-      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4138,23 +2833,13 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/chatgptProduction.test.ts",
+      "file": "apps/desktop/client/shell/test/claudeOriginalImageNative.test.ts",
       "maxCount": 8
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/claudeOriginalImageNative.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/closureChainIpc.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/closureChainRestoreSettlement.test.ts",
-      "maxCount": 9
+      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4165,16 +2850,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/closureCraftRetrieval.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/closureIndexIpc.test.ts",
-      "maxCount": 16
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/closureIndexRebuildOutcome.test.ts",
-      "maxCount": 12
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4200,11 +2875,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/codexAuthentication.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/codexLoginIpc.test.ts",
-      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4235,11 +2905,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/deconBatchMerging.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/deconGetErrorProjection.test.ts",
-      "maxCount": 11
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4383,57 +3048,7 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/docParsingBuiltins.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/documentParseBackend.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/documentParseIndexWriterPortFollowup01.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/documentParseService.test.ts",
-      "maxCount": 15
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/editorManagedSave.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/embeddingAutoBackfill.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/embeddingBackendConfig.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/embeddingSettings.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/embeddingSettingsInitialProvider.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/embeddingSettingsProduction.test.ts",
-      "maxCount": 14
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/enhancedGenerationRuntimeIpc.test.ts",
+      "file": "apps/desktop/client/shell/test/drawAndInquiryKvCache.test.ts",
       "maxCount": 4
     },
     {
@@ -4469,12 +3084,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/gitRestoreAgentDrain.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/groundedBeatCallerDelivery.test.ts",
-      "maxCount": 57
+      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4503,32 +3113,12 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/imageStudioNative.test.ts",
-      "maxCount": 14
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/inboxAttachmentIpc.test.ts",
       "maxCount": 8
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/interruptedWorkIsolation.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/ipcSenderBindingFailClosed.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/lintIpc.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/linuxTesseractOcr.test.ts",
       "maxCount": 6
     },
     {
@@ -4543,13 +3133,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/localModelPreset.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/localOnlyDirectProtocolFaces.test.ts",
-      "maxCount": 5
+      "file": "apps/desktop/client/shell/test/localOnlyGateway.test.ts",
+      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4558,22 +3143,7 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/localRerankerBackend.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/macosVisionOcr.darwin.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/manualCompactionNative.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/manuscriptExportIpc.test.ts",
       "maxCount": 7
     },
     {
@@ -4585,11 +3155,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/materialIdentityMigration.review.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/materialIpc.test.ts",
-      "maxCount": 7
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4613,18 +3178,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/mineruConfigStorage.test.ts",
-      "maxCount": 14
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/model/cpuTargetSettings.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/model/mineruRuntimeProduction.test.ts",
-      "maxCount": 7
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4638,18 +3193,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/modelConfigIpc.test.ts",
-      "maxCount": 13
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/modelDecisionResolution.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/narrativeTime/packageBGroundingCapture.test.ts",
-      "maxCount": 20
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4663,32 +3208,12 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/narrativeTime/sceneGraphStructureIpc.test.ts",
-      "maxCount": 17
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanIpc.test.ts",
-      "maxCount": 16
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanToolsComposition.test.ts",
       "maxCount": 7
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeAxisProductRead.test.ts",
-      "maxCount": 14
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/nativeCreativeFieldApply.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeDefaultEntry.test.ts",
       "maxCount": 5
     },
     {
@@ -4699,11 +3224,6 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/nativeImageRelayControls.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/nativeOriginalImagePreparation.test.ts",
       "maxCount": 8
     },
     {
@@ -4748,32 +3268,17 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/parseDocumentHandlers.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/d5OneShotRouting.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/d6LintNativeOperation.test.ts",
       "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeOperationRoles.test.ts",
+      "file": "apps/desktop/client/shell/test/piDurable/d6NativeFullHarnessRoles.test.ts",
       "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeVisionCanary.test.ts",
-      "maxCount": 12
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/documentOwnerIntegration.test.ts",
+      "file": "apps/desktop/client/shell/test/piDurable/d6NativeOperationRoles.test.ts",
       "maxCount": 5
     },
     {
@@ -4783,33 +3288,23 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/globalMaterialOwnerReview.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts",
       "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/groundedBeatOccurrences.test.ts",
-      "maxCount": 24
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/manualArcAuthorQuestion.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/mentionSourceIntegration.test.ts",
-      "maxCount": 22
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/nativeArcCompletion.test.ts",
-      "maxCount": 5
+      "maxCount": 7
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/client/shell/test/piDurable/nativeArcDeliveryBoundary.test.ts",
+      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4823,13 +3318,23 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/client/shell/test/piDurable/nativeCarrierUnknownRetry.test.ts",
+      "maxCount": 4
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/nativeChapterBudget.test.ts",
+      "maxCount": 5
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterRunner.test.ts",
       "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/nativeChapterWorkflowOriginal.test.ts",
-      "maxCount": 5
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4849,7 +3354,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/nativeConfiguredReadHold.test.ts",
-      "maxCount": 4
+      "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -4864,6 +3369,11 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/nativeDirectorWorkflowManifest.test.ts",
+      "maxCount": 5
+    },
+    {
+      "rule": "max-vi-mock-per-test-file",
+      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedAuthority.test.ts",
       "maxCount": 4
     },
     {
@@ -4908,11 +3418,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeHelperControls.test.ts",
-      "maxCount": 17
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/nativeHttpUsageAccounting.test.ts",
       "maxCount": 4
     },
@@ -4923,13 +3428,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeManualChapterIntake.test.ts",
-      "maxCount": 24
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeManualLedger.test.ts",
-      "maxCount": 23
+      "file": "apps/desktop/client/shell/test/piDurable/nativeMixedOperationFallback.test.ts",
+      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5024,7 +3524,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/runtimeRootFixes.contract.test.ts",
-      "maxCount": 4
+      "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5035,16 +3535,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/supplementNativeRoundScope.test.ts",
       "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchApply.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchCheckpointShutdown.test.ts",
-      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5064,7 +3554,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/piDurable/zombieHostRecovery.test.ts",
-      "maxCount": 5
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5073,38 +3563,13 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/polishWaveA3SafeDeletePiCarrier.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/preflightEnhancedRouting.test.ts",
       "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/preflightNativeDeadline.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/preWritePreflightGuards.test.ts",
       "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/projectIpcBgCascade.test.ts",
-      "maxCount": 24
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/projectRunGate.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/queryCraftHandler.test.ts",
-      "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5118,26 +3583,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/queryRelationsHandler.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/queryStoryHandler.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/queryStoryReadContext.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/research/mineruLeaseProvider.test.ts",
-      "maxCount": 17
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/researchArchiveNativeReuse.test.ts",
       "maxCount": 7
     },
@@ -5145,11 +3590,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/researchArchiveProducer.test.ts",
       "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/researchConfigIpc.test.ts",
-      "maxCount": 14
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5169,7 +3609,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/restoreRunGuard.test.ts",
-      "maxCount": 7
+      "maxCount": 9
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5223,188 +3663,13 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round10NetSecFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round11DeconVisFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round11MatCraftFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round12CraftCanonOnlineFixes.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round14InqWorldRestoreFixes.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round15BusLlamaGitFixes.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round16ShellIpcPrefsFixes.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round17IpcBindNotifyArtifactFixes.test.ts",
-      "maxCount": 14
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round18AgentChainInboxAuthFixes.test.ts",
-      "maxCount": 13
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round20AgentEffectsRegression.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round20DualTrackReadAndMemoryLock.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round20IpcSandboxAndAuditSync.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round20ReviewRemediationDualTrack.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round21ShellReadsDualTrackAndSpoiler.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round22ShellIpcRegressions.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round22ShellTrackWriteWorldRadarFixes.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round23ShellIpcFixes.test.ts",
-      "maxCount": 21
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round23ShowcaseDialogueHostZeroWrite.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round24ShellCoreFixes.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round24ShellToolsFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round25SafeDeleteDualTrack.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round25ShellMiscFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round25ShellToolDualTrack.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round26DupAndTrashFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round26ShellCoreFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round27BatchRulesVisionFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round28ChapterSecurityFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round30SafeDeleteDupAndDeconAuthFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round6SafeDeleteAndMedia.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round7ShellLockFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round8ShellBizFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round8ShellSecFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/round9MatDeconFixes.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/sdkNwmConfiguration.test.ts",
       "maxCount": 5
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/sdkNwmIpc.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/sdkNwmNativeIndex.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/sdkNwmQuery.test.ts",
-      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5463,28 +3728,13 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/sourceLifecycleIpc.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/sourceUpdateCatalog.test.ts",
       "maxCount": 7
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/sourceUpdatesIpc.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/styleExemplarIpc.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/taskModelPresets.test.ts",
-      "maxCount": 11
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5494,12 +3744,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/u2bWriteBackendFixes.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/unifiedOneShotRouting.test.ts",
-      "maxCount": 13
+      "maxCount": 6
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5509,12 +3754,7 @@
     {
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/usageIpc.test.ts",
-      "maxCount": 9
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/vectorIntegrationRetirement.test.ts",
-      "maxCount": 4
+      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5523,138 +3763,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/visionAnalysis.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/vs1E2e.regression.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/waFsDbLockSecurity.test.ts",
       "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave0Ipc05x.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave10CraftKbAndPresetHub.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave10PackagingAndEnums.test.ts",
-      "maxCount": 12
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave11ColdStartReadContext.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave12EnhancedShell.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave12InquiryAndRerank.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave12PiDurableSlimming.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave13AcpAskYield.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave13BgTurnAndRerank.test.ts",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave14CompactionAuditProjection.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave18dAllyAndIpc.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave2AiRulesShellFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave2CoreDualTrackGuardrails.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave4ClosureChainFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave4ShellIpcFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave5ShellRuntimeFixes.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave6DeepInquiryDirectApply.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave6HybridRetrieval.test.ts",
-      "maxCount": 7
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave7GitAndSafeDelete.test.ts",
-      "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave7PiLoopsAndInquiry.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave8b-links.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave8b-safedel-git.test.ts",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/wave9aGraphInquiry.test.ts",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/waveBZeroInoCacheGuard.test.ts",
-      "maxCount": 4
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5678,11 +3788,6 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/worldIpc.test.ts",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/worldStateAsOfAudit.test.ts",
       "maxCount": 5
     },
@@ -5690,11 +3795,6 @@
       "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/shell/test/worldStateBackfillSummary.test.ts",
       "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/shell/test/worldStateHandlers.test.ts",
-      "maxCount": 10
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5708,33 +3808,8 @@
     },
     {
       "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/globalHubPagesNullProject.test.tsx",
-      "maxCount": 10
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/globalMaterialLibrary.behavior.test.tsx",
-      "maxCount": 4
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/imageStudioHost.behavior.test.tsx",
-      "maxCount": 5
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/imageStudioRecovery.behavior.test.tsx",
-      "maxCount": 18
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
       "file": "apps/desktop/client/ui/test/modelSettingsEnhancedLogic.test.ts",
       "maxCount": 6
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/modelSettingsRerankerMount.test.tsx",
-      "maxCount": 9
     },
     {
       "rule": "max-vi-mock-per-test-file",
@@ -5747,53 +3822,12 @@
       "maxCount": 4
     },
     {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/round28StoreResetAndWorldEpoch.test.ts",
-      "maxCount": 11
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/settingsDialogFluent.test.tsx",
-      "maxCount": 15
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/settingsShellFocus.test.tsx",
-      "maxCount": 12
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/wallpaperSettings.test.tsx",
-      "maxCount": 8
-    },
-    {
-      "rule": "max-vi-mock-per-test-file",
-      "file": "apps/desktop/client/ui/test/workspaceAssociation.behavior.test.tsx",
-      "maxCount": 5
-    },
-    {
       "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/agent/test/runtime.taskModelRouting.wiring.test.ts"
     },
     {
       "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/agentImageParts.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/agentIpcBridgeNoticeLog.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/agentIpcCompactSession.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/agentIpcTextAgentWiring.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/agentSessionPresentationIpc.behavior.test.ts"
     },
     {
       "rule": "no-mock-call-mirror-test",
@@ -5813,18 +3847,6 @@
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/arcLedgerHandlers.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/browserNetwork.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/catalogHandlers.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/chapterIndexWorkAdmission.test.ts"
     },
     {
@@ -5833,47 +3855,7 @@
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/chatgptProduction.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/closureChainIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/codexAuthentication.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/codexLoginIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/documentParseBackend.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/documentParseIndexWriterPortFollowup01.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/documentParseService.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/embeddingAutoBackfill.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/embeddingSettings.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/embeddingSettingsProduction.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/enhancedGenerationRuntimeIpc.test.ts"
     },
     {
       "rule": "no-mock-call-mirror-test",
@@ -5885,115 +3867,11 @@
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/lintIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/localOnlyDirectProtocolFaces.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/localOnlyGateway.test.ts"
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/localRerankerBackend.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/manuscriptExportIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/materialIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/materialWatcher.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/model/mineruRuntimeProduction.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/modelConfigIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/nativeDefaultEntry.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/nativeOriginalImagePreparation.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/nativeRolePipelinesOperations.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/d5OneShotRouting.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/documentOwnerIntegration.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/globalDocumentParseIndexRead.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/globalMaterialOwnerReview.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/piDurable/googleCredentials.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeCliAutoExecutable.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeHelperControls.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/piDurable/workbenchApply.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/projectIpcBgCascade.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/queryCraftHandler.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/research/mineruLeaseProvider.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/researchConfigIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/round17IpcBindNotifyArtifactFixes.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/round21ShellNetMediaHardening.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/round23ShellIpcFixes.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/round27BatchRulesVisionFixes.test.ts"
     },
     {
       "rule": "no-mock-call-mirror-test",
@@ -6009,183 +3887,7 @@
     },
     {
       "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/sourceLifecycleIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/sourceUpdateCatalogIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/sourceUpdatesIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/vectorIntegrationRetirement.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/visionAnalysis.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
       "file": "apps/desktop/client/shell/test/workbenchGitRestore.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/workbenchIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/worldIpc.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/shell/test/worldStateHandlers.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/ui/test/globalMaterialLibrary.behavior.test.tsx"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/ui/test/imageStudioHost.behavior.test.tsx"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/ui/test/round28StoreResetAndWorldEpoch.test.ts"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/ui/test/wallpaperSettings.test.tsx"
-    },
-    {
-      "rule": "no-mock-call-mirror-test",
-      "file": "apps/desktop/client/ui/test/workspaceAssociation.behavior.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/antiCollapseCompilerAndReviews.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/backgroundRestoreSettlement.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/chapter-chain.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/chapter-nodes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/conditionalFeedbackAndAntiAi.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/desire-emotion-seed.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/dispatch-planners.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/env.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/episode-batch-reviewer-v3.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/four-causes-seed.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/information-gap-seed.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/leaderPersonaAndBatchPrecheck.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/lintVendorInvariants.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/narrativeDepthAndStorycraft.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/reviewPatchP2RulesAndRelations.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/six-step-seed.integration.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/storySyncBlindLock.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/style-card.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/toolEffectCompleteness.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/visualToolsReachabilityContract.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave11DisclosureAndSkillHardening.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave18cSkillGuardAndStablePrefix.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave19bLeaderRadarAndTools.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave19bScreenwritingScalesAndSkills.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave4-cr-fixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave4NativeFusion.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/wave8-p0-agent-nodes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/write-chapter-style-context.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/agent/test/writer-node.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/agentIpcBgLane.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/agentResumabilityIpc.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6193,107 +3895,7 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/agyBridgeConsent.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/agyTextAgentConsent.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityAcpP0Fixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityConcurrentNative.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityDiscovery.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityMcpRuntime.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityNativeAdapter.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityRestrictedLaunch.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/antigravityRestrictedNative.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/appVersion.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/atlasFileIo.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/atlasP0AutoReflow.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/atlasPngExport.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/atlasWorkspaceRegistration.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/atomicWrite.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/bootstrap/privateProfileBootstrap.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/characterGraphExportIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/chatgptProduction.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/claudeCodeCliAdapter.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/claudeCodeCliPrepared.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/claudeCodeCliPreparedLifetime.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/cliBridgeCommon.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/cloudSync/cloudSyncSecurityRegressions.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/codeMode/packagedResources.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/codexDedicatedLogin.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/codexOriginalImageFrames.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6301,127 +3903,11 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/deconLocalExport.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/docSummary.native.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/documentParseBackend.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/durableGatewayInstall.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/gitStatusCoordination.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/globalMaterialRunBudget.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/identityMigration.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/identityMigrationSteadyState.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/imageOperationIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/imageOperationNative.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/imageOperationReview.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/imageStudioAdoption.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/imageStudioNative.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/ipcSenderBindingFailClosed.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/lintIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/localEmbeddingRuntimeCatalogV2.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/macosCliMcpProxy.darwin.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/macosLifecycle.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/materialTemporalEvidence.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/mediaProcess.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/mineru446UpgradeAndAutoRoute.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/model/modelDownloadZeroFalsePositiveGuard.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/modelCapabilityProbeService.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/modelConfigIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/narrativeTime/scenePlanPersistence.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/nativeAuthorProfileAutoProcess.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/nativeGenerationReview.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/nativeGenericAuthorLifecycleProcess.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/nativeSettingDocumentAuthorProcess.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/net/systemFetch.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6433,47 +3919,7 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/p1m1AgentHostFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/p1r1SecNetPack.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/packagedResourceInclusion.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/personalCodexImporter.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/antigravityAcpPreparedNative.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/d5OneShotRouting.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/d6ExactOneShotOrigin.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/d6LiveToolOrigin.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/d6NativeOperationRoles.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/freshProcess.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/globalDocumentParseIndexRead.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6481,103 +3927,7 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/legacyAuthorInitialization.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeChapterBudget.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeDecisionExecutor.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/nativeEnhancedResearchWorkflow.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/runPlanStore.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/piDurable/supportedNativeExistingAdoption.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/polishWaveA1InfraSec.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/projectLifecycle.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round10NetSecFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round10OptionalVisualTools.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round22ShellTrackWriteWorldRadarFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round23ShellIpcFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round24ShellCoreFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round24VisualSecFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round30SafeDeleteDupAndDeconAuthFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/round8ShellSecFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/sdkNwmConfiguration.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/searchBoostReddit.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/settingMdLockGuard.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/shellWs2Ws3Closure.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/showcaseSandbox.behavior.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/studioPreferencesStore.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/styleExemplarIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/tavernCompat/storageAndIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/visualDictionaryKb.test.ts"
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
@@ -6589,1455 +3939,11 @@
     },
     {
       "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave0Ipc05x.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave10CraftKbAndPresetHub.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave10PackagingAndEnums.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave11AcpAndAbortHardening.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave12EnhancedShell.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave12InquiryAndRerank.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave18bDeepInquiryEngine.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave19bSchemaAndCompiler.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave20bLeaderBusAndIpc.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave20bShadowToolExec.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave3DeepCreationMultiOpenGuardrails.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave4ReviewRemediation.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave5ShellRuntimeFixes.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/wave6DeepInquiryDirectApply.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/waveR2E9AndWorldAmendUnification.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/shell/test/waveR3PresetHubMigration.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
       "file": "apps/desktop/client/shell/test/worldSimV2Repository.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/imageStudioRecovery.behavior.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/p1m2UiDomain5Fixes.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/wave10GenreCascade.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/wave1SettingPropUi.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/wave3aOverviewAndPersona.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/wave3dRulesLintExport.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/wave6CoreUiFixes.behavior.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/waveB2UiAndPerfGuardrails.behavior.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "apps/desktop/client/ui/test/waveR3ConfigSingleSource.test.tsx"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/model-protocols/test/nativeTextCutover.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/test/tavernCompat.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/decision-routing-and-openrouter.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/deepInquiry.contract.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/focusedStateRepairContract.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/leader-persona.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/pure-helpers.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/reviewPatchesP1.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/sessionTrackScopeAndWave2Contracts.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/settingGateRules.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/style-exemplars.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/tavernTrackIsolation.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/wave10PresetContracts.test.ts"
-    },
-    {
-      "rule": "no-non-guardrail-source-regex-lock",
-      "file": "packages/shared-contracts/tests/wave9bVisualContracts.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/p1c2-agent-nodes-fixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/p1DirtyMarkupMaskerChain.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/p1m1AgentRuntimeFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/p1m1WriteChainAgentFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/p1SettingGateRulesPipeline.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/polishWaveA3AgentRename.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round10RadarDbFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round13MediaPolicyFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round14AgentRenameExemptionJsonFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round16LiveStoryRadar.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round19SettingPrefixAndJudge.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round21AgentCtxCompactionReadCache.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round22DeepInquiryPolicy.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round22EntityRenameDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round23AgentCoreFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round25AgentCoreFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round26AgentContextAuditFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round27AgentIsoAndBgFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round28PublicSerializedAndSessionMeta.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round29BgTasksRetrievalAndDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round30SubagentRenameSessionFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round31BgTasksWatchdogSettled.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round32ProviderAndHelperFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/round9AgentFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/w3a-cocreation-kernels.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/w3a-tools-compaction.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/w3aFourTierContextAndSnapshot.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/w3aPipelineQuality.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/w3aPipelineQualityR2.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave10a-contracts-agent-fixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave10AgentPresetInjection.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave10BriefAndChainHardening.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave10LcmAndRuntimeHardening.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave10ToolPolicyHardening.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave11DisclosureAndSkillHardening.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave11SessionStateAndRecall.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave12EnhancedAgent.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave13BgTurnOperationCapture.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave14SystemNoticeAndCitation.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave18bLeaderDisciplineAndTools.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave18cSkillGuardAndStablePrefix.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave19aProseJudgeAndDrift.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave19bChainDualReviewAndAutonomous.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave19bLeaderRadarAndTools.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave19bScreenwritingScalesAndSkills.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave20bBranchToolsPolicy.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave21aProseOrderAndProbes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave24aSevenStageAndPrewriteRelax.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave2AiRulesR18Fixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave4-cr-fixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave4NativeFusion.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave6-council-and-research.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave6-facade-and-plot.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave6bReadonlyUnblock.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave7-ctx-tools-atlas.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave7-valve-theory.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave8-p0-agent-nodes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave8-p0-agent-tools.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave8a-director-completeness.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave8b-atlas-core.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/wave8b-atlas-ecosystem.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/waveR2PromptDedupAndSovereignty.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/agent/test/waveR2SingleTrackChain.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1CustomTablesShorthandAndConform.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1LocalLlamaAndIpcFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m1AgentHostFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m1WriteChainShellFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m2OutlineDelFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m2SettingRagFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m2VisualBeFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m3GitLifeRegressions.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1m3SecProtoPack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1MinimalWindowMergeAndPreserve.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/p1r1SecNetPack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/piDurable/wave10LcmProjectionAndWitness.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/polishWaveA1InfraSec.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/polishWaveA2DataHybrid.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/polishWaveA3SafeDeletePiCarrier.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/polishWaveA4VisualNoCooldown.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round10NetSecFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round10OptionalVisualTools.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round11DeconVisFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round11DocxInqUpdFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round11MatCraftFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round12CraftCanonOnlineFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round12ManagedToolsFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round13MediaH2oFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round13SandboxSqliteAtlasFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round13VisualPipeAuthFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round14InqWorldRestoreFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round14SecExportOcrFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round15BusLlamaGitFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round15ExportVolumeCoversShell.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round16RadarWorldGraphFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round16ShellIpcPrefsFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round17DualTrackWorldAtlasFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round17IpcBindNotifyArtifactFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round17PublishForceBlurShell.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round18AgentChainInboxAuthFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round18VisualAuthForceBlurShell.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round19CharGraphAndStoryGraphDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round20AgentEffectsRegression.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round20DualTrackReadAndMemoryLock.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round20IpcSandboxAndAuditSync.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round20ReviewRemediationDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round21ShellNetMediaHardening.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round21ShellReadsDualTrackAndSpoiler.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round22CocreationDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round22ShellIpcRegressions.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round22ShellTrackWriteWorldRadarFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round23ShellIpcFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round23ShowcaseDialogueHostZeroWrite.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round24ShellCoreFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round24ShellToolsFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round24VisualSecFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round25SafeDeleteDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round25ShellMiscFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round25ShellToolDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round26DupAndTrashFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round26ShellCoreFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round27BatchRulesVisionFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round27ScopedFetchAndCodecFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round27WorldSimAndPublishFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round28ChapterSecurityFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round28ShellDbAndCodexFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round29ExportSanitizerAndVisualTools.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round29ResearchSsrfMcpAndLifecycle.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round30CodexVisualDictAndProposeFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round30GitDirtyAndWinRenameFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round30SafeDeleteDupAndDeconAuthFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round31AssetDictAndGitDualTrackFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round31DerivedIndexAndRecallDualTrack.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round31VideoIngestAndWorldHorizonFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round32ProtoPathSearchFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round32VisualDictStatsAndPipelineLifecycle.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round6SafeDeleteAndMedia.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round6VisualExportFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round7ShellLockFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round8ShellBizFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round8ShellSecFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round9MatDeconFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/round9VisAtlasZipFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/tavernCompat/wave2aRegressions.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/w3aMemoryLedgerAndForeshadow.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/w3aThreeWayRetrieval.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave0Ipc05x.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave10aShellRuntimeFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave10CraftKbAndPresetHub.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave10IpcDualTrackSync.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave10PackagingAndEnums.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave10SecurityToolHandlers.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave11AcpAndAbortHardening.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave11ColdStartReadContext.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave11DeleteCleanup.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave12AcpSwitchAndRetry.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave12EnhancedShell.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave12InquiryAndRerank.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave12PiDurableSlimming.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave13AcpAskYield.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave13AcpPromptBudget.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave13BgTurnAndRerank.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave14CompactionAuditProjection.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave14MaterialDisplayTitle.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave14SteeringRecoveryAndCancel.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave18bDeepInquiryEngine.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave18cLcmAndReadingDag.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave18dAllyAndIpc.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave19aHindsightEngine.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave19bHindsightIpcAndAutoRetain.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave19bOpeningArenaAndUnify.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave19bSchemaAndCompiler.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave20aContractsAndSqliteV22.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave20aHybridMergeAndReplay.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave20aShadowGitPlumbing.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave20bBranchAgentRunner.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave20bLeaderBusAndIpc.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave20bShadowToolExec.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave21aPhilosophyLensAndCompiler.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave2AiRulesShellFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave2CoreDualTrackGuardrails.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave2eShellIpcAndLocks.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave2ImgAndDeepInquiryGuardrails.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave3DeepCreationMultiOpenGuardrails.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave3MemoryAndDevBrandGuardrails.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave4-cr-fixes-shell.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave4ClosureChainFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave4ReadTools.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave4ReviewRemediation.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave4ShellIpcFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave5ShellInfraFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave5ShellRuntimeFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave6bReadonlyUnblock.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave6DeepInquiryDirectApply.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave6HybridRetrieval.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave7AtlasCardsValve.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave7GitAndSafeDelete.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave7PiLoopsAndInquiry.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave8b-links.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave8b-safedel-git.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave9aGraphInquiry.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/wave9bShellFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/waveBVecStatCacheRegression.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/waveBZeroInoCacheGuard.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/waveR2E9AndWorldAmendUnification.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/shell/test/waveR3PresetHubMigration.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1c16CocreationAndDualTrack.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1c17EditorAnchorAndExportBom.test.tsx"
     },
     {
       "rule": "no-wave-fragment-test-name",
       "file": "apps/desktop/client/ui/test/p1c1NonChineseUiI18n.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1c1UiFlowFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1m1UiMicro1AgentAndModel.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1m1UiMicro1WritingAndEditor.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1m2UiDomain4Fixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1m2UiDomain5Fixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1m2UiDomain6Fixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1m3UiMicro3Fixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/p1r1UiWiringFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/polishWaveB1CoreUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/polishWaveB2VisualUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/polishWaveB3ThemeAtlasGemini.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round10UiFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round11UiMatFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round12UiStreamToolsFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round13OutlineUndoModal.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round13ShowcaseExitCreateOpen.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round14UiExportSkillFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round15ExportVolumeCovers.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round15ThemeWritingStudioFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round16EditorTabsFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round16SettingsExportModalsFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round17EditorFindTimelineFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round17PublishForceBlurUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round18EditorOutlineImeFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round18PublishForceBlurCoverUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round18UiRaceAndAgentStatusFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round19FindReplaceAndUiGuards.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round25DeepInquirySliceRace.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round26MaterialsSliceRace.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round27UiStoresRaceFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round28EditorSaveAndEventsFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round28StoreResetAndWorldEpoch.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round29ExportFilterAndFileTabsRace.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round30PendingEditReconcileAndReopenFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round31CreativeFieldsLockRace.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round32VisualDictAndWritingRulesSync.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round8UiBizFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/round9UiFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/w2FrameShell.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/w2UiAsyncShellAndCrudFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/w4aDualLayerAndCoordinator.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/w4aHooksAndCocreationKernel.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/w4aStorageAndCanonicalPath.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/w4bCocreationUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave10GenreCascade.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave10PresetHub.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave11UiColdStartAndModals.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave12EnhancedUiRuntime.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave12EnhancedUiSettings.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave12InquiryRulingUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave14NoticeBannerAndLinks.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave14QueueDrawerAndDefaultMode.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave15ChatUnify.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave15Foundation.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave16MotionFoundation.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave17CrossSessionUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave17TypingReveal.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave18dAppEntryWiring.behavior.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave18dPanoramaCore.behavior.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave19cArenaCraftReceipt.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave19cCharRulesInlineAi.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave19cStructureOutline.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave1AtlasUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave1SettingPropUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave1UsageModelsUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave1WriteRulesUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave20cBranchMergeUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave21bPhilosophyAndProseOrderUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave2aImageStudioEvolutionUi.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave2b4bUiUpgrades.behavior.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave2SessionAndDualTrackUiGuard.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave2WritingEditorAndRulesFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3aOverviewAndPersona.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3bOutlineMirrorAndPrecheck.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3cSettingLocksAndTimeline.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3DeepCreationMultiOpenUi.behavior.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3dRulesLintExport.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3eWritingDrawerAndRescue.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave3Guards.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave4-cr-fixes-ui.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave4UiEditorFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave4UiReviewFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave4UiWorkflowBridges.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave6CoreUiFixes.behavior.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave6VisualStudioFixes.behavior.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave7DeleteValveOutline.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave7SettingCards.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave7WorldAndGit.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave9bExportTourDialogFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/wave9bProjectsLocaleCraftAtlasFixes.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/waveB2UiAndPerfGuardrails.behavior.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/waveR1SafeDeleteAndCacheSync.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/waveR3ConfigSingleSource.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "apps/desktop/client/ui/test/waveR3WritingUxConvergence.test.tsx"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/p1ModelProtocolFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/polishWaveA3GeminiForwardCompat.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/round10ImageNormalize.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/round14GoogleToolId.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/round30UnifiedSseDone.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/round8ProtocolFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/model-protocols/test/w2aUnifiedTransportFoundation.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/test/round25FrontmatterFixes.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/test/round26EmptyFrontmatter.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/test/round28SettingMdEdit.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/test/round29WorldCustomTablesPreset.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/test/round30AtomicWrite.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/test/round31WorldStateReduceArray.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave10a-scene-graph-schema.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave10PresetContracts.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave1a-contracts-and-locks.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave1b-rules-taxonomy-persona.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave4-contracts.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave6-mn-plot.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/shared-contracts/tests/wave9bVisualContracts.test.ts"
-    },
-    {
-      "rule": "no-wave-fragment-test-name",
-      "file": "packages/story-sync/test/round14FenceExtract.test.ts"
     }
   ]
 }

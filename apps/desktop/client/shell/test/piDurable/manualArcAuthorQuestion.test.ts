@@ -48,8 +48,10 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
     throw new Error('TEST fixture never captures browser research parent');
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no credential encryption');
   },

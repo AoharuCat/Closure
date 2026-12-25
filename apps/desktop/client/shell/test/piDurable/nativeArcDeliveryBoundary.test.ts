@@ -33,8 +33,10 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('TEST fixture never encrypts credentials');
   },

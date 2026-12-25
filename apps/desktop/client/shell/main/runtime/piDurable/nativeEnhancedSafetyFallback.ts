@@ -6,7 +6,7 @@ import {
   type ModelConfig,
   type ModelRef,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import { selectNativeDirectAssignments } from './nativeEnhancedCapture';
 
 const ENHANCED_SAFETY_STOP_REASON_RE =

@@ -28,7 +28,7 @@ import {
   type DocParserV2View,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { getModelDir } from '../ipc/configIpc';
+import { getModelDir } from '../config/configPathsAndSecrets';
 import { getLogger } from '../logger';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
 import { documentParserLocalCapability } from './documentParserRuntime';

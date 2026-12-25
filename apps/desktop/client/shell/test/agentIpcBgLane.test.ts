@@ -88,24 +88,30 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
   resolveModel: vi.fn(),
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => undefined),
+}));
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: vi.fn(() => ({})),
 }));
 
+import { registerAgentIpc } from '../main/ipc/agentIpc';
 import {
-  registerAgentIpc,
   acquireProjectRun,
   acquireBgRun,
   releaseBgRun,
   getProjectActiveRuns,
+  CHAIN_RUN_LEASE_ID,
+} from '../main/ipc/agentIpc/runLeaseRegistry';
+import {
   reconcileStaleProjectRuns,
   noteBgChildRuntimeEvent,
   _resetBgChildBookkeepingForTest,
   _unregisterBgChildControllerForTest,
-  CHAIN_RUN_LEASE_ID,
-} from '../main/ipc/agentIpc';
+} from '../main/ipc/agentIpc/bgRunReconciler';
 import { getBgTaskRegistry, cancelBgTasksForProject } from '@closure/desktop-agent';
 import { normalizeProjectKey } from '../main/core/pathGuard';
 import { projectWriteKey } from '../main/fs/projectWriteLock';

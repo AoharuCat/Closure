@@ -4,7 +4,7 @@ import {
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
 import { assertNotShowcaseSandboxBilling } from '../../../core/showcaseExecutionPolicy';
-import { isSensitiveCustomHeader } from '../../../ipc/configIpc';
+import { isSensitiveCustomHeader } from '../../../config/modelKeyFileReader';
 import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
 import { isVirtualBridgeUrl, TAVERN_VIRTUAL_BRIDGE_ORIGIN } from './domainAllowlistGuard';
 import {

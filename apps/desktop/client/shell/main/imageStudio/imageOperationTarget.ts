@@ -1,6 +1,6 @@
 import type { ModelConfig, ModelRef } from '@closure/shared-contracts';
 import type { ImageOperationPreparation, ImageOperationTarget } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
 import { nativeSourceHash } from '../core/storeRuntimeCore';

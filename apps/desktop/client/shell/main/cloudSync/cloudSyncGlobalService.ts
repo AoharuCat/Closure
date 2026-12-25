@@ -9,7 +9,8 @@ import {
   readBufferOrNullAsync,
   readDirEntriesAsync,
 } from '../fs/asyncAtomicFs';
-import { isSensitiveCustomHeader, readRedactedModelConfigFromDisk } from '../ipc/configIpc';
+import { isSensitiveCustomHeader } from '../config/modelKeyFileReader';
+import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
 import {
   acquireGlobalHindsightDbForRead,
   openGlobalHindsightDb,

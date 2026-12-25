@@ -56,11 +56,9 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import {
-  _setModelConfigDirForTest,
-  readModelConfigFromDisk,
-  readTaskModelSlots,
-} from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../../main/config/modelConfigReaders';
+import { readTaskModelSlots } from '../../main/config/taskModelSlots';
 import { closeDb, getDb } from '../../main/db';
 import { ensureProject } from '../../main/db/projectRepository';
 import { latestWorldGeneration } from '../../main/db/worldStateRepository';

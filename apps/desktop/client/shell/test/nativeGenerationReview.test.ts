@@ -88,13 +88,14 @@ vi.mock('../main/runtime/piDurable/modelsGateway', async (original) => {
       real.createGatewayModels({ ...options, gatewayDispatch: dispatch }),
   };
 });
-import { getAgentRuntime, registerAgentIpc } from '../main/ipc/agentIpc';
+import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
 import {
   closeAllDialogueHosts,
   nativeDialoguePorts,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
 import { allowPath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { ensureProject } from '../main/db/projectRepository';
 import { closeDb as closeRegistryDb } from '../main/db/index';
 import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';

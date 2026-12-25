@@ -28,7 +28,7 @@ import {
   recordVisualDerivation,
   upsertVisualAsset,
 } from '../db/visualRegistryRepository';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { createSsrfGuardedImageDownloadFetch } from '../net/systemFetch';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';

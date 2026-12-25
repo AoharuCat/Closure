@@ -59,7 +59,9 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => transport.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => transport.config,
+}));
 vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
   return {

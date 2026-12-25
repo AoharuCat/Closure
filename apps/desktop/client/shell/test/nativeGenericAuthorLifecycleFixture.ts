@@ -34,7 +34,9 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
   };
 });
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.HOME || tmpdir(), isPackaged: false },
   ipcMain: { handle: () => undefined },

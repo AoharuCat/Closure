@@ -13,7 +13,7 @@ import {
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain, registerGuardedIpcOn } from '../security/guardedIpc';
 import { assertRevealablePath } from '../core/pathGuard';
-import { readUserPreferencesFromDisk } from './configIpc';
+import { readUserPreferencesFromDisk } from '../config/userPreferencesStore';
 import { getLogger } from '../logger';
 import {
   computeWindowMaterialState,

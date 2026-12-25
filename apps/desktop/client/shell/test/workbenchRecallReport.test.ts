@@ -14,7 +14,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('unexpected provider');
   },
 }));
-vi.mock('../main/ipc/configIpc', async () => {
+vi.mock('../main/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./piDurable/preWriteReadyFixture');
   return {
     readModelConfigFromDisk: () =>

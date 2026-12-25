@@ -20,8 +20,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: { isEncryptionAvailable: () => false },
 }));
-vi.mock('../main/ipc/configIpc', async (original) => ({
-  ...(await original<typeof import('../main/ipc/configIpc')>()),
+vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => settings.config,
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({

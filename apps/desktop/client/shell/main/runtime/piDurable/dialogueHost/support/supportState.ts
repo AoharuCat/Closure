@@ -1,6 +1,6 @@
 import { normalizeProjectKey } from '../../../../core/pathGuard';
 import { isShowcaseSandboxTarget } from '../../../../core/showcaseExecutionPolicy';
-import { readModelConfigFromDisk } from '../../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
 import { resolveEnhancedConfigForSessionTrack } from '../../../../ipc/dualTrackShellHelpers';
 import type { NativeChapterAuthorContinuation } from '../../nativeChapterAuthorContinuation';
 import type { NativeEnhancedConversation } from '../../nativeEnhancedConversation';

@@ -51,7 +51,8 @@ vi.mock('../main/ipc/agentImageParts', async (original) => ({
   resolveImageParts: resolveImagePartsMock,
 }));
 
-import { _setModelConfigDirForTest, registerConfigIpc } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   _setGatewayRetryPolicyForTest,
   handleGenerateText,

@@ -47,7 +47,7 @@ vi.mock('electron', () => ({
     ) => ipc.handlers.set(channel, handler),
   },
 }));
-vi.mock('../../../main/ipc/agentIpc', () => ({
+vi.mock('../../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => {
     if (!ipc.runtime) throw new Error('owned batch runtime unavailable');
     return ipc.runtime;
@@ -104,19 +104,21 @@ vi.mock('../../../main/ipc/modelGatewayIpc', async (original) => {
     },
   };
 });
-vi.mock('../../../main/ipc/configIpc', async () => {
+vi.mock('../../../main/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('../preWriteReadyFixture');
   return {
     readModelConfigFromDisk: () =>
       createSyntheticTextModelConfig('native-batch-fixture', 'bounded-batch'),
-    encrypt: () => {
-      throw new Error('credentials forbidden');
-    },
-    decrypt: () => {
-      throw new Error('credentials forbidden');
-    },
   };
 });
+vi.mock('../../../main/config/configPathsAndSecrets', async () => ({
+  encrypt: () => {
+    throw new Error('credentials forbidden');
+  },
+  decrypt: () => {
+    throw new Error('credentials forbidden');
+  },
+}));
 vi.mock('../../../main/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));

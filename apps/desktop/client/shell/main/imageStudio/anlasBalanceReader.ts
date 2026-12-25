@@ -1,5 +1,5 @@
 import type { ModelConfig, VisualProviderEngine } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { systemFetch } from '../net/systemFetch';
 import {
   recordVerifiedNovelAiSubscription,

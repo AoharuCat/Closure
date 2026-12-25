@@ -151,7 +151,7 @@ function sanitizeProxyUrl(raw: string | undefined):
 
 async function defaultReadAppProxyConfig(): Promise<AuthAppProxyConfig | undefined> {
   try {
-    const mod = await import('../ipc/configIpc');
+    const mod = await import('../config/userPreferencesStore');
     if (typeof mod.readResearchNetConfig === 'function') {
       return mod.readResearchNetConfig();
     }
@@ -163,7 +163,7 @@ async function defaultReadAppProxyConfig(): Promise<AuthAppProxyConfig | undefin
 
 async function defaultReadAppProxyPassword(): Promise<string | undefined> {
   try {
-    const mod = await import('../ipc/configIpc');
+    const mod = await import('../config/userPreferencesStore');
     if (typeof mod.readStoredProxyPasswordInternal === 'function') {
       return mod.readStoredProxyPasswordInternal();
     }

@@ -52,7 +52,7 @@ import {
 } from '../runtime/tavernCompat/store';
 import { broadcastTavernEventToWindows } from '../runtime/tavernCompat/store/runtimeSupport';
 import { getActiveTavernCompatRuntime } from './tavernCompatIpc';
-import { readModelConfigFromDisk } from './configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { resolveImageParts } from './agentImageParts';
 import {
   acquireBreakerAttemptSafe,

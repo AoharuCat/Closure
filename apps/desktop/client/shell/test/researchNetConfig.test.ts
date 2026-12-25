@@ -85,8 +85,8 @@ import {
   readResearchNetConfig,
   resolveProxyBypassList,
   writeResearchNetConfig,
-  _setModelConfigDirForTest,
-} from '../main/ipc/configIpc';
+} from '../main/config/userPreferencesStore';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-research-net');
 

@@ -43,7 +43,7 @@ import {
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
 import { subscribeProjectSaved } from '../sync';
-import { isProjectLeaderRunActive } from './agentIpc';
+import { isProjectLeaderRunActive } from './agentIpc/runLeaseRegistry';
 import { registerProjectLifecycleTeardownHook } from './projectLifecycle';
 import { subscribeToolEventsInternal, type ToolEvent } from '../core/toolNotify';
 

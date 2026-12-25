@@ -35,7 +35,7 @@ import {
   resolveClaudeExecutable,
 } from '../main/runtime/cliBridge/claudeCode/environment';
 import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {

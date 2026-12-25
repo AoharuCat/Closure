@@ -145,12 +145,10 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureNativeOperationForAuthor: vi.fn(),
 }));
 
-import {
-  _setModelConfigDirForTest,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-  updateModelConfigFromMain,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
+import { updateModelConfigFromMain } from '../main/config/modelConfigWriters';
 import { registerLintIpc } from '../main/ipc/lintIpc';
 import { LocalLlamaError } from '../main/model/localLlama/catalog';
 import {

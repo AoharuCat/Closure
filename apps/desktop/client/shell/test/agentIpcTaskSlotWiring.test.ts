@@ -43,12 +43,9 @@ vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
 
 import { resolveTaskModel, resolvePool, readContextPolicy } from '@closure/desktop-agent';
 import { registerAgentIpc } from '../main/ipc/agentIpc';
-import {
-  _setModelConfigDirForTest,
-  readTaskModelSlots,
-  readTaskModelPools,
-  readUserPreferencesFromDisk,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { readTaskModelSlots, readTaskModelPools } from '../main/config/taskModelSlots';
+import { readUserPreferencesFromDisk } from '../main/config/userPreferencesStore';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 import { taskModelSlotSchema } from '@closure/shared-contracts';
 

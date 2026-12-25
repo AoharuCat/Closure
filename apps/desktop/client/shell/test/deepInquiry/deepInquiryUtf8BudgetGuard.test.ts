@@ -13,7 +13,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 let mockModelConfig: ModelConfig = { keys: [] };
 let mockRetrievalMarkdown = '';
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 

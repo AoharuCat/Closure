@@ -58,7 +58,7 @@ import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRe
 import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
 import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
 import { createNativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '../main/core/pathGuard';
 
 const now = new Date('2026-10-17T12:00:00Z'),

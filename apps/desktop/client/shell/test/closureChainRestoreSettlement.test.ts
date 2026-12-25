@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
 vi.mock('../main/logger', () => ({
   getLogger: () => ({ info() {}, warn() {}, error() {}, debug() {} }),
 }));
-vi.mock('../main/ipc/agentIpc', () => ({
+vi.mock('../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => state.runtime,
   acquireProjectRun: () => ({ ok: true, release: state.release }),
   CHAIN_RUN_LEASE_ID: 'accepted-chain',
@@ -70,8 +70,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: () => null,
   resolveEmbeddingModel: () => null,
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
+}));
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/sync', async (original) => {

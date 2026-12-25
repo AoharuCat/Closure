@@ -16,8 +16,8 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-sentinel` },
 }));
-vi.mock('../main/ipc/configIpc', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
+vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => state.config,
 }));
 

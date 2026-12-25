@@ -18,7 +18,9 @@ import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-TEST-author-answer/1',
 }));

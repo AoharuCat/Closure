@@ -6,6 +6,16 @@ import {
   sourceLifecycleReadPort,
 } from '../../../../fs/sourceObserver';
 import { getLogger } from '../../../../logger';
+import {
+  computeCompositeShardedSha256,
+  resolveCanonShardPath,
+  splitProjectDocumentIntoShards,
+  writeDirtyShardsSync,
+} from '../../../../sync/projectCanonShards';
+import {
+  readProjectDocumentRecordSync,
+  readProjectDocumentSnapshotSync,
+} from '../../../../sync/projectShardedReader';
 import { invalidateParsedProjectDocumentCache } from '../../../../sync';
 import {
   nativeChapterCandidateMutation,
@@ -77,17 +87,15 @@ export function createEnhancedGoalOnPublished(params: {
       const projectYamlPath = join(projectPath, 'project.yaml');
       if (!chapterId && typeof candidate.data.title === 'string') {
         try {
-          const loaded = yaml.parse(await readFile(projectYamlPath, 'utf8')) as
-            | {
-                novel?: {
-                  chapters?: {
-                    id?: string;
-                    title?: string;
-                    sections?: { content_file?: string }[];
-                  }[];
-                };
-              }
-            | undefined;
+          const loaded = readProjectDocumentRecordSync(projectPath) as {
+            novel?: {
+              chapters?: {
+                id?: string;
+                title?: string;
+                sections?: { content_file?: string }[];
+              }[];
+            };
+          } | null;
           const matched = loaded?.novel?.chapters?.find((ch) => ch.title === candidate.data.title);
           if (matched?.id) {
             chapterId = matched.id;
@@ -124,9 +132,9 @@ export function createEnhancedGoalOnPublished(params: {
       } else {
         let workId = '00000000-0000-0000-0000-000000000000';
         try {
-          const loaded = yaml.parse(await readFile(projectYamlPath, 'utf8')) as
-            | { meta?: { id?: unknown } }
-            | undefined;
+          const loaded = readProjectDocumentRecordSync(projectPath) as {
+            meta?: { id?: unknown };
+          } | null;
           if (typeof loaded?.meta?.id === 'string' && loaded.meta.id) workId = loaded.meta.id;
         } catch {
           /* ignore */
@@ -234,12 +242,19 @@ export function createEnhancedGoalOnPublished(params: {
         let consumedChapter: ReturnType<typeof readNativeConsumedFile>;
         let rawYaml: string;
         let nextYaml: string;
+        let snapshot: ReturnType<typeof readProjectDocumentSnapshotSync>;
+        let nextShardedLayout: ReturnType<typeof splitProjectDocumentIntoShards> | undefined;
         try {
           beforeDoc = readNativeChapterProjectDocumentWithSha(projectPath);
           consumedChapter = readNativeConsumedFile(fullChapterPath, projectPath);
           if (consumedChapter.bytes === null) return undefined;
-          rawYaml = await readFile(projectYamlPath, 'utf8');
-          const parsedDoc = yaml.parse(rawYaml);
+          snapshot = readProjectDocumentSnapshotSync(projectPath, {
+            includeRawTexts: true,
+            throwOnError: true,
+          });
+          if (!snapshot) return undefined;
+          rawYaml = snapshot.rawRootText;
+          const parsedDoc = structuredClone(snapshot.doc);
           if (
             !isPlainObject(parsedDoc) ||
             !isPlainObject(parsedDoc.novel) ||
@@ -251,13 +266,23 @@ export function createEnhancedGoalOnPublished(params: {
           ) as Record<string, unknown> | undefined;
           if (!targetEntry) return undefined;
           targetEntry.content_rating = persistedTag;
-          nextYaml = yaml.stringify(parsedDoc, {
-            lineWidth: 0,
-            aliasDuplicateObjects: false,
-          });
-          const previewAfterDoc = yaml.parse(nextYaml);
+          if (snapshot.isSharded) {
+            nextShardedLayout = splitProjectDocumentIntoShards(parsedDoc, projectPath);
+            nextYaml = nextShardedLayout.rootYaml;
+          } else {
+            nextYaml = yaml.stringify(parsedDoc, {
+              lineWidth: 0,
+              aliasDuplicateObjects: false,
+            });
+          }
+          const previewAfterDoc = snapshot.isSharded ? parsedDoc : yaml.parse(nextYaml);
           if (!isPlainObject(previewAfterDoc)) return undefined;
-          const previewSha = createHash('sha256').update(nextYaml, 'utf8').digest('hex');
+          const previewSha = nextShardedLayout
+            ? computeCompositeShardedSha256(
+                nextShardedLayout.rootSha256,
+                nextShardedLayout.shardShas,
+              )
+            : createHash('sha256').update(nextYaml, 'utf8').digest('hex');
           const previewMutation = nativeChapterCandidateMutation({
             chapterId,
             relativePath,
@@ -301,7 +326,11 @@ export function createEnhancedGoalOnPublished(params: {
           );
           return undefined;
         }
-        atomicWriteFileSync(projectYamlPath, nextYaml);
+        if (nextShardedLayout) {
+          writeDirtyShardsSync(projectPath, nextShardedLayout);
+        } else {
+          atomicWriteFileSync(projectYamlPath, nextYaml);
+        }
         invalidateParsedProjectDocumentCache(projectPath);
         try {
           const afterDoc = readNativeChapterProjectDocumentWithSha(projectPath);
@@ -347,6 +376,12 @@ export function createEnhancedGoalOnPublished(params: {
           );
           try {
             atomicWriteFileSync(projectYamlPath, rawYaml);
+            if (snapshot?.isSharded && snapshot.rawShardTexts?.outline !== undefined) {
+              atomicWriteFileSync(
+                resolveCanonShardPath(projectPath, 'outline'),
+                snapshot.rawShardTexts.outline,
+              );
+            }
             invalidateParsedProjectDocumentCache(projectPath);
           } catch (rollbackErr) {
             getLogger().warn(

@@ -35,7 +35,7 @@ import {
   upsertVisualAsset,
 } from '../db/visualRegistryRepository';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import { assertStrictlyInside, assertWritableSafePath } from '../core/pathGuard';
 import { reserveImageConnection, waitForImageConnection } from './imageOperationConnection';

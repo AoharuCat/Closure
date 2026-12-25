@@ -14,7 +14,7 @@ import {
   type TextGenerationResponse,
 } from '@closure/shared-contracts';
 import type { GenerationDelta } from '@closure/model-protocols';
-import { readModelConfigFromDisk } from '../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../config/modelConfigReaders';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,

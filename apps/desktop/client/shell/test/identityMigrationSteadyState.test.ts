@@ -47,7 +47,8 @@ import { ensureProject } from '../main/db/projectRepository';
 import * as projectRepository from '../main/db/projectRepository';
 import { isSqliteVecAvailable } from '../main/db/sqliteVecLoader';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
-import { registerAgentIpc, reconcileStaleProjectRuns } from '../main/ipc/agentIpc';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
+import { reconcileStaleProjectRuns } from '../main/ipc/agentIpc/bgRunReconciler';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
 import { withProjectIdentityMaintenance } from '../main/fs/projectWriteLock';
 import {

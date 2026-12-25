@@ -613,7 +613,7 @@ register('relationship_graph_update', relationshipGraphUpdateHandler);
 register('relationship_graph_apply', relationshipGraphApplyHandler);
 register('sync_chapter_state', async (ctx) => {
   const { executeSyncChapterStateForTool } = await import('./closureChainIpc');
-  const { getAgentRuntime } = await import('./agentIpc');
+  const { getAgentRuntime } = await import('./agentIpc/runLeaseRegistry');
   const chapterId =
     typeof ctx.params.chapterId === 'string' && ctx.params.chapterId.trim()
       ? ctx.params.chapterId.trim()
@@ -788,7 +788,7 @@ register('record_author_opinion', async (ctx) => {
         }
       | undefined;
     try {
-      const { getAgentRuntime } = await import('./agentIpc');
+      const { getAgentRuntime } = await import('./agentIpc/runLeaseRegistry');
       liveSession = getAgentRuntime().getSession(ctx.sessionId);
     } catch {
       liveSession = undefined;

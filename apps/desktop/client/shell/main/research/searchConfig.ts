@@ -30,7 +30,7 @@ import {
   type SearchConfig,
   type WikiSiteOverride,
 } from '@closure/shared-contracts';
-import { getModelDir } from '../ipc/configIpc';
+import { getModelDir } from '../config/configPathsAndSecrets';
 import {
   decryptSecret,
   encryptSecret,

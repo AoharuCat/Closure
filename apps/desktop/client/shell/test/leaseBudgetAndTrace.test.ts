@@ -8,7 +8,7 @@ import type {
 
 let mockModelConfig: ModelConfig = { keys: [] };
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 

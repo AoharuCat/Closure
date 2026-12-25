@@ -637,6 +637,7 @@ describe('preload security surface', () => {
     const hardenedWithBareHandle: string[] = [];
     const hardenedMissingGuardedCalls: string[] = [];
     const unexpectedBareHandleFiles: string[] = [];
+    const rawGuardedIpcFiles: string[] = [];
     const unregisteredGuardedChannels: string[] = [];
     const weakenedGuardedOptions: string[] = [];
     let auditedDomainRegistrationCount = 0;
@@ -728,6 +729,12 @@ describe('preload security surface', () => {
           if (callee === 'ipcMain.handle') {
             bareHandleCount += 1;
           } else if (
+            callee === 'registerGuardedIpc' &&
+            rel !== 'security/domainAction.ts' &&
+            rel !== 'security/guardedIpc.ts'
+          ) {
+            rawGuardedIpcFiles.push(rel);
+          } else if (
             inAuditedDomain &&
             (callee === 'defineGuardedIpcDomain' || callee === 'createDomainActionRegistrar')
           ) {
@@ -777,12 +784,19 @@ describe('preload security surface', () => {
 
       if (HARDENED_GUARDED_IPC_FILES.has(rel)) {
         if (bareHandleCount > 0) hardenedWithBareHandle.push(`${rel} (${bareHandleCount})`);
-        if (guardedCallCount === 0) hardenedMissingGuardedCalls.push(rel);
+        if (guardedCallCount === 0 && rel !== 'ipc/agentIpc.ts') {
+          hardenedMissingGuardedCalls.push(rel);
+        }
       } else if (bareHandleCount > 0 && !PENDING_GUARDED_IPC_MIGRATION_ALLOWLIST.has(rel)) {
         unexpectedBareHandleFiles.push(`${rel} (${bareHandleCount})`);
       }
     }
 
+    const rawGuardedIpcCount = rawGuardedIpcFiles.length;
+    expect(
+      rawGuardedIpcCount,
+      `main/ must have 0 raw registerGuardedIpc calls outside security/{domainAction,guardedIpc}.ts (found: ${rawGuardedIpcFiles.join(', ')})`,
+    ).toBe(0);
     expect(PENDING_GUARDED_IPC_MIGRATION_ALLOWLIST.size).toBe(0);
     expect(
       auditedDomainRegistrationCount,

@@ -42,7 +42,7 @@ vi.mock('../../main/ipc/toolExecution', () => ({
   },
 }));
 
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import {

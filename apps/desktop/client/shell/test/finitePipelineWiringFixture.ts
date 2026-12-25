@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import type { TextGenerationResponse } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '../main/core/pathGuard';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';

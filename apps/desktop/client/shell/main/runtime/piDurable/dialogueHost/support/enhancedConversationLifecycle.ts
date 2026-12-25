@@ -15,9 +15,8 @@ import {
   type PersistedContentRatingTag,
   projectDocumentSchema,
 } from '@closure/shared-contracts';
-import { createHash } from 'node:crypto';
+import { readProjectDocumentSnapshotSync } from '../../../../sync/projectShardedReader';
 import { join, resolve } from 'node:path';
-import * as yaml from 'yaml';
 import { readdir, readFile } from 'node:fs/promises';
 import type { HostKernel } from '../kernel/kernelSessionMappings';
 import type { SupportState } from './supportState';
@@ -106,12 +105,11 @@ export function createEnhancedConversationLifecycle(kernel: HostKernel, state: S
   }> => {
     let project: ProjectDocument | undefined;
     let projectYamlSha256: string | undefined;
-    const projectYamlPath = join(projectPath, 'project.yaml');
     try {
-      const rawText = await readFile(projectYamlPath, 'utf8');
-      if (rawText !== undefined) {
-        projectYamlSha256 = createHash('sha256').update(rawText, 'utf8').digest('hex');
-        const loaded = yaml.parse(rawText);
+      const snapshot = readProjectDocumentSnapshotSync(projectPath);
+      if (snapshot) {
+        projectYamlSha256 = snapshot.compositeSha256;
+        const loaded = snapshot.doc;
         const parsed = projectDocumentSchema.safeParse(loaded);
         if (parsed.success) {
           project = parsed.data;

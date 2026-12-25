@@ -15,7 +15,7 @@ import {
 } from '../../main/runtime/piDurable/modelsGateway';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({

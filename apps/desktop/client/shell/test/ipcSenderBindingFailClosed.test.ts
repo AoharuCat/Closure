@@ -55,7 +55,7 @@ vi.mock('../main/ipc/toolHandlers/onlineMaterial', async (importOriginal) => {
   return { ...actual, fetchOnlinePageAsMarkdown: fetchOnlineMock };
 });
 
-vi.mock('../main/ipc/agentIpc', () => ({
+vi.mock('../main/ipc/agentIpc/runLeaseRegistry', () => ({
   CHAIN_RUN_LEASE_ID: 'chain-run',
   getAgentRuntime: () => ({
     createSession: () => ({ id: 'stub-reextract-session' }),

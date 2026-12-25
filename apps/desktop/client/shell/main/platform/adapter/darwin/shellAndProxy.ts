@@ -89,27 +89,44 @@ export function parseScutilProxyOutput(stdout: string): ParsedScutilProxyConfig 
   let inExceptions = false;
 
   for (const rawLine of stdout.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    let line = rawLine.trim();
+    if (!line) continue;
+    line = line.replace(/^<dictionary>\s*\{\s*/, '');
     if (!line) continue;
     if (inExceptions) {
       if (line === '}') {
         inExceptions = false;
         continue;
       }
-      const exMatch = /^\d+\s*:\s*(.+)$/.exec(line);
+      const closing = line.endsWith('}');
+      const entryLine = closing ? line.slice(0, -1).trim() : line;
+      const exMatch = /^\d+\s*:\s*(.+)$/.exec(entryLine);
       if (exMatch?.[1]) {
         const entry = exMatch[1].trim();
         if (entry && !/[\0\r\n]/.test(entry)) exceptionsList.push(entry);
       }
+      if (closing) inExceptions = false;
       continue;
     }
-    if (/^ExceptionsList\s*:\s*<array>\s*\{/.test(line)) {
+    const exHeader = /^ExceptionsList\s*:\s*<array>\s*\{(.*)$/.exec(line);
+    if (exHeader) {
       inExceptions = true;
+      const rest = exHeader[1]?.trim() ?? '';
+      if (rest) {
+        const closing = rest.endsWith('}');
+        const entryLine = closing ? rest.slice(0, -1).trim() : rest;
+        const exMatch = /^\d+\s*:\s*(.+)$/.exec(entryLine);
+        if (exMatch?.[1]) {
+          const entry = exMatch[1].trim();
+          if (entry && !/[\0\r\n]/.test(entry)) exceptionsList.push(entry);
+        }
+        if (closing) inExceptions = false;
+      }
       continue;
     }
     const kvMatch = /^([A-Za-z0-9_]+)\s*:\s*(.+)$/.exec(line);
     if (kvMatch?.[1] && kvMatch[2] !== undefined) {
-      kv.set(kvMatch[1], kvMatch[2].trim());
+      kv.set(kvMatch[1], kvMatch[2].replace(/\s*\}\s*$/, '').trim());
     }
   }
 

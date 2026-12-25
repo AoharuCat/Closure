@@ -62,7 +62,7 @@ vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
 vi.mock('../main/db/index', () => ({ getDb }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import {
   DOC_PARSER_PROBE_TIMEOUT_MS,
   probeDocParser,

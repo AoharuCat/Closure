@@ -17,7 +17,7 @@ import {
   inspectCodexConfigPublication,
   readSavedCodexLoginConnection,
   setCodexLoginConnectionChangeHandler,
-} from './configIpc';
+} from '../config/codexConfigPublication';
 import {
   closeDesktopCodexDedicatedLogin,
   getDesktopCodexDedicatedLogin,

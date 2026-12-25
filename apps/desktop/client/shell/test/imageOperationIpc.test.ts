@@ -79,7 +79,7 @@ vi.mock('electron', () => ({
   },
   net: { fetch: (...args: Parameters<typeof globalThis.fetch>) => globalThis.fetch(...args) },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => structuredClone(h.config),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({

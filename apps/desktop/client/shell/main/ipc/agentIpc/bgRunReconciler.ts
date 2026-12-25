@@ -1,0 +1,240 @@
+import { BrowserWindow } from 'electron';
+import {
+  cancelBgTasksForProject,
+  closeProjectSessionDb,
+  getBgTaskRegistry,
+  updateSessionStatus,
+} from '@closure/desktop-agent';
+import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
+import { workspaceMigrationNeedsRecovery } from '../../fs/identityMigrationProof';
+import { projectWriteKey } from '../../fs/projectWriteLock';
+import { getLogger } from '../../logger';
+import * as projectIpc from '../projectIpc';
+import {
+  acquireBgRun,
+  getAgentRuntime,
+  projectActiveRuns,
+  registerStreamAbortController,
+  releaseBgRun,
+  streamAbortControllers,
+  unregisterStreamAbortController,
+} from './runLeaseRegistry';
+
+const logger = getLogger();
+const { getSenderWatchedProjectDir } = projectIpc;
+
+function isUninitialisedSqliteError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('database connection is not open') ||
+    msg.includes('not initialized') ||
+    msg.includes('uninitialized') ||
+    msg.includes('uninitialised') ||
+    msg.includes('not open') ||
+    msg.includes('without sqlite') ||
+    msg.includes('has no db') ||
+    msg.includes('unowned global/machine db') ||
+    msg.includes('must not open machine db') ||
+    msg.includes('sqlite_cantopen') ||
+    msg.includes('unable to open database file')
+  );
+}
+
+export async function reconcileStaleProjectRuns(): Promise<void> {
+  try {
+    const { listProjects } = await import('../../db/projectRepository');
+    const projects = listProjects().filter((p) => p.path && !p.deletedAt);
+    const openProjectKeys = new Set<string>();
+    try {
+      for (const win of typeof BrowserWindow?.getAllWindows === 'function'
+        ? BrowserWindow.getAllWindows()
+        : []) {
+        const sid = win?.webContents?.id;
+        const watched =
+          typeof sid === 'number' && typeof getSenderWatchedProjectDir === 'function'
+            ? getSenderWatchedProjectDir(sid)
+            : undefined;
+        if (watched) openProjectKeys.add(projectWriteKey(watched));
+      }
+    } catch {
+      /* ignore in mocked window environments */
+    }
+    const runtime = getAgentRuntime();
+    for (const project of projects) {
+      const pKey = projectWriteKey(project.path!);
+      if (projectActiveRuns.get(pKey)?.restoreOwner) continue;
+      if (workspaceMigrationNeedsRecovery(project.path!, 'project'))
+        await admitRegisteredProjectIdentity(project.path!);
+      try {
+        getBgTaskRegistry().reconcileInterrupted(project.path!);
+      } catch (bgErr) {
+        logger.warn(
+          {
+            err: bgErr instanceof Error ? bgErr.message : String(bgErr),
+            projectPath: project.path,
+          },
+          'projectRunGate: bg-tasks reconciliation failed (non-fatal)',
+        );
+      }
+      let hasActiveStream = false;
+      try {
+        for (const s of runtime.listSessions(project.path!).sessions) {
+          if (s.status !== 'running') continue;
+          if (streamAbortControllers.has(s.id)) {
+            hasActiveStream = true;
+            continue;
+          }
+          const live = runtime.getSession(s.id, project.path!);
+          if (live && live.status === 'running') {
+            updateSessionStatus(s.id, 'interrupted');
+            logger.info(
+              { sessionId: s.id, projectPath: project.path },
+              'projectRunGate: stale running session reconciled to interrupted',
+            );
+          }
+        }
+      } finally {
+        const runEntry = projectActiveRuns.get(pKey);
+        const keepOpen =
+          openProjectKeys.has(pKey) ||
+          hasActiveStream ||
+          Boolean(runEntry?.lease) ||
+          (runEntry?.bgSessions.size ?? 0) > 0;
+        if (!keepOpen && typeof closeProjectSessionDb === 'function') {
+          try {
+            closeProjectSessionDb(project.path!);
+          } catch {
+            /* best effort */
+          }
+        }
+      }
+    }
+    try {
+      const { reconcileOrphanCraftDistills } = await import('../craftIpc');
+      reconcileOrphanCraftDistills();
+    } catch (err) {
+      if (!isUninitialisedSqliteError(err)) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'craft distill: startup ledger reconciliation failed (non-fatal)',
+        );
+      }
+    }
+    try {
+      const { reconcileOrphanDeconJobs } = await import('../deconIpc');
+      reconcileOrphanDeconJobs();
+    } catch (err) {
+      if (!isUninitialisedSqliteError(err)) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'decon: stale-job startup reconciliation failed (non-fatal)',
+        );
+      }
+    }
+    for (const [key, entry] of [...projectActiveRuns]) {
+      if (entry.restoreOwner) continue;
+      if (entry.lease && !streamAbortControllers.has(entry.lease.sessionId)) {
+        entry.lease = null;
+        entry.refCount = 0;
+      }
+      for (const sid of [...entry.bgSessions.keys()]) {
+        if (!streamAbortControllers.has(sid)) entry.bgSessions.delete(sid);
+      }
+      if (!entry.lease && entry.bgSessions.size === 0) projectActiveRuns.delete(key);
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn({ err: msg }, 'projectRunGate: stale-run reconciliation failed (non-fatal)');
+  }
+}
+
+const bgChildAbortControllers = new Map<string, AbortController>();
+const bgChildProjectPaths = new Map<string, string>();
+
+/** Tracks bg child session lifecycle from the runtime event pump. */
+export function noteBgChildRuntimeEvent(
+  sessionId: string,
+  event: { type: string; data: unknown },
+  session?: { sessionRole?: string; projectPath?: string },
+): void {
+  try {
+    if (event.type === 'bg-update') {
+      const data = event.data as { childSessionId?: string } | undefined;
+      const childSessionId = data?.childSessionId;
+      if (childSessionId) {
+        const controller = bgChildAbortControllers.get(childSessionId);
+        if (controller) {
+          bgChildAbortControllers.delete(childSessionId);
+          unregisterStreamAbortController(childSessionId, controller);
+        }
+        const projectPath = session?.projectPath ?? bgChildProjectPaths.get(childSessionId);
+        if (projectPath) releaseBgRun(projectPath, childSessionId);
+        bgChildProjectPaths.delete(childSessionId);
+      }
+      return;
+    }
+    if (event.type !== 'child') return;
+    if (session?.sessionRole !== 'child') return;
+    if (bgChildAbortControllers.has(sessionId)) return;
+    const gate = acquireBgRun(session?.projectPath, sessionId);
+    if (!gate.ok) {
+      logger.warn(
+        {
+          childSessionId: sessionId,
+          projectPath: session?.projectPath,
+          runningCount: gate.runningCount,
+          cap: gate.cap,
+        },
+        'bgRunGate: bg lane capacity full at runtime-event registration (agent-side cap should have rejected earlier)',
+      );
+      return;
+    }
+    const controller = new AbortController();
+    bgChildAbortControllers.set(sessionId, controller);
+    if (session?.projectPath) bgChildProjectPaths.set(sessionId, session.projectPath);
+    registerStreamAbortController(sessionId, controller);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('project-restore-in-progress')) {
+      try {
+        if (session?.projectPath && typeof cancelBgTasksForProject === 'function')
+          cancelBgTasksForProject(session.projectPath);
+      } catch {
+        /* best-effort */
+      }
+      try {
+        const reg = typeof getBgTaskRegistry === 'function' ? getBgTaskRegistry() : undefined;
+        const d = event.data as { bgTaskId?: string; taskId?: string } | undefined;
+        const tid = d?.bgTaskId ?? d?.taskId;
+        if (tid) reg?.cancel(tid);
+        else if (session?.projectPath) {
+          for (const r of reg?.listByProject(session.projectPath) ?? [])
+            if (r.childSessionId === sessionId) reg?.cancel(r.taskId);
+        }
+        getAgentRuntime().abortRun(sessionId);
+      } catch {
+        /* best-effort */
+      }
+    }
+    logger.warn({ err: msg, sessionId }, 'bgRunGate: runtime-event bookkeeping failed (non-fatal)');
+  }
+}
+
+export function _resetBgChildBookkeepingForTest(): void {
+  for (const [childSessionId, controller] of [...bgChildAbortControllers]) {
+    unregisterStreamAbortController(childSessionId, controller);
+  }
+  bgChildAbortControllers.clear();
+  bgChildProjectPaths.clear();
+  for (const [key, entry] of [...projectActiveRuns]) {
+    entry.bgSessions.clear();
+    if (!entry.lease) projectActiveRuns.delete(key);
+  }
+}
+
+export function _unregisterBgChildControllerForTest(childSessionId: string): void {
+  const controller = bgChildAbortControllers.get(childSessionId);
+  if (!controller) return;
+  bgChildAbortControllers.delete(childSessionId);
+  unregisterStreamAbortController(childSessionId, controller);
+}

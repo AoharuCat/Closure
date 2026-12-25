@@ -216,7 +216,10 @@ export async function releaseProjectHandles(
     const { closeProjectSqliteDatabase } = await import('../db/projectDatabase');
     closeProjectSqliteDatabase(projectPath);
   } catch (error) {
-    getLogger().warn({ projectPath, err: error }, 'failed to close project workspace sqlite database');
+    getLogger().warn(
+      { projectPath, err: error },
+      'failed to close project workspace sqlite database',
+    );
   }
   await withBoundedWait(closeDialogueHostsForProject(projectPath), BG_TASK_SETTLE_BUDGET_MS);
   try {

@@ -7,7 +7,7 @@ import {
   prepareDecisionRequest,
 } from '@closure/model-protocols';
 import { isCliProtocol, type ModelConfig, type ModelRef } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../config/modelConfigReaders';
 import { H2O_GGUF_FILENAME } from '../../../model/localLlama/h2oCatalogPreset';
 import { isLocalLoopbackProviderUrl } from '../../../model/localRuntimeProbe';
 import {

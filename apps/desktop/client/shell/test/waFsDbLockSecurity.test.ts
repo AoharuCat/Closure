@@ -54,7 +54,7 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   computeWindowMaterialState: vi.fn(() => ({ effective: 'opaque' })),
   installReducedTransparencyWatcher: vi.fn(),
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: vi.fn(() => ({})),
 }));
 vi.mock('../main/ipc/projectLifecycle', () => ({

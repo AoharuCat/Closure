@@ -26,8 +26,10 @@ vi.mock('../../main/logger', () => ({
   }),
 }));
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,
 }));

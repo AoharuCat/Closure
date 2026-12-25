@@ -43,7 +43,7 @@ vi.mock('node:dns/promises', () => ({
     state.dnsWait ?? [{ address: state.privateDns ? '127.0.0.1' : '8.8.8.8', family: 4 }],
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ info: vi.fn(), warn: vi.fn() }) }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/configPathsAndSecrets', () => ({
   getModelDir: () => 'unused-reddit-fixture',
   encrypt: (s: string) => s,
   decrypt: (s: string) => s,

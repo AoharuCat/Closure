@@ -6,7 +6,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CliProviderAdapter, ModelConfig } from '@closure/shared-contracts';
 const state = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => state.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => state.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-telemetry-completion/1',
 }));

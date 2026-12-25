@@ -9,8 +9,8 @@ import {
 } from '@closure/shared-contracts';
 
 const hoisted = vi.hoisted(() => ({ config: { keys: [] } as unknown as ModelConfig }));
-vi.mock('../main/ipc/configIpc', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/ipc/configIpc')>()),
+vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => hoisted.config,
 }));
 

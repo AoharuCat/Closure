@@ -41,7 +41,7 @@ import type {
   GatewayDispatchCall,
   GatewayDispatchFn,
 } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 
 // ── MR-3 D2 fixture leaf：request isolation（I02 admission-before-mutation +
 //    per-turn executor/model/fallback/abort 隔离）──

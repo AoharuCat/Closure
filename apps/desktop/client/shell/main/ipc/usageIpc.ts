@@ -48,7 +48,8 @@ import {
   usageByTaskSince,
 } from '../db/llmUsageLedgerRepository';
 import type { UsageBillableGroup } from '../db/llmUsageLedgerRepository';
-import { readRedactedModelConfigFromDisk, readUserPreferencesFromDisk } from './configIpc';
+import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readUserPreferencesFromDisk } from '../config/userPreferencesStore';
 import { getLogger } from '../logger';
 
 /** 最近调用列表缺省条数（design §3：缺省 20；UI 后续要分页再扩参数面）。 */

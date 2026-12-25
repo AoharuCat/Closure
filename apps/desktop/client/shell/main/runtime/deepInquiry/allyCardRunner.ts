@@ -31,7 +31,7 @@ import {
   recordSuccessFor,
   releaseProbe,
 } from '../../ipc/circuitBreaker';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import { resolveModel } from '../modelGateway/modelResolution';
 import {
   assertNotShowcaseSandboxBilling,

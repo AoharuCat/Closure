@@ -4,7 +4,7 @@ import { prepareSettingMdSummaryPublication } from '../../../../db/settingMdInde
 import {
   decrypt as mcpSecretDecrypt,
   encrypt as mcpSecretEncrypt,
-} from '../../../../ipc/configIpc';
+} from '../../../../config/configPathsAndSecrets';
 import { McpProjectService } from '../../../../mcp';
 import { readNativeEnhancedSummaryIntake } from '../../nativeEnhancedSummary';
 import { withNativeEnhancedSolverVisibility } from '../../nativeEnhancedVisibility';

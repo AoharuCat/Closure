@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.TEMP ?? os.tmpdir(), isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => state.config,
 }));
 vi.mock('../main/ipc/clientIdentity', () => ({

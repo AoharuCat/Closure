@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: seam.handle },
   app: { getPath: () => seam.userData || process.env.APPDATA!, isPackaged: false },
 }));
-vi.mock('../../main/ipc/agentIpc', () => ({
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   getAgentRuntime: () => {
     if (!seam.runtime) throw new Error('owned-runtime-unavailable');
     return seam.runtime;

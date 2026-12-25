@@ -11,7 +11,7 @@ import {
 } from '@closure/shared-contracts';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { openManagedSqliteDatabase } from '../main/db';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   AntigravityAcpStreamIdleTimeoutError,

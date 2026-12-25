@@ -12,7 +12,7 @@ import {
   RESEARCH_MINERU_RESOURCES_CHANNELS,
 } from '@closure/shared-contracts';
 import { getIpcChannelPolicy } from '@closure/shared-contracts/ipc/channelRegistry';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import {
   _setProvisionedMineruTiersForTest,
   captureDocumentParserConfig,

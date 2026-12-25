@@ -72,7 +72,7 @@ import { createNativeChapterSourceValidator } from '../../main/runtime/nativeCha
 import { rmBestEffort } from './piDurableFixture';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
   PRE_WRITE_READY_STYLE_MARKDOWN,

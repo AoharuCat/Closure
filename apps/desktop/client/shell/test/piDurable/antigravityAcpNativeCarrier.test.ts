@@ -63,7 +63,7 @@ import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/provide
 import type { NativeToolSourceFact } from '../../main/runtime/cliBridge/nativeExternalTurn';
 import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
 import { createAgyBridgeRegistry, type BridgeSessionRecord } from '../../main/ipc/agyBridge';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import { acpAgent, acpMemoryWire, deferred } from '../antigravityAcpFixture';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 import { rmBestEffort } from './piDurableFixture';

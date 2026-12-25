@@ -73,7 +73,11 @@ function clearSessionTimers(session: ProjectOpenSession): void {
 
 function broadcastHydrationEvent(evt: ProjectHydrationProgressEvent): void {
   for (const listener of progressListeners) {
-    try { listener(evt); } catch { /* listener errors never interrupt hydration */ }
+    try {
+      listener(evt);
+    } catch {
+      /* listener errors never interrupt hydration */
+    }
   }
   try {
     if (typeof BrowserWindow?.getAllWindows === 'function') {
@@ -83,7 +87,9 @@ function broadcastHydrationEvent(evt: ProjectHydrationProgressEvent): void {
         }
       }
     }
-  } catch { /* headless test environments ignore broadcast */ }
+  } catch {
+    /* headless test environments ignore broadcast */
+  }
 }
 
 function emitSessionProgress(
@@ -183,20 +189,27 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
     }
 
     // Stage 2B.0 & 2B.1: Convert-once canon shards & workspace.sqlite consolidation (never on `00000` sandbox).
-    if (!isShowcaseSandboxTarget({ projectId: resolvedProjectId, projectDir: session.resolvedPath })) {
+    if (
+      !isShowcaseSandboxTarget({ projectId: resolvedProjectId, projectDir: session.resolvedPath })
+    ) {
       const lockFn = <T>(dir: string, fn: () => Promise<T> | T) =>
         isProjectLockHeld(dir) ? Promise.resolve(fn()) : withProjectLock(dir, fn);
       const shardOk = await runStep(
-        () => migrateProjectToCanonShards(session.resolvedPath, { projectId: resolvedProjectId || undefined, runWithProjectLock: lockFn }),
+        () =>
+          migrateProjectToCanonShards(session.resolvedPath, {
+            projectId: resolvedProjectId || undefined,
+            runWithProjectLock: lockFn,
+          }),
         'canon-shard convert-once migration failed - continuing',
       );
       if (!shardOk) return;
       const wsOk = await runStep(
-        () => consolidateProjectDerivedDbsToWorkspaceSqlite(session.resolvedPath, {
-          projectId: resolvedProjectId || undefined,
-          runWithProjectLock: lockFn,
-          retireLegacyAfterVerify: true,
-        }),
+        () =>
+          consolidateProjectDerivedDbsToWorkspaceSqlite(session.resolvedPath, {
+            projectId: resolvedProjectId || undefined,
+            runWithProjectLock: lockFn,
+            retireLegacyAfterVerify: true,
+          }),
         'workspace-sqlite consolidation failed - continuing',
       );
       if (!wsOk) return;
@@ -226,16 +239,28 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
     if (!isCurrent()) return;
 
     // Stage 2B.2: Serialized, yielding derived-index backfill.
-    const chapterProjectId = resolvedProjectId || (() => {
-      try { return getProject(session.resolvedPath)?.projectId ?? ''; } catch { return ''; }
-    })();
+    const chapterProjectId =
+      resolvedProjectId ||
+      (() => {
+        try {
+          return getProject(session.resolvedPath)?.projectId ?? '';
+        } catch {
+          return '';
+        }
+      })();
     const runDerivedBackfill = async () => {
       emitSessionProgress(session, 'indexing', undefined, undefined, true);
       try {
         const { reindexed } = await reindexAssetCards(session.resolvedPath, { signal });
         if (!isCurrent()) return;
         if (reindexed > 0) {
-          notifyUI({ type: 'closure:indexed', kind: 'asset_cards', projectPath: session.projectPath, count: reindexed, status: 'success' });
+          notifyUI({
+            type: 'closure:indexed',
+            kind: 'asset_cards',
+            projectPath: session.projectPath,
+            count: reindexed,
+            status: 'success',
+          });
         }
       } catch (err) {
         if (!isCurrent() || isAbortLikeError(err, signal)) return;
@@ -250,15 +275,30 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
         });
       }
       if (!isCurrent()) return;
-      if (!(await runStep(() => reindexAllSettingMd(session.resolvedPath, { signal }), 'setting_md open-project backfill failed - continuing'))) return;
-      if (chapterProjectId && !(await runStep(
-        () => rebuildChapterChunks(chapterProjectId, session.resolvedPath, {
-          signal,
-          onProgress: (current, total) => emitSessionProgress(session, 'indexing', current, total, false),
-        }),
-        'chapter chunk open-project backfill failed - continuing',
-      ))) return;
-      await runStep(() => backfillProjectMaterials(session.resolvedPath, { signal }), 'material open-project backfill failed - continuing');
+      if (
+        !(await runStep(
+          () => reindexAllSettingMd(session.resolvedPath, { signal }),
+          'setting_md open-project backfill failed - continuing',
+        ))
+      )
+        return;
+      if (
+        chapterProjectId &&
+        !(await runStep(
+          () =>
+            rebuildChapterChunks(chapterProjectId, session.resolvedPath, {
+              signal,
+              onProgress: (current, total) =>
+                emitSessionProgress(session, 'indexing', current, total, false),
+            }),
+          'chapter chunk open-project backfill failed - continuing',
+        ))
+      )
+        return;
+      await runStep(
+        () => backfillProjectMaterials(session.resolvedPath, { signal }),
+        'material open-project backfill failed - continuing',
+      );
     };
     const sweepInflight = isEmbeddingSweepInflight();
     await (sweepInflight || !vectorIntegrationAvailable()
@@ -317,11 +357,23 @@ async function runStage2Background(session: ProjectOpenSession): Promise<void> {
 function abortAndRemoveSession(session: ProjectOpenSession, reason: string): void {
   clearSessionTimers(session);
   if (sessions.get(session.key) === session) sessions.delete(session.key);
-  try { if (!session.controller.signal.aborted) session.controller.abort(new Error(reason)); } catch { /* ignore */ }
-  if (session.projectId) {
-    try { cancelProjectVectorWork(session.projectId, reason); } catch { /* best-effort */ }
+  try {
+    if (!session.controller.signal.aborted) session.controller.abort(new Error(reason));
+  } catch {
+    /* ignore */
   }
-  try { sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath); } catch { /* best-effort */ }
+  if (session.projectId) {
+    try {
+      cancelProjectVectorWork(session.projectId, reason);
+    } catch {
+      /* best-effort */
+    }
+  }
+  try {
+    sdkNwmProduction.cancelSdkNwmPendingPostWriteRefresh?.(session.resolvedPath);
+  } catch {
+    /* best-effort */
+  }
 }
 
 /**

@@ -54,7 +54,7 @@ vi.mock('../../main/ipc/craftDistillNotify', () => ({
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import { createCraftIpcHandlers } from '../../main/ipc/craftIpc';
 import {
   cancelCraftDistillNativeOperation,

@@ -38,7 +38,9 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
     { get: (_, key) => state.ports[key as keyof NativeDialoguePorts] },
   ),
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({}),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,

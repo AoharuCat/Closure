@@ -7,7 +7,7 @@ import {
   sanitizeAgyProxyEnvironment,
   sanitizeAgyProxyUrl,
 } from '@closure/model-protocols/antigravityCli/nativeProtocol';
-import { readResearchNetConfig } from '../../ipc/configIpc';
+import { readResearchNetConfig } from '../../config/userPreferencesStore';
 import {
   resetDarwinShellAndProxyCacheForTest,
   resolveDarwinSystemProxy,

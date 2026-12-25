@@ -10,7 +10,7 @@ import {
   type TaskPresetLocalViolation,
   type TaskPresetLocalViolationReason,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import { isProjectLocalOnly } from '../../sync/projectLocalOnlyPolicy';
 import { ModelResolutionError, resolveModel } from './modelResolution';
 

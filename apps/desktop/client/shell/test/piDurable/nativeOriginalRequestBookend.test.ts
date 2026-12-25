@@ -6,7 +6,9 @@ import Database from 'better-sqlite3';
 import type { PiNativeToolCall, PiNativeTurnInput } from '@closure/shared-contracts';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 const transport = vi.hoisted(() => ({ generate: undefined as (() => unknown) | undefined }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => ({

@@ -33,7 +33,9 @@ vi.mock('../main/db/vectorIntegration', async (original) => ({
   ...(await original<typeof import('../main/db/vectorIntegration')>()),
   publishedVectorIntegrationOwner: () => state.owner,
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ apiKeys: [] }) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ apiKeys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: vi.fn(() => {
     throw new Error('fixture/unexpected-model-selection');

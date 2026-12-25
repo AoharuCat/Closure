@@ -139,7 +139,8 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import { _setModelConfigDirForTest, readModelConfigFromDisk } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../../main/config/modelConfigReaders';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import {
   installAgentImagePartsCore,

@@ -19,7 +19,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import { rmBestEffort } from './piDurableFixture';
 
 it('keeps the first native provider failure when owned cancellation cleanup also throws', async () => {

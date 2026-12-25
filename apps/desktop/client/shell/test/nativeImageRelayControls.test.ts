@@ -39,8 +39,8 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
-vi.mock('../main/ipc/configIpc', async (original) => ({
-  ...(await original<typeof import('../main/ipc/configIpc')>()),
+vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
   readModelConfigFromDisk: readConfig,
 }));
 vi.mock('../main/research/visionAnalysis', async (original) => ({
@@ -59,7 +59,8 @@ vi.mock('@closure/model-protocols', async (original) => ({
   generateTextStream: physical,
 }));
 
-import { getAgentRuntime, registerAgentIpc } from '../main/ipc/agentIpc';
+import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
 import {
   __clearImageRelayCacheForTest,
   __getAgentImagePartsCoreForTest,

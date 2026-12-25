@@ -3,7 +3,7 @@ import {
   type ModelConfig,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 
 export { isProjectIdLocalOnly, isProjectLocalOnly };

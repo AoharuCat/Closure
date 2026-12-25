@@ -26,7 +26,7 @@ import {
   type DecisionPrepareOptions,
   type PreparedDecisionHttpRequest,
 } from '@closure/model-protocols';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
 import { LocalLlamaError } from './localLlama/catalog';
 import type {

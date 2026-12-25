@@ -41,13 +41,9 @@ vi.mock('../main/db/sqliteVecLoader', () => ({}));
 vi.mock('../main/db/embeddingSweepGate', () => ({}));
 vi.mock('../main/core/pathGuard', () => ({ allowPath: vi.fn(), allowReadableStaticRoot: vi.fn() }));
 
-import {
-  _setModelConfigDirForTest,
-  decrypt,
-  encrypt,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest, decrypt, encrypt } from '../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import { registerModelProviderIpc } from '../main/ipc/modelProviderIpc';
 
 const TEST_ROOT = mkdtempSync(path.join(os.tmpdir(), 'secret-codec-'));

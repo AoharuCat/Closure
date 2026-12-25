@@ -21,12 +21,10 @@ vi.mock('../main/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 
-import {
-  _setModelConfigDirForTest,
-  captureRerankAssignmentFromDisk,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { captureRerankAssignmentFromDisk } from '../main/config/modelSidecarConfigs';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 import { resolveRerankModel } from '../main/ipc/modelGatewayIpc';
 
 let directory: string;

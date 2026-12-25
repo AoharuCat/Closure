@@ -39,7 +39,7 @@ import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode
 import { createClaudeProfile } from '../main/runtime/cliBridge/claudeCode/environment';
 import { abortable, bounded } from '../main/runtime/cliBridge/claudeCode/process';
 import { allowPath, revokePath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { parseDeconFactsSegmentResponse } from '../main/decon/p1Extract';
 import { cleanup, setup, type FixtureMode } from './claudeCodeCliQualificationFixture';
 

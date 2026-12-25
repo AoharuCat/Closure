@@ -1,4 +1,4 @@
-import { readModelConfigFromDisk } from '../../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
 import { assertNativeEnhancedDecisionModelsCurrent } from '../../nativeEnhancedCapture';
 import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';

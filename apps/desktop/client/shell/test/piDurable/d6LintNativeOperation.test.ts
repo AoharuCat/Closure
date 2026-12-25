@@ -38,7 +38,9 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   aggregateFullReport: vi.fn(),
   writeLintChapterLedger: vi.fn(),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: vi.fn(() => ({})) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: vi.fn(() => ({})),
+}));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: mocks.resolveModel,

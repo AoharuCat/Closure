@@ -23,7 +23,11 @@ export interface WorkspaceConsolidationSourceDescriptor {
 
 export const DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES: readonly WorkspaceConsolidationSourceDescriptor[] =
   Object.freeze([
-    { kind: 'project', relPath: LEGACY_PROJECT_SQLITE_FILENAME, tablePrefixOnCollision: 'project_' },
+    {
+      kind: 'project',
+      relPath: LEGACY_PROJECT_SQLITE_FILENAME,
+      tablePrefixOnCollision: 'project_',
+    },
     { kind: 'hindsight', relPath: 'hindsight.sqlite', tablePrefixOnCollision: 'hindsight_' },
     {
       kind: 'inquiry',
@@ -69,12 +73,18 @@ const consolidationPreCloseHooks = new Set<(projectDir: string) => void>();
 
 export function registerConsolidationPreCloseHook(hook: (projectDir: string) => void): () => void {
   consolidationPreCloseHooks.add(hook);
-  return () => { consolidationPreCloseHooks.delete(hook); };
+  return () => {
+    consolidationPreCloseHooks.delete(hook);
+  };
 }
 
 function invokeConsolidationPreCloseHooks(projectDir: string): void {
   for (const hook of [...consolidationPreCloseHooks]) {
-    try { hook(projectDir); } catch { /* best-effort pre-close */ }
+    try {
+      hook(projectDir);
+    } catch {
+      /* best-effort pre-close */
+    }
   }
 }
 
@@ -85,7 +95,9 @@ function resolveConsolidationProjectId(projectDir: string, explicitId?: string):
   try {
     const regId = getProject(resolved)?.projectId?.trim();
     if (regId) return regId;
-  } catch { /* isolated unit test */ }
+  } catch {
+    /* isolated unit test */
+  }
   return path.basename(resolved) || 'default';
 }
 
@@ -101,18 +113,25 @@ export function resolveLegacySourceDbPath(
 ): string {
   const desc = DEFAULT_WORKSPACE_CONSOLIDATION_SOURCES.find((s) => s.kind === kind);
   if (!desc) throw new Error(`workspace-db/unknown-source:${kind}`);
-  return path.join(path.resolve(projectDir.trim()), WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/'));
+  return path.join(
+    path.resolve(projectDir.trim()),
+    WORKSPACE_DIRECTORY_NAME,
+    ...desc.relPath.split('/'),
+  );
 }
 
 function isSandboxDirectory(
   projectDir: string,
   options?: Pick<ConsolidateWorkspaceSqliteOptions, 'isSandbox' | 'projectId'>,
 ): boolean {
-  if (options?.isSandbox === true || options?.projectId?.trim() === SHOWCASE_SANDBOX_PROJECT_ID) return true;
+  if (options?.isSandbox === true || options?.projectId?.trim() === SHOWCASE_SANDBOX_PROJECT_ID)
+    return true;
   const resolved = path.resolve(projectDir);
   if (path.basename(resolved) === SHOWCASE_SANDBOX_PROJECT_ID) return true;
   try {
-    return resolveConsolidationProjectId(resolved, options?.projectId) === SHOWCASE_SANDBOX_PROJECT_ID;
+    return (
+      resolveConsolidationProjectId(resolved, options?.projectId) === SHOWCASE_SANDBOX_PROJECT_ID
+    );
   } catch {
     return false;
   }
@@ -245,7 +264,11 @@ function copyAndVerifyBackupFile(
   copyFileSync(srcAbsPath, destAbsPath); // sync-fs-allow: sqlite-consolidation-backup-verify
   const srcStat = statSync(srcAbsPath); // sync-fs-allow: sqlite-consolidation-backup-verify
   const destStat = statSync(destAbsPath); // sync-fs-allow: sqlite-consolidation-backup-verify
-  if (!destStat.isFile() || (requireNonEmpty && destStat.size <= 0) || destStat.size !== srcStat.size) {
+  if (
+    !destStat.isFile() ||
+    (requireNonEmpty && destStat.size <= 0) ||
+    destStat.size !== srcStat.size
+  ) {
     throw new Error(`workspace-consolidation/backup-size-mismatch:${destAbsPath}`);
   }
   if (sha256FileSync(srcAbsPath) !== sha256FileSync(destAbsPath)) {
@@ -266,9 +289,7 @@ function backupLegacySourceFile(backupDir: string, srcAbsPath: string, relPath: 
   return destAbsPath;
 }
 
-function retireVerifiedLegacyFiles(
-  sources: ReadonlyArray<{ absPath: string }>,
-): string[] {
+function retireVerifiedLegacyFiles(sources: ReadonlyArray<{ absPath: string }>): string[] {
   const retired: string[] = [];
   for (const item of sources) {
     for (const candidate of [item.absPath, `${item.absPath}-wal`, `${item.absPath}-shm`]) {
@@ -289,9 +310,15 @@ function makeCreateTableIfNotExists(sql: string, targetName: string): string {
   );
 }
 const makeCreateVirtualTableIfNotExists = (sql: string): string =>
-  sql.replace(/^CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, 'CREATE VIRTUAL TABLE IF NOT EXISTS ');
+  sql.replace(
+    /^CREATE\s+VIRTUAL\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?/i,
+    'CREATE VIRTUAL TABLE IF NOT EXISTS ',
+  );
 const makeCreateIndexIfNotExists = (sql: string): string =>
-  sql.replace(/^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, (_m, u?: string) => `CREATE ${u ?? ''}INDEX IF NOT EXISTS `);
+  sql.replace(
+    /^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?/i,
+    (_m, u?: string) => `CREATE ${u ?? ''}INDEX IF NOT EXISTS `,
+  );
 const makeCreateTriggerIfNotExists = (sql: string): string =>
   sql.replace(/^CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?/i, 'CREATE TRIGGER IF NOT EXISTS ');
 
@@ -304,9 +331,13 @@ const openReadonlyProbe = (dbPath: string): Database.Database =>
     trackForShutdown: false,
   });
 
-function readConsolidatedManifestSummaries(db: Database.Database): WorkspaceConsolidatedSourceSummary[] {
+function readConsolidatedManifestSummaries(
+  db: Database.Database,
+): WorkspaceConsolidatedSourceSummary[] {
   const recorded = db
-    .prepare('SELECT source_kind, source_rel_path, migrated_tables_json, rows_copied, backup_path FROM workspace_source_manifest')
+    .prepare(
+      'SELECT source_kind, source_rel_path, migrated_tables_json, rows_copied, backup_path FROM workspace_source_manifest',
+    )
     .all() as Array<{
     source_kind: WorkspaceConsolidationSourceKind;
     source_rel_path: string;
@@ -353,12 +384,23 @@ function runDryRunInspection(
       let sourceRows = 0;
       for (const tbl of regularTables) {
         migratedTables.push(tbl.name);
-        const row = ro.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(tbl.name)}`).get() as { cnt: number };
+        const row = ro.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(tbl.name)}`).get() as {
+          cnt: number;
+        };
         sourceRows += Number(row?.cnt ?? 0);
       }
-      summaries.push({ kind: item.desc.kind, relPath: item.desc.relPath, migratedTables, totalRowsCopied: sourceRows });
+      summaries.push({
+        kind: item.desc.kind,
+        relPath: item.desc.relPath,
+        migratedTables,
+        totalRowsCopied: sourceRows,
+      });
     } finally {
-      try { ro?.close(); } catch { /* noop */ }
+      try {
+        ro?.close();
+      } catch {
+        /* noop */
+      }
     }
   }
   return summarizeResults('dry-run', workspaceDbPath, summaries);
@@ -375,7 +417,10 @@ function runConsolidationUnlocked(
 ): WorkspaceConsolidationResult {
   const workspaceDbPath = resolveWorkspaceSqlitePath(resolvedProjectDir);
   const presentSources = selectedSources
-    .map((desc) => ({ desc, absPath: path.join(resolvedProjectDir, WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/')) }))
+    .map((desc) => ({
+      desc,
+      absPath: path.join(resolvedProjectDir, WORKSPACE_DIRECTORY_NAME, ...desc.relPath.split('/')),
+    }))
     .filter((entry) => existsSync(entry.absPath));
 
   if (presentSources.length === 0) {
@@ -385,10 +430,20 @@ function runConsolidationUnlocked(
       try {
         probe = openReadonlyProbe(workspaceDbPath);
         if (hasWorkspaceConsolidationMarker(probe)) {
-          return summarizeResults('already-consolidated', workspaceDbPath, readConsolidatedManifestSummaries(probe));
+          return summarizeResults(
+            'already-consolidated',
+            workspaceDbPath,
+            readConsolidatedManifestSummaries(probe),
+          );
         }
-      } catch { /* fall through */ } finally {
-        try { probe?.close(); } catch { /* noop */ }
+      } catch {
+        /* fall through */
+      } finally {
+        try {
+          probe?.close();
+        } catch {
+          /* noop */
+        }
       }
     }
     return summarizeResults('no-source-dbs', workspaceDbPath, []);
@@ -408,7 +463,9 @@ function runConsolidationUnlocked(
         const summaries = readConsolidatedManifestSummaries(existingProbe);
         const recordedKinds = new Set(summaries.map((r) => r.kind));
         if (presentSources.every((s) => recordedKinds.has(s.desc.kind))) {
-          const integrity = String(existingProbe.pragma('integrity_check', { simple: true }) ?? '').toLowerCase();
+          const integrity = String(
+            existingProbe.pragma('integrity_check', { simple: true }) ?? '',
+          ).toLowerCase();
           existingProbe.close();
           existingProbe = null;
           const retiredLegacyFiles =
@@ -423,7 +480,11 @@ function runConsolidationUnlocked(
         }
       }
     } finally {
-      try { existingProbe?.close(); } catch { /* noop */ }
+      try {
+        existingProbe?.close();
+      } catch {
+        /* noop */
+      }
     }
   }
 
@@ -437,7 +498,10 @@ function runConsolidationUnlocked(
   mkdirSync(backupDir, { recursive: true });
   const backupsByKind = new Map<WorkspaceConsolidationSourceKind, string>();
   for (const item of presentSources) {
-    backupsByKind.set(item.desc.kind, backupLegacySourceFile(backupDir, item.absPath, item.desc.relPath));
+    backupsByKind.set(
+      item.desc.kind,
+      backupLegacySourceFile(backupDir, item.absPath, item.desc.relPath),
+    );
   }
 
   mkdirSync(path.dirname(workspaceDbPath), { recursive: true });
@@ -453,14 +517,20 @@ function runConsolidationUnlocked(
     initWorkspaceConsolidationMeta(targetDb, projectId, nowMs);
 
     const existingTargetTables = new Set<string>(
-      (targetDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map(
-        (r) => r.name,
-      ),
+      (
+        targetDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{
+          name: string;
+        }>
+      ).map((r) => r.name),
     );
 
     for (const item of presentSources) {
       const srcStat = statSync(item.absPath);
-      if (targetDb.prepare('SELECT 1 FROM workspace_source_manifest WHERE source_kind = ? LIMIT 1').get(item.desc.kind)) {
+      if (
+        targetDb
+          .prepare('SELECT 1 FROM workspace_source_manifest WHERE source_kind = ? LIMIT 1')
+          .get(item.desc.kind)
+      ) {
         continue;
       }
 
@@ -472,7 +542,11 @@ function runConsolidationUnlocked(
         catalog = listCopyableTables(roSource);
         srcUserVersion = Number(roSource.pragma('user_version', { simple: true }) ?? 0);
       } finally {
-        try { roSource?.close(); } catch { /* noop */ }
+        try {
+          roSource?.close();
+        } catch {
+          /* noop */
+        }
       }
 
       const alias = `src_${item.desc.kind}`;
@@ -496,7 +570,9 @@ function runConsolidationUnlocked(
               renamedMap.set(tbl.name, targetTableName);
 
               const cols = (
-                targetDb!.pragma(`${quoteIdent(alias)}.table_info(${quoteIdent(tbl.name)})`) as Array<{ name: string }>
+                targetDb!.pragma(
+                  `${quoteIdent(alias)}.table_info(${quoteIdent(tbl.name)})`,
+                ) as Array<{ name: string }>
               ).map((c) => quoteIdent(c.name));
               if (cols.length > 0) {
                 const colList = cols.join(', ');
@@ -516,16 +592,28 @@ function runConsolidationUnlocked(
               targetDb!.exec(makeCreateVirtualTableIfNotExists(fts.sql));
               existingTargetTables.add(fts.name);
               try {
-                targetDb!.exec(`INSERT INTO ${quoteIdent(fts.name)}(${quoteIdent(fts.name)}) VALUES('rebuild')`);
-              } catch { /* best-effort FTS5 rebuild */ }
+                targetDb!.exec(
+                  `INSERT INTO ${quoteIdent(fts.name)}(${quoteIdent(fts.name)}) VALUES('rebuild')`,
+                );
+              } catch {
+                /* best-effort FTS5 rebuild */
+              }
             }
             for (const idx of catalog.indexes) {
               if (!idx.sql || renamedMap.get(idx.tbl_name) !== idx.tbl_name) continue;
-              try { targetDb!.exec(makeCreateIndexIfNotExists(idx.sql)); } catch { /* skip collision */ }
+              try {
+                targetDb!.exec(makeCreateIndexIfNotExists(idx.sql));
+              } catch {
+                /* skip collision */
+              }
             }
             for (const trg of catalog.triggers) {
               if (!trg.sql || renamedMap.get(trg.tbl_name) !== trg.tbl_name) continue;
-              try { targetDb!.exec(makeCreateTriggerIfNotExists(trg.sql)); } catch { /* skip collision */ }
+              try {
+                targetDb!.exec(makeCreateTriggerIfNotExists(trg.sql));
+              } catch {
+                /* skip collision */
+              }
             }
 
             targetDb!
@@ -552,19 +640,33 @@ function runConsolidationUnlocked(
 
         for (const pair of copiedPairs) {
           const srcCnt = Number(
-            (targetDb.prepare(`SELECT COUNT(*) AS cnt FROM ${quoteIdent(alias)}.${quoteIdent(pair.sourceName)}`).get() as { cnt: number })?.cnt ?? 0,
+            (
+              targetDb
+                .prepare(
+                  `SELECT COUNT(*) AS cnt FROM ${quoteIdent(alias)}.${quoteIdent(pair.sourceName)}`,
+                )
+                .get() as { cnt: number }
+            )?.cnt ?? 0,
           );
           const tgtCnt = Number(
-            (targetDb.prepare(`SELECT COUNT(*) AS cnt FROM main.${quoteIdent(pair.targetName)}`).get() as { cnt: number })?.cnt ?? 0,
+            (
+              targetDb
+                .prepare(`SELECT COUNT(*) AS cnt FROM main.${quoteIdent(pair.targetName)}`)
+                .get() as { cnt: number }
+            )?.cnt ?? 0,
           );
           if (tgtCnt < srcCnt) {
-            throw new Error(`workspace-consolidation/row-count-mismatch:${item.desc.kind}:${pair.sourceName}:${tgtCnt}<${srcCnt}`);
+            throw new Error(
+              `workspace-consolidation/row-count-mismatch:${item.desc.kind}:${pair.sourceName}:${tgtCnt}<${srcCnt}`,
+            );
           }
         }
 
         if (item.desc.kind === 'inquiry') {
           const curUv = Number(targetDb.pragma('user_version', { simple: true }) ?? 0);
-          targetDb.pragma(`user_version = ${Math.max(curUv, srcUserVersion, INQUIRY_CONSOLIDATED_USER_VERSION)}`);
+          targetDb.pragma(
+            `user_version = ${Math.max(curUv, srcUserVersion, INQUIRY_CONSOLIDATED_USER_VERSION)}`,
+          );
         }
 
         summaries.push({
@@ -575,11 +677,17 @@ function runConsolidationUnlocked(
           backupPath: backupsByKind.get(item.desc.kind),
         });
       } finally {
-        try { targetDb.exec(`DETACH DATABASE ${quoteIdent(alias)}`); } catch { /* cleanup */ }
+        try {
+          targetDb.exec(`DETACH DATABASE ${quoteIdent(alias)}`);
+        } catch {
+          /* cleanup */
+        }
       }
     }
 
-    const integrity = String(targetDb.pragma('integrity_check', { simple: true }) ?? '').toLowerCase();
+    const integrity = String(
+      targetDb.pragma('integrity_check', { simple: true }) ?? '',
+    ).toLowerCase();
     if (integrity !== 'ok') {
       throw new Error(`workspace-consolidation/integrity-check-failed:${integrity}`);
     }
@@ -590,21 +698,43 @@ function runConsolidationUnlocked(
            migration_id, schema_version, project_id, backup_dir, completed_at_ms
          ) VALUES (?, ?, ?, ?, ?)`,
       )
-      .run(WORKSPACE_CONSOLIDATION_MARKER, WORKSPACE_SQLITE_SCHEMA_VERSION, projectId, backupDir, nowMs);
+      .run(
+        WORKSPACE_CONSOLIDATION_MARKER,
+        WORKSPACE_SQLITE_SCHEMA_VERSION,
+        projectId,
+        backupDir,
+        nowMs,
+      );
 
-    try { targetDb.pragma('wal_checkpoint(TRUNCATE)'); } catch { /* best-effort WAL fold */ }
+    try {
+      targetDb.pragma('wal_checkpoint(TRUNCATE)');
+    } catch {
+      /* best-effort WAL fold */
+    }
   } finally {
-    try { targetDb?.close(); } catch { /* noop */ }
+    try {
+      targetDb?.close();
+    } catch {
+      /* noop */
+    }
   }
 
-  const retiredLegacyFiles = retireLegacyAfterVerify ? retireVerifiedLegacyFiles(presentSources) : [];
-  return summarizeResults('consolidated', workspaceDbPath, summaries, { backupDir, retiredLegacyFiles });
+  const retiredLegacyFiles = retireLegacyAfterVerify
+    ? retireVerifiedLegacyFiles(presentSources)
+    : [];
+  return summarizeResults('consolidated', workspaceDbPath, summaries, {
+    backupDir,
+    retiredLegacyFiles,
+  });
 }
 
 /** Synchronous anti-race consolidation triggered on first writable open when legacy DBs exist without `workspace.sqlite`. */
 export function consolidateProjectDerivedDbsSyncIfNeeded(
   projectDir: string,
-  options: Pick<ConsolidateWorkspaceSqliteOptions, 'isSandbox' | 'projectId' | 'nowMs' | 'retireLegacyAfterVerify'> = {},
+  options: Pick<
+    ConsolidateWorkspaceSqliteOptions,
+    'isSandbox' | 'projectId' | 'nowMs' | 'retireLegacyAfterVerify'
+  > = {},
 ): WorkspaceConsolidationResult | null {
   const resolvedProjectDir = path.resolve(projectDir.trim());
   if (isSandboxDirectory(resolvedProjectDir, options)) return null;

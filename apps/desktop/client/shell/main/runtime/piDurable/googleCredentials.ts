@@ -10,7 +10,7 @@ import {
   type GoogleCredentialSelection,
   type GoogleCredentialView,
 } from '@closure/shared-contracts';
-import { getModelDir } from '../../ipc/configIpc';
+import { getModelDir } from '../../config/configPathsAndSecrets';
 import { createAuthProxyAwareFetch } from '../../auth/authProxyFetch';
 import { ProtocolCapabilityError, ProtocolTimeoutError } from '@closure/model-protocols';
 import {
