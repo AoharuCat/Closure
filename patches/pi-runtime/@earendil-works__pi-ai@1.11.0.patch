@@ -2,8 +2,8 @@
 +++ b/CLOSURE-MODIFICATIONS.json
 @@ -0,0 +1,29 @@
 +{
-+  "upstream": "@earendil-works/pi-ai@1.8.0",
-+  "commit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
++  "upstream": "@earendil-works/pi-ai@1.11.0",
++  "commit": "968e93846beaa5c881d32ed95dd8b7be072e323f",
 +  "license": "MIT",
 +  "modifiedBy": "Closure",
 +  "modifiedFiles": [
@@ -107,10 +107,10 @@
 +    };
 +    yield { type: "message_stop" };
 +}
- export const stream = (model, context, options) => {
-     const stream = new AssistantMessageEventStream();
-     const compat = getAnthropicCompat(model);
-@@ -492,7 +563,7 @@
+ // Stop reason of Claude 5.6 and later when its output cannot match a strict tool schema or output format. The reply
+ // holds only thinking, text before the failure, or nothing; Anthropic advises discarding it and sending the request
+ // again.
+@@ -497,7 +568,7 @@
              // Session whose requests may use threads; undefined when threads don't apply. Sessions where
              // the endpoint rejected threads ("off") still send the threads beta, which the resend that
              // turned them off was accepted with; `prepareThreadRequest()` just sends no `thread`.
@@ -119,7 +119,7 @@
              if (options?.client) {
                  client = options.client;
                  isOAuth = false;
-@@ -541,7 +612,7 @@
+@@ -549,7 +620,7 @@
                  params = built.params;
                  const nextParams = await options?.onPayload?.(params, model);
                  if (nextParams !== undefined) {
@@ -128,7 +128,7 @@
                  }
                  const prepared = threadSessionId !== undefined && options?.disableContinuation !== true
                      ? prepareThreadRequest(model, threadSessionId, params)
-@@ -583,7 +654,9 @@
+@@ -593,7 +664,9 @@
                  const open = openBlocks.get(anthropicIndex);
                  return open === undefined ? undefined : { ...open, block: output.content[open.contentIndex] };
              };
@@ -139,7 +139,7 @@
                  await options?.onProviderStreamEvent?.(event, model);
                  if (event.type === "message_start") {
                      output.responseId = event.message.id;
-@@ -1018,7 +1091,7 @@
+@@ -1049,7 +1122,7 @@
          model: model.id,
          messages: effortMessages ? insertThinkingLevelMessages(converted, activeEffort) : converted.messages,
          max_tokens: options?.maxTokens ?? model.maxTokens,
@@ -334,11 +334,10 @@
              params.tool_stream = true;
          }
      }
-@@ -1119,6 +1120,53 @@
-             },
+@@ -1120,6 +1121,53 @@
          };
      });
-+}
+ }
 +/**
 + * Re-emit a complete non-streaming chat completion (`stream: false`, selected via
 + * `StreamOptions.responseMode: "json"`) as the synthetic `ChatCompletionChunk`
@@ -385,9 +384,10 @@
 +        }
 +    }
 +    yield emit({}, choice?.finish_reason === undefined ? null : choice.finish_reason, completion?.usage);
- }
++}
  function parseChunkUsage(
  // OpenRouter adds billing fields to streamed usage at runtime,
+ // although the OpenAI SDK does not type those fields.
 --- a/dist/api/simple-options.js
 +++ b/dist/api/simple-options.js
 @@ -52,6 +52,7 @@
@@ -400,10 +400,10 @@
  }
 --- a/dist/auth/helpers.d.ts
 +++ b/dist/auth/helpers.d.ts
-@@ -17,6 +17,7 @@
-     name: string;
+@@ -18,6 +18,7 @@
      isSubscription?: boolean;
      loginLabel?: string;
+     signedInLabel?: string;
 +    chatGPTDesktopInterfaceVersion?: 1;
      load: () => Promise<OAuthAuth>;
  }): OAuthAuth;
@@ -411,10 +411,10 @@
 \ No newline at end of file
 --- a/dist/auth/helpers.js
 +++ b/dist/auth/helpers.js
-@@ -45,8 +45,9 @@
-         name: input.name,
+@@ -46,8 +46,9 @@
          isSubscription: input.isSubscription,
          loginLabel: input.loginLabel,
+         signedInLabel: input.signedInLabel,
 +        ...(input.chatGPTDesktopInterfaceVersion === undefined ? {} : {chatGPTDesktopInterfaceVersion: input.chatGPTDesktopInterfaceVersion}),
          login: async (interaction, options) => (await loaded()).login(interaction, options),
 -        refresh: async (credential, signal) => (await loaded()).refresh(credential, signal),
@@ -430,7 +430,7 @@
 - *
 - * This public-client flow uses no client secret and sends the resulting user
 - * access token directly to api.openai.com.
-+/** Closure additive desktop OAuth interface v1, rebased on official Pi AI 1.8.0 (MIT).
++/** Closure additive desktop OAuth interface v1, rebased on official Pi AI 1.11.0 (MIT).
 + * The host verifies the raw ID token; this module only performs the OAuth transport.
   */
 -import { randomBytes } from "node:crypto";
@@ -466,7 +466,13 @@
 -const EXPIRY_MARGIN_MS = 3 * 60 * 1000;
 -function randomValue() {
 -    return randomBytes(32).toString("base64url");
--}
++const TERMINAL_CODES = new Set(['invalid_grant', 'invalid_refresh_token', 'token_expired',
++    'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused', 'invalid_client']);
++const failure = (code, status, oauthCode) => Object.assign(new Error(code), {code,
++    ...(status === undefined ? {} : {status}), ...(oauthCode === undefined ? {} : {oauthCode})});
++function checkAbort(signal) {
++    if (signal.aborted) throw Object.assign(failure('openai-oauth-cancelled'), {name: 'AbortError'});
+ }
 -function authorizationResultFromCallback(url, expectedState) {
 -    const code = url.searchParams.get("code");
 -    if (!code)
@@ -480,20 +486,12 @@
 -    if (!clientId)
 -        throw new Error("OpenAI OAuth registration callback did not contain an issued client ID");
 -    return { code, clientId };
--}
--function authorizationResultFromManualInput(input, expectedState) {
--    let url;
-+const TERMINAL_CODES = new Set(['invalid_grant', 'invalid_refresh_token', 'token_expired',
-+    'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused', 'invalid_client']);
-+const failure = (code, status, oauthCode) => Object.assign(new Error(code), {code,
-+    ...(status === undefined ? {} : {status}), ...(oauthCode === undefined ? {} : {oauthCode})});
-+function checkAbort(signal) {
-+    if (signal.aborted) throw Object.assign(failure('openai-oauth-cancelled'), {name: 'AbortError'});
-+}
 +function tokenString(value) {
 +    if (typeof value !== 'string' || value.trim() === '') throw failure('openai-oauth-invalid-response');
 +    return value;
-+}
+ }
+-function authorizationResultFromManualInput(input, expectedState) {
+-    let url;
 +function issuedClient(value) {
 +    if (typeof value !== 'string' || value.trim() !== value || value === '' || value === DYNAMIC_CLIENT_ID)
 +        throw failure('openai-oauth-invalid-client');
@@ -561,24 +559,6 @@
 +    signal.addEventListener('abort', abort, {once: true});
      try {
 -        url = new URL(input.trim());
--    }
--    catch {
--        throw new Error("Paste the full callback URL from the browser");
--    }
--    const expected = new URL(REDIRECT_URI);
--    if (url.origin !== expected.origin || url.pathname !== expected.pathname) {
--        throw new Error(`The pasted callback URL must start with ${REDIRECT_URI}`);
--    }
--    const error = url.searchParams.get("error");
--    if (error)
--        throw new Error(`ChatGPT authorization failed: ${error}`);
--    return authorizationResultFromCallback(url, expectedState);
--}
--function sendHtml(response, status, body) {
--    response.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
--    response.end(body);
--}
--function startCallbackServer(expectedState) {
 +        await new Promise((resolve, reject) => {
 +            const bindError = () => reject(failure('openai-oauth-callback-unavailable'));
 +            const aborted = () => reject(Object.assign(failure('openai-oauth-cancelled'), {name: 'AbortError'}));
@@ -598,8 +578,24 @@
 +    } catch (error) {
 +        await close();
 +        throw error;
-+    }
-+}
+     }
+-    catch {
+-        throw new Error("Paste the full callback URL from the browser");
+-    }
+-    const expected = new URL(REDIRECT_URI);
+-    if (url.origin !== expected.origin || url.pathname !== expected.pathname) {
+-        throw new Error(`The pasted callback URL must start with ${REDIRECT_URI}`);
+-    }
+-    const error = url.searchParams.get("error");
+-    if (error)
+-        throw new Error(`ChatGPT authorization failed: ${error}`);
+-    return authorizationResultFromCallback(url, expectedState);
+ }
+-function sendHtml(response, status, body) {
+-    response.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+-    response.end(body);
+-}
+-function startCallbackServer(expectedState) {
 +function withAbort(promise, signal) {
      return new Promise((resolve, reject) => {
 -        let resolveResult;
@@ -630,7 +626,7 @@
 -                    sendHtml(response, 400, oauthErrorHtml(message));
 -                    return;
 -                }
--                sendHtml(response, 200, oauthSuccessHtml("ChatGPT authentication completed. You can close this window."));
+-                sendHtml(response, 200, oauthSuccessHtml("Signed in to ChatGPT. You may now close this page."));
 -                resolveResult(authorizationResult);
 -            }
 -            catch {
@@ -674,14 +670,13 @@
      if (!response.ok) {
 -        const responseBody = await response.text().catch(() => "");
 -        throw new Error(`OpenAI OAuth token request failed (${response.status}): ${responseBody || response.statusText}`);
--    }
++        const value = typeof data?.error === 'string' ? data.error : data?.error?.code;
++        throw failure('openai-oauth-token-rejected', response.status, TERMINAL_CODES.has(value) ? value : undefined);
+     }
 -    const data = await response.json();
 -    if (typeof data !== "object" || data === null || Array.isArray(data)) {
 -        throw new Error("OpenAI OAuth token response must be an object");
 -    }
-+        const value = typeof data?.error === 'string' ? data.error : data?.error?.code;
-+        throw failure('openai-oauth-token-rejected', response.status, TERMINAL_CODES.has(value) ? value : undefined);
-+    }
 +    if (typeof data !== 'object' || data === null || Array.isArray(data)) throw failure('openai-oauth-invalid-response');
      return data;
  }
@@ -690,7 +685,17 @@
 -        throw new Error(`OpenAI OAuth token response has invalid ${field}`);
 -    }
 -    return value;
--}
++function credentialFromTokenResponse(token, clientId, previous) {
++    const access = tokenString(token.access_token);
++    const refresh = tokenString(token.refresh_token ?? previous?.refresh);
++    const idToken = tokenString(token.id_token ?? previous?.idToken);
++    if (typeof token.expires_in !== 'number' || !Number.isFinite(token.expires_in) || token.expires_in <= 0)
++        throw failure('openai-oauth-invalid-response');
++    if (token.scope !== undefined && typeof token.scope !== 'string') throw failure('openai-oauth-invalid-response');
++    const scopes = token.scope === undefined ? previous?.scopes ?? [] : token.scope.trim().split(/\s+/).filter(Boolean);
++    return {type:'oauth', access, refresh, idToken, clientId, scopes,
++        expires:Date.now() + token.expires_in*1000 - 3*60*1000};
+ }
 -function credentialFromTokenResponse(token, clientId) {
 -    const access = requireTokenString(token.access_token, "access_token");
 -    const refresh = requireTokenString(token.refresh_token, "refresh_token");
@@ -725,17 +730,6 @@
 -    if (typeof token.id_token !== "string" || token.id_token.trim().length === 0) {
 -        throw new Error("OpenAI OAuth token response did not contain an ID token");
 -    }
-+function credentialFromTokenResponse(token, clientId, previous) {
-+    const access = tokenString(token.access_token);
-+    const refresh = tokenString(token.refresh_token ?? previous?.refresh);
-+    const idToken = tokenString(token.id_token ?? previous?.idToken);
-+    if (typeof token.expires_in !== 'number' || !Number.isFinite(token.expires_in) || token.expires_in <= 0)
-+        throw failure('openai-oauth-invalid-response');
-+    if (token.scope !== undefined && typeof token.scope !== 'string') throw failure('openai-oauth-invalid-response');
-+    const scopes = token.scope === undefined ? previous?.scopes ?? [] : token.scope.trim().split(/\s+/).filter(Boolean);
-+    return {type:'oauth', access, refresh, idToken, clientId, scopes,
-+        expires:Date.now() + token.expires_in*1000 - 3*60*1000};
-+}
 +async function exchangeAuthorizationCode(code, verifier, clientId, signal, redirectUri, fetchImpl) {
 +    const token = await requestToken(new URLSearchParams({grant_type:'authorization_code', client_id:clientId,
 +        code, code_verifier:verifier, redirect_uri:redirectUri, resource:RESOURCE}), signal, fetchImpl);
@@ -860,8 +854,9 @@
 -        // It stays attached to this server, so the callback of a later login on the same port can arrive
 -        // here and fail with "OAuth state mismatch". The callback page has been sent by now, so drop them all.
 -        callback.server.closeAllConnections();
--    }
--}
++        await callback.close();
+     }
+ }
 -export const openaiChatGPTOAuth = {
 -    name: "OpenAI (ChatGPT subscription)",
 -    isSubscription: true,
@@ -874,15 +869,12 @@
 -};
 -//# sourceMappingURL=openai-chatgpt.js.map
 \ No newline at end of file
-+        await callback.close();
-+    }
-+}
 +export const openaiChatGPTOAuth = {name:'OpenAI (ChatGPT subscription)', isSubscription:true,
 +    chatGPTDesktopInterfaceVersion:1, loginLabel:'Sign in with ChatGPT', login:loginOpenAIChatGPT,
 +    refresh:refreshAccessToken, async toAuth(credential) { return {apiKey:credential.access}; }};
 --- a/dist/auth/types.d.ts
 +++ b/dist/auth/types.d.ts
-@@ -199,7 +199,20 @@
+@@ -250,7 +250,20 @@
      }): Promise<AuthResult | undefined>;
  }
  /** App-supplied context for `Models.login`. */
@@ -903,7 +895,7 @@
      /**
       * Returns the stable ID of this app installation, e.g. sent to OpenAI as its
       * agent host ID. Called only by login flows that need it, so apps can create
-@@ -218,6 +231,7 @@
+@@ -269,6 +282,7 @@
   * auth from whatever credential ends up stored.
   */
  export interface OAuthAuth {
@@ -911,7 +903,7 @@
      /** Display name, e.g. "Anthropic (Claude Pro/Max)". */
      name: string;
      /** Whether access through this auth method is backed by a provider subscription. */
-@@ -229,7 +243,7 @@
+@@ -282,7 +296,7 @@
       * Exchange the refresh token. Network call; throws on failure
       * (invalid_grant etc.). `Models` runs this under the store lock.
       */
@@ -932,7 +924,7 @@
          },
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
-@@ -164,6 +164,13 @@
+@@ -165,6 +165,13 @@
       * For example, Anthropic uses `user_id` for abuse tracking and rate limiting.
       */
      metadata?: Record<string, unknown>;

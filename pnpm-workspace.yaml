@@ -105,15 +105,15 @@ minimumReleaseAgeExclude:
 
 overrides:
   # Pi 运行时单实例：file: tarball 补丁制品（patches/pi-runtime，README.md 为补丁 ledger）。
-  # 2026-12-06: official Pi 1.8.0 six-package baseline (pi-ai, pi-durable, chord,
+  # 2026-12-25: official Pi 1.11.0 six-package baseline (pi-ai, pi-durable, chord,
   # pi-codemode, pi-telemetry, pi-schema; plus transitive @earendil-works/pi-images@0.1.1);
-  # managed Closure seams (incl. selectCut system-message fix) are recorded in
-  # patches/pi-runtime/artifacts.json. Former @google/genai transport patch remains retired
-  # because upstream @google/genai@3.6.1 natively supports per-instance HttpOptions.fetch.
-  "@earendil-works/pi-ai": "file:patches/pi-runtime/tarballs/pi-ai-1.8.0-closure.tgz"
-  "@earendil-works/chord": "file:patches/pi-runtime/tarballs/chord-1.8.0.tgz"
-  "@earendil-works/pi-telemetry": "1.8.0"
-  "@earendil-works/pi-schema": "1.8.0"
+  # managed Closure seams (incl. selectCut system-message / UTF-8 rolling compaction fixes)
+  # are recorded in patches/pi-runtime/artifacts.json. Former @google/genai transport patch
+  # remains retired because upstream @google/genai@3.6.1 natively supports per-instance HttpOptions.fetch.
+  "@earendil-works/pi-ai": "file:patches/pi-runtime/tarballs/pi-ai-1.11.0-closure.tgz"
+  "@earendil-works/chord": "file:patches/pi-runtime/tarballs/chord-1.11.0.tgz"
+  "@earendil-works/pi-telemetry": "1.11.0"
+  "@earendil-works/pi-schema": "1.11.0"
   # Claude Agent SDK 的各平台 CLI 二进制 optionalDependencies 分发排除（不分发平台 CLI）。
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-arm64": "-"

@@ -327,17 +327,18 @@ credits entry. This notice does not claim that an original data rebuild or a
 new acquisition ran.
 
 
-Pi runtime 1.8.0 (Closure managed baseline)
+Pi runtime 1.11.0 (Closure managed baseline)
   @earendil-works/pi-ai, pi-durable, pi-codemode, chord, pi-telemetry, pi-schema
   (plus transitive zero-dependency MIT package @earendil-works/pi-images@0.1.1)
   Copyright (c) 2026 Earendil Inc.; MIT.
-  Source: https://github.com/earendil-works/pi/tree/867444aa64f64a5dd69efe74a620530fa5fd37ea
+  Source: https://github.com/earendil-works/pi/tree/968e93846beaa5c881d32ed95dd8b7be072e323f
   Source (pi-images): https://github.com/earendil-works/pi-images
-  License: LICENSES/pi-runtime-1.8.0-MIT.txt
+  License: LICENSES/pi-runtime-1.11.0-MIT.txt
   Modified pi-ai/pi-durable files: recorded in each modified package's
   CLOSURE-MODIFICATIONS.json. Closure D-PORT seams, selectCut system-message
-  exclusion fix, and desktop OAuth v1 are local modifications; the other four
-  Pi packages and @earendil-works/pi-images@0.1.1 are pristine.
+  exclusion / UTF-8 rolling compaction fixes, and desktop OAuth v1 are local
+  modifications; the other four Pi packages and @earendil-works/pi-images@0.1.1
+  are pristine.
 
 
 jose 6.2.19

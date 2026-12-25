@@ -109,6 +109,7 @@ export async function runCodeModeWorker(
       code: options.code,
       tools: options.tools,
       globals: options.globals,
+      pendingNamespaces: [],
       store: options.storeSnapshot,
       wasm: options.wasmModule ?? loadCodeModeWasm(),
       memoryLimitBytes: options.budgets.memoryLimitBytes,

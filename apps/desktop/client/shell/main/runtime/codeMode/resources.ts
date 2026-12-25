@@ -89,7 +89,7 @@ function exportedFile(packageRoot: string, target: unknown, label: string): stri
 /** Select the declared import export, never a guessed deep entry or a CJS condition override. */
 export function resolveCodeModePackageResources(nodeModulesDir: string): CodeModeResources {
   const workerRoot = join(nodeModulesDir, '@earendil-works', 'pi-codemode');
-  const workerPackage = readPackage(workerRoot, '@earendil-works/pi-codemode', '1.8.0');
+  const workerPackage = readPackage(workerRoot, '@earendil-works/pi-codemode', '1.11.0');
   const workerExports = workerPackage.exports as Record<string, { import?: unknown }> | undefined;
   const workerUrl = exportedFile(workerRoot, workerExports?.['./worker']?.import, 'worker import');
   requireFile(join(dirname(workerUrl), 'prelude-source.js'), 'worker prelude');
@@ -156,7 +156,7 @@ export function resolveCodeModeWorkerUrl(): string {
   }
   throw new CodeModeResourceError(
     `cannot resolve ${PI_CODEMODE_WORKER_SPEC} (import condition); ` +
-      'dev/native requires @earendil-works/pi-codemode@1.8.0 installed, bundled contexts must setCodeModeResources()',
+      'dev/native requires @earendil-works/pi-codemode@1.11.0 installed, bundled contexts must setCodeModeResources()',
   );
 }
 
