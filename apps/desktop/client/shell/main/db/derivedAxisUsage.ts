@@ -26,9 +26,9 @@ import {
 } from '../fs/sourceObserver';
 import { assertSafePath } from '../core/pathGuard';
 import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { requireNativeDialoguePort } from '../core/nativeDialoguePorts';
 import { readChapterSourceChecked, resolveEpisodeMetaForChapter } from './chapterChunkIndexer';
-
 function stripBudgetUnitsFromUsage(usage: PiNativeOperationUsage): PiNativeOperationUsage {
   const {
     budgetUnits: _top,
@@ -55,7 +55,6 @@ function stripBudgetUnitsFromUsage(usage: PiNativeOperationUsage): PiNativeOpera
     }),
   };
 }
-
 /** Read-side native seam, never an IPC/model proof parameter. The runtime owner
  * must reopen its existing sourceUpdateAnswerInTx and source validator, including
  * the actual complete native stop outcome; an answer ID or an accounting
@@ -175,8 +174,9 @@ export async function readDerivedAxisUsage(
     throw new Error('axis-usage-work-mismatch');
   const ports =
     suppliedPorts ??
-    ((await import('../runtime/piDurable/dialogueHostRegistry'))
-      .nativeDialoguePorts as DerivedAxisUsageNativePorts);
+    (requireNativeDialoguePort('readNativeDialoguePorts')(
+      operation.projectPath,
+    ) as DerivedAxisUsageNativePorts);
   const diagnostic: DerivedAxisUsageDiagnostic = {
     projection: 'native-axis-usage',
     operation,

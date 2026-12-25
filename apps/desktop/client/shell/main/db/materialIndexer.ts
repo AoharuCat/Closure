@@ -26,23 +26,58 @@ import {
 } from './materialVectorBackfillQueue';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
-  assertLocalFailureSource,
-  isKnownLocalFailureReason,
-  localFailureProjection,
-  observeLocalMaterialSource,
-  type NativeGlobalMaterialLocalFailure,
+  assertLocalFailureSourceViaPort as assertLocalFailureSource,
+  createLocalMediaRuntimeViaPort,
+  createMaterialNativeOperationViaPort as createMaterialNativeOperationRaw,
+  ingestMaterialViaPort as ingestMaterialRaw,
+  isKnownLocalFailureReasonViaPort,
+  localFailureProjectionViaPort,
+  materialMaintenanceKeyViaPort as materialMaintenanceKey,
+  materialMaintenanceMatchesViaPort as materialMaintenanceMatches,
+  materialMaintenanceRowKeyViaPort as materialMaintenanceRowKey,
+  materialProjectionMatchesViaPort as materialProjectionMatches,
+  observeLocalMaterialSourceViaPort,
+  parseLocalMaterialToMarkdownViaPort,
+  publicationRowIsAfterViaPort as publicationRowIsAfter,
+  readGlobalMaterialPublicationViaPort,
+} from '../core/dbRuntimePorts';
+import { nativeSourceHash } from '../core/storeRuntimeCore';
+import type {
+  LocalMaterialSourceObservation,
+  NativeGlobalMaterialLocalFailure,
 } from '../runtime/piDurable/globalMaterialLocalOutcome';
-import {
-  materialMaintenanceKey,
-  materialMaintenanceRowKey,
-  materialMaintenanceMatches,
-  materialProjectionMatches,
-} from '../runtime/piDurable/globalMaterialPublication';
-import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import {
-  publicationRowIsAfter,
-  readGlobalMaterialPublication,
-} from '../runtime/piDurable/globalMaterialPublication';
+import type { GlobalMaterialPublicationObservation } from '../runtime/piDurable/globalMaterialPublication';
+import type { ingestMaterial as IngestMaterialFn } from '../ipc/toolHandlers/materialIngest';
+import type { createMaterialNativeOperation as CreateMaterialNativeOperationFn } from '../ipc/toolHandlers/materialIngest';
+const isKnownLocalFailureReason = (
+  reason: string,
+): reason is NativeGlobalMaterialLocalFailure['reason'] => isKnownLocalFailureReasonViaPort(reason);
+
+const localFailureProjection = (root: string, outcome: NativeGlobalMaterialLocalFailure) =>
+  localFailureProjectionViaPort<GlobalMaterialPublicationObservation>(root, outcome);
+const observeLocalMaterialSource = (root: string, rel: string) =>
+  observeLocalMaterialSourceViaPort<LocalMaterialSourceObservation>(root, rel);
+const readGlobalMaterialPublication = (
+  materialId: string,
+  derivedFile: string,
+  materialsRoot: string,
+) =>
+  readGlobalMaterialPublicationViaPort<GlobalMaterialPublicationObservation>(
+    materialId,
+    derivedFile,
+    materialsRoot,
+  );
+const parseLocalMaterialToMarkdown: NonNullable<MaterialIngestDeps['parse']> = (
+  ...args: unknown[]
+) =>
+  parseLocalMaterialToMarkdownViaPort<
+    Awaited<ReturnType<NonNullable<MaterialIngestDeps['parse']>>>
+  >(...args);
+const ingestMaterial = (...args: Parameters<typeof IngestMaterialFn>) =>
+  ingestMaterialViaPortTyped(...args);
+const ingestMaterialViaPortTyped = ingestMaterialRaw as unknown as typeof IngestMaterialFn;
+const createMaterialNativeOperation =
+  createMaterialNativeOperationRaw as unknown as typeof CreateMaterialNativeOperationFn;
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { projectWriteKey } from './projectWriteKey';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
@@ -72,7 +107,6 @@ import {
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { parseLocalMaterialToMarkdown } from '../ipc/toolHandlers/parseDocumentHandlers';
 import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import {
@@ -117,24 +151,23 @@ import {
 
 import { getProject, getProjectById } from './projectRepository';
 import { deleteDeconProductsByMaterial, failDeconJobsByMaterialForCleanup } from './closure-decon';
-import { markCraftTeachingsStaleByMaterial } from './closureCraftCardRepository';
+import { markCraftTeachingsStaleByMaterial } from './craftCardRead';
+import { decodeMaterialChunkCraftId } from './globalMaterialChunkStore';
+export { decodeMaterialChunkCraftId };
 import { getCraftDistillLedger, upsertCraftDistillLedger } from './closureCraftDistillRepository';
 
 import {
   MATERIAL_ALLOWED_EXTENSIONS,
   MATERIAL_MAX_FILE_BYTES,
   derivedRelPathFor,
-  ingestMaterial,
-  createMaterialNativeOperation,
   isSubtitleFormat,
   mapParagraphRanges,
   materialIdFor,
   materialSourcePath,
   normalizeMaterialRelPath,
   rebuildChaptersFromMarkers,
-  type MaterialIngestDeps,
-  type MaterialIngestScope,
-} from '../ipc/toolHandlers/materialIngest';
+} from '../core/materialPaths';
+import type { MaterialIngestDeps, MaterialIngestScope } from '../ipc/toolHandlers/materialIngest';
 import {
   assertGlobalMaterialOwnerBinding,
   captureGlobalMaterialOwnerReadWitness,
@@ -159,7 +192,7 @@ import {
   LOCAL_VIDEO_FORMATS,
   type MediaLimits,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { LocalMediaRuntime } from '../research/media/localMediaRuntime';
+import type { LocalMediaRuntime as LocalMediaRuntimeType } from '../research/media/localMediaRuntime';
 import { defaultMediaExecutables } from '../research/media/mediaDependencies';
 import type { MediaExecutables } from '../research/media/mediaProcess';
 import type { IpcMainInvokeEvent } from 'electron';
@@ -357,22 +390,6 @@ export function materialChunkCraftId(
   chunkIndex: number,
 ): string {
   return `mat:${materialChapterRef(materialId, chapterIndex)}#c${chunkIndex}`;
-}
-
-/**
- * craft_id 解码（F-02 回查缝解码侧，materialChunkCraftId 的逆）：`mat:<materialId>.ch<i>#c<n>`
- * → 组成三元组；非材料行（无 `mat:` 前缀）/ 形态不符 → null。供命中渲染器与测试复用。
- */
-export function decodeMaterialChunkCraftId(
-  craftId: string,
-): { materialId: string; chapterIndex: number; chunkIndex: number } | null {
-  const m = /^mat:(mat-[0-9a-f]{12})\.ch(\d+)#c(\d+)$/.exec(craftId);
-  if (m === null) return null;
-  return {
-    materialId: m[1]!,
-    chapterIndex: Number.parseInt(m[2]!, 10),
-    chunkIndex: Number.parseInt(m[3]!, 10),
-  };
 }
 
 /**
@@ -2325,7 +2342,7 @@ async function runRegisterMaterial(
       return { outcome: 'orphaned', materialId };
     }
     const previous = getMaterialRow(materialId);
-    const media = new LocalMediaRuntime({
+    const media = createLocalMediaRuntimeViaPort<LocalMediaRuntimeType>({
       projectPath: path.dirname(lane.materialsRoot),
       projectId: lane.projectId,
       parentId: 'material-intake:' + materialId,
@@ -2334,7 +2351,7 @@ async function runRegisterMaterial(
         deps.mediaSignal?.throwIfAborted();
         deps.assertSourceCurrent?.();
       },
-      onRegistered: async (material) => {
+      onRegistered: async (material: Material) => {
         deps.assertSourceCurrent?.();
         upsertMaterialRow(material);
       },

@@ -16,9 +16,8 @@ import {
   type CraftKbRatingScope,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-
+import { requireModelResolutionPort } from '../core/modelResolutionPort';
 import { vectorWriterDb as getDb } from './vectorIntegration';
-
 import { EMBED_DIM } from './closureIndexer';
 import {
   buildIdentityText,
@@ -170,7 +169,8 @@ async function prepareCraftDoc(
   deps.nativeSummaryContext?.abortSignal.throwIfAborted();
   if (deps.signal?.aborted) return;
   const resolveSummary =
-    deps.resolveSummaryModel ?? (await import('../ipc/modelGatewayIpc')).resolveSummaryModel;
+    deps.resolveSummaryModel ??
+    (requireModelResolutionPort('resolveSummaryModel') as () => ResolvedModel | null);
   const db = getDb();
   ensureCraftRatingScopeColumn(db);
 

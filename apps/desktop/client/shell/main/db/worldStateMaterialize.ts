@@ -33,16 +33,14 @@ import {
   listWorldSlices,
   listWorldSubjects,
   parseEpisodeIdFromSliceId,
+  readWorldSourceProjection,
   reduceWorldSubjectCheckpointed,
   upsertChapterSummaryWithCheckpoints,
   type CheckpointedReduceResult,
   type WorldCheckpointInsert,
 } from './worldStateRepository';
-import {
-  readNativeChapterProjectDocumentWithSha,
-  readNativeChapterWorldSource,
-} from '../runtime/nativeChapterSourceReceipt';
-
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 /**
  * gate-v5（root integration finding）+ gate-v6（root 两条记账边界修正）：发布前传递回放成本
  * 走查——**逐条镜像**消费侧 replayBasisClosure 的记账与遍历语义：
@@ -402,7 +400,9 @@ function readChapterSummaryBasisClosure(
   const work = { namespace: 'project' as const, workId, registryId: projectId };
   let worldSha256: string;
   try {
-    ({ valueSha256: worldSha256 } = readNativeChapterWorldSource(projectId));
+    worldSha256 = canonicalJsonHash(
+      JSON.parse(JSON.stringify(readWorldSourceProjection(projectId))),
+    );
   } catch {
     return undefined;
   }

@@ -40,7 +40,7 @@ export async function readMaterialEvidence(
     resolveProjectWorkIdentity,
   } = await import('../fs/sourceObserver');
   const { readNativeConsumedFile } = await import('../fs/nativeConsumedFiles');
-  const { normalizeMaterialText } = await import('../ipc/toolHandlers/materialIngest');
+  const { normalizeMaterialText } = await import('../core/materialPaths');
   signal.throwIfAborted();
   const material = indexer.getMaterialRow(materialId);
   if (!material) return { status: 'unavailable', reason: 'material-row-unavailable' };

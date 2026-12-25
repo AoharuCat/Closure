@@ -340,3 +340,20 @@ export function searchGlobalMaterialChunks(
   }
   return { hits, seenMat };
 }
+
+/**
+ * craft_id 解码（F-02 回查缝解码侧，materialChunkCraftId 的逆）：`mat:<materialId>.ch<i>#c<n>`
+ * → 组成三元组；非材料行（无 `mat:` 前缀）/ 形态不符 → null。供命中渲染器与测试复用。
+ * Moved from `db/materialIndexer.ts` to break the intra-`db/` 3-node import cycle.
+ */
+export function decodeMaterialChunkCraftId(
+  craftId: string,
+): { materialId: string; chapterIndex: number; chunkIndex: number } | null {
+  const m = /^mat:(mat-[0-9a-f]{12})\.ch(\d+)#c(\d+)$/.exec(craftId);
+  if (m === null) return null;
+  return {
+    materialId: m[1]!,
+    chapterIndex: Number.parseInt(m[2]!, 10),
+    chunkIndex: Number.parseInt(m[3]!, 10),
+  };
+}

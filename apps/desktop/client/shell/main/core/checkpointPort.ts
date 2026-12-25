@@ -4,15 +4,32 @@
  */
 export interface CreateMilestoneCheckpointInput {
   projectPath: string;
+  category?: string;
   label?: string;
   trigger?: string;
+  message?: string;
+  tag?: string;
+  episodeId?: string;
+  chapterId?: string;
+  runId?: string;
+  atlasRevision?: number;
+  anchorKey?: string;
+  allowEmpty?: boolean;
+  author?: { name: string; email: string };
   [key: string]: unknown;
 }
 
 export interface MilestoneCheckpointResult {
   committed: boolean;
   skipped?: boolean;
+  oid?: string;
+  headOid?: string | null;
+  message?: string;
+  tag?: string;
+  stagedFilesCount?: number;
+  changedFiles?: string[];
   reason?: string;
+  error?: string;
   commitOid?: string;
   [key: string]: unknown;
 }

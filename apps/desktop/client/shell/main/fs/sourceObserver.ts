@@ -100,11 +100,10 @@ import {
 } from '../db/worldStateBasisConstants';
 import { assertWithinProject } from '../core/pathGuard';
 import { getLogger } from '../logger';
-import {
-  observeNativeChapterCreativeSource,
-  readNativeChapterProjectDocumentWithSha,
-  readNativeChapterWorldSource,
-} from '../runtime/nativeChapterSourceReceipt';
+import { observeNativeChapterCreativeSource } from '../core/creativeFieldBaseline';
+import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithSha } from './nativeProjectDocument';
+import { readWorldSourceProjection } from '../db/worldStateRepository';
 import { observeResearchSourceRevision } from './researchSourceBridge';
 import { isProjectLockHeld, withProjectLock } from './projectWriteLock';
 import { reconcileSdkNwmObservation } from '../graphRag/generationRepository';
@@ -974,7 +973,9 @@ export function observeSourceLive(
         );
       }
       try {
-        const { valueSha256 } = readNativeChapterWorldSource(work.registryId);
+        const valueSha256 = canonicalJsonHash(
+          JSON.parse(JSON.stringify(readWorldSourceProjection(work.registryId))),
+        );
         return {
           ok: true,
           observation: liveObservation(

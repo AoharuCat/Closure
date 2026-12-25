@@ -9,10 +9,9 @@ import { vectorDigest } from './vectorStore';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
+import { requireModelResolutionPort } from '../core/modelResolutionPort';
 import type { ResolvedModel } from '@closure/shared-contracts';
-
 import { vectorWriterDb as getDb } from './vectorIntegration';
-
 import {
   buildIdentityText,
   createDocSummaryIndexPublication,
@@ -259,7 +258,8 @@ async function prepareSettingMdDocument(
   deps.nativeSummaryContext?.abortSignal.throwIfAborted();
 
   const resolveSummary =
-    deps.resolveSummaryModel ?? (await import('../ipc/modelGatewayIpc')).resolveSummaryModel;
+    deps.resolveSummaryModel ??
+    (requireModelResolutionPort('resolveSummaryModel') as () => ResolvedModel | null);
   const db = getDb();
   ensureClosureEntryRatingScopeColumn(db);
 

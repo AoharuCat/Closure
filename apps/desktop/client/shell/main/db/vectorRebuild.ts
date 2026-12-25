@@ -23,7 +23,7 @@ import path from 'node:path';
 import { vectorDigest } from './vectorStore';
 import { listCraftMdFiles } from './craftKbPaths';
 import { getCraftCard, reindexAllCards } from './closureCraftCardRepository';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 import { reindexCraftDoc } from './closureCraftIndexer';
 import { reindexChapter } from './chapterChunkIndexer';
 import {

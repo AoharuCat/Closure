@@ -7,7 +7,7 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
 import { embeddingScope, sameEmbeddingScope, assertEmbeddingContextCurrent } from './scope';
-import { snapshotContext } from './recipe';
+import { snapshotContext } from './recipeSnapshot';
 import {
   LocalEmbeddingError,
   MAX_IMAGE_ASSET_BYTES,

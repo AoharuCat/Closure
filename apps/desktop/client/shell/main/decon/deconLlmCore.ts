@@ -112,13 +112,7 @@ export function installDeconLlmCoreProduction(): void {
   installDeconLlmCore(PRODUCTION_CORE);
 }
 
-/**
- * Extract and parse a JSON object from an LLM response (masks reasoning blocks, fences, and trailing commas).
- * Returns `null` on missing braces, invalid JSON, or non-object root.
- */
-export function parseJsonObjectSlice(raw: string): Record<string, unknown> | null {
-  return parseJsonLoose<Record<string, unknown>>(raw, { root: 'object' }) ?? null;
-}
+export { parseJsonObjectSlice } from './deconJsonSlice';
 
 /**
  * Extract and parse a JSON array from an LLM response (masks reasoning blocks, fences, and trailing commas).

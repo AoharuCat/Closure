@@ -41,7 +41,7 @@ import {
 import { listChapterSummaries } from './worldStateRepository';
 import { getLogger } from '../logger';
 import { readProjectChapterTrackMetadata } from '../core/showcaseExecutionPolicy';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 import { invalidateSdkNwmProject } from './sdkNwmSchema';
 import { readCachedRawProjectYamlWithSha } from '../sync';
 

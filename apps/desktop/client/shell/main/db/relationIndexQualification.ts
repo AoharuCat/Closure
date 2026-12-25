@@ -4,7 +4,7 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 import { getDb } from './index';
 import type { NarrativeReadScope, NarrativeReadWork } from './narrativeReadQualification';
 import { assertRelationIndexBasisCurrent, relationIndexBasisSchema } from './relationIndexBasis';

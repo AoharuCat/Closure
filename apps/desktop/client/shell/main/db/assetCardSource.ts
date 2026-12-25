@@ -12,10 +12,8 @@ import {
   type RatingScope,
 } from '@closure/shared-contracts';
 import { canonicalJsonHash, canonicalJsonString } from '../core/storeRuntimeCore';
-import {
-  readNativeChapterProjectDocumentWithSha,
-  observeNativeChapterCreativeSource,
-} from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
+import { observeNativeChapterCreativeSource } from '../core/creativeFieldBaseline';
 import { observeSourceLive } from '../fs/sourceObserver';
 
 import {

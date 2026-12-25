@@ -1,9 +1,7 @@
 import { arcAuditResultSchema, type ArcAuditResult } from '@closure/shared-contracts';
 import { getDb } from './index';
-import {
-  qualifyNativeArcEnvelope,
-  type NativeArcSummaryEnvelope,
-} from '../runtime/piDurable/nativeArcCompletion';
+import { qualifyNativeArcEnvelopeViaPort } from '../core/dbRuntimePorts';
+import type { NativeArcSummaryEnvelope } from '../runtime/piDurable/nativeArcCompletion';
 import { arcSummaryQualification, type ArcSummaryQualification } from './arcSummaryQualification';
 
 // ── Story 8.2 弧摘要 repository（design §4 / db-repository.md，mirror feedbackLedgerRepository 模式）──
@@ -84,7 +82,9 @@ function rowToRecord(row: AnyRow): ArcSummaryRecord {
   let nativeProvenance: ArcSummaryRecord['nativeProvenance'];
   try {
     const parsed: unknown = JSON.parse(rawResult);
-    const native = qualifyNativeArcEnvelope(parsed);
+    const native = qualifyNativeArcEnvelopeViaPort(parsed) as
+      | { current: boolean; envelope: NativeArcSummaryEnvelope }
+      | undefined;
     const validated = arcAuditResultSchema.safeParse(native ? native.envelope.result : parsed);
     nativeCurrent =
       native?.current === true &&

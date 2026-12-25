@@ -40,11 +40,11 @@ import {
 import { getDb } from './index';
 import { mutateCustomWorldTable } from './worldCustomTablesRepository';
 import { WORLD_SIM_V2_TABLES, deleteWorldSimV2ByProjectId } from './worldSimV2Purge';
-import {
-  createMilestoneCheckpoint,
-  type MilestoneCheckpointResult,
+import { createMilestoneCheckpointViaPort } from '../core/checkpointPort';
+import type {
+  CreateMilestoneCheckpointInput,
+  MilestoneCheckpointResult,
 } from '../ipc/milestoneCheckpointService';
-
 // ── 常量与表清单（单源落点 worldSimV2Purge.ts，零 IPC 依赖供 projectRepository 共用）──
 
 export { WORLD_SIM_V2_TABLES, deleteWorldSimV2ByProjectId };
@@ -112,7 +112,7 @@ export interface CommitSimTickWithSafetyAnchorInput extends CommitSimTickInput {
   projectPath: string;
   safetyAnchorLabel?: string;
   /** 测试可注入替代 Git safety-anchor 实现。 */
-  createCheckpoint?: typeof createMilestoneCheckpoint;
+  createCheckpoint?: (input: CreateMilestoneCheckpointInput) => Promise<MilestoneCheckpointResult>;
 }
 
 export interface CommitSimTickWithSafetyAnchorResult extends CommitSimTickResult {
@@ -1179,7 +1179,7 @@ export async function commitSimTickWithSafetyAnchor(
   input: CommitSimTickWithSafetyAnchorInput,
 ): Promise<CommitSimTickWithSafetyAnchorResult> {
   const tickId = input.tickId?.trim() || `sim-tick-${randomUUID()}`;
-  const createCheckpointFn = input.createCheckpoint ?? createMilestoneCheckpoint;
+  const createCheckpointFn = input.createCheckpoint ?? createMilestoneCheckpointViaPort;
   const label = input.safetyAnchorLabel?.trim() || `world-sim-v2:tick-${tickId}`;
 
   const checkpointResult = await createCheckpointFn({
@@ -1189,8 +1189,8 @@ export async function commitSimTickWithSafetyAnchor(
     ...(input.asOfEpisodeId ? { episodeId: input.asOfEpisodeId } : {}),
   });
 
-  const gitAnchorSha =
-    checkpointResult.oid ?? checkpointResult.headOid ?? input.gitAnchorSha ?? undefined;
+  const gitAnchorSha: string | undefined =
+    (checkpointResult.oid ?? checkpointResult.headOid ?? input.gitAnchorSha) || undefined;
   const safetyAnchorSaved = Boolean(
     input.auditSummary.safetyAnchorSaved ||
       checkpointResult.committed ||
@@ -1210,7 +1210,7 @@ export async function commitSimTickWithSafetyAnchor(
 
   return {
     ...committed,
-    checkpointResult,
+    checkpointResult: checkpointResult as MilestoneCheckpointResult,
   };
 }
 

@@ -9,7 +9,7 @@ import {
 import { z } from 'zod';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import type { GlobalMaterialOwnerRuntime } from '../runtime/piDurable/globalMaterialOwner';
-import { publicationRowIsAfter } from '../runtime/piDurable/globalMaterialPublication';
+import { publicationRowIsAfterViaPort } from '../core/dbRuntimePorts';
 import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
 import type { DocumentParseJob, DocumentParseOriginal } from '../research/documentParseJob';
 import type { DocumentParseNativeStore } from '../research/documentParseNativeStore';
@@ -491,7 +491,7 @@ export function createDocumentParseIndexConsumer(ports: DocumentParseIndexConsum
                 original.sourcePath !== job.original.sourcePath ||
                 vectorDigest(original.locator.scope) !== vectorDigest(namespace) ||
                 original.rawSourceWitness !== job.original.sourceByteHash ||
-                !publicationRowIsAfter(original, publicationRowJson) ||
+                !publicationRowIsAfterViaPort(original, publicationRowJson) ||
                 sha(Buffer.from(publication.after.derivedText, 'utf8')) !==
                   job.publicationIntent!.derivedSha256 ||
                 publication.before.derived.source.sha256 !== job.original.derivedBeforeHash
