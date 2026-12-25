@@ -20,14 +20,17 @@ import {
   waitForPosixCdpEndpoint,
 } from './linuxBrowserSupport';
 import {
-  MACOS_BROWSER_APP_SPECS,
   buildPosixChromiumLaunchArgs,
   spawnOwnedMacosBrowser,
   type PosixPsProbeDeps,
-} from './macosProcess';
+} from '../../platform/adapter/darwin/browserProcess';
+import { DARWIN_BROWSER_APP_SPECS as MACOS_BROWSER_APP_SPECS } from '../../platform/adapter/darwin/shellAndProxy';
 import { raceAbort } from './network';
-import { spawnOwnedWindowsBrowser, BrowserTerminationError } from './windowsProcess';
-export { BrowserTerminationError } from './windowsProcess';
+import {
+  spawnOwnedWindowsBrowser,
+  BrowserTerminationError,
+} from '../../platform/adapter/win32/browserProcess';
+export { BrowserTerminationError } from '../../platform/adapter/win32/browserProcess';
 
 export interface ChromiumLaunchTestDeps {
   platform?: NodeJS.Platform;

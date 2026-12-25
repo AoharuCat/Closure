@@ -17,12 +17,13 @@ import { readResearchNetConfig, readStoredProxyPasswordInternal } from '../../ip
 import { applyAppProxyToChildEnv } from '../../net/researchNetStore';
 import { createSsrfGuardedSystemFetch } from '../../net/systemFetch';
 import { activeChildGroups } from '../../platform/activeChildGroups';
-import { getHydratedPosixPath } from '../../platform/macosShellPath';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../platform/adapter/darwin/shellPath';
 import {
-  buildCliProxyEnv,
-  resolveMacosSystemProxy,
-  type SystemProxyResolverDeps,
-} from '../../platform/systemProxyResolver';
+  resolveDarwinSystemProxy as resolveMacosSystemProxy,
+  type DarwinShellAndProxyDeps as SystemProxyResolverDeps,
+} from '../../platform/adapter/darwin/shellAndProxy';
+import type { ProxyResolveOptions } from '../../platform/adapter/types';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../platform/adapter/sharedProxy';
 import { assertPublicHttpUrl } from '../netGuard';
 import { resolveManagedFfmpegExecutables, resolveManagedYtDlpExecutable } from '../managedTools';
 import { parseSubtitleTextToCues, type AsrCue } from './asrTranscribe';
@@ -164,7 +165,10 @@ async function resolveGuardedPublicVideoUrl(
   throw new Error('公开视频链接重定向次数过多，已中止访问。');
 }
 
-export interface YtDlpEnvResolverDeps extends SystemProxyResolverDeps {
+export interface YtDlpEnvResolverDeps
+  extends SystemProxyResolverDeps,
+    Pick<ProxyResolveOptions, 'bypassCache' | 'resolveSessionProxy'> {
+  readonly platform?: NodeJS.Platform;
   readonly readAppProxyConfig?: () => ResearchNetConfig | undefined;
   readonly readAppProxyPassword?: () => string | undefined;
   readonly getSocks5BridgeUrl?: (sanitizedUpstreamUrl: string) => string | undefined;
@@ -178,7 +182,7 @@ export async function resolveYtDlpProcessEnv(
   const platform = deps.platform ?? process.platform;
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   if (platform === 'darwin') {
-    const hydrated = getHydratedPosixPath(baseEnv, { platform, env: baseEnv });
+    const hydrated = getHydratedPosixPath(baseEnv, baseEnv.HOME);
     if (hydrated) env.PATH = hydrated;
   }
   if (
@@ -193,13 +197,17 @@ export async function resolveYtDlpProcessEnv(
   ) {
     return env;
   }
-  if (targetUrl && /^https?:\/\//i.test(targetUrl)) {
+  if (targetUrl && /^https?:\/\//i.test(targetUrl) && platform === 'darwin') {
     try {
-      const proxyInfo = await resolveMacosSystemProxy(targetUrl, {
-        ...deps,
-        platform,
-        env: baseEnv,
-      });
+      const proxyInfo = await resolveMacosSystemProxy(
+        targetUrl,
+        {
+          env: baseEnv,
+          bypassCache: deps.bypassCache,
+          resolveSessionProxy: deps.resolveSessionProxy,
+        },
+        deps,
+      );
       Object.assign(env, buildCliProxyEnv(env, proxyInfo));
     } catch {
       /* best-effort proxy propagation */

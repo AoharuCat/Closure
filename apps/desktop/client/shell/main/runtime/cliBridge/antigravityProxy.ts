@@ -1,25 +1,29 @@
-import { execFile } from 'node:child_process';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import type { Duplex } from 'node:stream';
-import { promisify } from 'node:util';
 import {
   sanitizeAgyProxyEnvironment,
   sanitizeAgyProxyUrl,
 } from '@closure/model-protocols/antigravityCli/nativeProtocol';
 import { readResearchNetConfig } from '../../ipc/configIpc';
-import { detectLinuxSystemProxyUrl, resetLinuxSystemProxyCacheForTest } from './linuxSystemProxy';
 import {
-  resetSystemProxyCacheForTest,
-  resolveMacosSystemProxy,
-} from '../../platform/systemProxyResolver';
+  resetDarwinShellAndProxyCacheForTest,
+  resolveDarwinSystemProxy,
+} from '../../platform/adapter/darwin/shellAndProxy';
+import {
+  resetLinuxShellAndProxyCacheForTest,
+  resolveLinuxSystemProxy,
+} from '../../platform/adapter/linux/shellAndProxy';
+import { isLoopbackHost, probeLoopbackTcpPort } from '../../platform/adapter/sharedProxy';
+import {
+  parseWinInetProxyServer as parseWinInetProxyServerShared,
+  resetWin32ProxyCacheForTest,
+  resolveWindowsSystemProxy,
+} from '../../platform/adapter/win32/proxyAndReg';
 
-const execFileAsync = promisify(execFile);
-const WININET_REG_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
-const CACHE_TTL_MS = 30_000;
-const LOOPBACK_PROBE_TIMEOUT_MS = 200;
+export { probeLoopbackTcpPort };
 
 export interface ResolvedAntigravityProxy {
   readonly url: string;
@@ -28,16 +32,10 @@ export interface ResolvedAntigravityProxy {
   readonly port: number;
 }
 
-let cachedWinInetProxy:
-  | { expiresAt: number; value: ResolvedAntigravityProxy | undefined }
-  | undefined;
-let inFlightWinInetProxy: Promise<ResolvedAntigravityProxy | undefined> | undefined;
-
 export function resetAntigravityProxyCacheForTest(): void {
-  cachedWinInetProxy = undefined;
-  inFlightWinInetProxy = undefined;
-  resetLinuxSystemProxyCacheForTest();
-  resetSystemProxyCacheForTest();
+  resetWin32ProxyCacheForTest();
+  resetLinuxShellAndProxyCacheForTest();
+  resetDarwinShellAndProxyCacheForTest();
 }
 
 function parseResolvedProxy(raw: string | undefined): ResolvedAntigravityProxy | undefined {
@@ -56,100 +54,30 @@ function parseResolvedProxy(raw: string | undefined): ResolvedAntigravityProxy |
 export function parseWinInetProxyServer(
   raw: string | undefined,
 ): ResolvedAntigravityProxy | undefined {
-  const trimmed = raw?.trim();
-  if (!trimmed) return undefined;
-  const parts = trimmed
-    .split(';')
-    .map((item) => item.trim())
-    .filter(Boolean);
-  let candidate: string | undefined;
-  for (const key of ['https=', 'http=']) {
-    const hit = parts.find((item) => item.toLowerCase().startsWith(key));
-    if (hit) {
-      candidate = hit.slice(key.length).trim();
-      break;
-    }
-  }
-  candidate ??= parts.find((item) => !item.includes('='));
-  if (!candidate) return undefined;
-  const withScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)
-    ? candidate
-    : `http://${candidate}`;
-  return parseResolvedProxy(withScheme);
-}
-
-function isLoopbackHost(host: string): boolean {
-  const lower = host.toLowerCase();
-  return lower === '127.0.0.1' || lower === 'localhost' || lower === '::1';
-}
-
-export function probeLoopbackTcpPort(
-  host: string,
-  port: number,
-  timeoutMs = LOOPBACK_PROBE_TIMEOUT_MS,
-): Promise<boolean> {
-  if (!isLoopbackHost(host)) return Promise.resolve(false);
-  return new Promise<boolean>((resolve) => {
-    let settled = false;
-    const socket = net.createConnection({ host: host === 'localhost' ? '127.0.0.1' : host, port });
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resolve(ok);
-    };
-    socket.setTimeout(timeoutMs, () => finish(false));
-    socket.once('connect', () => finish(true));
-    socket.once('error', () => finish(false));
-  });
+  const parsed = parseWinInetProxyServerShared(raw);
+  return parsed ? parseResolvedProxy(parsed.url) : undefined;
 }
 
 async function detectWindowsSystemProxy(
   probe = probeLoopbackTcpPort,
 ): Promise<ResolvedAntigravityProxy | undefined> {
   if (process.platform !== 'win32') return undefined;
-  const now = Date.now();
-  if (cachedWinInetProxy && cachedWinInetProxy.expiresAt > now) return cachedWinInetProxy.value;
-  if (probe === probeLoopbackTcpPort && inFlightWinInetProxy) return inFlightWinInetProxy;
-  const work = (async (): Promise<ResolvedAntigravityProxy | undefined> => {
-    let resolved: ResolvedAntigravityProxy | undefined;
-    try {
-      const { stdout } = await execFileAsync('reg.exe', ['query', WININET_REG_KEY], {
-        windowsHide: true,
-        timeout: 1500,
-      });
-      const enableMatch = /^\s*ProxyEnable\s+REG_DWORD\s+0x([0-9a-fA-F]+)/m.exec(stdout);
-      const serverMatch = /^\s*ProxyServer\s+REG_SZ\s+(.+)$/m.exec(stdout);
-      const enabled = enableMatch ? Number.parseInt(enableMatch[1], 16) !== 0 : false;
-      const parsed = parseWinInetProxyServer(serverMatch?.[1]);
-      if (parsed) {
-        if (isLoopbackHost(parsed.host)) {
-          if (await probe(parsed.host, parsed.port)) resolved = parsed;
-        } else if (enabled) {
-          resolved = parsed;
-        }
-      }
-    } catch {
-      resolved = undefined;
-    }
-    cachedWinInetProxy = { expiresAt: Date.now() + CACHE_TTL_MS, value: resolved };
-    return resolved;
-  })();
-  if (probe === probeLoopbackTcpPort) {
-    inFlightWinInetProxy = work;
-    void work.finally(() => {
-      if (inFlightWinInetProxy === work) inFlightWinInetProxy = undefined;
-    });
-  }
-  return work;
+  const resolved = await resolveWindowsSystemProxy(
+    'https://cloudcode-pa.googleapis.com',
+    { skipEnv: true },
+    probe === probeLoopbackTcpPort ? {} : { probeLoopbackFn: probe },
+  );
+  return resolved ? parseResolvedProxy(resolved.url) : undefined;
 }
 
 async function detectLinuxSystemProxy(
   probe = probeLoopbackTcpPort,
 ): Promise<ResolvedAntigravityProxy | undefined> {
   if (process.platform !== 'linux') return undefined;
-  const raw = await detectLinuxSystemProxyUrl();
-  const parsed = parseResolvedProxy(raw);
+  const resolved = await resolveLinuxSystemProxy('https://cloudcode-pa.googleapis.com', {
+    skipEnv: true,
+  });
+  const parsed = resolved ? parseResolvedProxy(resolved.url) : undefined;
   if (!parsed) return undefined;
   if (isLoopbackHost(parsed.host) && !(await probe(parsed.host, parsed.port))) {
     return undefined;
@@ -168,7 +96,7 @@ export interface ResolveAntigravityProxyOptions {
 
 async function detectDarwinSystemProxy(): Promise<ResolvedAntigravityProxy | undefined> {
   if (process.platform !== 'darwin') return undefined;
-  const resolved = await resolveMacosSystemProxy('https://cloudcode-pa.googleapis.com', {
+  const resolved = await resolveDarwinSystemProxy('https://cloudcode-pa.googleapis.com', {
     skipEnv: true,
   });
   if (!resolved) return undefined;

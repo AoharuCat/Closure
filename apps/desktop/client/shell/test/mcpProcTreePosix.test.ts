@@ -17,7 +17,7 @@ import {
   _setChromiumLaunchDepsForTest,
   launchOwnedChromium,
 } from '../main/research/browser/chromium';
-import { resolveWindowsPowerShellExecutable } from '../main/research/browser/windowsProcess';
+import { resolveWindowsPowerShellExecutable } from '../main/platform/adapter/win32/browserProcess';
 
 describe('mcp/procTree POSIX (darwin / linux) compatibility', () => {
   afterEach(() => {

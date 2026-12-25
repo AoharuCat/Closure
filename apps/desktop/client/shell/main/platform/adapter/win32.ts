@@ -129,7 +129,7 @@ export function createWin32PlatformAdapter(
         pid: number,
         opts?: TerminateProcessTreeOptions,
       ): Promise<TerminateProcessTreeResult> =>
-        terminateProcessTree(pid, { ...opts, platform: 'win32' }),
+        terminateProcessTree(pid, { platform: 'win32', ...opts }),
       sendGroupSignal: (pid: number, signal: NodeJS.Signals | number): PosixSignalDelivery => {
         if (!Number.isSafeInteger(pid) || pid <= 0) return 'esrch';
         try {

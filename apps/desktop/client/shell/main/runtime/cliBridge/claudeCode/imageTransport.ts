@@ -14,7 +14,7 @@ import type { ClaudeInputBlock } from '@closure/model-protocols/claudeCodeCli/tr
 import type { ClaudeImageRequestSource } from './environment';
 import { createClaudeImageBodyBinding, type ClaudeOriginalImage } from './imageRequestBody';
 import { abortable, abortError } from './process';
-import { resolveMacosSystemProxy } from '../../../platform/systemProxyResolver';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../../../platform/adapter/darwin/shellAndProxy';
 import { AntigravityProxiedHttpsAgent } from '../antigravityProxy';
 
 export interface ClaudeImageTransportOptions {

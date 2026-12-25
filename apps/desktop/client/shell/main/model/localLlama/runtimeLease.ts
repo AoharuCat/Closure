@@ -4,13 +4,24 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/
 import path from 'node:path';
 import { z } from 'zod';
 import { getLogger } from '../../logger';
+import { getHostPlatformAdapter } from '../../platform/adapter';
 import {
-  inspectLiveProcessIdentity,
   isPidAlive,
   sameNormalizedExecutablePath,
   terminateProcessByPid,
-  type InspectProcessIdentityFn,
-} from './windowsJobObject';
+} from '../../platform/adapter/sharedProcess';
+import type {
+  InspectProcessIdentityOptions,
+  LiveProcessIdentity,
+} from '../../platform/adapter/types';
+
+const inspectLiveProcessIdentity = (pid: number, opts?: InspectProcessIdentityOptions) =>
+  getHostPlatformAdapter().process.inspectProcessIdentity(pid, opts);
+
+type InspectProcessIdentityFn = (
+  pid: number,
+  options?: InspectProcessIdentityOptions,
+) => Promise<LiveProcessIdentity | null>;
 
 export const LOCAL_LLAMA_LEASE_FILENAME = 'runtime.lease.json' as const;
 
@@ -173,7 +184,7 @@ export async function reclaimStaleLocalLlamaLease(
   const inspectFn = options.inspectProcessFn ?? inspectLiveProcessIdentity;
   let live: Awaited<ReturnType<InspectProcessIdentityFn>> = null;
   try {
-    live = await inspectFn(lease.pid, { platform, ...(signal ? { signal } : {}) });
+    live = await inspectFn(lease.pid, { ...(signal ? { signal } : {}) });
   } catch {
     if (signal?.aborted) {
       return { status: 'aborted', pid: lease.pid };

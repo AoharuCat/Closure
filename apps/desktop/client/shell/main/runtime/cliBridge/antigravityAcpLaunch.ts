@@ -3,10 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { sendPosixSignalWithFallback, terminateProcessTree } from '@closure/shared-contracts';
 import { activeChildGroups } from '../../platform/activeChildGroups';
-import {
-  attachWindowsJobGuardian,
-  type WindowsJobGuardianHandle,
-} from '../../model/localLlama/windowsJobObject';
+import { attachWindowsProcessGuardian as attachWindowsJobGuardian } from '../../platform/adapter/win32/processJob';
+import type { ProcessGuardianHandle as WindowsJobGuardianHandle } from '../../platform/adapter/types';
 import {
   probeAntigravityAcpCli,
   type AntigravityAcpCliCapabilities,

@@ -28,7 +28,7 @@ import {
   createAppMenuCallbacks,
   resolveMacosWindowChromeOptions,
 } from './platform/macosWindow';
-import { hydrateMacosProcessPathSync } from './platform/macosShellPath';
+import { getHostPlatformAdapter } from './platform/adapter';
 import { setDefaultDialogMainWindowGetter } from './platform/macosDialog';
 import { attachNativeContextMenu } from './platform/macosContextMenu';
 import { createMacosExternalOpenController } from './platform/macosExternalOpen';
@@ -147,6 +147,7 @@ import {
   registerAgyBridgeIpc,
   registerAgyTextAgentIpc,
   registerChatGPTIpc,
+  registerElectronHostPorts,
   registerEmbeddingSettingsIpc,
   registerFieldSyncIpc,
   registerGitIpc,
@@ -1544,6 +1545,7 @@ export function initProjectRegistryOrExit(
 app
   .whenReady()
   .then(async () => {
+    registerElectronHostPorts();
     if (process.platform === 'linux' && !process.env.VITEST && process.env.NODE_ENV !== 'test')
       void ensureLinuxShellEnvHydrated();
     // Register orison-file:// protocol to serve local files from sandbox
@@ -1555,7 +1557,8 @@ app
     }
 
     installGlobalErrorHandlers();
-    hydrateMacosProcessPathSync();
+    if (process.platform === 'darwin' && !process.env.VITEST && process.env.NODE_ENV !== 'test')
+      void getHostPlatformAdapter().shellEnv.hydrateProcessPath();
     setProtocolFetch(
       createPolicyProtocolFetch(() => readModelConfigFromDisk().requestTimeoutPolicy),
     );

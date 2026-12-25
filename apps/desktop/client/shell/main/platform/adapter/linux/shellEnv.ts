@@ -126,6 +126,15 @@ export function splitLinuxColonPath(raw: string | undefined): string[] {
     .filter((s) => s.length > 0 && !/[\0\r\n]/.test(s));
 }
 
+export function mergeLinuxPathWithUserBins(
+  currentPath?: string,
+  home: string = os.homedir(),
+): string {
+  return [
+    ...new Set([...splitLinuxColonPath(currentPath), ...getLinuxStaticUserBinDirs(home)]),
+  ].join(':');
+}
+
 export function getLinuxStaticUserBinDirs(home: string = os.homedir()): string[] {
   const normHome = home.replace(/\\/g, '/').replace(/\/+$/, '');
   const candidates: string[] = [];

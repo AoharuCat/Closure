@@ -46,7 +46,7 @@ import {
   _setPublicVideoIngestDepsForTest,
   fetchPublicVideoEvidence,
 } from '../main/research/media/publicVideoIngest';
-import { getLinuxStaticUserBinDirs } from '../main/bootstrap/linuxShellEnv.js';
+import { getLinuxStaticUserBinDirs } from '../main/platform/adapter/linux/shellEnv';
 import { assertValidManagedToolExecutablePath } from '../main/research/managedToolsPathValidation';
 import { rmBestEffort } from './rmBestEffort';
 

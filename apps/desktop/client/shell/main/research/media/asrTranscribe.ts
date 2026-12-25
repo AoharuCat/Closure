@@ -15,12 +15,13 @@ import { readModelConfigFromDisk } from '../../ipc/configIpc';
 import { assertWithinProject } from '../../core/pathGuard';
 import { systemFetch } from '../../net/systemFetch';
 import { activeChildGroups } from '../../platform/activeChildGroups';
-import { getHydratedPosixPath } from '../../platform/macosShellPath';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../platform/adapter/darwin/shellPath';
 import {
-  buildCliProxyEnv,
-  resolveMacosSystemProxy,
-  type SystemProxyResolverDeps,
-} from '../../platform/systemProxyResolver';
+  resolveDarwinSystemProxy as resolveMacosSystemProxy,
+  type DarwinShellAndProxyDeps as SystemProxyResolverDeps,
+} from '../../platform/adapter/darwin/shellAndProxy';
+import type { ProxyResolveOptions } from '../../platform/adapter/types';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../platform/adapter/sharedProxy';
 import {
   LocalOnlyModelBlockedError,
   isProjectLocalOnly,
@@ -281,19 +282,26 @@ export function serializeCuesToSrt(cues: readonly AsrCue[]): string {
 
 export async function resolveAsrProcessEnv(
   baseEnv: NodeJS.ProcessEnv = process.env,
-  deps: SystemProxyResolverDeps = {},
+  deps: SystemProxyResolverDeps &
+    Pick<ProxyResolveOptions, 'bypassCache' | 'resolveSessionProxy'> & {
+      readonly platform?: NodeJS.Platform;
+    } = {},
 ): Promise<NodeJS.ProcessEnv> {
   const platform = deps.platform ?? process.platform;
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   if (platform === 'darwin') {
-    const hydrated = getHydratedPosixPath(baseEnv, { platform, env: baseEnv });
+    const hydrated = getHydratedPosixPath(baseEnv, baseEnv.HOME);
     if (hydrated) env.PATH = hydrated;
     try {
-      const proxyInfo = await resolveMacosSystemProxy('https://api.openai.com', {
-        ...deps,
-        platform,
-        env: baseEnv,
-      });
+      const proxyInfo = await resolveMacosSystemProxy(
+        'https://api.openai.com',
+        {
+          env: baseEnv,
+          bypassCache: deps.bypassCache,
+          resolveSessionProxy: deps.resolveSessionProxy,
+        },
+        deps,
+      );
       Object.assign(env, buildCliProxyEnv(env, proxyInfo));
     } catch {
       /* best-effort proxy propagation */

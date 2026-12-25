@@ -39,6 +39,7 @@ import { spawn, type SpawnOptions } from 'node:child_process';
 import { mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix as pathPosix, resolve } from 'node:path';
 import { normalizeUnicodePath } from '@closure/shared-contracts';
+import { buildExternalOpenCommandForPlatform } from '../platform/adapter/sharedProxy';
 import { isMacosSystemRootSymlinkAlias } from '../platform/macosPath';
 import { isPackagedRuntime } from './runtimePackaging';
 
@@ -231,13 +232,7 @@ export function buildExternalOpenCommand(
   safeUrl: string,
   platform: NodeJS.Platform = process.platform,
 ): { command: string; args: string[] } {
-  if (platform === 'win32') {
-    return { command: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', safeUrl] };
-  }
-  if (platform === 'darwin') {
-    return { command: 'open', args: ['--', safeUrl] };
-  }
-  return { command: 'xdg-open', args: [safeUrl] };
+  return buildExternalOpenCommandForPlatform(safeUrl, platform);
 }
 
 /**

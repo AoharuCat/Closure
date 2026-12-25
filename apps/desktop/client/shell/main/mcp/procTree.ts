@@ -3,6 +3,11 @@
 import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
+import { runDefaultTaskkill, terminateProcessTree } from '@closure/shared-contracts';
+import {
+  isWindowsProcessWindowHidden,
+  snapshotWindowsProcesses,
+} from '../platform/adapter/win32/processJob';
 import {
   isLinuxProcfsAvailable,
   readLinuxProcessIdentity,
@@ -120,38 +125,15 @@ export async function snapshotProcesses(): Promise<ProcessIdentity[]> {
   if (deps.platform !== 'win32') {
     return snapshotPosixProcesses(deps);
   }
-  const script = [
-    'Get-CimInstance Win32_Process |',
-    'Select-Object ProcessId, ParentProcessId, Name, CommandLine,',
-    "@{n='CreationIso';e={$_.CreationDate.ToString('o')}} |",
-    'ConvertTo-Json -Compress',
-  ].join(' ');
-  const { stdout } = await deps.execFileAsync(
-    'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-Command', script],
-    { maxBuffer: 32 * 1024 * 1024, timeout: 60_000 },
-  );
-  const parsed = JSON.parse(stdout.trim() || '[]') as unknown;
-  const list = Array.isArray(parsed) ? parsed : [parsed];
-  return list.flatMap((entry): ProcessIdentity[] => {
-    const e = entry as {
-      ProcessId?: unknown;
-      ParentProcessId?: unknown;
-      Name?: unknown;
-      CommandLine?: unknown;
-      CreationIso?: unknown;
-    };
-    if (typeof e.ProcessId !== 'number' || typeof e.ParentProcessId !== 'number') return [];
-    return [
-      {
-        pid: e.ProcessId,
-        parentPid: e.ParentProcessId,
-        name: typeof e.Name === 'string' ? e.Name : '',
-        commandLine: typeof e.CommandLine === 'string' ? e.CommandLine : null,
-        creationIso: typeof e.CreationIso === 'string' ? e.CreationIso : '',
-      },
-    ];
+  const rows = await snapshotWindowsProcesses({
+    execFileFn: (file, args, opts) =>
+      deps.execFileAsync(file, args, {
+        maxBuffer: opts.maxBuffer,
+        timeout: opts.timeout,
+        env: opts.env,
+      }),
   });
+  return rows.map((r) => ({ ...r }));
 }
 
 /** 快照内递归找后代（root 自身不含）。 */
@@ -227,21 +209,14 @@ export async function isPidAliveWithIdentity(
 export async function isWindowHidden(pid: number): Promise<boolean | undefined> {
   const deps = currentDeps();
   if (deps.platform !== 'win32') return undefined;
-  const script = `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).MainWindowHandle | ConvertTo-Json -Compress`;
-  try {
-    const { stdout } = await deps.execFileAsync(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      { timeout: 15_000 },
-    );
-    const parsed = JSON.parse(stdout.trim() || 'null') as unknown;
-    if (parsed === null || parsed === undefined) return undefined;
-    const handle = typeof parsed === 'number' ? parsed : Number.parseInt(String(parsed), 10);
-    if (!Number.isFinite(handle)) return undefined;
-    return handle === 0;
-  } catch {
-    return undefined;
-  }
+  return isWindowsProcessWindowHidden(pid, {
+    execFileFn: (file, args, opts) =>
+      deps.execFileAsync(file, args, {
+        maxBuffer: opts.maxBuffer,
+        timeout: opts.timeout,
+        env: opts.env,
+      }),
+  });
 }
 
 export interface KillTreeResult {
@@ -366,8 +341,22 @@ export async function killProcessTree(rootPid: number, marker: string): Promise<
   }
 
   try {
-    await deps.execFileAsync('taskkill', ['/PID', String(rootPid), '/T', '/F'], {
-      timeout: 30_000,
+    await terminateProcessTree(rootPid, {
+      platform: 'win32',
+      ...(deps.hasExecOverride
+        ? {
+            taskkillFn: (pid) =>
+              runDefaultTaskkill(pid, {
+                timeoutMs: 30_000,
+                execFileFn: (file, args, options, callback) => {
+                  deps.execFileAsync(file, args, { timeout: options.timeout }).then(
+                    () => callback(null),
+                    (err: unknown) => callback(err instanceof Error ? err : new Error(String(err))),
+                  );
+                },
+              }),
+          }
+        : {}),
     });
   } catch {
     // taskkill 报非零（可能部分已退）——以下方复查为准。

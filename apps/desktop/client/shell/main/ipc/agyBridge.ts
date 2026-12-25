@@ -4,7 +4,7 @@ import {
   cleanupLinuxUdsSocketFile,
   secureLinuxUdsSocketFile,
   sweepStaleLinuxUdsSockets,
-} from '../bootstrap/linuxUdsSocket';
+} from '../platform/adapter/linux/udsAndProc';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, realpathSync, unlinkSync } from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -1951,12 +1951,9 @@ export function installShellAgyBridgeCore(
   void sweepStaleAcpEphemeralWorkspaces().catch(() => {});
   if (process.platform === 'linux') {
     try {
-      sweepStaleLinuxUdsSockets({
-        activeSocketPaths: new Set([
-          ...nativeLaunchPipes.keys(),
-          ...registry.activeSessions().map((s) => s.pipeName),
-        ]),
-      });
+      sweepStaleLinuxUdsSockets(
+        new Set([...nativeLaunchPipes.keys(), ...registry.activeSessions().map((s) => s.pipeName)]),
+      );
     } catch {
       /* non-fatal */
     }

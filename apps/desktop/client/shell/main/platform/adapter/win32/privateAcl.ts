@@ -1,0 +1,224 @@
+/**
+ * Windows private auth directory creation & ACL verification (`powershell.exe` single source).
+ *
+ * Moved from `auth/chatgpt/privateDirectory.ts` so all raw `powershell.exe` helper invocations
+ * live strictly inside `platform/adapter/**` (Rule 21) with zero Electron imports.
+ */
+
+import { execFile } from 'node:child_process';
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
+import { resolveWindowsPowerShellExecutable } from './processJob';
+
+export type Win32PrivateAclFailureReason =
+  | 'module-path'
+  | 'helper-start'
+  | 'helper-exit'
+  | 'helper-timeout'
+  | 'helper-output-limit'
+  | 'helper-cancelled'
+  | 'helper-deadline';
+
+export interface Win32PrivateAclExecResult {
+  readonly ok: boolean;
+  readonly output?: string;
+  readonly elapsedMs: number;
+  readonly failureReason?: Win32PrivateAclFailureReason;
+  readonly timedOut?: boolean;
+}
+
+export const WIN32_PRIVATE_ACL_TIMEOUT_MS = 45_000;
+const MAX_CONCURRENT_PS_HELPERS = 2;
+let activeHelpers = 0;
+const helperWaiters: Array<() => void> = [];
+
+const abortReason = (signal: AbortSignal): 'helper-cancelled' | 'helper-deadline' =>
+  signal.reason instanceof DOMException &&
+  (signal.reason.name === 'TimeoutError' ||
+    signal.reason.message === 'cli-observed-deadline-exceeded')
+    ? 'helper-deadline'
+    : 'helper-cancelled';
+
+function acquireSlot(signal?: AbortSignal): (() => void) | Promise<() => void> {
+  if (signal?.aborted) {
+    return Promise.reject(Object.assign(new Error('aborted'), { aclReason: abortReason(signal) }));
+  }
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeHelpers = Math.max(0, activeHelpers - 1);
+    helperWaiters.shift()?.();
+  };
+  if (activeHelpers < MAX_CONCURRENT_PS_HELPERS) {
+    activeHelpers++;
+    return release;
+  }
+  return new Promise((resolve, reject) => {
+    const grant = () => {
+      signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) {
+        helperWaiters.shift()?.();
+        reject(Object.assign(new Error('aborted'), { aclReason: abortReason(signal) }));
+        return;
+      }
+      activeHelpers++;
+      resolve(release);
+    };
+    const onAbort = () => {
+      const idx = helperWaiters.indexOf(grant);
+      if (idx >= 0) helperWaiters.splice(idx, 1);
+      reject(
+        Object.assign(new Error('aborted'), {
+          aclReason: signal ? abortReason(signal) : 'helper-cancelled',
+        }),
+      );
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    helperWaiters.push(grant);
+  });
+}
+
+function windowsTrustedAclScript(
+  paths: readonly string[],
+  acknowledgement: 'closure-owned-acl-ok' | 'closure-owned-root-created' = 'closure-owned-acl-ok',
+): string {
+  const literals = paths.map((value) => `'${value.replaceAll("'", "''")}'`).join(',');
+  return `$ErrorActionPreference='Stop';Import-Module Microsoft.PowerShell.Security -Cmdlet Get-Acl;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$allowed=@($sid,'S-1-5-18','S-1-5-32-544');foreach($p in @(${literals})){$a=Get-Acl -LiteralPath $p;if($a.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $allowed){Write-Output 'closure-owned-acl-owner-refused';exit};$r=$a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]);if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count -ne 0){Write-Output 'closure-owned-acl-outside-refused';exit};if(@($r|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $sid -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl}).Count -eq 0){Write-Output 'closure-owned-acl-rights-refused';exit}};Write-Output '${acknowledgement}'`;
+}
+
+function windowsPrivateRootScript(root: string): string {
+  return `$ErrorActionPreference='Stop';Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+public static class ClosurePrivateDirectory {
+  [StructLayout(LayoutKind.Sequential)] struct SecurityAttributes {
+    public int Length;
+    public IntPtr Descriptor;
+    [MarshalAs(UnmanagedType.Bool)] public bool InheritHandle;
+  }
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  static extern bool CreateDirectoryW(string path, ref SecurityAttributes attributes);
+  public static int Create(string path, string sid) {
+    var descriptor = new RawSecurityDescriptor("O:" + sid + "D:P(A;OICI;FA;;;" + sid + ")(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+    var bytes = new byte[descriptor.BinaryLength]; descriptor.GetBinaryForm(bytes, 0);
+    var memory = Marshal.AllocHGlobal(bytes.Length);
+    try {
+      Marshal.Copy(bytes, 0, memory, bytes.Length);
+      var attributes = new SecurityAttributes { Length=Marshal.SizeOf(typeof(SecurityAttributes)), Descriptor=memory, InheritHandle=false };
+      return CreateDirectoryW(path, ref attributes) ? 0 : Marshal.GetLastWin32Error();
+    } finally { Marshal.FreeHGlobal(memory); }
+  }
+}
+'@;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$code=[ClosurePrivateDirectory]::Create('${root.replaceAll("'", "''")}',$sid);if($code -eq 0){${windowsTrustedAclScript([root], 'closure-owned-root-created')}}elseif($code -eq 183){Write-Output 'closure-owned-root-exists'}else{Write-Output 'closure-owned-root-failed'}`;
+}
+
+async function runWindowsPowerShellAclScript(
+  script: string,
+  signal?: AbortSignal,
+): Promise<Win32PrivateAclExecResult> {
+  const startedAt = Date.now();
+  const elapsed = () => Math.max(0, Date.now() - startedAt);
+  if (signal?.aborted) {
+    const r = abortReason(signal);
+    return { ok: false, elapsedMs: elapsed(), failureReason: r, timedOut: r === 'helper-deadline' };
+  }
+  const env = { ...process.env };
+  const modules = path.win32.join(
+    process.env.SystemRoot ?? 'C:/Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'Modules',
+  );
+  try {
+    const stat = await lstat(modules);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      return { ok: false, elapsedMs: elapsed(), failureReason: 'module-path' };
+    }
+  } catch {
+    return { ok: false, elapsedMs: elapsed(), failureReason: 'module-path' };
+  }
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === 'psmodulepath') delete env[key];
+  }
+  env.PSModulePath = modules;
+
+  let release: (() => void) | undefined;
+  try {
+    const slotOrPromise = acquireSlot(signal);
+    release = typeof slotOrPromise === 'function' ? slotOrPromise : await slotOrPromise;
+  } catch (err) {
+    const r = (err as { aclReason?: Win32PrivateAclFailureReason }).aclReason ?? 'helper-cancelled';
+    return { ok: false, elapsedMs: elapsed(), failureReason: r, timedOut: r === 'helper-deadline' };
+  }
+  if (signal?.aborted) {
+    release();
+    const r = abortReason(signal);
+    return { ok: false, elapsedMs: elapsed(), failureReason: r, timedOut: r === 'helper-deadline' };
+  }
+
+  return new Promise((resolve) =>
+    execFile(
+      resolveWindowsPowerShellExecutable(env),
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      {
+        env,
+        signal,
+        windowsHide: true,
+        timeout: WIN32_PRIVATE_ACL_TIMEOUT_MS,
+        maxBuffer: 64 * 1024,
+      },
+      (error, stdout) => {
+        release?.();
+        if (signal?.aborted) {
+          const r = abortReason(signal);
+          resolve({
+            ok: false,
+            elapsedMs: elapsed(),
+            failureReason: r,
+            timedOut: r === 'helper-deadline',
+          });
+          return;
+        }
+        if (!error) {
+          resolve({ ok: true, output: stdout, elapsedMs: elapsed() });
+          return;
+        }
+        const outputLimit = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+        const timedOut =
+          !outputLimit && error.killed === true && elapsed() >= WIN32_PRIVATE_ACL_TIMEOUT_MS;
+        resolve({
+          ok: false,
+          elapsedMs: elapsed(),
+          timedOut,
+          failureReason: outputLimit
+            ? 'helper-output-limit'
+            : timedOut
+              ? 'helper-timeout'
+              : ['ENOENT', 'EACCES', 'ENOEXEC'].includes(String(error.code))
+                ? 'helper-start'
+                : 'helper-exit',
+        });
+      },
+    ),
+  );
+}
+
+/** Verifies owner-only ACLs on Windows paths via PowerShell `Get-Acl`. */
+export function runWin32TrustedAclCheck(
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<Win32PrivateAclExecResult> {
+  return runWindowsPowerShellAclScript(windowsTrustedAclScript(paths), signal);
+}
+
+/** Atomically creates a private owner-only Windows directory via `CreateDirectoryW`. */
+export function runWin32PrivateRootCreate(
+  root: string,
+  signal?: AbortSignal,
+): Promise<Win32PrivateAclExecResult> {
+  return runWindowsPowerShellAclScript(windowsPrivateRootScript(root), signal);
+}

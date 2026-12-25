@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { SpawnOptions, SpawnedProcess } from '@closure/claude-cli-sdk';
 import { isDetachedProcessGroupSupported, terminateProcessTree } from '@closure/shared-contracts';
 import { activeChildGroups } from '../../../platform/activeChildGroups';
@@ -70,18 +70,6 @@ export async function killOwnedClaudeProcess(child: ChildProcessWithoutNullStrea
         detachedGroup: isDetachedProcessGroupSupported(),
         unrefTimers: true,
         isExited: () => isExited(child),
-        taskkillFn: (targetPid) =>
-          new Promise<void>((resolve) => {
-            execFile(
-              'taskkill',
-              ['/PID', String(targetPid), '/T', '/F'],
-              { windowsHide: true, timeout: 3000 },
-              (error) => {
-                if (error && !isExited(child)) child.kill('SIGKILL');
-                resolve();
-              },
-            );
-          }),
       });
     } catch {
       /* Fall through to direct child.kill('SIGKILL') fallback below (e.g. POSIX EPERM). */

@@ -8,8 +8,8 @@ import {
   type ResearchProxyTestInput,
   type ResearchProxyTestResult,
 } from '@closure/shared-contracts';
-import { resolveMacosSystemProxy } from '../platform/systemProxyResolver';
-import { detectLinuxSystemProxyUrl } from '../runtime/cliBridge/linuxSystemProxy';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../platform/adapter/darwin/shellAndProxy';
+import { resolveLinuxSystemProxy } from '../platform/adapter/linux/shellAndProxy';
 import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
 import {
   buildChromiumProxyPlan,
@@ -209,7 +209,10 @@ export async function detectSystemProxy(deps: DetectSystemProxyDeps = {}): Promi
     try {
       const mac = await (
         deps.resolveMacosProxy ??
-        ((url: string) => resolveMacosSystemProxy(url, { skipEnv: true, platform, env }))
+        ((url: string) =>
+          platform === 'darwin'
+            ? resolveMacosSystemProxy(url, { skipEnv: true, env })
+            : Promise.resolve(undefined))
       )(probeUrl);
       const parsed = parseProxyEndpoint(mac?.url);
       if (parsed) return parsed.sanitizedUrl;
@@ -221,7 +224,9 @@ export async function detectSystemProxy(deps: DetectSystemProxyDeps = {}): Promi
   if (deps.resolveLinuxProxy || (platform === 'linux' && !isDefaultVitest)) {
     try {
       const linuxRaw = await (
-        deps.resolveLinuxProxy ?? (() => detectLinuxSystemProxyUrl({ platform, env }))
+        deps.resolveLinuxProxy ??
+        (async () =>
+          (await resolveLinuxSystemProxy('https://api.openai.com', { skipEnv: true, env }))?.url)
       )();
       const parsed = parseProxyEndpoint(linuxRaw);
       if (parsed) return parsed.sanitizedUrl;

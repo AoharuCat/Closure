@@ -8,14 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeChildGroups } from '../main/platform/activeChildGroups';
 import {
   DEFAULT_MANAGED_TOOL_PROBE_TIMEOUT_MS,
-  MACOS_QUARANTINE_ATTR,
   MACOS_YTDLP_PROBE_TIMEOUT_MS,
   augmentMacosExecutionErrorWithQuarantine,
-  formatMacosQuarantineGuidance,
   getMacosWhisperModelDirs,
-  inspectMacosQuarantineAsync,
   resolveManagedToolProbeTimeoutMs,
-} from '../main/platform/macosQuarantine';
+} from '../main/platform/adapter/darwin/quarantineTools';
+import { MACOS_QUARANTINE_ATTR } from '../main/platform/adapter/darwin/shellAndProxy';
 import {
   MACOS_BROWSER_APP_SPECS,
   MACOS_KEYCHAIN_SUPPRESSION_FLAGS,
@@ -25,7 +23,11 @@ import {
   probePosixProcessIds,
   readDevToolsActivePort,
   spawnOwnedMacosBrowser,
-} from '../main/research/browser/macosProcess';
+} from '../main/platform/adapter/darwin/browserProcess';
+import {
+  formatMacosQuarantineGuidance,
+  inspectMacosQuarantineAsync,
+} from './platform/adapterTestShims';
 import {
   _setChromiumLaunchDepsForTest,
   launchOwnedChromium,
@@ -48,7 +50,6 @@ import { supplyProductionMineruRuntimeResources } from '../main/model/mineruRunt
 import { isAllowedMineruPrivatePath } from '../main/research/mineruLeaseProvider';
 import { isMineruPathLinkFree } from '../main/research/documentParserRuntime';
 import { rmBestEffort } from './rmBestEffort';
-
 vi.mock('electron', () => ({
   app: {
     getPath: vi.fn(() => os.tmpdir()),
@@ -61,7 +62,6 @@ vi.mock('electron', () => ({
 vi.mock('../main/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
-
 function makeFakePosixChild(pid: number): {
   child: ChildProcess;
   stdout: EventEmitter;
@@ -88,10 +88,8 @@ function makeFakePosixChild(pid: number): {
     },
   };
 }
-
 describe('macOS external browser takeover, Keychain suppression, managedTools & MinerU (darwin mocked)', () => {
   let tempRoot: string;
-
   beforeEach(() => {
     vi.clearAllMocks();
     tempRoot = mkdtempSync(path.join(os.tmpdir(), 'closure-macos-tools-'));
@@ -100,7 +98,6 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
     _setManagedToolsDepsForTest(null);
     _setManagedToolsRootForTest(tempRoot);
   });
-
   afterEach(() => {
     _setChromiumLaunchDepsForTest(null);
     _resetManagedToolsStateForTest();
@@ -495,13 +492,13 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         execFileAsyncFn,
       });
       expect(inspected.quarantined).toBe(true);
-      expect(inspected.command).toBe(command);
+      expect((inspected as { command?: string }).command).toBe(command);
 
       const augmented = await augmentMacosExecutionErrorWithQuarantine(
         target,
         new Error('spawn EACCES'),
         'yt-dlp',
-        { platform: 'darwin', execFileAsyncFn },
+        { platform: 'darwin', execFileFn: execFileAsyncFn },
       );
       expect(augmented.message).toContain('macos-quarantine-blocked');
       expect(augmented.message).toContain('xattr -dr com.apple.quarantine');
@@ -537,8 +534,8 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         {
           platform: 'darwin',
           bypassCache: true,
-          resolveElectronProxy: async () => undefined,
-          execFileAsync: scutilMock,
+          resolveSessionProxy: async () => undefined,
+          execFileFn: scutilMock,
         },
       );
       expect(ytEnv.HTTPS_PROXY).toBe('http://127.0.0.1:7890');
@@ -550,8 +547,8 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         {
           platform: 'darwin',
           bypassCache: true,
-          resolveElectronProxy: async () => undefined,
-          execFileAsync: scutilMock,
+          resolveSessionProxy: async () => undefined,
+          execFileFn: scutilMock,
         },
       );
       expect(asrScutilEnv.HTTPS_PROXY).toBe('http://127.0.0.1:7890');
@@ -562,8 +559,8 @@ describe('macOS external browser takeover, Keychain suppression, managedTools & 
         {
           platform: 'darwin',
           bypassCache: true,
-          resolveElectronProxy: async () => undefined,
-          execFileAsync: scutilMock,
+          resolveSessionProxy: async () => undefined,
+          execFileFn: scutilMock,
         },
       );
       expect(asrExplicitEnv.HTTPS_PROXY).toBe('http://10.0.0.2:8080');

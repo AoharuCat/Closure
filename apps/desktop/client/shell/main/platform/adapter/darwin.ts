@@ -155,7 +155,7 @@ export function createDarwinPlatformAdapter(
         pid: number,
         opts?: TerminateProcessTreeOptions,
       ): Promise<TerminateProcessTreeResult> =>
-        terminateProcessTree(pid, { ...opts, platform: 'darwin' }),
+        terminateProcessTree(pid, { platform: 'darwin', ...opts }),
       sendGroupSignal: (pid: number, signal: NodeJS.Signals | number): PosixSignalDelivery =>
         sendPosixSignalWithFallback(pid, signal, { detachedGroup: true }),
       snapshotProcesses: async (): Promise<readonly ProcessIdentity[]> => {
