@@ -357,8 +357,6 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
     ...rawArgs: unknown[]
   ): TResult | Promise<TResult> => runWithGuardMapping(event, rawArgs);
 
-  setLiveGuardedHandler(channel, invokeGuarded);
-
   if (options.syncPrecheck) {
     ipc.handle(channel, (event: IpcMainInvokeEvent, ...rawArgs: unknown[]) =>
       invokeGuarded(event, ...rawArgs),
@@ -368,6 +366,8 @@ export function registerGuardedIpc<TArgs extends unknown[] = unknown[], TResult 
       invokeGuarded(event, ...rawArgs),
     );
   }
+
+  setLiveGuardedHandler(channel, invokeGuarded);
 
   return () => {
     deleteLiveGuardedHandlerIfCurrent(channel, invokeGuarded);

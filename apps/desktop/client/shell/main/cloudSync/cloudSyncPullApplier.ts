@@ -42,21 +42,21 @@ import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { stopAndDrainAllInquiryRunsForProject } from '../runtime/deepInquiry/inquiryGraphV20';
 import { stopAndDrainAllReadingSessionsForProject } from '../runtime/deepInquiry/readingEngine';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { openProjectHindsightDb } from '@closure/storage-engine/runtime/hindsight/store';
 import type {
   NativeRestoreResourceHold,
   NativeRestoreResourceKind,
   NativeRestoreWriteOwner,
-} from '../runtime/piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { invalidateCanonShardSerializationCache } from '@closure/storage-engine/sync/projectCanonShards';
 import { invalidateParsedProjectDocumentCache } from '@closure/storage-engine/sync/projectDocumentCache';
-import { assertNotShowcaseSync, resolveProjectHindsightAllowAdult } from './cloudSyncPolicyGuard';
-import { importHindsightFromJsonl } from './hindsightJsonlCodec';
-import { assertNoSymlinkPath, assertPortablePathSafe } from './portablePathRules';
-import * as Tree from './portableSyncTree';
-import { mergeAndWriteChapterSwipesJson } from './swipesSyncCodec';
-import * as T from './types';
+import { assertNotShowcaseSync, resolveProjectHindsightAllowAdult } from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
+import { importHindsightFromJsonl } from '@closure/creative-domains/cloudSync/hindsightJsonlCodec';
+import { assertNoSymlinkPath, assertPortablePathSafe } from '@closure/creative-domains/cloudSync/portablePathRules';
+import * as Tree from '@closure/creative-domains/cloudSync/portableSyncTree';
+import { mergeAndWriteChapterSwipesJson } from '@closure/creative-domains/cloudSync/swipesSyncCodec';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export interface SyncGateOwner {
   readonly owner: NativeRestoreWriteOwner;

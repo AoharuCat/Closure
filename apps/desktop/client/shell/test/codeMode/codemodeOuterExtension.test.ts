@@ -5,7 +5,7 @@ import {
   CODEMODE_TOOL_NAME,
   buildCodeModeExtension,
   readCodeModeRun,
-} from '../../main/runtime/codeMode';
+} from '@closure/pi-runtime-host/runtime/codeMode';
 import type { Extension } from '@earendil-works/pi-durable';
 import {
   CODEMODE_TEST_ACTOR,

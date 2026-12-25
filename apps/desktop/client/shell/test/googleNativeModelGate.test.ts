@@ -18,9 +18,9 @@ const state = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
-vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) => {
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../main/runtime/modelGateway/modelResolution')>();
+    await importOriginal<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: (ref: ModelRef): ResolvedModel => {
@@ -40,7 +40,7 @@ vi.mock('@closure/shell-core/net/systemFetch', async (importOriginal) => {
   };
 });
 
-vi.mock('../main/runtime/piDurable/googleCredentials', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/googleCredentials', () => ({
   resolveSelectedGoogleAuth: () => ({
     accessToken: 'synthetic-vertex-adc-token',
     assertDispatchCurrent: () => undefined,

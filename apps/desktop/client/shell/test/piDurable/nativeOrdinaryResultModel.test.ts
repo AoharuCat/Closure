@@ -9,13 +9,13 @@ import {
   createGatewayModels,
   resolveAssignmentProviderId,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => {
       throw new Error('finite resolver required');

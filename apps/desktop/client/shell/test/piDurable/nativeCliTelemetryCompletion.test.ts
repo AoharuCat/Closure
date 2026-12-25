@@ -16,19 +16,19 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   PiGatewayServices,
   type ModelAttemptSettlement,
-} from '../../main/runtime/piDurable/gatewayServices';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import {
   cliProviderCompletionSchema,
   cliCompletionTextHash,
   type CliProviderCompletionWrite,
-} from '../../main/runtime/piDurable/cliProviderCompletion';
+} from '@closure/pi-runtime-host/runtime/piDurable/cliProviderCompletion';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { ProtocolHttpError } from '@closure/model-protocols';
 import { rmBestEffort } from './piDurableFixture';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';

@@ -42,35 +42,35 @@ import {
   type NativeEnhancedConversationReceipt,
   type NativeEnhancedConversationScope,
   type NativeEnhancedConversationStaged,
-} from '../../main/runtime/piDurable/nativeEnhancedConversation';
-import { captureNativeEnhancedGeneration } from '../../main/runtime/piDurable/nativeEnhancedCapture';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { captureNativeEnhancedGeneration } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   runNativeEnhancedGoal,
   type NativeEnhancedGoalHost,
-} from '../../main/runtime/piDurable/nativeEnhancedGoal';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
 import {
   installNativeEnhancedGoalSchema,
   readNativeEnhancedGoalState,
   writeNativeEnhancedGoalState,
   type NativeEnhancedGoalState,
-} from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   nativeEnhancedValidator,
   prepareNativeEnhancedProgram,
   type NativeEnhancedDecide,
-} from '../../main/runtime/piDurable/nativeEnhancedRequirements';
-import { nativeDecisionIdentity } from '../../main/runtime/piDurable/nativeDecisionIdentity';
-import { nativeEnhancedBudgetFailureDimension } from '../../main/runtime/piDurable/nativeEnhancedBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedRequirements';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
+import { nativeEnhancedBudgetFailureDimension } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
 import {
   emptyBudgetUsage,
   multiUnitAdmissionRefusal,
-} from '../../main/runtime/piDurable/multiUnitBudget';
-import { NativeResearchManifestCapture } from '../../main/runtime/piDurable/nativeResearchManifest';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/multiUnitBudget';
+import { NativeResearchManifestCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   dbPathIn,
   fauxModelRef,

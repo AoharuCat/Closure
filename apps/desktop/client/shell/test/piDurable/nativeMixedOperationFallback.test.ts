@@ -30,7 +30,7 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
 vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -57,10 +57,10 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
 const roots: string[] = [];
 const hosts: ClosureDialogueHost[] = [];

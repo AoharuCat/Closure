@@ -24,33 +24,33 @@ import type {
   ShadowToolExecutionResult,
 } from '../../ipc/shadowToolExecution';
 import { getLogger } from '@closure/shell-core/logger';
-import { foldBranchMessagesSteppedInPlace } from '../deepInquiryKvHelpers';
-import type { ChatgptPlanBindingRef } from '../piDurable/nativeOneShotRouting';
-import { renderGenerationMessageText } from '../piDurable/slotOneShotSupport';
+import { foldBranchMessagesSteppedInPlace } from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
+import type { ChatgptPlanBindingRef } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
+import { renderGenerationMessageText } from '@closure/pi-runtime-host/runtime/piDurable/slotOneShotSupport';
 import {
   commitShadowTreeToProjectBranch,
   computeGitBlobOid,
   readCommitFileMap,
   readWorkingTreeTrackedFileMap,
-} from './branchGitPlumbing';
+} from '@closure/creative-domains/runtime/deepInquiry/branchGitPlumbing';
 import {
   handleBranchSkillTool,
   resolveBranchKnowledgeParity,
   type BranchKnowledgeParitySnapshot,
-} from './branchKnowledgeParity';
-import { readBranchJournal, updateShadowWorkspaceHeadCommit } from './branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchKnowledgeParity';
+import { readBranchJournal, updateShadowWorkspaceHeadCommit } from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   budgetBranchSystemPrompt,
   guardAcpPromptPayload,
   trimMarkdownCardBySections,
-} from './deepInquiryPromptGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryPromptGuard';
 import {
   DynamicRequestLeaseTracker,
   estimateTextTokens,
   resolveInquiryRoleAssignment,
-} from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { buildBranchWriterUserPrompt } from './readingMarkdownHelpers';
-import type { DeepInquirySqliteStore } from './sqliteStore';
+import type { DeepInquirySqliteStore } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 // DeepInquiry Shadow Branch Agent multi-turn writer with isolated workspace and incremental Git commits.
 export const DEFAULT_BRANCH_WRITER_MAX_TURNS = 24;
@@ -459,7 +459,7 @@ export function createProductionBranchModelTurnDriver(params: {
         : {};
       let res: Awaited<ReturnType<typeof handleGenerateText>>;
       if (isCliProtocol(a.resolved.protocol) || turnInput.tools.length === 0) {
-        const { runUnifiedSlotOneShot } = await import('../piDurable/nativeOneShotRouting');
+        const { runUnifiedSlotOneShot } = await import('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting');
         res = await runUnifiedSlotOneShot({
           projectPath: params.mainProjectPath,
           source: 'deep-inquiry-branch',
@@ -482,7 +482,7 @@ export function createProductionBranchModelTurnDriver(params: {
         });
       } else if (a.resolved.protocol === 'openai-chatgpt') {
         const { dispatchDirectChatgptPlanAttempt } = await import(
-          '../piDurable/nativeOneShotRouting'
+          '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting'
         );
         const idx = turnInput.messages.length;
         res = await dispatchDirectChatgptPlanAttempt({

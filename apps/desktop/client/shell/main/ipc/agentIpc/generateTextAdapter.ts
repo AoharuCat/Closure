@@ -10,13 +10,13 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
-import * as localPolicy from '../../runtime/modelGateway/localOnlyPolicy';
+import * as localPolicy from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   extractOneShotPayload,
   mapThinkingControlToNative,
   oneShotResultToTextResponse,
   runRoutedNativeOneShot,
-} from '../../runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { getAgentRuntime } from './runLeaseRegistry';
 
 function placeholderImageParts(message: unknown): unknown {

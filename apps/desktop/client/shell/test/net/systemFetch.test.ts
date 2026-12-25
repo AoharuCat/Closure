@@ -51,7 +51,7 @@ const rerankerFixture = vi.hoisted(() => ({
   'onnx/model_quantized.onnx': 'ONNX-RERANKER-WEIGHTS-BYTES',
 }));
 
-vi.mock('../../main/model/localReranker/catalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localReranker/catalog', async () => {
   const { createHash: sha } = await import('node:crypto');
   return {
     GTE_MODEL: 'onnx-community/gte-multilingual-reranker-base',
@@ -74,7 +74,7 @@ import {
   resolveSystemFetch,
   systemFetch,
 } from '@closure/shell-core/net/systemFetch';
-import { ArtifactStore, RERANK_ARTIFACT_ID } from '../../main/model/localEmbedding/artifactStore';
+import { ArtifactStore, RERANK_ARTIFACT_ID } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { VerifiedArtifactDownloader } from '@closure/shell-core/tools/verifiedArtifactDownloader';
 

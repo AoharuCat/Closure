@@ -2,17 +2,17 @@ import {
   runPostDoneSummaryMaintenance,
   verifySummaryOriginInTx,
   verifySummaryPlacementInTx,
-} from '../../../cliBridge/nativeExternalTurnLifecycleHelpers';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurnLifecycleHelpers';
 import {
   appendMissingVerbatimConstraintsToInstructions,
   buildCompactionInstructions,
   extractVerbalConstraintsFromNativeEntries,
   isLcmCompactionInstructions,
-} from '../../../lcm/summarizerPrompt';
-import { PiRunBudgetReseedError, PiSubmissionConflictError } from '../../boundary';
-import { discardNeverAdmittedTurnIdentity } from '../../nativeEmptyOperationMap';
+} from '@closure/pi-runtime-host/runtime/lcm/summarizerPrompt';
+import { PiRunBudgetReseedError, PiSubmissionConflictError } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
+import { discardNeverAdmittedTurnIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeEmptyOperationMap';
 import type { SolverVisibility } from '../../nativeEnhancedVisibility';
-import { isHostShutdownCause } from '../../workbenchCheckpoints';
+import { isHostShutdownCause } from '@closure/pi-runtime-host/runtime/piDurable/workbenchCheckpoints';
 import type { ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { nativeId } from '../types/ownerGuards';
 import { withAbortSignal } from '@earendil-works/chord/context';

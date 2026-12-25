@@ -8,7 +8,7 @@ import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sy
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   admitOrdinaryIdentityStartup,
   admitRegisteredProjectIdentity,

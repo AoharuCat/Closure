@@ -1,5 +1,5 @@
 import type { DialogueHostAllPorts } from '../types/publicContracts';
-import type { CorePortKeys } from './corePortKeys';
+import type { CorePortKeys } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/ports/corePortKeys';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import { createResearchAndAtlasPorts } from './researchAndAtlasPorts';
 import { createWorkbenchTaskViewPort } from './workbenchTaskViewPort';

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { createGlobalMaterialRunBudget } from '../main/model/globalMaterialRunBudget';
+import { createGlobalMaterialRunBudget } from '@closure/pi-runtime-host/model/globalMaterialRunBudget';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import {
   GLOBAL_MATERIAL_RUN_BUDGET_CHANNELS,

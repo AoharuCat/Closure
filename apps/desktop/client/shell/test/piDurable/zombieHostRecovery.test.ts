@@ -9,7 +9,7 @@ import { rmBestEffort } from '../rmBestEffort';
 const harness = vi.hoisted(() => ({
   errors: [] as Array<{ fields: Record<string, unknown>; msg?: string }>,
   warnings: [] as Array<{ fields: Record<string, unknown>; msg?: string }>,
-  runtimes: [] as Array<import('../../main/runtime/piDurable/factory').ClosurePiDurableRuntime>,
+  runtimes: [] as Array<import('@closure/pi-runtime-host/runtime/piDurable/factory').ClosurePiDurableRuntime>,
 }));
 
 vi.mock('@closure/shell-core/logger', () => ({
@@ -34,7 +34,7 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   decrypt: (v: string) => v,
 }));
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('unexpected HTTP in zombie host recovery test');
@@ -57,8 +57,8 @@ vi.mock('../../main/fs/sourceObserver', () => ({
   }),
 }));
 
-vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (

@@ -58,7 +58,7 @@ import { captureNativeSettingSources } from '@closure/storage-engine/db/settingM
 import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { BetterSqliteTransactionContext } from './piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 /** Main-only transport from the actual native callback; renderer metadata cannot supply it. */
 export async function assertNativeChapterSourceCurrent(projectPath: string) {
   const { currentNativeToolOccurrence } = await import('./piDurable/nativeOperationTool');

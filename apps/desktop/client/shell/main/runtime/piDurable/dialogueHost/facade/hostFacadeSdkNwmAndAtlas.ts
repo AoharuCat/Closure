@@ -13,14 +13,14 @@ import {
   readCurrentRootAtlasGate,
   requireAtlasOperation,
 } from '../../atlasHostProxy';
-import { nativeSubmissionBinding } from '../../boundary';
-import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '../../nativeOperation';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
+import { nativeSubmissionBinding } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
+import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { runSdkNwmNativeIndex } from '../../sdkNwmIndexAction';
 import { createSdkNwmNativeAuthority } from '../../sdkNwmNative';
-import { createSdkNwmRemoteAdmission } from '../../sdkNwmRemote';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { createSdkNwmRemoteAdmission } from '@closure/pi-runtime-host/runtime/piDurable/sdkNwmRemote';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   narrowReadContext,
   type PiAuthorityBinding,

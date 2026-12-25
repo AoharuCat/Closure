@@ -6,7 +6,7 @@ import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 import type { PiNativeChildInput, PiNativeToolExecute } from '@closure/shared-contracts';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: vi.fn(() => {
       throw new Error('raw live model forbidden');
@@ -32,7 +32,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createWorkflowRuntime } from '../../../../agent/src/runtime/workflow';
 import { setTaskSlotResolver } from '../../../../agent/src/runtime/taskModelRouting';
 import { registerBuiltinTools } from '../../../../agent/src/tool/builtin';

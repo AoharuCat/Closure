@@ -3,7 +3,7 @@ import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   captureAuthorProfileTarget,
   qualifyAuthorProfileTarget,
-} from '../../../researchAuthor/authorProfileScope';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorProfileScope';
 import {
   captureNativeToolManifest as captureToolManifest,
   executeNativeOperationTool,
@@ -14,9 +14,9 @@ import {
   nativeToolSessionId,
   parseNativeToolProducer,
 } from '../../nativeOperationTool';
-import { readTurnControls } from '../../piBlobStore';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
 import {
   type NativeTurnControls,

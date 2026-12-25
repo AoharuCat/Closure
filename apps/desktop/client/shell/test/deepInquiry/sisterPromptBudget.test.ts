@@ -13,8 +13,8 @@ import {
   stripWebBoilerplateTail,
   truncateUtf8WithNotice,
   utf8ByteLength,
-} from '../../main/runtime/deepInquiryKvHelpers';
-import { sliceUtf8Safe } from '../../main/runtime/deepInquiry/sisterPromptUtf8';
+} from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
+import { sliceUtf8Safe } from '@closure/creative-domains/runtime/deepInquiry/sisterPromptUtf8';
 
 function hasLoneSurrogate(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {

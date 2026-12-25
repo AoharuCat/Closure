@@ -39,7 +39,7 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   },
 }));
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => {
       if (!resolverState.current)
@@ -62,13 +62,13 @@ import {
   originalThinkingControl,
   type NativeTurnControls,
 } from '../../main/runtime/piDurable/dialogueHost/types/internalHostState';
-import { adjudicateNativeAuthorityInTx } from '../../main/runtime/piDurable/authority';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { isTerminatedExternalChapterAttempt } from '../../main/runtime/piDurable/externalInvocationFacts';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { THREE_TOOL_ERROR_ROUNDS } from '../../main/runtime/piDurable/toolErrorRounds';
+import { adjudicateNativeAuthorityInTx } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { isTerminatedExternalChapterAttempt } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { THREE_TOOL_ERROR_ROUNDS } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';

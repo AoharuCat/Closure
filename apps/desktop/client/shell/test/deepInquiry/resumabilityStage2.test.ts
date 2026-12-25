@@ -30,12 +30,12 @@ import {
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
-} from '../../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   listInterruptedDeepWorkForProject,
   reconcileAllStaleDeepInquiryWorkOnStartup,
@@ -45,7 +45,7 @@ import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
   INQUIRY_DB_USER_VERSION,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

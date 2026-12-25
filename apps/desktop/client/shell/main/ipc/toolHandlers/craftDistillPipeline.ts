@@ -248,8 +248,8 @@ export type CraftDistillGenerateText = (input: {
 
 export interface CraftDistillLlmCore {
   createOperation?: (
-    options: import('./nativePipelineOperation').NativePipelineOperationOptions,
-  ) => import('./nativePipelineOperation').NativePipelineOperation;
+    options: import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperationOptions,
+  ) => import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation;
   /** Bare production calls refuse; the author start injects one captured operation for all slots. */
   generateText: CraftDistillGenerateText;
 }
@@ -281,7 +281,7 @@ export interface CraftDistillDeps {
   /** One captured author operation per material, retained across all phases and repairs. */
   operationForMaterial?: (
     materialId: string,
-  ) => import('./nativePipelineOperation').NativePipelineOperation | undefined;
+  ) => import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation | undefined;
   /** Optional authorActionId to persist on the running ledger for crash-resilient zero-cost pi-durable replay. */
   actionIdForMaterial?: (materialId: string) => string | undefined;
   /** 生成注入（优先于 install 装配内核；测试注入 mock）。 */
@@ -383,7 +383,7 @@ export function prepareCraftDistillOperation(
   allowCreate = true,
   authorActionId?: string,
   mediaInput?: CraftMediaDistillInput,
-): import('./nativePipelineOperation').NativePipelineOperation {
+): import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation {
   const material = getMaterialRow(materialId);
   if (material === null) throw new Error('pi operation: craft-material-missing');
   const projectRoot =
@@ -906,7 +906,7 @@ export async function searchClaimSimilarities(
 const inflightDistills = new Set<string>();
 const activeDistillOperations = new Map<
   string,
-  import('./nativePipelineOperation').NativePipelineOperation
+  import('@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation').NativePipelineOperation
 >();
 
 export async function cancelCraftDistillNativeOperation(

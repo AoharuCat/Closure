@@ -115,7 +115,7 @@ import {
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
-import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';
+import { runUnifiedSlotOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   atomicWriteProjectFileUnlocked,
   createProductionDrawVariantGenerator,

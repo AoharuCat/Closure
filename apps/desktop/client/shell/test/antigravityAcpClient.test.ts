@@ -13,13 +13,13 @@ import {
   AntigravityAcpClient,
   AntigravityAcpConnectionRouter,
   type DisqualifiedAcpToolCallEvent,
-} from '../main/runtime/cliBridge/antigravityAcpClient';
-import * as acpDiagnostics from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import * as acpDiagnostics from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
 import {
   AntigravityAcpInputTransferError,
   assertQualifiedAcpInputTransfer,
   QUALIFIED_INPUT_TRANSFER_BYTES,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
 import { acpAgent, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 const signal = () => new AbortController().signal;

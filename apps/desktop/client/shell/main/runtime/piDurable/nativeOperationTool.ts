@@ -28,7 +28,7 @@ export { nativeSourceHash, nativeSourceJson };
 import {
   isChapterReadEvidenceDisposition,
   isFailedNoEffectOperationSettlement,
-} from './nativeChapterReadHelpers';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterReadHelpers';
 import {
   findActiveDerivedSummaryOccurrenceKey,
   isActiveDispatchingOccurrence,
@@ -36,12 +36,12 @@ import {
   registerActiveDerivedSummaryForProducer,
   runInProjectSourceToolQueue,
   trackActiveDispatchingOccurrence,
-} from './derivedSummaryRegistry';
-import { isPlainObject } from './runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/derivedSummaryRegistry';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { qualifyNativeProfileAppendSource } from './nativeProfileSourceReceipt';
-import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
-import type { ClosurePiAuthority } from './authority';
-import type { PiGatewayServices, BeginLeafOccurrenceInput } from './gatewayServices';
+import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import type { PiGatewayServices, BeginLeafOccurrenceInput } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   atlasExecutionResult,
   classifyAtlasOperationResultInTx,
@@ -112,7 +112,7 @@ import {
   nativeToolSessionId,
   parseNativeToolProducer,
   type NativeToolProducer,
-} from './nativeProducerConstants';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeProducerConstants';
 export {
   NATIVE_PROFILE_AUTO_ORIGIN,
   NATIVE_TOOL_PRODUCER_REVISION,

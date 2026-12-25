@@ -57,7 +57,7 @@ import {
 import { AcceptedPatchTimeUnavailable } from '../narrativeTime/acceptedPatchTimes';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../runtime/piDurable/nativeSessionPresentationWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
@@ -66,7 +66,7 @@ import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsume
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import './nativeActions';
 import type { installAtlasNativeHost } from './nativeActions';
-import { createAtlasProjectStorageHost } from './projectStorageHost';
+import { createAtlasProjectStorageHost } from '@closure/creative-domains/atlas/projectStorageHost';
 import { createAtlasAuthoredQualification } from './qualification';
 import { readAtlasBindingPage, resolveAtlasEntry } from './bindingTargets';
 import {
@@ -82,11 +82,11 @@ import {
   saveAtlasPng,
   type AtlasArchiveOpenResult,
   type AtlasBaseImageResult,
-} from './fileIo';
-import { ATLAS_IMAGE_LIMITS, readManagedAtlasAsset, type AtlasFileCapture } from './managedAssets';
+} from '@closure/creative-domains/atlas/fileIo';
+import { ATLAS_IMAGE_LIMITS, readManagedAtlasAsset, type AtlasFileCapture } from '@closure/creative-domains/atlas/managedAssets';
 import { resolveAtlasAuthorSourceNavigation } from './sourceNavigation';
 import { atlasArchiveRequestSchema, atlasArchiveDiscoverySchema } from './archiveAdoption';
-import { atlasManagedImageRequestSchema } from './managedImageAdoption';
+import { atlasManagedImageRequestSchema } from '@closure/creative-domains/atlas/managedImageAdoption';
 import {
   listAtlasStoryEvents,
   qualifyAtlasStoryCommand,

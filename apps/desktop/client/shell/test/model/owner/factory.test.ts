@@ -5,14 +5,14 @@ import { createLocalResources } from '@closure/shell-core/core/localResources';
 import {
   createTrustedEmbeddingOwner,
   createNodeComponentOwner,
-} from '../../../main/model/localEmbedding/owner/factory';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
 import type {
   TransportEvent,
   WorkMessage,
   CancelMessage,
   ExitCommitMessage,
-} from '../../../main/model/localEmbedding/owner/protocol';
-import type { RuntimeBuild } from '../../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
+import type { RuntimeBuild } from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 // Controlled capabilities, verification and ports prove lifecycle composition only, never native provenance.
 const controls = vi.hoisted(() => ({
@@ -39,7 +39,7 @@ const controls = vi.hoisted(() => ({
     nativePayloadSha256: 'a'.repeat(64),
   } as RuntimeBuild,
 }));
-vi.mock('../../../main/model/localEmbedding/owner/admission', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/admission', () => ({
   async admitEmbeddingRuntime(directory: string) {
     return {
       directory: directory + '/canonical-admitted',
@@ -51,12 +51,12 @@ vi.mock('../../../main/model/localEmbedding/owner/admission', () => ({
     return { directory };
   },
 }));
-vi.mock('../../../main/model/localEmbedding/artifacts', () => ({
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/artifacts', () => ({
   async verifyArtifactsForLoad(directory: string) {
     return { directory, async assertUnchanged() {} };
   },
 }));
-vi.mock('../../../main/model/localEmbedding/owner/transports', () => {
+vi.mock('@closure/pi-runtime-host/model/localEmbedding/owner/transports', () => {
   function create(_utility: unknown, paths: Record<string, string>) {
     let sink!: (event: TransportEvent) => void;
     const port = {

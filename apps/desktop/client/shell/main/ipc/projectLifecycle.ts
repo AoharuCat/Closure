@@ -43,9 +43,9 @@ import {
   closeProjectSessionDb,
   getBgTaskRegistry,
 } from '@closure/desktop-agent';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
-import { pendingClosurePiStorageOpen } from '../runtime/piDurable/storage';
+import { pendingClosurePiStorageOpen } from '@closure/pi-runtime-host/runtime/piDurable/storage';
 import { COPY_EXCLUDED_PATHS } from './projectCopyExclusions';
 
 export { COPY_EXCLUDED_PATHS };
@@ -228,7 +228,7 @@ export async function releaseProjectHandles(
     const browserDrainBudget = options?.insideLock
       ? BG_TASK_INSIDE_LOCK_BUDGET_MS
       : BG_TASK_SETTLE_BUDGET_MS;
-    const { stopProjectBrowserResearchSessions } = await import('../research/browser/runtime');
+    const { stopProjectBrowserResearchSessions } = await import('@closure/media-research/research/browser/runtime');
     await withBoundedWait(stopProjectBrowserResearchSessions(projectPath), browserDrainBudget);
   } catch (error) {
     getLogger().warn(

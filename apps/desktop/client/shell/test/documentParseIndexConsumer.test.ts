@@ -18,28 +18,28 @@ import * as vectors from '../main/db/vectorIntegration';
 import { type VectorBinding, type VectorPayload } from '@closure/storage-engine/db/vectorStore';
 import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
-import { createDocumentParseNativeStore } from '../main/research/documentParseNativeStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { createDocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
 import {
   captureDocumentParserConfig,
   prepareDocParserConfigWrite,
-} from '../main/research/docParserConfigV2';
+} from '@closure/media-research/research/docParserConfigV2';
 import {
   executeDocumentParseJob,
   newDocumentParseJob,
   type DocumentParseExecutionContext,
   type DocumentParseOriginal,
-} from '../main/research/documentParseJob';
+} from '@closure/media-research/research/documentParseJob';
 import {
   documentParseManifestHash,
   persistDocumentParseArchive,
   type DocumentParseArtifact,
-} from '../main/research/documentParseArtifacts';
-import { readDocumentParseSource } from '../main/research/documentParseSource';
+} from '@closure/media-research/research/documentParseArtifacts';
+import { readDocumentParseSource } from '@closure/media-research/research/documentParseSource';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import {
   bindGlobalMaterialOwner,

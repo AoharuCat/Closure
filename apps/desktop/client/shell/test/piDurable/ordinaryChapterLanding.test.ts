@@ -116,7 +116,7 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,
@@ -275,12 +275,12 @@ import { getDb, closeDb } from '@closure/storage-engine/db';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registry } from '../../../../agent/src/tool/registry';
 import { handleToolExecute, listRegisteredTools } from '../../main/ipc/toolExecution';

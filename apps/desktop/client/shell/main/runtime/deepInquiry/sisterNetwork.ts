@@ -19,27 +19,27 @@ import {
   type NativeReadContext,
   type SisterHelpRequest,
 } from '@closure/shared-contracts';
-import * as inquiryKv from '../deepInquiryKvHelpers';
-import { getSharedAllyCardRunner } from './allyCardRunner';
+import * as inquiryKv from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
+import { getSharedAllyCardRunner } from '@closure/creative-domains/runtime/deepInquiry/allyCardRunner';
 import {
   canonicalInquiryRunKey,
   markSisterCardActive,
   unmarkSisterCardActive,
-} from './multiOpenConcurrency';
-import { emitDeepInquiryEvent } from './eventBus';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   hasBroadWebResearchSignal,
   listExpertProfilesLayer1,
   loadExpertProfileSoul,
-} from './genreSisterTemplates';
-import { validateSteerTargetActive } from './inquiryStateSync';
-export { syncNodeStatusFromCards } from './inquiryStateSync';
-import { normalizeInquiryPathKey } from './livingGapTree';
+} from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
+import { validateSteerTargetActive } from '@closure/creative-domains/runtime/deepInquiry/inquiryStateSync';
+export { syncNodeStatusFromCards } from '@closure/creative-domains/runtime/deepInquiry/inquiryStateSync';
+import { normalizeInquiryPathKey } from '@closure/creative-domains/runtime/deepInquiry/livingGapTree';
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
   verifySealedCardOnDisk,
-} from './markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   DynamicRequestLeaseTracker,
   estimateTextTokens,
@@ -48,7 +48,7 @@ import {
   isInquiryRoleAntigravityAcp,
   settleOutOfBandTokensOnActiveRun,
   type LeaseBudgetCategory,
-} from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   assertDeepInquiryReadonlyToolPolicy,
   DEEP_INQUIRY_UNIFIED_RETRIEVAL_TOOL_IDS,
@@ -76,15 +76,15 @@ import {
   parseSisterToolCalls,
   stripSisterToolCallMarkup,
   type SisterToolCallRequest,
-} from './sisterStreamSanitizer';
-export { parseSisterToolCalls, type SisterToolCallRequest } from './sisterStreamSanitizer';
-import { stripWebBoilerplateTail, truncateUtf8WithNotice } from './sisterPromptUtf8';
-import { getDeepInquiryStore, isDeepInquiryStoreOpen } from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sisterStreamSanitizer';
+export { parseSisterToolCalls, type SisterToolCallRequest } from '@closure/creative-domains/runtime/deepInquiry/sisterStreamSanitizer';
+import { stripWebBoilerplateTail, truncateUtf8WithNotice } from '@closure/creative-domains/runtime/deepInquiry/sisterPromptUtf8';
+import { getDeepInquiryStore, isDeepInquiryStoreOpen } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { existsSync, realpathSync } from 'node:fs';
 import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
 import { getLogger } from '@closure/shell-core/logger';
-import * as wikiSites from '../../research/wikiSites';
+import * as wikiSites from '@closure/media-research/research/wikiSites';
 import {
   collectProjectAdultMaterialRelKeys,
   hasAdultRestrictedTextContent,
@@ -99,7 +99,7 @@ import {
   syncActiveSistersIfStoreOpen,
   type DeepInquiryScopedTrackInput,
 } from './dagNodeRecoveryCatchup';
-import { resolveScopedDeepInquiryAllowAdult } from './deepInquiryDualTrackGuard';
+import { resolveScopedDeepInquiryAllowAdult } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 
 function createSisterDocRestrictionFilter(
   projectRoot: string,

@@ -34,9 +34,9 @@ import {
 } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { getMaterialRow, listMaterialRows } from '../../db/materialIndexer';
-import { runAsrTranscribe } from './asrTranscribe';
-import { LocalMediaRuntime } from './localMediaRuntime';
-import type { MediaExecutables } from './mediaProcess';
+import { runAsrTranscribe } from '@closure/media-research/research/media/asrTranscribe';
+import { LocalMediaRuntime } from '@closure/media-research/research/media/localMediaRuntime';
+import type { MediaExecutables } from '@closure/media-research/research/media/mediaProcess';
 import { fetchPublicVideoEvidence } from './publicVideoIngest';
 import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
 

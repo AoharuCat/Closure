@@ -13,8 +13,8 @@ import {
   readAtlasInnerTerminalInTx,
   readAtlasLink,
 } from '../../atlasHostProxy';
-import type { NativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { isChapterReadToolId, parseNativeConfiguredRole } from '../../nativeOperation';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { isChapterReadToolId, parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeToolManifest as captureToolManifest,
   currentNativeToolSourceGuard,
@@ -25,19 +25,19 @@ import {
   parseNativeToolProducer,
   qualifyNativeMentionReceipt,
 } from '../../nativeOperationTool';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { readNativeProfileSourceReceiptInTx } from '../../nativeProfileSourceReceipt';
-import { readTurnControls } from '../../piBlobStore';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type {
   DiscussionClaimOrigin,
   DiscussionExecutionBudget,
-} from '../../workbenchDiscussionPlans';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { type NativeOwnerReadContext, sessionRefusal } from '../types/ownerGuards';
 import type { ExactOperationBinding } from './operationBindingSelectors';

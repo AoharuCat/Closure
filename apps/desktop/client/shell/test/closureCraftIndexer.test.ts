@@ -1105,7 +1105,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
   it('native control: cancellation during asynchronous dual-vector preparation commits no craft effect', async () => {
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
     const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const controller = new AbortController();
@@ -1317,7 +1317,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (craft)', () => {
     const { getLogger } = await import('@closure/shell-core/logger');
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
     const { createLocalResources } = await import('@closure/shell-core/core/localResources');
 

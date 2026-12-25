@@ -7,11 +7,11 @@ import { formatDeepInquiryReadOutput } from '../main/ipc/toolHandlers/deepInquir
 import {
   createAntigravityAcpMcpHttp,
   formatAcpToolMetadataForModel,
-} from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
 import {
   ACP_MCP_TOTAL_TEXT_BUDGET_BYTES,
   buildBoundedAcpMcpToolContent,
-} from '../main/runtime/cliBridge/antigravityAcpMcpPayloadGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpPayloadGuard';
 
 const tempDirs: string[] = [];
 function makeTmp(prefix: string): string {

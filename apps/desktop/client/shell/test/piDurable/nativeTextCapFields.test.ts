@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResolvedModel } from '@closure/shared-contracts';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 describe('native Kimi request output cap field', () => {
   it.each([

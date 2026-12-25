@@ -4,14 +4,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { launchAntigravityAcpOfficialLogin } from '../main/runtime/cliBridge/antigravityAcpLaunch';
+import { launchAntigravityAcpOfficialLogin } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 import {
   clearAntigravityAcpProbeCache,
   isSupportedAntigravityAcpServerVersion,
   parseAgyAcpHelpFlags,
   parseAgyVersionOutput,
   probeAntigravityAcpCli,
-} from '../main/runtime/cliBridge/antigravityAcpBinaryContract';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpBinaryContract';
 import {
   ACP_EPHEMERAL_MARKER_FILE,
   ACP_EPHEMERAL_SCHEMA,
@@ -20,10 +20,10 @@ import {
   createAcpEphemeralWorkspace,
   disposeAllAcpEphemeralWorkspaces,
   sweepStaleAcpEphemeralWorkspaces,
-} from '../main/runtime/cliBridge/antigravityAcpEphemeralIsolation';
-import { buildStandardAcpArgs } from '../main/runtime/cliBridge/antigravityAcpLaunch';
-import { qualifyInstalledAntigravityAcp } from '../main/runtime/cliBridge/antigravityAcpQualification';
-import { existingFile, knownLocations } from '../main/runtime/cliBridge/antigravityCatalog';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpEphemeralIsolation';
+import { buildStandardAcpArgs } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
+import { qualifyInstalledAntigravityAcp } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQualification';
+import { existingFile, knownLocations } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityCatalog';
 
 const SAMPLE_ACP_HELP = `
 Usage: agy.exe acp [flags]

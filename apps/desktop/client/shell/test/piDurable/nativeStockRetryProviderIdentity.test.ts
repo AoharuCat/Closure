@@ -9,14 +9,14 @@ import type {
   PiNativePreparationWitness,
   PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   PREPARATION_ORIGIN_MEMO,
   readNativePreparationFacts,
-} from '../../main/runtime/piDurable/nativePreparationWitness';
-import { buildAttemptRunBudgetHoldJson } from '../../main/runtime/piDurable/runBudget';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { buildAttemptRunBudgetHoldJson } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { rmBestEffort } from './piDurableFixture';
 

@@ -20,7 +20,7 @@ import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigratio
 import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
 import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import { getLogger } from '@closure/shell-core/logger';
-import { readCurrentChapterReview } from '../../runtime/piDurable/currentChapterReview';
+import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import {
   nativeDialoguePorts,
   readSessionPresentationHistory,

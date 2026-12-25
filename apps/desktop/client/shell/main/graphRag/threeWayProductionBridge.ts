@@ -34,7 +34,7 @@ import {
   type ThreeWayPovContext,
 } from '@closure/storage-engine/graphRag/threeWayGenCache';
 import { hasSqliteTable } from '@closure/storage-engine/db/vectorSpaceProbe';
-import { embeddingAllowedForProject, isProjectIdLocalOnly } from '../model/embeddingLocalOnlyGuard';
+import { embeddingAllowedForProject, isProjectIdLocalOnly } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 export interface ProductionThreeWayEmbedder {
   readonly modelSig: string;
   readonly embedDocuments: (texts: readonly string[], signal?: AbortSignal) => Promise<number[][]>;

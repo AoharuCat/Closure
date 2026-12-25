@@ -9,8 +9,8 @@ import {
   isAllowedRuntimeDylibVersionSymlink,
   resolveMacosLlamaBackendConfig,
   resolveMacosOfficialLlamaArtifactSpec,
-} from '../main/model/localLlama/macosRuntimeSupport';
-import { resolveOfficialLlamaRuntimeArtifact } from '../main/model/localLlama/llamaRuntimeDownloader';
+} from '@closure/pi-runtime-host/model/localLlama/macosRuntimeSupport';
+import { resolveOfficialLlamaRuntimeArtifact } from '@closure/pi-runtime-host/model/localLlama/llamaRuntimeDownloader';
 import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 import {
   sameNormalizedExecutablePath,

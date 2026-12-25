@@ -3,27 +3,27 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 import { isId, isRecord, jsonDiagnostics, stableStringify } from '@closure/shared-contracts/atlas';
 import type { PiNativeLiveToolOccurrence, PiNativeOperationRef } from '@closure/shared-contracts';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
-import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import {
   currentNativeToolOccurrence,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { readRunBudgetFromBindingJson } from '../runtime/piDurable/runBudget';
-import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
+import { readRunBudgetFromBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   parseNativeLiveToolOccurrence,
   qualifyNativeAuthorToolProducer,
   qualifyNativeWorkbenchToolProducer,
-} from '../runtime/piDurable/nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { assertWorkbenchInheritedEffect } from '../runtime/piDurable/workbenchInheritance';
 import {
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from '../runtime/piDurable/workbenchAuthority';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
 import {
   atlasAgentParamsSchema,
   type AtlasAgentDependencies,

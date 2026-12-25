@@ -1,12 +1,12 @@
 import type { PiAuthorityBinding } from '@closure/shared-contracts';
-import { OPERATION_ORIGIN_REVISION } from '../../nativeOperation';
+import { OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   type NativeReadContextIdentity,
   parseNativeLiveToolOccurrence,
-} from '../../nativeOriginalRequestWitness';
-import { ARC_RECIPE_REVISION, ATLAS_SYNC_RECIPE_REVISION } from '../../nativeRecipeConstants';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { ARC_RECIPE_REVISION, ATLAS_SYNC_RECIPE_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   originalThinkingControl,
@@ -20,7 +20,7 @@ import {
   permitsNativeMode,
   sessionRefusal,
 } from '../types/ownerGuards';
-import { cachedBindingCanonicalSha256, readCachedBindingJson } from './bindingJsonCache';
+import { cachedBindingCanonicalSha256, readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 
 export interface OriginalProducerAncestryFacts {
   readonly mapping: {

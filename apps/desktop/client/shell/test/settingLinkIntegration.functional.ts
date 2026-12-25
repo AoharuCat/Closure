@@ -6,7 +6,7 @@ import type {
   EmbeddingInput,
   EmbeddingRequestContext,
   EmbeddingResult,
-} from '../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 import { openSettingLinkQualificationReadonly } from '../main/db/settingLinkQualification';
 
 const root = path.resolve(process.argv[2]!),
@@ -131,7 +131,7 @@ async function main() {
     });
   } else {
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
     const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const { vectorDigest } = await import('@closure/storage-engine/db/vectorStore');

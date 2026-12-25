@@ -1,8 +1,8 @@
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '../../nativeOperation';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { NativeOriginalOriginInput } from '../types/ownerGuards';
-import { readCachedBindingJson } from './bindingJsonCache';
+import { readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 
 const UNANSWERED_CHAPTER_LOCAL_ROOT_ROLES = new Set([
   'director',

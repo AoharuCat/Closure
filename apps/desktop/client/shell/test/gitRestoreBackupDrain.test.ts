@@ -8,7 +8,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   sealProjectWritesForRestore,
   withProjectLock,

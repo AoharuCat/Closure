@@ -4,9 +4,9 @@ import path from 'node:path';
 import type { DeconProgressEvent, Material } from '@closure/shared-contracts';
 import type { MaterialParagraphBlock } from '../main/ipc/toolHandlers/materialIngest';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
-import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import type { NativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { derivedRelPathForMaterial, getGlobalMaterialsRoot } from '../main/db/materialIndexer';
 import { listCraftTerms } from '../main/db/closureCraftTermRepository';
 import {

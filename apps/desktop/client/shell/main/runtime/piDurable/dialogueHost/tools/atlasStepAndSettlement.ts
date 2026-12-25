@@ -26,10 +26,10 @@ import {
   nativeSourceJson,
   type NativeToolProducer,
 } from '../../nativeOperationTool';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import { readNativeWorkbenchTaskOrigin } from '../../nativeWorkbenchTaskOrigin';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import type {

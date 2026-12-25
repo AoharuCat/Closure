@@ -26,7 +26,7 @@ import type {
 import type { TargetVectorGeneration, VectorIntegrationOwner } from '../db/vectorIntegration';
 import { captureGlobalLaneSourceManifest } from '../fs/sourceObserver';
 import { admitGlobalMaterialDerivedIndex } from '../db/materialIndexer';
-import type { RunBudgetPlanStore } from '../runtime/piDurable/runPlanStore';
+import type { RunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import type {
   GlobalMaterialDerivedIndexAction,
   GlobalMaterialIndexInventory,
@@ -36,7 +36,7 @@ import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalo
 import { EmbeddingSettings } from './embeddingSettings';
 import { productionRerankerRoots } from './rerankerResourcesProduction';
 import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from './devRuntimeResourcesRoot';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 
 /** Fixed Main-only roots. Renderer DTOs carry catalog IDs, never URLs or filesystem paths. */
 export function createProductionEmbeddingSettings(

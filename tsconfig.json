@@ -1,0 +1,19 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/shared-contracts/tsconfig.build.json" },
+    { "path": "./packages/native-core/tsconfig.build.json" },
+    { "path": "./packages/novelai-core/tsconfig.build.json" },
+    { "path": "./packages/model-protocols/tsconfig.build.json" },
+    { "path": "./packages/story-sync/tsconfig.build.json" },
+    { "path": "./apps/desktop/agent/tsconfig.build.json" },
+    { "path": "./packages/shell-core/tsconfig.build.json" },
+    { "path": "./packages/storage-engine/tsconfig.build.json" },
+    { "path": "./packages/pi-runtime-host/tsconfig.build.json" },
+    { "path": "./packages/media-research/tsconfig.build.json" },
+    { "path": "./packages/creative-domains/tsconfig.build.json" },
+    { "path": "./apps/desktop/client/shell/tsconfig.build.json" },
+    { "path": "./apps/desktop/client/ui/tsconfig.json" },
+    { "path": "./apps/diagnostics-worker/tsconfig.json" }
+  ]
+}

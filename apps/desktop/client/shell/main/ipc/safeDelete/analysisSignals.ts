@@ -106,7 +106,7 @@ export async function collectDeleteAnalysisSignalsAsync(
         await Promise.all([
           import('../../runtime/deepInquiry/inquiryGraphV20'),
           import('../../runtime/deepInquiry/readingEngine'),
-          import('../../runtime/deepInquiry/sqliteStore'),
+          import('@closure/creative-domains/runtime/deepInquiry/sqliteStore'),
         ]);
       let runs = inqMod.listInquiryRuns({ projectPath }).runs ?? [];
       let sessions = listDeepReadingSessions({ projectPath }).sessions ?? [];

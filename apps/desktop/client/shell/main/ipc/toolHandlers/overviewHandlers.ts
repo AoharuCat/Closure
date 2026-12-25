@@ -1,5 +1,5 @@
 import { requireProjectDocumentLenient } from '@closure/shared-contracts';
-import { OVERVIEW_META_KEYS } from '../../runtime/researchAuthor/authorApplicationState';
+import { OVERVIEW_META_KEYS } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import {
   nativeFormalProjectMutation,
   readNativeChapterProjectDocumentWithSha,

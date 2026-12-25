@@ -76,7 +76,7 @@ import {
   getMaterialVectorBackfillQueueState,
   resetMaterialVectorBackfillQueueForTest,
 } from '../main/db/materialVectorBackfillQueue';
-import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
+import { registerInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
 import { createMaterialIpcHandlers } from '../main/ipc/materialIpc';
 import {
   registerMaterialPromoteToGlobalIpc,

@@ -4,8 +4,8 @@ import type { PiNativeToolSpec } from '@closure/shared-contracts';
 import {
   ClaudeToolReplies,
   createClaudeTurn,
-} from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { bounded } from '../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { bounded } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import { setup } from './claudeCodeCliQualificationFixture';
 
 const suite = process.env.CLOSURE_CLAUDE_LOOPBACK_TEST === '1' ? describe : describe.skip;

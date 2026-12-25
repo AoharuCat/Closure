@@ -1,8 +1,8 @@
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { qualifyNativeOriginalAnswer } from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { isPlainObject } from '../../runBudget';
-import { readWorkbenchInputOrigin } from '../../workbenchInputOrigin';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 import type { DialogueHostAllPorts } from '../types/publicContracts';
 import type { DomainPortsDeps } from './domainPortsDeps';
 

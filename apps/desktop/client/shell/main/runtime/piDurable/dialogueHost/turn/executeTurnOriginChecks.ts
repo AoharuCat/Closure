@@ -1,6 +1,6 @@
 import { canonicalJsonHash, nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { resolveCliTurnMode } from '../../../cliBridge/consent';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveCliTurnMode } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   currentChatgptPlanTurn,
   PLAN_MAX_OUTPUT,
@@ -8,13 +8,13 @@ import {
   readChatgptPlanHistoryBinding,
   samePlanBinding,
   withNativeChatgptPlanTurn,
-} from '../../chatgptPlanNative';
-import type { GatewayModelHardLimits } from '../../modelsGateway';
-import type { NativeChapterAuthorContinuation } from '../../nativeChapterAuthorContinuation';
-import { JSON_COMPLETION_ALLOWANCE_REVISION } from '../../nativeJsonCompletion';
+} from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import type { GatewayModelHardLimits } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { NativeChapterAuthorContinuation } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
+import { JSON_COMPLETION_ALLOWANCE_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeJsonCompletion';
 import { captureNativeToolManifest as captureToolManifest } from '../../nativeOperationTool';
-import { sameRunBudgetBindingBlock } from '../../runBudget';
-import { THREE_TOOL_ERROR_ROUNDS } from '../../toolErrorRounds';
+import { sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { THREE_TOOL_ERROR_ROUNDS } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
 import {
   type NativeTurnControls,
   type ProjectHostState,

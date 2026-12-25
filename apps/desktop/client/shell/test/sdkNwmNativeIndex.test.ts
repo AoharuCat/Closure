@@ -53,14 +53,14 @@ import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { captureSdkNwmProjectBasis } from '../main/graphRag/nativeAuthorityBasis';
-import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
+import { createRemoteEmbeddingProvider } from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import type { EmbeddingInput, EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
 import {
   runSdkNwmNativeIndex,

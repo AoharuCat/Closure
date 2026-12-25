@@ -101,15 +101,15 @@ import {
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
 import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
-import { hasPrivatePromptMetadata, wipeImagePrivateMetadata } from '../fs/manuscriptExportVisuals';
+import { hasPrivatePromptMetadata, wipeImagePrivateMetadata } from '@closure/media-research/fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   assertProjectRestoreAdmissionOpen,
   withProjectLock,
 } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { loadProjectVisualPathAuthorityMap } from '../imageStudio/visualDiskScanAuthority';
-import { wipePngMetadataAndStealthSync } from '../imageStudio/visualPixelCodec';
+import { loadProjectVisualPathAuthorityMap } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import { wipePngMetadataAndStealthSync } from '@closure/media-research/imageStudio/visualPixelCodec';
 import {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,
@@ -143,8 +143,8 @@ import {
   readAtlasFileBytes,
   type AtlasDecodedImage,
   type AtlasImageDecoder,
-} from './managedAssets';
-import { readAtlasSyncConflictInbox } from './syncConflictInbox';
+} from '@closure/creative-domains/atlas/managedAssets';
+import { readAtlasSyncConflictInbox } from '@closure/creative-domains/atlas/syncConflictInbox';
 
 const projectPathSchema = z.string().min(1).max(32768);
 const point2Schema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();

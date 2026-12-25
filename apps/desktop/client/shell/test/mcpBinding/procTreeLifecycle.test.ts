@@ -21,8 +21,8 @@ import {
   killProcessTree,
   snapshotProcesses,
   type ProcessIdentity,
-} from '../../main/mcp/procTree';
-import { McpConfigError } from '../../main/mcp/config';
+} from '@closure/pi-runtime-host/mcp/procTree';
+import { McpConfigError } from '@closure/pi-runtime-host/mcp/config';
 import {
   dbPathIn,
   makeService,
@@ -34,7 +34,7 @@ import {
   waitForPidExit,
 } from './bindingFixture';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import type { McpProjectService } from '../../main/mcp/service';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
 
 const execFileAsync = promisify(execFile);
 

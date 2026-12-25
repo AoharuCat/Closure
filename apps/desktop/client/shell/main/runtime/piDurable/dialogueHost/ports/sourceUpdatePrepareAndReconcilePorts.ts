@@ -1,10 +1,10 @@
 import { readChapterSource } from '../../../../db/chapterChunkIndexer';
 import { qualifySource } from '../../../../fs/sourceObserver';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
-import { bindNativeEnhancedBudget } from '../../nativeEnhancedBudget';
-import { type NativeOperationSnapshot, OPERATION_REVISION } from '../../nativeOperation';
+import { bindNativeEnhancedBudget } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
+import { type NativeOperationSnapshot, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   consumeNativeSourceUpdateCapture,
   readNativeSourceUpdateInTx,
@@ -24,7 +24,7 @@ import {
   readSourceUpdateActionHistoryInTx,
   SOURCE_UPDATE_RESUME_RESULT_KIND,
   sourceUpdateResumeRequestId,
-} from '../../sourceUpdateResumeFacts';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import type { SourceUpdateRecoveryIntent } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import { loadAgentPrompt, renderTemplate } from '@closure/desktop-agent';

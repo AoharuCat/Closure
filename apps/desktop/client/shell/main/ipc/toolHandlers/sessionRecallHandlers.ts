@@ -22,8 +22,8 @@ import {
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
-import { sanitizeLcmFtsTerm, summarySuppressionState } from '../../runtime/lcm';
-import type { BetterSqliteTransactionContext } from '../../runtime/piDurable/sqliteAdapter';
+import { sanitizeLcmFtsTerm, summarySuppressionState } from '@closure/pi-runtime-host/runtime/lcm';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { previewWorkbenchDraftsForSessions } from '../../runtime/piDurable/workbenchDrafts';
 import {
   isShowcaseSandboxTarget,

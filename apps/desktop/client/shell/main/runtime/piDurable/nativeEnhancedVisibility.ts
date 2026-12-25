@@ -12,7 +12,7 @@ import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
 } from '@closure/shared-contracts';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import { nativeDecisionIdentity } from './nativeDecisionIdentity';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
 import type { createNativeEnhancedDynamicMaterial } from './nativeEnhancedDynamicMaterial';
 
 export interface SolverVisibility {

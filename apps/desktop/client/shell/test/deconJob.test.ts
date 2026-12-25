@@ -12,8 +12,8 @@ import {
   normalizeAndPinDeconScope,
   resolveJobTargetChapters,
   shouldWriteMaterialLevelP1Artifacts,
-} from '../main/decon/deconScope';
-import { estimateDeconCost } from '../main/decon/deconBudget';
+} from '@closure/creative-domains/decon/deconScope';
+import { estimateDeconCost } from '@closure/creative-domains/decon/deconBudget';
 import type { DeconPassState } from '@closure/shared-contracts';
 
 // E10.3a W2：job 状态机转移矩阵 + 双指纹失配 + pass 断点重入判定（纯函数面）。

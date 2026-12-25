@@ -58,7 +58,7 @@ import {
 import { packageBPublicationFactId } from '../narrativeTime/packageBSourceCapture';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 import { nativeSourceHash } from '../runtime/piDurable/nativeOperationTool';
-import { observeCreativeFieldBaseline } from '../runtime/researchAuthor/authorApplicationState';
+import { observeCreativeFieldBaseline } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import { loadProject } from '../sync';
 import {
   PROMISE_AUTHOR_PROPOSAL_KIND,

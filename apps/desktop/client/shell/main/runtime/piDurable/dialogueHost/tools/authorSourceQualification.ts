@@ -1,10 +1,10 @@
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { NativeToolSourceFact } from '../../../cliBridge/nativeExternalTurn';
-import { nativeEnvelopeHash } from '../../../researchAuthor/nativeToolProposal';
-import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type { NativeToolSourceFact } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { nativeEnvelopeHash } from '@closure/pi-runtime-host/runtime/researchAuthor/nativeToolProposal';
+import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   originalThinkingControl,

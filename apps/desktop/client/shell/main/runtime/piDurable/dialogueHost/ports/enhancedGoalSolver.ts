@@ -1,25 +1,25 @@
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { consumeNativeEnhancedAttempt, nativeEnhancedRole } from '../../nativeEnhancedAttempts';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { consumeNativeEnhancedAttempt, nativeEnhancedRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import {
   carrierKeyForSelection,
   withNativeEnhancedCarrierLease,
-} from '../../nativeEnhancedCarrierGuard';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCarrierGuard';
 import { createNativeEnhancedDynamicMaterial } from '../../nativeEnhancedDynamicMaterial';
 import {
   qualifyNativeEnhancedProjectFile,
   readNativeEnhancedProjectFile,
-} from '../../nativeEnhancedProjectFiles';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedProjectFiles';
 import {
   createNativeEnhancedFileQualifier,
   type SolverVisibility,
   withNativeEnhancedSolverVisibility,
 } from '../../nativeEnhancedVisibility';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import { readTurnControls } from '../../piBlobStore';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { exactToolSubset } from '../types/ownerGuards';
 import { type EnhancedCandidate, EnhancedHostStopError } from '@closure/desktop-agent';
@@ -29,7 +29,7 @@ import {
   type PiNativeEnhancedGoalRunInput,
 } from '@closure/shared-contracts';
 import { resolve } from 'node:path';
-import type { NativeEnhancedGoalHost } from '../../nativeEnhancedGoal';
+import type { NativeEnhancedGoalHost } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { ProjectHostState } from '../types/internalHostState';
 import type { PreparedEnhancedGoalRun } from './enhancedGoalPreflight';

@@ -3,9 +3,9 @@ import {
   collectWildcardEnhancedGoalViewsInTx,
   parseArchivedGoalRow,
   reconcileOrphanEnhancedGoalsInTx,
-} from '../../enhancedGoalLifecycle';
-import { nativeEnhancedGoalId } from '../../nativeEnhancedGoalStore';
-import { OPERATION_REVISION } from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/enhancedGoalLifecycle';
+import { nativeEnhancedGoalId } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import { BUILTIN_ENHANCED_GOAL_RESTORERS } from '../types/publicContracts';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
@@ -167,7 +167,7 @@ export function createEnhancedGoalResolvePorts(
           for (const row of rows) {
             const state = JSON.parse(
               row.state_json,
-            ) as import('../../nativeEnhancedGoalStore').NativeEnhancedGoalState;
+            ) as import('@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore').NativeEnhancedGoalState;
             const operation = JSON.parse(row.operation_json) as PiNativeOperationRef;
             const ref = { operation, goalKey: row.goal_key };
             const nonTerminal = !state.completed && state.stage !== 'cancelled';

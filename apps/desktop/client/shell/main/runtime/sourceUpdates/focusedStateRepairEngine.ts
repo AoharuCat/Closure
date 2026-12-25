@@ -18,11 +18,11 @@ import { syncUndercurrentSupersessionWithAmendments } from '../../db/worldSimV2R
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { resolveDefaultNativeModelRef } from '../modelGateway/modelResolution';
+import { resolveDefaultNativeModelRef } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import * as sanitizer from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
-import { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';
+import { runRoutedNativeOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import * as dryRunMod from './focusedStateRepairDryRun';
 
 export const FOCUSED_REPAIR_PROPOSAL_TTL_MS = 15 * 60 * 1000;

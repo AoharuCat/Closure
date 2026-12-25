@@ -16,7 +16,7 @@ import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPath
 import {
   PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
   createGatewayModels,
-} from '../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -33,8 +33,8 @@ import {
   markWatermarkMutatingStart,
   planRefusalTurnRollback,
   reconcileWatermarkFromTurnEntries,
-} from '../main/runtime/piDurable/dialogueHost/refusalTurnRollback';
-import { readSessionPresentationHistory } from '../main/runtime/piDurable/sessionPresentationHistory';
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { rmBestEffort } from './rmBestEffort';
 
 const tempDirs: string[] = [];

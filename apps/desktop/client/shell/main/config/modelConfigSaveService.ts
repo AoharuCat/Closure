@@ -8,7 +8,7 @@ import { getLogger } from '@closure/shell-core/logger';
 import {
   CodexConfigNotPublishedError,
   type CodexConfigPublication,
-} from '../runtime/cliBridge/codex/dedicatedPublication';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedPublication';
 import {
   codexFileIdentity,
   codexPublicationFile,

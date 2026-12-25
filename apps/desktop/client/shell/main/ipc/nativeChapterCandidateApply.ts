@@ -15,7 +15,7 @@ import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWrite
 import { nativeDialoguePorts } from '../runtime/piDurable/dialogueHostRegistry';
 import { currentNativeToolOccurrence } from '../runtime/piDurable/nativeOperationTool';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
+import { parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   nativeChapterCandidateMutation,
   readNativeChapterProjectDocumentWithSha,

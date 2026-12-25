@@ -14,7 +14,7 @@ import { assertNotShowcaseSandboxBilling } from '@closure/shell-core/core/showca
 import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { getLogger } from '@closure/shell-core/logger';
 import { runWithGuardedChatObservers } from '@closure/shell-core/model/runPhaseContext';
-import { extractSafeCliErrorInfo } from '../../runtime/cliBridge/antigravityAcpDiagnostics';
+import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
 import { runAgentStreamTurnWithCocreationHooks } from '../../runtime/cocreationRuntimeHooks';
 import { tryAutoRetainAuthorFeedbackForTurn } from '@closure/storage-engine/runtime/hindsight/authorFeedbackAutoRetain';
 import { prepareOrdinaryAuthorRunPlan } from '../../runtime/piDurable/dialogueHostRegistry';

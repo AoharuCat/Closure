@@ -30,7 +30,7 @@ vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
 }));
 
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
-import { subscribeDeepInquiryEvents } from '../../main/runtime/deepInquiry/eventBus';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   createInquiryRun,
   getInquiryRunDetail,
@@ -40,18 +40,18 @@ import {
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
-} from '../../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { DIVERGENCE_SELECTION_INSTRUCTION_PREFIX } from '../../main/runtime/deepInquiry/recursiveDagEngine';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

@@ -75,7 +75,7 @@ describe('bundled production ChatGPT OAuth admission', () => {
       vi.stubGlobal('fetch', fetcher);
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       // Native require loads the emitted CJS, not Vitest's transformed production source.
-      const bundled: typeof import('../main/auth/chatgpt/piOAuth') = requireFromTest(bundleFile);
+      const bundled: typeof import('@closure/pi-runtime-host/auth/chatgpt/piOAuth') = requireFromTest(bundleFile);
       const driver = bundled.createPiChatGPTOAuthDriver({ fetch: fetcher, openExternal });
       await expect(
         driver.login({

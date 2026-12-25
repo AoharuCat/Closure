@@ -1,4 +1,4 @@
-import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../../main/runtime/piDurable/hostSchema';
+import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { mkdtempSync } from 'node:fs';
 import { rmBestEffort } from './piDurableFixture';
@@ -15,9 +15,9 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('unexpected physical gateway');

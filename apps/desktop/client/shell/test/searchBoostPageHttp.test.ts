@@ -126,8 +126,8 @@ import {
   SearchBoostPageError,
   varyAllowsCaching,
   type SearchBoostPageCache,
-} from '../main/research/searchBoostPageService';
-import { ResearchNetworkError } from '../main/research/netFetch';
+} from '@closure/media-research/research/searchBoostPageService';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
 import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 
 const URL_A = 'https://example.com/a';

@@ -43,10 +43,10 @@ import { getRuntimeIncidentInbox } from '../main/observability/runtimeIncidentIn
 import {
   cleanupShadowBranchWorkspace,
   resolveShadowWorkspaceContext,
-} from '../main/runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import { isCardRetryActive } from '../main/runtime/deepInquiry/cardRetryManager';
-import { resolveInquiryRunTrackExecutionContext } from '../main/runtime/deepInquiry/deepInquiryDualTrackGuard';
-import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
+import { resolveInquiryRunTrackExecutionContext } from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   controlInquiryRun,
   createInquiryRun,
@@ -65,24 +65,24 @@ import {
   reportDeepInquiryPartialRunFailure,
   reportDeepReadingModelFailureIfHard,
   shouldPreserveShadowWorkspaceOnError,
-} from '../main/runtime/deepInquiry/inquiryRecoveryHelpers';
+} from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import {
   buildWorkspaceArtifactRelDir,
   sealCardDeliveryOnDisk,
   verifySealedCardOnDisk,
-} from '../main/runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { listInterruptedDeepWorkForProject } from '../main/runtime/deepInquiry/resumabilityBridge';
 import {
   closeAllDeepInquiryStores,
   closeDeepInquiryStore,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

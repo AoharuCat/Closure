@@ -92,9 +92,9 @@ import {
   listDeconCanonEntries,
   replaceDeconCanonEntries,
 } from '@closure/storage-engine/db/closure-canon';
-import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
+import { registerInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
 import { extractSourceProperNouns } from '../main/decon/p4StyleExemplars';
-import { loadDeconEntityRefsForAnonymization } from '../main/decon/deconCharacterDesignBridge';
+import { loadDeconEntityRefsForAnonymization } from '@closure/creative-domains/decon/deconCharacterDesignBridge';
 import {
   checkDeconJobFreshness,
   confirmDeconRerun,

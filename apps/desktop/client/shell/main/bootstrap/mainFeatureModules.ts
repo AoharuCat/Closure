@@ -98,8 +98,8 @@ export function buildMainFeatureModules(
           { hasAnyInflightDeconPipeline },
           { registerDeconIpc },
         ] = await Promise.all([
-          import('../decon/deconLlmCore'),
-          import('../decon/deconInflight'),
+          import('@closure/creative-domains/decon/deconLlmCore'),
+          import('@closure/creative-domains/decon/deconInflight'),
           import('../ipc/deconIpc'),
         ]);
         installDeconLlmCoreProduction();
@@ -124,7 +124,7 @@ export function buildMainFeatureModules(
           { registerImageStudioIpc },
           { registerVisualDirectorIpc },
         ] = await Promise.all([
-          import('../imageStudio/visualPipelineService'),
+          import('@closure/media-research/imageStudio/visualPipelineService'),
           import('../ipc/imageStudioIpc'),
           import('../ipc/visualDirectorIpc'),
         ]);
@@ -151,7 +151,7 @@ export function buildMainFeatureModules(
           { createDefaultTavernDecisionRunner, createDefaultTavernNovelizeTextRunner },
         ] = await Promise.all([
           import('../ipc/tavernCompatIpc'),
-          import('../runtime/tavernCompat/store'),
+          import('@closure/creative-domains/runtime/tavernCompat/store'),
         ]);
         registerTavernCompatIpc({
           getDecisionRunner: createDefaultTavernDecisionRunner,
@@ -223,7 +223,7 @@ export function buildMainFeatureModules(
       activate: async (ctx) => {
         const [{ registerDeepInquiryIpc }, { hasActiveDeepWork }] = await Promise.all([
           import('../ipc/deepInquiryIpc'),
-          import('../runtime/deepInquiry/multiOpenConcurrency'),
+          import('@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency'),
         ]);
         await deps.reconcileDeepInquiryOnce();
         ctx.registerDisposer(
@@ -252,7 +252,7 @@ export function buildMainFeatureModules(
           import('../ipc/researchConfigIpc'),
           import('../research/mineruResourcesIpc'),
           import('../research/browserHost'),
-          import('../research/managedResearchEngine'),
+          import('@closure/media-research/research/managedResearchEngine'),
         ]);
         registerBrowserResearchIpc();
         registerResearchAuthorIpc();

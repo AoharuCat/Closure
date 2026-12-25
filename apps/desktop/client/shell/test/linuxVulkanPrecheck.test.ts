@@ -4,7 +4,7 @@ import {
   checkLinuxVulkanPrecheck,
   DEFAULT_LINUX_LIBVULKAN_PATHS,
   DEFAULT_LINUX_VULKAN_ICD_DIRS,
-} from '../main/imageStudio/linuxVulkanPrecheck';
+} from '@closure/media-research/imageStudio/linuxVulkanPrecheck';
 
 function makeFsMocks(
   files: ReadonlySet<string>,

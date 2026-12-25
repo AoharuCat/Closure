@@ -26,12 +26,12 @@ import {
 import type {
   TavernDecisionRunner,
   TavernPromptNovelizeTextFn,
-} from '../runtime/tavernCompat/compiler';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler';
 import {
   createDefaultTavernDecisionRunner,
   createDefaultTavernNovelizeTextRunner,
-} from '../runtime/tavernCompat/store/novelizerModelBridge';
-import { TavernDomainAllowlistGuard, TavernSandboxManager } from '../runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
+import { TavernDomainAllowlistGuard, TavernSandboxManager } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   applySandboxedStorageMutation,
   deriveSafeTavernProjectId,
@@ -40,13 +40,13 @@ import {
   type TavernAssetStore,
   type TavernDiagnosticRingBuffer,
   type WriteProjectTavernBindingOptions,
-} from '../runtime/tavernCompat/store';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
 import {
   executeTavernMutateAsset,
   parseStSlashActions,
   persistSandboxPresetOverrides,
   type ParsedTavernSlashAction,
-} from '../runtime/tavernCompat/store/ipcAssetMutator';
+} from '@closure/creative-domains/runtime/tavernCompat/store/ipcAssetMutator';
 import {
   executeTavernCompileMatrix,
   executeTavernQuery,
@@ -54,7 +54,7 @@ import {
   executeTavernSandboxPanel,
   executeTavernSaveBinding,
   executeTavernTriggerButton,
-} from '../runtime/tavernCompat/store/ipcQueryAndAllowlist';
+} from '@closure/creative-domains/runtime/tavernCompat/store/ipcQueryAndAllowlist';
 import {
   broadcastTavernEventToWindows,
   createSandboxManagerAdapter,
@@ -66,7 +66,7 @@ import {
   type TavernSandboxController,
   type TavernSandboxPanelCallInput,
   type TavernTriggerButtonCallInput,
-} from '../runtime/tavernCompat/store/runtimeSupport';
+} from '@closure/creative-domains/runtime/tavernCompat/store/runtimeSupport';
 import {
   createDomainActionRegistrar,
   type DefineDomainActionOptions,

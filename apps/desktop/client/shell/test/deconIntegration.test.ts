@@ -88,7 +88,7 @@ import { searchCraft } from '../main/db/closureCraftRetrieval';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { runDeconPassSequence } from '../main/ipc/deconIpc';
 import { registerDeconNativeOperation } from '../main/decon/deconNativeOperation';
-import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import type { NativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { isQuoteInSpan } from '../main/decon/p1Extract';
 import {

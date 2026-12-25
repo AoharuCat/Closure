@@ -364,7 +364,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/agentImageParts.test.ts",
-      "maxLines": 1073
+      "maxLines": 1075
     },
     {
       "rule": "max-test-file-lines",
@@ -414,7 +414,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/antigravityAcpResilience.test.ts",
-      "maxLines": 837
+      "maxLines": 839
     },
     {
       "rule": "max-test-file-lines",
@@ -444,7 +444,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/antigravityNativeAdapter.test.ts",
-      "maxLines": 1263
+      "maxLines": 1267
     },
     {
       "rule": "max-test-file-lines",
@@ -459,7 +459,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/assetCardsIndexer.test.ts",
-      "maxLines": 727
+      "maxLines": 730
     },
     {
       "rule": "max-test-file-lines",
@@ -504,7 +504,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/backupScheduler.test.ts",
-      "maxLines": 774
+      "maxLines": 778
     },
     {
       "rule": "max-test-file-lines",
@@ -519,7 +519,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/chapterIndexWorkAdmission.test.ts",
-      "maxLines": 1176
+      "maxLines": 1179
     },
     {
       "rule": "max-test-file-lines",
@@ -604,27 +604,27 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureCraftCardRepository.test.ts",
-      "maxLines": 1039
+      "maxLines": 1042
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureCraftIndexer.test.ts",
-      "maxLines": 1398
+      "maxLines": 1401
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureCraftRetrieval.test.ts",
-      "maxLines": 656
+      "maxLines": 659
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureDeconRepository.test.ts",
-      "maxLines": 1907
+      "maxLines": 1910
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/closureRetrieval.test.ts",
-      "maxLines": 1120
+      "maxLines": 1123
     },
     {
       "rule": "max-test-file-lines",
@@ -659,12 +659,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/craftDistillPipeline.test.ts",
-      "maxLines": 1859
+      "maxLines": 1862
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/craftIncrementalReconcile.test.ts",
-      "maxLines": 697
+      "maxLines": 706
     },
     {
       "rule": "max-test-file-lines",
@@ -674,12 +674,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/craftRetrievalEvalGolden.test.ts",
-      "maxLines": 978
+      "maxLines": 981
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/dbProjectAndBus.test.ts",
-      "maxLines": 953
+      "maxLines": 956
     },
     {
       "rule": "max-test-file-lines",
@@ -734,7 +734,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/deconP6Craft.test.ts",
-      "maxLines": 1341
+      "maxLines": 1344
     },
     {
       "rule": "max-test-file-lines",
@@ -749,7 +749,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/deconRunHelpers.test.ts",
-      "maxLines": 896
+      "maxLines": 900
     },
     {
       "rule": "max-test-file-lines",
@@ -764,7 +764,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/deepInquiry/deepInquirySandboxAndDualTrack.test.ts",
-      "maxLines": 986
+      "maxLines": 987
     },
     {
       "rule": "max-test-file-lines",
@@ -809,7 +809,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/durableBlockedUnknownRecovery.test.ts",
-      "maxLines": 812
+      "maxLines": 815
     },
     {
       "rule": "max-test-file-lines",
@@ -819,7 +819,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/focusedStateRepairIpc.test.ts",
-      "maxLines": 1313
+      "maxLines": 1316
     },
     {
       "rule": "max-test-file-lines",
@@ -854,7 +854,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/ipcSenderBindingFailClosed.test.ts",
-      "maxLines": 614
+      "maxLines": 618
     },
     {
       "rule": "max-test-file-lines",
@@ -879,7 +879,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/localLlama.test.ts",
-      "maxLines": 781
+      "maxLines": 784
     },
     {
       "rule": "max-test-file-lines",
@@ -894,7 +894,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/localRerankContracts.test.ts",
-      "maxLines": 784
+      "maxLines": 787
     },
     {
       "rule": "max-test-file-lines",
@@ -904,7 +904,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/macosCliMcpProxy.darwin.test.ts",
-      "maxLines": 1319
+      "maxLines": 1325
     },
     {
       "rule": "max-test-file-lines",
@@ -934,12 +934,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/materialDeleteCompensation.test.ts",
-      "maxLines": 667
+      "maxLines": 670
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/materialIndexer.test.ts",
-      "maxLines": 2083
+      "maxLines": 2086
     },
     {
       "rule": "max-test-file-lines",
@@ -964,7 +964,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/model/localEmbeddingRuntime.test.ts",
-      "maxLines": 1014
+      "maxLines": 1017
     },
     {
       "rule": "max-test-file-lines",
@@ -979,7 +979,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/model/sharedRerankOwner.test.ts",
-      "maxLines": 2057
+      "maxLines": 2059
     },
     {
       "rule": "max-test-file-lines",
@@ -1044,7 +1044,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/net/systemFetch.test.ts",
-      "maxLines": 835
+      "maxLines": 848
     },
     {
       "rule": "max-test-file-lines",
@@ -1079,7 +1079,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/ownedImageProducer.test.ts",
-      "maxLines": 927
+      "maxLines": 931
     },
     {
       "rule": "max-test-file-lines",
@@ -1189,7 +1189,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/globalMaterialOwnerLifecycle.test.ts",
-      "maxLines": 1142
+      "maxLines": 1145
     },
     {
       "rule": "max-test-file-lines",
@@ -1279,7 +1279,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/piDurable/nativeCreativeFieldAdapters.test.ts",
-      "maxLines": 913
+      "maxLines": 915
     },
     {
       "rule": "max-test-file-lines",
@@ -1539,7 +1539,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/projectWorkStateAndCrossSession.test.ts",
-      "maxLines": 767
+      "maxLines": 770
     },
     {
       "rule": "max-test-file-lines",
@@ -1584,7 +1584,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/retrievalNarrativeEvidence.test.ts",
-      "maxLines": 2231
+      "maxLines": 2234
     },
     {
       "rule": "max-test-file-lines",
@@ -1604,7 +1604,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sdkNwmApplication.test.ts",
-      "maxLines": 679
+      "maxLines": 681
     },
     {
       "rule": "max-test-file-lines",
@@ -1624,7 +1624,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/searchBoostReddit.test.ts",
-      "maxLines": 1404
+      "maxLines": 1406
     },
     {
       "rule": "max-test-file-lines",
@@ -1644,7 +1644,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sessionRecallHandlers.test.ts",
-      "maxLines": 720
+      "maxLines": 723
     },
     {
       "rule": "max-test-file-lines",
@@ -1654,7 +1654,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/settingMdIndexer.test.ts",
-      "maxLines": 1600
+      "maxLines": 1603
     },
     {
       "rule": "max-test-file-lines",
@@ -1664,12 +1664,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/showcasePolicyAndDualTrack.test.ts",
-      "maxLines": 679
+      "maxLines": 683
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/showcaseSandbox.behavior.test.ts",
-      "maxLines": 1385
+      "maxLines": 1388
     },
     {
       "rule": "max-test-file-lines",
@@ -1699,7 +1699,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/studioPipelineLoopFix.test.ts",
-      "maxLines": 1243
+      "maxLines": 1249
     },
     {
       "rule": "max-test-file-lines",
@@ -1719,7 +1719,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/sync/localProjectRepository.test.ts",
-      "maxLines": 2040
+      "maxLines": 2043
     },
     {
       "rule": "max-test-file-lines",
@@ -1779,12 +1779,12 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/usageIpc.test.ts",
-      "maxLines": 1127
+      "maxLines": 1134
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/vectorSourceHandoff.test.ts",
-      "maxLines": 1405
+      "maxLines": 1409
     },
     {
       "rule": "max-test-file-lines",
@@ -1794,17 +1794,17 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/verifiedTarExtractor.test.ts",
-      "maxLines": 859
+      "maxLines": 862
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/visualRegistryPipeline.test.ts",
-      "maxLines": 1605
+      "maxLines": 1609
     },
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/visualStudioWave1bBackend.test.ts",
-      "maxLines": 954
+      "maxLines": 957
     },
     {
       "rule": "max-test-file-lines",
@@ -1814,7 +1814,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/weFixRevSec.test.ts",
-      "maxLines": 1155
+      "maxLines": 1161
     },
     {
       "rule": "max-test-file-lines",
@@ -1874,7 +1874,7 @@
     {
       "rule": "max-test-file-lines",
       "file": "apps/desktop/client/shell/test/worldStateRepository.test.ts",
-      "maxLines": 789
+      "maxLines": 792
     },
     {
       "rule": "max-test-file-lines",

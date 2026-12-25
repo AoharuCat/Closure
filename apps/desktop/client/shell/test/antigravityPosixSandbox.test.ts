@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_POSIX_SANDBOX_STDOUT_LINE_BYTES,
   startAgyPosixSandboxProcess,
-} from '../main/runtime/cliBridge/antigravityPosixSandbox';
-import type { AgyRestrictedPermit } from '../main/runtime/cliBridge/antigravityRestrictedLaunch';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityPosixSandbox';
+import type { AgyRestrictedPermit } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityRestrictedLaunch';
 
 type FakeChildHandle = {
   proc: ChildProcess;

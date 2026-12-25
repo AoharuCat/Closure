@@ -1,7 +1,7 @@
 import {
   qualifyNativeWorkbenchToolProducer,
   qualifyNativeLiveToolSnapshot,
-} from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 // Audited proof adapter: SQLite memory only; no App, provider, process or source access.
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('@closure/storage-engine/db', async (original) => {
@@ -14,15 +14,15 @@ vi.mock('@closure/storage-engine/db', async (original) => {
     },
   };
 });
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   captureWorkbenchInputOrigin,
   readWorkbenchInputOrigin,
-} from '../../main/runtime/piDurable/workbenchInputOrigin';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
-import { readExternalNativeCompletion } from '../../main/runtime/piDurable/nativeCompletionFacts';
+import { readExternalNativeCompletion } from '@closure/pi-runtime-host/runtime/piDurable/nativeCompletionFacts';
 const databases: BetterSqliteAdapter[] = [];
 afterEach(async () => {
   for (const db of databases.splice(0)) await db.close();

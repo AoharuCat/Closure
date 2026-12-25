@@ -43,7 +43,7 @@ vi.mock('node:os', async (original) => {
   const mock = { ...actual, homedir: () => fixture.home };
   return { ...mock, default: mock };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => ({
       keyId: 'fixture-key',
@@ -108,21 +108,21 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   __setNativeRoutingPortsForTest,
   runRoutedNativeOneShot,
-} from '../../main/runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   captureNativeOperation,
   captureNativeAuthorOperation,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { captureNativeModelRetry } from '../../main/runtime/piDurable/nativeModelRetry';
-import { createNativePipelineOperation } from '../../main/ipc/toolHandlers/nativePipelineOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { captureNativeModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
+import { createNativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { registerLintIpc } from '../../main/ipc/lintIpc';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
@@ -227,7 +227,7 @@ async function open(
 it('retains strict HTTP accounting when the author retries a retired pure model error', async () => {
   fixture.protocol = 'openai-compatible';
   let fail = true;
-  const requests: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
+  const requests: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
   const gateway = createGatewayModels({
     gatewayDispatch: async (call) => {
       requests.push(call);
@@ -781,7 +781,7 @@ it('admits only the exact native reader-audit node locator at two CLI responses'
 
 it('keeps the proven JSON caller on one strict HTTP response with its API output cap', async () => {
   fixture.protocol = 'openai-compatible';
-  const httpCalls: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
+  const httpCalls: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall[] = [];
   const gateway = createGatewayModels({
     gatewayDispatch: async (call) => {
       httpCalls.push(call);

@@ -19,11 +19,11 @@ import { writeChapterTool } from '../../../../agent/src/tool/write-chapter';
 import { openDurableNativeWorkflow } from '../durableGatewayNativeWorkflowFixture';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { readCurrentChapterReview as readCurrentChapterReviewState } from '../../main/runtime/piDurable/currentChapterReview';
+import { readCurrentChapterReview as readCurrentChapterReviewState } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import {
   captureNativeOperation,
   OPERATION_REVISION,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { rmBestEffort } from './piDurableFixture';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,

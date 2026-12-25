@@ -58,10 +58,10 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { rmBestEffort } from './rmBestEffort';
 
 let current: ClosureDialogueHost | undefined, root: string | undefined;

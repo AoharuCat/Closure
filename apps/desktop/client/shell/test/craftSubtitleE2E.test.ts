@@ -73,7 +73,7 @@ import { getCraftCard, listCraftCards } from '../main/db/closureCraftCardReposit
 import { getCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
-import type { NativePipelineOperation } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import type { NativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 
 // better-sqlite3 ABI gate（mirror craftDistillPipeline.test.ts）：plain-Node vitest 下 skip。
 let sqliteUsable = true;

@@ -18,8 +18,8 @@ import {
   readLocalSyncState,
   readRawTreeBlobOids,
 } from '../../main/cloudSync';
-import { writeStoredConflicts } from '../../main/cloudSync/cloudSyncMergeResolver';
-import { commitGitTree, writeRawFilesToGitTree } from '../../main/cloudSync/gitTreeCodec';
+import { writeStoredConflicts } from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
+import { commitGitTree, writeRawFilesToGitTree } from '@closure/creative-domains/cloudSync/gitTreeCodec';
 import {
   closeAllHindsightDbs,
   closeGlobalHindsightDb,

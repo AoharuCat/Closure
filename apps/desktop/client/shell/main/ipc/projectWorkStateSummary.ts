@@ -17,7 +17,7 @@ import {
   matchesAdultMaterialRef,
   payloadHasAdultOnlyContent,
 } from '../runtime/deepInquiry/inquiryGraphV20';
-import { withExistingDeepInquiryStoreReadonly } from '../runtime/deepInquiry/sqliteStore';
+import { withExistingDeepInquiryStoreReadonly } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { listBlockedGatewayClaimsForProject } from '../runtime/gatewayClaimsService';
 import { isNativeChapterChainLiveInProcess } from '../runtime/piDurable/dialogueHost/types/ownerGuards';
 import { listInterruptedChapterChainEntriesDetached } from '../runtime/piDurable/interruptedChapterChains';

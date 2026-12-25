@@ -6,7 +6,7 @@ import { join } from 'node:path';
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；恒经
 // createGatewayModels({ gatewayDispatch }) 注入脚本响应（先例：d2DialogueLanes.test.ts
 // 同形 mock——piDurable 测试族零 electron 依赖）。
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => ({
       ...ref,
@@ -31,8 +31,8 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
 import type { PiNativeOneShotInput, TextGenerationResponse } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 // ── MR-3 D5 host 级 one-shot 窗口：runNativeOneShot（interface-contract §3，修正语义）──
 //

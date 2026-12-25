@@ -38,25 +38,25 @@ import {
 } from '../../imageStudio/liveStudioDraftMirror';
 import { getLogger } from '@closure/shell-core/logger';
 import { runWithGuardedChatObservers } from '@closure/shell-core/model/runPhaseContext';
-import { prepareOriginalVisionImage, prepareVisionImage } from '../../research/visionAnalysis';
+import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import { installAntigravityCliAdapter } from '../../runtime/cliBridge/antigravityAdapter';
-import { installClaudeCodeCliAdapter } from '../../runtime/cliBridge/claudeCode/adapter';
-import { readCliBridgeConsent } from '../../runtime/cliBridge/consent';
+import { installClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
+import { readCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   getCliProviderAdapter,
   qualifyCliExecution,
-} from '../../runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { installStyleRevisionPairsChainArtifactInjector } from '../../runtime/cocreationRuntimeHooks';
-import { resolveNativeModelRefForProject } from '../../runtime/modelGateway/localOnlyAdapters';
-import * as localPolicy from '../../runtime/modelGateway/localOnlyPolicy';
-import { enrichSlotAssignment, resolveModel } from '../../runtime/modelGateway/modelResolution';
+import { resolveNativeModelRefForProject } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import * as localPolicy from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
+import { enrichSlotAssignment, resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../runtime/nativeChapterSourceReceipt';
 import { prepareOrdinaryAuthorRunPlan } from '../../runtime/piDurable/dialogueHostRegistry';
 import {
   extractOneShotPayload,
   oneShotResultToTextResponse,
   runRoutedNativePreparationOneShot,
-} from '../../runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { installAgentImagePartsCore } from '../agentImageParts';
 import { installAgentIncidentBridge } from '../agentIncidentBridge';
 import {
@@ -196,7 +196,7 @@ export function initWorkflowRuntime(getWin: () => BrowserWindow | null): {
     });
   setExecuteToolFn(executeToolImpl);
   registerBuiltinTools();
-  void import('../../runtime/deepInquiry/genreSisterTemplates')
+  void import('@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates')
     .then(({ installDefaultHermesExpertSecurityScanner }) => {
       installDefaultHermesExpertSecurityScanner();
     })
@@ -320,7 +320,7 @@ export function initWorkflowRuntime(getWin: () => BrowserWindow | null): {
         if (!projPath?.trim() || isShowcaseSandboxTarget({ projectDir: projPath })) return null;
         const [graphMod, treeMod, readMod] = await Promise.all([
           import('../../runtime/deepInquiry/inquiryGraphV20'),
-          import('../../runtime/deepInquiry/livingGapTree'),
+          import('@closure/creative-domains/runtime/deepInquiry/livingGapTree'),
           import('../../runtime/deepInquiry/readingEngine'),
         ]);
         const snapshots = graphMod.listActiveLivingGapTreesForProject({

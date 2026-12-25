@@ -1,11 +1,11 @@
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
-import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readRunBudgetFromBindingJson, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   type NativeTurnControls,
   type ProjectHostState,

@@ -29,7 +29,7 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,
@@ -52,12 +52,12 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 const physical = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
-        call: import('../../main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
 }));
-vi.mock('../../main/runtime/piDurable/modelsGateway', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/modelsGateway')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -94,7 +94,7 @@ import {
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
+import { readCurrentChapterReview } from '@closure/pi-runtime-host/runtime/piDurable/currentChapterReview';
 import { materializeChapterSummaryCore } from '../../main/db/worldStateMaterialize';
 import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 const roots: string[] = [],

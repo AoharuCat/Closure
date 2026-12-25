@@ -1,4 +1,4 @@
-import { realKeyIdOf, reportedModelIdentityOf } from '../runtime/piDurable/providerIdentity';
+import { realKeyIdOf, reportedModelIdentityOf } from '@closure/pi-runtime-host/runtime/piDurable/providerIdentity';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type {
   AgentMessageNativeOutcome,

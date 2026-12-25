@@ -44,6 +44,9 @@ const bundledWorkspaceDeps = [
   '@closure/desktop-agent',
   '@closure/shell-core',
   '@closure/storage-engine',
+  '@closure/pi-runtime-host',
+  '@closure/media-research',
+  '@closure/creative-domains',
 ];
 // Pure-JS runtime packages bundled into dist/main (tree-shaken & minified) so electron-builder
 // can prune their raw copies from app.asar/node_modules. Native/WASM/dynamic worker packages
@@ -278,7 +281,13 @@ function mediaWorkerCopyPlugin() {
     buildStart() {
       const destination = path.resolve(shellDir, 'dist', 'research-media', 'mediaWorker.mjs');
       fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.copyFileSync(path.resolve(shellDir, 'main/research/media/mediaWorker.mjs'), destination);
+      fs.copyFileSync(
+        path.resolve(
+          shellDir,
+          '../../../../packages/media-research/src/research/media/mediaWorker.mjs',
+        ),
+        destination,
+      );
     },
   };
 }
@@ -433,7 +442,7 @@ export default defineConfig(
                 index: path.resolve(shellDir, 'main/bootstrapEntry.ts'),
                 embeddingUtilityEntry: path.resolve(
                   shellDir,
-                  'main/model/localEmbedding/owner/embeddingUtilityEntry.ts',
+                  '../../../../packages/pi-runtime-host/src/model/localEmbedding/owner/embeddingUtilityEntry.ts',
                 ),
               },
               formats: ['cjs'],

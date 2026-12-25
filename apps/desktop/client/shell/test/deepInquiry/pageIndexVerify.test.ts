@@ -5,7 +5,7 @@ import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/research/visionAnalysis', () => ({
+vi.mock('@closure/media-research/research/visionAnalysis', () => ({
   runVisionAnalysis: vi.fn(),
 }));
 

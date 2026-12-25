@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -54,16 +54,16 @@ import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { closeDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { researchArchiveDependencySchema } from '@closure/shared-contracts/server';
 import { researchArchiveDependencySchema as agentDependencySchema } from '../../../../agent/src/nodes/research-archive-dependencies';
 

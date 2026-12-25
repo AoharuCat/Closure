@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import {
   bindGlobalMaterialDerivedIndexModelOwner,
   captureVectorSource,
@@ -80,7 +81,7 @@ const createMaterialNativeOperation =
   createMaterialNativeOperationRaw as unknown as typeof CreateMaterialNativeOperationFn;
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { projectWriteKey } from '@closure/storage-engine/db/projectWriteKey';
-import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import type {
   GlobalMaterialDerivedIndexInput,
   GlobalMaterialDerivedIndexAction,
@@ -198,9 +199,9 @@ import {
   LOCAL_VIDEO_FORMATS,
   type MediaLimits,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import type { LocalMediaRuntime as LocalMediaRuntimeType } from '../research/media/localMediaRuntime';
-import { defaultMediaExecutables } from '../research/media/mediaDependencies';
-import type { MediaExecutables } from '../research/media/mediaProcess';
+import type { LocalMediaRuntime as LocalMediaRuntimeType } from '@closure/media-research/research/media/localMediaRuntime';
+import { defaultMediaExecutables } from '@closure/media-research/research/media/mediaDependencies';
+import type { MediaExecutables } from '@closure/media-research/research/media/mediaProcess';
 import type { IpcMainInvokeEvent } from 'electron';
 
 // Material registration layer and dual-lane chunk indexer.
@@ -430,7 +431,7 @@ const migratedMaterialRatingScopeDbs = new WeakSet<object>();
  * Wave A1 · 根治 M-P0-06 路径 C：为 `closure_material` 幂等补齐物理 `rating_scope` 列与索引
  * （向后兼容旧库，不触碰 `db/index.ts`）。默认 `'general'`，导入/重索引按来源与内容标签保守判定。
  */
-export function ensureClosureMaterialRatingScopeColumn(db = getDb()): void {
+export function ensureClosureMaterialRatingScopeColumn(db: Database.Database = getDb()): void {
   if (migratedMaterialRatingScopeDbs.has(db)) return;
   try {
     const cols = db.prepare('PRAGMA table_info("closure_material")').all() as Array<{
@@ -1658,7 +1659,7 @@ export function captureGlobalMaterialIndexLineage(ref: SourceRef) {
 }
 // assertGlobalMaterialOwnerBinding is re-exported from ./globalMaterialOwnerRef.
 /** Synchronous seal plus existing accepted resource promises, not a second execution queue. */
-export function sealGlobalMaterialResourcesForMaintenance(): import('../runtime/piDurable/nativeRestoreAuthorWrite').NativeRestoreResourceHold {
+export function sealGlobalMaterialResourcesForMaintenance(): import('@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite').NativeRestoreResourceHold {
   globalMaintenanceSealed = true;
   const key = boundGlobalLaneKey,
     entry = laneEntry(key);

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach } from 'vitest';
-import type { RuntimeBuild } from '../../main/model/localEmbedding/types';
+import type { RuntimeBuild } from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 export const targets: Array<Pick<RuntimeBuild, 'platform' | 'arch'>> = [
   { platform: 'win32', arch: 'x64' },

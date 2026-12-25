@@ -10,13 +10,13 @@ import type {
   CliTurnInput,
   ThinkingControl,
 } from '@closure/shared-contracts';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
-import { createClaudeTurn, loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
+import { createClaudeTurn, loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 import {
   api,
   cleanup,

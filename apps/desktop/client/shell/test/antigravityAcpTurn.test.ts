@@ -18,9 +18,9 @@ import type { CliAssistantBatch, CliTurnCallbacks, CliTurnInput } from '@closure
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { nativeAgySegments } from '../../../../../packages/model-protocols/src/antigravityCli/nativeProtocol';
-import { AntigravityAcpConnectionRouter } from '../main/runtime/cliBridge/antigravityAcpClient';
-import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
-import { createAntigravityAcpMcpHttp } from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
+import { AntigravityAcpConnectionRouter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpClient';
+import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
+import { createAntigravityAcpMcpHttp } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
 import {
   ACP_MAX_TEXT_BLOCK_BYTES,
   ACP_TERMINAL_TOOL_ACK_TEXT,
@@ -29,10 +29,10 @@ import {
   createAntigravityAcpTurn,
   QUALIFIED_INPUT_TRANSFER_BYTES,
   readCommittedAcpTerminalReplies,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { SLASH_DEFUSE_MARKER } from '../main/runtime/cliBridge/antigravityAcpOutputFilter';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { SLASH_DEFUSE_MARKER } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpOutputFilter';
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
-import { resolvePostReasoningIdleTimeoutMs } from '../main/runtime/cliBridge/antigravityAcpTimeoutPolicy';
+import { resolvePostReasoningIdleTimeoutMs } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTimeoutPolicy';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 vi.mock('@closure/shell-core/logger', () => ({

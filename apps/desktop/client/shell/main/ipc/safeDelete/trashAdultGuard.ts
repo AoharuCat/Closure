@@ -8,7 +8,7 @@ import {
   isRestrictedJsonRecord,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
-import { STUDIO_STATE_RELATIVE, type StudioState } from '../../imageStudio/store';
+import { STUDIO_STATE_RELATIVE, type StudioState } from '@closure/media-research/imageStudio/store';
 import { loadProject } from '../../sync';
 import {
   collectSafeDeleteAdultScopeAsync,

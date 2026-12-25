@@ -67,9 +67,9 @@ vi.mock('../../../main/ipc/agentIpc/runLeaseRegistry', () => ({
   unregisterStreamAbortController: () => {},
   setChainRunStubSession: () => {},
 }));
-vi.mock('../../../main/runtime/modelGateway/modelResolution', async (original) => {
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
   const actual =
-    await original<typeof import('../../../main/runtime/modelGateway/modelResolution')>();
+    await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: (ref?: ModelRef) => ({
@@ -136,9 +136,9 @@ import { _setAuthorProfilePathForTest } from '../../../../../agent/src/runtime/w
 import { setExecuteToolFn } from '../../../../../agent/src/tool/remote';
 import { loadBatchRuns } from '../../../../../agent/src/tool/batch-state';
 import { openClosureDialogueHost } from '../../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../../main/runtime/piDurable/modelsGateway';
-import { currentNativePreparationContext } from '../../../main/runtime/piDurable/nativePreparationWitness';
-import { captureNativeAuthorOperation } from '../../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../../main/runtime/piDurable/nativeOrdinarySource';
 import {
   resolveProjectWorkIdentity,

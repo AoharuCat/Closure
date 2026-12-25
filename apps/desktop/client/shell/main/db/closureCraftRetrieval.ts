@@ -42,7 +42,7 @@ import {
   type RetrievalDeps,
 } from './closureRetrieval';
 import { rerankCandidates } from './closureRerank';
-import { isProjectLocalOnly, localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
+import { isProjectLocalOnly, localOnlyVectorIds } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 
 import { getLogger } from '@closure/shell-core/logger';
 

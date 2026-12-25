@@ -11,10 +11,10 @@ import {
   nativeSettingTarget,
   nativeTargetsOf,
   nativeToolSourceOf,
-} from '../../../researchAuthor/nativeToolProposal';
-import { parseNativeLiveToolOccurrence } from '../../nativeOriginalRequestWitness';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
-import { isPlainObject } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/nativeToolProposal';
+import { parseNativeLiveToolOccurrence } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   type NativeTurnControls,
   originalThinkingControl,

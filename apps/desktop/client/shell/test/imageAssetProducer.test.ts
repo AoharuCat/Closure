@@ -11,10 +11,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject, loadProject } from '../main/sync';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { createRemoteEmbeddingProvider } from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
+import type { EmbeddingInput, EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
 import {
   vectorDigest,

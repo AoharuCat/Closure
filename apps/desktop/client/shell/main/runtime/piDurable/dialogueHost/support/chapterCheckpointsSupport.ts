@@ -1,20 +1,20 @@
-import { createNativeChapterCheckpointStore } from '../../nativeChapterCheckpoint';
-import { nativeEnhancedBudgetInTx } from '../../nativeEnhancedBudget';
+import { createNativeChapterCheckpointStore } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterCheckpoint';
+import { nativeEnhancedBudgetInTx } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
 import { chapterGoalLocator } from '../../nativeEnhancedChapter';
 import {
   nativeEnhancedGoalId,
   type NativeEnhancedGoalState,
   nativeEnhancedGoalView,
   readNativeEnhancedGoalState,
-} from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   MANUAL_CHAPTER_REVISION,
   readNativeManualChapterInTx,
 } from '../../nativeManualChapterAction';
-import { OPERATION_ORIGIN_REVISION } from '../../nativeOperation';
+import { OPERATION_ORIGIN_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { assertNativeOperationToolsSettledInTx, nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   type ProjectHostState,

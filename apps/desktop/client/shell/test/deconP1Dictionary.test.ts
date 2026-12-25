@@ -64,7 +64,7 @@ import {
   startDeconJob,
   transitionDeconJob,
 } from '../main/decon/deconJob';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   DECON_P1A_CLASSIFY_MAX_TOKENS,
   buildDeconNameCandidates,

@@ -11,20 +11,20 @@ import {
   resolveAtlasSyncProposalInTx,
   stableReviewTask,
 } from '../../nativeAtlasSyncReview';
-import type { NativeEnhancedConversationReceipt } from '../../nativeEnhancedConversation';
+import type { NativeEnhancedConversationReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
 import {
   installNativeEnhancedResearchReportSchema,
   type NativeEnhancedResearchReportIntake,
   readNativeEnhancedResearchReportIntake,
   writeNativeEnhancedResearchReportIntake,
-} from '../../nativeEnhancedResearchReport';
-import { parseNativeConfiguredRole } from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedResearchReport';
+import { parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '../../nativeOperationTool';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import { readNativeResearchManifest as reopenNativeResearchManifest } from '../../nativeResearchManifest';
-import { isPlainObject } from '../../runBudget';
-import { readWorkbenchChildRound, readWorkbenchChildRoundAction } from '../../workbenchChildRounds';
-import type { DiscussionClaimOrigin } from '../../workbenchDiscussionPlans';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { readNativeResearchManifest as reopenNativeResearchManifest } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { readWorkbenchChildRound, readWorkbenchChildRoundAction } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
+import type { DiscussionClaimOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { sessionRefusal } from '../types/ownerGuards';
 import {
   atlasSyncCommandSchema,

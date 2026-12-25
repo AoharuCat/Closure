@@ -26,36 +26,36 @@ import {
   extractSafetyRefusalFromSseText,
   type TavernCarrierExecutionMetadata,
   type TavernStreamReplacedNotice,
-} from '../../main/runtime/tavernCompat/carrier';
-import { collectRegexScripts } from '../../main/runtime/tavernCompat/carrier/carrierHelpers';
-import { isEnhancedSafetyRefusalSignal } from '../../main/runtime/piDurable/nativeEnhancedSafetyFallback';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier';
+import { collectRegexScripts } from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierHelpers';
+import { isEnhancedSafetyRefusalSignal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSafetyFallback';
 import {
   MATRIX_COMPILER_RUBRIC_VERSION,
   evaluateRefusalAndEscalation,
   type TavernDecisionRunner,
-} from '../../main/runtime/tavernCompat/compiler';
-import { parseTavernPresetJson } from '../../main/runtime/tavernCompat/l1';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler';
+import { parseTavernPresetJson } from '@closure/creative-domains/runtime/tavernCompat/l1';
 import {
   TAVERN_BLINDED_TOKEN_PLACEHOLDER,
   TAVERN_VIRTUAL_BRIDGE_ORIGIN,
   type TavernBridgeLaneAdapter,
-} from '../../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   cloneDefaultTavernBinding,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
   deriveSafeTavernProjectId,
-} from '../../main/runtime/tavernCompat/store';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { captureNativeEnhancedGeneration } from '../../main/runtime/piDurable/nativeEnhancedCapture';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { captureNativeEnhancedGeneration } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   runNativeEnhancedGoal,
   type NativeEnhancedGoalHost,
-} from '../../main/runtime/piDurable/nativeEnhancedGoal';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
 import {
   sanitizeEnhancedProcessMeta,
   type NativeEnhancedGoalState,
-} from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 
 const tempDirs: string[] = [];
 

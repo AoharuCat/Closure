@@ -12,25 +12,25 @@ import {
 } from '../db/vectorIntegration';
 import { validateVector } from '@closure/storage-engine/db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
-import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
+import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 import { getLogger } from '@closure/shell-core/logger';
 import type { LocalResources } from '@closure/shell-core/core/localResources';
 import {
   createRemoteEmbeddingProvider,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
-} from './remoteEmbeddingProvider';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 import {
   ARTIFACT_FILES,
   ARTIFACT_ID,
   MODEL,
   REVISION,
 } from '@closure/storage-engine/model/localEmbedding/catalog';
-import { ArtifactStore } from './localEmbedding/artifactStore';
+import { ArtifactStore } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import {
   createTrustedEmbeddingOwner,
   type EmbeddingResidency,
-} from './localEmbedding/owner/factory';
-import { createDocumentParseRegionEmbeddingPort } from './localEmbedding/documentParseRegion';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import { createDocumentParseRegionEmbeddingPort } from '@closure/pi-runtime-host/model/localEmbedding/documentParseRegion';
 import {
   awaitPromiseWithAbort,
   computeEmbeddingSelection,
@@ -52,17 +52,17 @@ import {
   wrapEmbeddingProviderWithIdleActivity,
   wrapRerankBackendWithIdleActivity,
   type RerankerIdleCoordinationHook,
-} from './localEmbedding/idleResidencyTracker';
+} from '@closure/pi-runtime-host/model/localEmbedding/idleResidencyTracker';
 import {
   DEFAULT_LOCAL_MODEL_IDLE_UNLOAD_MS,
   createIdleUnloadController,
   resolveIdleUnloadMs,
   type IdleUnloadController,
   type IdleUnloadControllerStats,
-} from '../runtime/memorySlimming';
-import { admitEmbeddingRuntime, embeddingRuntimeCatalog } from './localEmbedding/owner/admission';
-import type { ResidencyOwner } from './localEmbedding/owner/lifecycle';
-import type { InjectedWorkerResources } from './localEmbedding/owner/transports';
+} from '@closure/pi-runtime-host/runtime/memorySlimming';
+import { admitEmbeddingRuntime, embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import type { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
+import type { InjectedWorkerResources } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 import type { LocalRerankBackend } from '@closure/shell-core/model/localReranker/types';
 export type {
   EmbeddingActivationPurpose,
@@ -1068,10 +1068,10 @@ export class EmbeddingSettings {
       let provider;
       let decodeImage: VectorIntegrationOwner['decodeImage'];
       let embedDocumentParseRegion:
-        | import('./localEmbedding/documentParseRegion').DocumentParseRegionEmbeddingPort
+        | import('@closure/pi-runtime-host/model/localEmbedding/documentParseRegion').DocumentParseRegionEmbeddingPort
         | undefined;
       let embedGlobalMaterial:
-        | import('./localEmbedding/types').GlobalMaterialEmbeddingPort
+        | import('@closure/pi-runtime-host/model/localEmbedding/types').GlobalMaterialEmbeddingPort
         | undefined;
       if (selected.backend === 'local') {
         // A runtime-only rerank host is settled before local embedding creates a

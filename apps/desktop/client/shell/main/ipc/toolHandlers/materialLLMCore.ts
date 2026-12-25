@@ -1,5 +1,5 @@
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
-import { createNativePipelineOperation } from './nativePipelineOperation';
+import { createNativePipelineOperation } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 import { installMaterialLLMCore, type MaterialGenerateText } from './materialIngest';
 
 export const MATERIAL_FALLBACK_MAX_TOKENS = 4096;

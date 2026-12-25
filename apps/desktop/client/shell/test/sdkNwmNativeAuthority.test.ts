@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PiNativeOperationOneShotInput, SdkNwmCommand } from '@closure/shared-contracts';
 import type { NarrativeReadScope } from '../main/db/narrativeReadQualification';
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
-import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import type { EmbeddingInput, EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createSdkNwmNativeAuthority } from '../main/runtime/piDurable/sdkNwmNative';
 
 const native = vi.hoisted(() => vi.fn(async () => ({ content: 'scoped answer' })));
@@ -11,7 +11,7 @@ const published = vi.hoisted(() => ({ current: undefined as VectorIntegrationOwn
 vi.mock('../main/db/vectorIntegration', () => ({
   publishedVectorIntegrationOwner: () => published.current,
 }));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedNativeOperationOneShot: native,
 }));
 

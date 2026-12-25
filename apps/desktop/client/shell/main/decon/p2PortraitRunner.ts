@@ -5,14 +5,14 @@ import type {
   DeconProgressEvent,
   DeconSpan,
 } from '@closure/shared-contracts';
-import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
+import { isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
 import {
   DeconBudgetReservationGate,
   resolveEffectiveDeconConcurrency,
   runWindowedDeconUnits,
 } from './deconConcurrencyPool';
 import { runDeconUnitWithRetry, toDeconAttemptFailure } from './deconPassUnitRunner';
-import type { DeconGenerateText } from './deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   applyDeconCostUpdate,
   checkDeconRunBoundary,
@@ -26,7 +26,7 @@ import {
   DECON_P2_CORE_PORTRAIT_LIMIT,
   partitionCoreAndMinorCharacters,
   type RankableCharacterLike,
-} from './p2TierScaling';
+} from '@closure/creative-domains/decon/p2TierScaling';
 
 export interface PortraitCharacterInput extends RankableCharacterLike {
   canonical: string;

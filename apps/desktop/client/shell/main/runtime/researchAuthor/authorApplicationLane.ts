@@ -29,7 +29,7 @@ import {
   AuthorProfileScopeRefusal,
   withAuthorProfileScope,
   qualifyAuthorProfileTarget,
-} from './authorProfileScope';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorProfileScope';
 import { appendAuthorProfileNote } from '@closure/storage-engine/fs/authorProfileStore';
 import type {
   AuthorApplyInput,
@@ -60,7 +60,7 @@ import {
   saveProject,
 } from '../../sync';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import type { ClosurePiDurableRuntime } from '../piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import {
   LeafAuthorityRefusedError,
   LeafDispatchRefusedError,
@@ -70,15 +70,15 @@ import {
 } from '@closure/shell-core/core/piDurableLeafErrors';
 import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { BetterSqliteTransactionContext } from '../piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   nativeToolSourceOf,
   nativeToolOccurrenceKey,
   NATIVE_AUTHOR_PROPOSAL_KIND,
   NATIVE_AUTHOR_SCAN_LIMIT,
-} from './nativeToolProposal';
-import { projectNativeAuthorCandidate } from './nativeProposalProjection';
-import { projectAuthorSessionPending } from './authorSessionPresentation';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/nativeToolProposal';
+import { projectNativeAuthorCandidate } from '@closure/pi-runtime-host/runtime/researchAuthor/nativeProposalProjection';
+import { projectAuthorSessionPending } from '@closure/pi-runtime-host/runtime/researchAuthor/authorSessionPresentation';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { isSafeSettingSlug } from '@closure/shell-core/core/settingSlug';
@@ -123,7 +123,7 @@ import {
   graphWithAuthorOverrides,
   type ApplyParams,
   type StaleSourceFinding,
-} from './authorApplicationState';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 // ── 进程内 lane 注册表（mirror researchMaterial 惰性解析 idiom）──
 
 const authorApplicationLanes = new Map<string, ClosureAuthorApplicationLane>();

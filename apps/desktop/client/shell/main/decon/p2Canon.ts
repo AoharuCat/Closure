@@ -16,15 +16,15 @@ import {
   listEffectiveDeconEntities as resolveOverlaidDeconEntities,
   replaceDeconCanonEntriesWithPassState,
 } from '@closure/storage-engine/db/closure-decon';
-import { resolveJobTargetChapters } from './deconScope';
-import { listEffectiveDeconEntities } from './p1ScopedStore';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
+import { listEffectiveDeconEntities } from '@closure/creative-domains/decon/p1ScopedStore';
 import {
   filterFactsToTargetChapters,
   resolveDeconP2TierQuotas,
   selectDecileBalancedScoredIndices,
   splitTimelineEventsIntoBatches,
   type DeconP2TierQuotas,
-} from './p2TierScaling';
+} from '@closure/creative-domains/decon/p2TierScaling';
 import { buildCharacterCanonEntries, runCoreCharacterPortraits } from './p2PortraitRunner';
 import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
@@ -55,7 +55,7 @@ import {
   parseJsonObjectSlice,
   type DeconGenerateSlot,
   type DeconGenerateText,
-} from './deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import { seedPendingDeconPassUnits } from './deconPassUnitRunner';
 import {
   decideDeconPassReentry,

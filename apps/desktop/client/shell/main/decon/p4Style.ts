@@ -62,9 +62,9 @@ import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
 } from '@closure/storage-engine/db/chapterHeadings';
-import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
-import { resolveJobTargetChapters } from './deconScope';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
 import { hashDeconProductOutput } from './p3Label';
 import {
   EXEMPLAR_WINDOW_MIN_CHARS,

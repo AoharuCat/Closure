@@ -45,21 +45,21 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { externalTargetMatchesSelection } from '../../main/runtime/piDurable/externalInvocationFacts';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { externalTargetMatchesSelection } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
 import {
   captureExternalAuthoritySnapshot,
   externalAuthorityMatches,
   externalAuthorityRowMatches,
   externalAuthoritySnapshotSchema,
-} from '../../main/runtime/piDurable/externalAuthoritySnapshot';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
-import { nativeSubmissionBinding } from '../../main/runtime/piDurable/boundary';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { nativeSubmissionBinding } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import {

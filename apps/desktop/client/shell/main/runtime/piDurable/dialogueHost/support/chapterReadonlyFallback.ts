@@ -4,23 +4,23 @@ import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeConfiguredRole,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { assertNativeOperationToolsSettledInTx, nativeSourceHash } from '../../nativeOperationTool';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   qualifyNativeConfiguredRoleToolProducer,
-} from '../../nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   qualifyReadonlyWriterFailure,
   WRITER_READONLY_FALLBACK_REVISION,
-} from '../../nativeWriterReadonlyFallback';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeWriterReadonlyFallback';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { THREE_TOOL_ERROR_ROUNDS } from '../../toolErrorRounds';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { THREE_TOOL_ERROR_ROUNDS } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
 import {
   type NativeTurnControls,
   type ProjectHostState,

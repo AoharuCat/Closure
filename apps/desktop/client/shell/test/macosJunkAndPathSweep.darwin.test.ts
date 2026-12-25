@@ -52,8 +52,8 @@ import { initRepo, isProtectedGitRuntimePath } from '../main/ipc/gitIpc';
 import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { searchProjectFiles } from '../main/ipc/toolHandlers/fileHandlers';
 import { extractVerifiedZipArchive } from '@closure/shell-core/tools/verifiedArtifactDownloader';
-import { importLocalCodex } from '../main/imageStudio/personalCodexImporter';
-import { installCommunityPack } from '../main/imageStudio/communityDictionaryDownloader';
+import { importLocalCodex } from '@closure/media-research/imageStudio/personalCodexImporter';
+import { installCommunityPack } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import {
   isAllowedMainWindowNavigation,
   resolveMainRendererEntry,
@@ -61,7 +61,7 @@ import {
 import {
   decodeDocumentParseArchive,
   persistDocumentParseArchive,
-} from '../main/research/documentParseArtifacts';
+} from '@closure/media-research/research/documentParseArtifacts';
 import {
   clearVolumeCaseSensitivityCacheForTest,
   normalizeScopePathForCompare,

@@ -13,9 +13,9 @@ import {
   withProjectLock,
 } from '@closure/storage-engine/fs/projectWriteLock';
 import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../main/runtime/piDurable/nativeSessionPresentationWitness';
-import { assertNoPendingNativeRestore } from '../main/runtime/piDurable/nativeRestoreReceipt';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { assertNoPendingNativeRestore } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
 
 const { handlers } = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),

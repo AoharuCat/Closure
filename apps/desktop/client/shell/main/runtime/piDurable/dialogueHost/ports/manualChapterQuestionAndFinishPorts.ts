@@ -1,4 +1,4 @@
-import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import {
   assertNativeManualChapterCurrentInTx,
   MANUAL_CHAPTER_ANSWER_KIND,
@@ -7,9 +7,9 @@ import {
   readNativeManualChapterInTx,
 } from '../../nativeManualChapterAction';
 import { MANUAL_CHAPTER_RESULT_KIND } from '../../nativeManualChapterRead';
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '../../nativeOperation';
+import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { sessionRefusal } from '../types/ownerGuards';
 import type { ConversationId } from '@earendil-works/pi-durable';
 import type { DomainPortsDeps } from './domainPortsDeps';

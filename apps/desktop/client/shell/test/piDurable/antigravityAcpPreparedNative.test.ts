@@ -16,8 +16,8 @@ import {
   type PiNativeToolCall,
   type PiNativeTurnInput,
 } from '@closure/shared-contracts';
-import type { AgyMcpRuntime } from '../../main/runtime/cliBridge/antigravityMcpRuntime';
-import type { prepareAgyAcpLaunch } from '../../main/runtime/cliBridge/antigravityAcpLaunch';
+import type { AgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
+import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 import type { BridgeSessionRecord } from '../../main/ipc/agyBridge';
 const isolated = vi.hoisted(() => ({
   home: `${process.env.TEMP ?? process.cwd()}/closure-acp-prepared-home-${process.pid}-${Date.now()}`,
@@ -37,21 +37,21 @@ vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: isolated.vector },
 }));
 
-import { createAntigravityAcpAdapter } from '../../main/runtime/cliBridge/antigravityAcpAdapter';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
 import { createAgyBridgeRegistry } from '../../main/ipc/agyBridge';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import type { NativeToolSourceFact } from '../../main/runtime/cliBridge/nativeExternalTurn';
+import type { NativeToolSourceFact } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import { acpAgent, acpMemoryWire, deferred } from '../antigravityAcpFixture';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 import { rmBestEffort } from './piDurableFixture';

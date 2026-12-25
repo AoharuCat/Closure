@@ -56,8 +56,8 @@ import {
   isRestrictedAdultRelativePath,
   normalizeComparableRelPath,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
-import { assertValidProjectAssetRelativePath } from '../main/imageStudio/visualDiskScanAuthority';
-import { captureManuscriptExportSnapshot } from '../main/fs/manuscriptExportSnapshot';
+import { assertValidProjectAssetRelativePath } from '@closure/media-research/imageStudio/visualDiskScanAuthority';
+import { captureManuscriptExportSnapshot } from '@closure/media-research/fs/manuscriptExportSnapshot';
 import { fetchClosureFile, relativeIfInside } from '../main/orisonFileProtocol';
 
 const tempDirs: string[] = [];

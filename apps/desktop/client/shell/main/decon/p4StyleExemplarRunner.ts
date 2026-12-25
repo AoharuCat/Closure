@@ -1,11 +1,11 @@
 import type { DeconCost, DeconStyleExemplarPack } from '@closure/shared-contracts';
-import { applyDeconCostUpdate } from './deconBudget';
+import { applyDeconCostUpdate } from '@closure/creative-domains/decon/deconBudget';
 import {
   DeconBudgetReservationGate,
   resolveEffectiveDeconConcurrency,
   runWindowedDeconUnits,
 } from './deconConcurrencyPool';
-import { parseJsonObjectSlice, type DeconGenerateSlot } from './deconLlmCore';
+import { parseJsonObjectSlice, type DeconGenerateSlot } from '@closure/creative-domains/decon/deconLlmCore';
 import { DeconJobGoneError, type DeconBoundaryStop, type DeconLlmCallResult } from './deconRun';
 import {
   DECON_EXEMPLAR_MAP_SYSTEM_PROMPT,

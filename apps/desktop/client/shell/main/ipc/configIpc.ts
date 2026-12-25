@@ -37,7 +37,7 @@ import { allowReadableStaticRoot } from '@closure/shell-core/core/pathGuard';
 import { getLogger } from '@closure/shell-core/logger';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import { listSystemFonts } from '@closure/shell-core/platform/systemFonts';
-import { notifyAgyAcpQuotaPolicyChanged } from '../runtime/cliBridge/antigravityAcpQuotaPolicy';
+import { notifyAgyAcpQuotaPolicyChanged } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQuotaPolicy';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   applyNativeThemeSource,
@@ -71,7 +71,7 @@ export function registerConfigIpc() {
       });
       if (picked.canceled || !picked.filePaths[0]) return null;
       const { importSelectedGoogleCredential } = await import(
-        '../runtime/piDurable/googleCredentials'
+        '@closure/pi-runtime-host/runtime/piDurable/googleCredentials'
       );
       return importSelectedGoogleCredential(picked.filePaths[0], selection);
     },

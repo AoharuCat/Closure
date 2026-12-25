@@ -53,7 +53,7 @@ vi.mock('@closure/storage-engine/model/localEmbedding/catalog', async () => {
   };
 });
 
-vi.mock('../../main/model/localReranker/catalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localReranker/catalog', async () => {
   const { createHash } = await import('node:crypto');
   return {
     GTE_MODEL: 'onnx-community/gte-multilingual-reranker-base',
@@ -75,8 +75,8 @@ import {
   ArtifactStore,
   RERANK_ARTIFACT_ID,
   assertAllowedArtifactStoreHopUrl,
-} from '../../main/model/localEmbedding/artifactStore';
-import { assertAllowedH2oDownloadHop } from '../../main/model/localLlama/h2oRangeDownload';
+} from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
+import { assertAllowedH2oDownloadHop } from '@closure/pi-runtime-host/model/localLlama/h2oRangeDownload';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 function createMockElectronRequest(

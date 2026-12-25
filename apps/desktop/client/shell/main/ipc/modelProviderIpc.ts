@@ -17,11 +17,11 @@ import {
   cliProtocolSchema,
   cliBridgeConsentValueSchema,
 } from '@closure/shared-contracts';
-import { discoverCliProvider, cancelCliProviderTurns } from '../runtime/cliBridge/providerRegistry';
-import { readCliBridgeConsent, setCliBridgeConsent } from '../runtime/cliBridge/consent';
+import { discoverCliProvider, cancelCliProviderTurns } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { readCliBridgeConsent, setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '../model/localRuntimeProbe';
+import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '@closure/pi-runtime-host/model/localRuntimeProbe';
 import { systemFetch } from '@closure/shell-core/net/systemFetch';
 
 export const BASE_URL_CHANGED_REQUIRES_SAVE_OR_KEY =

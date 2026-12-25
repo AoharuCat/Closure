@@ -3,25 +3,25 @@ import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import type { NativeOperationAttemptRow } from '../../nativeOperationUsage';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
+import type { NativeOperationAttemptRow } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { WORKBENCH_CHILD_ROUND_BUDGET_REVISION } from '../../workbenchChildRounds';
-import { readWorkbenchInputOrigin } from '../../workbenchInputOrigin';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { WORKBENCH_CHILD_ROUND_BUDGET_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
+import { readWorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 import {
   type ConfiguredOrigin,
   type NativeOwnerReadContext,
   permitsNativeMode,
   sessionRefusal,
 } from '../types/ownerGuards';
-import { cachedBindingRunBudget, readCachedBindingJson } from './bindingJsonCache';
+import { cachedBindingRunBudget, readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 import type { ExactOperationBinding } from './operationBindingSelectors';
 
 export interface UsageRootEntry extends ExactOperationBinding {

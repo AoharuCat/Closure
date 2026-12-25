@@ -23,7 +23,7 @@ vi.mock('../../main/ipc/clientIdentity', () => ({
 vi.mock('../../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: () => {
     throw new Error('recursive native routing forbidden');
   },
@@ -37,25 +37,25 @@ import {
   _setGatewayRetryPolicyForTest,
   runWithModelRetryObserver,
 } from '@closure/shell-core/model/modelRetryContext';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   PiGatewayServices,
   type ModelAttemptSettlement,
-} from '../../main/runtime/piDurable/gatewayServices';
-import { wrapModelsForAdmission } from '../../main/runtime/piDurable/models';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { wrapModelsForAdmission } from '@closure/pi-runtime-host/runtime/piDurable/models';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   PREPARATION_ORIGIN_MEMO,
   readNativePreparationFacts,
-} from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   prepareNativeModelBudget,
   type NativeModelBudgetReceipt,
-} from '../../main/runtime/piDurable/nativeModelBudget';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
+import type { PiCompactionTracker } from '@closure/pi-runtime-host/runtime/piDurable/compaction';
 import { rmBestEffort } from './piDurableFixture';
 
 const LOCATION_ERROR_BODY = JSON.stringify({

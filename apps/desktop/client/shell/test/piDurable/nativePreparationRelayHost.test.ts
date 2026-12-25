@@ -18,7 +18,7 @@ const config = vi.hoisted(() => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], visionModel: config.vision }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef): ResolvedModel => ({
       ...ref,
@@ -47,9 +47,9 @@ import {
 } from '../../main/ipc/agentImageParts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { oneShotResultToTextResponse } from '../../main/runtime/piDurable/nativeOneShotRouting';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { oneShotResultToTextResponse } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 const root = mkdtempSync(join(tmpdir(), 'native-preparation-relay-host-'));
 const hosts: ClosureDialogueHost[] = [];

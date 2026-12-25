@@ -22,12 +22,12 @@ vi.mock('../main/ipc/agyBridge', () => ({
   }),
 }));
 import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
-import { readCliBridgeConsent, setCliBridgeConsent } from '../main/runtime/cliBridge/consent';
+import { readCliBridgeConsent, setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   discoverCliProvider,
   registerCliProviderAdapter,
   qualifyCliProviderTurn,
-} from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './rmBestEffort';
 const registrations: (() => void)[] = [];
 beforeEach(() => {

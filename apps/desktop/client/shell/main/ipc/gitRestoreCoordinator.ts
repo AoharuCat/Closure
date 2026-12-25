@@ -29,11 +29,11 @@ import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAu
 import {
   createNativeRestoreWriteOwner,
   type NativeRestoreWriteOwner,
-} from '../runtime/piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   readNativeRestoreCheckpoint,
   persistNativeRestorePhase,
-} from '../runtime/piDurable/nativeRestoreReceipt';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
 import { writeNativeRestoreOriginal } from '../runtime/piDurable/nativeRestoreMaintenance';
 import {
   invalidateNativeRestoreState,
@@ -61,7 +61,7 @@ import {
 } from '../fs/sourceObserver';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { sealLegacyDurableForRestore } from '../runtime/durableGatewayFacade';
-import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
+import { closeDeepInquiryStoreForProject } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 async function drainAndCloseDeepInquiryForProject(projectPath: string): Promise<void> {
   try {
     const [ig, re] = await Promise.all([
@@ -85,7 +85,7 @@ import {
   closeProjectSqliteDatabase,
   invalidateProjectSqliteDerivedTables,
 } from '@closure/storage-engine/db/projectDatabase';
-import { clearAtlasSyncConflicts } from '../atlas/syncConflictInbox';
+import { clearAtlasSyncConflicts } from '@closure/creative-domains/atlas/syncConflictInbox';
 import { getDb } from '@closure/storage-engine/db';
 import { MENTION_SYNOPSIS_STALE_NOTE } from '@closure/storage-engine/db/mentionLedgerRepository';
 import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
@@ -108,7 +108,7 @@ import {
   type AtlasGitTransitionGateState,
   type AtlasGitTransitionReconcileSummary,
   type AtlasRestoreGateListener,
-} from '../atlas/writeGate';
+} from '@closure/creative-domains/atlas/writeGate';
 export {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,

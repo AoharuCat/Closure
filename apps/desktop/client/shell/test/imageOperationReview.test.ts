@@ -27,8 +27,8 @@ import {
   reviewImageOperationPixelsForOperation,
 } from '../main/imageStudio/imageOperationReview';
 import { isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
-import type { StudioStorePorts } from '../main/imageStudio/store';
-import { prepareOriginalVisionImage, prepareVisionImage } from '../main/research/visionAnalysis';
+import type { StudioStorePorts } from '@closure/media-research/imageStudio/store';
+import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {

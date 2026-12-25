@@ -41,34 +41,37 @@ import {
   discoverExternalMcpConfigs,
   redactExternalMcpEnvKeys,
   sanitizeExternalMcpUrl,
-} from '../main/mcp/externalConfigDiscovery';
-import { isLocalLoopbackProviderUrl, probeLocalRuntimes } from '../main/model/localRuntimeProbe';
-import { _setProcTreeDepsForTest, snapshotProcesses } from '../main/mcp/procTree';
-import { createScopedMcpFetch } from '../main/mcp/scopedFetch';
+} from '@closure/pi-runtime-host/mcp/externalConfigDiscovery';
+import {
+  isLocalLoopbackProviderUrl,
+  probeLocalRuntimes,
+} from '@closure/pi-runtime-host/model/localRuntimeProbe';
+import { _setProcTreeDepsForTest, snapshotProcesses } from '@closure/pi-runtime-host/mcp/procTree';
+import { createScopedMcpFetch } from '@closure/pi-runtime-host/mcp/scopedFetch';
 import { systemFetch } from '@closure/shell-core/net/systemFetch';
 import {
   claudeEnvironment,
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { resolveCodexCommand } from '../main/runtime/cliBridge/codex/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { resolveCodexCommand } from '@closure/pi-runtime-host/runtime/cliBridge/codex/process';
 import {
   createCodexProfile,
   resolveCodexAuthenticationReference,
-} from '../main/runtime/cliBridge/codex/profile';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import {
   defaultAgyExecutableCandidates,
   knownLocations,
-} from '../main/runtime/cliBridge/antigravityCatalog';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityCatalog';
 import {
   resolveAntigravityOutboundProxy,
   resolveAntigravityProxyEnvironment,
-} from '../main/runtime/cliBridge/antigravityProxy';
-import { startAgyPosixSandboxProcess } from '../main/runtime/cliBridge/antigravityPosixSandbox';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityProxy';
+import { startAgyPosixSandboxProcess } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityPosixSandbox';
 import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
-import { probeAntigravityAcpCli } from '../main/runtime/cliBridge/antigravityAcpBinaryContract';
+import { probeAntigravityAcpCli } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpBinaryContract';
 import { bridgePipeName } from '../main/ipc/agyBridge';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   generateEmbeddings,
   getInsecureDispatcher,
@@ -1270,7 +1273,10 @@ describe('Wave A1 macOS CLI / MCP / Proxy / Local Runtime adaptation (mocked dar
         'utf8',
       );
       const agyLaunchSrc = await readFile(
-        path.resolve(__dirname, '../main/runtime/cliBridge/antigravityLaunch.ts'),
+        path.resolve(
+          __dirname,
+          '../../../../../packages/pi-runtime-host/src/runtime/cliBridge/antigravityLaunch.ts',
+        ),
         'utf8',
       );
       expect(agyBridgeSrc).toContain('chmodSync(record.pipeName, 0o600)');

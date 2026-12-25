@@ -115,13 +115,13 @@ import {
 import {
   formatLandingExecutionReportMarkdown,
   projectLandingExecutionReportArtifacts,
-} from '../../runtime/deepInquiry/markdownProjector';
+} from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   isDeepInquiryStoreOpen,
   type StoredApplyPlanCandidate,
-} from '../../runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import {
   discardDeepInquiryBranch,
   dryRunDeepInquiryBranchMergeForTrack,
@@ -130,8 +130,8 @@ import {
   hasBranchAdultRestrictedValue,
   redactBranchReportForDualTrack,
 } from '../../runtime/deepInquiry/branchMergeCoordinator';
-import { formatConflictLineWithWindow } from '../../runtime/deepInquiry/branchTextMergeAdapter';
-import { emitDeepInquiryEvent } from '../../runtime/deepInquiry/eventBus';
+import { formatConflictLineWithWindow } from '@closure/creative-domains/runtime/deepInquiry/branchTextMergeAdapter';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { publishDerivedSourceFileBestEffort } from '../projectFileIpc';
 import {

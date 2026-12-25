@@ -1,16 +1,16 @@
 import { qualifySource } from '../../../../fs/sourceObserver';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { assertNativeEnhancedAuthorAction } from '../../nativeEnhancedAuthorAction';
-import { addNativeEnhancedBudgetInTx } from '../../nativeEnhancedBudget';
-import { assertNativeEnhancedDecisionModelsCurrent } from '../../nativeEnhancedCapture';
+import { assertNativeEnhancedAuthorAction } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAuthorAction';
+import { addNativeEnhancedBudgetInTx } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedBudget';
+import { assertNativeEnhancedDecisionModelsCurrent } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   nativeEnhancedGoalId,
   nativeEnhancedGoalView,
   readNativeEnhancedGoalState,
   writeNativeEnhancedGoalState,
-} from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { Json } from '@closure/shared-contracts';
 import type { DomainPortsDeps } from './domainPortsDeps';
 import type { DialogueHostAllPorts } from '../types/publicContracts';

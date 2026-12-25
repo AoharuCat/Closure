@@ -51,7 +51,7 @@ import {
   getDeconPassState,
   upsertDeconJob,
 } from '@closure/storage-engine/db/closure-decon';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   DECON_LLM_RETRY_ESCALATE,
   DECON_MATERIAL_FAILED_STREAK,

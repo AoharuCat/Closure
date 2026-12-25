@@ -8,12 +8,12 @@ import {
   exportHindsightToJsonl,
   importHindsightFromJsonl,
   mergeHindsightJsonl,
-} from '../../main/cloudSync/hindsightJsonlCodec';
+} from '@closure/creative-domains/cloudSync/hindsightJsonlCodec';
 import {
   exportProjectSwipesMap,
   mergeAndWriteChapterSwipesJson,
   mergeChapterSwipesSnapshots,
-} from '../../main/cloudSync/swipesSyncCodec';
+} from '@closure/creative-domains/cloudSync/swipesSyncCodec';
 import { initHindsightSchema } from '@closure/storage-engine/runtime/hindsight/schema';
 
 const tempDirs: string[] = [];

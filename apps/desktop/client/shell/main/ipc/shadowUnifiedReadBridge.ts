@@ -21,7 +21,7 @@ import {
   setExecuteToolFn,
   type ToolContext,
 } from '@closure/desktop-agent';
-import type { ShadowWorkspaceRegistration } from '../runtime/deepInquiry/branchShadowWorkspace';
+import type { ShadowWorkspaceRegistration } from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxReadonlyError,

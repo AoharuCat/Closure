@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "artifact": "visual-dictionary.sqlite",
-  "dbSizeBytes": 36487168,
-  "dbSha256": "cf13fa0c9bc186a35d33d5d55684edcab62074e0acd7aa812f0610c0033903e9",
+  "dbSizeBytes": 36478976,
+  "dbSha256": "628155acf148f26f7f3e5ff8a059f1d7e8d745708fe9e1a3ddffbdba4a95dd5b",
   "sources": {
     "dsoCsvPresent": true,
     "dsoGroupsPresent": true,
@@ -25,20 +25,20 @@
     }
   },
   "counts": {
-    "tagsTotal": 52689,
-    "tagsGeneral": 47037,
+    "tagsTotal": 52654,
+    "tagsGeneral": 47002,
     "tagsAdultOnly": 5652,
     "tagsByCategoryGeneral": {
-      "Identity": 26245,
-      "Unsorted": 15275,
-      "Environment": 1447,
-      "Clothing": 1380,
-      "Action": 1150,
-      "Body": 768,
-      "Composition": 321,
-      "StyleQuality": 235,
-      "ArtistEra": 164,
-      "Subject": 52
+      "Identity": 26240,
+      "Unsorted": 15321,
+      "Environment": 1423,
+      "Clothing": 1369,
+      "Action": 1138,
+      "Body": 757,
+      "Composition": 317,
+      "StyleQuality": 227,
+      "ArtistEra": 161,
+      "Subject": 49
     },
     "recipesTotal": 15,
     "recipesGeneral": 15,

@@ -12,12 +12,12 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { rmBestEffort } from './piDurableFixture';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => {
       throw new Error('fixture must resolve only its declared models');

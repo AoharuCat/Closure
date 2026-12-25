@@ -42,17 +42,17 @@ import {
   assertEmbeddingLoadAllowed,
   embeddingAllowedForProject,
   localOnlyVectorIds,
-} from '../main/model/embeddingLocalOnlyGuard';
-import { resolveConfiguredImageTargetStrict } from '../main/imageStudio/visualPipelineExecutionHelpers';
+} from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
+import { resolveConfiguredImageTargetStrict } from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
 import {
   LocalOnlyModelBlockedError,
   ModelResolutionError,
-} from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   createDefaultTavernDecisionRunner,
   selectTavernNovelizeModelRef,
-} from '../main/runtime/tavernCompat/store/novelizerModelBridge';
-import { isAsrCapableApiKey } from '../main/research/media/asrTranscribe';
+} from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
+import { isAsrCapableApiKey } from '@closure/media-research/research/media/asrTranscribe';
 import { rerankCandidates } from '../main/db/closureRerank';
 
 const LOCAL_PROJECT = 'C:/projects/local-only';

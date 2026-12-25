@@ -28,7 +28,7 @@ import {
 import { evaluateProjectPreWriteReadiness } from '../main/ipc/closureChainIpc';
 import { creativeBriefUpdateHandler } from '../main/ipc/toolHandlers/creativeBriefHandlers';
 import { sceneGraphUpdateHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
-import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
+import { extractSafeCliErrorInfo } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
 import {
   applyClosurePiHostSchema,
   BetterSqliteAdapter,

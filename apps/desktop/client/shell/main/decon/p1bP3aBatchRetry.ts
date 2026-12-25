@@ -21,8 +21,8 @@ import {
   DECON_P1B_P3A_BATCH_SYSTEM_PROMPT,
   buildBatchPrevWindow,
   type BatchPairStatsDelta,
-} from './deconBatchPlan';
-import { DECON_CHARS_PER_TOKEN } from './deconBudget';
+} from '@closure/creative-domains/decon/deconBatchPlan';
+import { DECON_CHARS_PER_TOKEN } from '@closure/creative-domains/decon/deconBudget';
 import type { DeconUnitExecContext } from './deconConcurrencyPool';
 import {
   classifyDeconUnitError,
@@ -30,7 +30,7 @@ import {
   sleepWithDeconAbort,
 } from './deconErrorClassifier';
 import { hashDeconFactsOutput } from './deconJob';
-import type { DeconGenerateText } from './deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { runDeconUnitWithRetry } from './deconPassUnitRunner';
 import {
   DeconJobGoneError,

@@ -24,7 +24,7 @@ import {
   wouldExceedDeconBudget,
   type DeconCallCostDelta,
   type DeconCostUpdatePayload,
-} from './deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 export { applyDeconCostUpdate, type DeconCallCostDelta, type DeconCostUpdatePayload };
 import { transitionDeconJob, extractMaterialId } from './deconJob';
 import {
@@ -33,14 +33,14 @@ import {
   getMaterialRow,
 } from '../db/materialIndexer';
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
-import type { DeconGenerateSlot, DeconGenerateText } from './deconLlmCore';
+import type { DeconGenerateSlot, DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 
 export {
   cancelInflightDeconPipeline,
   isDeconPipelineInflight,
   registerInflightDeconPipeline,
   type DeconPipelineHandle,
-} from './deconInflight';
+} from '@closure/creative-domains/decon/deconInflight';
 
 export function deconErrMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

@@ -1,21 +1,21 @@
 import { resolveEnhancedConfigForSessionTrack } from '../../../../ipc/dualTrackShellHelpers';
-import { createNativeContentRatingStore } from '../../nativeContentRatingStore';
+import { createNativeContentRatingStore } from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingStore';
 import {
   createNativeEnhancedClassification,
   evaluateNativePreflightSources,
   resolveNativeEnhancedClassificationPolicy,
 } from '../../nativeEnhancedClassification';
-import type { NativeEnhancedConversationReceipt } from '../../nativeEnhancedConversation';
-import { nativeEnhancedDecisionOperationId } from '../../nativeEnhancedDecisionAdmission';
+import type { NativeEnhancedConversationReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { nativeEnhancedDecisionOperationId } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionAdmission';
 import {
   type NativeEnhancedGoalState,
   readNativeEnhancedGoalState,
-} from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   classifyNativeEnhancedInputMedia,
   prepareNativeEnhancedMedia,
 } from '../../nativeEnhancedMedia';
-import type { NativeOperationSnapshot } from '../../nativeOperation';
+import type { NativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import type {
   EnhancedPreflightOutcome,

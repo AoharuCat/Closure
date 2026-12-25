@@ -1,10 +1,10 @@
 import { readChapterSource } from '../../../../db/chapterChunkIndexer';
 import { latestWorldGeneration } from '../../../../db/worldStateRepository';
 import type { NativeChapterSourceOccurrenceRow } from '../../../nativeChapterSourceReceipt';
-import { createSourceUpdateEnhancedConsumer } from '../../../sourceUpdates/sourceUpdateEnhancedConsumer';
-import { consumeNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
+import { createSourceUpdateEnhancedConsumer } from '@closure/pi-runtime-host/runtime/sourceUpdates/sourceUpdateEnhancedConsumer';
+import { consumeNativeEnhancedAttempt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import { readNativeEnhancedChapterMaterial } from '../../nativeEnhancedChapter';
-import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   NATIVE_TOOL_PRODUCER_REVISION,
   nativeSourceHash,
@@ -12,9 +12,9 @@ import {
   nativeToolSessionId,
   parseNativeToolProducer,
 } from '../../nativeOperationTool';
-import { isPlainObject } from '../../runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readNativeSourceUpdateInTx, sourceUpdatePromptVariables } from '../../sourceUpdateActions';
-import { readSourceUpdateActionHistoryInTx } from '../../sourceUpdateResumeFacts';
+import { readSourceUpdateActionHistoryInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import type { ProjectHostState } from '../types/internalHostState';
 import {
   extractJson,

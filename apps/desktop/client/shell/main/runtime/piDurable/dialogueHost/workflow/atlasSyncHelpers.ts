@@ -10,11 +10,11 @@ import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   captureNativeOriginalRequestRecord,
   type NativeOriginalRequestBookend,
-} from '../../nativeOriginalRequestBookend';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
-} from '../../nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { PiNativeLiveToolOccurrence, PiNativeOperationRef } from '@closure/shared-contracts';
 import { resolve } from 'node:path';
 import type { HostKernel } from '../kernel/kernelSessionMappings';

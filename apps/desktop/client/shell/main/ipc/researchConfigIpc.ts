@@ -29,17 +29,17 @@ import {
   probeDocParser,
   readDocParserV2View,
   resolveEffectiveDocParserV2View,
-} from '../research/docParserConfigV2';
-import { documentParserLocalCapability } from '../research/documentParserRuntime';
+} from '@closure/media-research/research/docParserConfigV2';
+import { documentParserLocalCapability } from '@closure/media-research/research/documentParserRuntime';
 import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
-import { probePlatformNativeOcrCapability } from '../research/nativeOcr';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
+import { probePlatformNativeOcrCapability } from '@closure/media-research/research/nativeOcr';
 import {
   MANAGED_TOOL_SET_PATH_REQUIRES_PICKER_ERROR,
   getManagedToolsStatus,
   runManagedToolAction,
   subscribeManagedToolsProgress,
-} from '../research/managedTools';
+} from '@closure/media-research/research/managedTools';
 import { getLogger } from '@closure/shell-core/logger';
 import { getSenderWatchedProjectDir } from '@closure/shell-core/core/watchedProjectRegistry';
 import { assertSafePath } from '@closure/shell-core/core/pathGuard';
@@ -66,10 +66,10 @@ import {
   readSearchConfig,
   readSearchConfigForView,
   writeSearchConfig,
-} from '../research/searchConfig';
-import { strictXSecretCodec, validateGrokSessionJson } from '../research/searchBoostXAuth';
-import { WIKI_SITE_PRESETS } from '../research/wikiSites';
-import { canaryProbeVision } from '../research/visionAnalysis';
+} from '@closure/media-research/research/searchConfig';
+import { strictXSecretCodec, validateGrokSessionJson } from '@closure/media-research/research/searchBoostXAuth';
+import { WIKI_SITE_PRESETS } from '@closure/media-research/research/wikiSites';
+import { canaryProbeVision } from '@closure/media-research/research/visionAnalysis';
 
 /**
  * Three-state key sentinel (P6, CR 2026-08-15): `null` = explicit CLEAR (the

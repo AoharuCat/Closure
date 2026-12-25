@@ -17,8 +17,8 @@ import {
 } from '@closure/shared-contracts';
 import { writeRequestTimeoutPolicySidecar } from '@closure/shell-core/ipc/requestTimeoutPolicyStore';
 import { getLogger } from '@closure/shell-core/logger';
-import type { CodexConfigPublication } from '../runtime/cliBridge/codex/dedicatedPublication';
-import { invalidateCliDiscoveryCache } from '../runtime/cliBridge/providerRegistry';
+import type { CodexConfigPublication } from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedPublication';
+import { invalidateCliDiscoveryCache } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { writeVaultFileSync } from '@closure/shell-core/security/strictSecretVault';
 import {
   codexDeletionWitness,

@@ -3,7 +3,7 @@ import type { ResolvedModel } from '@closure/shared-contracts';
 import { rerank } from '@closure/model-protocols';
 import { getLogger } from '@closure/shell-core/logger';
 import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
-import type { LocalRerankerProvider } from '../model/localReranker/provider';
+import type { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import {
   GTE_RECIPE,
   waitForRerank,
@@ -19,7 +19,7 @@ import {
   RERANK_QUERY_CHAR_LIMIT,
   RERANK_SOURCE_CHAR_LIMIT,
 } from '@closure/shell-core/model/localReranker/windows';
-import { LocalEmbeddingError } from '../model/localEmbedding/types';
+import { LocalEmbeddingError } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import {
   isProjectIdLocalOnly,
   isProjectLocalOnly,

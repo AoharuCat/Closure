@@ -11,8 +11,8 @@ import { getWorldSubject } from '../../main/db/worldStateRepository';
 import { getDb } from '@closure/storage-engine/db';
 import { readNativeSourceUpdateInTx } from '../../main/runtime/piDurable/sourceUpdateActions';
 import { reconstructNativeSourceUpdateWorld } from '../../main/runtime/piDurable/sourceUpdateWorld';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 
 afterEach(async () => {
   await disposeNativeAxisCompletionFixtures();

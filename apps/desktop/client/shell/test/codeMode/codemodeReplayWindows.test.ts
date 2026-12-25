@@ -7,8 +7,8 @@ import {
   readCodeModeRun,
   resolveCodeModeBudgets,
   runCodeModeScript,
-} from '../../main/runtime/codeMode';
-import type { CodeModeLeafReply } from '../../main/runtime/codeMode';
+} from '@closure/pi-runtime-host/runtime/codeMode';
+import type { CodeModeLeafReply } from '@closure/pi-runtime-host/runtime/codeMode';
 import type { Json } from '@closure/shared-contracts';
 import {
   CODEMODE_TEST_ACTOR,

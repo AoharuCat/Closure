@@ -7,7 +7,7 @@ import type {
   ResolvedModel,
 } from '@closure/shared-contracts';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
-import { qualifyCliExecution } from '../main/runtime/cliBridge/providerRegistry';
+import { qualifyCliExecution } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { createAntigravityCliAdapter } from '../main/runtime/cliBridge/antigravityAdapter';
 
 const capabilities: CliCapabilities = {

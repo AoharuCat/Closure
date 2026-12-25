@@ -1,7 +1,7 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { resolveAssignmentProviderId } from '../../modelsGateway';
-import { mapThinkingLevel, resolveEffectiveTurnThinking } from '../turnThinkingControl';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { mapThinkingLevel, resolveEffectiveTurnThinking } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
 import type { ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { isCliProtocol } from '@closure/shared-contracts';
 import type { HostKernel } from '../kernel/kernelSessionMappings';

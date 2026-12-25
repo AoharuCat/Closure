@@ -9,7 +9,7 @@ import {
   createLocalResources,
 } from '@closure/shell-core/core/localResources';
 import { ARTIFACT_FILES } from '@closure/storage-engine/model/localEmbedding/catalog';
-import { verifyArtifactDirectory } from '../../main/model/localEmbedding/artifacts';
+import { verifyArtifactDirectory } from '@closure/pi-runtime-host/model/localEmbedding/artifacts';
 import {
   createRecipe,
   describeEmbeddingRecipe,
@@ -21,12 +21,12 @@ import {
   normalizeVectors,
   snapshotInputs,
   inputFingerprint,
-} from '../../main/model/localEmbedding/recipe';
-import { LocalEmbeddingRuntime } from '../../main/model/localEmbedding/runtime';
+} from '@closure/pi-runtime-host/model/localEmbedding/recipe';
+import { LocalEmbeddingRuntime } from '@closure/pi-runtime-host/model/localEmbedding/runtime';
 import {
   LocalEmbeddingProvider,
   describeEmbeddingRecipeChange,
-} from '../../main/model/localEmbedding/provider';
+} from '@closure/pi-runtime-host/model/localEmbedding/provider';
 import {
   LocalEmbeddingError,
   type BackendSession,
@@ -34,7 +34,7 @@ import {
   type EmbeddingInput,
   type EmbeddingRequestContext,
   type LocalEmbeddingSelection,
-} from '../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

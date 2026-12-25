@@ -15,8 +15,8 @@ import {
   runExplicitModelCapabilityProbe,
   saveModelCapabilityProbeProfile,
   type ModelCapabilityProbeDispatcher,
-} from '../main/runtime/modelGateway/modelCapabilityProbeService';
-import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelCapabilityProbeService';
+import { LocalOnlyModelBlockedError } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import { ShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const tempRoots: string[] = [];

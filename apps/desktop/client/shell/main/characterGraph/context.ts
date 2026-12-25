@@ -51,8 +51,8 @@ import {
   stripRestrictedTextBlocks,
 } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { readNativeChapterProjectDocumentWithShaReadonly } from '../runtime/nativeChapterSourceReceipt';
-import { narrowDualTrackDocSchema, narrowGraphContextDocSchema } from './readonlyGraphState';
-import { graphSelectionProjection } from './selectionIdentity';
+import { narrowDualTrackDocSchema, narrowGraphContextDocSchema } from '@closure/creative-domains/characterGraph/readonlyGraphState';
+import { graphSelectionProjection } from '@closure/creative-domains/characterGraph/selectionIdentity';
 
 export const CHARACTER_GRAPH_LIMITS = Object.freeze({
   maxAnchors: 8,

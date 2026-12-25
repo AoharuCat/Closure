@@ -1,10 +1,10 @@
-import { EXTERNAL_USAGE } from '../../../cliBridge/nativeExternalTurn';
-import { PLAN_BINDING_REVISION } from '../../chatgptPlanNative';
-import { externalTargetMatchesSelection } from '../../externalInvocationFacts';
-import { realKeyIdOf, resolveAssignmentProviderId } from '../../modelsGateway';
-import { readExternalNativeCompletion } from '../../nativeCompletionFacts';
-import { qualifyNativeOriginalAnswer } from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
+import { EXTERNAL_USAGE } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { PLAN_BINDING_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import { externalTargetMatchesSelection } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { realKeyIdOf, resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { readExternalNativeCompletion } from '@closure/pi-runtime-host/runtime/piDurable/nativeCompletionFacts';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import {
   type GenerateFallbackEntry,

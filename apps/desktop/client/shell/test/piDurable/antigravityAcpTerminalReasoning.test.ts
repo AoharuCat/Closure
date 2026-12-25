@@ -23,7 +23,7 @@ const externalBoundaries = vi.hoisted(() => ({
 vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: externalBoundaries.vectorOpen },
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('ACP terminal reasoning fixture forbids HTTP dispatch');
@@ -43,8 +43,8 @@ vi.mock('../../main/ipc/toolExecution', () => ({
 }));
 
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
-import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createAntigravityAcpTurn } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -52,7 +52,7 @@ import {
 import {
   createGatewayModels,
   mapTranscriptToWire,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { acpAgent, acpMemoryWire } from '../antigravityAcpFixture';
 import { rmBestEffort } from './piDurableFixture';
 

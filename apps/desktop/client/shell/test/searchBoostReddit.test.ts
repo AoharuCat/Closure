@@ -50,8 +50,8 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: (s: string) => s,
   decrypt: (s: string) => s,
 }));
-vi.mock('../main/research/searchConfig', async (original) => ({
-  ...(await original<typeof import('../main/research/searchConfig')>()),
+vi.mock('@closure/media-research/research/searchConfig', async (original) => ({
+  ...(await original<typeof import('@closure/media-research/research/searchConfig')>()),
   readSearchConfig: () => state.config,
 }));
 
@@ -63,11 +63,11 @@ import {
   normalizeMoreNode,
   assembleRedditThread,
   REDDIT_MAX_ASSEMBLY_COMMENTS,
-} from '../main/research/searchBoostRedditModel';
+} from '@closure/media-research/research/searchBoostRedditModel';
 import {
   rateResetDeadlineMs,
   resetRedditQueueForTest,
-} from '../main/research/searchBoostRedditArchive';
+} from '@closure/media-research/research/searchBoostRedditArchive';
 import {
   runRedditSearch,
   runRedditRead,
@@ -77,10 +77,10 @@ import {
   walkRedditTree,
   REDDIT_TREE_VISIT_LIMIT,
   type RedditReadOutcome,
-} from '../main/research/searchBoostRedditRunner';
-import { createSearchBoostRunBounds } from '../main/research/searchBoostTransport';
-import { resetSearchBoostFlightsForTest } from '../main/research/searchBoostRunner';
-import { __resetPageHostGateForTests } from '../main/research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostRedditRunner';
+import { createSearchBoostRunBounds } from '@closure/media-research/research/searchBoostTransport';
+import { resetSearchBoostFlightsForTest } from '@closure/media-research/research/searchBoostRunner';
+import { __resetPageHostGateForTests } from '@closure/media-research/research/searchBoostPageService';
 import { EngineGate } from '@closure/shell-core/research/netGuard';
 import { createWebSearchHandler, webSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWebFetchHandler, webFetchHandler } from '../main/ipc/toolHandlers/fetchHandlers';

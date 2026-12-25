@@ -58,7 +58,7 @@ import {
   DECON_P4_STYLE_FIXED_TOKENS,
   estimateDeconCost,
   validateDeconDimensions,
-} from '../main/decon/deconBudget';
+} from '@closure/creative-domains/decon/deconBudget';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import { pickStyleExemplarsWithLlm } from '../main/decon/p4StyleExemplars';
 import { runDeconP4Style } from '../main/decon/p4Style';

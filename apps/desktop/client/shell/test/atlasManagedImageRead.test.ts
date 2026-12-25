@@ -10,7 +10,7 @@ import {
   readManagedAtlasAssets,
   type AtlasFileCapture,
   type AtlasImageDecoder,
-} from '../main/atlas/managedAssets';
+} from '@closure/creative-domains/atlas/managedAssets';
 
 const observed = vi.hoisted(() => ({ opened: [] as string[] }));
 vi.mock('node:fs', async (importOriginal) => {

@@ -19,7 +19,7 @@ import {
   createRefusalRetryBudget,
   type RefusalRetryBudget,
   type RefusalRetryStage,
-} from '../../tavernCompat/carrier/carrierTypes';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierTypes';
 import {
   REFUSAL_ROLLBACK_OMIT_KIND,
   buildPostWriteContinuationAnchor,
@@ -37,7 +37,7 @@ import {
   streamReplacedBudgetKey,
   type TurnEntryLike,
   type TurnMutationWatermark,
-} from './refusalTurnRollback';
+} from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/refusalTurnRollback';
 import type { ProjectHostState, TurnOutcome } from './types/internalHostState';
 
 export { isLikelyReadonlyToolName, isReadonlyToolCall };

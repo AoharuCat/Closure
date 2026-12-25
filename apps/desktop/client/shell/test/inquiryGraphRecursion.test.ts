@@ -32,7 +32,7 @@ vi.mock('@closure/storage-engine/db/projectRepository', () => ({
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   applyInquiryPlanChange,
   controlInquiryRun,
@@ -53,7 +53,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   closeAllDeepInquiryStores,
   closeDeepInquiryStoreForProject,
@@ -62,7 +62,7 @@ import {
   hasInquiryDbOnDisk,
   INQUIRY_DB_USER_VERSION,
   resolveInquiryDbPath,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

@@ -57,10 +57,10 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { currentNativeToolOccurrence } from '../../main/runtime/piDurable/nativeOperationTool';
-import { qualifyNativeOriginalAnswer } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 
 const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const ref = { keyId: 'arc-test-http', modelId: 'TEST-arc-read' };

@@ -27,7 +27,7 @@ import {
   shinglesOf,
   withAttachmentMetaLock,
   type AttachmentMetaEntry,
-} from '../main/research/attachmentMeta';
+} from '@closure/media-research/research/attachmentMeta';
 import { rmBestEffort } from './rmBestEffort';
 
 // ── Fixtures ──

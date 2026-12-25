@@ -1,7 +1,7 @@
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { ATLAS_STEP_REVISION } from '../../atlasHostProxy';
-import { consumeNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
-import { readNativeEnhancedResearchReportIntake } from '../../nativeEnhancedResearchReport';
+import { consumeNativeEnhancedAttempt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import { readNativeEnhancedResearchReportIntake } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedResearchReport';
 import {
   type NativeConfiguredRole,
   type NativeOperationSnapshot,
@@ -12,10 +12,10 @@ import {
   parseNativeOperationSnapshot,
   serializeNativeOperationSnapshotWithBlobs,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeToolManifest as captureToolManifest } from '../../nativeOperationTool';
-import { stagePendingPiBlobs } from '../../piBlobStore';
-import type { DiscussionExecutionBudget } from '../../workbenchDiscussionPlans';
+import { stagePendingPiBlobs } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import type { DiscussionExecutionBudget } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { canonicalizeToolSubset, permitsNativeMode, sessionRefusal } from '../types/ownerGuards';
 import type {

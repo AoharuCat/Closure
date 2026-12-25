@@ -3,11 +3,11 @@ import type {
   SdkNwmCallbackResult,
 } from '@closure/shared-contracts';
 import type { VectorEmbeddingProvider } from '../db/vectorIntegration';
-import type { EmbeddingRequestContext } from '../model/localEmbedding/types';
+import type { EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import type { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { validateVector } from '@closure/storage-engine/db/vectorStore';
 import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
-import { runRoutedNativeOperationOneShot } from '../runtime/piDurable/nativeOneShotRouting';
+import { runRoutedNativeOperationOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
 type Callback = SdkNwmOperationAuthority['callback'];

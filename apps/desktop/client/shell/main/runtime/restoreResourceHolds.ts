@@ -3,7 +3,7 @@ import { sealProjectMaterialWatcherForRestore } from '../db/materialWatcher';
 import { sealAssetCardsWatcherForRestore } from '../db/assetCardsWatcher';
 import { sealSettingMdWatcherForRestore } from '../db/settingMdWatcher';
 import { sealChapterChunkWatcherForRestore } from '../db/chapterChunkWatcher';
-import type { NativeRestoreWriteOwner } from './piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 
 /** Synchronous admission precedes materials sealing; each pending debounce becomes real accepted work. */
 export function sealProjectWatchersForRestore(owner: NativeRestoreWriteOwner): void {

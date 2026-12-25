@@ -12,7 +12,7 @@ import {
   extractEpubText,
   readPdfPageCount,
   utf8ReplacementCharRatio,
-} from '../main/research/docParsing';
+} from '@closure/media-research/research/docParsing';
 import { buildDocxFixture, buildEpubFixture, buildPdfFixture } from './fixtures/documentFixtures';
 
 // ── classifyDocumentKind ──

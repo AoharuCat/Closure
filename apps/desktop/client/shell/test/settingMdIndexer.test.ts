@@ -1327,7 +1327,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
   it('routes actual cached text even when a current dual-vector hash would ordinarily skip', async () => {
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
     const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const recipe = createRecipe({
@@ -1395,7 +1395,7 @@ describe.skipIf(!sqliteUsable)('enhanced summary publication (setting)', () => {
   it('rejects an actual CAS conflict after asynchronous dual-vector preparation', async () => {
     const vectors = await import('../main/db/vectorIntegration');
     const { createRecipe, describeEmbeddingRecipe } = await import(
-      '../main/model/localEmbedding/recipe'
+      '@closure/pi-runtime-host/model/localEmbedding/recipe'
     );
     const { createLocalResources } = await import('@closure/shell-core/core/localResources');
     const recipe = createRecipe({

@@ -11,10 +11,10 @@ import type {
 } from '../../runtime/piDurable/globalMaterialOwner';
 import { resolveEmbeddingModel } from '../../ipc/modelGatewayIpc';
 import { ARTIFACT_FILES, ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
-import { embeddingRuntimeCatalog } from './owner/admission';
-import type { EmbeddingResidency } from './owner/factory';
-import type { ResidencyOwner } from './owner/lifecycle';
-import type { UtilityLauncher } from './owner/transports';
+import { embeddingRuntimeCatalog } from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
+import type { EmbeddingResidency } from '@closure/pi-runtime-host/model/localEmbedding/owner/factory';
+import type { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
+import type { UtilityLauncher } from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
 
 export interface EmbeddingSelection {
   backend: 'local' | 'remote';

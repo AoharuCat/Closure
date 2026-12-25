@@ -302,7 +302,7 @@ import { queryArcHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
 import {
   captureNativeAuthorOperation,
   captureNativeOperation,
-} from '../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeManualChapterAction,
   manualChapterOperation,
@@ -314,7 +314,7 @@ import {
   assertMentionSnapshotCurrent,
 } from '../main/db/mentionSourceQualification';
 import { NarrativeReadScope } from '../main/db/narrativeReadQualification';
-import { NativeResearchManifestCapture } from '../main/runtime/piDurable/nativeResearchManifest';
+import { NativeResearchManifestCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 import { readMentionBasisJson } from '@closure/storage-engine/db/mentionLedgerRepository';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import {
@@ -330,8 +330,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { generatePiTextAttempt } from '../main/runtime/piDurable/piTextCarrier';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 // Reuse the released real local-writer/SQLite fixture. No accepted rows or grants are inserted.
 type Native = ReturnType<typeof createNativeChapterOperation>;

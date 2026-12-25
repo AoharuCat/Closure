@@ -13,7 +13,7 @@ import {
   enrichSlotAssignment,
   resolveDefaultNativeModelRef,
   resolveModel,
-} from '../runtime/modelGateway/modelResolution';
+} from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { assertWithinProject, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
@@ -22,7 +22,7 @@ import {
 import {
   createNativePipelineOperation,
   type NativePipelineOperation,
-} from './toolHandlers/nativePipelineOperation';
+} from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 
 export function createMethodologyMaintenanceRead(input: {
   runtime: WorkflowRuntime;

@@ -7,10 +7,10 @@ import {
   createElectronEmbeddingTransport,
   createNodeComponentTransport,
   type UtilityLauncher,
-} from '../../../main/model/localEmbedding/owner/transports';
-import { RuntimeBroker } from '../../../main/model/localEmbedding/owner/broker';
-import { ResidencyOwner } from '../../../main/model/localEmbedding/owner/lifecycle';
-import type { TransportEvent } from '../../../main/model/localEmbedding/owner/protocol';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/transports';
+import { RuntimeBroker } from '@closure/pi-runtime-host/model/localEmbedding/owner/broker';
+import { ResidencyOwner } from '@closure/pi-runtime-host/model/localEmbedding/owner/lifecycle';
+import type { TransportEvent } from '@closure/pi-runtime-host/model/localEmbedding/owner/protocol';
 vi.mock('node:child_process', () => ({ fork: vi.fn() }));
 function nodeFixture() {
   const child = Object.assign(new EventEmitter(), {

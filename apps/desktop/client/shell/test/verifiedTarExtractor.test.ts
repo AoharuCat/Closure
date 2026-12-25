@@ -27,7 +27,7 @@ import {
   downloadLlamaRuntime,
   resolveOfficialLlamaRuntimeArtifact,
   resolveOfficialLlamaRuntimeSpec,
-} from '../main/model/localLlama/llamaRuntimeDownloader';
+} from '@closure/pi-runtime-host/model/localLlama/llamaRuntimeDownloader';
 import {
   LocalLlamaError,
   localLlamaCatalogSchema,
@@ -40,7 +40,7 @@ import {
   _setManagedToolsRootForTest,
   getManagedToolsStatus,
   runManagedToolAction,
-} from '../main/research/managedTools';
+} from '@closure/media-research/research/managedTools';
 import { rmBestEffort } from './rmBestEffort';
 
 const here = path.dirname(fileURLToPath(import.meta.url));

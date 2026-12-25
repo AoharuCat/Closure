@@ -20,7 +20,7 @@ import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core
 import {
   nativeContentRatingQuestions,
   NATIVE_CONTENT_RATING_RECIPE,
-} from './nativeContentRatingRubric';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingRubric';
 import type {
   NativeContentRatingBinding,
   NativeContentRatingCandidateInput,
@@ -32,9 +32,9 @@ import type {
   NativeContentRatingResult,
   NativeContentRatingCandidateClassification,
   NativeContentRatingCandidateObservation,
-} from './nativeContentRatingTypes';
-import { nativeContentRatingCandidateObservationSchema } from './nativeContentRatingTypes';
-export type * from './nativeContentRatingTypes';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingTypes';
+import { nativeContentRatingCandidateObservationSchema } from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingTypes';
+export type * from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingTypes';
 
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const sex = ['S0', 'S1', 'S2', 'S3', 'S4'] as const;
@@ -500,7 +500,7 @@ export function createNativeContentRatingService(options: NativeContentRatingOpt
       const bytes = Buffer.from(content.bytes);
       try {
         const { sniffImageFormat, prepareOriginalVisionImage } = await import(
-          '../../research/visionAnalysis'
+          '@closure/media-research/research/visionAnalysis'
         );
         const format = sniffImageFormat(bytes);
         const prepared =

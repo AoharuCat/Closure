@@ -1,5 +1,5 @@
 import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { runTurnWithRefusalRollback } from '../preWriteCheckpoint';
 import type { PiNativeTurnEvent } from '@closure/shared-contracts';
 import { join } from 'node:path';

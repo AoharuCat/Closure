@@ -715,7 +715,7 @@ export class NarrativeReadScope {
     context: NativeReadContext,
     effectiveRatingTrack: EffectiveRatingTrackDecision,
     chapterTrackMap: ReadonlyMap<string, ChapterTrackMetadata>,
-    private readonly originalBookend?: import('../runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend,
+    private readonly originalBookend?: import('@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend,
     readonly work?: NarrativeReadWork,
   ) {
     this.context = context;
@@ -738,7 +738,7 @@ export class NarrativeReadScope {
           sessionId: native.sessionId ?? host.sessionId,
           originalRequestId: native.originalRequestId,
           toolOccurrence: native.toolOccurrence,
-        })) as import('../runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend)
+        })) as import('@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend)
       : undefined;
     meter?.charge('sourceReads');
     await host.validateReadContext();

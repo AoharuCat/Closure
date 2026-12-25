@@ -26,28 +26,28 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { UserMessage } from '@earendil-works/pi-ai';
 import { type Conversation, defineTask } from '@earendil-works/pi-durable';
 import type { DocumentParseNativeOwnerRegistration } from '../../../../research/documentParseService';
-import { readCliBridgeConsent } from '../../../cliBridge/consent';
-import type { NativeExternalTurn } from '../../../cliBridge/nativeExternalTurn';
-import type { ClosureCodeModeLayer } from '../../../codeMode';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { readCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
+import type { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import type { ClosureCodeModeLayer } from '@closure/pi-runtime-host/runtime/codeMode';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import type {
   captureNativeChapterContinuationWitness,
   NativeChapterAuthorContinuation,
-} from '../../nativeChapterAuthorContinuation';
-import type { NativeEnhancedConversation } from '../../nativeEnhancedConversation';
-import type { NativeEnhancedSummaryIntake } from '../../nativeEnhancedSummary';
-import type { NativeInboxDocumentDelivery } from '../../nativeInboxDocumentContext';
-import type { NativeConfiguredRole, NativeOperationSnapshot } from '../../nativeOperation';
-import type { NativeOriginalRequestBookend } from '../../nativeOriginalRequestBookend';
-import type { NativeRestoreWriteOwner } from '../../nativeRestoreAuthorWrite';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../nativeSessionPresentationWitness';
-import type { SourceUpdateResumePlan } from '../../sourceUpdateResumeFacts';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
+import type { NativeEnhancedConversation } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import type { NativeEnhancedSummaryIntake } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
+import type { NativeInboxDocumentDelivery } from '@closure/pi-runtime-host/runtime/piDurable/nativeInboxDocumentContext';
+import type { NativeConfiguredRole, NativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import type { SourceUpdateResumePlan } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type {
   createWorkbenchDiscussionPlans,
   DiscussionExecutionBudget,
-} from '../../workbenchDiscussionPlans';
-import { WorkbenchInputLine } from '../../workbenchInputLine';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
+import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
 import {
   CARD_RUN_TASK_NAME,
   type CardRunTaskInput,

@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { createWorkflowRuntime } from '@closure/desktop-agent';
 import type { NativeDialoguePorts, TextGenerationResponse } from '@closure/shared-contracts';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   readNativeChapterProjectDocument,
   createNativeChapterSourceValidator,

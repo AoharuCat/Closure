@@ -13,11 +13,11 @@ import {
   extractSafeCliErrorInfo,
   readSanitizedAcpLogTail,
   sanitizeAcpLogLine,
-} from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics';
 import {
   AntigravityAcpExecutorError,
   AntigravityAcpSilentError,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
 import { priceBillableGroup } from '../main/ipc/usageIpc';
 import { projectToolSpecForNative, registerBuiltinTools, registry } from '@closure/desktop-agent';
 

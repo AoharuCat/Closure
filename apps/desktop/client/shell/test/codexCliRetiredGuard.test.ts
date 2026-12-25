@@ -11,7 +11,7 @@ import {
   discoverCliProvider,
   getCliProviderAdapter,
   registerCliProviderAdapter,
-} from '../main/runtime/cliBridge/providerRegistry';
+} from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
 
 describe('Codex CLI retirement guard', () => {

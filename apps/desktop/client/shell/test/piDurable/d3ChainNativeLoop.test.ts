@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件恒经
 // createGatewayModels({ gatewayDispatch }) 注入脚本响应（d2 先例 mock + 注入纪律）。
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: import('@closure/shared-contracts').ModelRef) => resolveFixtureModel(ref),
     handleGenerateText: async (): Promise<never> => {
@@ -90,11 +90,11 @@ import type {
   ClosureDialogueHostOptions,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type {
   GatewayDispatchCall,
   GatewayDispatchFn,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 // ── MR-3 D3 fixture leaf：链段 native 循环（makeChainNativeLoopFactory × 真 host）──
 //
 // 经 createWorkflowRuntime({ generate, nativeDialogue: <captured host.ports> }) +

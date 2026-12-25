@@ -19,12 +19,12 @@ import { saveProject } from '@closure/storage-engine/sync/localProjectRepository
 import {
   nativeInputForProject,
   resolveUnifiedLocalOnlyTarget,
-} from '../main/runtime/modelGateway/localOnlyAdapters';
-import { LocalOnlyModelBlockedError } from '../main/runtime/modelGateway/localOnlyPolicy';
+} from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import { LocalOnlyModelBlockedError } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
 import {
   createDefaultTavernNovelizeTextRunner,
   selectTavernNovelizeModelRef,
-} from '../main/runtime/tavernCompat/store/novelizerModelBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/store/novelizerModelBridge';
 import { wrapWorldSimLlmWithEnhancedFallback } from '../main/ipc/worldSimV2Ipc';
 
 const root = mkdtempSync(join(tmpdir(), 'closure-local-only-residual-'));

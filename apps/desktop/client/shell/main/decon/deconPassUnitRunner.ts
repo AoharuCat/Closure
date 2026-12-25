@@ -20,7 +20,7 @@ import {
   type DeconClassifiedError,
   type DeconErrorClassifyContext,
 } from './deconErrorClassifier';
-import type { DeconGenerateSlot } from './deconLlmCore';
+import type { DeconGenerateSlot } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   checkDeconRunBoundary,
   pauseDeconJobOnAvalanche,

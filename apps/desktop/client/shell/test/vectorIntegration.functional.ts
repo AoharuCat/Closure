@@ -7,8 +7,8 @@ import type {
   EmbeddingInput,
   EmbeddingRequestContext,
   EmbeddingResult,
-} from '../main/model/localEmbedding/types';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import {
   vectorDigest,
@@ -488,7 +488,7 @@ async function main() {
       assert(found[0]!.vecDistance !== undefined);
       // Real summary producer/router + real native parent/child host. Only textual
       // generation is a deterministic component; no completed/native/basis port is replaced.
-      const { createGatewayModels } = await import('../main/runtime/piDurable/modelsGateway');
+      const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
       const { openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost');
       const summaryRoute = await import('@closure/storage-engine/db/docSummaryNativeRoute');
       const summaryModel: ResolvedModel = {

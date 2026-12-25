@@ -21,9 +21,9 @@ import {
   qualifyNativeToolInputScope,
   qualifyNativeToolErrorRequest,
   observeNativeToolErrorRound,
-} from '../../main/runtime/piDurable/nativeToolRoundEvidence';
-import { classifyNativeToolErrorSuffix } from '../../main/runtime/piDurable/toolErrorRounds';
-import type { WorkbenchInputOrigin } from '../../main/runtime/piDurable/workbenchInputOrigin';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
+import { classifyNativeToolErrorSuffix } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
+import type { WorkbenchInputOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
 
 type Fault =
   | 'empty'

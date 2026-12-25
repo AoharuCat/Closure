@@ -63,7 +63,7 @@ import {
   type InquiryModelCallInput,
   type InquiryModelCallResult,
   type InquiryModelDriver,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   executeRecursiveInquiryDagLoop,
   resetAwaitingAuthorWakeGateViaRuntime,
@@ -76,11 +76,11 @@ import {
   currentRunPhaseObserver,
   runWithRunPhaseObserver,
 } from '@closure/shell-core/model/runPhaseContext';
-import { shouldDowngradeContradictionCriticalToDigest } from '../../main/runtime/deepInquiry/awaitingAuthorNotifyHelpers';
+import { shouldDowngradeContradictionCriticalToDigest } from '@closure/creative-domains/runtime/deepInquiry/awaitingAuthorNotifyHelpers';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type Database from 'better-sqlite3';
-import { IMAGE_ASSET_PREPROCESSING } from '../model/localEmbedding/types';
+import { IMAGE_ASSET_PREPROCESSING } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import { ASSET_CARD_TEXT_RECIPE } from '@closure/storage-engine/db/assetCardRepresentation';
 import {
   vectorBindingSchema,

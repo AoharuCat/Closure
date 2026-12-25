@@ -27,7 +27,7 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
 const noProv = vi.hoisted(() => () => {
   throw new Error('unexpected provider');
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,
@@ -43,12 +43,12 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     handleGenerateTextStream: noProv,
   })),
 );
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   episodeOutlinesSchema,

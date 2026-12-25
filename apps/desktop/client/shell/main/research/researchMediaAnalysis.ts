@@ -28,7 +28,7 @@ import { readNativeToolImageDeliveryForProject as readNativeToolImageDeliveryVia
 const readNativeToolImageDeliveryForProject = ((
   ...args: Parameters<typeof ReadNativeToolImageDeliveryFn>
 ) => readNativeToolImageDeliveryViaPort(...args)) as typeof ReadNativeToolImageDeliveryFn;
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import type { ResearchToolParent } from './browserHost';
 import { readRegisteredBrowserSnapshot } from './browserSnapshotRegistry';
 import { readResearchEvidence } from './researchEvidenceReader';

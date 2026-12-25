@@ -40,7 +40,7 @@ import {
   expectOk,
   netFetch,
   readBodyWithCap,
-} from '../main/research/netFetch';
+} from '@closure/media-research/research/netFetch';
 import {
   getResearchSession,
   retainMineruMainRequestOrigin,

@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', () => ({
   nativeDialoguePorts: state.ports,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOperation', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOperation', () => ({
   parseNativeOperationSnapshot: () => ({
     roles: { 'chain-mutation': { permissionMode: 'execution' } },
     parentOperation: state.original,
@@ -37,7 +37,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperationTool', async () => {
     nativeSourceHash: (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value))),
   };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,
     resolveRerankModel: () => null,

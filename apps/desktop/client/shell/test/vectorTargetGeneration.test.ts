@@ -10,7 +10,7 @@ import {
   type ResolvedModel,
 } from '@closure/shared-contracts';
 import { saveProject } from '../main/sync';
-import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
+import { createRemoteEmbeddingProvider } from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import type { VectorIntegrationOwner, TargetVectorGeneration } from '../main/db/vectorIntegration';
 import type { VectorGenerationAdmission } from '../main/db/vectorRebuild';
@@ -24,7 +24,7 @@ import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import Database from 'better-sqlite3';
 import { vectorDigest, type VectorBinding } from '@closure/storage-engine/db/vectorStore';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { loadProject } from '../main/sync';
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';

@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type * as C from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import * as KG from './cloudSyncKeyGuard';
-import { classifyEndpoint } from './cloudSyncNetworkGuard';
+import * as KG from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
+import { classifyEndpoint } from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
 import * as Snap from './cloudSyncSnapshotService';
-import * as T from './types';
+import * as T from '@closure/creative-domains/cloudSync/types';
 
 export interface RemoteProjectTarget {
   readonly gitBranch?: string;

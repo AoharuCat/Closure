@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { SDK_NWM_ENGINE_VERSION } from '@closure/shared-contracts/server';
 import type { PiNativeOperationOneShotInput, SdkNwmCommand } from '@closure/shared-contracts';
 import type { VectorEmbeddingProvider } from '../main/db/vectorIntegration';
-import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
+import type { EmbeddingInput, EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
 import { createSdkNwmHostCallbacks } from '../main/graphRag/hostCallbacks';
 import { EmbeddedSqliteGraphRuntime as SdkNwmRuntime } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import { sdkNwmGraphsDbPath } from '@closure/storage-engine/graphRag/runtimeResources';
 
 const native = vi.hoisted(() => vi.fn(async () => ({ content: 'Alice' })));
-vi.mock('../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedNativeOperationOneShot: native,
 }));
 

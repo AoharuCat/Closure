@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error('generationCancelRecovery: raw gateway dispatch reached');
@@ -19,7 +19,7 @@ import type {
   ClosureDialogueHost,
   ClosureDialogueHostOptions,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 import { GatedDispatch, type GateHandle } from './runBudgetSeams';
 import {
   BudgetFixtureTracker,

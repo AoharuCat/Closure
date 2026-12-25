@@ -23,7 +23,7 @@ import {
   type CodexRpcConnection,
   type RpcMessage,
 } from '@closure/model-protocols/codex-cli';
-import type { CodexOwnedProfile } from '../main/runtime/cliBridge/codex/profile';
+import type { CodexOwnedProfile } from '@closure/pi-runtime-host/runtime/cliBridge/codex/profile';
 import { WORKSPACE_DIRECTORY_NAME } from '../../../../../packages/shared-contracts/src/contracts/workspace-paths';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
@@ -92,8 +92,8 @@ vi.mock('@closure/shell-core/core/toolNotify', () => ({
 }));
 // Only external profile/process/RPC ports are controlled. The real Main carrier,
 // native planner, immutable author bindings, tasks and admission remain mounted.
-vi.mock('../main/runtime/cliBridge/codex/profile', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/runtime/cliBridge/codex/profile')>();
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/profile', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/cliBridge/codex/profile')>();
   return {
     ...actual,
     createCodexProfile: () => {
@@ -106,8 +106,8 @@ vi.mock('../main/runtime/cliBridge/codex/profile', async (importOriginal) => {
     },
   };
 });
-vi.mock('../main/runtime/cliBridge/codex/process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/runtime/cliBridge/codex/process')>();
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/codex/process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/cliBridge/codex/process')>();
   return {
     ...actual,
     resolveCodexCommand: () => {

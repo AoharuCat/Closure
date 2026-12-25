@@ -28,10 +28,10 @@ export {
   sourceRevisionCounterOf,
   targetIdOfOccurrenceKey,
   validateProposalPayload,
-} from './authorApplicationState';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 export type {
   ApplyParams,
   CreativeFieldBaselineObserved,
   ManifestPayloadParts,
   StaleSourceFinding,
-} from './authorApplicationState';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';

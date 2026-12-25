@@ -11,7 +11,7 @@ import {
   type ResearchBrief,
   type VerificationVerdict,
 } from '@closure/shared-contracts';
-import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 const observed = vi.hoisted(() => ({ runtime: undefined as ClosurePiDurableRuntime | undefined }));
 vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -39,8 +39,8 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -58,7 +58,7 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
 vi.mock('../../main/ipc/toolHandlers/researchArchiveRead', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../main/ipc/toolHandlers/researchArchiveRead')>();
-  const native = await import('../../main/runtime/piDurable/nativeResearchManifest');
+  const native = await import('@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest');
   return {
     ...actual,
     researchArchiveRead: (...args: Parameters<typeof actual.researchArchiveRead>) => {
@@ -75,15 +75,15 @@ import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { closeDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   NativeResearchManifestCapture,
@@ -92,7 +92,7 @@ import {
   observeNativeResearchQuery,
   readNativeResearchManifest,
   type NativeResearchManifestLocator,
-} from '../../main/runtime/piDurable/nativeResearchManifest';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 
 const hosts: ClosureDialogueHost[] = [];
 afterEach(async () => {

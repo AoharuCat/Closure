@@ -13,7 +13,7 @@ import {
   persistStudioState,
   type StudioStorePorts,
   StudioError,
-} from '../main/imageStudio/store';
+} from '@closure/media-research/imageStudio/store';
 import { WorkbenchConnection } from '@closure/novelai-core/workbenchConnection';
 import type { CommandSession, CommandResult, CommandOutput } from '@closure/novelai-core/commands';
 

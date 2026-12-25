@@ -13,11 +13,11 @@ import {
   getProjectById,
   SHOWCASE_SANDBOX_PROJECT_ID,
 } from '@closure/storage-engine/db/projectRepository';
-import { VisualDirectorEngine } from '../imageStudio/visualDirectorEngine';
+import { VisualDirectorEngine } from '@closure/media-research/imageStudio/visualDirectorEngine';
 import { getLogger } from '@closure/shell-core/logger';
 import { assertSafePath, assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
 import { asRecord, extractProjectDirFromReq } from './visualDirectorAuthHelpers';
-import { normalizeVisualPathKey } from '../imageStudio/visualDualTrackGuard';
+import { normalizeVisualPathKey } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 
 export interface ShowcaseDirectorSeedBundle {
   readonly policy: VisualDirectorPolicy;

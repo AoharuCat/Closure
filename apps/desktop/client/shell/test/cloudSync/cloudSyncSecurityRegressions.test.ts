@@ -18,19 +18,19 @@ import { syncGlobalConfiguration } from '../../main/cloudSync/cloudSyncGlobalSer
 import {
   assertCloudSyncUrlSafe,
   isMetadataBlockedHostOrIp,
-} from '../../main/cloudSync/cloudSyncNetworkGuard';
-import { CloudSyncVaultStore } from '../../main/cloudSync/cloudSyncVaultStore';
-import { resolveProjectHindsightAllowAdult } from '../../main/cloudSync/cloudSyncPolicyGuard';
+} from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
+import { CloudSyncVaultStore } from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
+import { resolveProjectHindsightAllowAdult } from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
 import {
   exportHindsightToJsonl,
   importHindsightFromJsonl,
-} from '../../main/cloudSync/hindsightJsonlCodec';
-import { createS3Backend } from '../../main/cloudSync/s3Backend';
+} from '@closure/creative-domains/cloudSync/hindsightJsonlCodec';
+import { createS3Backend } from '@closure/creative-domains/cloudSync/s3Backend';
 import {
   CloudSyncError,
   type CloudObjectMeta,
   type CloudStorageBackend,
-} from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/types';
 
 type PutOpts = Parameters<CloudStorageBackend['putObject']>[2];
 

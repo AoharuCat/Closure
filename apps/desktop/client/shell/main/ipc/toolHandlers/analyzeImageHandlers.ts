@@ -68,13 +68,13 @@ import * as projectRepositoryMod from '@closure/storage-engine/db/projectReposit
 import {
   loadProjectVisualPathAuthorityMap,
   resolveRealPathWithAncestors,
-} from '../../imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import { getLogger } from '@closure/shell-core/logger';
-import { netFetch, readBodyWithCap } from '../../research/netFetch';
+import { netFetch, readBodyWithCap } from '@closure/media-research/research/netFetch';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
-import { runVisionAnalysis, type VisionAnalysisResult } from '../../research/visionAnalysis';
-import { readSearchConfig } from '../../research/searchConfig';
-import { readDocParserConfig } from '../../research/docParserConfigV2';
+import { runVisionAnalysis, type VisionAnalysisResult } from '@closure/media-research/research/visionAnalysis';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
+import { readDocParserConfig } from '@closure/media-research/research/docParserConfigV2';
 import { researchFetchAllowlist } from './fetchHandlers';
 import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolHandler, ToolExecuteResponse } from './types';

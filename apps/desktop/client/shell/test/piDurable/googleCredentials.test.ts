@@ -8,8 +8,8 @@ import {
   type GoogleCredentialSelection,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { googleEndpoint } from '../../main/runtime/piDurable/googleNative';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { googleEndpoint } from '@closure/pi-runtime-host/runtime/piDurable/googleNative';
 
 const state = vi.hoisted(() => ({
   dir: '',
@@ -78,7 +78,7 @@ vi.mock('electron', () => ({
 import {
   importSelectedGoogleCredential,
   resolveSelectedGoogleAuth,
-} from '../../main/runtime/piDurable/googleCredentials';
+} from '@closure/pi-runtime-host/runtime/piDurable/googleCredentials';
 
 const selection: GoogleCredentialSelection = {
   identity: 'unverified user label',

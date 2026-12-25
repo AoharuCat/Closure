@@ -15,7 +15,7 @@ vi.mock('../../main/ipc/clientIdentity', () => ({
 vi.mock('../../main/ipc/agentImageParts', () => ({
   resolveImageParts: async (messages: unknown) => messages,
 }));
-vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting', () => ({
   runRoutedHostContextOneShot: () => {
     throw new Error('recursive native routing forbidden');
   },
@@ -27,29 +27,29 @@ vi.mock('@closure/shell-core/logger', () => ({
 import {
   createGatewayModels,
   resolveAssignmentProviderId,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { wrapModelsForAdmission } from '../../main/runtime/piDurable/models';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { wrapModelsForAdmission } from '@closure/pi-runtime-host/runtime/piDurable/models';
 import type {
   PiGatewayServices,
   ModelAttemptSettlement,
-} from '../../main/runtime/piDurable/gatewayServices';
-import { createNativePhysicalCallAccounting } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { createNativePhysicalCallAccounting } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   prepareNativeModelBudget,
   prepareNativeModelPriceSettlement,
   type NativeModelBudgetReceipt,
-} from '../../main/runtime/piDurable/nativeModelBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelBudget';
 import {
   buildMultiUnitHold,
   multiUnitUsage,
   settleMultiUnitHold,
-} from '../../main/runtime/piDurable/multiUnitBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/multiUnitBudget';
 import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   NativeExternalTurn,
   type NativeExternalHttpFallbackCandidate,
-} from '../../main/runtime/cliBridge/nativeExternalTurn';
-import type { ExternalInvocationTarget } from '../../main/runtime/piDurable/externalInvocationFacts';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import type { ExternalInvocationTarget } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {

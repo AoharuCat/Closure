@@ -33,15 +33,15 @@ vi.mock('../main/fs/sourceObserver', () => ({
   resolveProjectWorkIdentity: () => hoisted.workIdentityResult,
 }));
 
-vi.mock('../main/runtime/piDurable/modelHardLimitsConfig', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig', () => ({
   applyModelHardLimitsConfig: vi.fn(() => ({ present: true })),
 }));
 
-vi.mock('../main/runtime/piDurable/modelsGateway', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', () => ({
   createGatewayModels: () => ({ models: {}, setModelHardLimits: vi.fn() }),
 }));
 
-vi.mock('../main/runtime/piDurable/runPlanStore', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/runPlanStore', () => ({
   createFileRunBudgetPlanStore: () => ({ resolve: vi.fn(), resolveDefaultPlanId: vi.fn() }),
 }));
 

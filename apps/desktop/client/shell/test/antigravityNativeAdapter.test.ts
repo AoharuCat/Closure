@@ -1003,9 +1003,9 @@ describe.skipIf(process.env.ORISON_TEST_AGY133 !== '1')(
     }, 60_000);
     it('binds the installed CLI and real native tool/entry facts to one admitted SQLite attempt', async () => {
       const { openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost');
-      const { createGatewayModels } = await import('../main/runtime/piDurable/modelsGateway');
+      const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
       const { registerCliProviderAdapter } = await import(
-        '../main/runtime/cliBridge/providerRegistry'
+        '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry'
       );
       const { _setModelConfigDirForTest } = await import(
         '@closure/shell-core/config/configPathsAndSecrets'
@@ -1114,9 +1114,9 @@ describe.skipIf(process.env.ORISON_TEST_AGY133 !== '1')(
       'sends native %s input pixels under the original SQLite attempt',
       async (mode) => {
         const { openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost');
-        const { createGatewayModels } = await import('../main/runtime/piDurable/modelsGateway');
+        const { createGatewayModels } = await import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway');
         const { registerCliProviderAdapter } = await import(
-          '../main/runtime/cliBridge/providerRegistry'
+          '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry'
         );
         const { _setModelConfigDirForTest } = await import(
           '@closure/shell-core/config/configPathsAndSecrets'

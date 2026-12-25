@@ -1,10 +1,10 @@
-import { PLAN_BINDING_REVISION } from '../../chatgptPlanNative';
-import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';
+import { PLAN_BINDING_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import {
   captureExternalAuthoritySnapshot,
   externalAuthorityRowMatches,
-} from '../../externalAuthoritySnapshot';
-import type { GatewayModelHardLimits } from '../../modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import type { GatewayModelHardLimits } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { ARC_RECIPE_REVISION } from '../../nativeArcCompletion';
 import { ATLAS_SYNC_RECIPE_REVISION } from '../../nativeAtlasSyncReview';
 import {
@@ -12,13 +12,13 @@ import {
   type SolverVisibility,
   withNativeEnhancedSolverVisibility,
 } from '../../nativeEnhancedVisibility';
-import { THREE_TOOL_ERROR_ROUNDS } from '../../toolErrorRounds';
+import { THREE_TOOL_ERROR_ROUNDS } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
 import { resolveLiveWorkbenchPermissionMode } from '../hostRuntimeHelpers';
 import {
   wrapPreWriteBackupExecutor,
   wrapTurnMutationWatermarkExecutor,
 } from '../preWriteCheckpoint';
-import { resolveEffectiveTurnThinking } from '../turnThinkingControl';
+import { resolveEffectiveTurnThinking } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
 import {
   type NativeTurnControls,
   type ProjectHostState,

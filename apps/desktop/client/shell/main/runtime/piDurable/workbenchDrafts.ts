@@ -20,7 +20,7 @@ import {
   resolveWorkbenchDraftAllowAdult,
   resolveWorkbenchDraftWriteScope,
 } from '../../ipc/dualTrackShellHelpers';
-import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from './sqliteAdapter';
+import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const RETAINED_VERSIONS = 20;
 const bounded = (value: string, max: number, name: string): string => {

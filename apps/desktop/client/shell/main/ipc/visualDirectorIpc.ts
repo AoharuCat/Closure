@@ -67,7 +67,7 @@ import {
   buildManuscriptVisualExport,
   type BuildExportVisualPreflightInput,
   type BuildManuscriptVisualExportInput,
-} from '../fs/manuscriptExportVisuals';
+} from '@closure/media-research/fs/manuscriptExportVisuals';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { getDb } from '@closure/storage-engine/db';
@@ -95,13 +95,13 @@ import {
   listCommunityPacks,
   removeCommunityPack,
   setScopePrefs,
-} from '../imageStudio/communityDictionaryDownloader';
+} from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import {
   compileHybridVisualPrompt,
   evaluateOpusZeroAnlas,
   groundSingleToken,
   type HybridCompilerOptions,
-} from '../imageStudio/hybridPromptCompiler';
+} from '@closure/media-research/imageStudio/hybridPromptCompiler';
 import {
   authorizeLocalCodexPath,
   importLocalCodex,
@@ -109,7 +109,7 @@ import {
   listCodexSources,
   removeCodexSource,
   toggleCodexSource,
-} from '../imageStudio/personalCodexImporter';
+} from '@closure/media-research/imageStudio/personalCodexImporter';
 import {
   evolvePromptCardGeneration,
   exportPromptCardPackJson,
@@ -117,16 +117,16 @@ import {
   importPromptCardPackJson,
   parsePromptCardsFromXlsxBuffer,
   type PromptCardItem,
-} from '../imageStudio/promptCardEngine';
+} from '@closure/media-research/imageStudio/promptCardEngine';
 import {
   VisualDictionaryService,
   type VisualDictionaryQueryScope,
-} from '../imageStudio/visualDictionaryService';
+} from '@closure/media-research/imageStudio/visualDictionaryService';
 import {
   proposeCoverCompositionSchemes,
   VisualDirectorEngine,
   type VisualDirectorAssessmentInput,
-} from '../imageStudio/visualDirectorEngine';
+} from '@closure/media-research/imageStudio/visualDirectorEngine';
 import {
   configureSharedVisualPipelineService,
   createControlledVisualPipelineExecutor,
@@ -137,12 +137,12 @@ import {
   type VisualPipelineControlAction,
   type VisualPipelineItemExecutor,
   VisualPipelineService,
-} from '../imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   buildVisualPosterPackMetadata,
   runVisualPublishPipeline,
   type RunVisualPublishPipelineDependencies,
-} from '../imageStudio/visualPublishService';
+} from '@closure/media-research/imageStudio/visualPublishService';
 import {
   createLocalVisualUpscalerRunner,
   deriveCoverCleanBaseOutputPath,
@@ -158,13 +158,13 @@ export type {
   CoverCompositeRenderRequest,
   RenderCoverCompositePngFn,
 } from '../imageStudio/visualCoverAndPosterRenderer';
-import { assertVisualProviderEngineImplementedIn050 } from '../imageStudio/visualPipelineExecutionHelpers';
+import { assertVisualProviderEngineImplementedIn050 } from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
 import {
   applyLockedStylePackToCanonicalIr,
   applyLockedStylePackToRawPrompt,
   resolveLockedVisualStylePack,
-} from '../imageStudio/lockedStylePackHelper';
-import { resolveVisualAssetMetadata } from '../imageStudio/visualEvolutionAndToolsService';
+} from '@closure/media-research/imageStudio/lockedStylePackHelper';
+import { resolveVisualAssetMetadata } from '@closure/media-research/imageStudio/visualEvolutionAndToolsService';
 import {
   assertValidProjectAssetRelativePath,
   buildCharacterGraphPosterRenderSlots,
@@ -174,7 +174,7 @@ import {
   resolveRealPathWithAncestors,
   sanitizePosterExportInputs,
   scanAuthoritativeUnregisteredDiskVisuals,
-} from '../imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
 import {
   assertNotInternalProjectMetadataPath,
@@ -195,7 +195,7 @@ import {
   assertVisualUseBindingAllowed,
   checkProposalAdultRestriction,
   resolveVisualScopeAdultEnabled,
-} from '../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import { registerVisualStudioEvolutionIpc } from '../imageStudio/visualStudioEvolutionIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -230,7 +230,7 @@ import {
   isVisualStylePackAdultOnly,
   lookupProjectIdByDir,
   normalizeVisualPathKey,
-} from '../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import { resolveDirectorPlanView } from './showcaseVisualDirectorSeed';
 const MAX_PNG_TEXT_INFLATE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_COMMUNITY_PACK_PICK_EXTS = new Set(['.csv', '.json', '.zip', '.txt']);

@@ -1,7 +1,7 @@
 import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import { assertNativeArcRecipeCurrent } from '../../nativeArcCompletion';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { observeNativeResearchDelivery } from '../../nativeResearchManifest';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { observeNativeResearchDelivery } from '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest';
 import { REPLAY_EVIDENCE_MAX_PAGES, type TurnOutcome } from '../types/internalHostState';
 import { nativeId } from '../types/ownerGuards';
 import type { PiNativeChildResult } from '@closure/shared-contracts';

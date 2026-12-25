@@ -40,7 +40,7 @@ import {
   __clearDeconLlmCoreForTest,
   getDeconLlmCore,
   installDeconLlmCoreProduction,
-} from '../main/decon/deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 
 /** 取第 i 次环入口调用的 payload（ref + request）。 */
 function nativeInputAt(i: number): {

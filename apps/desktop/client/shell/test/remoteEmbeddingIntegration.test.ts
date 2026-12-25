@@ -10,10 +10,10 @@ import { saveProject } from '../main/sync';
 import {
   createRemoteEmbeddingProvider,
   normalizeRemoteEmbeddingDescriptor,
-} from '../main/model/remoteEmbeddingProvider';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import type { EmbeddingRequestContext } from '../main/model/localEmbedding/types';
+import type { EmbeddingRequestContext } from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 const { directory, isolatedHome } = vi.hoisted(() => {
   const fs = require('node:fs') as typeof import('node:fs');

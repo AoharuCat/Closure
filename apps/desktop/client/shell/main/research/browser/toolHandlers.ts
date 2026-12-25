@@ -9,7 +9,7 @@ import type {
   ToolHandler,
   ToolHandlerContext,
 } from '../../ipc/toolHandlers/types';
-import type { BrowserResearchRuntime } from './runtime';
+import type { BrowserResearchRuntime } from '@closure/media-research/research/browser/runtime';
 
 export {
   BROWSER_TOOL_IDS,

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
 
 const script = vi.hoisted(() => ({ requests: 0 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error('stream fixture required');
@@ -57,8 +57,8 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   })),
 );
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 describe('qualified native request retry within a tool-error policy', () => {
   it('a known zero-output native request failure retries without counting or resetting a tool round', async () => {

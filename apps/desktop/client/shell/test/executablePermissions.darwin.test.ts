@@ -8,7 +8,7 @@ import {
   extractVerifiedZipArchive,
   resolveExtractedPosixFileMode,
 } from '@closure/shell-core/tools/verifiedArtifactDownloader';
-import { assertValidManagedToolExecutablePath } from '../main/research/managedTools';
+import { assertValidManagedToolExecutablePath } from '@closure/media-research/research/managedTools';
 
 const tempDirs: string[] = [];
 

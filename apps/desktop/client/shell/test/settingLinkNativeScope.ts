@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import type { NativeReadContext, ResolvedModel } from '@closure/shared-contracts';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './piDurable/finiteModelResolver';
 
 /** Real original native request/question/answer, with a bounded component transport. */

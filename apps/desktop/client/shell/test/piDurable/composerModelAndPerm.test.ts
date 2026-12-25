@@ -12,8 +12,8 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
-import { resolveEffectiveTurnThinking } from '../../main/runtime/piDurable/dialogueHost/turnThinkingControl';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { resolveEffectiveTurnThinking } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/turnThinkingControl';
 import {
   isLikelyReadonlyToolName,
   wrapPreWriteBackupExecutor,
@@ -34,7 +34,7 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('unexpected provider');

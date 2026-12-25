@@ -8,9 +8,9 @@ import {
   hasConservativeAdultPromptSignal,
   isAuthoritativeDualTrackHybridProject,
   scanProposalRecordForAdultPrompt,
-} from '../main/imageStudio/visualDualTrackGuard';
-import { resolveGeneratedAssetRatingScope } from '../main/imageStudio/visualPipelineExecutionHelpers';
-import { getSharedVisualPipelineService } from '../main/imageStudio/visualPipelineService';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
+import { resolveGeneratedAssetRatingScope } from '@closure/media-research/imageStudio/visualPipelineExecutionHelpers';
+import { getSharedVisualPipelineService } from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   allowWritableProjectRoot,
   revokeWritableProjectRoot,
@@ -22,14 +22,14 @@ import {
   buildInquiryTrackFrontmatter,
   canAuthorManageAdultInquiryRuns,
   resolveAuthoritativeInquiryTrack,
-} from '../main/runtime/deepInquiry/deepInquiryDualTrackGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 import { createInquiryRun } from '../main/runtime/deepInquiry/inquiryGraphV20';
 import { loadProjectDocuments } from '../main/runtime/deepInquiry/pageIndexTools';
 import { startDeepReadingSession } from '../main/runtime/deepInquiry/readingEngine';
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

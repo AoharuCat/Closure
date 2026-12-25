@@ -63,8 +63,8 @@ vi.mock('electron', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/modelGateway/modelResolution')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: () => ({
@@ -121,13 +121,13 @@ import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { readDerivedAxisUsage } from '../../main/db/derivedAxisUsage';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../../main/runtime/piDurable/sourceUpdateActions';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { rmBestEffort } from '../rmBestEffort';
 
 // Mock factories use the private hoisted binding. Consumers receive an ordinary

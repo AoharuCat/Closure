@@ -6,8 +6,8 @@ import { fauxAssistantMessage } from '@earendil-works/pi-ai';
 import type { FauxContentBlock } from '@earendil-works/pi-ai';
 import { openClosurePiDurableRuntime } from '../../main/runtime/piDurable';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import { openClosureLcmLayer } from '../../main/runtime/lcm';
-import type { ClosureLcmLayer, LcmHostBudgets } from '../../main/runtime/lcm';
+import { openClosureLcmLayer } from '@closure/pi-runtime-host/runtime/lcm';
+import type { ClosureLcmLayer, LcmHostBudgets } from '@closure/pi-runtime-host/runtime/lcm';
 import {
   dbPathIn,
   fauxModelRef,

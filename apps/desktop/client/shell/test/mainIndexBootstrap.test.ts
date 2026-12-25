@@ -222,7 +222,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
     const { registerAgentIpc } = await import('../main/ipc/agentIpc');
     const { getAgentRuntime } = await import('../main/ipc/agentIpc/runLeaseRegistry');
     const { runRoutedNativeOneShot } = await import(
-      '../main/runtime/piDurable/nativeOneShotRouting'
+      '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting'
     );
     const w0 = s.windowLoad.mock.invocationCallOrder[0]!;
     expect(registerManuscriptExportIpc).not.toHaveBeenCalled();

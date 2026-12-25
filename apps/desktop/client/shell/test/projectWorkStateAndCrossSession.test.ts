@@ -24,14 +24,14 @@ import {
   registerRuntimeIncidentListener,
 } from '@closure/shell-core/observability/incidentSink';
 import { rebindInquiryRunOwnerSession } from '../main/runtime/deepInquiry/inquiryGraphV20';
-import { reportDeepInquiryBranchWriterFailure } from '../main/runtime/deepInquiry/inquiryRecoveryHelpers';
+import { reportDeepInquiryBranchWriterFailure } from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
 import { notifyLeaderInquiryEvent } from '../main/runtime/deepInquiry/recursiveDagEngine';
 import {
   closeDeepInquiryStoreForProject,
   getDeepInquiryStore,
   hasInquiryDbOnDisk,
   type StoredInquiryRunConfig,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

@@ -17,13 +17,13 @@ import type {
 const transport = vi.hoisted(() => ({
   dispatch: undefined as
     | ((
-        call: import('../../client/shell/main/runtime/piDurable/modelsGateway').GatewayDispatchCall,
+        call: import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway').GatewayDispatchCall,
       ) => Promise<TextGenerationResponse>)
     | undefined,
 }));
-vi.mock('../../client/shell/main/runtime/piDurable/modelsGateway', async (original) => {
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/modelsGateway', async (original) => {
   const actual =
-    await original<typeof import('../../client/shell/main/runtime/piDurable/modelsGateway')>();
+    await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/modelsGateway')>();
   return {
     ...actual,
     createGatewayModels: (options: Parameters<typeof actual.createGatewayModels>[0]) =>
@@ -34,9 +34,9 @@ vi.mock('../../client/shell/main/runtime/piDurable/modelsGateway', async (origin
   };
 });
 const model = { keyId: 'TEST-output-continuation', modelId: 'TEST-offline-native' };
-vi.mock('../../client/shell/main/runtime/modelGateway/modelResolution', async (original) => {
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
   const actual =
-    await original<typeof import('../../client/shell/main/runtime/modelGateway/modelResolution')>();
+    await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: (ref: ModelRef) => ({

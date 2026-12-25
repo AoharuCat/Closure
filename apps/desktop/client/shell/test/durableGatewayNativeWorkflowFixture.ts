@@ -77,13 +77,13 @@ import type { GenerateFn } from '../../../agent/src/nodes/llm-node';
 import type { SessionMessage } from '../../../agent/src/types';
 import { finiteWriterPrelude } from '../../../agent/test/finiteChapterWorkflowFixture';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,
 } from '../main/runtime/nativeChapterSourceReceipt';
-import { currentNativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 export function messagesForScript(messages: readonly GenerationMessage[]): SessionMessage[] {
   return messages.map((message, index) => {

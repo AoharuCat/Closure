@@ -38,24 +38,24 @@ import {
   DI_READING_MAX_BYTES,
   assembleThreeSlotBudgetedPrompt,
   clampUtf8,
-} from './deepInquiryPromptGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryPromptGuard';
 import {
   assertDeepInquiryPreCreationAllowed,
   resolveAuthoritativeInquiryTrack,
-} from './deepInquiryDualTrackGuard';
+} from '@closure/creative-domains/runtime/deepInquiry/deepInquiryDualTrackGuard';
 import {
   registerActiveDeepWork,
   unregisterActiveDeepWork,
   withDeepReadingSessionLock,
-} from './multiOpenConcurrency';
+} from '@closure/creative-domains/runtime/deepInquiry/multiOpenConcurrency';
 import {
   ACTION_DIRECTIVES,
   projectHighlightsMarkdown,
   writeReadingArtifact,
 } from './readingMarkdownHelpers';
-import { emitDeepInquiryEvent } from './eventBus';
-import { reportDeepReadingModelFailureIfHard as reportReadErr } from './inquiryRecoveryHelpers';
-import { utf8ByteLength } from './sisterPromptUtf8';
+import { emitDeepInquiryEvent } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
+import { reportDeepReadingModelFailureIfHard as reportReadErr } from '@closure/creative-domains/runtime/deepInquiry/inquiryRecoveryHelpers';
+import { utf8ByteLength } from '@closure/creative-domains/runtime/deepInquiry/sisterPromptUtf8';
 import {
   collectDeepInquiryAdultScope,
   createInquiryRun,
@@ -64,12 +64,12 @@ import {
   payloadHasAdultOnlyContent,
   type DeepInquiryAdultScope,
 } from './inquiryGraphV20';
-import { buildWorkspaceArtifactRelDir } from './markdownProjector';
+import { buildWorkspaceArtifactRelDir } from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   extractStructuredJson,
   getDeepInquiryModelDriver,
   isInquiryRoleAntigravityAcp,
-} from './modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   assertDeepInquiryReadonlyToolPolicy,
   DEEP_INQUIRY_UNIFIED_RETRIEVAL_TOOL_IDS,
@@ -88,7 +88,7 @@ import {
   isDeepInquiryStoreOpen,
   withExistingDeepInquiryStoreReadonly,
   type DeepInquirySqliteStore,
-} from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 interface ActiveReadingController {
   readonly projectPath: string;

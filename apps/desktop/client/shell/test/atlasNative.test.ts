@@ -4,15 +4,15 @@ import { expect, it, vi } from 'vitest';
 import { saveProject } from '../main/sync';
 import { createEmptyAtlas, serializeAtlasDocument } from '@closure/shared-contracts/atlas';
 import { buildNativeReadContext, nativeReadContextSchema } from '@closure/shared-contracts';
-import { AtlasProjectStorage } from '../main/atlas/projectStorage';
+import { AtlasProjectStorage } from '@closure/creative-domains/atlas/projectStorage';
 import { fixture } from './atlasNative.fixture';
 import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import * as watcher from '../main/fs/projectWatcher';
 import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';
-import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '../main/runtime/piDurable/ownerFence';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_SINGLE_INSTANCE_LEASE_MS } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { ensureDialogueHost } from '../main/runtime/piDurable/dialogueHostRegistry';
 
 it('native read -> author save -> confirmed receipt -> fresh runtime reopen -> selective undo and redo use zero model attempts', async () => {

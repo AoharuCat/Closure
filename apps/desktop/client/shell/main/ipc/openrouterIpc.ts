@@ -16,7 +16,7 @@ import {
   type OpenRouterSnapshot,
   type OpenRouterSyncResult,
 } from '@closure/shared-contracts';
-import { sanitizeOpenRouterText } from '../auth/openrouter/openrouterStore';
+import { sanitizeOpenRouterText } from '@closure/pi-runtime-host/auth/openrouter/openrouterStore';
 
 export interface OpenRouterIpcService extends OpenRouterDesktopApi {
   forOwner?(owner: string): OpenRouterDesktopApi;

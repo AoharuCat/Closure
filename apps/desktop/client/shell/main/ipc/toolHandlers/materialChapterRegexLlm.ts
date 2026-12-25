@@ -6,7 +6,7 @@
  * 4) 首次与补修重试传不同 requestKey（防 PiDurable replay 撞键）；Hard Never-Throws。
  */
 import { scanLines, type LineSpan } from '@closure/shared-contracts/server';
-import { isRedosSuspect } from '../../runtime/tavernCompat/l1/regexSafety';
+import { isRedosSuspect } from '@closure/creative-domains/runtime/tavernCompat/l1/regexSafety';
 import { computeMedian, type ChapterBoundary } from './materialChapterFallback';
 import type { MaterialGenerateText } from './materialIngest';
 

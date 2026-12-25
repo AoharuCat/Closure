@@ -1,6 +1,6 @@
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { MANUAL_CHAPTER_REVISION, readNativeManualChapterInTx } from './nativeManualChapterAction';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 
 /** Current native input controls or a concrete committed main author write. */
 export function readNativeWorkbenchTaskOrigin(

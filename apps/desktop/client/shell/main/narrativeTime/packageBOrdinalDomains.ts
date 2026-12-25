@@ -7,7 +7,7 @@ import {
 } from '@closure/shared-contracts';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { isPlainObject } from '../runtime/piDurable/runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 
 /** Read-only registration metadata for the native author question owner.
  * Only an explicit ordinal-precision, calendarless carrier registers an ordinal

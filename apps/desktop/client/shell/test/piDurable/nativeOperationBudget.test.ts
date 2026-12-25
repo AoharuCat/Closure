@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PiNativeAuthorOperationInput } from '@closure/shared-contracts';
-import type { RunBudgetPlan } from '../../main/runtime/piDurable/runPlanStore';
+import type { RunBudgetPlan } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 
 // This boundary fixture has no accounts, model execution, source reads or DB.
 vi.mock('@closure/desktop-agent', () => ({
@@ -11,7 +11,7 @@ vi.mock('@closure/desktop-agent', () => ({
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => ({
       ...ref,
@@ -30,7 +30,7 @@ import {
   captureNativeOperation,
   parseNativeOperationSnapshot,
   readNativeOperationCapture,
-} from '../../main/runtime/piDurable/nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 
 const projectPath = 'C:/synthetic-explicit-budget';
 const author: PiNativeAuthorOperationInput = {

@@ -7,7 +7,7 @@ import {
   createFileRunBudgetPlanStore,
   parseRunBudgetPlan,
   prepareNativeAuthorRunPlan,
-} from '../../main/runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 
 const projects: string[] = [];
 afterEach(() => {

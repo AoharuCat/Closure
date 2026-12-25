@@ -53,16 +53,16 @@ import {
   extractXlsxText,
   type DocumentKind,
   type EpubTextExtraction,
-} from '../../research/docParsing';
+} from '@closure/media-research/research/docParsing';
 import {
   buildScannedPdfGuidanceLines,
   formatNativeOcrPdfMessages,
   ocrPdfPagesWithNativeOcr,
   resolveNativeOcrVia,
   runNativeOcr,
-} from '../../research/nativeOcr';
+} from '@closure/media-research/research/nativeOcr';
 import { autoParsePdfWithMineru, formatOcrTruncationWarning } from '../../research/mineruAutoRoute';
-import { type DocParserProbeResult } from '../../research/docParserConfigV2';
+import { type DocParserProbeResult } from '@closure/media-research/research/docParserConfigV2';
 import {
   ATTACHMENT_SAMPLE_MAX_CHARS,
   findExactEntry,
@@ -70,8 +70,8 @@ import {
   loadAttachmentMeta,
   saveAttachmentMeta,
   withAttachmentMetaLock,
-} from '../../research/attachmentMeta';
-import { focusFilter } from '../../research/searchBoostPageService';
+} from '@closure/media-research/research/attachmentMeta';
+import { focusFilter } from '@closure/media-research/research/searchBoostPageService';
 import { capFetchedText } from './fetchHandlers';
 import { extractWikiOutline } from './wikiHandlers';
 import type { ToolHandler, ToolExecuteResponse } from './types';
@@ -610,7 +610,7 @@ export async function parseDocumentToMarkdown(
     if (MINERU_ENV_UNAVAILABLE_ERRORS.has(errorCode)) return true;
     if (errorCode === 'mineru-protection') {
       try {
-        const { readDocParserV2View } = await import('../../research/docParserConfigV2');
+        const { readDocParserV2View } = await import('@closure/media-research/research/docParserConfigV2');
         const view = readDocParserV2View();
         return view.mode === 'online' && !view.onlineApiKeySet;
       } catch {

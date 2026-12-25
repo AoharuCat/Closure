@@ -3,11 +3,11 @@ import {
   buildCodeModeExtension,
   openClosureCodeModeLayer,
   registerCodeModeManifests,
-} from '../../../codeMode';
+} from '@closure/pi-runtime-host/runtime/codeMode';
 import { ClosureAuthorApplicationLane } from '../../../researchAuthor';
-import { assertChatgptPlanMutationCurrent, currentChatgptPlanTurn } from '../../chatgptPlanNative';
-import type { ClosurePiDurableRuntime } from '../../factory';
-import { currentCommitSeq } from '../../hostFacts';
+import { assertChatgptPlanMutationCurrent, currentChatgptPlanTurn } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { currentCommitSeq } from '@closure/pi-runtime-host/runtime/piDurable/hostFacts';
 import { CARD_RUNS_EXTENSION_NAME, type TurnOutcome } from '../types/internalHostState';
 import type { EnsureHostBudgetHookDeps } from './attemptRunBudgetHook';
 

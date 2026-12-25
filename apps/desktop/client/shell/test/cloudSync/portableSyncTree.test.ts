@@ -6,7 +6,7 @@ import {
   detectCaseCollisions,
   isPortableProjectFile,
   validatePortablePathSafety,
-} from '../../main/cloudSync/portablePathRules';
+} from '@closure/creative-domains/cloudSync/portablePathRules';
 import {
   applyLocalProjectIdToYaml,
   computeThreeWayTreeDiff,
@@ -17,8 +17,8 @@ import {
   scanPortableSyncTree,
   stripLocalProjectIdFromYaml,
   writeLocalSyncState,
-} from '../../main/cloudSync/portableSyncTree';
-import type { SyncTreeManifest } from '../../main/cloudSync/types';
+} from '@closure/creative-domains/cloudSync/portableSyncTree';
+import type { SyncTreeManifest } from '@closure/creative-domains/cloudSync/types';
 
 const tempDirs: string[] = [];
 

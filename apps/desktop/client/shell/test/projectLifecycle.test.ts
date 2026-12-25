@@ -47,7 +47,7 @@ import {
   getDeepInquiryStore,
   isDeepInquiryStoreOpen,
 } from '../main/runtime/deepInquiry';
-import { openClosurePiStorage } from '../main/runtime/piDurable/storage';
+import { openClosurePiStorage } from '@closure/pi-runtime-host/runtime/piDurable/storage';
 import { deleteProject, duplicateProject, renameProject } from '../main/ipc/projectLifecycle';
 
 const TEST_ROOT = path.join(process.cwd(), 'test-tmp-project-lifecycle');

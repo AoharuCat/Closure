@@ -24,11 +24,11 @@ import {
   runRegisteredMainMemoryTrims,
   startMainMemoryTrimMaintenance,
   stopMainMemoryTrimMaintenance,
-} from '../main/runtime/memorySlimming';
+} from '@closure/pi-runtime-host/runtime/memorySlimming';
 import {
   wrapEmbeddingProviderWithIdleActivity,
   wrapRerankBackendWithIdleActivity,
-} from '../main/model/localEmbedding/idleResidencyTracker';
+} from '@closure/pi-runtime-host/model/localEmbedding/idleResidencyTracker';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
 import { RerankerResources } from '../main/model/rerankerResources';

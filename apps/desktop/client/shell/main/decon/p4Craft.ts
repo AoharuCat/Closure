@@ -68,20 +68,20 @@ import {
   verifyDeconExampleQuotes,
   type DeconGenerateText,
   type DeconNamedEntityRef,
-} from './deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import {
   DECON_ACP_CHUNK_MAX_UTF8_BYTES,
   isDeconSlotAntigravityAcp,
   splitDeconArcGroupsByUtf8Bytes,
-} from './deconAcpBudget';
-import { resolveJobTargetChapters } from './deconScope';
+} from '@closure/creative-domains/decon/deconAcpBudget';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
 import {
   getEffectiveDeconDictionary,
   listEffectiveDeconEntities as listScopedDeconEntities,
-} from './p1ScopedStore';
+} from '@closure/creative-domains/decon/p1ScopedStore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
 import { runP4CraftUnit } from './p4CraftUnit';
-import { DECON_HUOKE_CHAPTER_WINDOW } from './deconBudget';
+import { DECON_HUOKE_CHAPTER_WINDOW } from '@closure/creative-domains/decon/deconBudget';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { buildDeconAnchor, isQuoteInSpan, type DeconParaRange } from './p1Extract';
 import { hashDeconProductOutput } from './p3Label';
@@ -90,7 +90,7 @@ import {
   formatSpatialLadderSummary,
   type SpatialLadderMetrics,
 } from './p3Metrics';
-import { DECON_P4_GRANULARITY, buildDeconP4SystemPrompt } from './p4Questionnaires';
+import { DECON_P4_GRANULARITY, buildDeconP4SystemPrompt } from '@closure/creative-domains/decon/p4Questionnaires';
 import { getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
 import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 import { reindexCraftDoc } from '../db/closureCraftIndexer';

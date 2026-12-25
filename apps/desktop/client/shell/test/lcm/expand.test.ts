@@ -27,7 +27,7 @@ import {
   truncateUtf8Safe,
   type ClosureLcmLayer,
   type LcmExpandLimits,
-} from '../../main/runtime/lcm';
+} from '@closure/pi-runtime-host/runtime/lcm';
 
 // ── MR-4 LCM expand / retrieval 叶测试（L04-expand-half / L09-expand-half / L10）──
 //

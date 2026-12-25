@@ -11,14 +11,14 @@ import type {
   CliTurnCallbacks,
   CliTurnInput,
 } from '@closure/shared-contracts';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
-import { loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { createClaudeImageTransport } from '../main/runtime/cliBridge/claudeCode/imageTransport';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
+import { loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { createClaudeImageTransport } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageTransport';
 import {
   api,
   cleanup,

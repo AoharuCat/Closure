@@ -49,8 +49,8 @@ vi.mock('electron', async () => {
 vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/runtime/modelGateway/modelResolution', async (original) => {
-  const actual = await original<typeof import('../main/runtime/modelGateway/modelResolution')>();
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/modelGateway/modelResolution')>();
   return {
     ...actual,
     resolveModel: () => ({
@@ -99,8 +99,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import { rmBestEffort } from './rmBestEffort';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';

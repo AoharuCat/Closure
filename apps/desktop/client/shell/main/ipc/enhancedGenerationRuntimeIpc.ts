@@ -22,12 +22,12 @@ import {
   type CapturedNativeProjectAuthorization,
 } from '../core/nativeProjectAuthority';
 import { getLogger } from '@closure/shell-core/logger';
-import { captureNativeEnhancedAuthorAction } from '../runtime/piDurable/nativeEnhancedAuthorAction';
+import { captureNativeEnhancedAuthorAction } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAuthorAction';
 import {
   sanitizeEnhancedProcessMeta,
   type NativeEnhancedGoalViewWithProcess,
   type SanitizedEnhancedProcessMeta,
-} from '../runtime/piDurable/nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 
 type Ports = Pick<
   NativeDialoguePorts,

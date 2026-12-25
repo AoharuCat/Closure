@@ -60,11 +60,11 @@ import type {
 } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { ClosurePiAuthority, PiGatewayServices } from '../../main/runtime/piDurable';
-import type { CodeModeLocalTool } from '../../main/runtime/codeMode';
+import type { CodeModeLocalTool } from '@closure/pi-runtime-host/runtime/codeMode';
 
 const MODEL_KEY_ID = 'codemode-binding-key';
 const MODEL_ID = 'codemode-binding-model';

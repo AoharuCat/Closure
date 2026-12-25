@@ -235,7 +235,7 @@ export async function reviewExistingChapterForProject(input: {
   const prodGenerate: StandaloneChapterReviewInput['generate'] =
     !input.generate && effectiveMode === 'full_dual_review'
       ? async (messages, system, _tools, abortSignal, opts) => {
-          const { runUnifiedSlotOneShot } = await import('../piDurable/nativeOneShotRouting');
+          const { runUnifiedSlotOneShot } = await import('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting');
           const user = messages
             .map((m) => (typeof m.content === 'string' ? m.content : ''))
             .filter(Boolean)

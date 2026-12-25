@@ -36,19 +36,19 @@ import {
 import {
   createGatewayModels,
   resolveAssignmentProviderId,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { resolveModel } from '../../main/ipc/modelGatewayIpc';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   cliProviderCompletionSchema,
   cliCompletionTextHash,
-} from '../../main/runtime/piDurable/cliProviderCompletion';
-import { NativeExternalTurn } from '../../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/piDurable/cliProviderCompletion';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import { __setAgentImagePartsCoreForTest } from '../../main/ipc/agentImageParts';
-import { prepareOriginalVisionImage, prepareVisionImage } from '../../main/research/visionAnalysis';
+import { prepareOriginalVisionImage, prepareVisionImage } from '@closure/media-research/research/visionAnalysis';
 import { rmBestEffort } from './piDurableFixture';
 
 const roots: string[] = [],

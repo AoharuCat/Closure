@@ -82,7 +82,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { closeVectorIntegration, installVectorIntegration } from '../main/db/vectorIntegration';
 import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import {
   archiveProject,

@@ -8,21 +8,21 @@ import {
   type NativeOperationSnapshot,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import type { NativeLiveToolProducer } from '../../nativeOriginalRequestWitness';
-import { MANUAL_CHAPTER_RESULT_KIND } from '../../nativeRecipeConstants';
+import type { NativeLiveToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { MANUAL_CHAPTER_RESULT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   assertNativeSourceUpdateCurrentInTx,
   readNativeSourceUpdateInTx,
 } from '../../sourceUpdateActions';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { WORKBENCH_CHILD_ROUND_BUDGET_REVISION } from '../../workbenchChildRounds';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { WORKBENCH_CHILD_ROUND_BUDGET_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
 import {
   type NativeTurnControls,
   originalThinkingControl,
@@ -33,7 +33,7 @@ import {
   permitsNativeMode,
   sessionRefusal,
 } from '../types/ownerGuards';
-import { readCachedBindingJson } from './bindingJsonCache';
+import { readCachedBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/readSelectors/bindingJsonCache';
 import type { createOneShotOriginSelectors } from './oneShotOriginSelectors';
 
 export type ExactOperationBinding = {

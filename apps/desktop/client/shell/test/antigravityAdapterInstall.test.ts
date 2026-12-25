@@ -3,7 +3,7 @@ import type { CliProviderAdapter } from '@closure/shared-contracts';
 import type { AgyBridgeProductionDeps } from '../main/ipc/agyBridgeIpc';
 
 const createAcp = vi.hoisted(() => vi.fn());
-vi.mock('../main/runtime/cliBridge/antigravityAcpAdapter', () => ({
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter', () => ({
   createAntigravityAcpAdapter: createAcp,
 }));
 beforeEach(() => vi.resetModules());
@@ -15,7 +15,7 @@ afterEach(() => {
 async function installer() {
   const [registration, registry] = await Promise.all([
     import('../main/runtime/cliBridge/antigravityAdapter'),
-    import('../main/runtime/cliBridge/providerRegistry'),
+    import('@closure/pi-runtime-host/runtime/cliBridge/providerRegistry'),
   ]);
   return { ...registration, ...registry };
 }

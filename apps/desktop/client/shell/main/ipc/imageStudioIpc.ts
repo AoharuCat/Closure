@@ -34,7 +34,7 @@ import {
 import {
   assertDirectImagePromptAllowed,
   assertStudioMediaUseAllowed,
-} from '../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import { buildProjectPath } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { notifyUI } from '@closure/shell-core/core/toolNotify';
@@ -54,13 +54,13 @@ import {
 import { reviewImageOperationPixels } from '../imageStudio/imageOperationReview';
 import { readStudioImageOperationHistory } from '../imageStudio/imageOperationRecords';
 import { saveProject } from '../sync';
-import { readBounded, ordinaryPath } from '../imageStudio/imageStudioFiles';
+import { readBounded, ordinaryPath } from '@closure/media-research/imageStudio/imageStudioFiles';
 import {
   readStudioContextSubject,
   studioSourceEntries,
   studioUsageTargets,
   assertStudioUsageTarget,
-} from '../imageStudio/imageStudioUsage';
+} from '@closure/media-research/imageStudio/imageStudioUsage';
 import {
   applyGlobalStudioCommand,
   applyStudioCommand,
@@ -73,9 +73,9 @@ import {
   STUDIO_STATE_RELATIVE,
   STUDIO_STATE_BYTES,
   type StudioStorePorts,
-} from '../imageStudio/store';
-import { transformParagraphAsync, translateDictionaryAsync } from '../imageStudio/studioAiService';
-import { clearImageConnectionUnknown } from '../imageStudio/imageOperationConnection';
+} from '@closure/media-research/imageStudio/store';
+import { transformParagraphAsync, translateDictionaryAsync } from '@closure/media-research/imageStudio/studioAiService';
+import { clearImageConnectionUnknown } from '@closure/media-research/imageStudio/imageOperationConnection';
 import { isShowcaseSandboxTarget, SHOWCASE_SANDBOX_READONLY_ERROR } from './showcaseSandboxIpc';
 const SHOWCASE_READONLY_STUDIO_ACTIONS = new Set([
   'import',

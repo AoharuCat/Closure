@@ -75,9 +75,9 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { DEFAULT_WORLD_READ_MAX_PATCHES } from '../main/db/qualifiedWorldRead';
 import { queryWorldStateHandler } from '../main/ipc/toolHandlers/worldStateHandlers';
 

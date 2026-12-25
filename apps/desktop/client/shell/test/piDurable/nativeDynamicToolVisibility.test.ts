@@ -16,13 +16,13 @@ import type {
   PiNativeTurnInput,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 const captured = vi.hoisted(() => ({ runtime: undefined as ClosurePiDurableRuntime | undefined }));
-vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -34,7 +34,7 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error('scripted gateway required');
@@ -46,7 +46,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 );
 
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 const MODEL = { keyId: 'dynamic-tools-fixture', modelId: 'scripted-model' };
 const tool = (id: string): PiNativeToolSpec => ({

@@ -8,12 +8,12 @@ import {
   discoverAntigravityAcpCatalog,
   logoutAntigravityAcpAccount,
   type QualifyAntigravityAcpCatalog,
-} from '../main/runtime/cliBridge/antigravityAcpDiscovery';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiscovery';
 import {
   createAcpEphemeralWorkspace,
   disposeAllAcpEphemeralWorkspaces,
-} from '../main/runtime/cliBridge/antigravityAcpEphemeralIsolation';
-import type { PreparedAgyAcpLaunch } from '../main/runtime/cliBridge/antigravityAcpLaunch';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpEphemeralIsolation';
+import type { PreparedAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 import { acpAgent, acpMemoryWire } from './antigravityAcpFixture';
 
 vi.mock('@closure/shell-core/logger', () => ({
@@ -274,7 +274,7 @@ describe('standard zero-cost ACP catalog discovery', () => {
       },
     });
     const runDirs: string[] = [];
-    const diagMod = await import('../main/runtime/cliBridge/antigravityAcpDiagnostics');
+    const diagMod = await import('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpDiagnostics');
     const logSpy = vi.spyOn(diagMod, 'logAcpFailureDiagnostic');
     const result = await discoverAntigravityAcpCatalog(
       { protocol: 'antigravity-cli', executable },
@@ -297,13 +297,13 @@ describe('standard zero-cost ACP catalog discovery', () => {
     'real agy.exe zero-cost E2E discovery smoke: OS Keyring models, 0 ~/.gemini pollution, 0 ephemeral leftovers',
     async () => {
       const { resolveAntigravityExecutable } = await import(
-        '../main/runtime/cliBridge/antigravityCatalog'
+        '@closure/pi-runtime-host/runtime/cliBridge/antigravityCatalog'
       );
       const { qualifyInstalledAntigravityAcp } = await import(
-        '../main/runtime/cliBridge/antigravityAcpQualification'
+        '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQualification'
       );
       const { defaultAcpEphemeralRoot } = await import(
-        '../main/runtime/cliBridge/antigravityAcpEphemeralIsolation'
+        '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpEphemeralIsolation'
       );
 
       const realExe = await resolveAntigravityExecutable();

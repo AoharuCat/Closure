@@ -78,7 +78,7 @@ import { cloneJson, stableStringify } from '@closure/shared-contracts/atlas';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
+import { readQualifiedReadContextFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import {

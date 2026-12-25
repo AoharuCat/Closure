@@ -56,8 +56,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { createAntigravityCliAdapter } from '../main/runtime/cliBridge/antigravityAdapter';
 import { createAgyBridgeRegistry, prepareBridgeHome } from '../main/ipc/agyBridge';
 import { spawnRealCli } from '../../../../../packages/model-protocols/src/antigravityCli/driver';

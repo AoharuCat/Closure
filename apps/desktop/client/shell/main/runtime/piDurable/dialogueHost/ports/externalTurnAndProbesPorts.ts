@@ -1,9 +1,9 @@
-import { EXTERNAL_USAGE } from '../../../cliBridge/nativeExternalTurn';
-import { getCliProviderAdapter, qualifyCliExecution } from '../../../cliBridge/providerRegistry';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE } from '../../modelsGateway';
-import { reportedModelIdentityOf } from '../../providerIdentity';
-import { isPlainObject } from '../../runBudget';
+import { EXTERNAL_USAGE } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { getCliProviderAdapter, qualifyCliExecution } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { PI_USAGE_UNKNOWN_DIAGNOSTIC_TYPE } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { reportedModelIdentityOf } from '@closure/pi-runtime-host/runtime/piDurable/providerIdentity';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { BRIDGE_API } from '../types/internalHostState';
 import { isGoogleNativeModel } from '@closure/desktop-agent';
 import { isCliProtocol, type PiNativeBridgeTurnInput } from '@closure/shared-contracts';

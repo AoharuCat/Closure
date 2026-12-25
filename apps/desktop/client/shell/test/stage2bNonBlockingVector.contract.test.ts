@@ -52,7 +52,7 @@ import {
   type VectorBinding,
   type VectorPayload,
 } from '@closure/storage-engine/db/vectorStore';
-import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import { createRecipe, describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { runWithEmbeddingSweepGate } from '@closure/storage-engine/db/embeddingSweepGate';
 import {

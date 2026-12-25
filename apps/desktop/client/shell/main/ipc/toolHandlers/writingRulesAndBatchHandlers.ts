@@ -87,7 +87,7 @@ import {
   commitChapterWriteUnlocked,
   registerSelfWriteBestEffort,
 } from '../../fs/chapterCommitKernel';
-import { getScopePrefs } from '../../imageStudio/communityDictionaryDownloader';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import { getLogger } from '@closure/shell-core/logger';
 import {
   assertSafePath,
@@ -2038,7 +2038,7 @@ export function createAuditRescueCandidateGenerator(
       (timer as { unref?: () => void }).unref?.();
       try {
         const [{ runUnifiedSlotOneShot }, { resolveOrdinaryRunPlan }] = await Promise.all([
-          import('../../runtime/piDurable/nativeOneShotRouting'),
+          import('@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting'),
           import('../../runtime/piDurable/dialogueHostRegistry'),
         ]);
         const runPlan = resolveOrdinaryRunPlan(projectDir);

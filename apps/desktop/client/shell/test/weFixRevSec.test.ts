@@ -116,15 +116,15 @@ import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetD
 import { CREDITS_READ_ELECTRON_NOTICE_CHANNEL, registerCreditsIpc } from '../main/ipc/creditsIpc';
 import { _setCraftKbLocaleReindexForTest } from '../main/config/modelConfigWriters';
 import { registerConfigIpc } from '../main/ipc/configIpc';
-import { authorizeLocalCodexPath } from '../main/imageStudio/personalCodexImporter';
-import { authorizeCommunityPackLocalArchive } from '../main/imageStudio/communityDictionaryDownloader';
-import { OptionalLocalVisualToolManager } from '../main/imageStudio/visualPipelineService';
+import { authorizeLocalCodexPath } from '@closure/media-research/imageStudio/personalCodexImporter';
+import { authorizeCommunityPackLocalArchive } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
+import { OptionalLocalVisualToolManager } from '@closure/media-research/imageStudio/visualPipelineService';
 import {
   readNovelAiCredentialFromMainVault,
   resetStudioPreferencesCacheForTest,
   saveStudioAccount,
   saveStudioRelayAccount,
-} from '../main/imageStudio/studioPreferencesStore';
+} from '@closure/media-research/imageStudio/studioPreferencesStore';
 import {
   ArtifactSecurityError,
   downloadVerifiedArtifactToBuffer,

@@ -7,7 +7,7 @@ import type {
 import { resolveWorkbenchDraftAllowAdult } from '../../ipc/dualTrackShellHelpers';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { WorkbenchDraftStore } from './workbenchDrafts';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 export type { WorkbenchHistoryMigration } from '@closure/shared-contracts';
 interface Owner {
   workId: string;

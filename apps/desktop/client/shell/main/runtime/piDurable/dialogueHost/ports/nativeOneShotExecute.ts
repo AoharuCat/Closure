@@ -3,20 +3,20 @@ import {
   currentRunPhaseObserver,
   runWithoutRunPhaseObserver,
 } from '@closure/shell-core/model/runPhaseContext';
-import { withAcpTurnPriorityHint } from '../../../cliBridge/acpPriorityContext';
-import * as localOnlyAdapters from '../../../modelGateway/localOnlyAdapters';
-import { nativeVisionIntake, VISION_ROLE_REVISION } from '../../nativeOperation';
+import { withAcpTurnPriorityHint } from '@closure/pi-runtime-host/runtime/cliBridge/acpPriorityContext';
+import * as localOnlyAdapters from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyAdapters';
+import { nativeVisionIntake, VISION_ROLE_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   type NativeLiveToolProducer,
   type NativeOriginalRequestWitness,
   parseNativeLiveToolOccurrence,
   qualifyNativeLiveToolSnapshot,
-} from '../../nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   extractOneShotRoutingHints,
   runWithOneShotRoutingHints,
-} from '../../oneShotRoutingContext';
-import { isPlainObject } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/oneShotRoutingContext';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { nativeId } from '../types/ownerGuards';
 import {
   type Json,

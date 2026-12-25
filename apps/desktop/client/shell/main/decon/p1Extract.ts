@@ -50,12 +50,12 @@ import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
 } from '@closure/storage-engine/db/chapterHeadings';
-import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
-import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
-import { resolveJobTargetChapters } from './deconScope';
-import { getEffectiveDeconDictionary } from './p1ScopedStore';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
+import { isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
+import { resolveJobTargetChapters } from '@closure/creative-domains/decon/deconScope';
+import { getEffectiveDeconDictionary } from '@closure/creative-domains/decon/p1ScopedStore';
 import { runDeconPassUnits } from './deconPassUnitRunner';
-import { resolveDeconBatchPolicy } from './deconBatchPlan';
+import { resolveDeconBatchPolicy } from '@closure/creative-domains/decon/deconBatchPlan';
 import { runDeconP1bP3aBatched } from './p1bP3aBatchExtractor';
 import { extractDeconP1bChapter } from './p1ExtractUnit';
 import {

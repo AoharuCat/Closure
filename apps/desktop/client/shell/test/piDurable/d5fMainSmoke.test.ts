@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getName: () => 'closure', getPath: () => tmpdir() },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: vi.fn(),
     handleGenerateText: async (): Promise<never> => {
@@ -53,10 +53,10 @@ import type {
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
-import { applyModelHardLimitsConfig } from '../../main/runtime/piDurable/modelHardLimitsConfig';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { applyModelHardLimitsConfig } from '@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig';
 import { resolveOrdinaryRunPlan } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import {
   validatePrivateProfileLogDir,

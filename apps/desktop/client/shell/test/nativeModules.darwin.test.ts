@@ -12,16 +12,16 @@ import {
   resetSqliteVecState,
   resolveSqliteVecExtensionPath,
 } from '@closure/storage-engine/db/sqliteVecLoader';
-import { isolatedMediaEnvironment, terminateTree } from '../main/research/media/mediaProcess';
+import { isolatedMediaEnvironment, terminateTree } from '@closure/media-research/research/media/mediaProcess';
 import {
   ocrPdfPagesWithNativeOcr,
   runNativeOcr,
   runNativeOcrBuffer,
-} from '../main/research/nativeOcr';
+} from '@closure/media-research/research/nativeOcr';
 import {
   admitEmbeddingRuntime,
   embeddingRuntimeCatalog,
-} from '../main/model/localEmbedding/owner/admission';
+} from '@closure/pi-runtime-host/model/localEmbedding/owner/admission';
 import { RerankerResources } from '../main/model/rerankerResources';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 

@@ -17,7 +17,7 @@ import {
   isChapterReadToolId,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   captureNativeToolManifest as captureToolManifest,
   executeNativeOperationTool,
@@ -25,11 +25,11 @@ import {
   nativeSourceHash,
   type NativeToolProducer,
 } from '../../nativeOperationTool';
-import type { NativeLiveToolProducer } from '../../nativeOriginalRequestWitness';
-import { readTurnControls } from '../../piBlobStore';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import type { DiscussionClaimOrigin } from '../../workbenchDiscussionPlans';
+import type { NativeLiveToolProducer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { DiscussionClaimOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
 import {
   type NativeTurnControls,

@@ -20,8 +20,8 @@ vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
 }));
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
-import { importSelectedGoogleCredential } from '../../main/runtime/piDurable/googleCredentials';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
+import { importSelectedGoogleCredential } from '@closure/pi-runtime-host/runtime/piDurable/googleCredentials';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 
 let directory: string;
 let resolved: ResolvedModel;

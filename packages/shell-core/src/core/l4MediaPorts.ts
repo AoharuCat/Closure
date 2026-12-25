@@ -10,7 +10,22 @@
  *   and receive fail-closed / typed unavailable defaults without crashing.
  */
 
+import type {
+  PiNativeGlobalMaterialParserOriginal,
+  PiNativeGlobalMaterialPublication,
+} from '@closure/shared-contracts';
 import type { RasterizedPdfPageImage } from './mediaHostPort';
+
+/** Minimal structural port for L6 `GlobalMaterialOwnerRuntime.captureParserOriginal`. */
+export interface L4DocumentParsePublicationOwner {
+  captureParserOriginal(input: {
+    readonly sourcePath: string;
+    readonly registeredMaterialRevision: string;
+    readonly derivedContentProof?: string;
+    readonly rawSourceWitness: string;
+    readonly publication?: PiNativeGlobalMaterialPublication;
+  }): PiNativeGlobalMaterialParserOriginal;
+}
 
 export interface L4OpenDialogFilter {
   readonly name: string;

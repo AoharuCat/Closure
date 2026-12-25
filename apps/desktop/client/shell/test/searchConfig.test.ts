@@ -66,11 +66,11 @@ import {
   engineSpecFromConfig,
   readSearchConfig,
   writeSearchConfig,
-} from '../main/research/searchConfig';
-import { runSearchChain } from '../main/research/searchChain';
+} from '@closure/media-research/research/searchConfig';
+import { runSearchChain } from '@closure/media-research/research/searchChain';
 import { EngineGate, createSearchResultCache } from '@closure/shell-core/research/netGuard';
-import { buildSearchBoostEngineRegistry } from '../main/research/searchBoostEngines';
-import type { EngineFetchResult, EngineFetcher } from '../main/research/searchEngines';
+import { buildSearchBoostEngineRegistry } from '@closure/media-research/research/searchBoostEngines';
+import type { EngineFetchResult, EngineFetcher } from '@closure/media-research/research/searchEngines';
 import type { SearchConfig } from '@closure/shared-contracts';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-search-config');

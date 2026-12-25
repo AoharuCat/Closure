@@ -27,7 +27,7 @@ import { getDb, closeDb } from '@closure/storage-engine/db';
 import {
   createNativeRestoreWriteOwner,
   type NativeRestoreWriteOwner,
-} from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   registerMaterial,
   getMaterialRow,

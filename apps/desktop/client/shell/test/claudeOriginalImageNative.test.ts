@@ -25,8 +25,8 @@ vi.mock('electron', () => ({
 vi.mock('../main/runtime/cliBridge/antigravityAdapter', () => ({
   installAntigravityCliAdapter: () => {},
 }));
-vi.mock('../main/runtime/cliBridge/claudeCode/adapter', async (original) => ({
-  ...(await original<typeof import('../main/runtime/cliBridge/claudeCode/adapter')>()),
+vi.mock('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter', async (original) => ({
+  ...(await original<typeof import('@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter')>()),
   installClaudeCodeCliAdapter: () => {},
 }));
 vi.mock('@closure/shell-core/logger', () => ({
@@ -62,16 +62,16 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
-import { createClaudeCodeCliAdapter } from '../main/runtime/cliBridge/claudeCode/adapter';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { createClaudeCodeCliAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/adapter';
 import {
   createClaudeProfile,
   resolveClaudeExecutable,
-} from '../main/runtime/cliBridge/claudeCode/environment';
-import { createClaudeImageTransport } from '../main/runtime/cliBridge/claudeCode/imageTransport';
-import { loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { createClaudeImageTransport } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/imageTransport';
+import { loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import { api } from './claudeCodeCliQualificationFixture';
 import { rmBestEffort } from './rmBestEffort';
 

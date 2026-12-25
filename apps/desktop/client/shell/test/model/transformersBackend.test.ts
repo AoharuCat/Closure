@@ -2,13 +2,13 @@ import { it, expect, vi } from 'vitest';
 import {
   createTransformersBackend,
   type TransformersModule,
-} from '../../main/model/localEmbedding/transformersBackend';
-import { createRecipe } from '../../main/model/localEmbedding/recipe';
+} from '@closure/pi-runtime-host/model/localEmbedding/transformersBackend';
+import { createRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import type {
   EmbeddingBackend,
   EmbeddingInput,
   RuntimeBuild,
-} from '../../main/model/localEmbedding/types';
+} from '@closure/pi-runtime-host/model/localEmbedding/types';
 
 const unit = (index: number) => Array.from({ length: 768 }, (_, i) => (i === index ? 1 : 0));
 function controlled(
@@ -313,9 +313,9 @@ it('rejects unknown or mismatched observable module versions before any model cr
 it('real adapter marks a composite-load rejection as requiring a fresh process across reselection and factories', async () => {
   vi.resetModules();
   const { createTransformersBackend: factory } = await import(
-    '../../main/model/localEmbedding/transformersBackend'
+    '@closure/pi-runtime-host/model/localEmbedding/transformersBackend'
   );
-  const { LocalEmbeddingRuntime } = await import('../../main/model/localEmbedding/runtime');
+  const { LocalEmbeddingRuntime } = await import('@closure/pi-runtime-host/model/localEmbedding/runtime');
   const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   const f = controlled();
   f.api.AutoModel.from_pretrained.mockRejectedValue(new Error('controlled partial composite load'));
@@ -369,9 +369,9 @@ it('real adapter marks a composite-load rejection as requiring a fresh process a
 it('real adapter keeps late composite-load uncertainty after caller cancellation and a waiting selection', async () => {
   vi.resetModules();
   const { createTransformersBackend: factory } = await import(
-    '../../main/model/localEmbedding/transformersBackend'
+    '@closure/pi-runtime-host/model/localEmbedding/transformersBackend'
   );
-  const { LocalEmbeddingRuntime } = await import('../../main/model/localEmbedding/runtime');
+  const { LocalEmbeddingRuntime } = await import('@closure/pi-runtime-host/model/localEmbedding/runtime');
   const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   let reject!: (error: Error) => void;
   let started!: () => void;

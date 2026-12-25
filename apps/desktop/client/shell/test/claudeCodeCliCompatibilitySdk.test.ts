@@ -2,10 +2,10 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Options, SDKUserMessage } from '@closure/claude-cli-sdk';
-import { resolveClaudeExecutable } from '../main/runtime/cliBridge/claudeCode/environment';
-import { loadClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession';
-import { probeClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibilityProbe';
-import { qualifyClaudeCompatibility } from '../main/runtime/cliBridge/claudeCode/compatibility';
+import { resolveClaudeExecutable } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import { loadClaudeSdk } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { probeClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibilityProbe';
+import { qualifyClaudeCompatibility } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/compatibility';
 import type { ChildProcess } from 'node:child_process';
 
 const processes: {

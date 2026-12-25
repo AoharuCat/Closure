@@ -227,7 +227,7 @@ import { wrapToolExecutionWithCocreationHooks } from '../runtime/cocreationRunti
 import {
   resolveShadowWorkspaceContext,
   type ShadowWorkspaceRegistration,
-} from '../runtime/deepInquiry/branchShadowWorkspace';
+} from '@closure/creative-domains/runtime/deepInquiry/branchShadowWorkspace';
 import {
   applyShadowPatchResponse,
   assertShadowWriteFileAllowed,
@@ -1296,7 +1296,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       '../runtime/piDurable/nativeOperationTool'
     );
     const { resolveDelegatedReadChaptersParams } = await import(
-      '../runtime/piDurable/nativeResearchManifest'
+      '@closure/pi-runtime-host/runtime/piDurable/nativeResearchManifest'
     );
     // Inside a live native operation occurrence with no derivable scope, the native operation /
     // receipt / replay channel governs the read (writer chains; no answered scope exists to bypass);
@@ -2009,7 +2009,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       throw new Error('workbench-summary-original-required');
     const { nativeSourceHash } = await import('../runtime/piDurable/nativeOperationTool');
     const { withNativeReadonlySnapshot } = await import(
-      '../runtime/piDurable/nativeReadonlySnapshot'
+      '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot'
     );
     qualifyManualSummary = async () => {
       throwIfAborted(abort);
@@ -2153,7 +2153,7 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     const { currentNativeToolOccurrence, nativeSourceHash } = await import(
       '../runtime/piDurable/nativeOperationTool'
     );
-    const { parseNativeOperationSnapshot } = await import('../runtime/piDurable/nativeOperation');
+    const { parseNativeOperationSnapshot } = await import('@closure/pi-runtime-host/runtime/piDurable/nativeOperation');
     const current = currentNativeToolOccurrence();
     if (
       ![

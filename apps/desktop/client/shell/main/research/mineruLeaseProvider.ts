@@ -18,17 +18,17 @@ import {
   createManagedDocumentParserRuntime,
   type MineruManagedLease,
   type MineruManagedRuntimePorts,
-} from './documentParserManagedRuntime';
+} from '@closure/media-research/research/documentParserManagedRuntime';
 import {
   configureDocumentParserRuntime,
   type MineruBeforeIndex,
   type MineruPrivateResourceManifest,
   type MineruPrivateRuntimeOwner,
   type MineruRuntimeResourceRegistration,
-} from './documentParserRuntime';
-import { readDocumentParseArtifact } from './documentParseArtifacts';
-import type { DocumentParseJob, DocumentParseJobOriginal } from './documentParseJob';
-import type { DocumentParseNativeStore } from './documentParseNativeStore';
+} from '@closure/media-research/research/documentParserRuntime';
+import { readDocumentParseArtifact } from '@closure/media-research/research/documentParseArtifacts';
+import type { DocumentParseJob, DocumentParseJobOriginal } from '@closure/media-research/research/documentParseJob';
+import type { DocumentParseNativeStore } from '@closure/media-research/research/documentParseNativeStore';
 import { retainMineruMainRequestOrigin } from './researchSession';
 
 type Tier = MineruPrivateResourceManifest['calibratedTiers'][number];

@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { ArtifactStoreOptions } from '../localEmbedding/artifactStore';
+import type { ArtifactStoreOptions } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import type { EmbeddingSettings } from '../embeddingSettings';
-import { GTE_FILES } from './catalog';
-import type { LocalRerankerProvider } from './provider';
+import { GTE_FILES } from '@closure/pi-runtime-host/model/localReranker/catalog';
+import type { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import {
   LocalRerankCleanupError,
   type LocalRerankSession,

@@ -28,8 +28,8 @@ import {
   persistStudioState,
   importStudioMedia,
   type StudioStorePorts,
-} from '../main/imageStudio/store';
-import { imageBytesHash } from '../main/imageStudio/imageOperationProjection';
+} from '@closure/media-research/imageStudio/store';
+import { imageBytesHash } from '@closure/media-research/imageStudio/imageOperationProjection';
 import {
   imageOperationStartSchema,
   type ImageOperationHandle,
@@ -43,15 +43,15 @@ import { nativeSourceHash, nativeSourceJson } from '../main/runtime/piDurable/na
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { observeSourceLive } from '../main/fs/sourceObserver';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { closeDb } from '@closure/storage-engine/db';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import JSZip from 'jszip';
-import { readRunBudgetFromBindingJson } from '../main/runtime/piDurable/runBudget';
-import type { BetterSqliteTransactionContext } from '../main/runtime/piDurable/sqliteAdapter';
+import { readRunBudgetFromBindingJson } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { CodexImageDependencies } from '../main/runtime/cliBridge/codex/imageOperation';
 import {
   parseRpcMessage,

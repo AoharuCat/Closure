@@ -11,8 +11,8 @@ import {
   type DeconBudget,
   type Material,
 } from '@closure/shared-contracts';
-import type { EmbeddingRecipe, EmbeddingResult } from '../main/model/localEmbedding/types';
-import { describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
+import type { EmbeddingRecipe, EmbeddingResult } from '@closure/pi-runtime-host/model/localEmbedding/types';
+import { describeEmbeddingRecipe } from '@closure/pi-runtime-host/model/localEmbedding/recipe';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { getDb } from '@closure/storage-engine/db';
 import * as vectors from '../main/db/vectorIntegration';
@@ -46,7 +46,7 @@ import * as jobs from '../main/decon/deconJob';
 import * as deconDb from '@closure/storage-engine/db/closure-decon';
 import { sha256DeconContent } from '../main/decon/deconRun';
 import { runDeconP6 } from '../main/decon/p6Craft';
-import { installDeconLlmCoreProduction } from '../main/decon/deconLlmCore';
+import { installDeconLlmCoreProduction } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   prepareDeconNativeOperation,
   registerDeconNativeOperation,

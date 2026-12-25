@@ -73,7 +73,7 @@ import {
 } from '@closure/desktop-agent';
 import { registerAgentIpc } from '../main/ipc/agentIpc';
 import { sealAgentRunsForRestore } from '../main/ipc/agentIpc/runLeaseRegistry';
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { sealProjectWritesForRestore } from '@closure/storage-engine/fs/projectWriteLock';
 function deferred() {
   let resolve!: () => void;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
-import { estimatePreparedContextUsage } from '../../main/runtime/piDurable/preparedContextUsage';
-import { classifyNativeToolErrorSuffix } from '../../main/runtime/piDurable/toolErrorRounds';
+import { estimatePreparedContextUsage } from '@closure/pi-runtime-host/runtime/piDurable/preparedContextUsage';
+import { classifyNativeToolErrorSuffix } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
 
 describe('prepared native request estimate', () => {
   it('estimates actual request content without treating past or partial usage as a measurement', () => {

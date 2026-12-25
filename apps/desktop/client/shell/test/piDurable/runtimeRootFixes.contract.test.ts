@@ -53,18 +53,18 @@ vi.mock('@closure/shell-core/logger', () => ({
   }),
 }));
 
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
 import {
   installNativeEnhancedGoalSchema,
   nativeEnhancedGoalId,
   readNativeEnhancedGoalState,
   writeNativeEnhancedGoalState,
   type NativeEnhancedGoalState,
-} from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   classifyEnhancedStopReason,
   deriveEnhancedGoalTargetKey,
@@ -73,10 +73,10 @@ import {
   reconcileOrphanEnhancedGoalsInTx,
   supersedePriorEnhancedGoalsInTx,
   type ArchivableNativeEnhancedGoalState,
-} from '../../main/runtime/piDurable/enhancedGoalLifecycle';
-import { runNativeEnhancedGoal } from '../../main/runtime/piDurable/nativeEnhancedGoal';
-import { readNativeOperationUsageInTx } from '../../main/runtime/piDurable/nativeOperationUsage';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
+} from '@closure/pi-runtime-host/runtime/piDurable/enhancedGoalLifecycle';
+import { runNativeEnhancedGoal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
+import { readNativeOperationUsageInTx } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import { resolveDocSummary } from '@closure/storage-engine/db/docSummary';
 import { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
 import { rmBestEffort } from '../rmBestEffort';

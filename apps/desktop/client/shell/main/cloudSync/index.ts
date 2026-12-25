@@ -1,23 +1,23 @@
-export * from './types';
-export * from './cloudSyncKeyGuard';
-export * from './cloudSyncNetworkGuard';
-export * from './s3SigV4Signer';
-export * from './s3Backend';
-export * from './chunkedBlobCodec';
-export * from './portablePathRules';
-export * from './portableSyncTree';
-export * from './hindsightJsonlCodec';
-export * from './swipesSyncCodec';
-export * from './cloudSyncGitVault';
-export * from './cloudSyncVaultStore';
-export * from './cloudSyncPolicyGuard';
-export * from './cloudSyncMergeResolver';
+export * from '@closure/creative-domains/cloudSync/types';
+export * from '@closure/creative-domains/cloudSync/cloudSyncKeyGuard';
+export * from '@closure/creative-domains/cloudSync/cloudSyncNetworkGuard';
+export * from '@closure/creative-domains/cloudSync/s3SigV4Signer';
+export * from '@closure/creative-domains/cloudSync/s3Backend';
+export * from '@closure/creative-domains/cloudSync/chunkedBlobCodec';
+export * from '@closure/creative-domains/cloudSync/portablePathRules';
+export * from '@closure/creative-domains/cloudSync/portableSyncTree';
+export * from '@closure/creative-domains/cloudSync/hindsightJsonlCodec';
+export * from '@closure/creative-domains/cloudSync/swipesSyncCodec';
+export * from '@closure/creative-domains/cloudSync/cloudSyncGitVault';
+export * from '@closure/creative-domains/cloudSync/cloudSyncVaultStore';
+export * from '@closure/creative-domains/cloudSync/cloudSyncPolicyGuard';
+export * from '@closure/creative-domains/cloudSync/cloudSyncMergeResolver';
 export * from './cloudSyncPullApplier';
 export * from './cloudSyncSnapshotService';
-export * from './gitHttpClient';
-export * from './gitHubApiClient';
-export * from './gitMirrorManager';
-export * from './gitTreeCodec';
+export * from '@closure/creative-domains/cloudSync/gitHttpClient';
+export * from '@closure/creative-domains/cloudSync/gitHubApiClient';
+export * from '@closure/creative-domains/cloudSync/gitMirrorManager';
+export * from '@closure/creative-domains/cloudSync/gitTreeCodec';
 export {
   type CloudSyncRemoteAdapter,
   type RemoteProjectTarget,
@@ -30,4 +30,4 @@ export * from './cloudSyncAdapterFactory';
 export * from './cloudSyncConflictFinalizer';
 export * from './cloudSyncGlobalService';
 export * from './cloudSyncEngine';
-export * from './cloudSyncScheduler';
+export * from '@closure/creative-domains/cloudSync/cloudSyncScheduler';

@@ -15,18 +15,18 @@ import {
   captureManuscriptExportSnapshot,
   assertManuscriptExportSnapshotCurrent,
   ManuscriptExportSnapshotError,
-} from '../fs/manuscriptExportSnapshot';
+} from '@closure/media-research/fs/manuscriptExportSnapshot';
 import {
   buildPrintableHtmlWithVisuals,
   filterAndSanitizeExportChapters,
   resolveManuscriptVisualBundle,
   type ManuscriptExportScope,
   type VisualExportProjectBindings,
-} from '../fs/manuscriptExportVisuals';
+} from '@closure/media-research/fs/manuscriptExportVisuals';
 import {
   enforceAuthoritativeExportVisualBindings,
   resolveAuthoritativeManuscriptExportContext,
-} from '../imageStudio/visualDiskScanAuthority';
+} from '@closure/media-research/imageStudio/visualDiskScanAuthority';
 import {
   buildAllowedOffscreenFileUrls,
   isAllowedOffscreenRenderRequestUrl,

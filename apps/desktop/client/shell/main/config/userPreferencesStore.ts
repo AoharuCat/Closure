@@ -44,7 +44,7 @@ import {
   readStoredProxyPasswordAt,
   writeResearchNetConfigAt,
 } from '@closure/shell-core/net/researchNetStore';
-import { notifyAgyAcpQuotaPolicyChanged } from '../runtime/cliBridge/antigravityAcpQuotaPolicy';
+import { notifyAgyAcpQuotaPolicyChanged } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpQuotaPolicy';
 import { sanitizeWallpaperUrl } from '@closure/shell-core/wallpaperUrl';
 import {
   getModelDir,

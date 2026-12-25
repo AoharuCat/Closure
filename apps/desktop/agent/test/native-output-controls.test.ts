@@ -20,7 +20,7 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../client/shell/main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { createEmptyProjectDocument, saveProject } from '../../client/shell/main/sync';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -59,9 +59,9 @@ const observations = vi.hoisted(() => ({
   dispatches: [] as unknown[],
   logs: [] as string[],
 }));
-vi.mock('../../client/shell/main/runtime/piDurable/factory', async (importOriginal) => {
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('../../client/shell/main/runtime/piDurable/factory')>();
+    await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: (

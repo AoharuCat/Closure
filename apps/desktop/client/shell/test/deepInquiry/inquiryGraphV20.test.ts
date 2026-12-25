@@ -33,12 +33,12 @@ import {
   submitInquiryAuthorDecision,
   waitForInquiryRunIdle,
 } from '../../main/runtime/deepInquiry/inquiryGraphV20';
-import { MAX_CARD_DELIVERY_BYTES } from '../../main/runtime/deepInquiry/markdownProjector';
+import { MAX_CARD_DELIVERY_BYTES } from '@closure/creative-domains/runtime/deepInquiry/markdownProjector';
 import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { queryNovelTemporalContext } from '../../main/runtime/deepInquiry/novelContextTools';
 import { stageInquiryApplyPlan } from '../../main/runtime/deepInquiry/producerV2';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
@@ -48,7 +48,7 @@ import {
   setInquirySearchAcquireAdapterForTests,
 } from '../../main/runtime/deepInquiry/searchAcquireTools';
 import { sendSteerMessageToSister } from '../../main/runtime/deepInquiry/sisterNetwork';
-import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
+import { closeAllDeepInquiryStores } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

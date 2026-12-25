@@ -14,7 +14,7 @@ import {
   DEFAULT_SINGLE_INSTANCE_LEASE_MS,
   hasInProcessOwner,
   withSingleInstanceOwnerLock,
-} from '../../main/runtime/piDurable/ownerFence';
+} from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import { dbPathIn, makeTempDir, rmBestEffort } from './piDurableFixture';
 
 // ── MR-3 D1 S-02/S-04：owner CAS/lease/fence、existing-only、host schema 版本线 ──

@@ -79,7 +79,7 @@ import {
   writeDeconPassState,
   type DeconBoundaryStop,
 } from './deconRun';
-import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
+import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { isQuoteInSpan, type DeconParaRange } from './p1Extract';
 import { hashDeconProductOutput } from './p3Label';
@@ -87,7 +87,7 @@ import {
   enrichRensheCraftCardTags,
   loadDeconEntityRefsForAnonymization,
   sanitizeRensheCraftTextWithEntityGuard,
-} from './deconCharacterDesignBridge';
+} from '@closure/creative-domains/decon/deconCharacterDesignBridge';
 
 // ── P6 craft 落卡：p4:<dim>（排除 style）craftHint 候选 → LLM 归类浓缩 → dedup 三档 → 分批事务落库 ──
 // 锚点终验后状态恒 pending_review；teachingId 幂等键防重；p6 人设卡落库前去专名并清洗受控标签。

@@ -14,7 +14,7 @@ import {
   type ModelRetryStatusEvent,
 } from '@closure/shared-contracts';
 import { loadProject } from '../../sync';
-import { normalizeInquiryPathKey } from './livingGapTree';
+import { normalizeInquiryPathKey } from '@closure/creative-domains/runtime/deepInquiry/livingGapTree';
 import {
   DynamicRequestLeaseTracker,
   estimateTextTokens,
@@ -23,8 +23,8 @@ import {
   type InquiryModelRole,
   type InquiryModelTraceContext,
   type LeaseBudgetCategory,
-} from './modelDriver';
-import type { DeepInquirySqliteStore } from './sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
+import type { DeepInquirySqliteStore } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 // ── Strict Zod Schemas for All Critical State Transitions (Zero Silent Template Fabrication) ──
 

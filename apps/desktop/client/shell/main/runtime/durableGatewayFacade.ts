@@ -39,8 +39,8 @@ import {
   type PiDurableGatewayHandle,
   type RetainedExternalBlockedClaimRecord,
   type StaleBlockedClaimReconcileRecord,
-} from './piDurable/gatewayReconcile';
-import type { NativeRestoreWriteOwner } from './piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayReconcile';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { defaultDurableStoreClock } from '@closure/shell-core/core/storeRuntimeCore';
 
 export {

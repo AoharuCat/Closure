@@ -57,7 +57,7 @@ import {
   formatDeconSkippedReportPrefix,
   renderDeconHeadingTableForScale,
   splitDeconP5GroupsDynamic,
-} from '../main/decon/p5PromptBudget';
+} from '@closure/creative-domains/decon/p5PromptBudget';
 import { runP5ReportBatch } from '../main/decon/p5UnitBatchRunner';
 import { closeDb, getDb } from '@closure/storage-engine/db';
 import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';

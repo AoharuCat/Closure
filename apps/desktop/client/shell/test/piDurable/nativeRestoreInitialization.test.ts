@@ -8,16 +8,16 @@ import { WORKSPACE_DIRECTORY_NAME } from '../../../../../../packages/shared-cont
 import {
   openClosurePiStorage,
   pendingClosurePiStorageOpen,
-} from '../../main/runtime/piDurable/storage';
+} from '@closure/pi-runtime-host/runtime/piDurable/storage';
 import {
   assertNoPendingNativeRestore,
   readNativeRestoreCheckpoint,
-} from '../../main/runtime/piDurable/nativeRestoreReceipt';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
 import {
   sealProjectWritesForRestore,
   withProjectLock,
 } from '@closure/storage-engine/fs/projectWriteLock';
-import { createNativeRestoreWriteOwner } from '../../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { writeNativeRestoreOriginal } from '../../main/runtime/piDurable/nativeRestoreMaintenance';
 import { rmBestEffort } from './piDurableFixture';
 

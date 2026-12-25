@@ -9,7 +9,7 @@ import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   withNativeRemoteEmbeddingAdmission,
   type NativeRemoteEmbeddingAdmission,
-} from '../../model/remoteEmbeddingProvider';
+} from '@closure/pi-runtime-host/model/remoteEmbeddingProvider';
 
 export type SdkNwmNativeEmbedding = SdkNwmProject['embedding'];
 export interface SdkNwmNativeQueryInput {

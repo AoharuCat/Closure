@@ -19,15 +19,15 @@ import type {
 } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchFn } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchFn } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   AUTHOR_APPLY_ORIGIN,
   CREATIVE_FIELD_DOC_KEY,
   observeCreativeFieldBaseline,
   sha256Hex,
-} from '../../main/runtime/researchAuthor/authorApplicationState';
-import type { CreativeFieldBaselineObserved } from '../../main/runtime/researchAuthor/authorApplicationState';
+} from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
+import type { CreativeFieldBaselineObserved } from '@closure/pi-runtime-host/runtime/researchAuthor/authorApplicationState';
 import type { ClosureAuthorApplicationLane } from '../../main/runtime/researchAuthor/authorApplicationLane';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../../main/sync';
 

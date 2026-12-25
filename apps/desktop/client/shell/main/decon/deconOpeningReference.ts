@@ -30,7 +30,7 @@ import { getMaterialRow } from '../db/materialIndexer';
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { checkDeconJobFreshness, type DeconJobDeps } from './deconJob';
 import { readDeconDerivedTextFor } from './deconRun';
-import { anonymizeDeconCraftText, type DeconNamedEntityKind } from './adaptiveDeconSplit';
+import { anonymizeDeconCraftText, type DeconNamedEntityKind } from '@closure/creative-domains/decon/adaptiveDeconSplit';
 
 export const DECON_OPENING_REFERENCE_MAX_CHARS = 1500;
 const RESTRICTED_STRIP_OPTS = { stripAdultOnly: true, stripAuthorOnly: true } as const;

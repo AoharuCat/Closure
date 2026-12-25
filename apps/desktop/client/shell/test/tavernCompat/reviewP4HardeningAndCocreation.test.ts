@@ -4,32 +4,32 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CocreationKernelService } from '../../main/runtime/cocreationKernelService';
 import { verifyNextBeatCardRespectsAdvanceCaps } from '../../main/runtime/cocreationSceneAnchorsHelper';
-import { isDowngradableBridgeFault } from '../../main/runtime/tavernCompat/carrier/carrierAttemptPrep';
-import { createMacroScope, evaluateMacros } from '../../main/runtime/tavernCompat/l1/macroEngine';
-import { adaptTavernParams } from '../../main/runtime/tavernCompat/l1/paramAdapter';
-import { detectRemoteScriptInjectorUrls } from '../../main/runtime/tavernCompat/l1/presetExtensionDetector';
+import { isDowngradableBridgeFault } from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierAttemptPrep';
+import { createMacroScope, evaluateMacros } from '@closure/creative-domains/runtime/tavernCompat/l1/macroEngine';
+import { adaptTavernParams } from '@closure/creative-domains/runtime/tavernCompat/l1/paramAdapter';
+import { detectRemoteScriptInjectorUrls } from '@closure/creative-domains/runtime/tavernCompat/l1/presetExtensionDetector';
 import {
   parseTavernPresetJson,
   serializeTavernPresetToRawJson,
-} from '../../main/runtime/tavernCompat/l1/presetParser';
+} from '@closure/creative-domains/runtime/tavernCompat/l1/presetParser';
 import {
   applyRegexScripts,
   TAVERN_REGEX_PLACEMENT,
-} from '../../main/runtime/tavernCompat/l1/regexEngine';
-import { isRedosSuspect } from '../../main/runtime/tavernCompat/l1/regexSafety';
+} from '@closure/creative-domains/runtime/tavernCompat/l1/regexEngine';
+import { isRedosSuspect } from '@closure/creative-domains/runtime/tavernCompat/l1/regexSafety';
 import {
   mergeAnthropicSystemWithCachePreserved,
   restoreAnthropicWireBodyFromStEnvelope,
   toAnthropicStEnvelopeBody,
-} from '../../main/runtime/tavernCompat/sandbox/anthropicEnvelopeBridge';
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox/anthropicEnvelopeBridge';
 import {
   applyL2ChatToProtocolBody,
   TavernBridgeError,
-} from '../../main/runtime/tavernCompat/sandbox/bridgeProtocolHelpers';
-import { TavernDomainAllowlistGuard } from '../../main/runtime/tavernCompat/sandbox/domainAllowlistGuard';
-import type { ActiveLaneRecord } from '../../main/runtime/tavernCompat/sandbox/sandboxElectronFactory';
-import { dispatchSandboxInboundMessage } from '../../main/runtime/tavernCompat/sandbox/sandboxInboundRouter';
-import { reconcileScriptsInLane } from '../../main/runtime/tavernCompat/sandbox/sandboxPanelController';
+} from '@closure/creative-domains/runtime/tavernCompat/sandbox/bridgeProtocolHelpers';
+import { TavernDomainAllowlistGuard } from '@closure/creative-domains/runtime/tavernCompat/sandbox/domainAllowlistGuard';
+import type { ActiveLaneRecord } from '@closure/creative-domains/runtime/tavernCompat/sandbox/sandboxElectronFactory';
+import { dispatchSandboxInboundMessage } from '@closure/creative-domains/runtime/tavernCompat/sandbox/sandboxInboundRouter';
+import { reconcileScriptsInLane } from '@closure/creative-domains/runtime/tavernCompat/sandbox/sandboxPanelController';
 
 const tempDirs: string[] = [];
 function makeTempDir(prefix: string): string {

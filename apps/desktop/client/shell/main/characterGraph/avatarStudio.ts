@@ -1,8 +1,8 @@
 import { nativeImage } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { ordinaryPath, readBounded } from '../imageStudio/imageStudioFiles';
-import { STUDIO_STATE_BYTES, STUDIO_STATE_RELATIVE, StudioError } from '../imageStudio/store';
+import { ordinaryPath, readBounded } from '@closure/media-research/imageStudio/imageStudioFiles';
+import { STUDIO_STATE_BYTES, STUDIO_STATE_RELATIVE, StudioError } from '@closure/media-research/imageStudio/store';
 import type { CharacterGraphAvatarStudio } from './avatars';
 import type { CharacterGraphContext } from './context';
 

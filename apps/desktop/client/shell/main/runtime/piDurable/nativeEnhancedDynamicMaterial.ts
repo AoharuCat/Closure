@@ -15,7 +15,7 @@ import {
 } from '@closure/shared-contracts';
 import type { ToolExecuteRequest } from '../../ipc/toolExecution';
 import type { ToolExecuteResponse, ToolHandlerContext } from '../../ipc/toolHandlers/types';
-import { nativeDecisionIdentity } from './nativeDecisionIdentity';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
 
 /** Private consumption adapter, not a file grant or a production reader. The
  * original provider must prepare the proof and the real read_file handler must

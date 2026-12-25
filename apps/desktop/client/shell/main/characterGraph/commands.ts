@@ -57,10 +57,10 @@ import {
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { filterCardsAndGraphForRatingTrack, graphProjectSourceRevision } from './context';
-import { createDefaultGraphLayout, readCharacterGraphIdentityState } from './readonlyGraphState';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
+import { createDefaultGraphLayout, readCharacterGraphIdentityState } from '@closure/creative-domains/characterGraph/readonlyGraphState';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 const id = z.string().min(1).max(256);
 const revision = z.number().int().nonnegative();

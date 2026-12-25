@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createWorkflowRuntime } from '@closure/desktop-agent';
 import { closeDb as closeAgentPersistence } from '../../../../agent/src/agent/persistence';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, async (original) => ({
     ...(await original<typeof import('../../main/ipc/modelGatewayIpc')>()),
     handleGenerateText: () => {
@@ -21,7 +21,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [];
 const projects: string[] = [];
 afterEach(async () => {

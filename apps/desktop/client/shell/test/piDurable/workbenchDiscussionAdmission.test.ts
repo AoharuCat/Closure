@@ -34,7 +34,7 @@ const config = vi.hoisted(() => ({ baseUrl: 'http://owned.invalid' }));
 const noProv = vi.hoisted(() => () => {
   throw new Error('unexpected provider');
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -47,12 +47,12 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     handleGenerateTextStream: noProv,
   })),
 );
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 const hosts: ClosureDialogueHost[] = [],
   cleanups: Array<() => void> = [];
 afterEach(async () => {

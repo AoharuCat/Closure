@@ -1,6 +1,6 @@
-import { CODEMODE_TOOL_NAME } from '../../../codeMode';
-import { observeNativeToolErrorRound } from '../../nativeToolRoundEvidence';
-import { WORKBENCH_INPUT_KIND } from '../../workbenchMessages';
+import { CODEMODE_TOOL_NAME } from '@closure/pi-runtime-host/runtime/codeMode';
+import { observeNativeToolErrorRound } from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
+import { WORKBENCH_INPUT_KIND } from '@closure/pi-runtime-host/runtime/piDurable/workbenchMessages';
 import { AGENT_TOOLS_EXTENSION_NAME, type ProjectHostState } from '../types/internalHostState';
 import type { PiNativeToolSpec } from '@closure/shared-contracts';
 import type { Context } from '@earendil-works/chord/context';

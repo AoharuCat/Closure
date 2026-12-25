@@ -58,16 +58,16 @@ import {
 } from '../main/db/worldStateMaterialize';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
 import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
-import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
+import { openClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { WorkbenchDraftStore } from '../main/runtime/piDurable/workbenchDrafts';
 import {
   recordWorkbenchQuestion,
   recordWorkbenchAnswer,
   WORKBENCH_QUESTION_KIND,
   WORKBENCH_ANSWER_KIND,
-} from '../main/runtime/piDurable/workbenchAuthority';
-import { readNativeRestoreCheckpoint } from '../main/runtime/piDurable/nativeRestoreReceipt';
-import type { NativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
+import { readNativeRestoreCheckpoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreReceipt';
+import type { NativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 
 const TEMP_ROOT = fs.realpathSync.native(path.resolve(process.env.TEMP!));
 function assertFixture(dir: string): void {

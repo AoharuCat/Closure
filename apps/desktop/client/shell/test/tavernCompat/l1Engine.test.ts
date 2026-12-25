@@ -19,7 +19,7 @@ import {
   serializeTavernPresetToRawJson,
   TAVERN_REGEX_PLACEMENT,
   TAVERN_REGEX_SUBSTITUTE,
-} from '../../main/runtime/tavernCompat/l1';
+} from '@closure/creative-domains/runtime/tavernCompat/l1';
 
 const HULUHULU_PATH = process.env.CLOSURE_TAVERN_HULUHULU_PATH ?? '';
 

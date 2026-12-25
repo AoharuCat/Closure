@@ -1,12 +1,12 @@
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { isNeverAdmittedOperationMap } from '../../nativeEmptyOperationMap';
-import { nativeEnhancedRole } from '../../nativeEnhancedAttempts';
+import { isNeverAdmittedOperationMap } from '@closure/pi-runtime-host/runtime/piDurable/nativeEmptyOperationMap';
+import { nativeEnhancedRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
 import {
   assertNativeEnhancedDecisionModelsCurrent,
   selectNativeDirectAssignments,
-} from '../../nativeEnhancedCapture';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import {
   type NativeConfiguredRole,
   type NativeOperationSnapshot,
@@ -16,14 +16,14 @@ import {
   parseNativeOperationSnapshot,
   resolveConfiguredRoleSelection,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { readNativePreparationFacts } from '../../nativePreparationWitness';
-import { readTurnControls } from '../../piBlobStore';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
+import { readNativePreparationFacts } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readNativeSourceUpdateInTx } from '../../sourceUpdateActions';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import type { DiscussionExecutionBudget } from '../../workbenchDiscussionPlans';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { DiscussionExecutionBudget } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import {
   type NativeTurnControls,
   originalThinkingControl,

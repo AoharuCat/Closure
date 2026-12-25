@@ -3,9 +3,9 @@ import {
   authorApplicationLaneFor,
   type ClosureAuthorApplicationLane,
 } from '../../../researchAuthor';
-import { isClosurePiRuntimeAdapterClosed } from '../../factory';
+import { isClosurePiRuntimeAdapterClosed } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { assertNativeRestoreStoreQuiescent } from '../../nativeRestoreMaintenance';
-import { readSessionPresentationHistory } from '../../sessionPresentationHistory';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import {
   invalidateDormantWorkbenchRestoreOwners,
   invalidateWorkbenchRestoreOwners,

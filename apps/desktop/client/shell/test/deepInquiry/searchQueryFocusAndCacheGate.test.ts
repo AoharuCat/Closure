@@ -18,7 +18,7 @@ import {
   SISTER_USER_PROMPT_MAX_BYTES,
   buildSisterColumnarTurnPrompt,
   utf8ByteLength,
-} from '../../main/runtime/deepInquiryKvHelpers';
+} from '@closure/creative-domains/runtime/deepInquiryKvHelpers';
 import {
   deepResearchWebAndWikisForInquiry,
   extractFocusedSearchQueries,

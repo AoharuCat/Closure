@@ -34,7 +34,7 @@ import {
   type RenderCaptureFs,
   type RenderWindow,
   type RenderWindowFactory,
-} from '../main/research/renderCapture';
+} from '@closure/media-research/research/renderCapture';
 import { RESEARCH_PARTITION } from '../main/research/researchSession';
 import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 

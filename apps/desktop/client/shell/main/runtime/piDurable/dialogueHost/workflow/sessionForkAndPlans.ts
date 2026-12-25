@@ -1,21 +1,21 @@
 import { resolveWorkbenchDraftAllowAdult as allowAdult } from '../../../../ipc/dualTrackShellHelpers';
-import { resolveModelForProject } from '../../../modelGateway/localOnlyPolicy';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import type { NativeConfiguredRole } from '../../nativeOperation';
+import { resolveModelForProject } from '@closure/pi-runtime-host/runtime/modelGateway/localOnlyPolicy';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import type { NativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   assertNativeOperationToolsSettledInTx,
   captureNativeToolManifest as captureToolManifest,
   nativeSourceHash,
 } from '../../nativeOperationTool';
-import { readTurnControls } from '../../piBlobStore';
-import { readQualifiedReadContextFacts as readReadContextProjectFacts } from '../../readQualifiedReadContextFacts';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import { WORKBENCH_CHILD_ROUND_REVISION } from '../../workbenchChildRounds';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { readQualifiedReadContextFacts as readReadContextProjectFacts } from '@closure/pi-runtime-host/runtime/piDurable/readQualifiedReadContextFacts';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { WORKBENCH_CHILD_ROUND_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
 import {
   createWorkbenchDiscussionPlans,
   type DiscussionExecutionBudget,
-} from '../../workbenchDiscussionPlans';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import { WorkbenchDraftStore } from '../../workbenchDrafts';
 import {
   type NativeTurnControls,

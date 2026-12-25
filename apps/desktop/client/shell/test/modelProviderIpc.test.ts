@@ -48,7 +48,7 @@ vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) 
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { registerModelProviderIpc } from '../main/ipc/modelProviderIpc';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-provider');

@@ -23,9 +23,9 @@ import {
 import {
   applyLockedStylePackToRawPrompt,
   resolveLockedVisualStylePack,
-} from '../../imageStudio/lockedStylePackHelper';
-import { hasAdultDocumentMarkers } from '../../imageStudio/personalCodexImporter';
-import { hasConservativeAdultPromptSignal } from '../../imageStudio/visualDualTrackGuard';
+} from '@closure/media-research/imageStudio/lockedStylePackHelper';
+import { hasAdultDocumentMarkers } from '@closure/media-research/imageStudio/personalCodexImporter';
+import { hasConservativeAdultPromptSignal } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   assessVisualOpportunities,
   type CharacterTier,
@@ -36,9 +36,9 @@ import {
   type DirectorVolumeInput,
   type VisualDirectorAssessmentInput,
   type VisualProductionPlanWithPrompts,
-} from '../../imageStudio/visualDirectorEngine';
-import { getSharedVisualPipelineService } from '../../imageStudio/visualPipelineService';
-import { detectRatingScopeFromText } from '../../imageStudio/visualProfileDb';
+} from '@closure/media-research/imageStudio/visualDirectorEngine';
+import { getSharedVisualPipelineService } from '@closure/media-research/imageStudio/visualPipelineService';
+import { detectRatingScopeFromText } from '@closure/media-research/imageStudio/visualProfileDb';
 import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import { assertSafePath } from '@closure/shell-core/core/pathGuard';

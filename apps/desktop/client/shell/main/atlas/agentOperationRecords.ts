@@ -1,6 +1,6 @@
-import { AtlasRepositoryError } from './repository';
+import { AtlasRepositoryError } from '@closure/creative-domains/atlas/repository';
 import { z } from 'zod';
-import { atlasSyncApplyProofSchema } from '../runtime/piDurable/nativeAtlasSyncProof';
+import { atlasSyncApplyProofSchema } from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
 import {
   isId,
   isRecord,
@@ -14,7 +14,7 @@ import type {
   PiNativeToolExecutionResult,
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   nativeToolSessionId,
@@ -29,7 +29,7 @@ import {
   atlasGenerationRequestSchema,
   atlasGenerationCandidateSchema,
 } from './generation';
-import { atlasManagedImagePayloadSchema } from './managedImageAdoption';
+import { atlasManagedImagePayloadSchema } from '@closure/creative-domains/atlas/managedImageAdoption';
 import { atlasArchivePayloadSchema } from './archiveAdoption';
 import {
   atlasLocationLifecycleRequestSchema,
@@ -46,8 +46,8 @@ import {
   readCurrentAtlasOperationGate,
   readAtlasStepInTx,
 } from './agentOperationProof';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
-import { PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import type { AtlasNativeRequest, AtlasNativeDelivery } from './nativeActions';
 import type { AtlasNativeGenerationDelivery } from './generation';
 import type { ToolExecuteResponse } from '../ipc/toolHandlers/types';

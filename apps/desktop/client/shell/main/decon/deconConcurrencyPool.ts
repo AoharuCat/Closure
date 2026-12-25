@@ -7,9 +7,9 @@ import {
   type DeconBudget,
   type DeconCost,
 } from '@closure/shared-contracts';
-import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
-import { wouldExceedDeconBudget } from './deconBudget';
-import type { DeconGenerateSlot } from './deconLlmCore';
+import { isDeconSlotAntigravityAcp } from '@closure/creative-domains/decon/deconAcpBudget';
+import { wouldExceedDeconBudget } from '@closure/creative-domains/decon/deconBudget';
+import type { DeconGenerateSlot } from '@closure/creative-domains/decon/deconLlmCore';
 import type { DeconBoundaryStop } from './deconRun';
 
 export interface ResolveDeconConcurrencyInput {

@@ -64,7 +64,7 @@ export const authorProfileUpdateHandler: ToolHandler = async ({
         qualifyAuthorProfileTarget,
         withAuthorProfileScope,
         AuthorProfileScopeRefusal,
-      } = await import('../../runtime/researchAuthor/authorProfileScope');
+      } = await import('@closure/pi-runtime-host/runtime/researchAuthor/authorProfileScope');
       const { nativeDialoguePorts } = await import('../../runtime/piDurable/dialogueHostRegistry');
       const { currentNativeToolOccurrence } = await import(
         '../../runtime/piDurable/nativeOperationTool'

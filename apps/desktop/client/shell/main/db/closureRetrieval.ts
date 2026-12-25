@@ -37,7 +37,7 @@ import {
   isProjectIdLocalOnly,
   isProjectLocalOnly,
 } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
-import { localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
+import { localOnlyVectorIds } from '@closure/pi-runtime-host/model/embeddingLocalOnlyGuard';
 
 import { getLogger } from '@closure/shell-core/logger';
 

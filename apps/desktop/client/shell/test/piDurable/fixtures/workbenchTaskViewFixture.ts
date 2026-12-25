@@ -4,14 +4,14 @@ import type {
   PiRunBudgetBindingBlock,
   WorkbenchMessageTarget,
 } from '@closure/shared-contracts';
-import { createWorkbenchTaskViewReader } from '../../../main/runtime/piDurable/workbenchTaskView';
+import { createWorkbenchTaskViewReader } from '@closure/pi-runtime-host/runtime/piDurable/workbenchTaskView';
 import type {
   WorkbenchTaskViewPorts,
   WorkbenchTaskViewSelection,
-} from '../../../main/runtime/piDurable/workbenchTaskView';
-import { readNativeOperationUsageInTx } from '../../../main/runtime/piDurable/nativeOperationUsage';
-import type { NativeOperationAttemptRow } from '../../../main/runtime/piDurable/nativeOperationUsage';
-import type { BetterSqliteTransactionContext } from '../../../main/runtime/piDurable/sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchTaskView';
+import { readNativeOperationUsageInTx } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
+import type { NativeOperationAttemptRow } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 /** Detached records use the actual native entry/task/attempt shapes consumed by
  * workbenchMessages/nativePreparationWitness. No harness, DB, provider or filesystem is opened. */

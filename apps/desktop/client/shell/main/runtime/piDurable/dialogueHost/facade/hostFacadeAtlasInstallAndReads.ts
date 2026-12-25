@@ -3,11 +3,11 @@ import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPor
 import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import type { installImageOperationProject as InstallImageOperationProjectFn } from '../../../../imageStudio/imageOperation';
 import { installAtlasNativeHost, requireAtlasOperation } from '../../atlasHostProxy';
-import { PiAdmissionAuthorityError } from '../../authority';
-import { OPERATION_REVISION, parseNativeOperationSnapshot } from '../../nativeOperation';
-import { captureNativeOriginalRequestRecord } from '../../nativeOriginalRequestBookend';
-import { readTurnControls } from '../../piBlobStore';
-import { isPlainObject } from '../../runBudget';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import { OPERATION_REVISION, parseNativeOperationSnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { captureNativeOriginalRequestRecord } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { assertWorkbenchInheritedEffect } from '../../workbenchInheritance';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { hasAtlasChildConsumer } from '@closure/desktop-agent';

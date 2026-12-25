@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
 import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { deleteDeepInquiryRun } from '../main/ipc/deepInquiryIpc';
 import { getProjectsRoot, initProjectsRoot } from '@closure/shell-core/core/pathGuard';
-import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
+import { subscribeDeepInquiryEvents } from '@closure/creative-domains/runtime/deepInquiry/eventBus';
 import {
   controlInquiryRun,
   getInquiryRunDetail,
@@ -32,7 +32,7 @@ import {
   getDeepInquiryStore,
   resolveInquiryDbPath,
   type StoredInquiryRunConfig,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const DEFAULT_CONFIG: StoredInquiryRunConfig = {
   depth: 2,

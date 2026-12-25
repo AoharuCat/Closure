@@ -1,28 +1,28 @@
 import { readImageActionRecord } from './imageOperationRecords';
 import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
-import { planImageOperation } from './imageOperationPlanning';
+import { planImageOperation } from '@closure/media-research/imageStudio/imageOperationPlanning';
 import {
   formatLockedStylePackForPlanning,
   resolveLockedVisualStylePack,
-} from './lockedStylePackHelper';
+} from '@closure/media-research/imageStudio/lockedStylePackHelper';
 import {
   captureRoutedNativeOperation,
   runRoutedNativeOperationRoot,
   runRoutedNativeOperationOneShot,
-} from '../runtime/piDurable/nativeOneShotRouting';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import {
   imageOperationPacing,
   type ImagePacingSnapshot,
   type EffectiveVisualPlan,
-} from './imageOperationPacing';
-import { reserveImageConnection, waitForImageConnection } from './imageOperationConnection';
+} from '@closure/media-research/imageStudio/imageOperationPacing';
+import { reserveImageConnection, waitForImageConnection } from '@closure/media-research/imageStudio/imageOperationConnection';
 import {
   assertNativeImageAnlasFloor,
   estimateNativeNovelAiDispatchCost,
   resolveNativeStopAnlasFloor,
   type NativeImageAnlasReader,
-} from './imageOperationAnlasGuard';
+} from '@closure/media-research/imageStudio/imageOperationAnlasGuard';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -64,20 +64,20 @@ import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
 import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { createSsrfGuardedImageDownloadFetch } from '@closure/shell-core/net/systemFetch';
-import { assertImageRuntimeTargetLocalOnly } from './imageLocalOnlyGuard';
+import { assertImageRuntimeTargetLocalOnly } from '@closure/media-research/imageStudio/imageLocalOnlyGuard';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   importStudioMedia,
   loadStudioState,
   savePlannedStudioVersions,
   STUDIO_IMAGE_BYTES,
   type StudioStorePorts,
-} from './store';
+} from '@closure/media-research/imageStudio/store';
 import {
   imageBytesHash,
   projectImageOperation,
@@ -88,20 +88,20 @@ import {
   type NativeImageResult,
   type NativeImageTaskSnapshot,
   type PreparedImageStep,
-} from './imageOperationProjection';
+} from '@closure/media-research/imageStudio/imageOperationProjection';
 import {
   prepareNovelAiManagedImageRequest,
   materializeNovelAiManagedRequest,
   type NativeNovelAiVibeEncoding,
-} from './novelAiManagedImageRequest';
-import { compositeNovelAiManagedInpaint } from './novelAiManagedInpaint';
+} from '@closure/media-research/imageStudio/novelAiManagedImageRequest';
+import { compositeNovelAiManagedInpaint } from '@closure/media-research/imageStudio/novelAiManagedInpaint';
 import { INPAINT_MODELS } from '@closure/novelai-core/inpaint';
-import { parseNovelAiImageResponse } from './novelAiImageResponse';
-import { assertDirectImagePromptAllowed } from './visualDualTrackGuard';
+import { parseNovelAiImageResponse } from '@closure/media-research/imageStudio/novelAiImageResponse';
+import { assertDirectImagePromptAllowed } from '@closure/media-research/imageStudio/visualDualTrackGuard';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,
-} from '../runtime/piDurable/runPlanStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
 // biome-ignore format: keep imports within god-file line budget
 import { executeCodexImageOperation, type CodexImageDependencies } from '../runtime/cliBridge/codex/imageOperation';
 interface ImageTaskInput {

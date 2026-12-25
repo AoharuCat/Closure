@@ -23,7 +23,7 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => {
     decrypt: noCreds,
   };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveSummaryModel: () => null,
     resolveModel: (ref: { keyId: string; modelId: string }) => ({
@@ -50,12 +50,12 @@ import {
 import {
   createGatewayModels,
   type GatewayDispatchCall,
-} from '../../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   captureNativeOperation,
   captureNativeAuthorOperation,
-} from '../../main/runtime/piDurable/nativeOperation';
-import { currentNativePreparationContext } from '../../main/runtime/piDurable/nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { currentNativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { currentNativeToolOccurrence } from '../../main/runtime/piDurable/nativeOperationTool';
 import { rmBestEffort } from './piDurableFixture';
 const root = mkdtempSync(join(tmpdir(), 'native-full-roles-'));

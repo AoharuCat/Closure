@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LocalRerankerProvider } from '../main/model/localReranker/provider';
+import type { LocalRerankerProvider } from '@closure/pi-runtime-host/model/localReranker/provider';
 import type {
   LocalRerankSession,
   RerankEvidence,

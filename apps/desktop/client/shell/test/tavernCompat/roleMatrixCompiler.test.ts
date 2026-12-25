@@ -29,7 +29,7 @@ import {
   resolveRoleArchetype,
   type MatrixCompileProgressEvent,
   type TavernDecisionRunner,
-} from '../../main/runtime/tavernCompat/compiler';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler';
 
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');

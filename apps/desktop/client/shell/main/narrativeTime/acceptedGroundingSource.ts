@@ -7,7 +7,7 @@ import { readChapterSourceChecked } from '../db/chapterChunkIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import type { projectNativeManualChapterInTx as ProjectManualChapterFn } from '../runtime/piDurable/nativeManualChapterRead';
 import type { readNativeManualChapterLandingInTx as ReadManualLandingFn } from '../runtime/piDurable/nativeManualChapterLanding';
-import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   DEFAULT_NATIVE_DIALOGUE_ACTOR,
   projectNativeManualChapterInTx,

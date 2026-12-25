@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
-import { CodexDedicatedSourceStore } from '../main/runtime/cliBridge/codex/dedicatedSource';
+import { CodexDedicatedSourceStore } from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedSource';
 import {
   CodexManagedAuthService,
   canonicalRealPath,
-} from '../main/runtime/cliBridge/codex/managedAuth';
-import { managedReferenceKey } from '../main/runtime/cliBridge/codex/managedAuthStore';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuth';
+import { managedReferenceKey } from '@closure/pi-runtime-host/runtime/cliBridge/codex/managedAuthStore';
 import {
   dedicatedFixture,
   dedicatedRefresh,
@@ -16,7 +16,7 @@ import {
   CodexConfigNotPublishedError,
   type CodexConfigPublication,
   type CodexPublicationState,
-} from '../main/runtime/cliBridge/codex/dedicatedPublication';
+} from '@closure/pi-runtime-host/runtime/cliBridge/codex/dedicatedPublication';
 
 const managers: CodexManagedAuthService[] = [];
 afterEach(async () => {

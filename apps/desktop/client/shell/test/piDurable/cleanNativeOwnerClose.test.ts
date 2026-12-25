@@ -45,10 +45,10 @@ vi.mock('electron', () => ({
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../../main/runtime/piDurable/factory';
-import * as factory from '../../main/runtime/piDurable/factory';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { FenceViolationError, OwnerFence } from '../../main/runtime/piDurable/ownerFence';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import * as factory from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { FenceViolationError, OwnerFence } from '@closure/pi-runtime-host/runtime/piDurable/ownerFence';
 import { captureGlobalMaterialStartup } from '../../main/bootstrap/globalMaterialFirstRelease';
 import * as readers from '../../main/bootstrap/globalMaterialLegacyState';
 import * as native from '../../main/runtime/piDurable/globalMaterialOwner';

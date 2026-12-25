@@ -6,7 +6,7 @@ import { utf8ByteLength, type ModelConfig } from '@closure/shared-contracts';
 import {
   isDeconContextRejection,
   runAdaptiveDeconRequests,
-} from '../main/decon/adaptiveDeconSplit';
+} from '@closure/creative-domains/decon/adaptiveDeconSplit';
 import {
   DECON_ACP_CHUNK_MAX_UTF8_BYTES,
   DECON_ACP_P5_SYNTH_MAX_UTF8_BYTES,
@@ -15,7 +15,7 @@ import {
   runDeconP5GroupedDraftsAndSynth,
   shouldTriggerDeconAdaptiveSplit,
   splitDeconArcGroupsByUtf8Bytes,
-} from '../main/decon/deconAcpBudget';
+} from '@closure/creative-domains/decon/deconAcpBudget';
 import { enrichSlotAssignment } from '../main/ipc/modelGatewayIpc';
 
 const tempDirs: string[] = [];

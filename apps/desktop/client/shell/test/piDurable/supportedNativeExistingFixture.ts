@@ -1,8 +1,8 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs';
 import path from 'node:path';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   globalMaterialOwnerDbPath,
   type GlobalMaterialRoots,

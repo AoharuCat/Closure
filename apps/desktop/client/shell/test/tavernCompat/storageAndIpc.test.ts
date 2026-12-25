@@ -42,8 +42,8 @@ import {
   readProjectTavernBinding,
   readProjectTavernBindingIfExists,
   writeProjectTavernBinding,
-} from '../../main/runtime/tavernCompat/store';
-import { TavernDomainAllowlistGuard } from '../../main/runtime/tavernCompat/sandbox';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
+import { TavernDomainAllowlistGuard } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 
 function makeFakeIpc() {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();

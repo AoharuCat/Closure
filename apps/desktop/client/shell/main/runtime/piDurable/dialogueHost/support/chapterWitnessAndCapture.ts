@@ -1,20 +1,20 @@
-import { captureNativeChapterContinuationWitness } from '../../nativeChapterAuthorContinuation';
+import { captureNativeChapterContinuationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
 import {
   isAdmittedM2ReadonlyLoopRole,
   isStrictOneShotRole,
   isZeroToolIsolatedRole,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   parseNativeLiveToolOccurrence,
   qualifyNativeAcceptedToolProducer,
   qualifyNativeConfiguredRoleToolProducer,
-} from '../../nativeOriginalRequestWitness';
-import { isPlainObject } from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { ProjectHostState } from '../types/internalHostState';
 import { sessionRefusal } from '../types/ownerGuards';
 import type {

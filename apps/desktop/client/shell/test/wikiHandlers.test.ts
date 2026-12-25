@@ -21,16 +21,16 @@ const { fetch, warn, readSearchConfig } = vi.hoisted(() => ({
   readSearchConfig: vi.fn(),
 }));
 
-vi.mock('../main/research/netFetch', () => ({ netFetch: fetch }));
+vi.mock('@closure/media-research/research/netFetch', () => ({ netFetch: fetch }));
 vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn }) }));
 // WP10: handlers resolve presets + user wiki-site overrides from the search
 // sidecar per call. Mock the reader so tests are hermetic (no ~/.orison reads)
 // and so the default-resolution path can inject overrides on demand.
-vi.mock('../main/research/searchConfig', () => ({ readSearchConfig }));
+vi.mock('@closure/media-research/research/searchConfig', () => ({ readSearchConfig }));
 
-import { netFetch } from '../main/research/netFetch';
+import { netFetch } from '@closure/media-research/research/netFetch';
 import { EngineGate, SsrfBlockedError } from '@closure/shell-core/research/netGuard';
-import { WIKI_SITE_PRESETS, loadWikiSites, type WikiSite } from '../main/research/wikiSites';
+import { WIKI_SITE_PRESETS, loadWikiSites, type WikiSite } from '@closure/media-research/research/wikiSites';
 import {
   articleUrl,
   capWikitext,

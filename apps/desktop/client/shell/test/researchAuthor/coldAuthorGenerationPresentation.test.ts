@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { readFileSync, rmSync } from 'node:fs';
 import type { NativeAuthorToolSourceRef } from '@closure/shared-contracts';
 import { fixture, hosts, db } from '../nativeGenericAuthorLifecycleFixture';
-import { readAuthorSessionPresentation } from '../../main/runtime/researchAuthor/authorSessionPresentation';
+import { readAuthorSessionPresentation } from '@closure/pi-runtime-host/runtime/researchAuthor/authorSessionPresentation';
 
 function registerDecisionAction(
   id: string,

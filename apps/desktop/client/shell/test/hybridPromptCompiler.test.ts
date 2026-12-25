@@ -4,7 +4,7 @@ import {
   compileHybridVisualPrompt,
   evaluateOpusZeroAnlas,
   groundSingleToken,
-} from '../main/imageStudio/hybridPromptCompiler';
+} from '@closure/media-research/imageStudio/hybridPromptCompiler';
 import {
   computeSplitBetaCurvePoints,
   createSeededRng,
@@ -21,8 +21,8 @@ import {
   splitTopLevel,
   toFixedTenths,
   type PromptCardItem,
-} from '../main/imageStudio/promptCardEngine';
-import { VisualDictionaryService } from '../main/imageStudio/visualDictionaryService';
+} from '@closure/media-research/imageStudio/promptCardEngine';
+import { VisualDictionaryService } from '@closure/media-research/imageStudio/visualDictionaryService';
 
 function makeBaseIr(overrides: Partial<CanonicalVisualIR> = {}): CanonicalVisualIR {
   return {

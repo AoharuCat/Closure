@@ -20,7 +20,7 @@ import {
   hasExternalLoreOrAdaptationSignal,
   resolveFormationForInquiry,
   resolveInquiryGenrePreset,
-} from '../main/runtime/deepInquiry/genreSisterTemplates';
+} from '@closure/creative-domains/runtime/deepInquiry/genreSisterTemplates';
 import {
   createInquiryRun,
   waitForInquiryRunIdle,
@@ -30,7 +30,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import {
   assertDeepInquiryReadonlyToolAllowed,
   assertDeepInquiryReadonlyToolPolicy,
@@ -57,7 +57,7 @@ import {
 import {
   closeAllDeepInquiryStores,
   getDeepInquiryStore,
-} from '../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 const tempDirs: string[] = [];
 

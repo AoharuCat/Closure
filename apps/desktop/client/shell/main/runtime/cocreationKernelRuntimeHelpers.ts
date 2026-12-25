@@ -35,13 +35,13 @@ import {
   computeGroundedDrawContextCacheKey,
   getCachedGroundedDrawContext,
   setCachedGroundedDrawContext,
-} from './cocreationDrawContextCache';
+} from '@closure/creative-domains/runtime/cocreationDrawContextCache';
 import {
   buildCompactSceneAnchorsBundle,
   clampMarkdownToTokenBudget,
 } from './cocreationSceneAnchorsHelper';
 import { compileEffectiveAuthorOpinionsBlock } from '@closure/storage-engine/runtime/hindsight';
-import { runUnifiedSlotOneShot } from './piDurable/nativeOneShotRouting';
+import { runUnifiedSlotOneShot } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 
 export {
   ensureChapterRegisteredWithBindingsUnlocked,

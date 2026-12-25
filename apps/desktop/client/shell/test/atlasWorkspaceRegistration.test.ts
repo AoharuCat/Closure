@@ -67,10 +67,10 @@ import {
   closeDialogueHostsForProject,
   ensureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { registerAtlasWorkspaceIpc } from '../main/atlas/registration';
 import { registerFieldSyncIpc } from '../main/ipc/fieldSyncIpc';
-import { decodeAtlasZip } from '../main/atlas/archiveCodec';
+import { decodeAtlasZip } from '@closure/creative-domains/atlas/archiveCodec';
 import * as contextHostModule from '../main/atlas/contextHost';
 import { rmBestEffort } from './rmBestEffort';
 

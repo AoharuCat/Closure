@@ -36,7 +36,7 @@ const externalBoundaries = vi.hoisted(() => ({
 vi.mock('@closure/storage-engine/db/sqliteVecVectorStore', () => ({
   SqliteVecVectorStore: { open: externalBoundaries.vectorOpen },
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: () => {
       throw new Error('ACP native fixture forbids HTTP dispatch');
@@ -58,10 +58,10 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import type { NativeToolSourceFact } from '../../main/runtime/cliBridge/nativeExternalTurn';
-import { createAntigravityAcpTurn } from '../../main/runtime/cliBridge/antigravityAcpTurn';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import type { NativeToolSourceFact } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { createAntigravityAcpTurn } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
 import { createAgyBridgeRegistry, type BridgeSessionRecord } from '../../main/ipc/agyBridge';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { acpAgent, acpMemoryWire, deferred } from '../antigravityAcpFixture';

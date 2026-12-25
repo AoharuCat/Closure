@@ -27,20 +27,20 @@ vi.mock('../../main/ipc/clientIdentity', () => ({
 vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   readWorkbenchInputOrigin,
   workbenchInputOriginSchema,
-} from '../../main/runtime/piDurable/workbenchInputOrigin';
-import { assertWorkbenchExecutionSuccessor } from '../../main/runtime/piDurable/workbenchExecutionSuccessor';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputOrigin';
+import { assertWorkbenchExecutionSuccessor } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExecutionSuccessor';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
-import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-import { assertNativeToolLoadoutDelta } from '../../main/runtime/piDurable/workbenchExternalSuccessor';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { assertNativeToolLoadoutDelta } from '@closure/pi-runtime-host/runtime/piDurable/workbenchExternalSuccessor';
 import { getCurrentTools } from '@earendil-works/pi-ai/utils/transcript';
 import type { Message } from '@earendil-works/pi-ai';
 import type { ToolCall } from '@earendil-works/pi-ai';

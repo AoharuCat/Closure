@@ -6,13 +6,13 @@ import {
   detectImageFormatFromMagic,
   encodeRawPixelsToPng,
   transcodeImageToFormat,
-} from '../main/imageStudio/visualPixelCodec';
+} from '@closure/media-research/imageStudio/visualPixelCodec';
 import {
   transcodeToPngWithNativeImage,
   transcodeToWebpViaOffscreenCanvas,
   type NativeImageModuleLike,
   type OffscreenWebpWindowLike,
-} from '../main/imageStudio/pixelTranscodeFallback';
+} from '@closure/media-research/imageStudio/pixelTranscodeFallback';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VALID_PNG = encodeRawPixelsToPng(
@@ -122,7 +122,7 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
     const clearedBeforeRequest = vi.fn();
     const destroySpy = vi.fn();
 
-    const createBrowserWindow = (opts: Record<string, unknown>): OffscreenWebpWindowLike => {
+    const createOffscreenWindow = (opts: Record<string, unknown>): OffscreenWebpWindowLike => {
       createdOptions.push(opts);
       return {
         loadURL: vi.fn(async () => {}),
@@ -154,7 +154,7 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
       sharpImpl: null,
       quality: 86,
       width: 128,
-      fallbackDeps: { createBrowserWindow },
+      fallbackDeps: { createOffscreenWindow },
     });
 
     expect(detectImageFormatFromMagic(res.bytes)).toBe('webp');
@@ -193,7 +193,7 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
       transcodeImageToFormat(VALID_PNG, 'webp', {
         sharpImpl: null,
         fallbackDeps: {
-          createBrowserWindow: () => ({
+          createOffscreenWindow: () => ({
             loadURL: async () => {},
             destroy: destroyBad,
             webContents: {
@@ -218,7 +218,7 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
       await expect(
         transcodeToWebpViaOffscreenCanvas(VALID_PNG, 85, {
           timeoutMs: 100,
-          createBrowserWindow: () => ({
+          createOffscreenWindow: () => ({
             loadURL: async () => {},
             destroy: () => {
               destroyTimeout();
@@ -248,7 +248,7 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
     let inflight = 0;
     let peakInflight = 0;
 
-    const createBrowserWindow = (): OffscreenWebpWindowLike => ({
+    const createOffscreenWindow = (): OffscreenWebpWindowLike => ({
       loadURL: async () => {},
       destroy: () => {},
       webContents: {
@@ -267,9 +267,9 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
     });
 
     const results = await Promise.all([
-      transcodeToWebpViaOffscreenCanvas(VALID_PNG, 80, { maxConcurrent: 1, createBrowserWindow }),
-      transcodeToWebpViaOffscreenCanvas(VALID_PNG, 80, { maxConcurrent: 1, createBrowserWindow }),
-      transcodeToWebpViaOffscreenCanvas(VALID_PNG, 80, { maxConcurrent: 1, createBrowserWindow }),
+      transcodeToWebpViaOffscreenCanvas(VALID_PNG, 80, { maxConcurrent: 1, createOffscreenWindow }),
+      transcodeToWebpViaOffscreenCanvas(VALID_PNG, 80, { maxConcurrent: 1, createOffscreenWindow }),
+      transcodeToWebpViaOffscreenCanvas(VALID_PNG, 80, { maxConcurrent: 1, createOffscreenWindow }),
     ]);
 
     expect(peakInflight).toBe(1);
@@ -280,11 +280,11 @@ describe('macOS no-sharp PNG/JPEG/WebP pixel transcode fallback', () => {
 
   it('never shells out to macOS /usr/bin/sips for WebP encoding', () => {
     const fallbackSrc = readFileSync(
-      path.join(HERE, '../main/imageStudio/pixelTranscodeFallback.ts'),
+      path.join(HERE, '../../../../../packages/media-research/src/imageStudio/pixelTranscodeFallback.ts'),
       'utf8',
     );
     const codecSrc = readFileSync(
-      path.join(HERE, '../main/imageStudio/visualPixelCodec.ts'),
+      path.join(HERE, '../../../../../packages/media-research/src/imageStudio/visualPixelCodec.ts'),
       'utf8',
     );
     for (const src of [fallbackSrc, codecSrc]) {

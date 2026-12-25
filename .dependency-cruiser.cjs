@@ -24,10 +24,12 @@ module.exports = {
     {
       name: 'renderer-no-shell-main',
       comment:
-        'renderer 不得直接 import shell/main（原 local-bff 已并入 shell/main/sync & atlas），写入必须走 preload→shell。',
+        'renderer 不得直接 import shell/main 或 L1-L5 服务端物理包（写入必须走 preload→shell）。',
       severity: 'error',
       from: { path: 'apps/desktop/client/ui/src' },
-      to: { path: 'apps/desktop/client/shell/main' },
+      to: {
+        path: '(apps/desktop/client/shell/main|packages/(shell-core|storage-engine|pi-runtime-host|media-research|creative-domains|native-core))',
+      },
     },
     // agent-no-legacy-engine-nodes 已删（08-28 release prep）：OrisonSpace 时代的规则，
     // 前提是「engine/nodes 为弃用死代码」。Closure 的写章链节点（nodes/chapter-chain、

@@ -99,7 +99,7 @@ vi.mock('../main/runtime/piDurable/dialogueHost', async (original) => {
 
 let app: typeof import('electron').app;
 let ipcMain: typeof import('electron').ipcMain;
-let applyModelHardLimitsConfig: typeof import('../main/runtime/piDurable/modelHardLimitsConfig').applyModelHardLimitsConfig;
+let applyModelHardLimitsConfig: typeof import('@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig').applyModelHardLimitsConfig;
 let openClosureDialogueHost: typeof import('../main/runtime/piDurable/dialogueHost').openClosureDialogueHost;
 let closeDb: typeof import('@closure/storage-engine/db').closeDb;
 let closeDurableGatewayOnQuit: typeof import('../main/ipc/durableGatewayInstall').closeDurableGatewayOnQuit;
@@ -367,7 +367,7 @@ beforeEach(async () => {
   registerQuitJoinStubs();
   ({ app, ipcMain } = await import('electron'));
   ({ applyModelHardLimitsConfig } = await import(
-    '../main/runtime/piDurable/modelHardLimitsConfig'
+    '@closure/pi-runtime-host/runtime/piDurable/modelHardLimitsConfig'
   ));
   ({ openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost'));
   ({ closeDb } = await import('@closure/storage-engine/db'));

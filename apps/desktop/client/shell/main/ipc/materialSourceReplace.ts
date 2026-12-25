@@ -27,7 +27,7 @@ import {
   type MaterialIndexerDeps,
   type MaterialLane,
 } from '../db/materialIndexer';
-import { isDeconPipelineInflight } from '../decon/deconInflight';
+import { isDeconPipelineInflight } from '@closure/creative-domains/decon/deconInflight';
 import { extractMaterialId } from '../decon/deconJob';
 import { getLogger } from '@closure/shell-core/logger';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';

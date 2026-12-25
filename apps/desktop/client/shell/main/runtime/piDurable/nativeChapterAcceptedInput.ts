@@ -17,15 +17,15 @@ import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_CALL_KEY_REVISION,
   type NativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   LIVE_TOOL_ORIGIN_SCAN_LIMIT,
   qualifyNativeAcceptedToolProducer,
   qualifyNativeConfiguredRoleToolProducer,
-} from './nativeOriginalRequestWitness';
-import { isPlainObject } from './runBudget';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 /** Readonly original/body evidence. Current permission and source admission remain separate. */
 export interface NativeChapterAcceptedInput {

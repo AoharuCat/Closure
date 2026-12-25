@@ -34,7 +34,7 @@ import {
   INQUIRY_DB_USER_VERSION,
   closeAllDeepInquiryStores,
   hasInquiryDbOnDisk,
-} from '../../main/runtime/deepInquiry/sqliteStore';
+} from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 
 let sqliteUsable = true;
 try {

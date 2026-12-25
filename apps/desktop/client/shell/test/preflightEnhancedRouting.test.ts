@@ -37,7 +37,7 @@ const physical = vi.hoisted(() => ({
     | ((request: TextGenerationRequest, resolvedModelId: string) => Promise<TextGenerationResponse>)
     | undefined,
   decide: undefined as
-    | typeof import('../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+    | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
     | undefined,
 }));
 
@@ -53,8 +53,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
 }));
 
-vi.mock('../main/runtime/piDurable/piTextCarrier', async (original) => {
-  const actual = await original<typeof import('../main/runtime/piDurable/piTextCarrier')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>();
   return {
     ...actual,
     generatePiTextAttempt: (...args: Parameters<typeof actual.generatePiTextAttempt>) => {
@@ -110,8 +110,8 @@ vi.mock('../main/runtime/piDurable/piTextCarrier', async (original) => {
   };
 });
 
-vi.mock('../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -129,22 +129,22 @@ import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,
-} from '../main/model/localLlama/owner';
+} from '@closure/pi-runtime-host/model/localLlama/owner';
 import {
   captureNativeOperationForAuthor,
   closeDialogueHostsForProject,
   nativeDialoguePorts,
   prepareOrdinaryAuthorRunPlan,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { captureNativeEnhancedGeneration } from '../main/runtime/piDurable/nativeEnhancedCapture';
+import { captureNativeEnhancedGeneration } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedCapture';
 import {
   LLAMA_CLASSIFICATION_CHUNK_CHARACTERS,
   OPENROUTER_CLASSIFICATION_CHUNK_CHARACTERS,
   SLIDING_CLASSIFICATION_CONTEXT_CHARACTERS,
   resolveNativeEnhancedClassificationPolicy,
 } from '../main/runtime/piDurable/nativeEnhancedClassification';
-import { qualifyNativeEnhancedDecision } from '../main/runtime/piDurable/nativeEnhancedDecisionQualification';
-import type { NativeEnhancedGoalState } from '../main/runtime/piDurable/nativeEnhancedGoalStore';
+import { qualifyNativeEnhancedDecision } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedDecisionQualification';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
 import { rmBestEffort } from './rmBestEffort';
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');

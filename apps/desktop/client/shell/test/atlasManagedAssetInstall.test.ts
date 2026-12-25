@@ -8,8 +8,8 @@ import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   installAtlasManagedImage,
   type AtlasManagedAssetInstallInput,
-} from '../main/atlas/managedAssetInstall';
-import { ATLAS_IMAGE_LIMITS, type AtlasImageDecoder } from '../main/atlas/managedAssets';
+} from '@closure/creative-domains/atlas/managedAssetInstall';
+import { ATLAS_IMAGE_LIMITS, type AtlasImageDecoder } from '@closure/creative-domains/atlas/managedAssets';
 
 const external = vi.hoisted(() => ({
   events: [] as string[],

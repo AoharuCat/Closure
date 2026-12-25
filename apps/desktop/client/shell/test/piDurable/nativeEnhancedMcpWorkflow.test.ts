@@ -19,9 +19,9 @@ import {
 import type { EnhancedRequirementIR } from '@closure/desktop-agent';
 import { ENHANCED_TVD_BOOT_PROTOCOL } from '../../../../agent/src/runtime/enhancedGeneration/workspace';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import type { NativeEnhancedGoalState } from '../../main/runtime/piDurable/nativeEnhancedGoalStore';
-import type { NativeEnhancedConversationReceipt } from '../../main/runtime/piDurable/nativeEnhancedConversation';
-import { resolveTurnControlsToolManifest } from '../../main/runtime/piDurable/piBlobStore';
+import type { NativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import type { NativeEnhancedConversationReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { resolveTurnControlsToolManifest } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 
 const physical = vi.hoisted(() => ({
   home: '',
@@ -29,7 +29,7 @@ const physical = vi.hoisted(() => ({
     | ((request: TextGenerationRequest, wire: unknown) => Promise<TextGenerationResponse>)
     | undefined,
   decide: undefined as
-    | typeof import('../../main/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
+    | typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp').dispatchNativeDecisionHttp
     | undefined,
 }));
 vi.mock('node:os', async (original) => {
@@ -45,8 +45,8 @@ vi.mock('electron', () => ({
 // Only the final model/decision physical I/O is scripted. Config, gateway wire
 // preparation/parsing, registry capture, native tools, approvals, SDK stdio,
 // compiler, validator, budget settlement and formal Pi publication stay real.
-vi.mock('../../main/runtime/piDurable/piTextCarrier', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/piTextCarrier')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/piTextCarrier')>();
   return {
     ...actual,
     generatePiTextAttempt: (...args: Parameters<typeof actual.generatePiTextAttempt>) => {
@@ -105,8 +105,8 @@ vi.mock('../../main/runtime/piDurable/piTextCarrier', async (original) => {
     },
   };
 });
-vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
-  const actual = await original<typeof import('../../main/runtime/piDurable/nativeDecisionHttp')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp', async (original) => {
+  const actual = await original<typeof import('@closure/pi-runtime-host/runtime/piDurable/nativeDecisionHttp')>();
   return {
     ...actual,
     dispatchNativeDecisionHttp: (...args: Parameters<typeof actual.dispatchNativeDecisionHttp>) => {
@@ -127,7 +127,7 @@ import {
   nativeDialoguePorts,
   prepareOrdinaryAuthorRunPlan,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { extensionOccurrenceKey, mcpManifestRevision } from '../../main/mcp/durableBinding';
+import { extensionOccurrenceKey, mcpManifestRevision } from '@closure/pi-runtime-host/mcp/durableBinding';
 import {
   countServerToolCalls,
   projectMcpJson,

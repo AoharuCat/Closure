@@ -15,7 +15,7 @@
  *     {ok:false, error}, never a throw (the handler degrades to builtin).
  */
 import { describe, expect, it, vi } from 'vitest';
-import * as mineruNetFetch from '../main/research/netFetch';
+import * as mineruNetFetch from '@closure/media-research/research/netFetch';
 import * as mineruNetGuard from '@closure/shell-core/research/netGuard';
 import {
   prepareMineruHosted,
@@ -26,7 +26,7 @@ import {
   type MineruProtocolRequest,
   type MineruProtocolTransport,
   type MineruLocalInput,
-} from '../main/research/mineruProtocol';
+} from '@closure/media-research/research/mineruProtocol';
 
 // electron is imported transitively via netFetch — keep the mock minimal.
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));

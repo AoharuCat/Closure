@@ -47,7 +47,7 @@ import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
-} from '../runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import { AtlasReadWork } from './nativeRead';
 import { parseAtlasBindingTarget, readAtlasBindingCatalog } from './bindingTargets';
 import { manualGenerationDiagnostics } from './generation';

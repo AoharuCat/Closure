@@ -4,19 +4,19 @@ import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts'
 import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
-import { PiAdmissionAuthorityError } from '../../authority';
+import { PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import { readNativeChapterAcceptedInputInTx } from '../../nativeChapterAcceptedInput';
 import {
   isBoundedReadonlyToolId,
   isChapterReadToolId,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../nativeSessionPresentationWitness';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import { readNativeSourceUpdateInTx, SOURCE_UPDATE_REVISION } from '../../sourceUpdateActions';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   originalThinkingControl,

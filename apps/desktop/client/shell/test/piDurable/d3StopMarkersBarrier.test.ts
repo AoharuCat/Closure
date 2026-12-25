@@ -7,7 +7,7 @@ import { join } from 'node:path';
 // dialogueHost → modelsGateway → modelGatewayIpc 会拉起 electron/db 单例；本文件
 // 恒经 createGatewayModels({ gatewayDispatch }) 注入脚本响应（d2DialogueLanes /
 // d2ChildLanes 同款 mock + 注入纪律——piDurable 测试族零 electron 依赖）。
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error(
@@ -33,8 +33,8 @@ import type {
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 // ── MR-3 D3 fixture leaf：宿主侧 stop markers 工具轮边界（writer/verifier 循环车道）──
 //

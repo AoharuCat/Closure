@@ -19,7 +19,7 @@ import {
   BrowserSnapshotStore,
   type BrowserSnapshotRegistration,
   type BrowserSnapshotRegistry,
-} from './browser/snapshotStore';
+} from '@closure/media-research/research/browser/snapshotStore';
 
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const sourcePattern = /^materials\/\.browser\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/evidence\.json$/;

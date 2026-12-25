@@ -1,7 +1,7 @@
 import {
   qualifyNativeRestoreWriteOwnerInTx,
   type NativeRestoreWriteOwner,
-} from './nativeRestoreAuthorWrite';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   assertNativeSourceUpdateNoOverlapInTx,
   parseNativeSourceUpdateArtifact,
@@ -14,13 +14,13 @@ import type {
   PiRunBudgetBindingBlock,
   PiNativeOwnerScope,
 } from '@closure/shared-contracts';
-import { currentCommitSeq } from './hostFacts';
-import { nativeSubmissionBinding, type PiDomainGate } from './boundary';
-import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
-import { PiAdmissionAuthorityError, type ClosurePiAuthority } from './authority';
+import { currentCommitSeq } from '@closure/pi-runtime-host/runtime/piDurable/hostFacts';
+import { nativeSubmissionBinding, type PiDomainGate } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
+import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { PiAdmissionAuthorityError, type ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject, parseRunBudgetBindingBlock } from './runBudget';
-import type { PiGatewayServices } from './gatewayServices';
+import { isPlainObject, parseRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 
 const purposes = {
   'sdk-nwm-index': {

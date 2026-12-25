@@ -14,7 +14,7 @@
     "types": ["node"],
     "paths": {}
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "src/**/*.js"],
   "references": [
     { "path": "../shared-contracts/tsconfig.build.json" },
     { "path": "../model-protocols/tsconfig.build.json" },

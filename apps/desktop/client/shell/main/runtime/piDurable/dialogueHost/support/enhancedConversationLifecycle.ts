@@ -5,9 +5,9 @@ import {
 import {
   createNativeEnhancedConversation,
   type NativeEnhancedConversation,
-} from '../../nativeEnhancedConversation';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { ProjectHostState } from '../types/internalHostState';
 import type { ProjectDocument } from '../types/publicContracts';
 import {

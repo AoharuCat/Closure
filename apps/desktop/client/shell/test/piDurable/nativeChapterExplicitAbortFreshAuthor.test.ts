@@ -10,7 +10,7 @@ import type {
   PiNativeOperationRoleConfig,
   PiNativeTurnEvent,
 } from '@closure/shared-contracts';
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({
       ...ref,
@@ -30,9 +30,9 @@ import { createEmptyProjectDocument } from '../../main/sync';
 import { createWorkflowRuntime, RunStateStore, setTaskSlotResolver } from '@closure/desktop-agent';
 import { closeDb } from '../../../../agent/src/agent/persistence';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterProjectDocument,

@@ -73,7 +73,7 @@ import {
   prepareOrdinaryAuthorRunPlan,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { readSessionPresentationHistory } from '../../main/runtime/piDurable/sessionPresentationHistory';
+import { readSessionPresentationHistory } from '@closure/pi-runtime-host/runtime/piDurable/sessionPresentationHistory';
 import { authorCalendarRollbackSchema } from '../../../../../../packages/shared-contracts/src/contracts/narrative-time/scene-plan-operations';
 import { authorGraph } from '../../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
 import { exactLoopbackFetch, listenLoopback, terminalTurn } from './ownerScopeBindingFixture';

@@ -23,7 +23,7 @@ import {
   computeTargetChaptersCharCount,
   isFullBookScope,
   resolveJobTargetChapters,
-} from '../decon/deconScope';
+} from '@closure/creative-domains/decon/deconScope';
 import {
   deconFingerprintMismatch,
   extractMaterialId,

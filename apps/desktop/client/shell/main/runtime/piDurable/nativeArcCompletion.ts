@@ -1,7 +1,8 @@
-import type { NativeHttpPreparedInput } from './nativePreparationWitness';
+import type { NativeHttpPreparedInput } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import { readNativeArcOwnerSourcesInTx } from './dialogueHost/readSelectors/detachedOwnerReaders';
-import { ARC_RECIPE_REVISION } from './nativeRecipeConstants';
+import { ARC_RECIPE_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeRecipeConstants';
 import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { registerL3RuntimePorts } from '@closure/shell-core/core/l3RuntimePorts';
 export { ARC_RECIPE_REVISION };
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -29,33 +30,33 @@ import {
   type NativeChapterSourceOccurrenceRow,
 } from '../nativeChapterSourceReceipt';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject } from './runBudget';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   parseNativeToolProducer,
   nativeToolSessionId,
   NATIVE_TOOL_PRODUCER_REVISION,
 } from './nativeOperationTool';
-import { adjudicateNativeAuthorityInTx } from './authority';
+import { adjudicateNativeAuthorityInTx } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import {
   isBoundedReadonlyToolId,
   isChapterReadToolId,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   hasWholeChapterReadMetadata,
   queryRoleChapterReadOccurrences,
-} from './nativeChapterReadHelpers';
-import { readNativeBranchOrigin } from './nativeBranchOrigin';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterReadHelpers';
+import { readNativeBranchOrigin } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
 import {
   qualifyNativeOriginalAnswer,
   qualifyNativeOriginalConsumedSystem,
-} from './nativeOriginalRequestWitness';
-import { withNativeReadonlySnapshot } from './nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   sourceRefSchema,
   type SourceRef,
 } from '@closure/shared-contracts/contracts/source-lifecycle';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 const hash = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));
 const bytesHash = (value: string) => createHash('sha256').update(value).digest('hex');
 const refuse = (reason: string): never => {
@@ -953,3 +954,9 @@ export function assertNativeArcPublicationTarget(
     return refuse('publication-target-mismatch');
 }
 registerDbRuntimePorts({ qualifyNativeArcEnvelope: qualifyNativeArcEnvelope as never });
+registerL3RuntimePorts({
+  piDurableHttpInputObservers: {
+    recordArcHttpInputInTx: (tx, witness, protocol, body, prepared) =>
+      recordArcHttpInputInTx(tx as never, witness, protocol, body, prepared as never),
+  },
+});

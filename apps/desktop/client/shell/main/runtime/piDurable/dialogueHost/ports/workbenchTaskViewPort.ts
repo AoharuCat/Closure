@@ -1,19 +1,19 @@
 import { loadProject } from '../../../../sync';
-import { readNativeForkPoint } from '../../nativeBranchOrigin';
-import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '../../nativeOperation';
+import { readNativeForkPoint } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
+import { OPERATION_ORIGIN_REVISION, OPERATION_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import { readWorkbenchChildRound } from '../../workbenchChildRounds';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { readWorkbenchChildRound } from '@closure/pi-runtime-host/runtime/piDurable/workbenchChildRounds';
 import { createWorkbenchPorts } from '../../workbenchHost';
 import {
   createWorkbenchTaskViewReader,
   type WorkbenchTaskViewAncestor,
   type WorkbenchTaskViewSourceConstraint,
-} from '../../workbenchTaskView';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchTaskView';
 import { TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { type ConfiguredOrigin, permitsNativeMode } from '../types/ownerGuards';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';

@@ -15,7 +15,7 @@ vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
     throw new Error('no credentials');
   },
 }));
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: Record<string, unknown>) => ({ ...ref, protocol: 'openai-compatible' }),
     handleGenerateText: async () => {
@@ -34,9 +34,9 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import { rmBestEffort } from './piDurableFixture';
 

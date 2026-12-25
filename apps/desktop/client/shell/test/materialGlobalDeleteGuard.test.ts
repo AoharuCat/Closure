@@ -53,7 +53,7 @@ import { __clearCraftDistillLlmCoreForTest } from '../main/ipc/toolHandlers/craf
 import {
   installDeconLlmCoreProduction,
   __clearDeconLlmCoreForTest,
-} from '../main/decon/deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import { createDeconJob } from '../main/decon/deconJob';
 import { getDeconJob } from '@closure/storage-engine/db/closure-decon';
 import { closeDialogueHostsForProject } from '../main/runtime/piDurable/dialogueHostRegistry';

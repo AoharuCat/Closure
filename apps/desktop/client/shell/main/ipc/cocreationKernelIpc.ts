@@ -69,7 +69,7 @@ import {
   updateVolumeRetroNotesSchema,
   upsertForeshadowSchema,
   zeroLlmRecallPreviewSchema,
-} from '../runtime/cocreationKernelIpcSchemas';
+} from '@closure/creative-domains/runtime/cocreationKernelIpcSchemas';
 
 export type CocreationWriteChannel =
   | 'cocreation:style-diff-record'

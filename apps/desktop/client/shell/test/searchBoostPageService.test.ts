@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ net: { fetch: vi.fn() } }));
 
-import { ResearchNetworkError } from '../main/research/netFetch';
+import { ResearchNetworkError } from '@closure/media-research/research/netFetch';
 import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 import {
   createSearchBoostPageCache,
@@ -29,7 +29,7 @@ import {
   type PageHttpGet,
   type PageHttpResponse,
   type SearchBoostPageCache,
-} from '../main/research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostPageService';
 import { buildPageReadOutput } from '../main/ipc/toolHandlers/fetchHandlers';
 
 const URL_A = 'https://example.com/a';

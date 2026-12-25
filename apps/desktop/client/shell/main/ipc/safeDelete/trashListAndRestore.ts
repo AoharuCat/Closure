@@ -25,7 +25,7 @@ import {
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
-import { restoreStudioMediaAsset, STUDIO_STATE_RELATIVE } from '../../imageStudio/store';
+import { restoreStudioMediaAsset, STUDIO_STATE_RELATIVE } from '@closure/media-research/imageStudio/store';
 import { getLogger } from '@closure/shell-core/logger';
 import { invalidateParsedProjectDocumentCache, loadProject } from '../../sync';
 import { resolveAuthorSafeDeleteAllowAdult } from '../dualTrackShellHelpers';

@@ -436,8 +436,8 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { captureNativeAuthorOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { closeDb } from '@closure/storage-engine/db';

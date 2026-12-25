@@ -14,7 +14,7 @@ import {
   wikiOutboundAllowlist,
 } from '../../ipc/toolHandlers/wikiHandlers';
 import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
-import { captureRenderedPage } from '../../research/renderCapture';
+import { captureRenderedPage } from '@closure/media-research/research/renderCapture';
 import {
   buildUrlCacheKey,
   buildWikiCacheKey,
@@ -24,20 +24,20 @@ import {
   upsertResearchCacheEntry,
   type ResearchCacheEntry,
 } from '../../research/researchCachePool';
-import { readSearchConfig } from '../../research/searchConfig';
+import { readSearchConfig } from '@closure/media-research/research/searchConfig';
 import {
   readSearchBoostPage,
   SearchBoostPageError,
   defaultSearchBoostPageCache,
-} from '../../research/searchBoostPageService';
-import { splitBilingualQueryVariants } from '../../research/searchBoostFusion';
-import { runSearchBoostFusion, type SearchBoostRunnerDeps } from '../../research/searchBoostRunner';
+} from '@closure/media-research/research/searchBoostPageService';
+import { splitBilingualQueryVariants } from '@closure/media-research/research/searchBoostFusion';
+import { runSearchBoostFusion, type SearchBoostRunnerDeps } from '@closure/media-research/research/searchBoostRunner';
 import {
   DYNAMIC_WIKI_FARM_DOMAINS,
   extractDynamicWikiSitesFromUrls,
   loadWikiSites,
   parseMediaWikiUrlToSite,
-} from '../../research/wikiSites';
+} from '@closure/media-research/research/wikiSites';
 import {
   canPersistFetchedPage,
   collectTrustedWikiHosts,

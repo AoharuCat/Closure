@@ -92,7 +92,7 @@ import {
   type ImportFileBufferEntry,
 } from './projectFileIpc';
 import { cancelCraftDistillNativeOperation } from './toolHandlers/craftDistillPipeline';
-import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
+import { getScopePrefs } from '@closure/media-research/imageStudio/communityDictionaryDownloader';
 import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { getLogger } from '@closure/shell-core/logger';
 import { getDb } from '@closure/storage-engine/db';
@@ -140,7 +140,7 @@ import {
   failDeconJobsByMaterialForCleanup,
   listDeconJobsByMaterial,
 } from '@closure/storage-engine/db/closure-decon';
-import { cancelInflightDeconPipeline } from '../decon/deconInflight';
+import { cancelInflightDeconPipeline } from '@closure/creative-domains/decon/deconInflight';
 import { cancelDeconNativeOperation } from '../decon/deconNativeOperation';
 import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
 import {
@@ -149,7 +149,7 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { executeMaterialReingest } from './materialSourceReplace';
 import { registerMaterialPromoteToGlobalIpc } from './materialPromoteToGlobal';
-import { cancelMaterialMediaOperations } from '../research/media/localMediaRuntime';
+import { cancelMaterialMediaOperations } from '@closure/media-research/research/media/localMediaRuntime';
 
 function allowedMaterialImportExtension(ext: string, scope: 'project' | 'global'): boolean {
   return (

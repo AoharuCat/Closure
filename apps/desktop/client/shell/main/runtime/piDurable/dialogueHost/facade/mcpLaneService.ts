@@ -5,8 +5,8 @@ import {
   decrypt as mcpSecretDecrypt,
   encrypt as mcpSecretEncrypt,
 } from '@closure/shell-core/config/configPathsAndSecrets';
-import { McpProjectService } from '../../../../mcp';
-import { readNativeEnhancedSummaryIntake } from '../../nativeEnhancedSummary';
+import { McpProjectService } from '@closure/pi-runtime-host/mcp';
+import { readNativeEnhancedSummaryIntake } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedSummary';
 import { withNativeEnhancedSolverVisibility } from '../../nativeEnhancedVisibility';
 import { readNativeSourceUpdateInTx } from '../../sourceUpdateActions';
 import type { ProjectHostState } from '../types/internalHostState';

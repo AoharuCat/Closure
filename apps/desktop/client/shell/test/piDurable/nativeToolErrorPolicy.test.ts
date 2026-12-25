@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { Context } from '@earendil-works/chord/context';
 import { defineExtension, type HookApi } from '@earendil-works/pi-durable';
-import { TOOL_ERROR_ORIGIN_MEMO } from '../../main/runtime/piDurable/nativeToolRoundEvidence';
+import { TOOL_ERROR_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativeToolRoundEvidence';
 import type {
   PiNativeToolCall,
   PiNativeTurnEvent,
@@ -14,15 +14,15 @@ import type {
   TextGenerationResponse,
 } from '@closure/shared-contracts';
 import type { ClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable/factory';
-import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
+import type { GatewayDispatchCall } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 const captured = vi.hoisted(() => ({
   runtime: undefined as ClosurePiDurableRuntime | undefined,
   configure: undefined as ((runtime: ClosurePiDurableRuntime) => void) | undefined,
 }));
-vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/runtime/piDurable/factory')>();
+vi.mock('@closure/pi-runtime-host/runtime/piDurable/factory', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/pi-runtime-host/runtime/piDurable/factory')>();
   return {
     ...actual,
     openClosurePiDurableRuntime: async (
@@ -35,7 +35,7 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
     },
   };
 });
-vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
+vi.mock('@closure/pi-runtime-host/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     handleGenerateText: async (): Promise<never> => {
       throw new Error('offline fixture gateway required');
@@ -46,7 +46,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   })),
 );
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 
 const MODEL = { keyId: 'native-metrics-stop-fixture', modelId: 'scripted' };
 const TOOL = {

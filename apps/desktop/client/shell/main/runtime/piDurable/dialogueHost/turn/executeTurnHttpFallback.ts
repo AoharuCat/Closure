@@ -1,6 +1,6 @@
-import { NativeExternalFallbackConfigurationError } from '../../../cliBridge/nativeExternalTurn';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../../modelsGateway';
+import { NativeExternalFallbackConfigurationError } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import type { ProjectHostState } from '../types/internalHostState';
 import { isPiTextCarrierProtocol } from '@closure/desktop-agent';
 import { type GenerationDelta, ProtocolCapabilityError } from '@closure/model-protocols';

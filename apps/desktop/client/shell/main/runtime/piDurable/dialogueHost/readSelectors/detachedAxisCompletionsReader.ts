@@ -22,17 +22,17 @@ import {
   qualifySource,
   resolveProjectWorkIdentity,
 } from '../../../../fs/sourceObserver';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import {
   assertNativeChapterSourceReceiptsCurrent,
   type createNativeChapterSourceValidator,
   readNativeChapterProjectDocumentWithSha,
 } from '../../../nativeChapterSourceReceipt';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { qualifyNativeOriginalAnswer } from '../../nativeOriginalRequestWitness';
-import { withNativeReadonlySnapshot } from '../../nativeReadonlySnapshot';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../nativeSessionPresentationWitness';
-import { isPlainObject } from '../../runBudget';
+import { qualifyNativeOriginalAnswer } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { withNativeReadonlySnapshot } from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import {
   assertNativeSourceUpdateCurrentInTx,
   type NativeSourceUpdateArtifact,
@@ -42,8 +42,8 @@ import {
 import {
   assertSourceUpdateFamilyRetiredInTx,
   readSourceUpdateActionHistoryInTx,
-} from '../../sourceUpdateResumeFacts';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { type NativeOwnerReadContext, sessionRefusal } from '../types/ownerGuards';
 import {
   createDetachedOwnerReadContext,

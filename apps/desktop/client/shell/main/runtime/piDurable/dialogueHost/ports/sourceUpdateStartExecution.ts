@@ -1,14 +1,14 @@
 import { readChapterSource } from '../../../../db/chapterChunkIndexer';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { SOURCE_UPDATE_ENHANCED_FIELDS } from '../../../sourceUpdates/sourceUpdateEnhancedConsumer';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { SOURCE_UPDATE_ENHANCED_FIELDS } from '@closure/pi-runtime-host/runtime/sourceUpdates/sourceUpdateEnhancedConsumer';
 import {
   readSourceUpdateStageState,
   runSourceUpdateStages,
   SOURCE_UPDATE_STAGE_ORDER,
 } from '../../../sourceUpdates/sourceUpdateProducer';
-import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { captureNativeSourceUpdateModelRetry } from '../../nativeModelRetry';
+import { readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { captureNativeSourceUpdateModelRetry } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import { nativeSourceHash, nativeSourceJson } from '../../nativeOperationTool';
 import {
   assertNativeSourceUpdateCurrentInTx,
@@ -24,7 +24,7 @@ import {
   SOURCE_UPDATE_RESUME_RESULT_KIND,
   type SourceUpdateResumePlan,
   sourceUpdateResumeRequestId,
-} from '../../sourceUpdateResumeFacts';
+} from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
 import { sessionRefusal } from '../types/ownerGuards';
 import { loadAgentPrompt, parseAxisExtraction, renderTemplate } from '@closure/desktop-agent';
 import type {

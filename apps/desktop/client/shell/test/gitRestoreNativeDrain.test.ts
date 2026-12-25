@@ -19,9 +19,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { finiteHttpModelResolver } from './piDurable/finiteModelResolver';
-import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
+import { createNativeRestoreWriteOwner } from '@closure/pi-runtime-host/runtime/piDurable/nativeRestoreAuthorWrite';
 import { sealProjectWritesForRestore } from '@closure/storage-engine/fs/projectWriteLock';
 const model = { keyId: 'restore-test', modelId: 'bounded' };
 function fixture() {

@@ -14,9 +14,9 @@ import type {
   CliTurnInput,
   CliTurnQualification,
 } from '@closure/shared-contracts';
-import type { PiGatewayServices } from '../main/runtime/piDurable/gatewayServices';
-import type { AgyMcpRuntime } from '../main/runtime/cliBridge/antigravityMcpRuntime';
-import type { prepareAgyAcpLaunch } from '../main/runtime/cliBridge/antigravityAcpLaunch';
+import type { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import type { AgyMcpRuntime } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityMcpRuntime';
+import type { prepareAgyAcpLaunch } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch';
 import type { BridgeSessionRecord } from '../main/ipc/agyBridge';
 
 const isolated = vi.hoisted(() => ({
@@ -60,35 +60,35 @@ vi.mock('@closure/shell-core/logger', () => ({
   }),
 }));
 
-import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
-import { AntigravityAcpBoundaryRetireError } from '../main/runtime/cliBridge/antigravityAcpAdapterHelpers';
+import { createAntigravityAcpAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapter';
+import { AntigravityAcpBoundaryRetireError } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapterHelpers';
 import {
   ACP_GRACEFUL_TERMINAL_PARK_SYMBOL,
   ACP_TERMINAL_TOOL_ACK_TEXT,
   type AcpGracefulTerminalParkController,
-} from '../main/runtime/cliBridge/antigravityAcpTurn';
-import { NativeExternalTurn } from '../main/runtime/cliBridge/nativeExternalTurn';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
 import {
   computeAcpBinaryKey,
   createAntigravityAcpHostPool,
   disposeAntigravityAcpHostPool,
   markImageCapabilityUnsupported,
-} from '../main/runtime/cliBridge/antigravityAcpHostPool';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpHostPool';
 import {
   AcpAdaptiveConcurrencyGate,
   resetAcpSchedulersForTest,
-} from '../main/runtime/cliBridge/antigravityAcpScheduler';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler';
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
 import {
   assertOrRetireNativeRelease,
   resolveNativeReleaseDenyBranch,
-} from '../main/runtime/cliBridge/nativeExternalTurnLifecycleHelpers';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurnLifecycleHelpers';
 import {
   bindPreparedReleaseValidation,
   nativeReleaseConsent,
   registerNativeReleaseValidation,
   type NativeReleasePhase,
-} from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
 const modelOptions: SessionConfigOption[] = [
@@ -425,7 +425,7 @@ describe('explicit prepared official ACP candidate', () => {
   it('captures the real executable source and refuses replacement or reuse after close', async () => {
     const executable = path.join(root, 'captured-source.exe');
     await fs.writeFile(executable, 'SYNTHETIC_NEVER_EXECUTED', { mode: 0o755 });
-    const { prepareAgyAcpLaunch } = await import('../main/runtime/cliBridge/antigravityAcpLaunch');
+    const { prepareAgyAcpLaunch } = await import('@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpLaunch');
     const launch = await prepareAgyAcpLaunch(executable);
     try {
       await launch.assertCurrent();
@@ -648,7 +648,7 @@ describe('explicit prepared official ACP candidate', () => {
 
   it('routes executableVersion 1.5.8 through warmLease !== null with session reuse across rebuild epochs, turns, and mcpHttp.abortPending on finish', async () => {
     const { AcpAdaptiveConcurrencyGate } = await import(
-      '../main/runtime/cliBridge/antigravityAcpScheduler'
+      '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpScheduler'
     );
     const executable = path.join(root, 'agy-1-5-8-warm.exe');
     await fs.writeFile(executable, 'ACP_WARM_ADAPTER_SOURCE', { mode: 0o755 });

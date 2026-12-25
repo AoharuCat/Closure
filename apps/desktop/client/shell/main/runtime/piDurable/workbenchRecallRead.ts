@@ -25,13 +25,13 @@ import {
   qualifyNativeOriginalAnswer,
   qualifyNativeAcceptedToolProducer,
   parseNativeLiveToolOccurrence,
-} from './nativeOriginalRequestWitness';
-import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from './nativeSessionPresentationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
+import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '@closure/pi-runtime-host/runtime/piDurable/nativeSessionPresentationWitness';
 import {
   isChapterReadToolId,
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import {
   parseNativeToolProducer,
   nativeToolSessionId,
@@ -41,8 +41,8 @@ import {
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../nativeChapterSourceReceipt';
-import { readNativeBranchOrigin } from './nativeBranchOrigin';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import { readNativeBranchOrigin } from '@closure/pi-runtime-host/runtime/piDurable/nativeBranchOrigin';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
 import { readEvidenceHandleSchema } from '@closure/shared-contracts/agent-tools';
 import { createHash } from 'node:crypto';

@@ -22,7 +22,7 @@ import {
   resolveImageParts,
 } from '../main/ipc/agentImageParts';
 import type { AgentImagePartsCore } from '../main/ipc/agentImageParts';
-import type { NativePreparationContext } from '../main/runtime/piDurable/nativePreparationWitness';
+import type { NativePreparationContext } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 
 const projectPath = mkdtempSync(join(tmpdir(), 'native-preparation-images-'));
 const bytes = Buffer.from('exact-private-image');

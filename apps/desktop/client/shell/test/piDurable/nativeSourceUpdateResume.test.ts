@@ -6,7 +6,7 @@ import {
   captureNativeModelRetry,
   captureNativeSourceUpdateModelRetry,
   readNativeModelRetryCapture,
-} from '../../main/runtime/piDurable/nativeModelRetry';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 
 it('source-update retry capture is exact-purpose, logical-step and stable-author-action bound', () => {
   const input = {

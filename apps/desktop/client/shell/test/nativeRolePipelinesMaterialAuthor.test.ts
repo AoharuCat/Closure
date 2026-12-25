@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NativePipelineOperationOptions } from '../main/ipc/toolHandlers/nativePipelineOperation';
+import type { NativePipelineOperationOptions } from '@closure/pi-runtime-host/ipc/toolHandlers/nativePipelineOperation';
 
 const fixture = vi.hoisted(() => {
   const fs = require('node:fs');

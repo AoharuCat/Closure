@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RerankerResourceSnapshot } from '@closure/shared-contracts';
 import { createLocalResources } from '@closure/shell-core/core/localResources';
-import type { ArtifactStoreOptions } from '../main/model/localEmbedding/artifactStore';
+import type { ArtifactStoreOptions } from '@closure/pi-runtime-host/model/localEmbedding/artifactStore';
 import { RerankerResources } from '../main/model/rerankerResources';
 
 const tiny = vi.hoisted(() => ({
@@ -18,7 +18,7 @@ const tiny = vi.hoisted(() => ({
   'special_tokens_map.json': '{}',
 }));
 
-vi.mock('../main/model/localReranker/catalog', async () => {
+vi.mock('@closure/pi-runtime-host/model/localReranker/catalog', async () => {
   const { createHash } = await import('node:crypto');
   return {
     GTE_MODEL: 'TEST/gte',

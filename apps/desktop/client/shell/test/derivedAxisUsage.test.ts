@@ -70,13 +70,13 @@ import {
   type DerivedAxisUsageNativePorts,
 } from '../main/db/derivedAxisUsage';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../main/runtime/piDurable/sourceUpdateActions';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { rmBestEffort } from './rmBestEffort';
 

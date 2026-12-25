@@ -28,19 +28,19 @@ import {
   installDeconLlmCoreProduction,
   getDeconLlmCore,
   __clearDeconLlmCoreForTest,
-} from '../main/decon/deconLlmCore';
+} from '@closure/creative-domains/decon/deconLlmCore';
 import {
   buildDeconFactsUserPrompt,
   DECON_P1B_SYSTEM_PROMPT,
   parseDeconFactsSegmentResponse,
 } from '../main/decon/p1Extract';
 import { splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
-import { __setNativeRoutingPortsForTest } from '../main/runtime/piDurable/nativeOneShotRouting';
+import { __setNativeRoutingPortsForTest } from '@closure/pi-runtime-host/runtime/piDurable/nativeOneShotRouting';
 import { openClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
-import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { createFileRunBudgetPlanStore } from '@closure/pi-runtime-host/runtime/piDurable/runPlanStore';
+import { captureNativeOperation } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { cleanup } from './claudeCodeCliQualificationFixture';

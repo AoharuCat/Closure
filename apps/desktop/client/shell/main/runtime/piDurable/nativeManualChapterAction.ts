@@ -26,10 +26,10 @@ import {
   readNativeOperationCapture,
   parseNativeConfiguredRole,
   type NativeOperationCapture,
-} from './nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import { isPlainObject } from './runBudget';
-import type { BetterSqliteTransactionContext } from './sqliteAdapter';
+import { isPlainObject } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 
 export const MANUAL_CHAPTER_ACTION_KIND = 'closure.manual-chapter-action';
 export const MANUAL_CHAPTER_REVISION = MANUAL_CHAPTER_ACTION_KIND;

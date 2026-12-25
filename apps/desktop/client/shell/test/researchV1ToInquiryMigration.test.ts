@@ -11,7 +11,7 @@ import {
   buildMigratedV1RunId,
   migrateLegacyResearchV1ToInquiry,
 } from '@closure/storage-engine/db/researchV1ToInquiryMigration';
-import { DeepInquirySqliteStore } from '../main/runtime/deepInquiry/sqliteStore';
+import { DeepInquirySqliteStore } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { getInquiryRunDetail, listInquiryRuns } from '../main/runtime/deepInquiry/inquiryGraphV20';
 import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';

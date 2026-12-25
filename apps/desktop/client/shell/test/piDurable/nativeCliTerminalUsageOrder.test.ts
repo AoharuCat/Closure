@@ -36,16 +36,16 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { registerCliProviderAdapter } from '../../main/runtime/cliBridge/providerRegistry';
-import { setCliBridgeConsent } from '../../main/runtime/cliBridge/consent';
+import { createGatewayModels } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { registerCliProviderAdapter } from '@closure/pi-runtime-host/runtime/cliBridge/providerRegistry';
+import { setCliBridgeConsent } from '@closure/pi-runtime-host/runtime/cliBridge/consent';
 import {
   createClaudeTurn,
   ClaudeCliTurnError,
   type ClaudeSdk,
-} from '../../main/runtime/cliBridge/claudeCode/sdkSession';
-import { claudeEnvironment } from '../../main/runtime/cliBridge/claudeCode/environment';
-import type { OwnedClaudeProcesses } from '../../main/runtime/cliBridge/claudeCode/process';
+} from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
+import { claudeEnvironment } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/environment';
+import type { OwnedClaudeProcesses } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/process';
 import { rmBestEffort } from './piDurableFixture';
 import { INSTALLED_ELECTRON_RUNTIME } from '../helpers/installedElectronRuntime';
 

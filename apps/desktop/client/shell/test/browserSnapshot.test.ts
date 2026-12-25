@@ -8,7 +8,7 @@ import {
   BrowserSnapshotStore,
   type SnapshotDraft,
   type BrowserSnapshotRegistration,
-} from '../main/research/browser/snapshotStore';
+} from '@closure/media-research/research/browser/snapshotStore';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 let owner: BrowserOwner;
 beforeEach(async () => {

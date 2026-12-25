@@ -41,10 +41,13 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.16.0",
     "@closure/claude-cli-sdk": "workspace:*",
+    "@closure/creative-domains": "workspace:*",
     "@closure/desktop-agent": "workspace:*",
+    "@closure/media-research": "workspace:*",
     "@closure/model-protocols": "workspace:*",
     "@closure/native-core": "workspace:*",
     "@closure/novelai-core": "workspace:*",
+    "@closure/pi-runtime-host": "workspace:*",
     "@closure/shared-contracts": "workspace:*",
     "@closure/shell-core": "workspace:*",
     "@closure/storage-engine": "workspace:*",

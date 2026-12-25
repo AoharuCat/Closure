@@ -24,7 +24,7 @@ import {
   setDeepInquiryModelDriverForTests,
   type InquiryModelCallInput,
   type InquiryModelCallResult,
-} from '../../main/runtime/deepInquiry/modelDriver';
+} from '@closure/creative-domains/runtime/deepInquiry/modelDriver';
 import { docList } from '../../main/runtime/deepInquiry/pageIndexTools';
 import {
   getDeepReadingDetail,
@@ -33,7 +33,7 @@ import {
   runDeepReadingAction,
   startDeepReadingSession,
 } from '../../main/runtime/deepInquiry/readingEngine';
-import { closeAllDeepInquiryStores } from '../../main/runtime/deepInquiry/sqliteStore';
+import { closeAllDeepInquiryStores } from '@closure/creative-domains/runtime/deepInquiry/sqliteStore';
 import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];

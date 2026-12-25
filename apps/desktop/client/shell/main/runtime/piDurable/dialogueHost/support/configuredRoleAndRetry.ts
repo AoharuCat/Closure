@@ -1,22 +1,22 @@
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import { resolveModel } from '../../../modelGateway/modelResolution';
-import { PLAN_MAX_OUTPUT } from '../../chatgptPlanNative';
-import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../../modelsGateway';
-import { MODEL_RETRY_REVISION, readNativeModelRetryCapture } from '../../nativeModelRetry';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
+import { PLAN_MAX_OUTPUT } from '@closure/pi-runtime-host/runtime/piDurable/chatgptPlanNative';
+import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { MODEL_RETRY_REVISION, readNativeModelRetryCapture } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import {
   type NativeConfiguredRole,
   OPERATION_REVISION,
   parseNativeConfiguredRole,
   parseNativeOperationSnapshot,
-} from '../../nativeOperation';
-import { readTurnControls } from '../../piBlobStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { readTurnControls } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import { assertSourceUpdateFamilyRetiredInTx } from '../../sourceUpdateResumeFacts';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import { assertSourceUpdateFamilyRetiredInTx } from '@closure/pi-runtime-host/runtime/piDurable/sourceUpdateResumeFacts';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   type NativeTurnControls,
   type ProjectHostState,

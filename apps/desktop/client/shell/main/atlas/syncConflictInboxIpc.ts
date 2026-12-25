@@ -16,7 +16,7 @@ import {
   clearAtlasSyncConflicts,
   readAtlasSyncConflictInbox,
   resolveAtlasSyncConflict,
-} from './syncConflictInbox';
+} from '@closure/creative-domains/atlas/syncConflictInbox';
 
 const id = z.string().min(1).max(256);
 const call = z.object({ projectPath: z.string().min(1).max(32768), requestId: id }).strict();

@@ -5,19 +5,19 @@ import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeConfiguredRole,
-} from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   type NativeLiveToolProducer,
   parseNativeLiveToolOccurrence,
-} from '../../nativeOriginalRequestWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestWitness';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
-import type { DiscussionClaimOrigin } from '../../workbenchDiscussionPlans';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import type { DiscussionClaimOrigin } from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import {
   type NativeTurnControls,
   originalThinkingControl,

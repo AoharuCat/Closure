@@ -16,9 +16,9 @@ import {
   novelizePromptBlock,
   type NovelizePromptBlockOptions,
   type TavernDecisionRunner,
-} from '../../main/runtime/tavernCompat/compiler';
-import { parseTavernPresetJson } from '../../main/runtime/tavernCompat/l1';
-import { createTavernAssetStore } from '../../main/runtime/tavernCompat/store';
+} from '@closure/creative-domains/runtime/tavernCompat/compiler';
+import { parseTavernPresetJson } from '@closure/creative-domains/runtime/tavernCompat/l1';
+import { createTavernAssetStore } from '@closure/creative-domains/runtime/tavernCompat/store';
 
 export function createTmpDirPool() {
   const dirs: string[] = [];

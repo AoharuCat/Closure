@@ -1,9 +1,9 @@
 import type { PiRunBudgetBindingBlock } from '@closure/shared-contracts';
-import type { DomainBoundaryPolicy } from '../../boundary';
-import { externalAuthorityRowMatches } from '../../externalAuthoritySnapshot';
-import type { GatewayServicesOptions } from '../../gatewayServices';
-import { TOOL_ERROR_ROUNDS_WAIT_REASON } from '../../toolErrorRounds';
-import { evaluateAdmittedTurnFacts } from '../guards/admittedTurnFacts';
+import type { DomainBoundaryPolicy } from '@closure/pi-runtime-host/runtime/piDurable/boundary';
+import { externalAuthorityRowMatches } from '@closure/pi-runtime-host/runtime/piDurable/externalAuthoritySnapshot';
+import type { GatewayServicesOptions } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import { TOOL_ERROR_ROUNDS_WAIT_REASON } from '@closure/pi-runtime-host/runtime/piDurable/toolErrorRounds';
+import { evaluateAdmittedTurnFacts } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/guards/admittedTurnFacts';
 import {
   type NativeTurnControls,
   type ProjectHostState,

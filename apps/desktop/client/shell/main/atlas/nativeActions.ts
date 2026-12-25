@@ -17,7 +17,7 @@ import {
   resolveAtlasSyncReviewInTx,
   readAtlasSyncApplyApprovalInTx,
 } from '../runtime/piDurable/nativeAtlasSyncReview';
-import type { AtlasSyncApplyProof } from '../runtime/piDurable/nativeAtlasSyncProof';
+import type { AtlasSyncApplyProof } from '@closure/pi-runtime-host/runtime/piDurable/nativeAtlasSyncProof';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -52,7 +52,7 @@ import {
   type QualificationPort,
   type RepositoryDelivery,
 } from '@closure/shared-contracts/atlas';
-import { AtlasInstallationUnknownError, AtlasRepositoryError } from './repository';
+import { AtlasInstallationUnknownError, AtlasRepositoryError } from '@closure/creative-domains/atlas/repository';
 import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   resolveProjectWorkIdentity,
@@ -72,24 +72,24 @@ import {
   nativeConsumedFileStateSchema,
   readNativeConsumedFile,
 } from '@closure/storage-engine/fs/nativeConsumedFiles';
-import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
+import type { ClosurePiDurableRuntime } from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
 import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
-import { newDecisionId, PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
+import { newDecisionId, PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,
-} from '../runtime/piDurable/nativeReadonlySnapshot';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeReadonlySnapshot';
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
 } from '@closure/storage-engine/fs/readContextProjectFacts';
-import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   LeafAuthorityRefusedError,
   type BeginLeafOccurrenceInput,
-} from '../runtime/piDurable/gatewayServices';
-import type { NativeOriginalRequestBookend } from '../runtime/piDurable/nativeOriginalRequestBookend';
+} from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
+import type { NativeOriginalRequestBookend } from '@closure/pi-runtime-host/runtime/piDurable/nativeOriginalRequestBookend';
 import { effectApplied } from '../ipc/toolHandlers/effectEvidence';
 import {
   atlasAgentIdentity,
@@ -101,7 +101,7 @@ import {
   type AtlasNativeAgentResult,
 } from './agentActions';
 import { snapshotAtlasJsonToLocalHistory } from './syncAutoReflow';
-import { createAtlasProjectStorageHost } from './projectStorageHost';
+import { createAtlasProjectStorageHost } from '@closure/creative-domains/atlas/projectStorageHost';
 import {
   atlasGenerationInputSchema,
   atlasGenerationCandidateSchema,
@@ -120,12 +120,12 @@ import {
   type AtlasManagedImagePayload,
   type AtlasManagedImagePreview,
   type AtlasManagedImageRequest,
-} from './managedImageAdoption';
+} from '@closure/creative-domains/atlas/managedImageAdoption';
 import {
   installAtlasArchiveAssets,
   installAtlasManagedImage,
   type AtlasManagedAssetInstallation,
-} from './managedAssetInstall';
+} from '@closure/creative-domains/atlas/managedAssetInstall';
 import {
   assertAtlasFileCapture,
   assertOrdinaryAtlasPath,
@@ -134,8 +134,8 @@ import {
   qualifyAtlasImage,
   readAtlasFileBytes,
   type AtlasImageDecoder,
-} from './managedAssets';
-export type { AtlasManagedImageRequest, AtlasManagedImagePreview } from './managedImageAdoption';
+} from '@closure/creative-domains/atlas/managedAssets';
+export type { AtlasManagedImageRequest, AtlasManagedImagePreview } from '@closure/creative-domains/atlas/managedImageAdoption';
 
 import {
   atlasArchiveRequestSchema,

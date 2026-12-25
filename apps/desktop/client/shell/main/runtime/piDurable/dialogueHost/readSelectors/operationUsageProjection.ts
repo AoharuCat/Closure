@@ -2,22 +2,22 @@ import type {
   PiNativeOperationRef,
   PiNativeOperationUsageAttempt,
 } from '@closure/shared-contracts';
-import { externalTargetMatchesSelection } from '../../externalInvocationFacts';
-import { realKeyIdOf } from '../../modelsGateway';
-import { nativeDecisionIdentity } from '../../nativeDecisionIdentity';
-import { OPERATION_CALL_KEY_REVISION } from '../../nativeOperation';
+import { externalTargetMatchesSelection } from '@closure/pi-runtime-host/runtime/piDurable/externalInvocationFacts';
+import { realKeyIdOf } from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
+import { nativeDecisionIdentity } from '@closure/pi-runtime-host/runtime/piDurable/nativeDecisionIdentity';
+import { OPERATION_CALL_KEY_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
 import {
   type NativeOperationAttemptRow,
   readNativeOperationUsageInTx,
-} from '../../nativeOperationUsage';
-import { PREPARATION_ORIGIN_MEMO } from '../../nativePreparationWitness';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
+import { PREPARATION_ORIGIN_MEMO } from '@closure/pi-runtime-host/runtime/piDurable/nativePreparationWitness';
 import {
   isPlainObject,
   readRunBudgetFromBindingJson,
   sameRunBudgetBindingBlock,
-} from '../../runBudget';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+} from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import { type NativeTurnControls, TURN_CONTROLS_REVISION } from '../types/internalHostState';
 import { type NativeOwnerReadContext, sessionRefusal } from '../types/ownerGuards';
 import type { ExactOperationBinding } from './operationBindingSelectors';

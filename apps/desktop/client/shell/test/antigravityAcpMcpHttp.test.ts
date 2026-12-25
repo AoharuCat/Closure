@@ -9,10 +9,10 @@ import {
   getAcpMcpSchemaCacheStats,
   normalizeAcpMcpInputSchema,
   prepareAcpMcpWireTools,
-} from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
-import { createAcpEpochMcpGuard } from '../main/runtime/cliBridge/antigravityAcpAdapterHelpers';
-import { createAntigravityAcpTurn } from '../main/runtime/cliBridge/antigravityAcpTurn';
-import type { NativeReleasePhase } from '../main/runtime/cliBridge/nativeReleaseGuard';
+} from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpMcpHttp';
+import { createAcpEpochMcpGuard } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpAdapterHelpers';
+import { createAntigravityAcpTurn } from '@closure/pi-runtime-host/runtime/cliBridge/antigravityAcpTurn';
+import type { NativeReleasePhase } from '@closure/pi-runtime-host/runtime/cliBridge/nativeReleaseGuard';
 import { ModelAdmissionDeniedError } from '../main/runtime/piDurable';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 

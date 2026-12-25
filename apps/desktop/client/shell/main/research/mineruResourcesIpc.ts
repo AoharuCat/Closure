@@ -6,9 +6,9 @@ import {
   type MineruResourceStatus,
 } from '@closure/shared-contracts';
 import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
-import { resolveRuntimeResourcesRoot } from '../model/devRuntimeResourcesRoot';
+import { resolveRuntimeResourcesRoot } from '@closure/pi-runtime-host/model/devRuntimeResourcesRoot';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
-import { MineruResourceDownloader } from './mineruResourceDownloader';
+import { MineruResourceDownloader } from '@closure/media-research/research/mineruResourceDownloader';
 
 export interface MineruResourcesIpcService {
   getStatus(): Promise<MineruResourceStatus>;

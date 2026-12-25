@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFile, writeFile } from 'node:fs/promises';
-import { createClaudeTurn } from '../main/runtime/cliBridge/claudeCode/sdkSession';
+import { createClaudeTurn } from '@closure/pi-runtime-host/runtime/cliBridge/claudeCode/sdkSession';
 import { parseDeconFactsSegmentResponse } from '../main/decon/p1Extract';
 import { setup, type FixtureResponse } from './claudeCodeCliQualificationFixture';
 

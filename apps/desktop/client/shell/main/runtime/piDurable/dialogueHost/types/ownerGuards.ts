@@ -14,20 +14,20 @@ import type {
 } from '@closure/shared-contracts';
 import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
-import type { NativeExternalTurn } from '../../../cliBridge/nativeExternalTurn';
-import { type ClosurePiAuthority, PiAdmissionAuthorityError } from '../../authority';
-import type { captureNativeChapterContinuationWitness } from '../../nativeChapterAuthorContinuation';
-import type { NativeEnhancedAttemptBinding } from '../../nativeEnhancedAttempts';
-import type { NativeConfiguredRole } from '../../nativeOperation';
+import type { NativeExternalTurn } from '@closure/pi-runtime-host/runtime/cliBridge/nativeExternalTurn';
+import { type ClosurePiAuthority, PiAdmissionAuthorityError } from '@closure/pi-runtime-host/runtime/piDurable/authority';
+import type { captureNativeChapterContinuationWitness } from '@closure/pi-runtime-host/runtime/piDurable/nativeChapterAuthorContinuation';
+import type { NativeEnhancedAttemptBinding } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import type { NativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { captureNativeToolManifest as captureToolManifest } from '../../nativeOperationTool';
-import type { NativeOperationAttemptRow } from '../../nativeOperationUsage';
-import type { qualifyReadonlyWriterFailure } from '../../nativeWriterReadonlyFallback';
-import { resolveTurnControlsToolManifest } from '../../piBlobStore';
-import type { BetterSqliteTransactionContext } from '../../sqliteAdapter';
+import type { NativeOperationAttemptRow } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperationUsage';
+import type { qualifyReadonlyWriterFailure } from '@closure/pi-runtime-host/runtime/piDurable/nativeWriterReadonlyFallback';
+import { resolveTurnControlsToolManifest } from '@closure/pi-runtime-host/runtime/piDurable/piBlobStore';
+import type { BetterSqliteTransactionContext } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import type {
   createWorkbenchDiscussionReadSelectors,
   DiscussionClaimOrigin,
-} from '../../workbenchDiscussionPlans';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchDiscussionPlans';
 import type { NativeTurnControls } from './internalHostState';
 
 export function exactToolSubset(

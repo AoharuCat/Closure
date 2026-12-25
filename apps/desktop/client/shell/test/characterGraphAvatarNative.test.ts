@@ -44,13 +44,13 @@ import {
   CHARACTER_GRAPH_ACTION_KIND,
   installCharacterGraphNativeHost,
 } from '../main/characterGraph/nativeOwner';
-import * as studioFiles from '../main/imageStudio/imageStudioFiles';
+import * as studioFiles from '@closure/media-research/imageStudio/imageStudioFiles';
 import * as imageSource from '../main/fs/imageAssetSource';
-import { STUDIO_STATE_RELATIVE, type StudioState } from '../main/imageStudio/store';
+import { STUDIO_STATE_RELATIVE, type StudioState } from '@closure/media-research/imageStudio/store';
 import {
   openClosurePiDurableRuntime,
   type ClosurePiDurableRuntime,
-} from '../main/runtime/piDurable/factory';
+} from '@closure/pi-runtime-host/runtime/piDurable/factory';
 import { makeFauxModels, NO_RETRY_NO_COMPACTION } from './piDurable/piDurableFixture';
 import { rmBestEffort } from './rmBestEffort';
 

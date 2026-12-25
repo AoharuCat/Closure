@@ -19,8 +19,8 @@ import {
   listAllVisualAssetUses,
 } from '@closure/storage-engine/db/visualRegistryRepository';
 import { readImageAssetFile } from '../fs/imageAssetSource';
-import { readManagedStudioImage } from '../imageStudio/imageStudioFiles';
-import { loadStudioState, StudioError, type StudioStorePorts } from '../imageStudio/store';
+import { readManagedStudioImage } from '@closure/media-research/imageStudio/imageStudioFiles';
+import { loadStudioState, StudioError, type StudioStorePorts } from '@closure/media-research/imageStudio/store';
 
 export type CharacterGraphAvatarCard = Pick<AssetCard, 'id' | 'type'> & {
   name?: string;

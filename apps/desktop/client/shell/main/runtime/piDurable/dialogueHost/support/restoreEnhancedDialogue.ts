@@ -1,17 +1,17 @@
 import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
-import { resolveModel } from '../../../modelGateway/modelResolution';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
-import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';
+import { withdrawStaleQueuedCompactions } from '@closure/pi-runtime-host/runtime/piDurable/compactionInboxHygiene';
 import {
   consumeNativeEnhancedAttempt,
   issueNativeEnhancedAttempt,
   nativeEnhancedRole,
-} from '../../nativeEnhancedAttempts';
-import type { NativeEnhancedConversationReceipt } from '../../nativeEnhancedConversation';
-import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
-import { OPERATION_ORIGIN_REVISION, parseNativeConfiguredRole } from '../../nativeOperation';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedAttempts';
+import type { NativeEnhancedConversationReceipt } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedConversation';
+import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoalStore';
+import { OPERATION_ORIGIN_REVISION, parseNativeConfiguredRole } from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
 import { nativeSourceHash } from '../../nativeOperationTool';
-import { isPlainObject, sameRunBudgetBindingBlock } from '../../runBudget';
+import { isPlainObject, sameRunBudgetBindingBlock } from '@closure/pi-runtime-host/runtime/piDurable/runBudget';
 import type { ProjectHostState, TurnOutcome } from '../types/internalHostState';
 import { type ConfiguredOrigin, exactToolSubset, nativeId } from '../types/ownerGuards';
 import { EnhancedHostStopError } from '@closure/desktop-agent';

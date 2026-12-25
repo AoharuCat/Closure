@@ -61,7 +61,7 @@ import {
   resolveDeconP2TierQuotas,
   selectDecileBalancedScoredIndices,
   splitTimelineEventsIntoBatches,
-} from '../main/decon/p2TierScaling';
+} from '@closure/creative-domains/decon/p2TierScaling';
 import {
   buildCharacterCanonEntries,
   runCoreCharacterPortraits,
@@ -79,7 +79,7 @@ import {
 import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob, startDeconJob, transitionDeconJob } from '../main/decon/deconJob';
-import type { DeconGenerateText } from '../main/decon/deconLlmCore';
+import type { DeconGenerateText } from '@closure/creative-domains/decon/deconLlmCore';
 import {
   DECON_P2_RULE_KEYWORDS,
   DECON_P2_WORLD_KEYWORDS,

@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import type { AuthorSessionPendingResult } from '@closure/shared-contracts';
 import { fixture, hosts, genre, adds, db } from '../nativeGenericAuthorLifecycleFixture';
 import * as registry from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { readAuthorSessionPresentation } from '../../main/runtime/researchAuthor/authorSessionPresentation';
+import { readAuthorSessionPresentation } from '@closure/pi-runtime-host/runtime/researchAuthor/authorSessionPresentation';
 
 const ownedProjects = new Set<string>();
 afterAll(async () => {

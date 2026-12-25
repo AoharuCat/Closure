@@ -9,11 +9,11 @@ import type {
   ContentRatingLevels,
 } from '@closure/shared-contracts';
 import { CONTENT_RATING_RUBRIC_VERSION } from '@closure/shared-contracts';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
 import {
   createNativeContentRatingStore,
   installNativeContentRatingSchema,
-} from '../../main/runtime/piDurable/nativeContentRatingStore';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeContentRatingStore';
 import {
   createNativeContentRatingService,
   nativeContentRatingTextChunks,
@@ -26,7 +26,7 @@ import { rmBestEffort } from '../rmBestEffort';
 // Provider inference and Electron decoding are external dependencies. The service must
 // pass the original bytes to the established decoder, then the same bytes to decision.
 const imagePreparation = vi.hoisted(() => ({ buffers: [] as Buffer[] }));
-vi.mock('../../main/research/visionAnalysis', () => ({
+vi.mock('@closure/media-research/research/visionAnalysis', () => ({
   sniffImageFormat: (bytes: Buffer) =>
     bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'png' : null,
   prepareOriginalVisionImage: (b64: string, mimeType: string) => {

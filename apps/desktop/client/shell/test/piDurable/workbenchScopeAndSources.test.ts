@@ -28,22 +28,22 @@ import {
   __clearGatewayServicesForTest,
 } from '../../../../agent/src/gateway/seam';
 import type { ToolContext } from '../../../../agent/src/types';
-import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
-import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
+import { BetterSqliteAdapter } from '@closure/pi-runtime-host/runtime/piDurable/sqliteAdapter';
+import { applyClosurePiHostSchema } from '@closure/pi-runtime-host/runtime/piDurable/hostSchema';
+import { ClosurePiAuthority } from '@closure/pi-runtime-host/runtime/piDurable/authority';
 import {
   assertWorkbenchInheritedEffect,
   readWorkbenchInheritedState,
 } from '../../main/runtime/piDurable/workbenchInheritance';
-import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
+import { PiGatewayServices } from '@closure/pi-runtime-host/runtime/piDurable/gatewayServices';
 import {
   recordWorkbenchAnswer,
   recordWorkbenchQuestion,
   WORKBENCH_ANSWER_KIND,
   WORKBENCH_QUESTION_KIND,
-} from '../../main/runtime/piDurable/workbenchAuthority';
-import { createWorkbenchSourceProjection } from '../../main/runtime/piDurable/workbenchSources';
-import { WorkbenchInputLine } from '../../main/runtime/piDurable/workbenchInputLine';
+} from '@closure/pi-runtime-host/runtime/piDurable/workbenchAuthority';
+import { createWorkbenchSourceProjection } from '@closure/pi-runtime-host/runtime/piDurable/workbenchSources';
+import { WorkbenchInputLine } from '@closure/pi-runtime-host/runtime/piDurable/workbenchInputLine';
 
 describe('workbenchExternalScope', () => {
   const databases: BetterSqliteAdapter[] = [];

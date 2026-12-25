@@ -33,10 +33,10 @@ export type {
   ClosureDialogueHost,
 } from './dialogueHost/types/publicContracts';
 export type { TurnOutcome } from './dialogueHost/types/internalHostState';
-export type { AdmittedTurnFacts } from './dialogueHost/guards/admittedTurnFacts';
+export type { AdmittedTurnFacts } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/guards/admittedTurnFacts';
 
 // ── Re-exported Pure Guards & Owner Identity Helpers ────────────────────────
-export { evaluateAdmittedTurnFacts } from './dialogueHost/guards/admittedTurnFacts';
+export { evaluateAdmittedTurnFacts } from '@closure/pi-runtime-host/runtime/piDurable/dialogueHost/guards/admittedTurnFacts';
 export {
   closureDialogueOwnerId,
   isNativeChapterChainLiveInProcess,

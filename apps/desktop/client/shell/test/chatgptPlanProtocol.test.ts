@@ -8,8 +8,8 @@ import {
   type PlanAttempt,
   type PlanBinding,
   type PlanTarget,
-} from '../main/runtime/chatgptPlan';
-import { buildPlanPayload } from '../main/runtime/chatgptPlan/payload';
+} from '@closure/pi-runtime-host/runtime/chatgptPlan';
+import { buildPlanPayload } from '@closure/pi-runtime-host/runtime/chatgptPlan/payload';
 
 const target: PlanTarget = {
   protocol: 'chatgpt-plan',

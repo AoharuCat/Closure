@@ -10,9 +10,9 @@
 // 服务端派发事实用 stdio 生命周期日志独立佐证（received/responded 分开计）。
 import { describe, expect, test, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
-import { executeMcpToolCall } from '../../main/mcp/durableBinding';
-import { findUntrustedControlFields } from '../../main/mcp/rawEnvelope';
-import type { CatalogToolEntry } from '../../main/mcp/catalog';
+import { executeMcpToolCall } from '@closure/pi-runtime-host/mcp/durableBinding';
+import { findUntrustedControlFields } from '@closure/pi-runtime-host/mcp/rawEnvelope';
+import type { CatalogToolEntry } from '@closure/pi-runtime-host/mcp/catalog';
 import {
   countServerToolCalls,
   dbPathIn,
@@ -26,7 +26,7 @@ import {
   stdioServerEntry,
 } from './bindingFixture';
 import type { ClosurePiDurableRuntime } from '../../main/runtime/piDurable';
-import type { McpProjectService } from '../../main/mcp/service';
+import type { McpProjectService } from '@closure/pi-runtime-host/mcp/service';
 
 const SERVER_ID = 'outcomes-srv';
 const SESSION = 'sess-outcomes';

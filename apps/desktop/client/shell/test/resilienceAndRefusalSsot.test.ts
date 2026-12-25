@@ -15,41 +15,41 @@ import {
   TAVERN_SOVEREIGNTY_ARTIFACT_KEY,
 } from '@closure/desktop-agent';
 import { StreamInterruptedError, classifyGenerationFailure } from '@closure/model-protocols';
-import * as extractor from '../main/runtime/tavernCompat/carrier/safetyRefusalExtractor';
-import { TavernRefusalInterceptedError } from '../main/runtime/tavernCompat/carrier';
-import { TavernBridgeError } from '../main/runtime/tavernCompat/sandbox';
+import * as extractor from '@closure/creative-domains/runtime/tavernCompat/carrier/safetyRefusalExtractor';
+import { TavernRefusalInterceptedError } from '@closure/creative-domains/runtime/tavernCompat/carrier';
+import { TavernBridgeError } from '@closure/creative-domains/runtime/tavernCompat/sandbox';
 import {
   generatePiTextAttempt,
   mergeContinuationProse,
-} from '../main/runtime/piDurable/piTextCarrier';
+} from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
 import {
   PI_STREAM_REPLACED_DIAGNOSTIC_TYPE,
   createEmitter,
-} from '../main/runtime/piDurable/modelsGateway';
+} from '@closure/pi-runtime-host/runtime/piDurable/modelsGateway';
 import {
   isCliTavernBypassed,
   resolveStreamReplacedReasonCode,
-} from '../main/runtime/tavernCompat/carrier/refusalRetryHelpers';
-import { executeWithTavernCompatIfArmed } from '../main/runtime/tavernCompat/carrier';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/refusalRetryHelpers';
+import { executeWithTavernCompatIfArmed } from '@closure/creative-domains/runtime/tavernCompat/carrier';
 import {
   cloneDefaultTavernBinding,
   createDiagnosticRingBuffer,
   createTavernAssetStore,
-} from '../main/runtime/tavernCompat/store';
+} from '@closure/creative-domains/runtime/tavernCompat/store';
 import { enhancedGenerationConfigSchema } from '@closure/shared-contracts';
 import {
   canConsumeRefusalRetry,
   consumeRefusalRetry,
   createRefusalRetryBudget,
-} from '../main/runtime/tavernCompat/carrier/carrierTypes';
+} from '@closure/creative-domains/runtime/tavernCompat/carrier/carrierTypes';
 import { isReadonlyToolCall } from '../main/runtime/piDurable/dialogueHost/preWriteCheckpoint';
 import { createAssistantMessageEventStream, type AnyModel } from '@earendil-works/pi-ai';
-import { runPiDraftRollbackLoop } from '../main/runtime/piDurable/piTextCarrierResilience';
+import { runPiDraftRollbackLoop } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrierResilience';
 import {
   installTavernSovereigntyChainArtifactInjector,
   resolveTavernSovereigntyForChapterChain,
 } from '../main/ipc/closureChainIpc';
-import { runNativeEnhancedGoal } from '../main/runtime/piDurable/nativeEnhancedGoal';
+import { runNativeEnhancedGoal } from '@closure/pi-runtime-host/runtime/piDurable/nativeEnhancedGoal';
 
 const enc = new TextEncoder();
 const openaiModel: ResolvedModel = {

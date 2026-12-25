@@ -45,7 +45,7 @@ import {
   isCanonShardPath,
   mergeCanonShardYamlThreeWay,
   mergeShardedProjectThreeWay,
-} from '../../main/runtime/deepInquiry/branchStructuredMerge';
+} from '@closure/creative-domains/runtime/deepInquiry/branchStructuredMerge';
 
 function buildFullAllFieldsProject(name = 'Full Canon Book') {
   const base = createEmptyProjectDocument(name, 'novel', {

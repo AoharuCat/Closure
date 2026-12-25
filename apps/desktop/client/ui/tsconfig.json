@@ -1,16 +1,23 @@
 {
   "extends": "../../../../tsconfig.base.json",
   "compilerOptions": {
+    "composite": true,
     "incremental": true,
     "tsBuildInfoFile": "./dist/.tsbuildinfo.typecheck",
     "rootDir": "../../../..",
+    "outDir": "./dist/.types",
+    "emitDeclarationOnly": true,
+    "declaration": true,
     "jsx": "react-jsx",
     "types": ["node"],
     "allowJs": true,
     "checkJs": false,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.json"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"],
-  "references": [{ "path": "../../../../packages/shared-contracts/tsconfig.build.json" }]
+  "references": [
+    { "path": "../../../../packages/shared-contracts/tsconfig.build.json" },
+    { "path": "../../../../packages/novelai-core/tsconfig.build.json" }
+  ]
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ModelConfig, ResolvedModel, TextGenerationRequest } from '@closure/shared-contracts';
-import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { resolveModel } from '../../main/runtime/modelGateway/modelResolution';
+import { generatePiTextAttempt } from '@closure/pi-runtime-host/runtime/piDurable/piTextCarrier';
+import { resolveModel } from '@closure/pi-runtime-host/runtime/modelGateway/modelResolution';
 
 vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 

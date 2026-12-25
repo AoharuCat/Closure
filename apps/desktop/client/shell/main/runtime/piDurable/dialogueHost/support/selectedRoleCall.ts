@@ -1,12 +1,12 @@
 import {
   JSON_COMPLETION_ALLOWANCE_REVISION,
   qualifyNativeJsonCompletionAllowance,
-} from '../../nativeJsonCompletion';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeJsonCompletion';
 import {
   MARKDOWN_OUTPUT_ALLOCATION_REVISION,
   qualifyNativeMarkdownOutputAllocation,
-} from '../../nativeMarkdownOutputAllocation';
-import { MODEL_RETRY_REVISION } from '../../nativeModelRetry';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeMarkdownOutputAllocation';
+import { MODEL_RETRY_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeModelRetry';
 import {
   type NativeOperationSnapshot,
   OPERATION_CALL_KEY_REVISION,
@@ -15,8 +15,8 @@ import {
   OPERATION_REVISION,
   parseNativeOperationSnapshot,
   VISION_ROLE_REVISION,
-} from '../../nativeOperation';
-import { WRITER_READONLY_FALLBACK_REVISION } from '../../nativeWriterReadonlyFallback';
+} from '@closure/pi-runtime-host/runtime/piDurable/nativeOperation';
+import { WRITER_READONLY_FALLBACK_REVISION } from '@closure/pi-runtime-host/runtime/piDurable/nativeWriterReadonlyFallback';
 import type { ProjectHostState } from '../types/internalHostState';
 import { type ConfiguredOrigin, sessionRefusal } from '../types/ownerGuards';
 import type {

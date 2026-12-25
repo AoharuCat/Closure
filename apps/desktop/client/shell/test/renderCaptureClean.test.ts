@@ -31,22 +31,22 @@ import {
   extractCleanRenderedText,
   type RenderCaptureFs,
   type RenderWindow,
-} from '../main/research/renderCapture';
-import { preprocessPage } from '../main/research/searchBoostPagePreprocess';
+} from '@closure/media-research/research/renderCapture';
+import { preprocessPage } from '@closure/media-research/research/searchBoostPagePreprocess';
 import {
   SearchBoostPageError,
   createSearchBoostPageCache,
   windowPageResult,
-} from '../main/research/searchBoostPageService';
+} from '@closure/media-research/research/searchBoostPageService';
 import { createWebFetchHandler, looksLikeSpaShell } from '../main/ipc/toolHandlers/fetchHandlers';
 import {
   createSogouHtmlAdapter,
   looksLikeSogouCaptcha,
   parseSogouHtml,
   unwrapSogouUrl,
-} from '../main/research/searchEngines';
-import { buildSearchBoostEngineRegistry } from '../main/research/searchBoostEngines';
-import type { SearchBoostHttpFn } from '../main/research/searchBoostEngines';
+} from '@closure/media-research/research/searchEngines';
+import { buildSearchBoostEngineRegistry } from '@closure/media-research/research/searchBoostEngines';
+import type { SearchBoostHttpFn } from '@closure/media-research/research/searchBoostEngines';
 
 describe('renderCapture <script>/<style> pollution fix + Markdown extraction', () => {
   it('RENDER_TEXT_CONTENT_SCRIPT clones body and removes script/style/noscript/template/svg/iframe while keeping display:none text', () => {
