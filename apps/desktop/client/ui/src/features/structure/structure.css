@@ -241,7 +241,7 @@
   align-items: center;
   gap: var(--space-2xs);
   min-width: 0;
-  padding: var(--space-3xs) var(--space-sm) var(--space-3xs) 0;
+  padding: var(--space-3xs) var(--space-xs) var(--space-3xs) 0;
   background: var(--surface-container-low);
   border-right: 1px solid var(--structure-grid-line);
   box-shadow: var(--structure-lane-shadow);
@@ -397,7 +397,8 @@
  * token 等价走 color-mix oklab 暗化，outline 不占边框色轴）。 */
 
 .scene-card--selected {
-  outline: 2px solid color-mix(in oklab, var(--structure-line-color) 84%, var(--structure-darken-base));
+  outline: 2px solid
+    color-mix(in oklab, var(--structure-line-color) 84%, var(--structure-darken-base));
   outline-offset: 2px;
 }
 
@@ -893,7 +894,8 @@
  * 与工作台 chip 同场景同显，design §5 跨视图同步）。 */
 
 .workbench-chip--selected {
-  outline: 2px solid color-mix(in oklab, var(--structure-line-color) 84%, var(--structure-darken-base));
+  outline: 2px solid
+    color-mix(in oklab, var(--structure-line-color) 84%, var(--structure-darken-base));
   outline-offset: 2px;
 }
 
@@ -2409,11 +2411,18 @@ html[data-wallpaper]
 }
 
 .narrative-timeline-lane-sub,
-.structure-radar-row__top,
-.structure-radar-row__controls {
+.structure-radar-row__top {
   display: flex;
   align-items: center;
   gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.structure-radar-row__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs) var(--space-2xs);
   min-width: 0;
 }
 
@@ -2457,11 +2466,12 @@ html[data-wallpaper]
   border: 1px solid color-mix(in srgb, var(--structure-line-color, var(--accent)) 30%, transparent);
 }
 
-.narrative-timeline-lane-config-btn {
+.narrative-timeline-lane-config-btn.narrative-timeline-lane-config-btn {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 22px;
   width: 22px;
   height: 22px;
   padding: 0;
@@ -2474,8 +2484,9 @@ html[data-wallpaper]
   opacity: 0.65;
 }
 
-.narrative-timeline-lane-label:hover .narrative-timeline-lane-config-btn,
-.narrative-timeline-lane-config-btn:focus-visible {
+.narrative-timeline-lane-label:hover
+  .narrative-timeline-lane-config-btn.narrative-timeline-lane-config-btn,
+.narrative-timeline-lane-config-btn.narrative-timeline-lane-config-btn:focus-visible {
   opacity: 1;
   background: var(--hover-overlay);
   color: var(--on-surface);
@@ -2844,11 +2855,15 @@ html[data-wallpaper]
   pointer-events: none;
 }
 
-/* ForeshadowRadarBand (default compact height <= 96px, subgrid lifelines) */
+/* ForeshadowRadarBand (compact caps visible rows to 2 without clipping text) */
 
-.structure-foreshadow-radar-band--compact {
-  max-height: 96px;
-  overflow: hidden;
+.structure-foreshadow-radar-band {
+  align-content: start;
+}
+
+.structure-radar-header {
+  position: relative;
+  z-index: calc(var(--z-base) + 3);
 }
 
 .structure-radar-chevron {
@@ -2877,8 +2892,8 @@ html[data-wallpaper]
 .structure-radar-row {
   display: grid;
   grid-template-columns: subgrid;
-  align-items: center;
-  min-height: 30px;
+  align-items: stretch;
+  min-height: 44px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -2892,20 +2907,28 @@ html[data-wallpaper]
   z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 2px var(--space-xs);
+  justify-content: center;
+  gap: var(--space-3xs);
+  padding: var(--space-2xs) var(--space-xs);
   background: var(--colorNeutralBackground2);
   border-right: 1px solid var(--border-subtle);
   min-width: 0;
 }
 
-.structure-radar-row__title {
+.structure-radar-row__title.structure-radar-row__title {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
   border: 0;
   padding: 0;
+  justify-content: flex-start;
   background: transparent;
   color: var(--on-surface);
   font-size: var(--text-sm);
   font-weight: 600;
+  line-height: 1.4;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2913,14 +2936,17 @@ html[data-wallpaper]
   text-align: left;
 }
 
-.structure-radar-row__title:hover {
+.structure-radar-row__title.structure-radar-row__title:hover {
   color: var(--accent);
 }
 
 .structure-radar-row__btn.structure-radar-row__btn {
-  min-height: 20px;
-  padding-inline: var(--space-2xs);
+  min-width: 0;
+  min-height: 22px;
+  height: auto;
+  padding: 1px var(--space-2xs);
   font-size: var(--text-sm);
+  line-height: 1.3;
 }
 
 .structure-radar-lifeline-span {

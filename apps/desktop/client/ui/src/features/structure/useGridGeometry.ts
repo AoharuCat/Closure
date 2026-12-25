@@ -176,7 +176,7 @@ export function useGridColumnWidths(
   containerRef: RefObject<HTMLElement | null>,
   colCount: number,
   colSelector = '[data-grid-col]',
-  indexAttr = 'dataGridCol',
+  indexAttr = 'gridCol',
 ): ColumnGeometry {
   const safeCount = Math.max(0, Math.floor(colCount));
   const [measured, setMeasured] = useState<number[]>(() => new Array<number>(safeCount).fill(0));
