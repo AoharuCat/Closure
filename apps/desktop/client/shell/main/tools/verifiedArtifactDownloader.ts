@@ -54,26 +54,8 @@ const DEFAULT_MAX_ARTIFACT_BYTES = 512 * 1024 * 1024; // 512 MiB
 const DEFAULT_MAX_ZIP_ENTRIES = 2000;
 const DEFAULT_MAX_ZIP_UNCOMPRESSED_BYTES = 512 * 1024 * 1024; // 512 MiB
 
-export type ArtifactSecurityErrorCode =
-  | 'invalid-url'
-  | 'non-https'
-  | 'domain-not-allowed'
-  | 'ssrf-blocked'
-  | 'too-many-redirects'
-  | 'size-limit-exceeded'
-  | 'empty-payload'
-  | 'archive-unsupported-format'
-  | 'zip-invalid-archive'
-  | 'zip-unsafe-path'
-  | 'zip-symlink-blocked'
-  | 'zip-bounds-exceeded'
-  | 'tar-invalid-archive'
-  | 'tar-unsafe-path'
-  | 'tar-symlink-blocked'
-  | 'tar-unsupported-entry'
-  | 'tar-bounds-exceeded'
-  | 'tar-xz-unavailable'
-  | 'tar-xz-decompression-failed';
+import { ArtifactSecurityError, type ArtifactSecurityErrorCode } from './artifactSecurityError';
+export { ArtifactSecurityError, type ArtifactSecurityErrorCode };
 
 const URL_USERINFO_RE = /((?:https?|socks(?:4a?|5h?)):\/\/)[^/\s?#]+@/gi;
 const SENSITIVE_QUERY_PARAM_RE =
@@ -160,18 +142,6 @@ export function formatArtifactTransportError(err: unknown): string {
   if (details.length === 0) return effectiveBase || 'unknown error';
   const joined = details.join(' -> ').slice(0, 240);
   return effectiveBase ? `${effectiveBase} (${joined})` : joined;
-}
-
-export class ArtifactSecurityError extends Error {
-  readonly code: ArtifactSecurityErrorCode;
-  readonly url?: string;
-
-  constructor(code: ArtifactSecurityErrorCode, message: string, url?: string, cause?: unknown) {
-    super(message, cause !== undefined ? { cause } : undefined);
-    this.name = 'ArtifactSecurityError';
-    this.code = code;
-    this.url = url;
-  }
 }
 
 export type ArtifactIntegrityErrorCode = 'missing-sha256' | 'invalid-sha256' | 'sha256-mismatch';

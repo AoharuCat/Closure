@@ -7,7 +7,7 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
 import { getProjectById } from './projectRepository';
 

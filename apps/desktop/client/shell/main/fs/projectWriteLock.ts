@@ -36,8 +36,10 @@ import { LEGACY_WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { assertWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { assertNoPendingNativeRestore } from '../runtime/piDurable/nativeRestoreReceipt';
-import { pendingClosurePiStorageOpen } from '../runtime/piDurable/storage';
+import {
+  assertNoPendingNativeRestoreViaHook,
+  pendingClosurePiStorageOpenViaHook,
+} from '../core/writeLockHooks';
 import type { ShadowWorkspaceRegistration } from '../runtime/deepInquiry/branchShadowWorkspace';
 
 type ShadowWorkspaceContextResolver = (projectDir: string) => ShadowWorkspaceRegistration | null;
@@ -124,7 +126,7 @@ export function assertProjectRestoreAdmissionOpen(projectDir: string): void {
     throw new Error('project-identity-migration-required');
   if (chains.get(projectWriteKey(projectDir))?.restoreOwner)
     throw new Error('project-restore-in-progress');
-  assertNoPendingNativeRestore(projectDir);
+  assertNoPendingNativeRestoreViaHook(projectDir);
 }
 export function isProjectRestoreSealed(projectDir: string): boolean {
   return chains.get(projectWriteKey(projectDir))?.restoreOwner !== undefined;
@@ -164,12 +166,12 @@ function enqueue<T>(
     return Promise.reject(new Error('project-restore-in-progress'));
   const opening = owner
     ? undefined
-    : pendingClosurePiStorageOpen(
+    : pendingClosurePiStorageOpenViaHook(
         path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite'),
       );
   if (!owner && !opening) {
     try {
-      assertNoPendingNativeRestore(projectDir);
+      assertNoPendingNativeRestoreViaHook(projectDir);
     } catch (err) {
       return Promise.reject(err);
     }
@@ -200,10 +202,10 @@ function enqueue<T>(
             // Join only known canonical initialization; an arbitrary incomplete
             // store still fails its cold guard. Storage open never takes this FIFO.
             await opening;
-            await pendingClosurePiStorageOpen(
+            await pendingClosurePiStorageOpenViaHook(
               path.join(projectDir, WORKSPACE_DIRECTORY_NAME, 'runtime', 'pi-durable.sqlite'),
             );
-            if (!entry.restoreOwner) assertNoPendingNativeRestore(projectDir);
+            if (!entry.restoreOwner) assertNoPendingNativeRestoreViaHook(projectDir);
             await assertWorkbenchWriteGuard(projectDir);
           }
         }
@@ -249,7 +251,7 @@ export function sealProjectWritesForRestore(owner: NativeRestoreWriteOwner): voi
   const key = projectWriteKey(owner.projectPath);
   const entry = chains.get(key) ?? {};
   if (entry.restoreOwner || entry.identityMaintenance) throw new Error('project-restore-busy');
-  assertNoPendingNativeRestore(owner.projectPath);
+  assertNoPendingNativeRestoreViaHook(owner.projectPath);
   entry.restoreOwner = owner;
   chains.set(key, entry);
   owner.attach('project', {

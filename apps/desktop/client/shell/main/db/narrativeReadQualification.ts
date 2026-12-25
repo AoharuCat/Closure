@@ -62,7 +62,9 @@ import {
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
+import { readPackageBOrdinalDomainRegistrationsViaPort } from '../core/dbRuntimePorts';
+import { captureNativeOriginalRequestBookendForProject } from '../core/nativeDialoguePorts';
+import type { readPackageBOrdinalDomainRegistrations as ReadPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import type { PackageBCapturedActualTimeFact } from '../narrativeTime/packageBSourceCapture';
 import {
   canonicalAssetCardBody,
@@ -74,7 +76,7 @@ import {
   type AssetCardSource,
   type AssetCardRepresentation,
 } from './assetCardSource';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 
 export type ChapterFactWithEpisodeRefs = {
   id: string;
@@ -690,7 +692,7 @@ export class NarrativeReadScope {
       >
     >
   >();
-  private ordinalRegistrations?: ReturnType<typeof readPackageBOrdinalDomainRegistrations>;
+  private ordinalRegistrations?: ReturnType<typeof ReadPackageBOrdinalDomainRegistrations>;
   private readonly closureMemo = new Map<string, boolean>();
   private readonly summaryQualifications = new Map<
     string,
@@ -731,14 +733,12 @@ export class NarrativeReadScope {
     const native = host.nativeTurnReference;
     if (native) meter?.charge('sourceReads');
     const originalBookend = native
-      ? await (
-          await import('../runtime/piDurable/dialogueHostRegistry')
-        ).captureNativeOriginalRequestBookendForProject({
+      ? ((await captureNativeOriginalRequestBookendForProject(host.projectDir, {
           projectPath: host.projectDir,
           sessionId: native.sessionId ?? host.sessionId,
           originalRequestId: native.originalRequestId,
           toolOccurrence: native.toolOccurrence,
-        })
+        })) as import('../runtime/piDurable/nativeOriginalRequestBookend').NativeOriginalRequestBookend)
       : undefined;
     meter?.charge('sourceReads');
     await host.validateReadContext();
@@ -1336,10 +1336,10 @@ export class NarrativeReadScope {
       this.exclude('character-disclosure-span-unverified');
       return [];
     }
-    const registrations = (this.ordinalRegistrations ??= readPackageBOrdinalDomainRegistrations(
-      this.host.projectDir,
-      this.host.abort,
-    ));
+    const registrations = (this.ordinalRegistrations ??=
+      readPackageBOrdinalDomainRegistrationsViaPort<
+        ReturnType<typeof ReadPackageBOrdinalDomainRegistrations>
+      >(this.host.projectDir, this.host.abort));
     if (
       !registrations.registrations.some(
         (ref) =>

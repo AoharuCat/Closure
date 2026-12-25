@@ -31,7 +31,6 @@ import {
   closeVectorIntegration,
   installSyntheticVectorOwner,
 } from './helpers/syntheticVectorOwner';
-
 const TEST_HOME = vi.hoisted(() => {
   const root =
     process.env.NATIVE_OWNER_FOUNDATION_TEST_ROOT ||
@@ -63,7 +62,6 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('resolveModel should not be called');
   },
 }));
-
 import {
   MATERIAL_CHUNK_SOURCE_KIND,
   MATERIAL_EMBED_BATCH_SIZE,
@@ -118,12 +116,13 @@ import {
   stripChapterMarkerLines,
 } from '../main/ipc/toolHandlers/materialIngest';
 import { parseDocumentToMarkdown } from '../main/ipc/toolHandlers/parseDocumentHandlers';
+import { registerMaterialDbRuntimePortsForTest } from './helpers/registerMaterialDbPorts';
+registerMaterialDbRuntimePortsForTest();
 import type { Material } from '@closure/shared-contracts';
 import { buildEpubFixture } from './fixtures/documentFixtures';
 import { rmBestEffort } from './rmBestEffort';
 import { boot, mainFrame, readDb } from './piDurable/globalMaterialOwnerFixture';
 import { bindGlobalMaterialOwner } from '../main/db/materialIndexer';
-
 // better-sqlite3 ABI gate（mirror chapterChunkIndexer.test.ts）：plain-Node vitest 下 skip。
 let sqliteUsable = true;
 try {

@@ -1,4 +1,4 @@
-import { craftCardSchema, type CraftCard } from '@closure/shared-contracts';
+import { craftCardSchema, type CraftCard, type CraftTeaching } from '@closure/shared-contracts';
 import { getDb } from './index';
 import { normalizeCraftRatingScope } from './craftMd';
 
@@ -71,4 +71,67 @@ export function getCraftCardRow(cardId: string): CraftCardRow | null {
     .prepare(`SELECT ${CRAFT_CARD_COLS} FROM closure_craft_card WHERE card_id=?`)
     .get(cardId) as CraftCardSqlRow | undefined;
   return row === undefined ? null : rowToCraftCardRow(row);
+}
+
+let craftCardEntryRewriter: ((cardId: string) => boolean) | null = null;
+
+/**
+ * Registers the entry-row rewriter implemented by `closureCraftCardRepository.ts`
+ * so `markCraftTeachingsStaleByMaterial` can live in this lower leaf without creating
+ * a `materialIndexer <-> closureCraftCardRepository` cycle.
+ */
+export function registerCraftCardEntryRewriter(fn: ((cardId: string) => boolean) | null): void {
+  craftCardEntryRewriter = fn;
+}
+
+function escapeCraftLike(text: string): string {
+  return text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * Marks every teaching referencing `materialId` as `stale=true` (moved from
+ * `closureCraftCardRepository.ts` to break the intra-`db/` 3-node import cycle).
+ */
+export function markCraftTeachingsStaleByMaterial(materialId: string): number {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      "SELECT card_id, teachings_json FROM closure_craft_card WHERE teachings_json LIKE ? ESCAPE '\\'",
+    )
+    .all(`%${escapeCraftLike(materialId)}%`) as Array<{
+    card_id: string;
+    teachings_json: string;
+  }>;
+  const update = db.prepare(
+    'UPDATE closure_craft_card SET teachings_json=?, updated_at=? WHERE card_id=?',
+  );
+  let touched = 0;
+  db.transaction(() => {
+    for (const r of rows) {
+      try {
+        const teachings = JSON.parse(r.teachings_json) as CraftTeaching[];
+        if (!Array.isArray(teachings)) continue;
+        let changed = false;
+        const next = teachings.map((t) => {
+          if (
+            t !== null &&
+            typeof t === 'object' &&
+            t.materialId === materialId &&
+            t.stale !== true
+          ) {
+            changed = true;
+            return { ...t, stale: true };
+          }
+          return t;
+        });
+        if (!changed) continue;
+        update.run(JSON.stringify(next), new Date().toISOString(), r.card_id);
+        if (next.some((t) => t?.evidenceKind === 'media')) craftCardEntryRewriter?.(r.card_id);
+        touched += 1;
+      } catch {
+        // tolerant row convention: skip malformed JSON rows
+      }
+    }
+  })();
+  return touched;
 }

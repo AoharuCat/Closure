@@ -16,7 +16,7 @@
  * query_relations BFS 读全边零改动（seed 可为 setting entry，closure_entry JOIN 已覆盖）。
  */
 import type Database from 'better-sqlite3';
-import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
+import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
 import {
   assetCardsSchema,
   detectConservativeRatingScope,

@@ -10,7 +10,7 @@
 
 import { utf8ByteLength } from '@closure/shared-contracts';
 import { DECON_CHARS_PER_TOKEN } from './deconBudget';
-import { parseJsonObjectSlice } from './deconLlmCore';
+import { parseJsonObjectSlice } from './deconJsonSlice';
 
 // ── 1. Static Sub-Role Prefix Cache Layout ───────────────────────────────────
 

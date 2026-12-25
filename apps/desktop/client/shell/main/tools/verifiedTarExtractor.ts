@@ -21,7 +21,7 @@ import { createGunzip } from 'node:zlib';
 import { hasMacosSystemJunkSegment } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { resolveExtractedPosixFileMode } from '../platform/macosPath';
-import { ArtifactSecurityError } from './verifiedArtifactDownloader';
+import { ArtifactSecurityError } from './artifactSecurityError';
 
 export type SupportedArchiveFormat = 'zip' | 'tar.gz' | 'tar.xz';
 export type TarCompressionKind = 'gzip' | 'xz';

@@ -79,7 +79,8 @@ import {
   type VectorStore,
 } from './vectorStore';
 import { getDb, openManagedSqliteDatabase } from './index';
-import { decodeMaterialChunkCraftId } from './materialIndexer';
+import { decodeMaterialChunkCraftId } from './globalMaterialChunkStore';
+import { ModelResolutionError } from '../core/modelResolutionPort';
 import type {
   GlobalMaterialDerivedIndexAction,
   GlobalMaterialDerivedIndexInput,
@@ -1365,7 +1366,6 @@ function createSourceReaderPassMemo(): SourceReaderPassMemo {
   };
 }
 let cachedObserverMod: typeof import('../fs/sourceObserver') | undefined;
-let cachedNativeReceiptMod: typeof import('../runtime/nativeChapterSourceReceipt') | undefined;
 let cachedMaterialIndexerMod: typeof import('./materialIndexer') | undefined;
 let cachedCraftKbPathsMod: typeof import('./craftKbPaths') | undefined;
 let cachedDocumentParseMod: typeof import('./documentParseIndexConsumer') | undefined;
@@ -1730,7 +1730,6 @@ function buildSourceReaderWithDeps(
   signal: AbortSignal | undefined,
   deps: {
     observer: typeof import('../fs/sourceObserver');
-    native?: typeof import('../runtime/nativeChapterSourceReceipt');
     material?: typeof import('./materialIndexer');
     craft?: typeof import('./craftKbPaths');
     parserOwner?: Host;
@@ -1739,16 +1738,8 @@ function buildSourceReaderWithDeps(
     parserWitness?: () => void;
   },
 ): (memo?: SourceReaderPassMemo) => boolean {
-  const {
-    observer,
-    native,
-    material,
-    craft,
-    parserOwner,
-    parserRead,
-    parserDescriptor,
-    parserWitness,
-  } = deps;
+  const { observer, material, craft, parserOwner, parserRead, parserDescriptor, parserWitness } =
+    deps;
   const ownerWitnesses = snapshot.refs
     .filter((ref) => ref.work.namespace === 'global' && ref.domain === 'material')
     .map((ref) => material!.captureGlobalMaterialOwnerReadWitness(ref.globalMaterialOwner));
@@ -1927,8 +1918,6 @@ function tryBuildSourceReaderSync(
   if (snapshot.documentParse) return null;
   const observer = cachedObserverMod;
   if (!observer) return null;
-  const needsNative = snapshot.original?.kind === 'creative-card';
-  if (needsNative && !cachedNativeReceiptMod) return null;
   const needsMaterial = snapshot.refs.some(
     (ref) => ref.work.namespace === 'global' && ref.domain === 'material',
   );
@@ -1937,7 +1926,6 @@ function tryBuildSourceReaderSync(
   if (needsCraft && !cachedCraftKbPathsMod) return null;
   return buildSourceReaderWithDeps(snapshot, allowCreate, signal, {
     observer,
-    native: needsNative ? cachedNativeReceiptMod : undefined,
     material: needsMaterial ? cachedMaterialIndexerMod : undefined,
     craft: needsCraft ? cachedCraftKbPathsMod : undefined,
   });
@@ -1953,11 +1941,6 @@ async function sourceReader(
   signal?.throwIfAborted();
   const observer = cachedObserverMod ?? (cachedObserverMod = await import('../fs/sourceObserver'));
   signal?.throwIfAborted();
-  const native =
-    snapshot.original?.kind === 'creative-card'
-      ? (cachedNativeReceiptMod ??
-        (cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt')))
-      : undefined;
   signal?.throwIfAborted();
   const material = snapshot.refs.some(
     (ref) => ref.work.namespace === 'global' && ref.domain === 'material',
@@ -1987,7 +1970,6 @@ async function sourceReader(
   signal?.throwIfAborted();
   return buildSourceReaderWithDeps(snapshot, allowCreate, signal, {
     observer,
-    native,
     material,
     craft,
     parserOwner,
@@ -2347,7 +2329,7 @@ function assertLexicalAdmission(
   captured: Host | undefined,
   descriptor: Descriptor | undefined,
   staging: Target | undefined,
-  resolutionError?: typeof import('../ipc/modelGatewayIpc').ModelResolutionError,
+  resolutionError?: typeof ModelResolutionError,
 ): void {
   if (!captured) {
     if (writerHost()?.accepting && !isSkipVectorEmbedMode())
@@ -2439,10 +2421,7 @@ export async function prepareWriterVectors(
   const descriptor = captured ? normalizeDescriptor(captured.owner.provider.descriptor) : undefined;
   // Load the existing pure configuration error type without adding a startup
   // module cycle or classifying arbitrary internal errors by their message/name.
-  const resolutionError =
-    descriptor?.mode === 'remote'
-      ? (await import('../ipc/modelGatewayIpc')).ModelResolutionError
-      : undefined;
+  const resolutionError = descriptor?.mode === 'remote' ? ModelResolutionError : undefined;
   if (staging) {
     staging.guards.add(source.current);
     if (globalAction) staging.actionGuards.add(globalAction.assertCurrent);
@@ -3350,8 +3329,6 @@ export async function qualifyWriterEntries(
   if (rowMap.size === 0) return [];
   // Pre-warm lazy modules once before the scan so pass1Memo never crosses an async boundary.
   if (!cachedObserverMod) cachedObserverMod = await import('../fs/sourceObserver');
-  if (!cachedNativeReceiptMod)
-    cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt');
   let pass1Memo = createSourceReaderPassMemo();
   const QUALIFY_YIELD_CHUNK = 64;
   for (let idx = 0; idx < ids.length; idx += 1) {
@@ -3801,8 +3778,6 @@ async function searchWriterVectorsImpl(
   const rows = readRows(),
     sourceGuards: Array<() => boolean> = [];
   if (!cachedObserverMod) cachedObserverMod = await import('../fs/sourceObserver');
-  if (!cachedNativeReceiptMod)
-    cachedNativeReceiptMod = await import('../runtime/nativeChapterSourceReceipt');
   const passMemoBox: SourceReaderPassMemoBox = { current: createSourceReaderPassMemo() };
   const seedOwnerRows = (memo: SourceReaderPassMemo, targetRows: readonly Projection[]) =>
     seedEntryAndCraftOwnerRows(vectorWriterDb(), targetRows, memo.ownerRows);

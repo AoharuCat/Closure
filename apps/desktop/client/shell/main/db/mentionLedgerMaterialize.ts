@@ -14,7 +14,7 @@ import {
   buildBoundedMentionCoarseScan,
   recordNativeMentionScan,
 } from './mentionSourceQualification';
-import { assertNativeChapterSourceCurrent } from '../runtime/nativeChapterSourceReceipt';
+import { assertNativeChapterSourceCurrentViaPort } from '../core/dbRuntimePorts';
 import { listWorldSlices, listWorldSubjects } from './worldStateRepository';
 import { worldSliceEpisodeId } from './worldStateMaterialize';
 
@@ -134,7 +134,7 @@ export async function recordEpisodeMentionsCore(
   // Historical caller-artifact assembly below remains explicitly unverified.
   if (signal !== undefined) {
     signal.throwIfAborted();
-    if (await assertNativeChapterSourceCurrent(projectDir))
+    if (await assertNativeChapterSourceCurrentViaPort(projectDir))
       return recordNativeMentionScan(projectId, projectDir, episodeId, signal);
     throw new Error('mention-native-producer-unavailable');
   }
