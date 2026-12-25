@@ -73,17 +73,19 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
   resolveModel: vi.fn(),
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => undefined),
+}));
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
 }));
 
+import { registerAgentIpc } from '../main/ipc/agentIpc';
 import {
-  registerAgentIpc,
   acquireProjectRun,
   setChainRunStubSession,
   getProjectActiveRuns,
-} from '../main/ipc/agentIpc';
+} from '../main/ipc/agentIpc/runLeaseRegistry';
 import { projectWriteKey } from '../main/fs/projectWriteLock';
 
 function makeMainFrameEvent(senderId = 1) {

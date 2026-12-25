@@ -668,7 +668,14 @@ export function analyzeSourceText(relPath, text) {
   const srcPkg = workspacePackageOf(normFile);
   const checkDesktopBridge =
     normFile.startsWith(UI_SRC_PREFIX) && !EXEMPT_DESKTOP_BRIDGE_FILES.has(normFile);
-  const checkRawGuardedIpc = normFile.startsWith(SHELL_MAIN_IPC_PREFIX);
+  const EXEMPT_RAW_GUARDED_IPC_FILES = new Set([
+    'apps/desktop/client/shell/main/security/domainAction.ts',
+    'apps/desktop/client/shell/main/security/guardedIpc.ts',
+  ]);
+  const checkRawGuardedIpc =
+    normFile.startsWith(SHELL_MAIN_PREFIX) &&
+    !EXEMPT_RAW_GUARDED_IPC_FILES.has(normFile) &&
+    !isTestFile(normFile);
   const checkBareAppVersion =
     normFile.startsWith(SHELL_MAIN_PREFIX) &&
     !EXEMPT_APP_VERSION_FILES.has(normFile) &&

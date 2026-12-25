@@ -33,7 +33,9 @@ const { watcherHandlers, savedHandlers, toolEventHandlers, teardownHandlers } = 
   teardownHandlers: new Set<(projectPath: string, mode: 'delete' | 'rename') => void>(),
 }));
 
-vi.mock('../../main/ipc/agentIpc', () => ({ isProjectLeaderRunActive: vi.fn(() => false) }));
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
+  isProjectLeaderRunActive: vi.fn(() => false),
+}));
 vi.mock('../../main/fs/projectWatcher', () => ({
   registerProjectWatchObserver: vi.fn((cb) => {
     watcherHandlers.add(cb);

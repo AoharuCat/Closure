@@ -53,7 +53,7 @@ import {
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '../main/core/pathGuard';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 

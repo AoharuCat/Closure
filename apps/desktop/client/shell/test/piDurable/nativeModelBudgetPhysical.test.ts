@@ -6,7 +6,9 @@ import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink, type GenerationCallRecord } from '@closure/model-protocols';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'synthetic-budget-fixture',
 }));

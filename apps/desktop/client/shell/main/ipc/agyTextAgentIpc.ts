@@ -15,7 +15,7 @@ import type {
   AgyTextAgentEnableResult,
   AgyTextAgentStatusView,
 } from '@closure/shared-contracts';
-import { readRedactedModelConfigFromDisk } from './configIpc';
+import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
 import { getLogger } from '../logger';
 import {
   buildTextAgentStatusView,

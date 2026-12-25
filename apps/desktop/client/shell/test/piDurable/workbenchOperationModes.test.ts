@@ -1,6 +1,8 @@
 // Pure capture/parser fixture: configured model reads are bounded mocks. No provider/App/filesystem execution.
 import { expect, it, vi } from 'vitest';
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: () => ({

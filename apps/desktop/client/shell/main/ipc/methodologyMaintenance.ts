@@ -7,7 +7,8 @@ import {
 } from '@closure/desktop-agent';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
 import { getLogger } from '../logger';
-import { readModelConfigFromDisk, readTaskModelSlots } from './configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readTaskModelSlots } from '../config/taskModelSlots';
 import {
   enrichSlotAssignment,
   resolveDefaultNativeModelRef,

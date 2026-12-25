@@ -37,7 +37,9 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   safeStorage: { isEncryptionAvailable: () => false },
 }));
-vi.mock('../../main/ipc/agentIpc', () => ({ isProjectLeaderRunActive: vi.fn(() => false) }));
+vi.mock('../../main/ipc/agentIpc/runLeaseRegistry', () => ({
+  isProjectLeaderRunActive: vi.fn(() => false),
+}));
 vi.mock('../../main/fs/projectWatcher', () => ({
   registerProjectWatchObserver: vi.fn(() => () => undefined),
 }));

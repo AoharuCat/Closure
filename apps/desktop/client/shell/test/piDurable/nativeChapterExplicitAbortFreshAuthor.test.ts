@@ -39,7 +39,7 @@ import {
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
 import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 
 const mainRef = { keyId: 'explicit-abort-main', modelId: 'main' };

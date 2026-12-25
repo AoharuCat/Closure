@@ -206,9 +206,13 @@ async function bootstrapMain() {
           close: vi.fn(async () => ev('chatgpt.close')),
         }),
       },
-      '../main/ipc/configIpc': {
+      '../main/config/modelConfigReaders': {
         readModelConfigFromDisk: s.readModelConfig,
+      },
+      '../main/config/modelConfigWriters': {
         updateModelConfigFromMain: s.updateModelConfig,
+      },
+      '../main/config/configPathsAndSecrets': {
         getModelDir: s.getModelDir,
       },
     },

@@ -21,7 +21,7 @@ import { SdkNwmApplicationError, SdkNwmConfiguration } from './configuration';
 import { SdkNwmGenerations } from './generation';
 import { listSdkNwmGenerations, reconcileOrphanSdkNwmStateOnStartup } from './generationRepository';
 import { captureSdkNwmProjectBasis, SDK_NWM_EXTRACTION_RECIPE_ID } from './nativeAuthorityBasis';
-import { SdkNwmRuntime } from './runtime';
+import { EmbeddedSqliteGraphRuntime as SdkNwmRuntime } from './embeddedSqliteRuntime';
 import { sdkNwmGraphsDbPath } from './runtimeResources';
 let installed: SdkNwmApplication | undefined;
 

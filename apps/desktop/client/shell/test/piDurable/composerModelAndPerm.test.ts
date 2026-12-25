@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { readConfig, resolve } = vi.hoisted(() => ({ readConfig: vi.fn(), resolve: vi.fn() }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: readConfig }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: readConfig,
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({ resolveModel: resolve }));
 import {
   readImageOperationGuideTargets,

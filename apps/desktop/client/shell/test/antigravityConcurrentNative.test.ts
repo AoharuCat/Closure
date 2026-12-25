@@ -61,7 +61,7 @@ import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRe
 import { createAntigravityCliAdapter } from '../main/runtime/cliBridge/antigravityAdapter';
 import { createAgyBridgeRegistry, prepareBridgeHome } from '../main/ipc/agyBridge';
 import { spawnRealCli } from '../../../../../packages/model-protocols/src/antigravityCli/driver';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -482,17 +482,14 @@ describe.skipIf(!enabled)(
             join(root, 'owner.json'),
             JSON.stringify({ ...marker, childPid: child.pid }),
           );
-          const shim = execFileSync(
-            'python',
-            [
-              resolve(
-                '../../../../.trellis/tasks/10-11-cli-bridge-core-agy/research/agy133-owned-identity-shim.py',
-              ),
-              root,
-              endpoint,
-            ],
-            { windowsHide: true, timeout: 10_000, maxBuffer: 64 * 1024, encoding: 'utf8' },
-          );
+          const shimPath = process.env.CLOSURE_AGY_OWNED_IDENTITY_SHIM;
+          if (!shimPath) throw new Error('CLOSURE_AGY_OWNED_IDENTITY_SHIM is not configured');
+          const shim = execFileSync('python', [resolve(shimPath), root, endpoint], {
+            windowsHide: true,
+            timeout: 10_000,
+            maxBuffer: 64 * 1024,
+            encoding: 'utf8',
+          });
           identityShims.push(JSON.parse(shim));
         }
         return child;

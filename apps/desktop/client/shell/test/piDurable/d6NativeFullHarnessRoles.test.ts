@@ -11,11 +11,17 @@ import type {
   PiNativeToolSpec,
   TextGenerationResponse,
 } from '@closure/shared-contracts';
-vi.mock('../../main/ipc/configIpc', () => {
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => {
   const noCreds = () => {
     throw new Error('no credentials');
   };
-  return { readModelConfigFromDisk: () => ({ keys: [] }), encrypt: noCreds, decrypt: noCreds };
+  return {
+    encrypt: noCreds,
+    decrypt: noCreds,
+  };
 });
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({

@@ -57,13 +57,13 @@ import { initProjectsRoot } from './core/pathGuard';
 import { hasActiveDeconWork, hasAnyMainProcessActiveWork } from './core/activeWorkRegistry';
 import {
   readUserPreferencesFromDisk,
-  readModelConfigFromDisk,
-  registerConfigIpc,
   setUserPreferencesChangedListener,
-  updateModelConfigFromMain,
   updateUserPreferencesFromMain,
-  getModelDir,
-} from './ipc/configIpc';
+} from './config/userPreferencesStore';
+import { readModelConfigFromDisk } from './config/modelConfigReaders';
+import { registerConfigIpc } from './ipc/configIpc';
+import { updateModelConfigFromMain } from './config/modelConfigWriters';
+import { getModelDir } from './config/configPathsAndSecrets';
 import { createMainMineruInstallation } from './bootstrap/mineruInstallation';
 import { disposeAgyBridgeRuntime, setProtocolFetch } from '@closure/model-protocols';
 import { createProductionChatGPTAuth } from './auth/chatgpt/production';

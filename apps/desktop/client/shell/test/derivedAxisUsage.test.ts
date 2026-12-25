@@ -27,7 +27,9 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({}) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({}),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,

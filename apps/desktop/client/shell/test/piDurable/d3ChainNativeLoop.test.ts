@@ -89,7 +89,7 @@ import type {
   ClosureDialogueHost,
   ClosureDialogueHostOptions,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type {
   GatewayDispatchCall,

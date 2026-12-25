@@ -73,8 +73,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { registerAgentIpc, getAgentRuntime } from '../main/ipc/agentIpc';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
+import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { allowPath, revokePath } from '../main/core/pathGuard';
 import {
   openClosureDialogueHost,

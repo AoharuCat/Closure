@@ -14,7 +14,7 @@ let activeModelConfigForTest: ModelConfig = { keys: [] };
 let cliConsentStateForTest: 'ok' | 'missing' = 'ok';
 const registeredProjectsForTest: Array<{ projectId: string; path: string; name: string }> = [];
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => activeModelConfigForTest,
 }));
 

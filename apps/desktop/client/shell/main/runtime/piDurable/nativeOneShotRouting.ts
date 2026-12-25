@@ -310,13 +310,14 @@ export async function runUnifiedSlotOneShot(
     const { assertNotShowcaseSandboxBilling } = await import('../../core/showcaseExecutionPolicy');
     assertNotShowcaseSandboxBilling({ projectPath: params.projectPath });
   }
-  const [cfgMod, gwMod, sfMod] = await Promise.all([
-    import('../../ipc/configIpc'),
+  const [cfgMod, taskMod, gwMod, sfMod] = await Promise.all([
+    import('../../config/modelConfigReaders'),
+    import('../../config/taskModelSlots'),
     import('../../ipc/modelGatewayIpc'),
     import('./nativeEnhancedSafetyFallback'),
   ]);
   const config = cfgMod.readModelConfigFromDisk();
-  const taskSlots = cfgMod.readTaskModelSlots?.() ?? config.taskModels;
+  const taskSlots = taskMod.readTaskModelSlots?.() ?? config.taskModels;
   const { target, localOnly } = adapters.resolveUnifiedLocalOnlyTarget(
     params,
     config,

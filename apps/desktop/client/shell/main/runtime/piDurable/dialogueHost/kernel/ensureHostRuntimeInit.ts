@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { ConversationId } from '@earendil-works/pi-durable';
 import { assertNotShowcaseSandboxWrite } from '../../../../core/showcaseExecutionPolicy';
-import { readModelConfigFromDisk } from '../../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
 import { loadProject } from '../../../../sync';
 import { createAgyCompactionSettings as agySettings } from '../../../cliBridge/antigravityAcpSessionPolicy';
 import { DEFAULT_HOST_MAX_VIEW_TOKENS } from '../../../lcm';

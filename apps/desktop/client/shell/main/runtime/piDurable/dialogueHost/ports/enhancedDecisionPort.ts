@@ -1,4 +1,4 @@
-import { readModelConfigFromDisk } from '../../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
 import { createNativeDecisionExecutor } from '../../nativeDecisionExecutor';
 import { assertNativeEnhancedDecisionModelsCurrent } from '../../nativeEnhancedCapture';
 import { nativeEnhancedDecisionOperationId } from '../../nativeEnhancedDecisionAdmission';

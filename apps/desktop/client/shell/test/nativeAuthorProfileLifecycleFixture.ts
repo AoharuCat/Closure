@@ -27,7 +27,9 @@ import type {
 import Database from 'better-sqlite3';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
   const actual = await original<typeof import('../main/ipc/modelGatewayIpc')>();
   return {

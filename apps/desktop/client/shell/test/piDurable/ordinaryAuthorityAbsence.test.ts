@@ -30,7 +30,9 @@ vi.mock('node:os', async (original) => {
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => fixture.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => fixture.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'TEST-ordinary-authority/1',
 }));

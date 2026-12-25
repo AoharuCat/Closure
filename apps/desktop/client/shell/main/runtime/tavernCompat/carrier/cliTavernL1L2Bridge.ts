@@ -13,7 +13,7 @@ import {
   type TavernRoleRoutingMatrix,
   type TavernSceneKey,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../config/modelConfigReaders';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,

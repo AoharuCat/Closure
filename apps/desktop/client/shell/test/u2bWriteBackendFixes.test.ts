@@ -59,10 +59,14 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false },
 }));
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
   readTaskModelPools: () => undefined,
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: () => ({}),
 }));
 
@@ -121,7 +125,7 @@ import {
   acquireProjectRun,
   isProjectLeaderRunActive,
   sealAgentRunsForRestore,
-} from '../main/ipc/agentIpc';
+} from '../main/ipc/agentIpc/runLeaseRegistry';
 import { withProjectLock } from '../main/fs/projectWriteLock';
 import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import { enrichNativeSessionPresentation } from '../main/ipc/nativeSessionPresentation';

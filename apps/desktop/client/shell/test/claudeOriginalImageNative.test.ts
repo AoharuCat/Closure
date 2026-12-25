@@ -38,8 +38,10 @@ vi.mock('../main/ipc/toolExecution', () => ({
     throw new Error('no image test effects');
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../main/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no real credentials');
   },

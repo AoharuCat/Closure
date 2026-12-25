@@ -29,7 +29,9 @@ const { nativeImage, readModelConfigFromDisk, relayPhysical, warn } = vi.hoisted
 }));
 
 vi.mock('electron', () => ({ nativeImage, clipboard: { writeImage: vi.fn() } }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk,
+}));
 const rawGenerate = vi.fn();
 vi.mock('@closure/model-protocols', async (original) => ({
   ...(await original<typeof import('@closure/model-protocols')>()),

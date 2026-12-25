@@ -13,7 +13,10 @@ import {
 import path from 'node:path';
 import { isDetachedProcessGroupSupported, type ResearchNetConfig } from '@closure/shared-contracts';
 import { assertNotDangerousExecutableFile, assertWithinProject } from '../../core/pathGuard';
-import { readResearchNetConfig, readStoredProxyPasswordInternal } from '../../ipc/configIpc';
+import {
+  readResearchNetConfig,
+  readStoredProxyPasswordInternal,
+} from '../../config/userPreferencesStore';
 import { applyAppProxyToChildEnv } from '../../net/researchNetStore';
 import { createSsrfGuardedSystemFetch } from '../../net/systemFetch';
 import { activeChildGroups } from '../../platform/activeChildGroups';

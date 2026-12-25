@@ -50,7 +50,7 @@ import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import {
   createGatewayModels,
   type GatewayDispatchCall,

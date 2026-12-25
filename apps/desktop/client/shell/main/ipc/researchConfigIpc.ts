@@ -60,7 +60,7 @@ import {
   readResearchNetConfigForView,
   readStoredProxyPasswordInternal,
   writeResearchNetConfig,
-} from './configIpc';
+} from '../config/userPreferencesStore';
 import { testProxyConnection } from '../net/appProxyManager';
 import {
   readSearchConfig,

@@ -24,7 +24,9 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 
 import type { PiNativeOneShotInput, TextGenerationResponse } from '@closure/shared-contracts';
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';

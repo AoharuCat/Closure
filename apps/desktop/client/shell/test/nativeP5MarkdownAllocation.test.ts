@@ -36,7 +36,7 @@ vi.mock('../main/logger', () => ({
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { allowPath, revokePath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

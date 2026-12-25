@@ -28,7 +28,7 @@ vi.mock('node:dns', () => ({
 }));
 vi.mock('node:dns/promises', () => ({ lookup: async () => [{ address: '8.8.8.8', family: 4 }] }));
 vi.mock('../main/logger', () => ({ getLogger: () => logger }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/configPathsAndSecrets', () => ({
   getModelDir: () => 'unused-test-profile',
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,

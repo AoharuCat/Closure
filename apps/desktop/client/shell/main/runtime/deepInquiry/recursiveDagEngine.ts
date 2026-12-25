@@ -295,7 +295,7 @@ export async function notifyLeaderInquiryEvent(input: {
     createdAtMs: Date.now(),
   };
   try {
-    const agentIpcMod = await import('../../ipc/agentIpc');
+    const agentIpcMod = await import('../../ipc/agentIpc/runLeaseRegistry');
     const getRuntime = (agentIpcMod as { getAgentRuntime?: () => unknown }).getAgentRuntime;
     const runtime = (typeof getRuntime === 'function' ? getRuntime() : undefined) as
       | { notifyLeaderEvent?: (sid: string, payload: Record<string, unknown>) => Promise<boolean> }
@@ -334,7 +334,7 @@ export async function resetAwaitingAuthorWakeGateViaRuntime(
   reason = 'deep_inquiry_decide',
 ): Promise<void> {
   try {
-    const agentIpcMod = await import('../../ipc/agentIpc');
+    const agentIpcMod = await import('../../ipc/agentIpc/runLeaseRegistry');
     const getRuntime = (agentIpcMod as { getAgentRuntime?: () => unknown }).getAgentRuntime;
     const runtime = (typeof getRuntime === 'function' ? getRuntime() : undefined) as
       | { resetAwaitingAuthorWakeGate?: (input: { runId?: string; reason?: string }) => number }

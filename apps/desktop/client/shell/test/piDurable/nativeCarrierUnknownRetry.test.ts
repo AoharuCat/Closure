@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import type { ResolvedModel } from '@closure/shared-contracts';
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no credentials');
   },

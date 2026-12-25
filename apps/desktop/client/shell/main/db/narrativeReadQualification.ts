@@ -733,7 +733,7 @@ export class NarrativeReadScope {
     const native = host.nativeTurnReference;
     if (native) meter?.charge('sourceReads');
     const originalBookend = native
-      ? ((await captureNativeOriginalRequestBookendForProject(host.projectDir, {
+      ? ((await captureNativeOriginalRequestBookendForProject({
           projectPath: host.projectDir,
           sessionId: native.sessionId ?? host.sessionId,
           originalRequestId: native.originalRequestId,

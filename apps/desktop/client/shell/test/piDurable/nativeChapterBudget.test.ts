@@ -46,7 +46,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     };
   }),
 );
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
     keys: ['writer', 'review', 'verify'].map((id) => ({
       id,
@@ -57,6 +57,8 @@ vi.mock('../../main/ipc/configIpc', () => ({
       models: [{ id: `${id}-native`, alias: id, capability: 'text', enabled: true }],
     })),
   }),
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },

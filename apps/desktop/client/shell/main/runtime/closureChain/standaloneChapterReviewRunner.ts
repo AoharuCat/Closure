@@ -19,7 +19,7 @@ import {
 } from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { consumeEphemeralRevisionNoteForChapter } from '../../fs/chapterSwipeCaptureHelper';
-import { getAgentRuntime } from '../../ipc/agentIpc';
+import { getAgentRuntime } from '../../ipc/agentIpc/runLeaseRegistry';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,

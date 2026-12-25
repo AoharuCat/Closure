@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), info: vi.fn() }) }));
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { createRerankAssignmentResolver } from '../main/ipc/rerankAssignmentResolver';
 
 let directory: string;

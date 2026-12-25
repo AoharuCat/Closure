@@ -1007,7 +1007,7 @@ describe.skipIf(process.env.ORISON_TEST_AGY133 !== '1')(
       const { registerCliProviderAdapter } = await import(
         '../main/runtime/cliBridge/providerRegistry'
       );
-      const { _setModelConfigDirForTest } = await import('../main/ipc/configIpc');
+      const { _setModelConfigDirForTest } = await import('../main/config/configPathsAndSecrets');
       const { default: Database } = await import('better-sqlite3');
       _setModelConfigDirForTest(path.join(root, 'model-config'));
       responses = [[mcpCall('qualification_echo', 'REAL_NATIVE_OCCURRENCE')]];
@@ -1116,7 +1116,7 @@ describe.skipIf(process.env.ORISON_TEST_AGY133 !== '1')(
         const { registerCliProviderAdapter } = await import(
           '../main/runtime/cliBridge/providerRegistry'
         );
-        const { _setModelConfigDirForTest } = await import('../main/ipc/configIpc');
+        const { _setModelConfigDirForTest } = await import('../main/config/configPathsAndSecrets');
         const {
           __getAgentImagePartsCoreForTest,
           __setAgentImagePartsCoreForTest,

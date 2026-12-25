@@ -59,9 +59,9 @@ import {
   _setModelConfigDirForTest,
   decrypt,
   encrypt,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-} from '../main/ipc/configIpc';
+} from '../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 
 const TEST_ROOT = mkdtempSync(path.join(os.tmpdir(), 'closure-config-ipc-'));
 const MODEL_DIR = path.join(TEST_ROOT, 'model');

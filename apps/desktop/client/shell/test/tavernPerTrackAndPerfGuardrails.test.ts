@@ -15,8 +15,8 @@ import * as strictVault from '../main/security/strictSecretVault';
 import {
   _setModelConfigDirForTest,
   invalidateModelConfigCache,
-  readRedactedModelConfigFromDisk,
-} from '../main/ipc/configIpc';
+} from '../main/config/configPathsAndSecrets';
+import { readRedactedModelConfigFromDisk } from '../main/config/modelConfigReaders';
 import {
   discoverCliProvider,
   invalidateCliDiscoveryCache,

@@ -93,7 +93,8 @@ import {
   ensureDialogueHost,
   closeDialogueHostsForProject,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { _setModelConfigDirForTest, readModelConfigFromDisk } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,

@@ -48,7 +48,7 @@ import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/so
 import { getDialogueHostLifecycleControl } from './dialogueHost/kernel/kernelState';
 const DEEP_INQUIRY_TOOL_SET = new Set<string>(DEEP_INQUIRY_TOOL_IDS);
 import { existsSync } from 'node:fs';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import { isEnhancedGenerationCapturedOrArmed } from './nativeEnhancedCapture';
 import { resolveModel } from '../modelGateway/modelResolution';
 import { isGoogleNativeModel } from '@closure/desktop-agent';

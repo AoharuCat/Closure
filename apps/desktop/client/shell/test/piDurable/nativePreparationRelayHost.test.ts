@@ -15,7 +15,7 @@ const config = vi.hoisted(() => ({
     boolean | undefined
   >,
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], visionModel: config.vision }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>

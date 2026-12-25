@@ -99,7 +99,9 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
     { get: (_, key) => route.ports[key as keyof NativeDialoguePorts] },
   ),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveEmbeddingModel: () => null,

@@ -37,7 +37,11 @@ import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
 } from '../../core/showcaseExecutionPolicy';
-import { HINDSIGHT_GLOBAL_DB_FILENAME, initHindsightSchema, type HindsightBankKind } from './schema';
+import {
+  HINDSIGHT_GLOBAL_DB_FILENAME,
+  initHindsightSchema,
+  type HindsightBankKind,
+} from './schema';
 
 export interface HindsightStoreOptions {
   readonly globalDbPath?: string;
@@ -124,7 +128,9 @@ function hasHindsightMemoryUnitsTable(db: Database.Database): boolean {
   try {
     return Boolean(
       db
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hs_memory_units' LIMIT 1")
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'hs_memory_units' LIMIT 1",
+        )
         .get(),
     );
   } catch {

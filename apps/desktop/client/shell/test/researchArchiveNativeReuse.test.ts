@@ -244,7 +244,9 @@ vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
     },
   };
 });
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: (ref: ModelRef) => ({
     ...ref,

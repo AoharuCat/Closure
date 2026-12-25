@@ -38,7 +38,7 @@ import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
 import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { createCocreationKernelService } from '../main/runtime/cocreationKernelService';
 import { reviewExistingChapterForProject } from '../main/ipc/closureChainIpc';
-import * as agentRuntimeMod from '../main/ipc/agentIpc';
+import * as agentRuntimeMod from '../main/ipc/agentIpc/runLeaseRegistry';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   registerShowcaseSenderProjectResolver,

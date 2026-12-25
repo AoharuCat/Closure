@@ -1,4 +1,5 @@
 import { isUtf8 } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import { lstatSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -104,22 +105,7 @@ export function isWithinRacyWriteGuard(mtimeNs: bigint, nowMs = Date.now()): boo
   return nowMs - Number(mtimeNs / 1_000_000n) <= NATIVE_DOC_RACY_WRITE_GUARD_MS;
 }
 
-export function sameBigIntFileStat(
-  a: {
-    readonly dev: bigint;
-    readonly ino: bigint;
-    readonly size: bigint;
-    readonly mtimeNs: bigint;
-    readonly ctimeNs: bigint;
-  },
-  b: {
-    readonly dev: bigint;
-    readonly ino: bigint;
-    readonly size: bigint;
-    readonly mtimeNs: bigint;
-    readonly ctimeNs: bigint;
-  },
-): boolean {
+export function sameBigIntFileStat(a: BigIntFileIdentity, b: BigIntFileIdentity): boolean {
   return (
     a.dev === b.dev &&
     a.ino === b.ino &&
@@ -177,8 +163,28 @@ export function verifyProjectYamlStatForCache(
 
 interface FreshNativeProjectDocInternal {
   readonly result: CachedNativeProjectDocResult;
+  readonly rootFingerprint: ConsumedFingerprint | null;
   readonly isSharded: boolean;
   readonly shardFingerprints?: Partial<Record<CanonShardName, ConsumedFingerprint>>;
+}
+function compositeShardedFingerprint(
+  root: ConsumedFingerprint | null,
+  shards: Partial<Record<CanonShardName, ConsumedFingerprint>>,
+): ConsumedFingerprint | null {
+  if (!root) return null;
+  const h = (tag: 'm' | 'c') => {
+    const dig = createHash('sha256').update(
+      `${root.dev}:${root.ino}:${root.size}:${root.mtimeNs}:${root.ctimeNs}`,
+    );
+    for (const s of CANON_SHARD_NAMES) {
+      const f = shards[s];
+      dig.update(`|${s}:${f ? `${f.dev}:${f.ino}:${f.size}:${f.mtimeNs}:${f.ctimeNs}` : '-'}`);
+    }
+    return BigInt(`0x${dig.update(tag).digest('hex').slice(0, 15)}`).toString();
+  };
+  let size = BigInt(root.size);
+  for (const s of CANON_SHARD_NAMES) if (shards[s]) size += BigInt(shards[s]!.size);
+  return { dev: root.dev, ino: root.ino, size: size.toString(), mtimeNs: h('m'), ctimeNs: h('c') };
 }
 
 function fingerprintToBigIntIdentity(fp: ConsumedFingerprint): BigIntFileIdentity {
@@ -373,19 +379,17 @@ function readNativeProjectDocumentFreshInternal(
         sha256: assembled.compositeSha256,
         source: {
           sha256: assembled.compositeSha256,
-          fingerprint: read.source.fingerprint,
+          fingerprint: compositeShardedFingerprint(read.source.fingerprint, assembled.shardStats),
         },
       },
+      rootFingerprint: read.source.fingerprint,
       isSharded: true,
       shardFingerprints: assembled.shardStats,
     };
   }
   return {
-    result: {
-      doc: rootRecord,
-      sha256: read.source.sha256,
-      source: read.source,
-    },
+    result: { doc: rootRecord, sha256: read.source.sha256, source: read.source },
+    rootFingerprint: read.source.fingerprint,
     isSharded: false,
   };
 }
@@ -433,7 +437,7 @@ export function readNativeProjectDocumentCached(
     source: deepFreezeValue(fresh.source),
   });
 
-  const fp = fresh.source.fingerprint;
+  const fp = freshInternal.rootFingerprint;
   if (fp) {
     try {
       const postVerified = verifyProjectYamlStatForCache(projectPath, requireSafePath);

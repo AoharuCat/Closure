@@ -103,7 +103,7 @@ import {
 } from '@closure/desktop-agent';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

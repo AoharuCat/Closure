@@ -146,7 +146,7 @@ import {
   registerStreamAbortController,
   unregisterStreamAbortController,
   setChainRunStubSession,
-} from './agentIpc';
+} from './agentIpc/runLeaseRegistry';
 import { installWorldSimV2ChainArtifactInjector } from './worldSimV2Ipc';
 import { installStyleRevisionPairsChainArtifactInjector } from '../runtime/cocreationRuntimeHooks';
 import {

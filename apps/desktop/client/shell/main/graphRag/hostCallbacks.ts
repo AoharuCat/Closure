@@ -8,7 +8,7 @@ import type { RetrievalQuerySession } from '../db/retrievalQuerySession';
 import { validateVector } from '../db/vectorStore';
 import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
 import { runRoutedNativeOperationOneShot } from '../runtime/piDurable/nativeOneShotRouting';
-import type { SdkNwmOperationAuthority } from './runtime';
+import type { SdkNwmOperationAuthority } from './embeddedSqliteRuntime';
 
 type Callback = SdkNwmOperationAuthority['callback'];
 type CallbackContext = Parameters<Callback>[1];

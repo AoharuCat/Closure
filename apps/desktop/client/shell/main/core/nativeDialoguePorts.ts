@@ -4,11 +4,18 @@
  */
 export const DEFAULT_NATIVE_DIALOGUE_ACTOR = 'desktop-main';
 
+export interface NativeOriginalRequestBookendPortInput {
+  readonly projectPath: string;
+  readonly sessionId: string;
+  readonly originalRequestId: string;
+  readonly actor?: string;
+  readonly toolOccurrence?: unknown;
+}
+
 export interface NativeDialogueCorePorts {
   readNativeDialoguePorts?: (projectPath: string) => unknown;
   captureNativeOriginalRequestBookendForProject?: (
-    projectPath: string,
-    ...args: unknown[]
+    input: NativeOriginalRequestBookendPortInput,
   ) => Promise<unknown>;
   captureResearchToolParentForProject?: (...args: unknown[]) => Promise<unknown>;
   readNativeToolImageDeliveryForProject?: (...args: unknown[]) => Promise<unknown>;
@@ -61,13 +68,9 @@ export function requireNativeDialoguePort<K extends keyof NativeDialogueCorePort
 }
 
 export function captureNativeOriginalRequestBookendForProject(
-  projectPath: string,
-  ...args: unknown[]
+  input: NativeOriginalRequestBookendPortInput,
 ): Promise<unknown> {
-  return requireNativeDialoguePort('captureNativeOriginalRequestBookendForProject')(
-    projectPath,
-    ...args,
-  );
+  return requireNativeDialoguePort('captureNativeOriginalRequestBookendForProject')(input);
 }
 
 export function captureResearchToolParentForProject(...args: unknown[]): Promise<unknown> {

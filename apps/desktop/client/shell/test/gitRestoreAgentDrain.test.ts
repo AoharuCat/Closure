@@ -32,9 +32,13 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   enrichSlotAssignment: (value: unknown) => value,
   resolveModel: () => null,
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
+}));
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -67,7 +71,8 @@ import {
   disposeAllSessionTranscriptSinks,
   sealProjectPersistence,
 } from '@closure/desktop-agent';
-import { registerAgentIpc, sealAgentRunsForRestore } from '../main/ipc/agentIpc';
+import { registerAgentIpc } from '../main/ipc/agentIpc';
+import { sealAgentRunsForRestore } from '../main/ipc/agentIpc/runLeaseRegistry';
 import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import { sealProjectWritesForRestore } from '../main/fs/projectWriteLock';
 function deferred() {

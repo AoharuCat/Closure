@@ -17,7 +17,11 @@ import {
 } from '../core/showcaseExecutionPolicy';
 import type { SdkNwmGenerations } from './generation';
 import { SdkNwmConfiguration, SdkNwmApplicationError } from './configuration';
-import type { SdkNwmOperationAuthority, SdkNwmRuntime, SdkNwmRuntimeOptions } from './runtime';
+import type {
+  EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
+  EmbeddedSqliteGraphRuntimeOptions as SdkNwmRuntimeOptions,
+  SdkNwmOperationAuthority,
+} from './embeddedSqliteRuntime';
 
 type Runtime = Pick<SdkNwmRuntime, 'start' | 'execute' | 'close' | 'status'>;
 

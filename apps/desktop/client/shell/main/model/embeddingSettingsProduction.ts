@@ -1,10 +1,10 @@
 import { app, utilityProcess } from 'electron';
 import path from 'node:path';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import {
-  readModelConfigFromDisk,
   setEmbeddingConfigurationChanged,
   updateModelConfigFromMain,
-} from '../ipc/configIpc';
+} from '../config/modelConfigWriters';
 import { createLocalResources } from '../core/localResources';
 import { resolveRegistryStateRoot } from '../db/registryStateRoot';
 import { getDb } from '../db/index';

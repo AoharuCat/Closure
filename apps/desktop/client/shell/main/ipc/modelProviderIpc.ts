@@ -10,7 +10,8 @@ import type {
   RemoteModel,
 } from '@closure/shared-contracts';
 import { listModels, normalizeBaseUrl } from '@closure/model-protocols';
-import { isSensitiveCustomHeader, readModelConfigFromDisk } from './configIpc';
+import { isSensitiveCustomHeader } from '../config/modelKeyFileReader';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import {
   cliDiscoveryInputSchema,
   cliProtocolSchema,

@@ -27,7 +27,9 @@ export function resolveAuthoritativeProjectId(projectDir: string, explicitId?: s
   try {
     const regId = getProject(resolved)?.projectId?.trim();
     if (regId) return regId;
-  } catch { /* isolated unit test without registry DB */ }
+  } catch {
+    /* isolated unit test without registry DB */
+  }
   return path.basename(resolved) || 'default';
 }
 
@@ -544,7 +546,10 @@ export function initProjectDatabaseSchema(db: Database.Database): void {
 function tryLoadSqliteVecOnConnection(conn: Database.Database): boolean {
   try {
     const extPath = resolveSqliteVecExtensionPath();
-    if (!extPath) { sqliteVecLoadedByConn.set(conn, false); return false; }
+    if (!extPath) {
+      sqliteVecLoadedByConn.set(conn, false);
+      return false;
+    }
     conn.loadExtension(extPath);
     sqliteVecLoadedByConn.set(conn, true);
     return true;
@@ -600,7 +605,11 @@ export function openProjectSqliteDatabase(
     tryLoadSqliteVecOnConnection(conn);
     initProjectDatabaseSchema(conn);
   } catch (error) {
-    try { conn.close(); } catch { /* preserve schema init error */ }
+    try {
+      conn.close();
+    } catch {
+      /* preserve schema init error */
+    }
     throw error;
   }
 
@@ -620,8 +629,14 @@ function checkpointAndCloseProjectEntry(entry: CachedProjectDb): void {
   if (!entry.db.open) return;
   try {
     if (!entry.db.readonly) entry.db.pragma('wal_checkpoint(TRUNCATE)');
-  } catch { /* best-effort WAL fold */ }
-  try { entry.db.close(); } catch { /* ignore close error */ }
+  } catch {
+    /* best-effort WAL fold */
+  }
+  try {
+    entry.db.close();
+  } catch {
+    /* ignore close error */
+  }
 }
 
 /** Close and evict a single project's unified SQLite handle (never lazy-opens). */

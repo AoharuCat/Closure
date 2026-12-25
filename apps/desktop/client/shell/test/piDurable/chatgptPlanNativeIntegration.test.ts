@@ -36,7 +36,7 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
 import {
   registerNativeChatgptPlan,
   PLAN_CONTEXT_WINDOW,

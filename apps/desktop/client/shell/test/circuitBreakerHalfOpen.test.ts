@@ -4,7 +4,7 @@ import { CircuitOpenError } from '@closure/model-protocols';
 
 let mockGatewayConfig: ModelConfig = { keys: [] };
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockGatewayConfig,
 }));
 

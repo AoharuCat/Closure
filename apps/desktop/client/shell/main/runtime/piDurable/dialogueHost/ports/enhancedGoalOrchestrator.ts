@@ -1,4 +1,4 @@
-import { readModelConfigFromDisk } from '../../../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { nativeChapterSourceMutationReceiptSchema } from '../../../nativeChapterSourceReceipt';
 import {

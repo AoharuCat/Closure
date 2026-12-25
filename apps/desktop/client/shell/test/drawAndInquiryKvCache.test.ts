@@ -9,10 +9,12 @@ const { handleGenerateTextMock, loadProjectSpy } = vi.hoisted(() => ({
   loadProjectSpy: vi.fn(),
 }));
 
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => ({
     'writer-draft': { keyId: 'k-test', modelId: 'claude-test-model' },
   })),
+}));
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({
     keys: [
       {

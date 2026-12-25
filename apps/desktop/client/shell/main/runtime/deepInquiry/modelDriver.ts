@@ -32,7 +32,7 @@ import {
   recordSuccessFor,
   releaseProbe,
 } from '../../ipc/circuitBreaker';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import { runWithModelRetryObserver } from '../../model/modelRetryContext';
 import { resolveModel } from '../modelGateway/modelResolution';
 import type { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';

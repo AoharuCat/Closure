@@ -30,8 +30,10 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mocks.config,
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,
 }));

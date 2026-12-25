@@ -27,7 +27,9 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 const config = vi.hoisted(() => ({ baseUrl: 'http://owned.invalid' }));
 const noProv = vi.hoisted(() => () => {
   throw new Error('unexpected provider');

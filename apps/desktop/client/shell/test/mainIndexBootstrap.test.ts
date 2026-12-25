@@ -103,7 +103,7 @@ async function bootstrapMain(extra: Readonly<Record<string, MainIndexStubFactory
               }),
             },
           }),
-      '../main/ipc/agentIpc': {
+      '../main/ipc/agentIpc/runLeaseRegistry': {
         getAgentRuntime: vi.fn(() => ({ fixture: 'current-runtime' })),
         sealAgentRunsForRestore: orderSpy('agent'),
       },
@@ -219,7 +219,8 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
     const { registerSourceLifecycleIpc } = await import('../main/ipc/sourceLifecycleIpc');
     const { registerSourceUpdatesIpc } = await import('../main/ipc/sourceUpdatesIpc');
     const { registerWorkbenchIpc } = await import('../main/ipc/workbenchIpc');
-    const { registerAgentIpc, getAgentRuntime } = await import('../main/ipc/agentIpc');
+    const { registerAgentIpc } = await import('../main/ipc/agentIpc');
+    const { getAgentRuntime } = await import('../main/ipc/agentIpc/runLeaseRegistry');
     const { runRoutedNativeOneShot } = await import(
       '../main/runtime/piDurable/nativeOneShotRouting'
     );
@@ -313,7 +314,7 @@ describe('main/index bootstrap wiring (merged from p1m3, textAgent & bundledSkil
   it('setRestoreProjectRunChecker 收到 agentIpc 的 isProjectLeaderRunActive（删装配行 → 零调用 → 红）', async () => {
     await bootstrapMain();
     const { setRestoreProjectRunChecker } = await import('../main/ipc/gitIpc');
-    const { isProjectLeaderRunActive } = await import('../main/ipc/agentIpc');
+    const { isProjectLeaderRunActive } = await import('../main/ipc/agentIpc/runLeaseRegistry');
     expect(setRestoreProjectRunChecker).toHaveBeenCalledExactlyOnceWith(isProjectLeaderRunActive);
   });
 

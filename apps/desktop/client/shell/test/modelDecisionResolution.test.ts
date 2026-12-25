@@ -30,7 +30,7 @@ vi.mock('../main/runtime/piDurable/piTextCarrier', () => ({
     throw new Error('Unexpected physical dispatch');
   },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => {
     throw new Error('Tests supply their exact model configuration');
   },

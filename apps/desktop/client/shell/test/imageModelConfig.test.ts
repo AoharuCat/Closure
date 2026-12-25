@@ -21,11 +21,9 @@ vi.mock('electron', () => ({
   },
 }));
 vi.mock('../main/logger', () => ({ getLogger: () => ({ warn() {}, info() {}, error() {} }) }));
-import {
-  _setModelConfigDirForTest,
-  readModelConfigFromDisk,
-  registerConfigIpc,
-} from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { registerConfigIpc } from '../main/ipc/configIpc';
 
 let root: string;
 const credential = 'controlled-image-only-credential';

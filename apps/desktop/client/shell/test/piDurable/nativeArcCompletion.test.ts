@@ -37,6 +37,15 @@ vi.mock('node:os', async (original) => {
   const redirected = { ...actual, homedir: () => fixture.root };
   return { ...redirected, default: redirected };
 });
+vi.mock('../../main/core/nativeDialoguePorts', async (original) => ({
+  ...(await original<typeof import('../../main/core/nativeDialoguePorts')>()),
+  captureNativeOriginalRequestBookendForProject: async (
+    input: Parameters<ClosureDialogueHost['captureOriginalRequestBookendQueued']>[0],
+  ) => {
+    if (fixture.bookend) return fixture.bookend(input);
+    throw new Error('native-original-request-live-owner-unavailable');
+  },
+}));
 vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
   ...(await original<typeof import('../../main/runtime/piDurable/dialogueHostRegistry')>()),
   nativeDialoguePorts: new Proxy(
@@ -65,8 +74,10 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({
+vi.mock('../../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
+}));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('TEST fixture never encrypts credentials');
   },
@@ -1575,14 +1586,20 @@ it('actual original answer A to B to A replacement never revives the old locator
   ));
 it('same-version original project replacement and restored bytes remain unavailable', () => {
   const f = owned();
-  const file = path.join(project!, 'project.yaml');
-  const changed = f.originalYaml
+  const rootFile = path.join(project!, 'project.yaml');
+  const outlineShardFile = path.join(project!, 'canon/outline.yaml');
+  const shardContainsPlan = readFileSync(rootFile, 'utf8').includes('TEST authored plan retained')
+    ? false
+    : true;
+  const file = shardContainsPlan ? outlineShardFile : rootFile;
+  const beforeBytes = shardContainsPlan ? readFileSync(outlineShardFile) : f.originalYaml;
+  const changed = beforeBytes
     .toString()
     .replace('TEST authored plan retained', 'TEST authored plan replaced');
-  expect(changed).not.toBe(f.originalYaml.toString());
+  expect(changed).not.toBe(beforeBytes.toString());
   writeFileSync(file, changed);
   expect(() => readNativeCompletedArcAudit(f.second)).toThrow('recipe-source-changed');
-  writeFileSync(file, f.originalYaml);
+  writeFileSync(file, beforeBytes);
   expect(() => readNativeCompletedArcAudit(f.second)).toThrow('recipe-source-changed');
 });
 it('equal-size original chapter replacement, byte restore and deletion refuse current reading', () => {

@@ -6,7 +6,7 @@ import type {
   ModelCapabilityProbeStore,
 } from '@closure/shared-contracts/server';
 import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
-import { readModelConfigFromDisk } from './configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import {
   isShowcaseSandboxReadonlyError,
   resolveSenderActiveProjectScope,

@@ -1,5 +1,5 @@
 import type { ModelConfig } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../ipc/configIpc';
+import { readModelConfigFromDisk } from '../config/modelConfigReaders';
 import { assertRefLocalForProject } from '../runtime/modelGateway/localOnlyPolicy';
 
 export function assertImageRuntimeTargetLocalOnly(

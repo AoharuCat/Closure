@@ -42,7 +42,7 @@ import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanS
 import { captureNativeOperation } from '../main/runtime/piDurable/nativeOperation';
 import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
 import { allowPath, revokePath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/ipc/configIpc';
+import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
 import { cleanup } from './claudeCodeCliQualificationFixture';
 import {
   formatResponse,

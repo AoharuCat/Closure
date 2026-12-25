@@ -30,7 +30,7 @@ import { isProjectLockHeld } from '../main/fs/projectWriteLock';
 import type { StudioStorePorts } from '../main/imageStudio/store';
 import { prepareOriginalVisionImage, prepareVisionImage } from '../main/research/visionAnalysis';
 import { resolveModel } from '../main/ipc/modelGatewayIpc';
-import { readModelConfigFromDisk } from '../main/ipc/configIpc';
+import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
 import {
   installAgentImagePartsCore,
   __setAgentImagePartsCoreForTest,
@@ -84,7 +84,7 @@ vi.mock('electron', () => ({
   },
   net: { fetch: (...args: Parameters<typeof globalThis.fetch>) => globalThis.fetch(...args) },
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => structuredClone(h.config),
 }));
 vi.mock('../main/ipc/projectIpc', () => ({

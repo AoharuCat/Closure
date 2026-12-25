@@ -23,7 +23,9 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   nativeImage: { createFromBuffer: (bytes: Buffer) => selected.decode(bytes) },
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => selected.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => selected.config,
+}));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-summary-lifecycles/1',
 }));

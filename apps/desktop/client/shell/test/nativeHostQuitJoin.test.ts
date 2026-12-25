@@ -298,8 +298,10 @@ function registerQuitJoinStubs(): void {
         setRestoreSourceReconciler: restoreAssembly.setReconciler,
       }),
       '../main/ipc/agentIpc': () => ({
-        sealAgentRunsForRestore: restoreAssembly.agent,
         registerAgentIpc: vi.fn(),
+      }),
+      '../main/ipc/agentIpc/runLeaseRegistry': () => ({
+        sealAgentRunsForRestore: restoreAssembly.agent,
         getAgentRuntime: vi.fn(),
         isProjectLeaderRunActive: restoreRunActiveStub,
       }),

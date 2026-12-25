@@ -8,7 +8,9 @@ vi.mock('@closure/desktop-agent', () => ({
   assignmentThinkingControl: () => undefined,
   resolveTaskModel: () => ({ keyId: 'fixture', modelId: 'writer' }),
 }));
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => ({ keys: [] }) }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => ({ keys: [] }),
+}));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: { keyId: string; modelId: string }) => ({

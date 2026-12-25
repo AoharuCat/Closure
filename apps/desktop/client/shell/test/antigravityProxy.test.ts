@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Each resolver case provides its exact network configuration; loading the
 // unrelated settings/host graph must not become part of this local proxy test.
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/userPreferencesStore', () => ({
   readResearchNetConfig: () => {
     throw new Error('Expected explicit test network configuration');
   },

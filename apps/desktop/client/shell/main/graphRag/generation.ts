@@ -19,7 +19,11 @@ import { sdkNwmViewBindingSchema } from '@closure/shared-contracts/server';
 import type { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { normalizeProjectKey } from '../core/pathGuard';
 import { canonicalJsonString } from '../core/storeRuntimeCore';
-import { SdkNwmRuntimeError, type SdkNwmOperationAuthority, type SdkNwmRuntime } from './runtime';
+import {
+  SdkNwmRuntimeError,
+  type EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
+  type SdkNwmOperationAuthority,
+} from './embeddedSqliteRuntime';
 import {
   acquireSdkNwmLease,
   activateSdkNwmGeneration,

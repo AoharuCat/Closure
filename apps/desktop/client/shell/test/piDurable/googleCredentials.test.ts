@@ -63,7 +63,9 @@ vi.mock('node:fs', async (importOriginal) => {
     }) as typeof actual.readFileSync,
   };
 });
-vi.mock('../../main/ipc/configIpc', () => ({ getModelDir: () => state.dir }));
+vi.mock('../../main/config/configPathsAndSecrets', () => ({
+  getModelDir: () => state.dir,
+}));
 vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
 vi.mock('electron', () => ({
   safeStorage: {

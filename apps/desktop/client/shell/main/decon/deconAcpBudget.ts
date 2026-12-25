@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as yaml from 'yaml';
 import { truncateUtf8HeadTail, utf8ByteLength } from '@closure/shared-contracts';
-import { getModelDir } from '../ipc/configIpc';
+import { getModelDir } from '../config/configPathsAndSecrets';
 import { readVaultFileSync } from '../security/strictSecretVault';
 import {
   buildDeconStaticPrefixPrompt,

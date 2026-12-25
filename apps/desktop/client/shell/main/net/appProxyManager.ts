@@ -369,7 +369,7 @@ export async function initAppProxyManager(
       config = loaded.config;
       password = loaded.password;
     } else {
-      const configIpc = await import('../ipc/configIpc');
+      const configIpc = await import('../config/userPreferencesStore');
       config = configIpc.readResearchNetConfig();
       password = configIpc.readStoredProxyPasswordInternal();
     }

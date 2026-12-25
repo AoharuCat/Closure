@@ -94,7 +94,7 @@ function sealFixtureResources(owner: NativeRestoreWriteOwner): void {
 }
 const execute = createGitRestoreCoordinator({ sealResources: sealFixtureResources });
 async function assembleRealRestore() {
-  const { sealAgentRunsForRestore } = await import('../main/ipc/agentIpc');
+  const { sealAgentRunsForRestore } = await import('../main/ipc/agentIpc/runLeaseRegistry');
   const { sealNativeDialogueForRestore } = await import(
     '../main/runtime/piDurable/dialogueHostRegistry'
   );

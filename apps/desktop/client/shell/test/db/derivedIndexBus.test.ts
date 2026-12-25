@@ -47,8 +47,7 @@ try {
 const sha256File = (filePath: string): string =>
   createHash('sha256').update(readFileSync(filePath)).digest('hex');
 
-const isFtsShadow = (name: string): boolean =>
-  /_(?:data|idx|content|docsize|config)$/i.test(name);
+const isFtsShadow = (name: string): boolean => /_(?:data|idx|content|docsize|config)$/i.test(name);
 
 function seedLegacyThreeDbs(projectDir: string): {
   legacyProjectPath: string;

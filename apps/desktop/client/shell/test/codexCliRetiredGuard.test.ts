@@ -3,7 +3,9 @@ import type { CliProviderAdapter, ModelConfig } from '@closure/shared-contracts'
 
 const state = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => state.config }));
+vi.mock('../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => state.config,
+}));
 
 import {
   discoverCliProvider,

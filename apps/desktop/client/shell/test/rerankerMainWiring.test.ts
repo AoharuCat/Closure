@@ -500,12 +500,22 @@ function registerRerankerMainStubs(): void {
       '../main/db/closureRerank': () => ({ setLocalRerankResolver: fixture.setResolver }),
       '../main/ipc/configIpc': () => ({
         registerConfigIpc: vi.fn(),
+      }),
+      '../main/config/userPreferencesStore': () => ({
         readUserPreferencesFromDisk: () => ({}),
         setUserPreferencesChangedListener: vi.fn(),
         applyResearchProxyFromDisk: vi.fn(),
+      }),
+      '../main/config/modelConfigReaders': () => ({
         readModelConfigFromDisk: () => ({ keys: [] }),
+      }),
+      '../main/config/modelConfigWriters': () => ({
         updateModelConfigFromMain: vi.fn((fn: (c: unknown) => unknown) => fn({ keys: [] })),
+      }),
+      '../main/config/configPathsAndSecrets': () => ({
         getModelDir: () => process.cwd(),
+      }),
+      '../main/config/modelSidecarConfigs': () => ({
         captureRerankAssignmentFromDisk: () => ({
           backend: fixture.state.backend,
           modelRef: { keyId: 'retained-remote', modelId: 'remote-reranker' },

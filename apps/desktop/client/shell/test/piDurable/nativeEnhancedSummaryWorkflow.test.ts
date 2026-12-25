@@ -60,7 +60,9 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
 // Actual captureNativeOperation still freezes the summary role; the real registry
 // and host qualify the held owner, committed producer, authority and binding, then
 // routeNativeDocSummary compares the input model with that frozen role.
-vi.mock('../../main/ipc/configIpc', () => ({ readModelConfigFromDisk: () => physical.config }));
+vi.mock('../../main/config/modelConfigReaders', () => ({
+  readModelConfigFromDisk: () => physical.config,
+}));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   (await import('./fixtures/mockModelPort')).mirrorModelMock(orig, () => ({
     resolveModel: (ref: ModelRef) => ({

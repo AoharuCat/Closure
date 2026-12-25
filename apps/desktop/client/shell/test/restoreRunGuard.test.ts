@@ -51,9 +51,13 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: vi.fn(),
   enrichSlotAssignment: vi.fn(),
 }));
-vi.mock('../main/ipc/configIpc', () => ({
+vi.mock('../main/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => undefined),
+}));
+vi.mock('../main/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
+}));
+vi.mock('../main/config/userPreferencesStore', () => ({
   readUserPreferencesFromDisk: vi.fn(() => ({})),
 }));
 
@@ -64,7 +68,7 @@ import {
   isProjectLeaderRunActive,
   releaseBgRun,
   releaseProjectRun,
-} from '../main/ipc/agentIpc';
+} from '../main/ipc/agentIpc/runLeaseRegistry';
 import {
   assertNoActiveProjectRunForRestore,
   initRepo,

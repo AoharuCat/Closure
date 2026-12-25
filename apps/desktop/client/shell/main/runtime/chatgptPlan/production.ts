@@ -7,7 +7,7 @@ import { runWithAuthProxyIdleTimeout } from '../../auth/authProxyFetch';
 import { getDesktopChatGPTService, type ChatGPTService } from '../../auth/chatgpt/service';
 import { ChatGPTFault, publicError } from '../../auth/chatgpt/errors';
 import { resolveModel } from '../modelGateway/modelResolution';
-import { readModelConfigFromDisk } from '../../ipc/configIpc';
+import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
 import type { NativeChatgptPlanRegistration } from '../piDurable/chatgptPlanNative';
 
 /** Main-only adapter. Config selects a reference; the actual service owns all authority. */
