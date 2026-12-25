@@ -2344,10 +2344,10 @@
       "file": "apps/desktop/client/ui/src/features/model-settings/ProviderDetail.tsx",
       "symbol": "<file-lines>",
       "anchor": "max-lines:800",
-      "sample": "938 lines (limit 800)",
-      "line": 938,
+      "sample": "929 lines (limit 800)",
+      "line": 929,
       "count": 1,
-      "maxLines": 938
+      "maxLines": 929
     },
     {
       "fingerprint": "no-god-file-over-800-lines|apps/desktop/client/ui/src/features/model-settings/RolesEnhancedGenerationGroup.tsx|<file-lines>|max-lines:800",
