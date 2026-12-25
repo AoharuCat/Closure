@@ -2,7 +2,10 @@ import type { BatchRunState } from '@closure/shared-contracts';
 import { findActiveBatchRunForProject } from '../../tool/batch-state';
 import { MAX_BG_AUTO_RESUME_ATTEMPTS, type SessionState } from '../../types';
 import { renderBgDigestLine } from './eventsAndGuards';
-import type { BgPendingResultInfo, InterruptedTaskLeaderInfo } from './types';
+import type {
+  BgPendingResultInfo,
+  InterruptedTaskLeaderInfo,
+} from './types/runtimeOptionsAndLeaderTypes';
 
 export type ProjectWorkStateSummaryProvider = (
   projectPath: string,

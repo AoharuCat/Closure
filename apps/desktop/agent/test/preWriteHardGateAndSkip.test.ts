@@ -17,11 +17,9 @@ import {
   resolveAiReadinessSkipGate,
 } from '../src/tool/readinessSkipChallenge';
 import { registry } from '../src/tool/registry';
-import {
-  executeChapterWorkflow,
-  prepareChapterChainSession,
-  setTextModelReadinessProbe,
-} from '../src/tool/write-chapter';
+import { executeChapterWorkflow } from '../src/tool/write-chapter';
+import { prepareChapterChainSession } from '../src/tool/writeChapter/prepareChainSession';
+import { setTextModelReadinessProbe } from '../src/tool/writeChapter/preWriteValveInput';
 import type { ToolContext } from '../src/types';
 
 function makeReadCtx(projectPath: string, episodeId = 'ep-01') {

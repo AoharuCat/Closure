@@ -11,7 +11,7 @@ import {
   type SceneGraph,
 } from '@closure/shared-contracts';
 import { DEFAULT_CLOSURE_PROMPT, buildMainRunConfig } from '../src/runtime/workflow/systemPrompt';
-import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/roleToolGuides';
+import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/leaderToolMapData';
 import {
   RESIDENT_LEVEL1_TOOL_IDS,
   buildProgressiveMcpToolSurface,

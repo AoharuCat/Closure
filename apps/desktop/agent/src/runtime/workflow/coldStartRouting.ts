@@ -2,14 +2,15 @@ import { createHash } from 'node:crypto';
 import type { CreativePreferences } from '@closure/shared-contracts';
 import type { SkillCatalog } from '../../skill/catalog';
 import type { SessionState } from '../../types';
-import type { PipelineStageLeaderInfo, ProjectYamlReadResult } from './types';
+import type {
+  PipelineStageLeaderInfo,
+  ProjectYamlReadResult,
+} from './types/runtimeOptionsAndLeaderTypes';
 
 export type WorkingStylePreset = 'thorough' | 'backbone' | 'lightweight' | 'unset';
 
 export type ColdStartSkillName =
-  | 'cold-start-thorough'
-  | 'cold-start-backbone'
-  | 'cold-start-lightweight';
+  'cold-start-thorough' | 'cold-start-backbone' | 'cold-start-lightweight';
 
 export const COLD_START_SKILL_NAMES = [
   'cold-start-thorough',

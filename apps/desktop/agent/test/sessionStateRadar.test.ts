@@ -3,10 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME, type NativeReadContext } from '@closure/shared-contracts';
-import {
-  buildSessionStateSnapshot,
-  loadProjectSessionRadarForLeader,
-} from '../src/runtime/workflow/sessionStateNote';
+import { buildSessionStateSnapshot } from '../src/runtime/workflow/sessionStateNote';
+import { loadProjectSessionRadarForLeader } from '../src/runtime/workflow/sessionStateProvidersAndRadar';
 import { renderAttachmentsIntoContent } from '../src/runtime/workflow/messagesAndAttachments';
 import { recallStoryTool } from '../src/tool/unified-retrieval';
 import { setExecuteToolFn } from '../src/tool/remote';

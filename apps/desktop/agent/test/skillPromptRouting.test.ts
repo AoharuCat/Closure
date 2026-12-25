@@ -9,12 +9,12 @@ import { registerBuiltinTools } from '../src/tool/builtin';
 import { registry } from '../src/tool/registry';
 import { buildMainRunConfig, buildRuntimeSystemPrompt } from '../src/runtime/workflow/systemPrompt';
 import {
-  buildLeaderHighFrequencyToolMap,
   buildSpecialistRoleToolGuide,
   isZeroToolGuideRole,
 } from '../src/runtime/workflow/roleToolGuides';
+import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/leaderToolMapData';
 import { buildSessionStateSnapshot } from '../src/runtime/workflow/sessionStateNote';
-import { shouldIncludeSkillsForChild } from '../src/runtime/workflow/childAndBgRuntime';
+import { shouldIncludeSkillsForChild } from '../src/runtime/workflow/childReadonlyGuards';
 import { COLD_START_SKILL_NAMES } from '../src/runtime/workflow/coldStartRouting';
 import type { GenerateFn } from '../src/nodes/llm-node';
 import type { SessionMessage, SessionState } from '../src/types';

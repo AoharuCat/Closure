@@ -19,7 +19,7 @@ import {
   DEFAULT_READONLY_SUBAGENT_MAX_ROUNDS,
   buildReadonlyEvidenceFallback,
   createReadonlyConvergenceGuard,
-} from '../src/runtime/workflow/childAndBgRuntime';
+} from '../src/runtime/workflow/childReadonlyGuards';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import { closeDb } from '../src/agent/persistence';
 import type { GenerateFn } from '../src/nodes/llm-node';

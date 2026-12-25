@@ -14,7 +14,7 @@ import {
   resetAwaitingAuthorWakeGate,
   type AwaitingAuthorWakeGateState,
 } from './awaitingAuthorWakeGate';
-import type { BgCompletedEventInfo } from './types';
+import type { BgCompletedEventInfo } from './types/sessionInputTypes';
 
 export {
   __clearAwaitingAuthorWakeGatesForTest,
@@ -40,9 +40,7 @@ export interface LeaderWakeupEventInput {
 }
 
 export type LeaderWakeupDispatchOutcome =
-  | 'delivered'
-  | 'deferred_project_busy'
-  | 'skipped_without_lease';
+  'delivered' | 'deferred_project_busy' | 'skipped_without_lease';
 
 export interface PendingLeaderWakeupEntry {
   readonly targetSessionId: string;

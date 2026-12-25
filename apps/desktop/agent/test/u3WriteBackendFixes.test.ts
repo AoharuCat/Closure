@@ -21,11 +21,9 @@ import {
   normalizeWorkbenchScopeForRequest,
   WRITE_CHAPTER_PREWRITE_REMEDIATION_TOOLS,
 } from '../src/tool/workbench';
-import {
-  buildPreWriteValveRemediationPlan,
-  collectAgentPreWriteValveInput,
-  executeChapterWorkflow,
-} from '../src/tool/write-chapter';
+import { executeChapterWorkflow } from '../src/tool/write-chapter';
+import { buildPreWriteValveRemediationPlan } from '../src/tool/writeChapter/preWriteValveRemediation';
+import { collectAgentPreWriteValveInput } from '../src/tool/writeChapter/preWriteValveInput';
 import { SHELL_EFFECT_EVIDENCE_ADAPTER, type ToolContext, type ToolDefinition } from '../src/types';
 
 registerBuiltinTools();

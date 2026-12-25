@@ -8,9 +8,9 @@ import { buildNativeReadContext, type NativeReadContext } from '@closure/shared-
 import { z } from 'zod';
 import {
   persistCandidateTitlesToProjectYaml,
-  runPreFreezeWorldPreflight,
   withProjectLock,
-} from '../src/tool/write-chapter';
+} from '../src/tool/writeChapter/dualTrackAndProjectLock';
+import { runPreFreezeWorldPreflight } from '../src/tool/writeChapter/worldPreflight';
 import { registry } from '../src/tool/registry';
 
 const tempDirs: string[] = [];

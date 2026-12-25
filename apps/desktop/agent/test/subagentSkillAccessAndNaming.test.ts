@@ -35,7 +35,7 @@ import {
   DEFAULT_CLOSURE_PROMPT,
   buildInteractionCapabilitySegment,
 } from '../src/runtime/workflow/systemPrompt';
-import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/roleToolGuides';
+import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/leaderToolMapData';
 import { loadSkillFromDir } from '../src/skill/loadSkillFromDir';
 import { skillTool } from '../src/tool/skill';
 import {

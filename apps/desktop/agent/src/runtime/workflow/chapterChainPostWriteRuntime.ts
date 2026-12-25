@@ -35,7 +35,8 @@ import {
 } from '../taskModelRouting';
 import { isAbortError } from './eventsAndGuards';
 import { readProjectYamlOnce } from './leaderContextLoaders';
-import type { WorkflowRuntime, WorkflowRuntimeContext } from './types';
+import type { WorkflowRuntime } from './types/workflowRuntimeContract';
+import type { WorkflowRuntimeContext } from './types/runtimeOptionsAndLeaderTypes';
 
 export interface PreChainDirectState {
   directTrigger: boolean;

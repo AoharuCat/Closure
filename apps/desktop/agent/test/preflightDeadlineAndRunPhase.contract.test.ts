@@ -25,10 +25,8 @@ import {
   RESEARCH_PRECHECK_TIMEOUT_MS,
 } from '../src/runtime/researchRecommendation';
 import { RECOMMENDATION_TIMEOUT_COOLDOWN_MS } from '../src/runtime/recommendationJudgeEngine';
-import {
-  appendSessionStateNote,
-  registerHindsightOpinionsProvider,
-} from '../src/runtime/workflow/sessionStateNote';
+import { appendSessionStateNote } from '../src/runtime/workflow/sessionStateNote';
+import { registerHindsightOpinionsProvider } from '../src/runtime/workflow/sessionStateProvidersAndRadar';
 import { PREFLIGHT_LOCAL_TOOL_TIMEOUT_MS } from '../src/runtime/workflow/sessionPreflightGuards';
 import { createWorkflowRuntime } from '../src/runtime/workflow';
 import type { SkillCatalog } from '../src/skill/catalog';

@@ -4,12 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNIFIED_RETRIEVAL_TOOL_IDS } from '@closure/shared-contracts';
-import {
-  DEFAULT_CLOSURE_PROMPT,
-  buildCouncilProtocolSegment,
-  buildMainRunConfig,
-} from '../src/runtime/workflow/systemPrompt';
-import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/roleToolGuides';
+import { DEFAULT_CLOSURE_PROMPT, buildMainRunConfig } from '../src/runtime/workflow/systemPrompt';
+import { buildCouncilProtocolSegment } from '../src/runtime/workflow/systemPromptCouncilAndSkills';
+import { buildLeaderHighFrequencyToolMap } from '../src/runtime/workflow/leaderToolMapData';
 import { COLD_START_SKILL_NAMES } from '../src/runtime/workflow/coldStartRouting';
 import { EPISODE_PLANNER_CRAFT_GUIDE, STORY_PLANNER_CRAFT_GUIDE } from '../src/engine/craftGuide';
 import {

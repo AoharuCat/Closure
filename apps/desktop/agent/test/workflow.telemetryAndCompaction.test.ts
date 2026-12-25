@@ -4,11 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import type { PiNativeTurnEvent, PiNativeTurnInput } from '@closure/shared-contracts';
 import { setTaskSlotResolver } from '../src/runtime/taskModelRouting';
-import { accumulateTurnTelemetry } from '../src/runtime/workflow/dialogueStreamRuntime';
+import { accumulateTurnTelemetry } from '../src/runtime/workflow/dialogueStreamHelpers';
 import {
   getLastManualCompactionOutcome,
   type ManualCompactionStructuredResult,
-} from '../src/runtime/workflow/skillAndCompactionRuntime';
+} from '../src/runtime/workflow/skillCompactionHelpers';
 import { addMessage, updateStatus } from '../src/agent/session';
 import type { RuntimeStreamEvent } from '../src/types';
 import { rmBestEffort } from './rmBestEffort';
