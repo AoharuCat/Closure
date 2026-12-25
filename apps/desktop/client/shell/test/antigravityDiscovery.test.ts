@@ -26,7 +26,7 @@ vi.mock('../main/runtime/cliBridge/antigravityAcpDiscovery', () => ({
   discoverAntigravityAcpCatalog: fixture.discover,
 }));
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 

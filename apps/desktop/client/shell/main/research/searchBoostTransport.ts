@@ -24,7 +24,7 @@
  * tests.
  */
 import { netFetch, readBodyWithCap, ResearchNetworkError } from './netFetch';
-import { assertPublicHttpUrl, EngineGate } from './netGuard';
+import { assertPublicHttpUrl, EngineGate } from '@closure/shell-core/research/netGuard';
 
 // ── Bounds (child design「Final integration choices」) ──
 

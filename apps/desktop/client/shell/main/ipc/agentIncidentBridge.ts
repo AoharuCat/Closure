@@ -11,13 +11,13 @@ import {
   type RuntimeIncidentCategory,
   type RuntimeIncidentRecord,
 } from '@closure/shared-contracts';
-import { registerProjectDbCloseHook } from '../db/projectDatabase';
-import { getLogger } from '../logger';
+import { registerProjectDbCloseHook } from '@closure/storage-engine/db/projectDatabase';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,
   isLocalWriteGuardError,
-} from '../observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import {
   createRuntimeIncidentCoordinator,
   getSharedRuntimeIncidentCoordinator,
@@ -36,7 +36,7 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const STUB_AGENT_NAMES = new Set(['chapter-chain-dogfood', 'chapter-reextract']);
 

@@ -10,7 +10,7 @@ import {
 } from '../main/ipc/toolHandlers/storySyncAuthorPreserve';
 import { loadGroundedDrawContextForProject } from '../main/runtime/cocreationKernelRuntimeHelpers';
 import { CocreationKernelService } from '../main/runtime/cocreationKernelService';
-import type { ResolvedSecurityScope } from '../main/security/securityAndScopeMiddleware';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 const tmpDirs: string[] = [];
 function makeTmpProject(prefix = 'closure-w4a-shell-'): string {

@@ -26,9 +26,9 @@ import {
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   isSafePath,
-} from '../../core/pathGuard';
-import { notifyUI } from '../../core/toolNotify';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+} from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import type { ToolHandler } from './types';
 import {
   chapterReadEligibility,
@@ -42,27 +42,27 @@ import {
   type NativeReadContext,
   type ProjectSearchResult,
 } from '@closure/shared-contracts';
-import { isCaseInsensitiveVolumeSync } from '../../platform/macosPath';
+import { isCaseInsensitiveVolumeSync } from '@closure/shell-core/platform/macosPath';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import {
   assertNotManagedProjectDocument,
   isManagedProjectDocumentPath,
-} from '../managedProjectDocument';
+} from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   chapterIdOfChapterFilePath,
   degradeMentionLedgerForChapterFile,
 } from '../../db/mentionLedgerDegrade';
 import { computeChapterGateFromReadContext } from './closureHandlers';
 import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
-import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
-import { getProject, listProjects } from '../../db/projectRepository';
-import { getDb, openManagedSqliteDatabase } from '../../db/index';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
+import { getDb, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { qualifySettingLinkIndex } from '../../db/settingLinkQualification';
-import { deriveSettingId, parseSettingMd } from '../../db/settingMd';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { deriveSettingId, parseSettingMd } from '@closure/storage-engine/db/settingMd';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { effectApplied } from './effectEvidence';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { nativeEnhancedFileVisible } from '../../runtime/piDurable/nativeEnhancedVisibility';
 import { consumeNativeEnhancedDynamicMaterialFile } from '../../runtime/piDurable/nativeEnhancedDynamicMaterial';
 import {
@@ -70,8 +70,8 @@ import {
   isShowcaseSandboxTarget,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -82,7 +82,7 @@ import {
   pruneRestrictedJsonValue,
   resolveRealPathWithAncestors,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 /** 批量遍历目录界内判定单点（realpath 前缀比对，与 read_file assertWithinProject 同内核）。 */
 function entryWithinProject(projectDir: string, dir: string, name: string): boolean {

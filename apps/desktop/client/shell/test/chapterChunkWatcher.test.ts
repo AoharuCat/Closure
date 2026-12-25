@@ -32,13 +32,13 @@ const { reindexChapter, rebuildChapterChunks } = vi.hoisted(() => ({
   })),
 }));
 vi.mock('../main/db/chapterChunkIndexer', () => ({ reindexChapter, rebuildChapterChunks }));
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: vi.fn(() => ({ projectId: '00091' })),
 }));
 
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { startChapterChunkWatcher, stopChapterChunkWatcher } from '../main/db/chapterChunkWatcher';
-import { setWatchFactory, type WatchFn } from '../main/fs/watchFactory';
+import { setWatchFactory, type WatchFn } from '@closure/storage-engine/fs/watchFactory';
 
 // ── fake watch 源（注入缝）：捕获 watcher 注册的回调，测试合成事件驱动 ──
 

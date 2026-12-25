@@ -42,7 +42,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
 }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   _setGatewayRetryPolicyForTest,
@@ -56,7 +56,7 @@ import {
   resolveModel,
   _resetLaneWarnForTest,
 } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import { ProtocolTimeoutError, setAntigravityCliGenerateForTest } from '@closure/model-protocols';
 
 const TEST_MODEL_DIR = path.join(process.cwd(), 'test-tmp-model-gateway');

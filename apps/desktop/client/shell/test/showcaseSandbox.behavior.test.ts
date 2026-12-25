@@ -65,8 +65,8 @@ import { validateAtlasWorkspace } from '../../../../../packages/shared-contracts
 import { readManagedAtlasAsset } from '../main/atlas/managedAssets';
 import { admitRegisteredProjectIdentity } from '../main/bootstrap/identityMigrationStartup';
 import { readCharacterGraphAvatars } from '../main/characterGraph/avatars';
-import { listAssets } from '../main/db/assetRepository';
-import { closeDb, getDb, isDbOpen } from '../main/db/index';
+import { listAssets } from '@closure/storage-engine/db/assetRepository';
+import { closeDb, getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
@@ -76,9 +76,12 @@ import {
   listProjects,
   registerEphemeralShowcaseProject,
   touchProject,
-} from '../main/db/projectRepository';
-import { listAllVisualAssetUses, listVisualAssets } from '../main/db/visualRegistryRepository';
-import { listCustomWorldTables } from '../main/db/worldCustomTablesRepository';
+} from '@closure/storage-engine/db/projectRepository';
+import {
+  listAllVisualAssetUses,
+  listVisualAssets,
+} from '@closure/storage-engine/db/visualRegistryRepository';
+import { listCustomWorldTables } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   listActorAgendaClocks,
   listCausalRipples,

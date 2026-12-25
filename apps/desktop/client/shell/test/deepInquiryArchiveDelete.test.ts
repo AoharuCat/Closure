@@ -17,9 +17,9 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-import { openManagedSqliteDatabase } from '../main/db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { deleteDeepInquiryRun } from '../main/ipc/deepInquiryIpc';
-import { getProjectsRoot, initProjectsRoot } from '../main/core/pathGuard';
+import { getProjectsRoot, initProjectsRoot } from '@closure/shell-core/core/pathGuard';
 import { subscribeDeepInquiryEvents } from '../main/runtime/deepInquiry/eventBus';
 import {
   controlInquiryRun,

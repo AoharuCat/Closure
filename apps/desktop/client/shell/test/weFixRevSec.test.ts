@@ -79,16 +79,22 @@ vi.mock('../main/ipc/projectIpc', () => ({
   getSenderWatchedProjectDir: (senderId: number) => state.senderProjectById.get(senderId),
 }));
 
-import { closeDb } from '../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
   clearEphemeralShowcaseProject,
   ensureProject,
   getProject,
   registerEphemeralShowcaseProject,
-} from '../main/db/projectRepository';
-import { getActiveCraftKbLocale, setActiveCraftKbLocale } from '../main/db/craftKbPaths';
-import { recordVisualDerivation, upsertVisualAsset } from '../main/db/visualRegistryRepository';
+} from '@closure/storage-engine/db/projectRepository';
+import {
+  getActiveCraftKbLocale,
+  setActiveCraftKbLocale,
+} from '@closure/storage-engine/db/craftKbPaths';
+import {
+  recordVisualDerivation,
+  upsertVisualAsset,
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   allowPath,
   allowReadableStaticRoot,
@@ -97,11 +103,11 @@ import {
   getProjectsRoot,
   initProjectsRoot,
   revokePath,
-} from '../main/core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   installShowcasePathWriteGuard,
   registerShowcaseSenderProjectResolver,
-} from '../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { registerVisualDirectorIpc } from '../main/ipc/visualDirectorIpc';
 import { registerCraftKbAndPresetHubIpc } from '../main/ipc/craftKbAndPresetHubIpc';
 import { registerProjectMetaIpc } from '../main/ipc/projectMetaIpc';
@@ -125,7 +131,7 @@ import {
   downloadVerifiedArtifactToFile,
   extractVerifiedZipArchive,
   preScanZipCentralDirectory,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import afterPackSlim from '../build/afterPackSlim.mjs';
 
 function sha256(buf: Buffer): string {

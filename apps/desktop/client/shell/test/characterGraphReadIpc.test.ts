@@ -8,7 +8,9 @@ const fixture = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: fixture.handle } }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById: fixture.project }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
+  getProjectById: fixture.project,
+}));
 vi.mock('../main/ipc/sceneAuthorContext', () => ({
   createSceneAuthorCapture: () => fixture.capture,
 }));

@@ -6,7 +6,7 @@ import {
   decryptSecretBuffer,
   encryptSecretBuffer,
   isStrongOsEncryptionAvailable,
-} from '../../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 import type { ChatGPTSecretCodec, ChatGPTStoreOwnership } from './types';
 
 /** Platform-backed codec only via unified StrictSecretVault. Linux plaintext backends are rejected. */

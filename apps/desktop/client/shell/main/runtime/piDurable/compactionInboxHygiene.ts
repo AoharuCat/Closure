@@ -1,7 +1,7 @@
 import type { Context } from '@earendil-works/chord/context';
 import type { ConversationId, Harness, InboxItem, SubmissionId } from '@earendil-works/pi-durable';
 import { InboxDoc } from '@earendil-works/pi-durable';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { BetterSqliteAdapter, BetterSqliteTransactionContext } from './sqliteAdapter';
 import type { PiCompactionStaging, PiStalePlacementReason } from './compaction';
 import {

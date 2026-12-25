@@ -7,9 +7,9 @@ import {
   type CraftTerm,
   type CraftTermStatus,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import { rewriteCraftCardEntryRow } from './closureCraftCardRepository';
-import { normalizeCraftRatingScope } from './craftMd';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_term 词目表 repository（两级词表的可增长级）──
 //

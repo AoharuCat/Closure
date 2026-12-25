@@ -1,5 +1,5 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
-import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { isNeverAdmittedOperationMap } from '../../nativeEmptyOperationMap';
 import { nativeEnhancedRole } from '../../nativeEnhancedAttempts';
 import {

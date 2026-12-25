@@ -5,7 +5,7 @@ import {
   existsAsync,
   readTextOrNullAsync,
   statOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import {
   WORKSPACE_DIRECTORY_NAME,
@@ -29,28 +29,31 @@ import {
   type StoryPatch,
 } from '@closure/shared-contracts/atlas';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { MAX_ATLAS_JSON_SNAPSHOT_BYTES, snapshotToLocalHistory } from '../fs/localHistory';
+import {
+  MAX_ATLAS_JSON_SNAPSHOT_BYTES,
+  snapshotToLocalHistory,
+} from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   assertProjectRestoreAdmissionOpen,
   isProjectLockHeld,
   withProjectLock,
-} from '../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
 import {
   assertAtlasSessionRevisionCurrent,
   assertAtlasWriteGateOpen,
   getAtlasSessionRevisionEpoch,
 } from './writeGate';
-import { createAtlasSafetyAnchorCheckpointViaPort } from '../core/checkpointPort';
+import { createAtlasSafetyAnchorCheckpointViaPort } from '@closure/shell-core/core/checkpointPort';
 import type { MilestoneCheckpointResult } from '../ipc/milestoneCheckpointService';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   resolveCanonMemoryPolicyForTarget,
   sanitizeValueForFactsOnlyCanon,
 } from '../ipc/dualTrackShellHelpers';
-import { notifyUI } from '../core/toolNotify';
-import { getLogger } from '../logger';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 import { bootstrapAtlasWorkspace } from './agentActions';
 import type { AtlasNativeDelivery } from './nativeActions';
 import { atlasSyncAdditionDiagnostics, buildAtlasSyncStoryChangeCommand } from './syncReview';

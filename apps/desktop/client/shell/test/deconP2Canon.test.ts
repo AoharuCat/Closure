@@ -66,8 +66,8 @@ import {
   buildCharacterCanonEntries,
   runCoreCharacterPortraits,
 } from '../main/decon/p2PortraitRunner';
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   getDeconJob,
@@ -75,8 +75,8 @@ import {
   replaceDeconEntities,
   upsertDeconChapterFacts,
   upsertDeconJob,
-} from '../main/db/closure-decon';
-import { listDeconCanonEntries } from '../main/db/closure-canon';
+} from '@closure/storage-engine/db/closure-decon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob, startDeconJob, transitionDeconJob } from '../main/decon/deconJob';
 import type { DeconGenerateText } from '../main/decon/deconLlmCore';

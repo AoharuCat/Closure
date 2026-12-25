@@ -51,7 +51,7 @@ vi.mock('electron', async () => {
   };
 });
 
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   getDb: harness.getDbSpy,
   isDbOpen: () => false,
   closeDb: vi.fn(),
@@ -84,13 +84,13 @@ import {
   clearEphemeralShowcaseProject,
   registerEphemeralShowcaseProject,
   SHOWCASE_SANDBOX_PROJECT_ID,
-} from '../main/db/projectRepository';
-import { allowPath } from '../main/core/pathGuard';
+} from '@closure/storage-engine/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   registerShowcaseSenderProjectResolver,
   SHOWCASE_SANDBOX_READONLY_ERROR,
   ShowcaseSandboxReadonlyError,
-} from '../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { registerCharacterGraphIpc } from '../main/characterGraph/registration';
 import { createShowcaseReadonlyNativeCharacterGraph } from '../main/characterGraph/showcaseReadonlyGraph';
 

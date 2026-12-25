@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 it('qualifies real Electron research Session single-hop redirects, cookies, binary and cancellation', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'closure-browser-transport-'));

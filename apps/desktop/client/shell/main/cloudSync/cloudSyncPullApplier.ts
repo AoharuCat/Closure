@@ -13,7 +13,7 @@ import {
   stopChapterChunkWatcherForPath,
 } from '../db/chapterChunkWatcher';
 import { cancelAndDrainProject } from '../db/derivedIndexBus';
-import { getDb, isDbOpen } from '../db/index';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   startProjectMaterialWatcher,
   stopProjectMaterialWatcherForPath,
@@ -21,15 +21,15 @@ import {
 import {
   closeProjectSqliteDatabase,
   invalidateProjectSqliteDerivedTables,
-} from '../db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import { startSettingMdWatcher, stopSettingMdWatcherForPath } from '../db/settingMdWatcher';
 import {
   bindVisualAssetUse,
   recordVisualDerivation,
   upsertVisualAsset,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import { unwatchProjectForPath, watchProject } from '../fs/projectWatcher';
-import { withProjectLock } from '../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { sealBackupSchedulerForRestore } from '../ipc/backupScheduler';
 import { createNodeUnlocked, isGitRepo } from '../ipc/gitIpc';
 import {
@@ -38,19 +38,19 @@ import {
   reconcileDerivedIndexesAfterGitTransition,
   sealAtlasForGitTransition,
 } from '../ipc/gitRestoreCoordinator';
-import { assertWritableSafePath } from '../core/pathGuard';
-import { notifyUI } from '../core/toolNotify';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { stopAndDrainAllInquiryRunsForProject } from '../runtime/deepInquiry/inquiryGraphV20';
 import { stopAndDrainAllReadingSessionsForProject } from '../runtime/deepInquiry/readingEngine';
 import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
-import { openProjectHindsightDb } from '../runtime/hindsight/store';
+import { openProjectHindsightDb } from '@closure/storage-engine/runtime/hindsight/store';
 import type {
   NativeRestoreResourceHold,
   NativeRestoreResourceKind,
   NativeRestoreWriteOwner,
 } from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { invalidateCanonShardSerializationCache } from '../sync/projectCanonShards';
-import { invalidateParsedProjectDocumentCache } from '../sync/projectDocumentCache';
+import { invalidateCanonShardSerializationCache } from '@closure/storage-engine/sync/projectCanonShards';
+import { invalidateParsedProjectDocumentCache } from '@closure/storage-engine/sync/projectDocumentCache';
 import { assertNotShowcaseSync, resolveProjectHindsightAllowAdult } from './cloudSyncPolicyGuard';
 import { importHindsightFromJsonl } from './hindsightJsonlCodec';
 import { assertNoSymlinkPath, assertPortablePathSafe } from './portablePathRules';

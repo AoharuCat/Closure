@@ -6,12 +6,16 @@ import {
   type PiNativeGlobalMaterialParserOriginal,
   type PiNativeGlobalMaterialPublication,
 } from '@closure/shared-contracts';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import { hashSourceFileBytes } from '../../db/materialIndexer';
-import { derivedRelPathFor, materialIdFor, materialSourcePath } from '../../core/materialPaths';
-import { BYTE_LIMIT, readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import {
+  derivedRelPathFor,
+  materialIdFor,
+  materialSourcePath,
+} from '@closure/shell-core/core/materialPaths';
+import { BYTE_LIMIT, readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   nativeCueArtifactIntentSchema,
@@ -21,8 +25,8 @@ import {
   derivedTranscriptMappingSchema,
   transcriptRevisionSchema,
 } from '@closure/shared-contracts/contracts/media-evidence';
-import { assertWithinProject } from '../../core/pathGuard';
-import { readTranscriptEvidence } from '../../research/media/transcriptEvidence';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
 
 export function validateCueArtifactIntent(value: unknown): NativeCueArtifactIntent {
   const intent = nativeCueArtifactIntentSchema.parse(value);
@@ -312,7 +316,7 @@ export function assertPublicationObserved(
   }
 }
 
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 registerDbRuntimePorts({
   globalMaterialPublication: {
     readGlobalMaterialPublication: readGlobalMaterialPublication as never,

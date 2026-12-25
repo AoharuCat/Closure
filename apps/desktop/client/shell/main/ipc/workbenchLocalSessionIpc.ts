@@ -5,7 +5,7 @@ import {
 } from '@closure/shared-contracts';
 import { defineDomainAction } from '../security/domainAction';
 import { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
-import { normalizeProjectKey } from '../core/pathGuard';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { ensureWorkbenchLocalSessionConversation } from '../runtime/piDurable/dialogueHostRegistry';
 
 /** Explicit local author action only. This initializes no turn or reading authority. */

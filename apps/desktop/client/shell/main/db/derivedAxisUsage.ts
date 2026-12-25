@@ -24,10 +24,10 @@ import {
   qualifySource,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { assertSafePath } from '../core/pathGuard';
-import { readNativeConsumedFile } from '../fs/nativeConsumedFiles';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
-import { requireNativeDialoguePort } from '../core/nativeDialoguePorts';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { requireNativeDialoguePort } from '@closure/shell-core/core/nativeDialoguePorts';
 import { readChapterSourceChecked, resolveEpisodeMetaForChapter } from './chapterChunkIndexer';
 function stripBudgetUnitsFromUsage(usage: PiNativeOperationUsage): PiNativeOperationUsage {
   const {

@@ -33,7 +33,7 @@ import type { EmbeddingGlobalIndexCapture } from '../main/model/embeddingSetting
 type Gate = { promise: Promise<void>; resolve(): void; reject(error: Error): void };
 type Resolver = ReturnType<typeof createRerankAssignmentResolver>;
 const fixture = await vi.hoisted(async () => {
-  const { createLocalResources } = await import('../main/core/localResources');
+  const { createLocalResources } = await import('@closure/shell-core/core/localResources');
   const state: {
     failAt?: string;
     userData?: string;

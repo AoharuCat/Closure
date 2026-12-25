@@ -23,12 +23,12 @@ import {
   type VisualArtistMixEntry,
   type VisualStylePack,
 } from '@closure/shared-contracts';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { isVisualStylePackAdultOnly } from './visualDualTrackGuard';
 import type { HybridCompilerOptions } from './hybridPromptCompiler';
 

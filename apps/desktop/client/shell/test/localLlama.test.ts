@@ -18,13 +18,16 @@ import {
   prepareDecisionRequest,
   type PreparedDecisionHttpRequest,
 } from '@closure/model-protocols';
-import { localLlamaCatalogSchema, type LocalLlamaCatalog } from '../main/model/localLlama/catalog';
+import {
+  localLlamaCatalogSchema,
+  type LocalLlamaCatalog,
+} from '@closure/shell-core/model/localLlama/catalog';
 import {
   admitLocalLlamaResources,
   type LocalLlamaResourceRoots,
 } from '../main/model/localLlama/resources';
 import { LocalLlamaOwner, type LocalLlamaRegistration } from '../main/model/localLlama/owner';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { dispatchNativeDecisionHttp } from '../main/runtime/piDurable/nativeDecisionHttp';
 import {
   createNativeDecisionExecutor,
@@ -38,11 +41,11 @@ import {
   createProductionLocalLlama,
   resolveProductionLocalLlamaPaths,
 } from '../main/model/localLlama/production';
-import { inspectLinuxProcessIdentity } from '../main/platform/adapter/linux/udsAndProc';
+import { inspectLinuxProcessIdentity } from '@closure/shell-core/platform/adapter/linux/udsAndProc';
 import {
   parseLinuxProcStatStartTime,
   terminateProcessByPid,
-} from '../main/platform/adapter/sharedProcess';
+} from '@closure/shell-core/platform/adapter/sharedProcess';
 const roots: string[] = [],
   owners: LocalLlamaOwner[] = [];
 afterEach(async () => {

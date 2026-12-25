@@ -7,11 +7,11 @@ import {
   emitConversationRunPhase,
   notifyRunPhaseEvent,
   type RunPhaseObserverContext,
-} from '../../model/runPhaseContext';
+} from '@closure/shell-core/model/runPhaseContext';
 import {
   currentModelRetryObserver,
   type ModelRetryObserverContext,
-} from '../../model/modelRetryContext';
+} from '@closure/shell-core/model/modelRetryContext';
 
 export type ExplicitAcpPriorityHint = 'P1' | 'P2';
 

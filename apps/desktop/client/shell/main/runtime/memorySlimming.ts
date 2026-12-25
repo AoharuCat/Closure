@@ -6,7 +6,7 @@ import {
   runRegisteredSqliteMemoryShrinkers,
   shrinkSqliteConnectionMemory,
   type BoundedSqliteMemoryOptions,
-} from '../db/sqliteConnectionMemory';
+} from '@closure/storage-engine/db/sqliteConnectionMemory';
 
 export {
   SQLITE_READONLY_CACHE_SIZE_KIB,

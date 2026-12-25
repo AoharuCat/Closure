@@ -58,8 +58,8 @@ import { chapterBriefSchema } from '@closure/shared-contracts/agent-tools';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
-import { assertWithinProject } from '../../core/pathGuard';
-import { slugifySettingDoc } from '../../core/settingSlug';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { slugifySettingDoc } from '@closure/shell-core/core/settingSlug';
 import {
   authorApplicationLaneFor,
   normalizeSettingMdTargetSlug,
@@ -68,7 +68,7 @@ import {
   CREATIVE_FIELD_DOC_KEY,
   observeCreativeFieldBaseline,
 } from '../researchAuthor/authorApplicationState';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { getDeepInquiryStore, type StoredApplyPlanCandidate } from './sqliteStore';
 
 export interface InquiryStageOutcomeItem {

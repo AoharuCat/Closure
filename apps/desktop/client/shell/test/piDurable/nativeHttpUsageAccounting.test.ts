@@ -16,13 +16,13 @@ const fixture = vi.hoisted(() => ({
   userAgent: 'owned-native-http-usage/1',
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => fixture.userAgent,
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -41,7 +41,7 @@ import {
 } from '../../main/runtime/piDurable/nativePreparationWitness';
 import { PiGatewayServices } from '../../main/runtime/piDurable/gatewayServices';
 import { PiCompactionTracker } from '../../main/runtime/piDurable/compaction';
-import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
+import { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import { rmBestEffort } from './piDurableFixture';
 
 describe('nativeHttpCacheUsageAliases', () => {

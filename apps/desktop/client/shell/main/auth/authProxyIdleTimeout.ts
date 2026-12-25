@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getUnifiedKeepAliveDispatcher } from '@closure/model-protocols';
-import { systemFetch as defaultSystemFetch } from '../net/systemFetch';
-import { createSystemFetch } from '../net/llmSystemFetch';
+import { systemFetch as defaultSystemFetch } from '@closure/shell-core/net/systemFetch';
+import { createSystemFetch } from '@closure/shell-core/net/llmSystemFetch';
 
 const authProxyIdleTimeoutStore = new AsyncLocalStorage<number>();
 

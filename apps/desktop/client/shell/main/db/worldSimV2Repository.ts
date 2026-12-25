@@ -37,10 +37,13 @@ import {
   type WorldSimV2OverrideAction,
   type WorldSimV2OverrideItemKind,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
-import { mutateCustomWorldTable } from './worldCustomTablesRepository';
-import { WORLD_SIM_V2_TABLES, deleteWorldSimV2ByProjectId } from './worldSimV2Purge';
-import { createMilestoneCheckpointViaPort } from '../core/checkpointPort';
+import { getDb } from '@closure/storage-engine/db';
+import { mutateCustomWorldTable } from '@closure/storage-engine/db/worldCustomTablesRepository';
+import {
+  WORLD_SIM_V2_TABLES,
+  deleteWorldSimV2ByProjectId,
+} from '@closure/storage-engine/db/worldSimV2Purge';
+import { createMilestoneCheckpointViaPort } from '@closure/shell-core/core/checkpointPort';
 import type {
   CreateMilestoneCheckpointInput,
   MilestoneCheckpointResult,

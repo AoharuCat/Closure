@@ -1,10 +1,14 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { closeSync, fstatSync, lstatSync, openSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import type { SqliteValue } from '@earendil-works/pi-durable/storage/sqlite';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
+import {
+  assertSafePath,
+  assertWithinProject,
+  normalizeProjectKey,
+} from '@closure/shell-core/core/pathGuard';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 
 const generation = (stat: BigIntStats) => {

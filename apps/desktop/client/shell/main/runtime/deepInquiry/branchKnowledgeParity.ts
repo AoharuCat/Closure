@@ -16,15 +16,15 @@ import {
   foldPathForDenyOrKey,
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
-import { getBundledSkillsDir } from '../../db/craftKbPaths';
-import { isShowcaseSandboxTarget } from '../../core/showcaseExecutionPolicy';
+import { getBundledSkillsDir } from '@closure/storage-engine/db/craftKbPaths';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
-import { compileEffectiveAuthorOpinionsBlock } from '../hindsight/recall';
-import { resolveProjectHindsightDbPath } from '../hindsight/store';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { compileEffectiveAuthorOpinionsBlock } from '@closure/storage-engine/runtime/hindsight/recall';
+import { resolveProjectHindsightDbPath } from '@closure/storage-engine/runtime/hindsight/store';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 
 /**
  * Wave 20B Lane 2: 100% Leader Knowledge/Skill/Materials/Hindsight/Story Parity

@@ -9,7 +9,7 @@ import {
   type ModelCapability,
   type ModelProtocol,
 } from '@closure/shared-contracts';
-import { resolveClosureConfigDir } from '../bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   StrictSecretVaultError,
   assertNoSecretLeakInDto,
@@ -19,7 +19,7 @@ import {
   readVaultFileSync,
   sessionEphemeralSecrets,
   writeVaultFileSync,
-} from '../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 const STUDIO_PROXY_EPHEMERAL_NAMESPACE = 'studio-proxy';
 const STUDIO_PROXY_PASSWORD_EPHEMERAL_KEY = 'password';

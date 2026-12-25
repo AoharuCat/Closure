@@ -3,7 +3,7 @@ import {
   assertNativeArcPublicationTarget,
   type NativeArcSummaryEnvelope,
 } from '../../runtime/piDurable/nativeArcCompletion';
-import { getDb } from '../../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import { bindGroundedBeatActions, sourceBeatOccurrences } from './groundedBeatOccurrences';
 import { authorReferenceRead, resolveBoundedAuthorConstraint } from './authorReferenceRead';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
@@ -79,27 +79,27 @@ import {
   type ArcLedgerAction,
   type ArcRegistry,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readLatestArcSummarySnapshot, upsertArcSummary } from '../../db/arcSummaryRepository';
 import {
   arcSummaryHistoryProjection,
   arcSummaryQualification,
-} from '../../db/arcSummaryQualification';
+} from '@closure/storage-engine/db/arcSummaryQualification';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { projectWriteKey, withProjectLock } from '../../fs/projectWriteLock';
-import { getLogger } from '../../logger';
+import { projectWriteKey, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

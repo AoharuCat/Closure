@@ -44,9 +44,13 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { getDeconJob, getDeconPassState, upsertDeconJob } from '../main/db/closure-decon';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import {
+  getDeconJob,
+  getDeconPassState,
+  upsertDeconJob,
+} from '@closure/storage-engine/db/closure-decon';
 import type { DeconGenerateText } from '../main/decon/deconLlmCore';
 import {
   DECON_LLM_RETRY_ESCALATE,

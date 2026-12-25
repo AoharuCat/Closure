@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { GatewayInvocationView } from '@closure/desktop-agent';
 import type { Json, OutboxRecord, StoreResult } from '@closure/shared-contracts';
-import { projectWriteKey } from '../../fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   defaultDurableStoreClock,
   storeFail,
   storeOk,
   type DurableRunStoreHandle,
-} from '../../core/storeRuntimeCore';
+} from '@closure/shell-core/core/storeRuntimeCore';
 import { applyClosurePiHostSchema } from './hostSchema';
 import { deriveTargetResources as deriveTargetResourcesBase } from './gatewayResourceTargets';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';

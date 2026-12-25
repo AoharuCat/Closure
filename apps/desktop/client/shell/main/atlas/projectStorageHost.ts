@@ -4,10 +4,10 @@ import {
   type AtlasProjectAuthorization,
 } from './projectStorage';
 import { PortAtlasRepository } from './repository';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
-import { isProjectLockHeld, withProjectLock } from '../fs/projectWriteLock';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { notifyUI } from '../core/toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 
 export function createAtlasProjectStorageHost(input: {
   projectId: string;

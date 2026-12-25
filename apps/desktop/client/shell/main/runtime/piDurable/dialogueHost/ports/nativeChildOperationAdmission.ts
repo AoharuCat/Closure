@@ -1,4 +1,4 @@
-import { nativeSourceHash } from '../../../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { ATLAS_STEP_REVISION } from '../../atlasHostProxy';
 import { consumeNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
 import { readNativeEnhancedResearchReportIntake } from '../../nativeEnhancedResearchReport';

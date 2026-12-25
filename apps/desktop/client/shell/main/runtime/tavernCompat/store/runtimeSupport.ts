@@ -26,7 +26,7 @@ import {
   type TavernSandboxManager,
   type TavernSandboxScriptSpec,
 } from '../sandbox';
-import { getLogger } from '../../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { TavernAssetStore } from './assetStore';
 import { assertSafeTavernId } from './storageGuards';
 

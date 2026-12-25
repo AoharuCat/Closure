@@ -6,8 +6,8 @@ import type {
   BrowserOwner,
   WebSnapshotRevision,
 } from '@closure/shared-contracts/contracts/browser-research';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export type SnapshotDraft = Omit<
   WebSnapshotRevision,

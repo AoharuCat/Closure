@@ -14,7 +14,7 @@ import path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { decodeAtlasZip, encodeAtlasZip } from '../main/atlas/archiveCodec';
 import { chooseBaseImage, openAtlasArchive, saveAtlasArchive } from '../main/atlas/fileIo';
 import {

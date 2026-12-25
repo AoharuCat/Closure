@@ -53,8 +53,8 @@ vi.mock('../main/fs/projectWatcher', () => ({
   }),
 }));
 
-vi.mock('../main/core/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
+vi.mock('@closure/shell-core/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/core/toolNotify')>();
   return {
     ...actual,
     notifyUI: vi.fn((evt: Record<string, unknown>) => {
@@ -123,11 +123,11 @@ import {
   emitChapterDiskWrittenEffects,
 } from '../main/fs/chapterCommitKernel';
 import { acceptChapterCandidate } from '../main/sync/novelProjectRepository';
-import { readChapterSwipes } from '../main/fs/chapterSwipesStore';
-import { isChapterDerivationStale } from '../main/db/chapterDerivationState';
-import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
+import { readChapterSwipes } from '@closure/storage-engine/fs/chapterSwipesStore';
+import { isChapterDerivationStale } from '@closure/storage-engine/db/chapterDerivationState';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const tempRoots: string[] = [];
 

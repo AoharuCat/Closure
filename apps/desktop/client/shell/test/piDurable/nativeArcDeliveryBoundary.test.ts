@@ -33,10 +33,10 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('TEST fixture never encrypts credentials');
   },
@@ -46,11 +46,11 @@ vi.mock('../../main/config/configPathsAndSecrets', () => ({
 }));
 
 import { setTaskSlotResolver } from '@closure/desktop-agent';
-import { closeDb } from '../../main/db/index';
-import { ensureProject } from '../../main/db/projectRepository';
-import { arcSummaryHistoryProjection } from '../../main/db/arcSummaryQualification';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { arcSummaryHistoryProjection } from '@closure/storage-engine/db/arcSummaryQualification';
 import { listLatestArcSummaries } from '../../main/db/arcSummaryRepository';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { chapterReadHandler } from '../../main/ipc/toolHandlers/chapterHandlers';
 import { recordArcAuditHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
 import {

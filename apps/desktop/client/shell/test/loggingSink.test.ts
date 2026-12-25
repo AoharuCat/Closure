@@ -17,7 +17,7 @@ import * as fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import pino from 'pino';
-import { createDesktopLogSink } from '../main/logging/desktopLogSink';
+import { createDesktopLogSink } from '@closure/shell-core/logging/desktopLogSink';
 import { createPinoLogSanitizer } from '../../../../../packages/shared-contracts/src/logging/sanitize';
 import { rmBestEffort } from './rmBestEffort';
 

@@ -1,11 +1,11 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { openClosurePiStorage } from './storage';
 import type {
   GitRestoreInput,
@@ -382,5 +382,5 @@ export async function persistNativeRestorePhase(
   }
 }
 
-import { registerWriteLockNativeHooks } from '../../core/writeLockHooks';
+import { registerWriteLockNativeHooks } from '@closure/shell-core/core/writeLockHooks';
 registerWriteLockNativeHooks({ assertNoPendingNativeRestore });

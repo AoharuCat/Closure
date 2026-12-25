@@ -6,7 +6,7 @@ import {
 } from '@closure/shared-contracts';
 import type { NarrativeEntryProof, NarrativeReadScope } from './narrativeReadQualification';
 import { readChapterSourceChecked } from './chapterChunkIndexer';
-import { ASSET_CARD_REPRESENTATION_KIND } from './assetCardRepresentation';
+import { ASSET_CARD_REPRESENTATION_KIND } from '@closure/storage-engine/db/assetCardRepresentation';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 export interface EvidenceWindow {

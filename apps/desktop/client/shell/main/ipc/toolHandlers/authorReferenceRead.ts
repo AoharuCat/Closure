@@ -6,16 +6,19 @@ import {
   resolveChapterIdForEpisode,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { isDbOpen } from '../../db/index';
+import { isDbOpen } from '@closure/storage-engine/db';
 import {
   getCatalogEntry,
   listAdultCatalogEntryIds,
   listCatalogEntries,
   type CatalogEntryDetail,
-} from '../../db/catalogRepository';
+} from '@closure/storage-engine/db/catalogRepository';
 import { canonicalAssetCardBody } from '../../db/assetCardSource';
 import { qualifyWriterEntries } from '../../db/vectorIntegration';
-import { queryMentionLedger, readMentionBasisJson } from '../../db/mentionLedgerRepository';
+import {
+  queryMentionLedger,
+  readMentionBasisJson,
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import {
   qualifyMentionEpisode,
   assertMentionSnapshotCurrent,
@@ -27,24 +30,24 @@ import {
   NarrativeReadScope,
   stripAdultFieldsFromAssetCard,
 } from '../../db/narrativeReadQualification';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { observeSourceLive } from '../../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
-import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import { detectShardedProjectOnDisk, loadProjectReadonly } from '../../sync';
 import { resolveSessionTrackScope } from '../dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import path from 'node:path';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { researchArchiveRead } from './researchArchiveRead';
 import type { ToolExecuteResponse, ToolHandler, ToolHandlerContext } from './types';
 

@@ -6,7 +6,7 @@ import { piNativeImageReferenceSchema, WORKSPACE_DIRECTORY_NAME } from '@closure
 import type { PiNativeToolImageSet } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import type { ToolHandlerContext } from './toolHandlers/types';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 type Origin = Omit<PiNativeToolImageSet, 'references'>;
 const extensions = new Map([

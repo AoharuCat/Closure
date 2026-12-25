@@ -19,7 +19,7 @@ import {
   type RelationHit,
 } from '@closure/shared-contracts';
 import { readEvidenceBudgetSchema } from '@closure/shared-contracts/agent-tools';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { searchClosure } from '../../db/closureRetrieval';
 import { withSdkNwmStoryChannel, type SdkNwmQueryStatus } from '../../graphRag/query';
 import { mergeThreeWayHitsIntoStoryHits } from '../../graphRag/threeWayProductionBridge';
@@ -36,17 +36,17 @@ import {
 import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   assembleEvidence,
   expandEvidence,
   findEvidenceMatch,
 } from '../../db/retrievalEvidenceAssembly';
-import type { RerankEvidence } from '../../model/localReranker/types';
-import { RetrievalQuerySession } from '../../db/retrievalQuerySession';
-import { resolveRetrievalNames } from '../../db/retrievalIdentity';
-import { getDb } from '../../db/index';
+import type { RerankEvidence } from '@closure/shell-core/model/localReranker/types';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
+import { getDb } from '@closure/storage-engine/db';
 import { readNativeChapterProjectDocumentWithSha } from '../../runtime/nativeChapterSourceReceipt';
 import { retrievalEvidenceWindow } from '../../db/retrievalEvidenceWindow';
 // Type-only + 纯函数静态引入（模块除 qualifyStoryChapterSources 体内 lazy db 边外全纯
@@ -60,7 +60,7 @@ import {
 import { qualifyRelationGraphIndex } from '../../db/relationIndexQualification';
 import type { RelationDerivationQualification } from '../../db/relationIndexQualification';
 // 纯 facts reader（零 db/durable 依赖的独立模块——不随 nativeReadContext 拉 better-sqlite3 边）。
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler, ToolExecuteResponse } from './types';
 
 /** Max body_text chars rendered per hit (keeps the LLM context bounded). */

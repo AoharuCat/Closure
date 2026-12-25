@@ -8,7 +8,7 @@ import type {
   ThinkingControl,
 } from '@closure/shared-contracts';
 import type { Usage } from '@earendil-works/pi-ai';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   ACP_BOUNDARY_ENDED_CANCEL_REASON,
   ACP_SUPPLEMENT_RETIRE_REASON,

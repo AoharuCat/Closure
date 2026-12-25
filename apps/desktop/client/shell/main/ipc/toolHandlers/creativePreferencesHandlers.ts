@@ -7,7 +7,7 @@ import type { ToolHandler } from './types';
 import { creativePreferencesSchema } from '@closure/shared-contracts';
 import { applyNativeCreativeField } from './nativeCreativeFieldApply';
 import { checkCreativeFieldWriteAllowedForTrack } from './creativeFieldDualTrackGuard';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** updates allowlist（五轴 + 自由备注；字段级 set，undefined 不覆盖）。 */
 const PREFERENCES_UPDATE_FIELDS = [

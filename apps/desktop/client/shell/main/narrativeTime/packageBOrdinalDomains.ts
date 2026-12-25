@@ -68,7 +68,7 @@ export function readPackageBOrdinalDomainRegistrations(projectPath: string, sign
   return { ...structuredClone({ metadata, registrations, source }), assertSourcesCurrent };
 }
 
-import { registerDbRuntimePorts } from '../core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 registerDbRuntimePorts({
   packageBOrdinalDomains: {
     readPackageBOrdinalDomainRegistrations: readPackageBOrdinalDomainRegistrations as never,

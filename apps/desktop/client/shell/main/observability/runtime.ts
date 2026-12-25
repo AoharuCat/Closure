@@ -6,8 +6,8 @@ import {
   type ObservabilityCommandResult,
   type ObservabilitySnapshot,
 } from '@closure/shared-contracts';
-import { getDb } from '../db';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { getDb } from '@closure/storage-engine/db';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { getAppVersion } from '../appVersion';
 import {
   getLogger,
@@ -15,7 +15,7 @@ import {
   flushDesktopLogs,
   readRecentSafeLogRecords,
   subscribeDesktopLogErrors,
-} from '../logger';
+} from '@closure/shell-core/logger';
 import {
   allowReadableStaticRoot,
   assertExternalSaveDialogPath,
@@ -25,18 +25,18 @@ import {
   revokeReadableStaticRoot,
   revokeRevealableRoot,
   revokeTransientFileGrant,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   ensureSaveDialogExtension,
   expandLinuxCaseInsensitiveFilters,
-} from '../ipc/linuxDialogFilters';
-import { subscribeToolEventsInternal } from '../core/toolNotify';
+} from '@closure/shell-core/ipc/linuxDialogFilters';
+import { subscribeToolEventsInternal } from '@closure/shell-core/core/toolNotify';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { ObservationService } from './service';
 import { ObservationFault } from './files';
 import { resolveObservationConfiguration } from './configuration';
 import { installObservationEvents } from './events';
-import { classifyUnknownErrorFailureKind } from './incidentSink';
+import { classifyUnknownErrorFailureKind } from '@closure/shell-core/observability/incidentSink';
 import { consumeStartupSummary } from './startup';
 
 declare const __CLOSURE_OBSERVABILITY_BUILD_ORIGIN__: string | undefined;

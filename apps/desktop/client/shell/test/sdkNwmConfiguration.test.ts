@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SdkNwmConfiguration } from '../main/graphRag/configuration';
+import { SdkNwmConfiguration } from '@closure/storage-engine/graphRag/configuration';
 
 const userDataState = vi.hoisted(() => ({ current: '' }));
 vi.mock('electron', () => ({
@@ -12,12 +12,16 @@ vi.mock('electron', () => ({
     getAppPath: () => process.cwd(),
   },
 }));
-vi.mock('../main/db', () => ({ getDb: () => ({}) }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb: () => ({}) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
+  getProjectById: () => undefined,
+}));
 vi.mock('../main/db/vectorIntegration', () => ({
   publishedVectorIntegrationOwner: () => undefined,
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ info: vi.fn(), warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
+}));
 
 import { isUnstartedSdkNwmDisabled } from '../main/graphRag/applicationProduction';
 

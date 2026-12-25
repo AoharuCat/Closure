@@ -7,8 +7,8 @@ import { currentNativeChapterOperation } from '../../../../agent/src/nodes/nativ
 import { readNativeChapterAcceptedInputDetached } from '../../main/runtime/piDurable/dialogueHost';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
 import { readNativeMentionByteAssemblyDetached } from '../../main/runtime/piDurable/nativeManualChapterRead';
-import { readMentionBasisJson } from '../../main/db/mentionLedgerRepository';
-import { readEpisodeFeedback } from '../../main/db/feedbackLedgerRepository';
+import { readMentionBasisJson } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { readEpisodeFeedback } from '@closure/storage-engine/db/feedbackLedgerRepository';
 import { withNativeReadonlySnapshot } from '../../main/runtime/piDurable/nativeReadonlySnapshot';
 import Database from 'better-sqlite3';
 import { tmpdir } from 'node:os';
@@ -28,7 +28,7 @@ import {
   withPreWriteReadyProtagonist,
 } from './preWriteReadyFixture';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
-vi.mock('../../main/db/registryStateRoot', async () => {
+vi.mock('@closure/storage-engine/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
   const osMod = await import('node:os');
   const pathMod = await import('node:path');
@@ -52,7 +52,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('./preWriteReadyFixture');
   return { readModelConfigFromDisk: () => createSyntheticTextModelConfig() };
 });
@@ -107,8 +107,8 @@ import {
 import { _setAuthorProfilePathForTest } from '../../../../agent/src/runtime/workflow';
 import { setExecuteToolFn } from '../../../../agent/src/tool/remote';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb, getDb } from '../../main/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   durableReadInvocation,
   durableGatewayOpenProjects,
@@ -126,7 +126,7 @@ import {
   closeDialogueHostsForProject,
   nativeDialoguePorts,
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { readCurrentChapterReview } from '../../main/runtime/piDurable/currentChapterReview';
 import { installToolGatewayShellCore } from '../../main/ipc/toolGatewayInstall';

@@ -8,7 +8,7 @@ import {
   type DocumentParsePage,
   type DocumentParseAssetView,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 
 export const DOCUMENT_PARSE_OUTPUT_SCHEMA = 'closure.mineru-artifacts.v1';

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RerankerResourceSnapshot } from '@closure/shared-contracts';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import type { ArtifactStoreOptions } from '../main/model/localEmbedding/artifactStore';
 import { RerankerResources } from '../main/model/rerankerResources';
 
@@ -30,7 +30,7 @@ vi.mock('../main/model/localReranker/catalog', async () => {
     })),
   };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 

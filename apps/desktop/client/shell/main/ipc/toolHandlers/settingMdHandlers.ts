@@ -19,26 +19,26 @@ import {
   describeGuardedSettingMdFailure,
   findForbiddenUpdateMetaKey,
 } from './settingMdSurgicalGuardBridge';
-import { isSafePath } from '../../core/pathGuard';
-import { resolveProjectEffectiveRatingTrack } from '../../core/showcaseExecutionPolicy';
-import { getDb } from '../../db/index';
-import { getProject, listProjects } from '../../db/projectRepository';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import { getProject, listProjects } from '@closure/storage-engine/db/projectRepository';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
   hasRestrictedFrontmatterDocument,
   isProjectFileAdultRestricted,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
-import { getLogger } from '../../logger';
-import { listSettingMdFiles } from '../../db/settingMdPaths';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
+import { listSettingMdFiles } from '@closure/storage-engine/db/settingMdPaths';
 import {
   isSafeSettingSlug,
   pickConflictFreeSettingSlug,
   registerSettingMdListFilesFn,
   resolveSettingMdTarget,
   slugifySettingDoc,
-} from '../../core/settingSlug';
+} from '@closure/shell-core/core/settingSlug';
 export {
   isSafeSettingSlug,
   pickConflictFreeSettingSlug,
@@ -48,17 +48,17 @@ export {
 registerSettingMdListFilesFn(listSettingMdFiles);
 import { reindexSettingMd } from '../../db/settingMdIndexer';
 import type { ToolHandler } from './types';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeSettingFileMutation } from '../../runtime/nativeChapterSourceReceipt';
 import { applyNativeFormalSource } from './nativeFormalSourceApply';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
-import { notifyUI } from '../../core/toolNotify';
-import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { confirmProjectWritingStyleSync } from './styleConfirmationSync';
-import type { DocSummaryNativeContext } from '../../db/docSummaryNativeRoute';
+import type { DocSummaryNativeContext } from '@closure/storage-engine/db/docSummaryNativeRoute';
 
 /**
  * Read the current doc text. Result-object (CR-08-16-110) — `ok:true` with

@@ -18,7 +18,7 @@ vi.mock('node:os', async (original) => ({
   ...(await original<typeof import('node:os')>()),
   homedir: () => state.home,
 }));
-vi.mock('../main/db/registryStateRoot', () => ({
+vi.mock('@closure/storage-engine/db/registryStateRoot', () => ({
   resolveRegistryStateRoot: () =>
     path.join(state.home, state.legacy ? '.orison' : '.closure', 'data'),
 }));
@@ -41,16 +41,21 @@ vi.mock('electron', () => ({
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
 import { createWorkflowRuntime } from '../../../agent/src/runtime/workflow';
 import { closeDb as closeSessions, closeAllDbs } from '../../../agent/src/agent/persistence';
-import { allowPath, revokePath, initProjectsRoot, getProjectsRoot } from '../main/core/pathGuard';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import * as projectRepository from '../main/db/projectRepository';
-import { isSqliteVecAvailable } from '../main/db/sqliteVecLoader';
+import {
+  allowPath,
+  revokePath,
+  initProjectsRoot,
+  getProjectsRoot,
+} from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import * as projectRepository from '@closure/storage-engine/db/projectRepository';
+import { isSqliteVecAvailable } from '@closure/storage-engine/db/sqliteVecLoader';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { registerAgentIpc } from '../main/ipc/agentIpc';
 import { reconcileStaleProjectRuns } from '../main/ipc/agentIpc/bgRunReconciler';
 import { duplicateProject } from '../main/ipc/projectLifecycle';
-import { withProjectIdentityMaintenance } from '../main/fs/projectWriteLock';
+import { withProjectIdentityMaintenance } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   ensureDialogueHost,
   closeDialogueHostForIdentityMigration,
@@ -91,7 +96,7 @@ import {
   admitOrdinaryIdentityStartup,
   admitRegisteredProjectIdentity,
 } from '../main/bootstrap/identityMigrationStartup';
-import { completedWorkspaceMigration } from '../main/fs/identityMigrationProof';
+import { completedWorkspaceMigration } from '@closure/storage-engine/fs/identityMigrationProof';
 import { captureGlobalMaterialStartup } from '../main/bootstrap/globalMaterialFirstRelease';
 import * as globalNative from '../main/runtime/piDurable/globalMaterialOwner';
 import * as readers from '../main/bootstrap/globalMaterialLegacyState';

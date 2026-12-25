@@ -33,7 +33,7 @@ vi.mock('../main/db/vectorIntegration', async (original) => ({
   ...(await original<typeof import('../main/db/vectorIntegration')>()),
   publishedVectorIntegrationOwner: () => state.owner,
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ apiKeys: [] }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -48,10 +48,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   }),
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { captureSdkNwmProjectBasis } from '../main/graphRag/nativeAuthorityBasis';
 import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';

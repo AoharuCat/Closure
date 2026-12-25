@@ -1,24 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { hashProjectDocumentOnDiskSync } from '../sync/projectShardedReader';
+import { hashProjectDocumentOnDiskSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   assignmentModelRef,
   type MethodologyRecommendationReadOptions,
   type WorkflowRuntime,
 } from '@closure/desktop-agent';
 import type { NativeDialoguePorts } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
-import { readTaskModelSlots } from '../config/taskModelSlots';
+import { getLogger } from '@closure/shell-core/logger';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
 import {
   enrichSlotAssignment,
   resolveDefaultNativeModelRef,
   resolveModel,
 } from '../runtime/modelGateway/modelResolution';
-import { assertWithinProject, normalizeProjectKey } from '../core/pathGuard';
+import { assertWithinProject, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   ShowcaseSandboxReadonlyError,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createNativePipelineOperation,
   type NativePipelineOperation,

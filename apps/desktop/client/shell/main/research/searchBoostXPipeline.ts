@@ -19,7 +19,7 @@
  *   - explicit metadata trust and exclusive UTC end dates repair upstream
  *     assumptions; citations remain separate from deduplication identities.
  */
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { dedupeBy, normalizeHandle, resultLimit, xIdentity } from './searchBoostFusion';
 
 // ── results.js helpers not previously ported ──

@@ -6,11 +6,11 @@ import type {
   RecoverInterruptedWorkFailure,
   RecoverInterruptedWorkResult,
 } from '@closure/shared-contracts';
-import { listProjects } from '../../db/projectRepository';
+import { listProjects } from '@closure/storage-engine/db/projectRepository';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { sanitizeIncidentText } from '../../observability/runtimeIncidentInbox';
 import {
   rehydrateShadowWorkspaceRegistration,

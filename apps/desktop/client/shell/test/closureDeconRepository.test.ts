@@ -44,8 +44,11 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteAllDeconEntityOverrides,
   deleteDeconEntityOverride,
@@ -83,12 +86,12 @@ import {
   upsertDeconReport,
   upsertDeconReview,
   validateEntityMergeNoCycle,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   deleteDeconCanonEntriesByMaterial,
   listDeconCanonEntries,
   replaceDeconCanonEntries,
-} from '../main/db/closure-canon';
+} from '@closure/storage-engine/db/closure-canon';
 import { registerInflightDeconPipeline } from '../main/decon/deconInflight';
 import { extractSourceProperNouns } from '../main/decon/p4StyleExemplars';
 import { loadDeconEntityRefsForAnonymization } from '../main/decon/deconCharacterDesignBridge';

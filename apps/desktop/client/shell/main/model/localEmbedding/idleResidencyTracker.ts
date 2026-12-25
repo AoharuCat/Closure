@@ -1,4 +1,7 @@
-import type { LocalRerankBackend, LocalRerankSession } from '../localReranker/types';
+import type {
+  LocalRerankBackend,
+  LocalRerankSession,
+} from '@closure/shell-core/model/localReranker/types';
 import type { DocumentParseRegionEmbeddingPort } from './documentParseRegion';
 import type { EmbeddingResidency } from './owner/factory';
 import type { IdleUnloadController } from '../../runtime/memorySlimming';

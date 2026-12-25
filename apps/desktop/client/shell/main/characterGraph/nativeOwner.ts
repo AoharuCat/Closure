@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context';
-import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { z } from 'zod';
 import {
   buildNativeReadContext,
@@ -20,17 +20,20 @@ import type {
   CharacterGraphBootstrap,
   CharacterGraphCharacterChoices,
 } from '@closure/shared-contracts/contracts/character-graph-bridge';
-import { withProjectLock, isProjectLockHeld } from '../fs/projectWriteLock';
-import { getProjectById, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
+import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  getProjectById,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
 import { reindexRelationGraph } from '../db/relationIndexer';
 import {
   assertRelationIndexBasisCurrent,
   relationIndexBasisSchema,
 } from '../db/relationIndexBasis';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { getDb } from '../db';
-import { getLogger } from '../logger';
-import { assertSafePath } from '../core/pathGuard';
+import { getDb } from '@closure/storage-engine/db';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
@@ -39,13 +42,13 @@ import {
   executeNativeOperationTool,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
-import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterProjectDocumentWithShaReadonly,
 } from '../runtime/nativeChapterSourceReceipt';
-import { readReadContextProjectFacts } from '../fs/readContextProjectFacts';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 import {
   withNativeReadonlyConnection,
   withNativeReadonlySnapshot,

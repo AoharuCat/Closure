@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 // This pure contract file never opens a database; keep the shared teardown from
 // importing the unrelated native runtime after the assertions have completed.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 import {
   AtlasService,
   FiniteAtlasQueryAdapter,

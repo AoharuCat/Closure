@@ -8,13 +8,13 @@ import type {
 } from '@closure/shared-contracts/contracts/browser-research';
 import { getMaterialRow, upsertMaterialRow } from '../db/materialIndexer';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveConservativeArtifactRatingScope } from '../ipc/dualTrackShellHelpers';
-import { derivedRelPathFor, materialIdFor } from '../core/materialPaths';
+import { derivedRelPathFor, materialIdFor } from '@closure/shell-core/core/materialPaths';
 import {
   BrowserSnapshotStore,
   type BrowserSnapshotRegistration,

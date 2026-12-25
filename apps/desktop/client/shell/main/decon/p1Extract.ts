@@ -12,7 +12,7 @@ import {
   type DeconSpan,
   type Material,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   computeChapterContentHash,
   getDeconChapterFacts,
@@ -20,9 +20,12 @@ import {
   listDeconChapterFacts,
   upsertDeconChapterFacts,
   upsertDeconPassState,
-} from '../db/closure-decon';
-import { getLogger } from '../logger';
-import { findIntersectingBlockRange, mapChaptersToBlockRanges } from '../core/materialParagraphMap';
+} from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  findIntersectingBlockRange,
+  mapChaptersToBlockRanges,
+} from '@closure/shell-core/core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -46,7 +49,7 @@ import {
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { isDeconSlotAntigravityAcp } from './deconAcpBudget';
 import { resolveJobTargetChapters } from './deconScope';

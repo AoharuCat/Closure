@@ -2,7 +2,7 @@
  * Route fulfillment and bounded body/abort helpers extracted from `research/browser/network.ts`
  * (blueprint §2.2 G6 #48) to eliminate SCC #6 (`cdpNetwork <-> network`).
  */
-import { assertPublicHttpUrl } from '../netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import { netFetch, readBodyWithCap, ResearchNetworkError } from '../netFetch';
 
 export interface ResearchBrowserRoute {

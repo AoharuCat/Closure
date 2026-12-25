@@ -1,7 +1,7 @@
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createNativeEnhancedConversation,
   type NativeEnhancedConversation,
@@ -15,7 +15,7 @@ import {
   type PersistedContentRatingTag,
   projectDocumentSchema,
 } from '@closure/shared-contracts';
-import { readProjectDocumentSnapshotSync } from '../../../../sync/projectShardedReader';
+import { readProjectDocumentSnapshotSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { join, resolve } from 'node:path';
 import { readdir, readFile } from 'node:fs/promises';
 import type { HostKernel } from '../kernel/kernelSessionMappings';

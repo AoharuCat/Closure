@@ -23,13 +23,13 @@ import {
   type SceneNode,
 } from '@closure/shared-contracts';
 import { compileCognitionForScene } from '@closure/shared-contracts/agent-tools';
-import { isDbOpen } from '../db/index';
-import { getProject } from '../db/projectRepository';
+import { isDbOpen } from '@closure/storage-engine/db';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { listWorldPatches } from '../db/worldStateRepository';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { isSceneNodeBlockedForTrack } from '../ipc/dualTrackShellHelpers';
 
 export function clampMarkdownToTokenBudget(

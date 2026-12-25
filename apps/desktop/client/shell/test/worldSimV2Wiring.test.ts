@@ -66,17 +66,17 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   ensureProject,
   getProject,
   purgeProject,
   purgeProjectDerivedRows,
-} from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import {
   getCustomWorldTable,
   upsertCustomWorldTable,
-} from '../main/db/worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   WORLD_SIM_V2_TABLES,
   commitSimTick,
@@ -88,7 +88,7 @@ import {
   listWorldSimTicks,
 } from '../main/db/worldSimV2Repository';
 import { insertWorldSlice } from '../main/db/worldStateRepository';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
 import {
   _resetWorldSimV2WiringStateForTest,

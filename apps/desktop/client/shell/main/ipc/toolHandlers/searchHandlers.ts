@@ -4,9 +4,13 @@
  */
 import type { SearchConfig } from '@closure/shared-contracts';
 import { DEFAULT_SEARCH_CONFIG } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
-import { emitRuntimeIncident } from '../../observability/incidentSink';
-import { EngineGate, LruTtlCache, createSearchResultCache } from '../../research/netGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
+import {
+  EngineGate,
+  LruTtlCache,
+  createSearchResultCache,
+} from '@closure/shell-core/research/netGuard';
 import {
   isWebContentBlockedForTrack,
   partitionCacheByTrack,

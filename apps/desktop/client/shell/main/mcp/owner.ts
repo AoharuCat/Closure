@@ -24,9 +24,9 @@ import {
   hydrateLinuxProcessPath as ensureLinuxShellEnvHydrated,
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../platform/adapter/linux/shellEnv';
+} from '@closure/shell-core/platform/adapter/linux/shellEnv';
 import type { McpHttpConfig, McpStdioConfig } from './config';
-import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../platform/adapter/darwin/shellPath';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
 
 /** owner 层错误：reason 区分失败类别（不把 stale 说成网络错误）。 */
 export class McpOwnerError extends Error {

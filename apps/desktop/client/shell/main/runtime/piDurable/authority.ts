@@ -1148,7 +1148,7 @@ export class ClosurePiAuthority {
 }
 
 /** 新决定 id 的便捷铸造（宿主侧；无全局状态）。 */
-import { newDecisionId } from '../../core/piDurableLeafErrors';
+import { newDecisionId } from '@closure/shell-core/core/piDurableLeafErrors';
 export { newDecisionId };
 
 function evaluateNativeAuthority(

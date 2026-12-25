@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject, loadProject } from '../main/sync';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
 import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import type { EmbeddingInput, EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
 import {
@@ -21,19 +21,19 @@ import {
   vectorPayloadKey,
   type VectorBinding,
   type VectorPayload,
-} from '../main/db/vectorStore';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+} from '@closure/storage-engine/db/vectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import * as vectors from '../main/db/vectorIntegration';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { upsertAsset, deleteAsset } from '../main/db/assetRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertAsset, deleteAsset } from '@closure/storage-engine/db/assetRepository';
 import {
   reindexAsset,
   reindexAssetDelete,
   reindexAll,
   registeredAssetEntryId,
 } from '../main/db/closureIndexer';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { readImageAssetFile, IMAGE_ASSET_PREPROCESSING } from '../main/fs/imageAssetSource';
 
 vi.mock('node:os', async (importOriginal) => {
@@ -44,7 +44,7 @@ vi.mock('node:os', async (importOriginal) => {
 });
 vi.mock('electron', () => import('./vectorIntegration.electron'));
 const diagnostics = vi.hoisted(() => [] as unknown[]);
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({
     info: vi.fn(),
     warn: (...args: unknown[]) => diagnostics.push(args),
@@ -52,7 +52,7 @@ vi.mock('../main/logger', () => ({
     debug: vi.fn(),
   }),
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({

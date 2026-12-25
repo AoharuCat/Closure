@@ -15,7 +15,7 @@ import {
   type TavernSceneKey,
   type TextGenerationRequest,
 } from '@closure/shared-contracts';
-import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import { resolveRoleArchetype } from '../compiler';
 import { computeSha256Hex, type AdaptedModelParams, type CompiledPromptMessage } from '../l1';
 import type {

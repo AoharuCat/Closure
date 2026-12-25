@@ -13,7 +13,10 @@ import {
   assertNoPendingNativeRestore,
   readNativeRestoreCheckpoint,
 } from '../../main/runtime/piDurable/nativeRestoreReceipt';
-import { sealProjectWritesForRestore, withProjectLock } from '../../main/fs/projectWriteLock';
+import {
+  sealProjectWritesForRestore,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { createNativeRestoreWriteOwner } from '../../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import { writeNativeRestoreOriginal } from '../../main/runtime/piDurable/nativeRestoreMaintenance';
 import { rmBestEffort } from './piDurableFixture';

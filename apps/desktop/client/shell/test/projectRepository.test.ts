@@ -29,8 +29,8 @@ import {
   purgeProject,
   renameProject,
   touchProject,
-} from '../main/db/projectRepository';
-import { closeDb, getDb } from '../main/db/index';
+} from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 
 // better-sqlite3 is a native addon rebuilt against Electron's ABI for the app;
 // under plain-Node vitest its ABI may not match. Probe once and skip the SQL

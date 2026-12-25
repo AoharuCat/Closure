@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
   app: appMock,
 }));
 
-import { isPackagedRuntime } from '../main/bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { resolveRuntimeResourcesRoot } from '../main/model/devRuntimeResourcesRoot';
 import { getAppVersion, resetAppVersionCacheForTest } from '../main/appVersion';
 

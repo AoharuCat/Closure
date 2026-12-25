@@ -21,10 +21,10 @@ import { BetterSqliteAdapter, type BetterSqliteTransactionContext } from './sqli
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import type { NativeRestoreResourceHold } from './nativeRestoreAuthorWrite';
 import { createNativeAuthorActionWriter } from './nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { requireCurrentMainFrame } from '../../ipc/nativeMainFrame';
-import { openManagedSqliteDatabase } from '../../db';
-import { resolveRegistryStateRoot } from '../../db/registryStateRoot';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import { resolveRegistryStateRoot } from '@closure/storage-engine/db/registryStateRoot';
 import {
   canonicalDirectory,
   noLinks,
@@ -32,7 +32,7 @@ import {
   resolveQualifiedGlobalMaterialRoots,
 } from './globalMaterialRelocation';
 import { nativeConsumedFileStateSchema } from '../nativeChapterSourceReceipt';
-import { BYTE_LIMIT } from '../../fs/nativeConsumedFiles';
+import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { isPlainObject } from './runBudget';
 import {
   assertLocalFailureProjection,
@@ -59,7 +59,7 @@ import type {
   NativeCueArtifactReceipt,
 } from '@closure/shared-contracts/contracts/native-cue-artifact';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { materialIdFor, materialSourcePath } from '../../core/materialPaths';
+import { materialIdFor, materialSourcePath } from '@closure/shell-core/core/materialPaths';
 import type {
   DocumentParseNativeOwnerRegistration,
   DocumentParseIndexWrite,

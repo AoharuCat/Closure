@@ -33,10 +33,10 @@ vi.mock('isomorphic-git', () => ({
     commit: fixture.commit,
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 // Reuse the established projectIpc fixture boundaries, keeping the production association Map real.
 vi.mock('../main/fs/projectWatcher', () => ({ watchProject: vi.fn(), unwatchProject: vi.fn() }));
 vi.mock('../main/db/assetCardsWatcher', () => ({
@@ -63,14 +63,14 @@ vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd: vi.fn(async
 vi.mock('../main/db/chapterChunkIndexer', () => ({
   rebuildChapterChunks: vi.fn(async () => ({})),
 }));
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   ensureProject: vi.fn(),
   getProject: vi.fn(),
   listProjects: vi.fn(() => []),
   touchProject: vi.fn(),
 }));
-vi.mock('../main/core/toolNotify', () => ({
+vi.mock('@closure/shell-core/core/toolNotify', () => ({
   notifyUI: vi.fn(),
   notifyProjectQuarantined: vi.fn(),
   registerShadowWorkspaceNotifyChecker: vi.fn(() => () => {}),
@@ -102,7 +102,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', () => ({
   captureNativeOperationForAuthor: vi.fn(),
 }));
 
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   getSenderWatchedProjectAssociation,
   getSenderWatchedProjectDir,
@@ -115,7 +115,7 @@ import {
   setRestoreSourceReconciler,
   RESTORE_RUN_ACTIVE_MESSAGE,
 } from '../main/ipc/gitIpc';
-import { isProjectLockHeld, withProjectLock } from '../main/fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import type { ExecuteGitRestore } from '../main/ipc/gitRestoreCoordinator';
 
 const root = mkdtempSync(path.join(tmpdir(), 'restore-request-authorization-'));

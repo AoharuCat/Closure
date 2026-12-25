@@ -14,7 +14,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectDocumentSchema } from '@closure/shared-contracts';
-import { atomicWriteFileAsync, renameWithRetry } from '../../main/fs/asyncAtomicFs';
+import { atomicWriteFileAsync, renameWithRetry } from '@closure/storage-engine/fs/asyncAtomicFs';
 import {
   CANON_LAYOUT_VERSION,
   CANON_SHARD_FILES,
@@ -39,7 +39,7 @@ import {
 import {
   assertNotManagedProjectDocument,
   isManagedProjectDocumentPath,
-} from '../../main/ipc/managedProjectDocument';
+} from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   inferFileDomain,
   isCanonShardPath,

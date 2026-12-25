@@ -20,7 +20,7 @@ import {
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { readDirectoryRecursive } from '../../main/ipc/projectIpcHelpers';
+import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 
 const opened: BetterSqliteAdapter[] = [];
 const tempDirs: string[] = [];

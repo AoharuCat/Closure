@@ -9,14 +9,14 @@ import {
   type WorkbenchChildRoundTarget,
 } from '@closure/shared-contracts';
 import { captureAuthorizedNativeProject } from '../../core/nativeProjectAuthority';
-import { normalizeProjectKey } from '../../core/pathGuard';
-import { assertNotShowcaseSandboxBilling } from '../../core/showcaseExecutionPolicy';
-import { withRetrievalQuerySession } from '../../db/retrievalQuerySession';
-import { getLogger } from '../../logger';
-import { runWithGuardedChatObservers } from '../../model/runPhaseContext';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxBilling } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { getLogger } from '@closure/shell-core/logger';
+import { runWithGuardedChatObservers } from '@closure/shell-core/model/runPhaseContext';
 import { extractSafeCliErrorInfo } from '../../runtime/cliBridge/antigravityAcpDiagnostics';
 import { runAgentStreamTurnWithCocreationHooks } from '../../runtime/cocreationRuntimeHooks';
-import { tryAutoRetainAuthorFeedbackForTurn } from '../../runtime/hindsight/authorFeedbackAutoRetain';
+import { tryAutoRetainAuthorFeedbackForTurn } from '@closure/storage-engine/runtime/hindsight/authorFeedbackAutoRetain';
 import { prepareOrdinaryAuthorRunPlan } from '../../runtime/piDurable/dialogueHostRegistry';
 import type { DomainActionRegistrar } from '../../security/domainAction';
 import * as projectIpc from '../projectIpc';

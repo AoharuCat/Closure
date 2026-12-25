@@ -3,11 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import JSZip from 'jszip';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ensurePosixExecutableMode } from '../main/platform/macosPath';
+import { ensurePosixExecutableMode } from '@closure/shell-core/platform/macosPath';
 import {
   extractVerifiedZipArchive,
   resolveExtractedPosixFileMode,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import { assertValidManagedToolExecutablePath } from '../main/research/managedTools';
 
 const tempDirs: string[] = [];

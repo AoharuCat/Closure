@@ -1,4 +1,4 @@
-import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
 import { withdrawStaleQueuedCompactions } from '../../compactionInboxHygiene';

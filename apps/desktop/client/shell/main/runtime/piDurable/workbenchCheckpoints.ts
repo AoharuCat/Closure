@@ -1,5 +1,10 @@
-import { createNode, initRepo, isGitRepo, statusCount } from '../../fs/gitOperations';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import {
+  createNode,
+  initRepo,
+  isGitRepo,
+  statusCount,
+} from '@closure/storage-engine/fs/gitOperations';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import type { BetterSqliteAdapter } from './sqliteAdapter';
 
 export interface WorkbenchCheckpoint {

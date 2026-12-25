@@ -36,8 +36,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   BUNDLED_SKILL_REF_CRAFT_ID_PREFIX,
   CRAFT_KB_SUPPORTED_LOCALES,
@@ -51,8 +51,8 @@ import {
   listCraftMdFiles,
   setActiveCraftKbLocale,
   setExtraBundledSkillRoots,
-} from '../main/db/craftKbPaths';
-import { parseCraftMd } from '../main/db/craftMd';
+} from '@closure/storage-engine/db/craftKbPaths';
+import { parseCraftMd } from '@closure/storage-engine/db/craftMd';
 import { searchBundledSkillReferenceDocs, searchCraft } from '../main/db/closureCraftRetrieval';
 import {
   craftCatalogReadHandler,

@@ -24,14 +24,14 @@ import {
   openManagedSqliteDatabase,
   PRE_FK_ORPHAN_CLEANUP_MIGRATION_ID,
   runPreFkOrphanCleanupMigration,
-} from '../main/db/index';
+} from '@closure/storage-engine/db';
 import {
   ensureProject,
   KNOWN_GLOBAL_SQLITE_TABLES,
   PROJECT_SCOPED_SQLITE_TABLES,
   purgeProjectDerivedRows,
   SHOWCASE_SANDBOX_PROJECT_ID,
-} from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 
 let sqliteUsable = true;
 try {

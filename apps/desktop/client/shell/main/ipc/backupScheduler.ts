@@ -7,17 +7,17 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import fs from 'node:fs';
 import path from 'node:path';
 import git from 'isomorphic-git';
-import { readProjectDocumentRecordSync } from '../sync/projectShardedReader';
-import { ensureOrisonGitIgnore } from '../fs/localHistory';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { ensureOrisonGitIgnore } from '@closure/storage-engine/fs/localHistory';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { createNode as createNodeImpl, isGitRepo, statusCount as statusCountImpl } from './gitIpc';
-import { projectWriteKey } from '../fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { notifyUI, subscribeToolEventsInternal } from '../core/toolNotify';
-import { registerProjectBackupFlusher } from '../core/backupHooks';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { notifyUI, subscribeToolEventsInternal } from '@closure/shell-core/core/toolNotify';
+import { registerProjectBackupFlusher } from '@closure/shell-core/core/backupHooks';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { readCachedRawProjectYamlWithSha, subscribeProjectSaved } from '../sync';
 /* ── 参数面（design §1.2：V1 无 UI 配置，硬编码合理默认；配置需求 dogfood 后议）── */
 /**

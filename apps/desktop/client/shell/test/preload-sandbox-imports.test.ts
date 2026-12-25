@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Static preload inspection owns no DB; teardown must not initialize one.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

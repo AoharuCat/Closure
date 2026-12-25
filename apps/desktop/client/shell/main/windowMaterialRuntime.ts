@@ -12,7 +12,7 @@ import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/na
  * 静态方法，材质是纯外观能力，任何失败只 warn、绝不打断偏好保存或窗口创建。
  */
 import { app, BrowserWindow, nativeTheme } from 'electron';
-import { isPackagedRuntime } from './bootstrap/runtimePackaging';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import os from 'node:os';
 import type {
   CustomThemePreference,
@@ -25,8 +25,8 @@ import {
   normalizeBooleanPreference,
   resolveCustomThemeEffectiveMode,
 } from '@closure/shared-contracts';
-import { getLogger } from './logger';
-import { sanitizeWallpaperUrl } from './wallpaperUrl';
+import { getLogger } from '@closure/shell-core/logger';
+import { sanitizeWallpaperUrl } from '@closure/shell-core/wallpaperUrl';
 import {
   OPAQUE_WINDOW_BACKGROUND,
   TRANSPARENT_WINDOW_BACKGROUND,
@@ -40,7 +40,7 @@ import {
   type MaterialEnv,
   type WindowMaterialResolution,
   type WindowThemePolarity,
-} from './windowMaterial';
+} from '@closure/shell-core/windowMaterial';
 
 /** main → renderer 推送通道（载荷 WindowMaterialState）。 */
 export const WINDOW_MATERIAL_CHANGED_CHANNEL = 'window:material-changed';

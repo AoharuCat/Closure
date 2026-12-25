@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assertWithinProject } from '../../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   WIN32_PRIVATE_ACL_TIMEOUT_MS,
   runWin32PrivateRootCreate,
   runWin32TrustedAclCheck,
   type Win32PrivateAclExecResult,
-} from '../../platform/adapter/win32/privateAcl';
+} from '@closure/shell-core/platform/adapter/win32/privateAcl';
 
 export type PrivateAuthGuardStage =
   | 'root-parent'

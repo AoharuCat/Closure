@@ -3,7 +3,7 @@ import type {
   InstalledMineruRuntime,
   MineruLeaseProviderOptions,
 } from '../research/mineruLeaseProvider';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 type PreparationObservation = {
   startedAt: bigint;

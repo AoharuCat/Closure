@@ -6,7 +6,7 @@ import {
   lstatOrNullAsync,
   readDirEntriesAsync,
   readTextOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import * as yaml from 'yaml';
@@ -15,7 +15,7 @@ import {
   scanSkillOrProfileContent,
   type PendingInquiryBranchSummary,
 } from '@closure/desktop-agent';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import { loadProject } from '../sync';
@@ -88,8 +88,8 @@ import {
   type WorldSimDashboardState,
   type WorldSimEdge,
 } from '@closure/shared-contracts';
-import { stripUtf8Bom } from '../db/craftMd';
-import { getProject } from '../db/projectRepository';
+import { stripUtf8Bom } from '@closure/storage-engine/db/craftMd';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   commitSimTickWithSafetyAnchor,
   getActorAgendaClockByActorId,
@@ -108,19 +108,19 @@ import {
   type DomainActionPathScopeConfig,
   type DomainActionRegistrar,
 } from '../security/domainAction';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   collectWorldSimAdultTrackScope,
   normalizeWorldSimDashboardStateForTrack,

@@ -25,7 +25,7 @@ import {
   readRunBudgetFromBindingJson,
   resolveSameTaskBudgetRef,
 } from '../../main/runtime/piDurable/runBudget';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { sameTaskOnlySeam, seedAttempts, seededHoldJson } from './runBudgetSeams';
 import {
   BudgetFixtureTracker,

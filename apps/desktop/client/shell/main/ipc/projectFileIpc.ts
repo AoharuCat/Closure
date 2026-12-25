@@ -22,10 +22,10 @@ import {
   removeIfExistsAsync,
   renameWithRetry,
   statOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { open as openAsync, readFile as readFileAsync, stat as statAsync } from 'node:fs/promises';
 import path from 'node:path';
-import { isSensitiveImportSource as isLinuxSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
+import { isSensitiveImportSource as isLinuxSensitiveImportSource } from '@closure/shell-core/security/linuxSensitiveImportPaths';
 import {
   countManuscriptWords,
   foldPathForDenyOrKey,
@@ -43,7 +43,7 @@ import {
   findDiskNameViolation,
   sanitizeDiskName,
 } from '@closure/shared-contracts/fs/naming';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import {
   DANGEROUS_EXECUTABLE_EXTENSIONS,
   allowPath,
@@ -63,7 +63,7 @@ import {
   isSafePath,
   isStrictlyInside,
   issueTransientFileGrant,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotDeniedNewProjectChild,
   consumeCreateProjectParentGrant,
@@ -74,25 +74,28 @@ import {
   validateNewProjectParent,
   verifyCreatedProjectDirOrCleanup,
 } from './projectParentPolicy';
-import { collectPathVariants, isInsideOtherProject } from './projectPathOwnership';
-export { isInsideOtherProject } from './projectPathOwnership';
+import {
+  collectPathVariants,
+  isInsideOtherProject,
+} from '@closure/storage-engine/ipc/projectPathOwnership';
+export { isInsideOtherProject } from '@closure/storage-engine/ipc/projectPathOwnership';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
-import { decodeFileToUtf8 } from '../fs/decodeText';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
 import {
   DEFAULT_PROJECT_GITIGNORE,
   ensureExistingWorkspaceGitIgnores,
   findProjectRootFor,
   snapshotToLocalHistory,
   snapshotTreeToLocalHistory,
-} from '../fs/localHistory';
+} from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../fs/projectWatcher';
 import {
   ChapterTrackWriteDeniedError,
   assertChapterWritableOnTrack,
   emitChapterDiskWrittenEffects,
 } from '../fs/chapterCommitKernel';
-import { notifyUI } from '../core/toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   ALLOWED_IMAGE_DIRS,
   buildProjectPath,
@@ -100,19 +103,22 @@ import {
   isBinaryReadable,
   mimeTypeFromExt,
   readDirectoryRecursive,
-} from './projectIpcHelpers';
+} from '@closure/shell-core/ipc/projectIpcHelpers';
 import { searchProjectFiles } from './toolHandlers/fileHandlers';
 import {
   assertNotManagedProjectDocument,
   isManagedProjectDocumentPath,
-} from './managedProjectDocument';
+} from '@closure/storage-engine/ipc/managedProjectDocument';
 import { initRepo } from './gitIpc';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { observeOperation, observeStorageFailure } from '../observability/events';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
-import { isDbOpen } from '../db';
-import { listProjects, normalizeProjectRegistryPath } from '../db/projectRepository';
-import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
+import { isDbOpen } from '@closure/storage-engine/db';
+import {
+  listProjects,
+  normalizeProjectRegistryPath,
+} from '@closure/storage-engine/db/projectRepository';
+import { parseSettingMd, resolveSettingMdRatingScope } from '@closure/storage-engine/db/settingMd';
 import {
   assertSenderBoundToProject,
   grantSenderProjectBootstrapDir,
@@ -120,9 +126,12 @@ import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
   resolveSenderActiveProjectScope,
-} from '../core/showcaseExecutionPolicy';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { isUnixSensitiveSystemDirPath, normalizeScopePathForCompare } from '../platform/macosPath';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  isUnixSensitiveSystemDirPath,
+  normalizeScopePathForCompare,
+} from '@closure/shell-core/platform/macosPath';
 
 function assertSenderBoundToPath(
   event: unknown,

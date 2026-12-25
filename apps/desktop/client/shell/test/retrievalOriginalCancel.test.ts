@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -28,9 +28,9 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     return transport.generate();
   },
 }));
-import { allowPath } from '../main/core/pathGuard';
-import { closeDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import {
   ensureDialogueHost,

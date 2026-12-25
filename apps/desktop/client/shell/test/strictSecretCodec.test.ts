@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ safeStorage: {} }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({}) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({}) }));
 import {
   createStrictSecretCodec,
   type StrictSecretStorage,

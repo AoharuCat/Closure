@@ -16,11 +16,11 @@ import {
   deleteTargetKindSchema,
   deleteTargetSchema,
 } from '@closure/shared-contracts/server';
-import { assertSafePath } from '../../core/pathGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { previewDeleteImpact } from '../safeDelete/analysisSignals';
 import { executeChapterRollback } from '../safeDelete/executeChapterRollback';
 import { deleteReassignmentsSchema, extendedChapterDeletePolicySchema } from '../safeDeleteSchemas';

@@ -51,23 +51,23 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   return { ...actual, resolveTaskModel: vi.fn(), assignmentThinkingControl: vi.fn() };
 });
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   deleteDeconProductsByMaterial,
   getDeconPassState,
   getDeconProduct,
   getDeconReport,
   upsertDeconProduct,
-} from '../main/db/closure-decon';
-import { replaceDeconCanonEntries } from '../main/db/closure-canon';
+} from '@closure/storage-engine/db/closure-decon';
+import { replaceDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';
 import type { DeconGenerateText } from '../main/decon/deconLlmCore';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
-} from '../main/db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import { composeDerivedText, splitParagraphBlocks } from '../main/ipc/toolHandlers/materialIngest';
 import {
   DECON_P4_STYLE_EXCERPT_MAX_CHARS,

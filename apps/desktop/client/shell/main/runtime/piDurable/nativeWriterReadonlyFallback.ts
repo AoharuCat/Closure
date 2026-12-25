@@ -1,5 +1,5 @@
 import { ALL_CORE_READONLY_TOOL_IDS, cliObservedBudgetSchema } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import {
   externalTargetMatchesSelection,

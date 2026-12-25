@@ -5,7 +5,10 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { scanAndHashDirectoryAsync, splitDerivedChunksNative } from '@closure/native-core';
 import { foldPathForDenyOrKey, isMacosSystemJunkName } from '@closure/shared-contracts';
-import type { EmbeddingRatingScope, SharedEmbeddingCache } from './sharedEmbeddingCache';
+import type {
+  EmbeddingRatingScope,
+  SharedEmbeddingCache,
+} from '@closure/storage-engine/db/sharedEmbeddingCache';
 import { materializeStoryGraphFromProjectDb } from '../graphRag/threeWayProductionBridge';
 
 export type DerivedIndexScope = 'chapters' | 'settings' | 'project' | 'all';

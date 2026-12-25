@@ -15,13 +15,13 @@ import {
   computeChapterContentHash,
   type ChapterPostWriteDeps,
 } from '../fs/chapterCommitKernel';
-import { loadProject } from '../sync/localProjectRepository';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   assertNotInternalProjectMetadataPath,
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

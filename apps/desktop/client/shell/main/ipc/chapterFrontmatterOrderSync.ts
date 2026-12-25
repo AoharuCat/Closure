@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import yaml from 'yaml';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { registerSelfWrite } from '../fs/projectWatcher';
 
 interface ChapterOrderCarrier {

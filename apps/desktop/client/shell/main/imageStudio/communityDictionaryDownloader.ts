@@ -40,15 +40,15 @@ import {
   consumeTransientFileGrantForPath,
   issueTransientFileGrant,
   type TransientFileGrant,
-} from '../core/pathGuard';
-import { isSensitiveImportSource } from '../security/linuxSensitiveImportPaths';
-import { isRestrictedAdultRelativePath } from '../core/restrictedBlockSanitizer';
-import { assertPublicHttpUrl } from '../research/netGuard';
+} from '@closure/shell-core/core/pathGuard';
+import { isSensitiveImportSource } from '@closure/shell-core/security/linuxSensitiveImportPaths';
+import { isRestrictedAdultRelativePath } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import {
   downloadVerifiedArtifactToBuffer,
   readZipEntryBounded,
   type ArtifactUrlGuard,
-} from '../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import {
   hasAdultDocumentMarkers,
   isInsideOtherRegisteredProject,

@@ -55,7 +55,7 @@ vi.mock('../main/research/docParserConfigV2', async (importOriginal) => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
 import { materialIdFor } from '../main/ipc/toolHandlers/materialIngest';
 import { observeSourceLive } from '../main/fs/sourceObserver';

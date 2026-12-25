@@ -3,9 +3,9 @@ import { createReadStream } from 'node:fs';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { isMacosSystemRootSymlinkAlias } from '../../platform/macosPath';
+import { isMacosSystemRootSymlinkAlias } from '@closure/shell-core/platform/macosPath';
 import { isLinkFreeDirectoryUnderCanonicalRoot } from '../linuxCanonicalRootGuard';
-import { ARTIFACT_FILES } from './catalog';
+import { ARTIFACT_FILES } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { LocalEmbeddingError } from './types';
 
 export interface VerifiedArtifacts {

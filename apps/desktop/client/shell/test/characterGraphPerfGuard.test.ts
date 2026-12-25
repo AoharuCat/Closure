@@ -53,11 +53,11 @@ vi.mock('electron', async () => {
   };
 });
 
-import { closeDb } from '../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import { enrichFactsWithEpisodeRefs } from '../main/db/narrativeReadQualification';
-import { ensureProject } from '../main/db/projectRepository';
-import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowPath } from '../main/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { upgradeAuthorDomainBeforeEdit } from '../main/characterGraph/authorDomainUpgrade';
 import { CHARACTER_GRAPH_ACTION_KIND } from '../main/characterGraph/nativeOwner';
@@ -67,14 +67,14 @@ import {
   getNativeProjectDocumentCacheStats,
   invalidateNativeProjectDocumentCache,
   resetNativeProjectDocumentCacheStats,
-} from '../main/fs/nativeProjectDocumentCache';
+} from '@closure/storage-engine/fs/nativeProjectDocumentCache';
 import * as native from '../main/runtime/piDurable/dialogueHostRegistry';
 import { withNativeReadonlySnapshot } from '../main/runtime/piDurable/nativeReadonlySnapshot';
 import { DEFAULT_SINGLE_INSTANCE_LEASE_MS, OwnerFence } from '../main/runtime/piDurable/ownerFence';
 import {
   invalidateReadContextProjectFactsCache,
   readReadContextProjectFacts,
-} from '../main/fs/readContextProjectFacts';
+} from '@closure/storage-engine/fs/readContextProjectFacts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { rmBestEffort } from './rmBestEffort';
 

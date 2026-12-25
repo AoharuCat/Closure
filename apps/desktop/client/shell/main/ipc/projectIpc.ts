@@ -19,7 +19,7 @@ import {
   type ReconcileChaptersMetaResult,
   type RegisteredProject,
 } from '@closure/shared-contracts';
-import { decodeFileToUtf8 } from '../fs/decodeText';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
 import {
   hasActiveDeepWork,
   onProjectDeepWorkDrained,
@@ -39,7 +39,7 @@ import {
   listWatchedProjectDirs,
   registerWatchedProjectSender,
   type SenderWatchedProjectAssociation,
-} from '../core/watchedProjectRegistry';
+} from '@closure/shell-core/core/watchedProjectRegistry';
 export {
   getSenderWatchedProjectAssociation,
   getSenderWatchedProjectDir,
@@ -52,8 +52,8 @@ import {
   assertWritableSafePath,
   getProjectsRoot,
   issueTransientFileGrant,
-} from '../core/pathGuard';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+} from '@closure/shell-core/core/pathGuard';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxWrite,
@@ -61,7 +61,7 @@ import {
   clearSenderProjectBootstrapGrants,
   grantSenderProjectBootstrapDir,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { watchProject, unwatchProject, unwatchProjectForPath } from '../fs/projectWatcher';
 import { observeSourceLive } from '../fs/sourceObserver';
 import {
@@ -84,8 +84,8 @@ import {
   stopProjectMaterialWatcher,
   stopProjectMaterialWatcherForPath,
 } from '../db/materialWatcher';
-import { closeProjectSqliteDatabase } from '../db/projectDatabase';
-import { notifyProjectQuarantined } from '../core/toolNotify';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
+import { notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
 import { observeOperation } from '../observability/events';
 import {
   SHOWCASE_SANDBOX_PROJECT_ID,
@@ -94,7 +94,7 @@ import {
   listProjects,
   normalizeProjectRegistryPath,
   touchProject,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import {
   extractChapterH1Title,
   isPlaceholderChapterTitle,
@@ -124,7 +124,7 @@ import {
   renameProject,
   type ProjectLifecycleTeardownMode,
 } from './projectLifecycle';
-import { withProjectLock, projectWriteKey } from '../fs/projectWriteLock';
+import { withProjectLock, projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import { loadVerifiedProjectDocument } from './projectIdentity';
 // C4.2 W1（自动备份）：项目打开锚定里程碑基线 + 项目关闭/切换兜底即时 flush（放弃防抖窗）。
 import {
@@ -142,7 +142,7 @@ import {
 // MR-3 D2：项目关闭/切换收口 per-project pi-durable dialogue host（best-effort；租约 TTL 兜底）。
 import { closeDialogueHostsForProject } from '../runtime/piDurable/dialogueHostRegistry';
 import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   admitRegisteredProjectIdentity,
   assertProjectWorkspacePathAdmission,

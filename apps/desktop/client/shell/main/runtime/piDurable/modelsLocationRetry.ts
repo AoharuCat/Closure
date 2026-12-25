@@ -10,7 +10,10 @@ import {
   isLocationUnsupportedModelError,
   type PiInvocationCarrier,
 } from '@closure/shared-contracts';
-import { getGatewayRetryPolicyForTest, notifyModelRetryEvent } from '../../model/modelRetryContext';
+import {
+  getGatewayRetryPolicyForTest,
+  notifyModelRetryEvent,
+} from '@closure/shell-core/model/modelRetryContext';
 
 export function normalizeCarrierOf(raw: unknown, onInvalid: () => Error): PiInvocationCarrier {
   const shape = raw as Record<string, unknown> | null | undefined;

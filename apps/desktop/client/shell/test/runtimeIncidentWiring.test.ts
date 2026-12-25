@@ -14,20 +14,20 @@ import {
 } from '../main/ipc/agentIncidentBridge';
 import { createWebSearchHandler } from '../main/ipc/toolHandlers/searchHandlers';
 import { createWikiReadHandler } from '../main/ipc/toolHandlers/wikiHandlers';
-import { EngineGate } from '../main/research/netGuard';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
 import { WIKI_SITE_PRESETS } from '../main/research/wikiSites';
 import {
   clearRuntimeIncidentListenersForTests,
   emitRuntimeIncident,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { createRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
 import { TavernSandboxManager } from '../main/runtime/tavernCompat/sandbox/sandboxManager';
 
 const NORMAL_PROJECT = path.resolve('/tmp/closure-w2-incident-normal');
 const SANDBOX_PROJECT = path.resolve('/tmp/showcase-sandbox/00000-demo');
 
-vi.mock('../main/core/showcaseExecutionPolicy', () => ({
+vi.mock('@closure/shell-core/core/showcaseExecutionPolicy', () => ({
   isShowcaseSandboxTarget: (input: { projectPath?: string } | string) => {
     const p = typeof input === 'string' ? input : (input?.projectPath ?? '');
     return p.includes('00000') || p.includes('showcase-sandbox');

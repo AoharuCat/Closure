@@ -2,7 +2,7 @@ import { afterEach, afterAll, beforeEach, describe, expect, it, vi } from 'vites
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserWindow } from 'electron';
-import { getProjectsRoot } from '../main/core/pathGuard';
+import { getProjectsRoot } from '@closure/shell-core/core/pathGuard';
 import { MAX_BG_PER_PROJECT } from '@closure/desktop-agent';
 import { rmBestEffort } from './rmBestEffort';
 
@@ -49,7 +49,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info, error }) }));
 
 vi.mock('@closure/desktop-agent', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@closure/desktop-agent')>();
@@ -74,7 +74,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => {
   };
 });
 
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   listProjects,
   getProject: vi.fn(() => undefined),
@@ -88,10 +88,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
   resolveModel: vi.fn(),
 }));
-vi.mock('../main/config/taskModelSlots', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: vi.fn(() => undefined),
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({ keys: [] })),
 }));
 vi.mock('../main/config/userPreferencesStore', () => ({
@@ -113,8 +113,8 @@ import {
   _unregisterBgChildControllerForTest,
 } from '../main/ipc/agentIpc/bgRunReconciler';
 import { getBgTaskRegistry, cancelBgTasksForProject } from '@closure/desktop-agent';
-import { normalizeProjectKey } from '../main/core/pathGuard';
-import { projectWriteKey } from '../main/fs/projectWriteLock';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import { randomUUID } from 'node:crypto';
 
 // Production registers once for the app lifetime（mirror projectRunGate.test 形态——reconcile

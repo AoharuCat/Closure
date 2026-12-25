@@ -74,7 +74,7 @@ vi.mock('../main/sync', async (importOriginal) => {
   return { ...actual, loadProject };
 });
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { reindexChapter } from '../main/db/chapterChunkIndexer';
 import { reindexChapterSummaryEntry } from '../main/db/chapterSummaryIndexer';
 import { reindexAssetCards } from '../main/db/assetCardsIndexer';
@@ -82,8 +82,8 @@ import { type RetrievalDeps } from '../main/db/closureRetrieval';
 import { evalSetFromYaml, listEvalFiles, runRetrievalEval } from './helpers/retrievalEval';
 import { publishWorldGeneration, upsertChapterSummary } from '../main/db/worldStateRepository';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 const EVAL_EMBED_DIM = 128;
 
 // better-sqlite3 ABI gate（mirror retrievalScale）：plain-Node vitest 下原生 addon ABI 不匹配时

@@ -7,7 +7,7 @@ import { runDefaultTaskkill, terminateProcessTree } from '@closure/shared-contra
 import {
   isWindowsProcessWindowHidden,
   snapshotWindowsProcesses,
-} from '../platform/adapter/win32/processJob';
+} from '@closure/shell-core/platform/adapter/win32/processJob';
 import {
   isLinuxProcfsAvailable,
   readLinuxProcessIdentity,

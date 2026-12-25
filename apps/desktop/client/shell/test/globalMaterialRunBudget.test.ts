@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createGlobalMaterialRunBudget } from '../main/model/globalMaterialRunBudget';
 import { createFileRunBudgetPlanStore } from '../main/runtime/piDurable/runPlanStore';
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 let fixtureRoot: string;
 let userData: string;

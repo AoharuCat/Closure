@@ -117,7 +117,7 @@ import {
 } from '../main/atlas/atlasEcosystemIpc';
 import { inspectLocationCardChangesForAtlas } from '../main/atlas/locationLifecycle';
 import { insertWorldSlice, upsertWorldSubject } from '../main/db/worldStateRepository';
-import { upsertCustomWorldTable } from '../main/db/worldCustomTablesRepository';
+import { upsertCustomWorldTable } from '@closure/storage-engine/db/worldCustomTablesRepository';
 import { projectAtlasStory } from '../main/atlas/storyProjection';
 import {
   inspectAtlasCommandAuthorLocks,
@@ -131,10 +131,10 @@ import {
   resolveAtlasSyncConflict,
 } from '../main/atlas/syncConflictInbox';
 import { getPostAcceptAtlasAutoReflowHandler } from '../../../agent/src/tool/atlas-sync';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   clearAtlasSafetyAnchorMarkers,
   getLatestAtlasSafetyAnchorMarker,

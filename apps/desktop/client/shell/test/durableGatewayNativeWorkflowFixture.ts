@@ -44,7 +44,7 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
     },
   };
 });
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({
     keys: [
       {
@@ -60,7 +60,7 @@ vi.mock('../main/config/modelConfigReaders', () => ({
     ],
   }),
 }));
-vi.mock('../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },

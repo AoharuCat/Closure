@@ -10,15 +10,18 @@ vi.mock('electron', () => ({
   shell: {},
 }));
 
-import { closeAllDbs, openManagedSqliteDatabase } from '../main/db';
+import { closeAllDbs, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import {
   DerivedIndexBus,
   disposeDerivedIndexBus,
   getDerivedIndexBus,
 } from '../main/db/derivedIndexBus';
-import { syncEpistemicBeliefVectors } from '../main/db/epistemicDistortedVectorIndex';
-import { closeAllProjectDbs, openProjectSqliteDatabase } from '../main/db/projectDatabase';
-import { encodeFloat32Blob } from '../main/db/sharedEmbeddingCache';
+import { syncEpistemicBeliefVectors } from '@closure/storage-engine/db/epistemicDistortedVectorIndex';
+import {
+  closeAllProjectDbs,
+  openProjectSqliteDatabase,
+} from '@closure/storage-engine/db/projectDatabase';
+import { encodeFloat32Blob } from '@closure/storage-engine/db/sharedEmbeddingCache';
 import {
   _resetSdkNwmBackgroundRefreshStateForTests,
   scheduleBestEffortSdkNwmPostWriteRefresh,
@@ -26,7 +29,7 @@ import {
 import {
   resetSharedThreeWayGenCacheForTest,
   ThreeWayGenCache,
-} from '../main/graphRag/threeWayGenCache';
+} from '@closure/storage-engine/graphRag/threeWayGenCache';
 import { tryQueryThreeWayProjectRetrieval } from '../main/graphRag/threeWayProductionBridge';
 import { publishDerivedSourceFileBestEffort } from '../main/ipc/projectFileIpc';
 

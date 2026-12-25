@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeAllDbs, openManagedSqliteDatabase } from '../../main/db';
+import { closeAllDbs, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { DerivedIndexBus, type DerivedIndexTarget } from '../../main/db/derivedIndexBus';
 import {
   PROJECT_SQLITE_FILENAME,
@@ -11,24 +11,24 @@ import {
   initProjectDatabaseSchema,
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
-} from '../../main/db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import {
   KNOWN_GLOBAL_SQLITE_TABLES,
   PROJECT_SCOPED_SQLITE_TABLES,
-} from '../../main/db/projectScopedTables';
+} from '@closure/storage-engine/db/projectScopedTables';
 import {
   WORKSPACE_CONSOLIDATION_MARKER,
   WORKSPACE_SQLITE_FILENAME,
   consolidateProjectDerivedDbsToWorkspaceSqlite,
   resolveWorkspaceSqlitePath,
-} from '../../main/db/workspaceSqliteConsolidation';
+} from '@closure/storage-engine/db/workspaceSqliteConsolidation';
 import {
   acquireProjectHindsightDbForRead,
   closeAllHindsightDbs,
   openGlobalHindsightDb,
   openProjectHindsightDb,
-} from '../../main/runtime/hindsight/store';
-import { initHindsightSchema } from '../../main/runtime/hindsight/schema';
+} from '@closure/storage-engine/runtime/hindsight/store';
+import { initHindsightSchema } from '@closure/storage-engine/runtime/hindsight/schema';
 import {
   DeepInquirySqliteStore,
   INQUIRY_DB_USER_VERSION,

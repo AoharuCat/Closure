@@ -5,9 +5,9 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { createModels } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { openClosurePiDurableRuntime } from '../main/runtime/piDurable/factory';
 import {
   admitOrdinaryIdentityStartup,
@@ -17,14 +17,17 @@ import {
   ensureDialogueHost,
   closeDialogueHostForIdentityMigration,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { withProjectIdentityMaintenance, withProjectLock } from '../main/fs/projectWriteLock';
+import {
+  withProjectIdentityMaintenance,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { captureGlobalMaterialStartup } from '../main/bootstrap/globalMaterialFirstRelease';
 import * as globalNative from '../main/runtime/piDurable/globalMaterialOwner';
 import {
   completedWorkspaceMigration,
   userWorkspaceIdentity,
-} from '../main/fs/identityMigrationProof';
-import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
+} from '@closure/storage-engine/fs/identityMigrationProof';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { bindGlobalMaterialOwner } from '../main/db/materialIndexer';
 import Database from 'better-sqlite3';
 
@@ -36,7 +39,7 @@ vi.mock('node:os', async (original) => {
 });
 // This fixture locator selects the previous release's ordinary root only while
 // producing old data. Every format/creation/close probe and native owner is real.
-vi.mock('../main/db/registryStateRoot', () => ({
+vi.mock('@closure/storage-engine/db/registryStateRoot', () => ({
   resolveRegistryStateRoot: () =>
     path.join(state.home ?? os.homedir(), state.legacy ? '.orison' : '.closure', 'data'),
 }));

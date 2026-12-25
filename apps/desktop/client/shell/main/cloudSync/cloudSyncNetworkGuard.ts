@@ -2,7 +2,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { CloudSyncEndpointClass } from '@closure/shared-contracts';
 import { createAuthProxyAwareFetch } from '../auth/authProxyFetch';
-import { createSsrfGuardedFetch } from '../net/ssrfPinnedTransport';
+import { createSsrfGuardedFetch } from '@closure/shell-core/net/ssrfPinnedTransport';
 import { CloudSyncError } from './types';
 
 export interface DnsResolvedAddress {

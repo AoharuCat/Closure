@@ -12,7 +12,7 @@ import {
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import type { IpcMainInvokeEvent } from 'electron';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { requireCurrentMainFrame } from '../ipc/nativeMainFrame';
 import {
   canonicalDirectory,

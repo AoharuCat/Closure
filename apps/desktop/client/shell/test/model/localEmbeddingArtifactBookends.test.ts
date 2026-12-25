@@ -16,7 +16,9 @@ it('detects an earlier file changing during later hashing and after a verified a
   }));
   for (const file of files) await writeFile(path.join(root, file.path), 'good');
   vi.resetModules();
-  vi.doMock('../../main/model/localEmbedding/catalog', () => ({ ARTIFACT_FILES: files }));
+  vi.doMock('@closure/storage-engine/model/localEmbedding/catalog', () => ({
+    ARTIFACT_FILES: files,
+  }));
   let mutateDuringHash = true;
   vi.doMock('node:fs', async (original) => ({
     ...(await original<typeof import('node:fs')>()),

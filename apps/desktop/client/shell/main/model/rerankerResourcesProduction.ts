@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import path from 'node:path';
-import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { updateModelConfigFromMain } from '../config/modelConfigWriters';
 import { RERANK_ARTIFACT_ID } from './localEmbedding/artifactStore';
 import type { EmbeddingSettings } from './embeddingSettings';

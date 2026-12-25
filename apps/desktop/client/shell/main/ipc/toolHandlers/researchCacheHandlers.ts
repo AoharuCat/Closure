@@ -19,7 +19,7 @@ import {
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandler } from './types';
 

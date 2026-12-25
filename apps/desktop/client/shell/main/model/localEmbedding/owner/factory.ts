@@ -3,8 +3,8 @@ import {
   LocalResourceAdmissionError,
   LOCAL_EXECUTE_PENDING_LIMIT,
   type LocalResources,
-} from '../../../core/localResources';
-import type { RetrievalQuerySession } from '../../../db/retrievalQuerySession';
+} from '@closure/shell-core/core/localResources';
+import type { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { LocalEmbeddingRuntime } from '../runtime';
 import { LocalEmbeddingProvider } from '../provider';
 import {
@@ -36,7 +36,7 @@ import { embeddingScopeKey, assertEmbeddingContextCurrent } from '../scope';
 import { admitEmbeddingRuntime, admitOrtComponent } from './admission';
 import { RuntimeBroker } from './broker';
 import { createRerankProxy } from './rerankProxy';
-import type { LocalRerankBackend } from '../../localReranker/types';
+import type { LocalRerankBackend } from '@closure/shell-core/model/localReranker/types';
 import { ResidencyOwner } from './lifecycle';
 import { record } from './protocol';
 import { resolveEmbeddingRuntimeRoot } from './runtimeRootResolver';

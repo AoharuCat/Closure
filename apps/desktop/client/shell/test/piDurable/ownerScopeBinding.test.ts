@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { createModels } from '@earendil-works/pi-ai';
 import { DEFAULT_TRANSIENT_MAX_RETRIES } from '@closure/model-protocols';
 import type { Json, ModelConfig, PiNativeOwnerScope } from '@closure/shared-contracts';
-import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
+import { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 const fixture = await vi.hoisted(async () => {
   const fs = await import('node:fs'),
@@ -28,18 +28,18 @@ vi.mock('node:os', async (original) => ({
   homedir: () => fixture.home,
 }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'TEST-owned-project-owner/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb, getDb } from '../../main/db';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import {
   openClosureDialogueHost,
@@ -60,7 +60,7 @@ import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter'
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
 import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
 import { nativeSubmissionBinding } from '../../main/runtime/piDurable/boundary';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import {
   exactLoopbackFetch,

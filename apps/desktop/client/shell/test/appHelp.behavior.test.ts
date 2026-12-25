@@ -3,7 +3,7 @@ import { queryAppHelp } from '../main/help/appHelp';
 import { queryAppHelpHandler } from '../main/ipc/toolHandlers/appHelpHandlers';
 
 // Load the real shared-cleanup module during collection without opening a database.
-await import('../main/db/index');
+await import('@closure/storage-engine/db');
 
 describe('bundled application help', () => {
   it('reads the actual bilingual UI guide and returns version, provenance and a real settings route', () => {

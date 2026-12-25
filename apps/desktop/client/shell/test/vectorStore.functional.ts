@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import path from 'node:path';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import {
   vectorDigest,
   vectorPayloadKey,
@@ -12,13 +12,13 @@ import {
   type VectorPayload,
   type VectorRecord,
   type VectorStore,
-} from '../main/db/vectorStore';
+} from '@closure/storage-engine/db/vectorStore';
 import {
   inspectVectorMigrationInputs,
   prepareVectorBatch,
   VectorBatchCancelledError,
   type RegisteredVectorInputs,
-} from '../main/db/vectorMigration';
+} from '@closure/storage-engine/db/vectorMigration';
 import type { WorkSourceManifest } from '@closure/shared-contracts';
 
 type SourceRef = VectorPayload['sourceRefs'][number];

@@ -23,7 +23,7 @@ import type {
   ShadowToolExecutionInput,
   ShadowToolExecutionResult,
 } from '../../ipc/shadowToolExecution';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { foldBranchMessagesSteppedInPlace } from '../deepInquiryKvHelpers';
 import type { ChatgptPlanBindingRef } from '../piDurable/nativeOneShotRouting';
 import { renderGenerationMessageText } from '../piDurable/slotOneShotSupport';

@@ -8,10 +8,10 @@ import {
   saveProject,
   subscribeProjectSaved,
 } from '../../main/sync';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
-import { allowPath } from '../../main/core/pathGuard';
-import { withProjectLock } from '../../main/fs/projectWriteLock';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   changeScenePlans,
   readScenePlans,

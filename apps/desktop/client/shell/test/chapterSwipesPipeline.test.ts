@@ -11,13 +11,13 @@ import {
   type NativeReadContext,
   type SwitchChapterSwipeResult,
 } from '@closure/shared-contracts';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   appendChapterSwipe,
   getChapterSwipesRelativePath,
   readChapterSwipes,
   resolveChapterSwipesFilePath,
-} from '../main/fs/chapterSwipesStore';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
 import {
   captureAbortedPartialSwipeBestEffort,
   consumeEphemeralRevisionNoteForChapter,
@@ -32,9 +32,9 @@ import { COPY_EXCLUDED_PATHS } from '../main/ipc/projectLifecycle';
 import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
 import { restoreTrashEntry } from '../main/ipc/safeDelete/trashListAndRestore';
 import { acceptChapterCandidate } from '../main/sync/novelProjectRepository';
-import { loadProject } from '../main/sync/localProjectRepository';
-import { isChapterDerivationStale } from '../main/db/chapterDerivationState';
-import { closeProjectSqliteDatabase } from '../main/db/projectDatabase';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
+import { isChapterDerivationStale } from '@closure/storage-engine/db/chapterDerivationState';
+import { closeProjectSqliteDatabase } from '@closure/storage-engine/db/projectDatabase';
 import { chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { createCocreationKernelService } from '../main/runtime/cocreationKernelService';
 import { reviewExistingChapterForProject } from '../main/ipc/closureChainIpc';
@@ -42,7 +42,7 @@ import * as agentRuntimeMod from '../main/ipc/agentIpc/runLeaseRegistry';
 import {
   SHOWCASE_SANDBOX_READONLY_ERROR,
   registerShowcaseSenderProjectResolver,
-} from '../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 const tempDirs: string[] = [];
 

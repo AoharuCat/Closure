@@ -14,13 +14,13 @@ import type {
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
   computeClientUserAgent: () => 'owned-TEST-mixed-http/1',
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 import {

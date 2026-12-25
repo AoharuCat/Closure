@@ -9,7 +9,7 @@ import {
   currentNativeToolOccurrence,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readRunBudgetFromBindingJson } from '../runtime/piDurable/runBudget';
 import { parseNativeOperationSnapshot } from '../runtime/piDurable/nativeOperation';
 import {
@@ -30,7 +30,10 @@ import {
   type AtlasAgentToolContext,
 } from './agentActions';
 import { atlasGenerationRequestSchema } from './generation';
-import { ATLAS_STEP_REVISION, registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+import {
+  ATLAS_STEP_REVISION,
+  registerPiDurableHostPorts,
+} from '@closure/shell-core/core/piDurableHostPorts';
 export { ATLAS_STEP_REVISION };
 export const ATLAS_OPERATION_ROLES = ['atlas-authoring', 'atlas-design'] as const;
 const key = z.string().min(1).max(4096),

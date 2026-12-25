@@ -25,9 +25,9 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false },
 }));
 
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { upsertVisualAsset } from '../main/db/visualRegistryRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertVisualAsset } from '@closure/storage-engine/db/visualRegistryRepository';
 import {
   clearImageConnectionUnknown,
   isImageConnectionUnknown,
@@ -57,7 +57,10 @@ import {
   saveFullPromptPreset,
   savePromptBlock,
 } from '../main/imageStudio/visualPromptPresetsStore';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 
 const tempDirs: string[] = [];
 const allowedRoots: string[] = [];

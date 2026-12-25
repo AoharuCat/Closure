@@ -55,8 +55,8 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (original) => ({
   },
 }));
 
-vi.mock('../main/core/workbenchWriteGuard', async (original) => ({
-  ...(await original<typeof import('../main/core/workbenchWriteGuard')>()),
+vi.mock('@closure/shell-core/core/workbenchWriteGuard', async (original) => ({
+  ...(await original<typeof import('@closure/shell-core/core/workbenchWriteGuard')>()),
   withWorkbenchWriteGuard: async (_dir: string, _q: unknown, fn: () => Promise<unknown>) => fn(),
 }));
 

@@ -9,7 +9,7 @@ const { reconcileVectorPayloads, rebuildRegisteredVectorSources, info, warn } = 
 
 vi.mock('../main/db/vectorIntegration', () => ({ reconcileVectorPayloads }));
 vi.mock('../main/db/vectorRebuild', () => ({ rebuildRegisteredVectorSources }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ info, warn }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ info, warn }) }));
 
 import {
   reconcileEmbeddingIndexOnStartup,

@@ -116,11 +116,11 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
   };
 });
 
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../../main/config/modelConfigReaders';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   closeDialogueHostsForProject,
   ensureDialogueHost,

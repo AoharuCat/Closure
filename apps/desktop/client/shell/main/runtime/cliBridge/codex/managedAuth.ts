@@ -19,7 +19,7 @@ import {
   type CodexManagedSecretCodec,
   type StoredManagedAuth,
 } from './managedAuthStore';
-import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../../../platform/adapter/darwin/shellAndProxy';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
 import { AntigravityProxiedHttpsAgent } from '../antigravityProxy';
 
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';

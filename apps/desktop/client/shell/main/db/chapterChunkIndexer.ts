@@ -35,17 +35,17 @@ import {
 import { buildChunkIndexText } from '@closure/shared-contracts/server';
 
 import { vectorWriterDb as getDb } from './vectorIntegration';
-import { getProject, getProjectById } from './projectRepository';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   hasDocumentAdultFrontmatter,
   hasDocumentAuthorOnlyFrontmatter,
   sanitizeIndexableTextForScope,
-} from './settingMd';
+} from '@closure/storage-engine/db/settingMd';
 import { listChapterSummaries } from './worldStateRepository';
-import { getLogger } from '../logger';
-import { readProjectChapterTrackMetadata } from '../core/showcaseExecutionPolicy';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
-import { invalidateSdkNwmProject } from './sdkNwmSchema';
+import { getLogger } from '@closure/shell-core/logger';
+import { readProjectChapterTrackMetadata } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/db/sdkNwmSchema';
 import { readCachedRawProjectYamlWithSha } from '../sync';
 
 function resolveChapterIndexContent(

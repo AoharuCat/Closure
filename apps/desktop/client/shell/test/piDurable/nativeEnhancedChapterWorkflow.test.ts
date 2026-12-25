@@ -59,7 +59,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => transport.config,
 }));
 vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
@@ -72,7 +72,7 @@ vi.mock('../../main/runtime/piDurable/nativeDecisionHttp', async (original) => {
     },
   };
 });
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
 vi.mock('electron', () => ({
@@ -311,9 +311,9 @@ import {
 } from '../../main/runtime/piDurable/dialogueHostRegistry';
 import { createNativeChapterSourceValidator } from '../../main/runtime/nativeChapterSourceReceipt';
 import { readNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb as closeShellDb } from '../../main/db';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from '../rmBestEffort';
 const roots: string[] = [],
   sessions: string[] = [],

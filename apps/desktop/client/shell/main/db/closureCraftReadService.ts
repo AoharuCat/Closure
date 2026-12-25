@@ -17,12 +17,12 @@ import {
   listBundledSkillReferenceDocs,
   listCraftMdFiles,
   normalizeCraftKbLocale,
-} from './craftKbPaths';
-import { normalizeCraftRatingScope, parseCraftMd } from './craftMd';
-import { resolveProjectEffectiveRatingTrack } from '../core/showcaseExecutionPolicy';
-import { isSafePath } from '../core/pathGuard';
-import { stripRestrictedTextBlocks } from '../core/restrictedBlockSanitizer';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/craftKbPaths';
+import { normalizeCraftRatingScope, parseCraftMd } from '@closure/storage-engine/db/craftMd';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler } from '../ipc/toolHandlers/types';
 
 export function refuseNonAuthorCraftPov(

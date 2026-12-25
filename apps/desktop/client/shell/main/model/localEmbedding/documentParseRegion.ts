@@ -16,7 +16,7 @@ import {
   type ScopedEmbeddingResult,
 } from './types';
 import type { EmbeddingResidency } from './owner/factory';
-import { vectorDigest } from '../../db/vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 
 export type DocumentParseEmbeddingNamespace =
   | { kind: 'project'; projectPath: string; workId: string; registryId: string }

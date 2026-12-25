@@ -6,15 +6,15 @@ import path from 'node:path';
 import {
   getLinuxStaticUserBinDirs,
   mergeLinuxPathWithUserBins,
-} from '../../../platform/adapter/linux/shellEnv';
-import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../../platform/adapter/darwin/shellPath';
-import { probeDarwinExternalCliCredentials } from '../../../platform/adapter/darwin/keychainAndPath';
-import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../../../platform/adapter/darwin/shellAndProxy';
-import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../../platform/adapter/sharedProxy';
+} from '@closure/shell-core/platform/adapter/linux/shellEnv';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
+import { probeDarwinExternalCliCredentials } from '@closure/shell-core/platform/adapter/darwin/keychainAndPath';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '@closure/shell-core/platform/adapter/sharedProxy';
 import type {
   ExternalCliCredentialProbe as ClaudeCodeKeychainProbeResult,
   ResolvedSystemProxyInfo,
-} from '../../../platform/adapter/types';
+} from '@closure/shell-core/platform/adapter/types';
 
 const probeClaudeCodeKeychainCredentials = () =>
   process.platform === 'darwin'

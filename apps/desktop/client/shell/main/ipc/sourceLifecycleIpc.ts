@@ -32,7 +32,7 @@ function requireMainFrame(event: IpcMainInvokeEvent): void {
 async function defaultServices(): Promise<SourceLifecycleUiServices> {
   const [producer, locking] = await Promise.all([
     import('../fs/sourceObserver'),
-    import('../fs/projectWriteLock'),
+    import('@closure/storage-engine/fs/projectWriteLock'),
   ]);
   return {
     sources: producer.sourceLifecycleReadPort,

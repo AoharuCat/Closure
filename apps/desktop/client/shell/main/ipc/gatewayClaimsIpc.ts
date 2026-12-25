@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import type { GatewayBlockedClaimDto } from '@closure/shared-contracts';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { assertWritableSafePath } from '../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   listBlockedGatewayClaimsForProject,
   releaseBlockedGatewayClaimForProject,

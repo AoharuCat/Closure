@@ -38,7 +38,7 @@ vi.mock('@closure/desktop-agent', async (importOriginal) => ({
   aggregateFullReport: vi.fn(),
   writeLintChapterLedger: vi.fn(),
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: vi.fn(() => ({})),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -49,15 +49,15 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     ModelResolutionError: class ModelResolutionError extends Error {},
   })),
 );
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: mocks.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
 import { registerLintIpc } from '../../main/ipc/lintIpc';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

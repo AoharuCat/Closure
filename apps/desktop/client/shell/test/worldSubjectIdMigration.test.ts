@@ -25,8 +25,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { migrateWorldSubjectIds } from '../main/db/worldSubjectIdMigration';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { migrateWorldSubjectIds } from '@closure/storage-engine/db/worldSubjectIdMigration';
 import {
   insertWorldCheckpoints,
   listWorldSubjects,
@@ -545,7 +545,9 @@ describe.skipIf(!sqliteUsable)('resolveWorldSubjectIdentity (dogfood R2 #91 写�
   });
 
   it('checkpoint state 内 ref 改写辅助面：rewriteSubjectRefsInValue 精确整串匹配（不伤 prose 子串）', async () => {
-    const { rewriteSubjectRefsInValue } = await import('../main/db/worldSubjectIdMigration');
+    const { rewriteSubjectRefsInValue } = await import(
+      '@closure/storage-engine/db/worldSubjectIdMigration'
+    );
     const value = {
       weapon: 'subject://sword-01',
       note: '提到了 subject://sword-01 的传说', // 内嵌子串——不改

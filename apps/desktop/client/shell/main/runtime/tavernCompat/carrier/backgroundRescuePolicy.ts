@@ -9,7 +9,7 @@ import {
   type TavernSceneKey,
   type TavernTargetModelRef,
 } from '@closure/shared-contracts';
-import { isShowcaseSandboxTarget } from '../../../core/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveRoleArchetype } from '../compiler';
 import {
   BUILTIN_ST_MARKERS,

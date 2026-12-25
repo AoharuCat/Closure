@@ -16,7 +16,7 @@ import {
 import type { PreparedAgyAcpLaunch } from '../main/runtime/cliBridge/antigravityAcpLaunch';
 import { acpAgent, acpMemoryWire } from './antigravityAcpFixture';
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 

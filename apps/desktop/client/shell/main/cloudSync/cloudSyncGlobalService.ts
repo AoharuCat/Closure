@@ -1,22 +1,25 @@
 import path from 'node:path';
 import * as C from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
-import { resolveClosureConfigDir, resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import {
+  resolveClosureConfigDir,
+  resolveClosureDataDir,
+} from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   atomicWriteFileAsync,
   ensureDirAsync,
   existsAsync,
   readBufferOrNullAsync,
   readDirEntriesAsync,
-} from '../fs/asyncAtomicFs';
-import { isSensitiveCustomHeader } from '../config/modelKeyFileReader';
-import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
+import { isSensitiveCustomHeader } from '@closure/shell-core/config/modelKeyFileReader';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   acquireGlobalHindsightDbForRead,
   openGlobalHindsightDb,
   openProjectHindsightDb,
-} from '../runtime/hindsight/store';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
+} from '@closure/storage-engine/runtime/hindsight/store';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import {
   LOCAL_ONLY_PREFERENCE_KEYS,
   assertSafeCloudSyncId,

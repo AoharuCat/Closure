@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { ArtifactStore, RERANK_ARTIFACT_ID } from './localEmbedding/artifactStore';
 import { embeddingRuntimeCatalog } from './localEmbedding/owner/admission';
 import { GTE_MODEL, GTE_REVISION } from './localReranker/catalog';
@@ -12,7 +12,7 @@ import {
   type RerankerAutoEnablePort,
   type RerankerResourcesOptions,
 } from './localReranker/rerankerFacadeHelper';
-import { waitForRerank } from './localReranker/types';
+import { waitForRerank } from '@closure/shell-core/model/localReranker/types';
 import type { EmbeddingSettings } from './embeddingSettings';
 import type {
   RerankerResourceSnapshot as Snapshot,

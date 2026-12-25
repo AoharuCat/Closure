@@ -11,7 +11,7 @@ import {
   resolveLinuxUdsSocketDir,
   secureLinuxUdsSocketFile,
   sweepStaleLinuxUdsSockets,
-} from '../main/platform/adapter/linux/udsAndProc';
+} from '@closure/shell-core/platform/adapter/linux/udsAndProc';
 
 const tempDirs: string[] = [];
 

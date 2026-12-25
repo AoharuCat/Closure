@@ -28,13 +28,13 @@ vi.mock('../main/runtime/nativeChapterSourceReceipt', async (importOriginal) => 
   };
 });
 
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   getDb: vi.fn(),
   isDbOpen: () => true,
 }));
 
-vi.mock('../main/db/projectRepository', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/db/projectRepository')>()),
+vi.mock('@closure/storage-engine/db/projectRepository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/storage-engine/db/projectRepository')>()),
   getProject: vi.fn(() => (mockState.projectId ? { projectId: mockState.projectId } : null)),
 }));
 

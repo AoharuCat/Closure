@@ -14,7 +14,7 @@ import {
   hasActiveDeconWork,
   hasAnyMainProcessActiveWork,
   registerActiveWorkProbe,
-} from '../../main/core/activeWorkRegistry';
+} from '@closure/shell-core/core/activeWorkRegistry';
 
 type InvokeHandler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 

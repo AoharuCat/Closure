@@ -13,7 +13,10 @@ import { toCloudSyncErrorInfo } from '../../main/cloudSync/cloudSyncPolicyGuard'
 import { readLocalSyncState, writeLocalSyncState } from '../../main/cloudSync/portableSyncTree';
 import { CLOUD_SYNC_HINDSIGHT_JSONL_REL_PATH } from '../../main/cloudSync/types';
 import { broadcastCloudSyncEvent } from '../../main/ipc/cloudSyncIpc';
-import { closeAllHindsightDbs, openProjectHindsightDb } from '../../main/runtime/hindsight/store';
+import {
+  closeAllHindsightDbs,
+  openProjectHindsightDb,
+} from '@closure/storage-engine/runtime/hindsight/store';
 import {
   DEFAULT_TEST_SCOPES,
   InMemoryS3Backend,

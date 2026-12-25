@@ -3,8 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME, type NativeReadContext } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../main/db';
-import { allowWritableProjectRoot, revokeWritableProjectRoot } from '../main/core/pathGuard';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
+import {
+  allowWritableProjectRoot,
+  revokeWritableProjectRoot,
+} from '@closure/shell-core/core/pathGuard';
 import {
   resolveSessionAttachmentsForMessage,
   sessionHistoryReadHandler,

@@ -3,7 +3,7 @@ import type { ModelConfig, ResolvedModel, TextGenerationRequest } from '@closure
 import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
 import { resolveModel } from '../../main/runtime/modelGateway/modelResolution';
 
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 const request: TextGenerationRequest = {
   model: 'fixture-model',

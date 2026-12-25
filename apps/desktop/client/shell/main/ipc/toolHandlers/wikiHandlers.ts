@@ -2,10 +2,10 @@
  * Wiki research tool handlers (`wiki_search` / `wiki_read`) over MediaWiki REST/API.
  * Never throws; degrades network/parse failures via mirror fallbacks and friendly summaries.
  */
-import { getLogger } from '../../logger';
-import { emitRuntimeIncident } from '../../observability/incidentSink';
+import { getLogger } from '@closure/shell-core/logger';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { netFetch } from '../../research/netFetch';
-import { assertPublicHttpUrl, EngineGate, urlOrigin } from '../../research/netGuard';
+import { assertPublicHttpUrl, EngineGate, urlOrigin } from '@closure/shell-core/research/netGuard';
 import {
   buildWikiArticleUrl,
   DYNAMIC_WIKI_FARM_DOMAINS,

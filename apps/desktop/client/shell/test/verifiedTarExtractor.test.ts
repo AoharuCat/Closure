@@ -20,7 +20,7 @@ import {
   detectArchiveFormat,
   extractVerifiedArchive,
   extractVerifiedTarArchive,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import {
   OFFICIAL_LLAMA_RUNTIME_MATRIX,
   OFFICIAL_LLAMA_RUNTIME_WIN32_X64,
@@ -28,7 +28,10 @@ import {
   resolveOfficialLlamaRuntimeArtifact,
   resolveOfficialLlamaRuntimeSpec,
 } from '../main/model/localLlama/llamaRuntimeDownloader';
-import { LocalLlamaError, localLlamaCatalogSchema } from '../main/model/localLlama/catalog';
+import {
+  LocalLlamaError,
+  localLlamaCatalogSchema,
+} from '@closure/shell-core/model/localLlama/catalog';
 import {
   FFMPEG_LINUX_ARM64_TAR_XZ_URLS,
   FFMPEG_LINUX_X64_TAR_XZ_URLS,

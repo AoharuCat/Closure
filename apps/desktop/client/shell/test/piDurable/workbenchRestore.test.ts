@@ -1,7 +1,7 @@
 // Actual in-memory native cancellation issuer; no Harness/provider/App/process.
 import { afterEach, expect, it, vi } from 'vitest';
-vi.mock('../../main/db/index', async (original) => {
-  const actual = await original<typeof import('../../main/db/index')>();
+vi.mock('@closure/storage-engine/db', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db')>();
   return {
     ...actual,
     closeDb: () => undefined,

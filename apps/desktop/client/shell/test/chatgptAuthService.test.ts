@@ -17,16 +17,16 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('Configuration lookup is not used by this Main service fixture');
   },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => {
     throw new Error('Global configuration is not used by this Main service fixture');
   },
 }));
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 import type { ChatGPTOAuthDriver } from '../main/auth/chatgpt/piOAuth';
 
 const diagnostics = vi.hoisted(() => vi.fn());
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: diagnostics }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: diagnostics }) }));
 const roots: string[] = [],
   services: ChatGPTService[] = [];
 afterEach(async () => {

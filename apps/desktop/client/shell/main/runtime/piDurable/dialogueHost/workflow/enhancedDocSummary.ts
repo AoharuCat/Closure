@@ -1,11 +1,11 @@
-import { isSafePath } from '../../../../core/pathGuard';
-import { getCraftKbUserDir } from '../../../../db/craftKbPaths';
-import { DOC_SUMMARY_PROMPT } from '../../../../db/docSummary';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
+import { getCraftKbUserDir } from '@closure/storage-engine/db/craftKbPaths';
+import { DOC_SUMMARY_PROMPT } from '@closure/storage-engine/db/docSummary';
 import type {
   DocSummaryIndexPublication,
   DocSummaryNativeContext,
   DocSummaryNativeRouter,
-} from '../../../../db/docSummaryNativeRoute';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import { consumeNativeEnhancedAttempt } from '../../nativeEnhancedAttempts';
 import { nativeEnhancedGoalId, readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
 import {

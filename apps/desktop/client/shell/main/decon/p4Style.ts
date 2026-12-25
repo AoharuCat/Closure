@@ -16,17 +16,17 @@ import {
   deconStatsPayloadSchema,
   isDeconStyleOnlyJob,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   getDeconPassState,
   getDeconProduct,
   listDeconProducts,
   upsertDeconProduct,
   upsertDeconReport,
-} from '../db/closure-decon';
-import { listDeconCanonEntries } from '../db/closure-canon';
+} from '@closure/storage-engine/db/closure-decon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DECON_P4_STYLE_MAX_BUCKETS,
   DECON_P4_STYLE_SAMPLES_TOTAL_CAP,
@@ -61,7 +61,7 @@ import {
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import { resolveJobTargetChapters } from './deconScope';

@@ -1,10 +1,10 @@
-import { resolveClosureDataDir } from '../../../../bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { prepareCraftSummaryPublication } from '../../../../db/closureCraftIndexer';
 import { prepareSettingMdSummaryPublication } from '../../../../db/settingMdIndexer';
 import {
   decrypt as mcpSecretDecrypt,
   encrypt as mcpSecretEncrypt,
-} from '../../../../config/configPathsAndSecrets';
+} from '@closure/shell-core/config/configPathsAndSecrets';
 import { McpProjectService } from '../../../../mcp';
 import { readNativeEnhancedSummaryIntake } from '../../nativeEnhancedSummary';
 import { withNativeEnhancedSolverVisibility } from '../../nativeEnhancedVisibility';

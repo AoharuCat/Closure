@@ -28,12 +28,12 @@ import {
   createAppMenuCallbacks,
   resolveMacosWindowChromeOptions,
 } from './platform/macosWindow';
-import { getHostPlatformAdapter } from './platform/adapter';
+import { getHostPlatformAdapter } from '@closure/shell-core/platform/adapter';
 import { setDefaultDialogMainWindowGetter } from './platform/macosDialog';
 import { attachNativeContextMenu } from './platform/macosContextMenu';
 import { createMacosExternalOpenController } from './platform/macosExternalOpen';
 import { attachPowerMonitorBridge } from './platform/macosDesktopIntegration';
-import { activeChildGroups } from './platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron';
 import path from 'node:path';
 import { existsSync, statSync } from 'node:fs';
@@ -44,7 +44,12 @@ import {
 } from '@closure/desktop-agent';
 import * as desktopAgentHostSeams from '@closure/desktop-agent';
 import { INTERFACE_SCALE_DEFAULT, type ModelConfig } from '@closure/shared-contracts';
-import { getLogger, getLogsDirPath, installGlobalErrorHandlers, closeDesktopLogs } from './logger';
+import {
+  getLogger,
+  getLogsDirPath,
+  installGlobalErrorHandlers,
+  closeDesktopLogs,
+} from '@closure/shell-core/logger';
 import { startObservability, stopObservability } from './observability/runtime';
 import { writeStartupSummary } from './observability/startup';
 import {
@@ -52,18 +57,21 @@ import {
   isAnyProjectHydratingCriticalStage,
 } from './ipc/projectOpenCoordinator';
 import * as showcaseSandboxIpc from './ipc/showcaseSandboxIpc';
-import * as projectRepository from './db/projectRepository';
-import { initProjectsRoot } from './core/pathGuard';
-import { hasActiveDeconWork, hasAnyMainProcessActiveWork } from './core/activeWorkRegistry';
+import * as projectRepository from '@closure/storage-engine/db/projectRepository';
+import { initProjectsRoot } from '@closure/shell-core/core/pathGuard';
+import {
+  hasActiveDeconWork,
+  hasAnyMainProcessActiveWork,
+} from '@closure/shell-core/core/activeWorkRegistry';
 import {
   readUserPreferencesFromDisk,
   setUserPreferencesChangedListener,
   updateUserPreferencesFromMain,
 } from './config/userPreferencesStore';
-import { readModelConfigFromDisk } from './config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from './ipc/configIpc';
 import { updateModelConfigFromMain } from './config/modelConfigWriters';
-import { getModelDir } from './config/configPathsAndSecrets';
+import { getModelDir } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createMainMineruInstallation } from './bootstrap/mineruInstallation';
 import { disposeAgyBridgeRuntime, setProtocolFetch } from '@closure/model-protocols';
 import { createProductionChatGPTAuth } from './auth/chatgpt/production';
@@ -90,7 +98,7 @@ import {
 import { bindMaterialVectorBackfillShutdownSignal } from './db/materialVectorBackfillQueue';
 import type { DocumentParseIndexRead } from './db/documentParseIndexConsumer';
 import type { EmbeddingGlobalIndexCapture } from './model/embeddingSettings';
-import * as dbMod from './db';
+import * as dbMod from '@closure/storage-engine/db';
 import { subscribeProjectSaved } from './sync';
 import { MainFeatureRegistry } from './bootstrap/lazyFeatureRegistry';
 import { createColdStartIdleController } from './bootstrap/coldStartIdleTasks';
@@ -865,7 +873,7 @@ function wireLiveStoryRadarHostProvider(): void {
   ): Promise<boolean> => {
     const resolved = path.resolve(projectPath);
     const { isShowcaseSandboxTarget, resolveProjectEffectiveRatingTrack } = await import(
-      './core/showcaseExecutionPolicy'
+      '@closure/shell-core/core/showcaseExecutionPolicy'
     );
     if (opts?.allowAdult === false || isShowcaseSandboxTarget({ projectPath: resolved }))
       return false;
@@ -907,7 +915,7 @@ function wireLiveStoryRadarHostProvider(): void {
       ] = await Promise.all([
         import('./runtime/piDurable/workbenchDrafts'),
         import('./db/worldStateRepository'),
-        import('./core/restrictedBlockSanitizer'),
+        import('@closure/shell-core/core/restrictedBlockSanitizer'),
         resolveAllowAdult(projectPath, options),
       ]);
       const entries = summarizeWorkbenchDraftsForRadar(projectPath, { limit: 8 });
@@ -934,7 +942,7 @@ function wireLiveStoryRadarHostProvider(): void {
         { collectAdultAssetCardIds },
         allowAdult,
       ] = await Promise.all([
-        import('./db/projectRepository'),
+        import('@closure/storage-engine/db/projectRepository'),
         import('./db/worldStateRepository'),
         import('./ipc/worldIpc'),
         resolveAllowAdult(resolved, options),
@@ -960,9 +968,9 @@ function wireLiveStoryRadarHostProvider(): void {
         { collectAdultAssetCardIds },
         allowAdult,
       ] = await Promise.all([
-        import('./db/projectRepository'),
+        import('@closure/storage-engine/db/projectRepository'),
         import('./db/worldStateRepository'),
-        import('./db/worldCustomTablesRepository'),
+        import('@closure/storage-engine/db/worldCustomTablesRepository'),
         import('./ipc/worldIpc'),
         resolveAllowAdult(resolved, options),
       ]);

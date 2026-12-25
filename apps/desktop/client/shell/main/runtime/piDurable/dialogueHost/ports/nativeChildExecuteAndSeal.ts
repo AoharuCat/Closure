@@ -1,4 +1,4 @@
-import { runWithoutRunPhaseObserver } from '../../../../model/runPhaseContext';
+import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import { assertNativeArcRecipeCurrent } from '../../nativeArcCompletion';
 import { readNativeEnhancedGoalState } from '../../nativeEnhancedGoalStore';
 import { observeNativeResearchDelivery } from '../../nativeResearchManifest';

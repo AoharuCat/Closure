@@ -1,7 +1,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { emitClassifiedTaskFailureIncident } from '../observability/incidentSink';
+import { emitClassifiedTaskFailureIncident } from '@closure/shell-core/observability/incidentSink';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxBilling,
@@ -12,7 +12,7 @@ import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import type {
   DeconApproveReviewResult,
@@ -69,16 +69,23 @@ import {
   listDeconReviews,
   listEffectiveDeconEntitiesWithAudit,
   upsertDeconReview,
-} from '../db/closure-decon';
-import { listDeconCanonEntries } from '../db/closure-canon';
-import { buildChapterHeadings, chapterShortLabel } from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/closure-decon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
+import {
+  buildChapterHeadings,
+  chapterShortLabel,
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   captureGlobalMaterialAuthorizationForMainFrame,
   getMaterialRow,
 } from '../db/materialIndexer';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
-import { getLogger } from '../logger';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DECON_INTERRUPTED_NOTE,
   checkDeconJobFreshness,
@@ -142,8 +149,8 @@ import {
 import { runDeconP6 } from '../decon/p6Craft';
 import { getScopePrefs } from '../imageStudio/communityDictionaryDownloader';
 import { sendDeconProgress } from './deconNotify';
-import { readTaskModelSlots } from '../config/taskModelSlots';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import { readTaskModelSlots } from '@closure/shell-core/config/taskModelSlots';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   coerceDeconBudget,
   coerceDeconCreateInput,
@@ -160,7 +167,7 @@ import {
 } from './deconQueryIpc';
 import { registerDeconEntityOverrideIpc } from './deconEntityOverrideIpc';
 import { registerDeconLocalExportIpc } from './deconLocalExport';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

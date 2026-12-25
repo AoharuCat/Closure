@@ -4,7 +4,7 @@
  * `runtime/piDurable/nativeEnhancedMedia.ts` has zero cycle with `research/visionAnalysis.ts`.
  */
 import { nativeImage } from 'electron';
-import { NATIVE_ORIGINAL_IMAGE_BYTES } from './imagePayloadLimits';
+import { NATIVE_ORIGINAL_IMAGE_BYTES } from '@closure/shell-core/research/imagePayloadLimits';
 
 export type SniffedImageFormat = 'png' | 'jpeg' | 'gif' | 'webp';
 

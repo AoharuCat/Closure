@@ -29,9 +29,9 @@ import {
   type ToolResult,
 } from '@closure/desktop-agent';
 import { setExecuteToolFn } from '../../../agent/src/tool/remote';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import { handleToolExecute } from '../main/ipc/toolExecution';

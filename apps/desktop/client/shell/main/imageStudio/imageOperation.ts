@@ -1,6 +1,6 @@
 import { readImageActionRecord } from './imageOperationRecords';
-import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
-import { emitRuntimeIncident } from '../observability/incidentSink';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
 import { planImageOperation } from './imageOperationPlanning';
 import {
   formatLockedStylePackForPlanning,
@@ -62,14 +62,14 @@ import {
 } from '@closure/shared-contracts/server';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type { CapturedNativeProjectAuthorization } from '../core/nativeProjectAuthority';
-import { assertWithinProject } from '../core/pathGuard';
-import { createSsrfGuardedImageDownloadFetch } from '../net/systemFetch';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { createSsrfGuardedImageDownloadFetch } from '@closure/shell-core/net/systemFetch';
 import { assertImageRuntimeTargetLocalOnly } from './imageLocalOnlyGuard';
-import { withProjectLock } from '../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import {
   importStudioMedia,

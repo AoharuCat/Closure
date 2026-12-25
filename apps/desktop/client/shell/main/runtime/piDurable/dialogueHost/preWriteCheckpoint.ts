@@ -11,8 +11,8 @@ import type {
   EntryId,
   EntryRecord,
 } from '@earendil-works/pi-durable';
-import { flushProjectBackupNowViaHook } from '../../../core/backupHooks';
-import { registerPiDurableHostPorts } from '../../../core/piDurableHostPorts';
+import { flushProjectBackupNowViaHook } from '@closure/shell-core/core/backupHooks';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import {
   canConsumeRefusalRetry,
   consumeRefusalRetry,

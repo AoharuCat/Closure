@@ -36,7 +36,7 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   registerNativeChatgptPlan,
   PLAN_CONTEXT_WINDOW,
@@ -64,7 +64,7 @@ import {
   __setAgentImagePartsCoreForTest,
 } from '../../main/ipc/agentImageParts';
 import { readNativeToolImageDeliveryForProject } from '../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 
 const root = mkdtempSync(join(tmpdir(), 'native-plan-integration-'));
 allowPath(root);

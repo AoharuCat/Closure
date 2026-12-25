@@ -15,7 +15,7 @@ import {
   type MediaEvidence,
 } from '../main/ipc/toolHandlers/craftMediaEvidence';
 import { rmBestEffort } from './rmBestEffort';
-import { createTranscriptRevision } from '../main/research/media/transcriptEvidence';
+import { createTranscriptRevision } from '@closure/shell-core/research/media/transcriptEvidence';
 
 const TEST_HOME = vi.hoisted(() => process.cwd() + '/test-tmp-craft-media-adapter');
 vi.mock('node:os', async (importOriginal) => {

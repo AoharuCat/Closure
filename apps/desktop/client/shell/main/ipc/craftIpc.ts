@@ -23,14 +23,14 @@ import {
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import { createDomainActionRegistrar, executeDomainAction } from '../security/domainAction';
 import { createMainProcessInternalEvent } from '../security/guardedIpc';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import { requireCurrentMainFrame } from './nativeMainFrame';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   isMaterialAdultRestricted,
   isMaterialAuthorizedForContext,
@@ -107,7 +107,7 @@ import {
 import {
   getCraftMergeReview,
   listCraftMergeReviews,
-} from '../db/closureCraftMergeReviewRepository';
+} from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import {
   dismissInterruptedCraftDistill,
   getCraftDistillActiveActionId,
@@ -115,10 +115,14 @@ import {
   listCraftDistillLedgers,
   listInterruptedCraftDistillRows,
   reconcileOrphanRunningDistills,
-} from '../db/closureCraftDistillRepository';
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getProject, getProjectById, listProjects } from '../db/projectRepository';
-import { getLogger } from '../logger';
+import {
+  getProject,
+  getProjectById,
+  listProjects,
+} from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import { mediaTeachingFromNewClaim } from './toolHandlers/craftMediaEvidence';
 import { registerHindsightMemoryIpc } from './hindsightMemoryIpc';
 

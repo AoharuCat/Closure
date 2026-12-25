@@ -66,15 +66,18 @@ import {
   upsertCraftDistillLedger,
   getCraftDistillLedger,
   listCraftDistillLedgers,
-} from '../main/db/closureCraftDistillRepository';
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
 import {
   getCraftMergeReview,
   insertCraftMergeReview,
   listCraftMergeReviews,
   markCraftMergeReviewResolved,
-} from '../main/db/closureCraftMergeReviewRepository';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { floatArrayToBuffer, EMBED_DIM } from '../main/db/closureIndexer';
 
 let sqliteUsable = true;

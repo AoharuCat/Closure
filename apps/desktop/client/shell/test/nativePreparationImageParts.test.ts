@@ -14,7 +14,7 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@closure/model-protocols')>()),
   generateText: mocks.rawGenerate,
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => mocks.logger }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => mocks.logger }));
 
 import {
   __clearImageRelayCacheForTest,

@@ -11,8 +11,12 @@ import type {
   Material,
 } from '@closure/shared-contracts';
 import { deconArcsPayloadSchema, deconStatsPayloadSchema } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import { getDeconPassState, getDeconProduct, upsertDeconProduct } from '../db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  getDeconPassState,
+  getDeconProduct,
+  upsertDeconProduct,
+} from '@closure/storage-engine/db/closure-decon';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,

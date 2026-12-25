@@ -20,8 +20,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only` },
 }));
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   LocalOnlyModelBlockedError,
   assertRefLocalForProject,

@@ -1,6 +1,6 @@
-import { allowPath } from '../../main/core/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 // Actual native original intake/tool/entries/claim/child budget; external calls/config/auth wholly mocked.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +27,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 const config = vi.hoisted(() => ({ baseUrl: 'http://owned.invalid' }));

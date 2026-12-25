@@ -18,7 +18,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('should not be called');
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: () => undefined, info: () => undefined }),
 }));
 

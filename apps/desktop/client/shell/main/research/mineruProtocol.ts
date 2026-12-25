@@ -7,7 +7,7 @@ import {
   type MineruSupportedLocalVersion,
 } from '@closure/shared-contracts';
 import { netFetch, readBodyWithCap } from './netFetch';
-import { assertPublicHttpUrl } from './netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 export const MINERU_HOSTED_ORIGIN = 'https://mineru.net';
 const JSON_CAP = 8 * 1024 * 1024;

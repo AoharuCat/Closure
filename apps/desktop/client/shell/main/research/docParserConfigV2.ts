@@ -28,9 +28,9 @@ import {
   type DocParserV2View,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { getModelDir } from '../config/configPathsAndSecrets';
-import { getLogger } from '../logger';
-import { assertNoSecretLeakInDto } from '../security/strictSecretVault';
+import { getModelDir } from '@closure/shell-core/config/configPathsAndSecrets';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import { documentParserLocalCapability } from './documentParserRuntime';
 import {
   clearMineruDiskTierCache,

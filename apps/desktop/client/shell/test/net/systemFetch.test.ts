@@ -22,6 +22,19 @@ const electronNetState = vi.hoisted(() => ({
     | undefined,
 }));
 
+import { registerHostElectronNetApis } from '@closure/shell-core/core/hostNetPort';
+
+registerHostElectronNetApis(() => ({
+  net: {
+    get fetch() {
+      return electronNetState.fetch;
+    },
+    get request() {
+      return electronNetState.request;
+    },
+  } as never,
+}));
+
 vi.mock('electron', () => ({
   net: {
     get fetch() {
@@ -51,7 +64,7 @@ vi.mock('../../main/model/localReranker/catalog', async () => {
   };
 });
 
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 
@@ -60,10 +73,10 @@ import {
   createElectronNetRequestFetch,
   resolveSystemFetch,
   systemFetch,
-} from '../../main/net/systemFetch';
+} from '@closure/shell-core/net/systemFetch';
 import { ArtifactStore, RERANK_ARTIFACT_ID } from '../../main/model/localEmbedding/artifactStore';
-import { assertPublicHttpUrl } from '../../main/research/netGuard';
-import { VerifiedArtifactDownloader } from '../../main/tools/verifiedArtifactDownloader';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
+import { VerifiedArtifactDownloader } from '@closure/shell-core/tools/verifiedArtifactDownloader';
 
 const offlinePublicUrlGuard = (targetUrl: string, signal?: AbortSignal) =>
   assertPublicHttpUrl(targetUrl, [], async () => ['93.184.216.34'], signal);

@@ -2,7 +2,7 @@ import { type WorldFieldEvidenceProjection } from '@closure/shared-contracts';
 import { worldFieldEvidenceProjectionSchema } from '@closure/shared-contracts/server';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import path from 'node:path';
 import {
   estimateTextTokens,
@@ -40,10 +40,10 @@ import {
 } from '../runtime/piDurable/workbenchRecallRead';
 import { queryStoryHandler, queryRelationsHandler } from './toolHandlers/closureHandlers';
 import { queryWorldStateHandler } from './toolHandlers/worldStateHandlers';
-import { RetrievalQuerySession } from '../db/retrievalQuerySession';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { expandEvidence } from '../db/retrievalEvidenceAssembly';
-import { getProject } from '../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readChapterSourceChecked } from '../db/chapterChunkIndexer';
 import type { ToolHandler, ToolHandlerContext } from './toolHandlers/types';
 

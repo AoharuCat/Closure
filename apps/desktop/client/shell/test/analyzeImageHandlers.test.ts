@@ -68,12 +68,12 @@ vi.mock('../main/db/closureIndexer', () => ({ reindexAll }));
 vi.mock('../main/db/closureCraftIndexer', () => ({ reindexAllCraft }));
 vi.mock('../main/db/assetCardsIndexer', () => ({ reindexAssetCards }));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({ getProjectById, getProject }));
-vi.mock('../main/db/index', () => ({ getDb }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProjectById, getProject }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 vi.mock('../main/research/visionAnalysis', () => ({ runVisionAnalysis }));
 
-import { SsrfBlockedError } from '../main/research/netGuard';
+import { SsrfBlockedError } from '@closure/shell-core/research/netGuard';
 import type { VisionAnalysisResult } from '../main/research/visionAnalysis';
 import {
   ANALYZE_IMAGE_MAX_DOWNLOAD_BYTES,

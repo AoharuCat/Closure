@@ -38,9 +38,9 @@ vi.mock('electron', async () => {
     shell: {},
   };
 });
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import { captureAuthorizedNativeProject } from '../main/core/nativeProjectAuthority';
 import {

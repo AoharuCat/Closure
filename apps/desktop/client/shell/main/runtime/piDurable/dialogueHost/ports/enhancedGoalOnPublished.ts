@@ -1,21 +1,21 @@
-import { readNativeConsumedFile } from '../../../../fs/nativeConsumedFiles';
-import { isProjectLockHeld, withProjectLock } from '../../../../fs/projectWriteLock';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   reportProjectDocumentSaved,
   resolveProjectWorkIdentity,
   sourceLifecycleReadPort,
 } from '../../../../fs/sourceObserver';
-import { getLogger } from '../../../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   computeCompositeShardedSha256,
   resolveCanonShardPath,
   splitProjectDocumentIntoShards,
   writeDirtyShardsSync,
-} from '../../../../sync/projectCanonShards';
+} from '@closure/storage-engine/sync/projectCanonShards';
 import {
   readProjectDocumentRecordSync,
   readProjectDocumentSnapshotSync,
-} from '../../../../sync/projectShardedReader';
+} from '@closure/storage-engine/sync/projectShardedReader';
 import { invalidateParsedProjectDocumentCache } from '../../../../sync';
 import {
   nativeChapterCandidateMutation,

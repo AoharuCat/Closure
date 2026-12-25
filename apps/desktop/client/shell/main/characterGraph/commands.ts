@@ -31,17 +31,17 @@ import type {
   GraphCharacterAdmissionCommand,
   CardRelationsReadResult,
 } from '@closure/shared-contracts/contracts/character-graph-bridge';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { reindexRelationGraph } from '../db/relationIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { assertSafePath, normalizeProjectKey } from '../core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
-import { BYTE_LIMIT } from '../fs/nativeConsumedFiles';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { BYTE_LIMIT } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
@@ -56,7 +56,7 @@ import {
   NATIVE_TOOL_PRODUCER_REVISION,
   type NativeToolProducer,
 } from '../runtime/piDurable/nativeOperationTool';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
 import { filterCardsAndGraphForRatingTrack, graphProjectSourceRevision } from './context';
 import { createDefaultGraphLayout, readCharacterGraphIdentityState } from './readonlyGraphState';

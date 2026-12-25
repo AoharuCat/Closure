@@ -16,9 +16,9 @@ const { getProject, listChapterSummaries, loadProject, warn } = vi.hoisted(() =>
 vi.mock('electron', () => ({
   app: { getPath: (_: string) => '/tmp', isPackaged: false },
 }));
-vi.mock('../main/db/projectRepository', () => ({ getProject }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProject }));
 vi.mock('../main/db/worldStateRepository', () => ({ listChapterSummaries }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn }) }));
 vi.mock('../main/sync', () => ({ loadProject }));
 
 import {

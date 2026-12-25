@@ -45,13 +45,13 @@ import {
   ensureDirAsync,
   readBufferOrNullAsync,
   readTextOrNullAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import type {
   BookDistributionProfile,
   DistributionMode,
@@ -76,10 +76,10 @@ import {
   resolveTaskModel,
   writeLintChapterLedger,
 } from '@closure/desktop-agent';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { runOptionalDecision } from '../model/optionalDecisionRunner';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
-import { ModelResolutionError } from '../core/modelResolutionPort';
+import { ModelResolutionError } from '@closure/shell-core/core/modelResolutionPort';
 import { resolveModel } from '../runtime/modelGateway/modelResolution';
 import {
   deriveOneShotRequestId,
@@ -89,14 +89,14 @@ import {
 } from '../runtime/piDurable/nativeOneShotRouting';
 import { resolveOrdinaryRunPlan } from '../runtime/piDurable/dialogueHostRegistry';
 import { randomUUID } from 'node:crypto';
-import { assertSafePath, assertWritableSafePath } from '../core/pathGuard';
-import { decodeFileToUtf8 } from '../fs/decodeText';
-import { withProjectLock } from '../fs/projectWriteLock';
+import { assertSafePath, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   commitChapterWriteUnlocked,
   emitChapterDiskWrittenEffects,
 } from '../fs/chapterCommitKernel';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 interface IpcChapterLintRoutingOptions {
   bookDistributionProfile?: BookDistributionProfile;
   distributionMode?: DistributionMode;

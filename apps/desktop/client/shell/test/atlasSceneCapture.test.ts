@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 // Pure external-authority contract fixture; this file opens no native database
 // and makes no native publisher/source qualification claim.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 import {
   AtlasService,
   applyAtlasCommand,

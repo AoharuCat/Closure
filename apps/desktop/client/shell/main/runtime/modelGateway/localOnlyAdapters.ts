@@ -6,7 +6,7 @@ import type {
   ResolvedModel,
 } from '@closure/shared-contracts';
 import { isCliProtocol } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveEnhancedSafetyFallbackModelRef } from '../piDurable/nativeEnhancedSafetyFallback';
 import {
   TavernRefusalInterceptedError,

@@ -39,7 +39,7 @@ vi.mock('electron', () => ({
   },
   net: { fetch: vi.fn() },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 import {
   buildMediaWikiParseHtmlUrl,
@@ -80,7 +80,7 @@ import {
   buildSearchBoostEngineRegistry,
   resetExaFreeSessionForTests,
 } from '../main/research/searchBoostEngines';
-import { EngineGate, createSearchResultCache } from '../main/research/netGuard';
+import { EngineGate, createSearchResultCache } from '@closure/shell-core/research/netGuard';
 import {
   WIKI_SITE_PRESETS,
   buildWikiArticleUrl,

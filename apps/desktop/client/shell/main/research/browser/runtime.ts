@@ -13,7 +13,7 @@ import {
   type BrowserOwner,
   type BrowserSessionView,
 } from '@closure/shared-contracts/contracts/browser-research';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { resolveResearchBrowserExecutable } from '../managedTools';
 import {
   BrowserTerminationError,

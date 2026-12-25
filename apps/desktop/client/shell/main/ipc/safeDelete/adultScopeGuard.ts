@@ -6,18 +6,21 @@ import {
   type DeleteTarget,
 } from '@closure/shared-contracts';
 import type { AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { assertWithinProject } from '../../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../../core/restrictedBlockSanitizer';
-import { buildProjectChapterTrackMap } from '../../core/showcaseExecutionPolicy';
-import { getDb } from '../../db';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
-import { findVisualAssetByRelativePath, getVisualAsset } from '../../db/visualRegistryRepository';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getDb } from '@closure/storage-engine/db';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import {
+  findVisualAssetByRelativePath,
+  getVisualAsset,
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { readTextOrNullAsync } from '../../fs/asyncAtomicFs';
+import { readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
 import type { StudioState } from '../../imageStudio/store';
 import { hasDeepInquirySqliteAsync, hasSqliteTable } from './typesAndSchemas';
 

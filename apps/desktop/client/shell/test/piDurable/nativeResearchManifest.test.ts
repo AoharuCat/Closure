@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   type ModelRef,
   type NativeReadContext,
@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.APPDATA!, isPackaged: false },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -71,9 +71,9 @@ vi.mock('../../main/ipc/toolHandlers/researchArchiveRead', async (importOriginal
 import { setTaskSlotResolver } from '@closure/desktop-agent';
 import { registry } from '../../../../agent/src/tool/registry';
 import { buildAmmoText, fetchAmmoViaTools } from '../../../../agent/src/nodes/research-verifier';
-import { allowPath } from '../../main/core/pathGuard';
-import { ensureProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db/index';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../../main/ipc/toolHandlers/arcLedgerHandlers';
 import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';

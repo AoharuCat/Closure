@@ -48,10 +48,10 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
     throw new Error('TEST fixture never captures browser research parent');
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no credential encryption');
   },
@@ -61,7 +61,7 @@ vi.mock('../../main/config/configPathsAndSecrets', () => ({
 }));
 // Same admitted composition-fixture Git adapter as the frozen Arc suite. The
 // actual native checkpoint path runs; this suite makes no Git acceptance claim.
-vi.mock('../../main/fs/gitOperations', () => ({
+vi.mock('@closure/storage-engine/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -79,11 +79,11 @@ import {
 import { registry } from '../../../../agent/src/tool/registry';
 import { executeChainToolCall } from '../../../../agent/src/gateway';
 import { closeDb as closeAgentDb } from '../../../../agent/src/agent/persistence';
-import { closeDb, getDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { listLatestArcSummaries } from '../../main/db/arcSummaryRepository';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import {
   captureNativeManualChapterAction,

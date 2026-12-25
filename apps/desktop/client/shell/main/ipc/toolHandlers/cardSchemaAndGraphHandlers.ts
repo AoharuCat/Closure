@@ -33,24 +33,28 @@ import {
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import { onFieldEdited } from '../../sync';
 import { commitPreparedFieldEdit } from './nativeCreativeFieldApply';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,
   readNativeChapterProjectDocumentWithSha,
   type NativeChapterSourceMutation,
 } from '../../runtime/nativeChapterSourceReceipt';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied, effectNoOp } from './effectEvidence';
 import { relationshipGraphUpdateInputSchema } from './relationshipGraphSchemas';
 import {
   isRestrictedJsonRecord,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { isAuthoritativeDualTrackHybridProject } from './writingRulesAndBatchHandlers';
 import type { ToolHandler } from './types';
 

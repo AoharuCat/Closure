@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -39,9 +39,9 @@ import {
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { allowPath } from '../main/core/pathGuard';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { episodeOutlinesSchema } from '@closure/shared-contracts';
 const hosts: ClosureDialogueHost[] = [];
 afterEach(async () => {

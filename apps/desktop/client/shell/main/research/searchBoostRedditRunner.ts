@@ -2,7 +2,7 @@
  * collector (db746603); host transport, comments and deletion rules are Closure
  * code. No code/assets/prompts from the unlicensed reference repositories. */
 import { DEFAULT_SEARCH_CONFIG, type SearchConfig } from '@closure/shared-contracts';
-import { EngineGate, LruTtlCache } from './netGuard';
+import { EngineGate, LruTtlCache } from '@closure/shell-core/research/netGuard';
 import { readSearchConfig } from './searchConfig';
 import { netFetch } from './netFetch';
 import {

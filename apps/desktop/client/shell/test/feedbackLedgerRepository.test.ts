@@ -23,12 +23,12 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   readEpisodeFeedback,
   readFeedbackLedger,
   upsertFeedbackLedger,
-} from '../main/db/feedbackLedgerRepository';
+} from '@closure/storage-engine/db/feedbackLedgerRepository';
 
 // better-sqlite3 ABI gate (mirror worldStateRepository.test.ts): skip the SQL suite
 // instead of failing when the native addon cannot load under plain-Node vitest.

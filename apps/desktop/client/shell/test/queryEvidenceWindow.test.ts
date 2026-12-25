@@ -13,10 +13,13 @@ import {
   type EntryHit,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { reindexChapter, chapterEntryId } from '../main/db/chapterChunkIndexer';
 import { reindexCraftDoc } from '../main/db/closureCraftIndexer';
-import { _setBundledSkillsDirForTest, getCraftKbUserDir } from '../main/db/craftKbPaths';
+import {
+  _setBundledSkillsDirForTest,
+  getCraftKbUserDir,
+} from '@closure/storage-engine/db/craftKbPaths';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 const fixture = vi.hoisted(() => ({ home: process.env.TEMP ?? '' }));
@@ -33,11 +36,11 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { retrievalEvidenceWindow } from '../main/db/retrievalEvidenceWindow';
 import { queryStoryHandler, formatHitsForLlm } from '../main/ipc/toolHandlers/closureHandlers';
 import {

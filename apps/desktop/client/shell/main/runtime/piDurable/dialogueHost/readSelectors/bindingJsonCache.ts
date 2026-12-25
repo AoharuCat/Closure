@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Json } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readRunBudgetFromBindingJson } from '../../runBudget';
 
 export type CachedBindingJsonEntry = {

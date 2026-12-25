@@ -32,8 +32,8 @@ vi.mock('../main/runtime/modelGateway/modelResolution', async (importOriginal) =
   };
 });
 
-vi.mock('../main/net/systemFetch', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/net/systemFetch')>();
+vi.mock('@closure/shell-core/net/systemFetch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/net/systemFetch')>();
   return {
     ...actual,
     systemFetch: (input: unknown, init?: unknown) => state.fetch(input, init),
@@ -53,8 +53,8 @@ import {
   type ClosureDialogueHost,
 } from '../main/runtime/piDurable/dialogueHost';
 import { nativeDialoguePorts } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { setGenerationUsageSink } from '@closure/model-protocols';
 
 const root = mkdtempSync(join(tmpdir(), 'google-native-model-gate-'));

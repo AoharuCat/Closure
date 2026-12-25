@@ -6,7 +6,7 @@ import {
   VECTOR_POLICIES,
   vectorIntegrationDescriptor,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
@@ -16,7 +16,7 @@ import {
   type CraftKbRatingScope,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { requireModelResolutionPort } from '../core/modelResolutionPort';
+import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
 import { vectorWriterDb as getDb } from './vectorIntegration';
 import { EMBED_DIM } from './closureIndexer';
 import {
@@ -25,28 +25,28 @@ import {
   isNativeSummaryControlError,
   resolveDocSummary,
   type ResolvedDocSummary,
-} from './docSummary';
+} from '@closure/storage-engine/db/docSummary';
 import type {
   DocSummaryIndexBaseline,
   DocSummaryIndexPublication,
   DocSummaryNativeContext,
   DocSummaryTarget,
-} from './docSummaryNativeRoute';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
 import {
   parseCraftMd,
   extractCraftName,
   deriveCraftId,
   normalizeCraftRatingScope,
-} from './craftMd';
+} from '@closure/storage-engine/db/craftMd';
 import {
   getActiveCraftKbLocale,
   getBundledCraftRatingScopes,
   listCraftMdFiles,
-} from './craftKbPaths';
+} from '@closure/storage-engine/db/craftKbPaths';
 // E10.2b Wave 2（F-05）：reindexAllCraft 末尾串接卡 sweep。单向依赖（卡 repository 不 import
 // 本模块——dim 读取走 craftVecDim leaf，见该文件头注记）。
 import { reindexAllCards } from './closureCraftCardRepository';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * Global craft KB reindex indexer (ADR-3 / Story 2.1). Mirrors `closureIndexer`

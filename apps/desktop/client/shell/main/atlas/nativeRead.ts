@@ -6,8 +6,8 @@ import {
   type ActualTimeRead,
   type AcceptedPatchTimeWork,
 } from '../narrativeTime/acceptedPatchTimes';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
-import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { createAtlasHistoricalQualification } from './qualification';
 import type { ReadScope, AuthorityRef } from '@closure/shared-contracts/atlas';
 import type { AtlasBindingRead } from './bindingTargets';

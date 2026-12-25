@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { LOCAL_EXECUTE_PENDING_LIMIT } from '../../../core/localResources';
+import { LOCAL_EXECUTE_PENDING_LIMIT } from '@closure/shell-core/core/localResources';
 import { MAX_RETAINED_RGB_BYTES } from '../recipe';
 import { LocalEmbeddingError } from '../types';
 import { GTE_GRAPH_BYTES } from './rerankProxy';

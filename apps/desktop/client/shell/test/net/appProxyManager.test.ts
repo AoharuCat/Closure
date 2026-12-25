@@ -10,7 +10,7 @@ import {
   resolveHttpProxyAuthForChallenge,
   testProxyConnection,
   type ElectronSessionProxyLike,
-} from '../../main/net/appProxyManager';
+} from '@closure/shell-core/net/appProxyManager';
 import { resolveYtDlpProcessEnv } from '../../main/research/media/publicVideoIngest';
 
 describe('appProxyManager global proxy orchestration, 407 auth, SOCKS5 bridge, and isolated probe', () => {

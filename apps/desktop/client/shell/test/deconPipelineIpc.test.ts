@@ -57,8 +57,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   carryoverDeconChapterFacts,
   computeChapterContentHash,
@@ -78,8 +78,8 @@ import {
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconReview,
-} from '../main/db/closure-decon';
-import { ensureDeconSchemaMigrations } from '../main/db/closureDeconMigrations';
+} from '@closure/storage-engine/db/closure-decon';
+import { ensureDeconSchemaMigrations } from '@closure/storage-engine/db/closureDeconMigrations';
 import {
   captureNativeOperation,
   readNativeOperationCapture,
@@ -90,8 +90,8 @@ import { prepareDeconNativeOperation } from '../main/decon/deconNativeOperation'
 import { installDeconLlmCore } from '../main/decon/deconLlmCore';
 // namespace 面：CR-12 用 vi.spyOn 模拟闸门行初始化中途失败（mirror closureChainIpc 对
 // projectWriteLock 的 spyOn 先例——Vite transform 下具名导入经同一模块对象路由，spy 可拦截）。
-import * as closureDeconDb from '../main/db/closure-decon';
-import { listDeconCanonEntries } from '../main/db/closure-canon';
+import * as closureDeconDb from '@closure/storage-engine/db/closure-decon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import { estimateDeconCost } from '../main/decon/deconBudget';
 import { reconcileStaleDeconJobsOnStartup } from '../main/decon/deconJob';

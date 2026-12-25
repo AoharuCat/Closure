@@ -20,7 +20,7 @@ import {
   type OptionalLocalVisualToolId,
   type VisualPosterExportSpec,
 } from '@closure/shared-contracts';
-import { activeChildGroups } from '../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import {
   resolveInstalledUpscalerExecutable,
   validateOptionalVisualToolExecutablePath,
@@ -32,10 +32,10 @@ import {
   type LinuxVulkanPrecheckDeps,
   type VulkanPrecheckStatus,
 } from './linuxVulkanPrecheck';
-import { bindVisualAssetUse } from '../db/visualRegistryRepository';
-import { withProjectLock } from '../fs/projectWriteLock';
+import { bindVisualAssetUse } from '@closure/storage-engine/db/visualRegistryRepository';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { reportProjectDocumentSaved } from '../fs/sourceObserver';
-import { assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { loadProject, saveProject } from '../sync';
 import {
   encodeRawPixelsToPng,

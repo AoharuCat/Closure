@@ -29,16 +29,16 @@ import {
   type OutlineV2Action,
 } from '@closure/shared-contracts';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { resolveBoundedAuthorConstraint } from './authorReferenceRead';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   collectProjectAdultIsolationScope,

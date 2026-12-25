@@ -8,7 +8,7 @@ import {
 } from '@closure/shared-contracts';
 import { STUDIO_STATE_RELATIVE } from '../imageStudio/store';
 import type { MilestoneCheckpointResult } from './milestoneCheckpointService';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import type {
   TrashBackedUpFile,
   TrashBackedUpSqliteTableRows,

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createEmptyProjectDocument, loadProject, saveProject } from '../main/sync';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { arcRegistrySchema, estimateTextTokens } from '@closure/shared-contracts';
 import { researchArchiveDependencySchema } from '@closure/shared-contracts/server';
 import type {
@@ -244,7 +244,7 @@ vi.mock('../../../agent/src/nodes/chapter-chain', async (original) => {
     },
   };
 });
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -295,9 +295,9 @@ import {
 } from '../../../agent/src/nodes/writer-node';
 import type { CreateNativeAgentLoopSession } from '../../../agent/src/nodes/native-agent-loop';
 import type { RunSnapshot } from '../../../agent/src/contracts/run';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { closeDb, getDb } from '../main/db/index';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { queryArcHandler } from '../main/ipc/toolHandlers/arcLedgerHandlers';
 import {
   captureNativeAuthorOperation,
@@ -315,7 +315,7 @@ import {
 } from '../main/db/mentionSourceQualification';
 import { NarrativeReadScope } from '../main/db/narrativeReadQualification';
 import { NativeResearchManifestCapture } from '../main/runtime/piDurable/nativeResearchManifest';
-import { readMentionBasisJson } from '../main/db/mentionLedgerRepository';
+import { readMentionBasisJson } from '@closure/storage-engine/db/mentionLedgerRepository';
 import { captureNativeOrdinarySource } from '../main/runtime/piDurable/nativeOrdinarySource';
 import {
   readNativeChapterProjectDocument,

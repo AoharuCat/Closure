@@ -11,8 +11,8 @@ import {
   createRemoteEmbeddingProvider,
   normalizeRemoteEmbeddingDescriptor,
 } from '../main/model/remoteEmbeddingProvider';
-import { RetrievalQuerySession } from '../main/db/retrievalQuerySession';
-import { createLocalResources } from '../main/core/localResources';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import type { EmbeddingRequestContext } from '../main/model/localEmbedding/types';
 
 const { directory, isolatedHome } = vi.hoisted(() => {
@@ -58,12 +58,12 @@ const provider = (selected = model, revision = 'remote-v1', dimension = 1536, cu
     assertCurrent: current,
   });
 let vectors: typeof import('../main/db/vectorIntegration');
-let db: ReturnType<typeof import('../main/db/index')['getDb']>;
-let closeDb: typeof import('../main/db/index')['closeDb'];
+let db: ReturnType<typeof import('@closure/storage-engine/db')['getDb']>;
+let closeDb: typeof import('@closure/storage-engine/db')['closeDb'];
 let previousHome: string | undefined;
 let previousUserProfile: string | undefined;
-let registry: typeof import('../main/db/projectRepository');
-let assets: typeof import('../main/db/assetRepository');
+let registry: typeof import('@closure/storage-engine/db/projectRepository');
+let assets: typeof import('@closure/storage-engine/db/assetRepository');
 let writer: typeof import('../main/db/closureIndexer');
 let a: string;
 let b: string;
@@ -132,13 +132,13 @@ beforeAll(async () => {
     usage.push(record);
   });
   vectors = await import('../main/db/vectorIntegration');
-  const dbMod = await import('../main/db/index');
+  const dbMod = await import('@closure/storage-engine/db');
   db = dbMod.getDb();
   closeDb = dbMod.closeDb;
-  registry = await import('../main/db/projectRepository');
-  const { allowPath } = await import('../main/core/pathGuard');
+  registry = await import('@closure/storage-engine/db/projectRepository');
+  const { allowPath } = await import('@closure/shell-core/core/pathGuard');
   allowPath(directory);
-  assets = await import('../main/db/assetRepository');
+  assets = await import('@closure/storage-engine/db/assetRepository');
   writer = await import('../main/db/closureIndexer');
   for (const id of ['a', 'b']) {
     const project = path.join(directory, `作品${id}`);

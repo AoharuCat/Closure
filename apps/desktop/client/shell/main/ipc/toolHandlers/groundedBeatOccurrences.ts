@@ -18,9 +18,9 @@ import { readEvidenceBudgetSchema } from '@closure/shared-contracts/agent-tools'
 import { chapterFinalSourceText } from '@closure/shared-contracts/server';
 import { NarrativeReadScope } from '../../db/narrativeReadQualification';
 import { qualifySource, resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { readChapterSourceChecked } from '../../db/chapterChunkIndexer';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readNativeManualChapterDetached } from '../../runtime/piDurable/nativeManualChapterRead';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../runtime/piDurable/nativeSessionPresentationWitness';
 import {

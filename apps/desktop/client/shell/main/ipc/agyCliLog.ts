@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { bridgeHomeDirFor } from '@closure/model-protocols';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── agy CLI 日志观测（09-19 agy 工具面修复批 W3 · R9）──
 //
@@ -15,7 +15,7 @@ import { getLogger } from '../logger';
 // 纯函数复算。**绝不加 `--log-file`**：实测它与默认落点互斥（传了它假宿的 log/ 与 cli.log
 // 都不创建），而桥 spawn 的 cwd 是进程池 mkdtemp、进程退出即删——加了反而把日志弄丢，且
 // 逐进程唯一路径否则重试/降级重跑会原地清掉证据。
-// 证据：`.trellis/tasks/09-19-agy-toolface-fix-batch/research/agy-log-observability-channel.md`
+// (see AGY log observability channel design notes)
 // §1/§2/§3。
 //
 // 锚点纪律（宽行号 + 窄文案）：行号随 agy 版本必然漂移（同一行文案 09-12 是 `:32`、09-19 是

@@ -85,7 +85,7 @@ import {
   deleteMaterialRows,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { ensureGlobalMaterialChunkSchemaAndMigrate } from '../main/db/globalMaterialChunkMigrations';
+import { ensureGlobalMaterialChunkSchemaAndMigrate } from '@closure/storage-engine/db/globalMaterialChunkMigrations';
 import {
   LARGE_MATERIAL_DEFER_VECTOR_CHUNK_THRESHOLD,
   bindMaterialVectorBackfillShutdownSignal,
@@ -101,13 +101,16 @@ import {
   getCurrentCraftVecDim,
   scanAndReindexCraftKb,
 } from '../main/db/closureCraftIndexer';
-import { listCatalogEntries } from '../main/db/catalogRepository';
+import { listCatalogEntries } from '@closure/storage-engine/db/catalogRepository';
 import { EMBED_DIM, ensureEntryVecDim, getCurrentVecDim } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   __clearMaterialLLMCoreForTest,
   MATERIAL_ALLOWED_EXTENSIONS,

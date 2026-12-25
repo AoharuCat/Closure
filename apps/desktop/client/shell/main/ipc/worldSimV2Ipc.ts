@@ -17,7 +17,7 @@ import type {
   WorldSimTickScheduler,
 } from '@closure/desktop-agent';
 import * as desktopLocalBff from '../sync';
-import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 import { assertLocalOnlyPrimary } from '../runtime/modelGateway/localOnlyAdapters';
 import {
   WORLD_SIM_SCENE_AGENDA_SUBTEXTS_MAX_CHARS,
@@ -83,10 +83,16 @@ import {
   type WorldSimV2SetAutonomyModeResult,
 } from '@closure/shared-contracts';
 import { readAtlasDocument, type AtlasWorkspace } from '@closure/shared-contracts/atlas';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import { loadReadonlyTemporalFactsForWorldSim } from '../db/projectLedgerTemporalLag';
-import { getProject, SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { getCustomWorldTable, listCustomWorldTables } from '../db/worldCustomTablesRepository';
+import {
+  getProject,
+  SHOWCASE_SANDBOX_PROJECT_ID,
+} from '@closure/storage-engine/db/projectRepository';
+import {
+  getCustomWorldTable,
+  listCustomWorldTables,
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   captureWorldSimPreTickSnapshot,
   commitSimTick,
@@ -112,15 +118,15 @@ import {
   listWorldSlices,
   parseEpisodeIdFromSliceId,
 } from '../db/worldStateRepository';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   createMilestoneCheckpoint,
   type MilestoneCheckpointResult,
 } from './milestoneCheckpointService';
 import { createDomainActionRegistrar, type DomainActionContext } from '../security/domainAction';
-import { readCardSchemaOptionalSync } from '../db/cardSchemaReader';
-import { sendWorldChanged } from '../core/worldNotify';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   isEnhancedSafetyRefusalSignal,
   resolveEnhancedSafetyFallbackModelRef,
@@ -133,7 +139,7 @@ import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
   resolveSenderWatchedProjectDirSafe,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   guardWorldSimCommitPayload,
   resolveCanonMemoryPolicyForTarget,
@@ -141,7 +147,7 @@ import {
 import {
   hasAdultRestrictedTextContent,
   pruneRestrictedJsonValue,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 // ── 变更推送（按窗 watchedDir 定向推送，best-effort 绝不阻写路径）──
 
 export interface WorldSimV2ChangedEvent {

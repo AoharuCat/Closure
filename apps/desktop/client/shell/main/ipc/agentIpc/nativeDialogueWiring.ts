@@ -5,7 +5,7 @@ import {
   type NativeDialoguePorts,
   type PlanWorldBackfillPort,
 } from '@closure/shared-contracts';
-import { runWithoutRunPhaseObserver } from '../../model/runPhaseContext';
+import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import { readCliBridgeConsent } from '../../runtime/cliBridge/consent';
 import {
   getCliProviderAdapter,

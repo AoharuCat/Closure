@@ -19,10 +19,10 @@ import {
   type InquiryGenrePreset,
   type WorldSandboxSetupInput,
 } from '@closure/shared-contracts';
-import { resolveProjectAllowAdult } from '../../db/craftRatingScope';
-import { stripUtf8Bom } from '../../db/craftMd';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
-import { getLogger } from '../../logger';
+import { resolveProjectAllowAdult } from '@closure/storage-engine/db/craftRatingScope';
+import { stripUtf8Bom } from '@closure/storage-engine/db/craftMd';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── Wave 18B: 2-Layer Lazy-Loaded ExpertProfile Architecture + Pure Security Scan Hook ──
 

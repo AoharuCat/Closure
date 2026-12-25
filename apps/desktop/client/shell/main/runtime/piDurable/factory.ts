@@ -14,8 +14,8 @@ import type {
   Registry,
   Report,
 } from '@earendil-works/pi-durable';
-import { getLogger } from '../../logger';
-import { resolveDefaultPiRetryPolicy } from '../../model/modelRetryContext';
+import { getLogger } from '@closure/shell-core/logger';
+import { resolveDefaultPiRetryPolicy } from '@closure/shell-core/model/modelRetryContext';
 import { DEFAULT_TRANSIENT_MAX_RETRIES } from '@closure/model-protocols';
 import type { Models } from '@earendil-works/pi-ai';
 import {

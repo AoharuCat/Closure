@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import type { WorkflowRuntime } from '@closure/desktop-agent';
 import {
   resolveChapterIdForEpisode,
@@ -13,13 +13,13 @@ import type {
   StorySyncSettingMdPatchFailure,
   StorySyncSettingMdPatchProposal,
 } from '@closure/story-sync';
-import { markChapterDerivationStale } from '../../db/chapterDerivationState';
-import { resolveNarrativeOrderMap } from '../../db/projectLedgerTemporal';
+import { markChapterDerivationStale } from '@closure/storage-engine/db/chapterDerivationState';
+import { resolveNarrativeOrderMap } from '@closure/storage-engine/db/projectLedgerTemporal';
 import {
   loadReadonlyTemporalFactsForLag,
   loadReadonlyWorldPatchesForChainArtifact,
 } from '../../db/projectLedgerTemporalLag';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   hasDocumentAdultFrontmatter,
   hasDocumentAuthorOnlyFrontmatter,
@@ -27,13 +27,13 @@ import {
   isSettingWholeDocLocked,
   parseSettingMd,
   resolveSettingMdRatingScope,
-} from '../../db/settingMd';
-import { listSettingMdFiles } from '../../db/settingMdPaths';
+} from '@closure/storage-engine/db/settingMd';
+import { listSettingMdFiles } from '@closure/storage-engine/db/settingMdPaths';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { findForbiddenUpdateMetaKey } from './settingMdSurgicalGuardBridge';
 import {
   captureStorySyncBaselinesFromDisk,

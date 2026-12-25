@@ -23,14 +23,14 @@ vi.mock('node:os', async (original) => {
 });
 vi.mock('electron', () => ({ app: { getPath: () => TEST_HOME, isPackaged: false } }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   queryMentionLedger,
   readMentionBasisJson,
   upsertEpisodeMentions,
   type MentionRowInsert,
-} from '../main/db/mentionLedgerRepository';
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import { recordEpisodeMentionsCore } from '../main/db/mentionLedgerMaterialize';
 import {
   assertMentionScanWork,
@@ -39,7 +39,7 @@ import {
   MentionScanWorkLimitError,
 } from '../main/db/mentionSourceQualification';
 import { appendMentionQualificationOutput } from '../main/ipc/toolHandlers/mentionSourceRead';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 const roots: string[] = [];

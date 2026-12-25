@@ -44,13 +44,13 @@ import { withdrawStaleQueuedCompactions } from '../../main/runtime/piDurable/com
 import { createWorkbenchPorts } from '../../main/runtime/piDurable/workbenchHost';
 import { WorkbenchInputLine } from '../../main/runtime/piDurable/workbenchInputLine';
 import { workbenchMessageRequestId } from '../../main/runtime/piDurable/workbenchMessages';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   createGatewayModels,
   type GatewayDispatchCall,

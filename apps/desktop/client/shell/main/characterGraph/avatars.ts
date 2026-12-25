@@ -14,7 +14,10 @@ import type {
   GraphNodeAvatar,
 } from '@closure/shared-contracts/contracts/character-graph';
 import { mediaUseSchema } from '@closure/shared-contracts/contracts/image-studio';
-import { getVisualAsset, listAllVisualAssetUses } from '../db/visualRegistryRepository';
+import {
+  getVisualAsset,
+  listAllVisualAssetUses,
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import { readImageAssetFile } from '../fs/imageAssetSource';
 import { readManagedStudioImage } from '../imageStudio/imageStudioFiles';
 import { loadStudioState, StudioError, type StudioStorePorts } from '../imageStudio/store';

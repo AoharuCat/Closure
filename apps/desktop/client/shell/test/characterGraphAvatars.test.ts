@@ -8,8 +8,8 @@ import type {
   GraphNode,
   GraphNodeAvatar,
 } from '@closure/shared-contracts/contracts/character-graph';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { loadStudioState, STUDIO_STATE_RELATIVE } from '../main/imageStudio/store';
 import {
   readCharacterGraphAvatars,

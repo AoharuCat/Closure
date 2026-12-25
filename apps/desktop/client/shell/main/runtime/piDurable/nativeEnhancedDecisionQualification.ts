@@ -10,7 +10,7 @@ import {
   H2O_CATALOG_PRESET,
   H2O_DEFAULT_MODEL_REVISION,
   H2O_LLAMA_COMPATIBILITY,
-} from '../../model/localLlama/h2oCatalogPreset';
+} from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import type {
   LocalLlamaDecisionRuntime,
   LocalLlamaRegistration,

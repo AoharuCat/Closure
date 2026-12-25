@@ -7,8 +7,8 @@ import {
   deconEntityTypeSchema,
   deconFindingsSchema,
 } from '@closure/shared-contracts';
-import { listDeconEntities, listDeconProducts } from '../../main/db/closure-decon';
-import { getLogger } from '../../main/logger';
+import { listDeconEntities, listDeconProducts } from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
 import { listEvalYamlFiles } from './evalYamlFiles';
 
 /** 场景 case 维度合法集（12 手艺维——style 无章级 findings 面不收）。 */

@@ -24,8 +24,8 @@ import {
   type VisualPublishPipelineRequest,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { getVisualAsset } from '../db/visualRegistryRepository';
-import { assertWithinProject } from '../core/pathGuard';
+import { getVisualAsset } from '@closure/storage-engine/db/visualRegistryRepository';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   assertOutputFormatMatchesMagic,
   detectImageFormatFromMagic,

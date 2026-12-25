@@ -42,6 +42,8 @@ const bundledWorkspaceDeps = [
   '@closure/novelai-core',
   '@closure/story-sync',
   '@closure/desktop-agent',
+  '@closure/shell-core',
+  '@closure/storage-engine',
 ];
 // Pure-JS runtime packages bundled into dist/main (tree-shaken & minified) so electron-builder
 // can prune their raw copies from app.asar/node_modules. Native/WASM/dynamic worker packages
@@ -417,7 +419,10 @@ export default defineConfig(
               ),
               // Stub node:sqlite so undici's optional SqliteCacheStore probe degrades to memory cache
               // instead of crashing Electron's Node runtime on eager top-level require.
-              'node:sqlite': path.resolve(shellDir, 'main/stubs/nodeSqlite.ts'),
+              'node:sqlite': path.resolve(
+                shellDir,
+                '../../../../packages/shell-core/src/stubs/nodeSqlite.ts',
+              ),
             },
           },
           build: {

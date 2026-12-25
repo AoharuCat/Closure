@@ -20,9 +20,9 @@ import type {
 import { foldPathForDenyOrKey, isCliProtocol } from '@closure/shared-contracts';
 import { ProtocolCapabilityError, ProtocolSchemaError } from '@closure/model-protocols';
 import type { PiTextCarrierContext } from '../runtime/piDurable/piTextCarrier';
-import { buildProjectPath, mimeTypeFromExt } from './projectIpcHelpers';
-import { getLogger } from '../logger';
-import { NATIVE_ORIGINAL_IMAGE_BYTES } from '../research/imagePayloadLimits';
+import { buildProjectPath, mimeTypeFromExt } from '@closure/shell-core/ipc/projectIpcHelpers';
+import { getLogger } from '@closure/shell-core/logger';
+import { NATIVE_ORIGINAL_IMAGE_BYTES } from '@closure/shell-core/research/imagePayloadLimits';
 
 /**
  * prepareVisionImage（visionAnalysis）返回形态的本地结构镜像——防环不 import 原模块；
@@ -314,7 +314,7 @@ function resolveImageBytesPrecise(
 /** 生产项目根清单：机器注册库非删除项目（最近打开优先）。动态 import 防把 native db 拖进模块图。 */
 async function defaultListProjectDirs(): Promise<string[]> {
   try {
-    const { listProjects } = await import('../db/projectRepository');
+    const { listProjects } = await import('@closure/storage-engine/db/projectRepository');
     return listProjects()
       .filter(
         (p): p is typeof p & { path: string } => typeof p.path === 'string' && p.path.length > 0,

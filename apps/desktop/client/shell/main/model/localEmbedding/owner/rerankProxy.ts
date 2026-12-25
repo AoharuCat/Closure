@@ -4,7 +4,7 @@ import {
   type LocalRerankBackend,
   type LocalRerankSession,
   type RerankScoreObservation,
-} from '../../localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import { LocalEmbeddingError } from '../types';
 import { MAX_TEXT_BYTES } from '../recipe';
 import type { RuntimeBroker } from './broker';

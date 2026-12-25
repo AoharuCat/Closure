@@ -21,7 +21,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
 );
 
 import { WORKSPACE_DIRECTORY_NAME, type Json } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   BetterSqliteAdapter,
   type BetterSqliteTransactionContext,

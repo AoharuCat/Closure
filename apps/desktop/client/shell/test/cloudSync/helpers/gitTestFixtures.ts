@@ -21,7 +21,7 @@ import {
 import {
   type StrictSecretVault,
   createStrictSecretVault,
-} from '../../../main/security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 export const DEFAULT_TEST_SCOPES: CloudSyncGlobalScopes = {
   preferences: true,

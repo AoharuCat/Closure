@@ -7,14 +7,14 @@ import {
   _setAuthorProfilePathForTest,
   getAuthorProfilePath,
   sanitizeProfileNoteLines,
-} from '../../core/authorProfilePure';
+} from '@closure/shell-core/core/authorProfilePure';
 export { _setAuthorProfilePathForTest, getAuthorProfilePath, sanitizeProfileNoteLines };
-import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
-import { getLogger } from '../../logger';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeAuthorProfileSourceMutation } from '../../runtime/nativeChapterSourceReceipt';
 
 import {
@@ -23,7 +23,7 @@ import {
   extractLastEntry,
   formatAuthorProfileEntry,
   readAuthorProfileFile,
-} from '../../fs/authorProfileStore';
+} from '@closure/storage-engine/fs/authorProfileStore';
 export { appendAuthorProfileNote, extractLastEntry, formatAuthorProfileEntry };
 
 /** 追加后尾部预览（suggest 档 after 面）：before entry + 新 entry（display-only，非载荷）。 */
@@ -69,7 +69,9 @@ export const authorProfileUpdateHandler: ToolHandler = async ({
       const { currentNativeToolOccurrence } = await import(
         '../../runtime/piDurable/nativeOperationTool'
       );
-      const { withWorkbenchWriteGuard } = await import('../../core/workbenchWriteGuard');
+      const { withWorkbenchWriteGuard } = await import(
+        '@closure/shell-core/core/workbenchWriteGuard'
+      );
       const target = captureAuthorProfileTarget();
       const profileLockPath = foldPathForDenyOrKey(path.resolve(target.profilePath));
       const qualifyProfileGrant = async () => {

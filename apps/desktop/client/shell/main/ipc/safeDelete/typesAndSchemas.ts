@@ -16,9 +16,9 @@ import {
   extendedChapterDeletePolicySchema,
   type ExtendedChapterDeletePolicy,
 } from '../safeDeleteSchemas';
-import { getDb } from '../../db';
-import { getProject, getProjectById } from '../../db/projectRepository';
-import { existsAsync, readTextOrNullAsync } from '../../fs/asyncAtomicFs';
+import { getDb } from '@closure/storage-engine/db';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { existsAsync, readTextOrNullAsync } from '@closure/storage-engine/fs/asyncAtomicFs';
 import { STUDIO_STATE_RELATIVE, type StudioState } from '../../imageStudio/store';
 
 export const SAFE_DELETE_IPC_CHANNELS = {

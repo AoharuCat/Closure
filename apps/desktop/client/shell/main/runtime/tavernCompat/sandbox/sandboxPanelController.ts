@@ -4,8 +4,8 @@ import type {
   TavernCompatPushEvent,
   TavernSandboxPanelBounds,
 } from '@closure/shared-contracts';
-import { emitRuntimeIncident } from '../../../observability/incidentSink';
-import { assertNotShowcaseSandboxWrite } from '../../../core/showcaseExecutionPolicy';
+import { emitRuntimeIncident } from '@closure/shell-core/observability/incidentSink';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { detectRemoteScriptInjectorUrls } from '../l1';
 import {
   scalePanelBoundsForZoom,

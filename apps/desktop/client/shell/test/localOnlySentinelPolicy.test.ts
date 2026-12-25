@@ -16,13 +16,13 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-sentinel` },
 }));
-vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => state.config,
 }));
 
-import { createEmptyProjectDocument } from '../main/sync/projectMigrations';
-import { saveProject } from '../main/sync/localProjectRepository';
+import { createEmptyProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
+import { saveProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   LocalOnlyModelBlockedError,
   resolveModelForProject,

@@ -39,11 +39,11 @@ import {
   resolveAgyBridgeConsentState,
   revokeAgyBridgeConsent,
   type AgyBridgeConsentStore,
-} from './agyBridgeConsent';
+} from '@closure/shell-core/ipc/agyBridgeConsent';
 import { isEmptyTurnFailure, observeAgyCliAgentState } from './agyCliLog';
 import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
 import { disposeAntigravityAcpHostPool } from '../runtime/cliBridge/antigravityAcpHostPool';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── agy MCP 工具桥 IPC + 车道生产实现（子4 W4）──
 //

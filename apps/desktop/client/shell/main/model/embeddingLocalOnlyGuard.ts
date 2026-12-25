@@ -3,8 +3,11 @@ import {
   type ModelConfig,
   type ResolvedModel,
 } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../config/modelConfigReaders';
-import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import {
+  isProjectIdLocalOnly,
+  isProjectLocalOnly,
+} from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 
 export { isProjectIdLocalOnly, isProjectLocalOnly };
 

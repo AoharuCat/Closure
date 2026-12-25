@@ -7,11 +7,11 @@ import {
   type TavernProjectBinding,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { assertStrictlyInside } from '../../../core/pathGuard';
+import { assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export const TAVERN_BINDING_FILENAME = 'tavern-binding.json';
 export const TAVERN_BINDING_RELATIVE_PATH = `${WORKSPACE_DIRECTORY_NAME}/${TAVERN_BINDING_FILENAME}`;
@@ -114,7 +114,7 @@ export async function writeProjectTavernBinding(
   const [{ withProjectLock }, { registerSelfWrite }] = await Promise.all([
     options.withLock
       ? Promise.resolve({ withProjectLock: undefined })
-      : import('../../../fs/projectWriteLock'),
+      : import('@closure/storage-engine/fs/projectWriteLock'),
     import('../../../fs/projectWatcher'),
   ]);
   const lockRunner =
@@ -153,7 +153,7 @@ export async function deleteProjectTavernBinding(
   const [{ withProjectLock }, { registerSelfWrite }] = await Promise.all([
     options.withLock
       ? Promise.resolve({ withProjectLock: undefined })
-      : import('../../../fs/projectWriteLock'),
+      : import('@closure/storage-engine/fs/projectWriteLock'),
     import('../../../fs/projectWatcher'),
   ]);
   const lockRunner =

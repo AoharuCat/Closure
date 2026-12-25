@@ -18,7 +18,7 @@ import { createNativePhysicalCallAccounting } from '../../main/runtime/piDurable
 
 const selectedAuth = vi.hoisted(() => ({ current: true, calls: 0 }));
 // This physical SDK fixture does not open Storage; avoid the package teardown importing the unrelated database graph.
-vi.mock('../../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 vi.mock('../../main/runtime/piDurable/googleCredentials', () => ({
   resolveSelectedGoogleAuth: () => ({
     accessToken: 'synthetic-selected-token',

@@ -32,7 +32,7 @@ import {
   type DomainActionContext,
 } from '../security/domainAction';
 import { createMainProcessInternalEvent } from '../security/guardedIpc';
-import { notifyUI } from '../core/toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import {
   HindsightDualTrackViolationError,
@@ -55,7 +55,7 @@ import {
   rowToMemoryUnit,
   rowToMentalModel,
   type RestoreSupersededResult,
-} from '../runtime/hindsight';
+} from '@closure/storage-engine/runtime/hindsight';
 
 export const HINDSIGHT_IPC_CHANNELS = Object.freeze({
   list: 'craft:hindsight:list',

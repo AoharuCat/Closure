@@ -39,8 +39,8 @@ vi.mock('@closure/model-protocols', async (importOriginal) => {
   return { ...actual, generateText: vi.fn(), generateEmbeddings: vi.fn() };
 });
 
-import { closeDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   getDeconJob,
   getDeconPassState,
@@ -50,7 +50,7 @@ import {
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconPassState,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { bindGlobalMaterialOwner, upsertMaterialRow } from '../main/db/materialIndexer';
 import { estimateDeconCost } from '../main/decon/deconBudget';
 import { createDeconJob, startDeconJob } from '../main/decon/deconJob';

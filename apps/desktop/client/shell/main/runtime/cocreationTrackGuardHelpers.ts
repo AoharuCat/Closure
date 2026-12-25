@@ -13,13 +13,13 @@ import {
   type EntityRenameFileChangeDto,
 } from '@closure/shared-contracts';
 import { isShowcaseSandboxPath, stripStructuredRestrictedBlocks } from '@closure/desktop-agent';
-import { parseSettingMd, resolveSettingMdRatingScope } from '../db/settingMd';
-import { assertWithinProject } from '../core/pathGuard';
+import { parseSettingMd, resolveSettingMdRatingScope } from '@closure/storage-engine/db/settingMd';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -29,10 +29,10 @@ import {
   isProjectFileAdultRestricted,
   isRestrictedAdultRelativePath,
   isRestrictedJsonRecord,
-} from '../core/restrictedBlockSanitizer';
-import { notifyUI } from '../core/toolNotify';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import { invalidateParsedProjectDocumentCache } from '../sync';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 import { resolveSafeRelativeTarget } from './cocreationKernelRuntimeHelpers';
 
 const RESTRICTED_RENAME_PATH_RE = /(?:^|\/)(?:r18|adult|adult_only|nsfw)(?:\/|$)/i;
@@ -220,8 +220,8 @@ export async function assertMutationAllowedForTrack(input: {
       : path.resolve(projectPath);
     const resolvedTarget = existsSync(absTarget) ? realpathSync.native(absTarget) : absTarget;
     const [{ getDb, isDbOpen }, { getProject, listProjects }] = await Promise.all([
-      import('../db/index'),
-      import('../db/projectRepository'),
+      import('@closure/storage-engine/db'),
+      import('@closure/storage-engine/db/projectRepository'),
     ]);
     const dbDeps = isDbOpen() ? { getDb, getProject, listProjects } : undefined;
     if (

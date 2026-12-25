@@ -1,7 +1,7 @@
 import { withProjectPersistenceAdmission, type WorkflowRuntime } from '@closure/desktop-agent';
-import { assertWritableSafePath } from '../../core/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   cleanupWorkbenchDraftsForDeletedSessions,
   previewWorkbenchDraftsForSessions,

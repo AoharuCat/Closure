@@ -1,7 +1,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { showOpenDialogForEvent } from '../platform/macosDialog';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { getProjectsRoot } from '../core/pathGuard';
+import { getProjectsRoot } from '@closure/shell-core/core/pathGuard';
 import {
   issueCreateProjectParentGrant,
   validateNewProjectParent,

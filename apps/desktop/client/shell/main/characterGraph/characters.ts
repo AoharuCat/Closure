@@ -9,7 +9,7 @@ import {
 } from './context';
 import type { CharacterGraphNativeHost } from './producer';
 import type { GraphActualTimeRead } from './actualTime';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 
 /** Exact current identity controls, requalified under the native selection.
  * Reading never invents/adopts a relationship node or grants fact disclosure.

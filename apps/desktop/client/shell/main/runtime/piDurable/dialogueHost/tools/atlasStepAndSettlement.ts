@@ -1,4 +1,4 @@
-import { assertProjectRestoreAdmissionOpen } from '../../../../fs/projectWriteLock';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   ATLAS_STEP_REVISION,
   atlasAcceptedCall,

@@ -80,21 +80,21 @@ vi.mock('../main/ipc/projectOpenCoordinator', () => ({
   ensureProjectWatchSession: vi.fn(),
   cancelAllProjectOpenSessions: vi.fn(),
 }));
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   latestPublishedWorldGeneration,
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { type ClosureDialogueHost } from '../main/runtime/piDurable/dialogueHost';
 import {
   ensureDialogueHost,
   closeDialogueHostsForProject,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   createFileRunBudgetPlanStore,
   prepareNativeAuthorRunPlan,

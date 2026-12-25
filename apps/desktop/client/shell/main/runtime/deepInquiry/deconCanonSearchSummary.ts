@@ -1,5 +1,5 @@
 /** Compact formatter for `closure_canon_entry` payloads surfaced in `search_craft`. */
-import { queryDeconCanonEntries } from '../../db/closure-canon';
+import { queryDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 
 export function summarizeCanonPayload(payload: unknown, maxChars = 240): string {
   let raw = '';

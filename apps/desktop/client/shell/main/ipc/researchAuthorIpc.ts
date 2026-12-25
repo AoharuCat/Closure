@@ -26,7 +26,7 @@ import type {
 } from '@closure/shared-contracts';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { authorizedNativeProject } from '../core/nativeProjectAuthority';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { ensureDialogueHost } from '../runtime/piDurable/dialogueHostRegistry';
 import { readAuthorSessionPresentation } from '../runtime/researchAuthor/authorSessionPresentation';
 

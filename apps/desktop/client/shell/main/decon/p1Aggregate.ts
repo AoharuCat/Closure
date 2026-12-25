@@ -6,11 +6,11 @@ import type {
   Material,
 } from '@closure/shared-contracts';
 import { DECON_PASS_UNIT_ALL } from '@closure/shared-contracts';
-import { getDeconPassState, listDeconChapterFacts } from '../db/closure-decon';
+import { getDeconPassState, listDeconChapterFacts } from '@closure/storage-engine/db/closure-decon';
 import { resolveJobTargetChapters } from './deconScope';
 import { listEffectiveDeconEntities, saveDeconEntitiesArtifact } from './p1ScopedStore';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DECON_LLM_RETRY_ESCALATE,
   DECON_STALE_NOTE,

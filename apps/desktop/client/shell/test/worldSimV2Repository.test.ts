@@ -67,19 +67,19 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveSummaryModel: () => null,
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   readQualifiedEffectiveWorldView,
   readQualifiedWorld,
   readQualifiedWorldUndercurrentOverlay,
 } from '../main/db/qualifiedWorldRead';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   getCustomWorldTable,
   mutateCustomWorldTable,
   upsertCustomWorldTable,
-} from '../main/db/worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   WORLD_SIM_V2_TABLES,
   commitSimTick,
@@ -103,7 +103,7 @@ import {
   upsertWorldSubject,
 } from '../main/db/worldStateRepository';
 import { observeSourceLive } from '../main/fs/sourceObserver';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { registerWorldIpc } from '../main/ipc/worldIpc';
 import { registerWorldSimV2Ipc } from '../main/ipc/worldSimV2Ipc';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';

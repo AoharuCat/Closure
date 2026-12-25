@@ -6,9 +6,12 @@ import {
   type WritingPreset,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { resolveClosureConfigDir, resolveClosureDataDir } from '../bootstrap/closureUserDirs';
-import { getLogger } from '../logger';
-import { isSafePath } from '../core/pathGuard';
+import {
+  resolveClosureConfigDir,
+  resolveClosureDataDir,
+} from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getLogger } from '@closure/shell-core/logger';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   ADULT_DELETE_ERR,
   ADULT_SAVE_ERR,

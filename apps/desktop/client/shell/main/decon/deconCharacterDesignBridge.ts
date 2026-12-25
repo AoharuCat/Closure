@@ -12,7 +12,7 @@ import {
 import {
   getEffectiveDeconDictionary as resolveOverlaidDeconDictionary,
   listEffectiveDeconEntities as resolveOverlaidDeconEntities,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { getEffectiveDeconDictionary, listEffectiveDeconEntities } from './p1ScopedStore';
 import {
   anonymizeDeconCraftText,

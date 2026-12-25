@@ -12,8 +12,8 @@ import type {
   PiNativeToolSpec,
   PiRunBudgetBindingBlock,
 } from '@closure/shared-contracts';
-import { normalizeProjectKey } from '../../../../core/pathGuard';
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { NativeExternalTurn } from '../../../cliBridge/nativeExternalTurn';
 import { type ClosurePiAuthority, PiAdmissionAuthorityError } from '../../authority';
 import type { captureNativeChapterContinuationWitness } from '../../nativeChapterAuthorContinuation';

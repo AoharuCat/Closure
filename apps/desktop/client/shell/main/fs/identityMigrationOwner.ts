@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { getLoadablePath } from '@photostructure/sqlite-vec';
 import { CURRENT_SQLITE_SCHEMA_VERSION } from '@earendil-works/pi-durable/storage/sqlite';
 import { CLOSURE_PI_HOST_SCHEMA_VERSION } from '../runtime/piDurable/hostSchema';
-import { IdentityMigrationRefusal } from './identityMigration';
-import { assertWithinProject } from '../core/pathGuard';
+import { IdentityMigrationRefusal } from '@closure/storage-engine/fs/identityMigration';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { nativeGlobalMaterialBindingSchema } from '@closure/shared-contracts';
 
 function refuse(code: 'busy' | 'foreign-identity' | 'unsupported-format', reason: string): never {
@@ -260,7 +260,7 @@ export async function withProjectMigrationOwners<T>(
     { closeDialogueHostForIdentityMigration },
     { assertIdentityMigrationProjectUnwatched },
   ] = await Promise.all([
-    import('./projectWriteLock'),
+    import('@closure/storage-engine/fs/projectWriteLock'),
     import('@closure/desktop-agent'),
     import('../runtime/piDurable/dialogueHostRegistry'),
     import('../ipc/projectIpc'),

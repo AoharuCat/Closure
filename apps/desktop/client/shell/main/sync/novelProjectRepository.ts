@@ -1,8 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { loadProject, saveProject } from './localProjectRepository';
-import { ProjectDocumentReadError, readProjectDocumentRecordSync } from './projectShardedReader';
-import { snapshotToLocalHistory } from '../fs/localHistory';
+import { loadProject, saveProject } from '@closure/storage-engine/sync/localProjectRepository';
+import {
+  ProjectDocumentReadError,
+  readProjectDocumentRecordSync,
+} from '@closure/storage-engine/sync/projectShardedReader';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import {
   commitChapterDiskWriteSync,
   commitChapterWriteUnlocked,

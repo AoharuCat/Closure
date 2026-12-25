@@ -13,8 +13,8 @@ import type {
   DeconReviewRow,
   MediaUseTarget,
 } from '@closure/shared-contracts';
-import type { AssetRecord } from '../db/assetRepository';
-import { replaceDeconCanonEntries } from '../db/closure-canon';
+import type { AssetRecord } from '@closure/storage-engine/db/assetRepository';
+import { replaceDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import {
   replaceDeconEntities,
   upsertDeconDictionary,
@@ -23,11 +23,11 @@ import {
   upsertDeconProduct,
   upsertDeconReport,
   upsertDeconReview,
-} from '../db/closure-decon';
-import { getDb } from '../db/index';
-import { SHOWCASE_SANDBOX_PROJECT_ID } from '../db/projectRepository';
-import { getLogger } from '../logger';
-import { assertStrictlyInside } from '../core/pathGuard';
+} from '@closure/storage-engine/db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import { SHOWCASE_SANDBOX_PROJECT_ID } from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
 
 export interface ShowcaseMaterialDeconSeedPayload {
   schemaVersion?: number;

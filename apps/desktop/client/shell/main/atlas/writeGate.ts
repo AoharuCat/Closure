@@ -4,7 +4,7 @@
  * `atlas/syncAutoReflow.ts` has zero upward imports on `ipc/`.
  */
 import type { NativeRestoreWriteOwner } from '../runtime/piDurable/nativeRestoreAuthorWrite';
-import { projectWriteKey } from '../fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 
 export interface AtlasGitTransitionGateState {
   writesSuspended: boolean;

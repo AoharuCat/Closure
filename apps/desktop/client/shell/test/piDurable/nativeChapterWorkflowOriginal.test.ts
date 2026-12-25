@@ -85,10 +85,10 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -96,7 +96,7 @@ vi.mock('../../main/config/configPathsAndSecrets', () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
 import { createEmptyProjectDocument } from '../../main/sync';
@@ -126,7 +126,7 @@ import {
   readNativeChapterProjectDocument,
 } from '../../main/runtime/nativeChapterSourceReceipt';
 import { rmBestEffort } from './piDurableFixture';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 const projects: string[] = [];
 const hosts: ClosureDialogueHost[] = [];
 const unregisterAdapters: Array<() => void> = [];

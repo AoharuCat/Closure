@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { nativeGlobalMaterialBindingSchema } from '@closure/shared-contracts';
 import type { GlobalMaterialOwnerRuntime } from '../runtime/piDurable/globalMaterialOwner';
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
-import { getProjectById } from './projectRepository';
-import { derivedRelPathFor, normalizeMaterialRelPath } from './materialId';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { derivedRelPathFor, normalizeMaterialRelPath } from '@closure/storage-engine/db/materialId';
 
 let globalMaterialOwner: GlobalMaterialOwnerRuntime | undefined;
 

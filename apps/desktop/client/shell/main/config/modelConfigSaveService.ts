@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { ModelConfig } from '@closure/shared-contracts';
-import { isEmbeddingSweepInflight, runWithEmbeddingSweepGate } from '../db/embeddingSweepGate';
-import { getLogger } from '../logger';
+import {
+  isEmbeddingSweepInflight,
+  runWithEmbeddingSweepGate,
+} from '@closure/storage-engine/db/embeddingSweepGate';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   CodexConfigNotPublishedError,
   type CodexConfigPublication,
@@ -14,7 +17,7 @@ import {
   inspectCodexConfigPublication,
   sameCodexFile,
 } from './codexConfigPublication';
-import { readModelConfig } from './modelConfigReaders';
+import { readModelConfig } from '@closure/shell-core/config/modelConfigReaders';
 import {
   assertModelConfigSaveKeyConstraints,
   embeddingModelChanged,
@@ -24,8 +27,8 @@ import {
   reindexAllForChangedModel,
   writeModelConfig,
 } from './modelConfigWriters';
-import { writeEmbeddingBackend } from './modelSidecarConfigs';
-import { readTaskModelPools } from './taskModelSlots';
+import { writeEmbeddingBackend } from '@closure/shell-core/config/modelSidecarConfigs';
+import { readTaskModelPools } from '@closure/shell-core/config/taskModelSlots';
 
 /**
  * Full IPC save pipeline for `config:save-model`, preserving Codex publication

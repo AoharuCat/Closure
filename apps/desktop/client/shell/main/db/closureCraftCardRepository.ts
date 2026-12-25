@@ -9,7 +9,7 @@ import {
   VECTOR_POLICIES,
   type PreparedVectors,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
@@ -34,10 +34,10 @@ import {
 
 import { vectorWriterDb as getDb } from './vectorIntegration';
 
-import { markCraftMergeReviewResolved } from './closureCraftMergeReviewRepository';
+import { markCraftMergeReviewResolved } from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 
-import { getLogger } from '../logger';
-import { normalizeCraftRatingScope } from './craftMd';
+import { getLogger } from '@closure/shell-core/logger';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 import {
   CRAFT_CARD_COLS,
   getCraftCard,
@@ -47,16 +47,16 @@ import {
   rowToCraftCardRow,
   type CraftCardRow,
   type CraftCardSqlRow,
-} from './craftCardRead';
+} from '@closure/storage-engine/db/craftCardRead';
 
 export { getCraftCard, getCraftCardRow, markCraftTeachingsStaleByMaterial, type CraftCardRow };
 import {
   assertCraftMediaEvidenceCurrentSyncViaPort as assertCraftMediaEvidenceCurrentSync,
   captureCraftMediaSourceGuardViaPort as captureCraftMediaSourceGuard,
-} from '../core/dbRuntimePorts';
+} from '@closure/shell-core/core/dbRuntimePorts';
 import type { CraftMediaSourceGuard } from '../ipc/toolHandlers/craftMediaEvidence';
 import { getGlobalMaterialsRoot, getMaterialRow } from './materialIndexer';
-import { getProjectById } from './projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
 // ── E10.2b（task 09-05）Wave 2：closure_craft_card 表 repository + 卡派生面（entry/vec）索引器 ──
 //

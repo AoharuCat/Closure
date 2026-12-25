@@ -4,14 +4,14 @@ import {
   hasReadableNativeSessionPermission,
   type NativeSessionPresentationWitness,
 } from '../piDurable/nativeSessionPresentationWitness';
-import { isPlainObject } from '../../core/piDurableLeafErrors';
+import { isPlainObject } from '@closure/shell-core/core/piDurableLeafErrors';
 import {
   OPERATION_ORIGIN_REVISION,
   OPERATION_REVISION,
   parseNativeLiveToolOccurrence,
 } from '../piDurable/nativeProducerConstants';
 import { PREPARATION_ORIGIN_MEMO } from '../piDurable/nativePreparationWitness';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { nativeEnvelopeHash } from './nativeToolProposal';
 export type AuthorPresentationReader = Pick<BetterSqliteTransactionContext, 'getSync' | 'allSync'>;
 type ObjectRecord = Record<string, unknown>;

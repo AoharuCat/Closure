@@ -19,8 +19,8 @@ import {
   getDeconJob,
   getDeconProduct,
   listEffectiveDeconEntitiesWithAudit,
-} from '../db/closure-decon';
-import { getDb } from '../db/index';
+} from '@closure/storage-engine/db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
 import { listEffectiveDeconEntities as listScopedEffectiveEntities } from '../decon/p1ScopedStore';
 import {
   createDomainActionRegistrar,
@@ -28,16 +28,16 @@ import {
   type DomainActionRegistrarDefaults,
 } from '../security/domainAction';
 import type { DeconAuthContext, DeconJobAuthResult } from './deconQueryIpc';
-import { ensureSaveDialogExtension } from './linuxDialogFilters';
-import { assertNotManagedProjectDocument } from './managedProjectDocument';
+import { ensureSaveDialogExtension } from '@closure/shell-core/ipc/linuxDialogFilters';
+import { assertNotManagedProjectDocument } from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   assertExternalSaveDialogPath,
   assertNotInternalProjectMetadataPath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export const DECON_EXPORT_LOCAL_CHANNEL = 'decon:export-local' as const;
 const EXPORT_BATCH_SIZE = 200;

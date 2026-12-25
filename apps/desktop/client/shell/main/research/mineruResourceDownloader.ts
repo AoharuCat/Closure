@@ -14,7 +14,7 @@ import {
   type MineruResourceStatus,
   type MineruResourceTier,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   createManifestArtifactStore,
   type ArtifactStore,
@@ -25,15 +25,15 @@ import {
   HF_TRUSTED_DOWNLOAD_DOMAINS,
   expandGitHubMirrorUrls,
   expandHfMirrorUrls,
-} from '../tools/artifactMirrors';
-import { atomicSwapDirectory } from '../tools/atomicDirSwap';
+} from '@closure/shell-core/tools/artifactMirrors';
+import { atomicSwapDirectory } from '@closure/shell-core/tools/atomicDirSwap';
 import {
   DownloadSpeedTracker,
   downloadVerifiedArtifactToFile,
   extractVerifiedArchive,
   type ArtifactFetchFn,
   type ArtifactUrlGuard,
-} from '../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import {
   autoEnableLocalDocParserIfAbsent,
   invalidateProvisionedMineruTiersCache,

@@ -17,6 +17,10 @@
  *      without private-IP/loopback blocking.
  */
 import { session } from 'electron';
+import {
+  registerResearchSessionProvider,
+  type HostElectronSessionProxyLike,
+} from '@closure/shell-core/core/hostNetPort';
 
 /** The research partition name (shared with renderCapture's BrowserWindow). */
 export const RESEARCH_PARTITION = 'research';
@@ -146,6 +150,10 @@ export function getResearchSession(): Electron.Session {
   }
   return researchSession;
 }
+
+registerResearchSessionProvider(
+  () => getResearchSession() as unknown as HostElectronSessionProxyLike,
+);
 
 /**
  * Compatibility no-op kept for existing callers after private-IP allowlist removal.

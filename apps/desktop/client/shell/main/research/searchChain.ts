@@ -24,7 +24,11 @@
  * testable with stub adapters + injectable gate/cache.
  */
 import { ResearchNetworkError } from './netFetch';
-import { EngineGate, LruTtlCache, createSearchResultCache } from './netGuard';
+import {
+  EngineGate,
+  LruTtlCache,
+  createSearchResultCache,
+} from '@closure/shell-core/research/netGuard';
 import {
   EngineUnavailableError,
   type EngineAdapter,
@@ -37,7 +41,7 @@ import {
   credentialFingerprint,
   keyedSearchEnginesFor,
   type SharedFlight,
-} from './searchBoostFlight';
+} from '@closure/shell-core/research/searchBoostFlight';
 import type { SearchConfig } from '@closure/shared-contracts';
 
 // ── Types ──

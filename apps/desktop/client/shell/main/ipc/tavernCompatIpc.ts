@@ -72,8 +72,8 @@ import {
   type DefineDomainActionOptions,
   type DomainActionRegistrar,
 } from '../security/domainAction';
-import { getLogger } from '../logger';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export {
   overlayMatrixUserOverrides,

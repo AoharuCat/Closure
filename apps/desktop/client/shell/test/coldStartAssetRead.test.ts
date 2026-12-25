@@ -32,11 +32,11 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
   BrowserWindow: { getAllWindows: vi.fn(() => []) },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: mocks.warn, debug: mocks.debug, info: mocks.info, error: mocks.error }),
 }));
-vi.mock('../main/core/toolNotify', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/core/toolNotify')>();
+vi.mock('@closure/shell-core/core/toolNotify', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shell-core/core/toolNotify')>();
   return { ...actual, notifyUI: mocks.notifyUI };
 });
 vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal) => {
@@ -50,7 +50,7 @@ vi.mock('../main/runtime/piDurable/dialogueHostRegistry', async (importOriginal)
     },
   };
 });
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -60,10 +60,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveRerankModel: () => null,
 }));
 
-import { closeDb, getDb, isDbOpen } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath } from '../main/core/pathGuard';
+import { closeDb, getDb, isDbOpen } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { handleToolExecute } from '../main/ipc/toolExecution';
 
 const SAMPLE_CARDS_YAML = [

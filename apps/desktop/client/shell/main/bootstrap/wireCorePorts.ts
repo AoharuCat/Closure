@@ -115,8 +115,8 @@ export {
   stopGlobalMaterialWatcher,
   stopProjectMaterialWatcher,
 } from '../db/materialWatcher';
-export { createPolicyProtocolFetch } from '../net/llmSystemFetch';
-export { initAppProxyManager, shutdownAppProxy } from '../net/appProxyManager';
+export { createPolicyProtocolFetch } from '@closure/shell-core/net/llmSystemFetch';
+export { initAppProxyManager, shutdownAppProxy } from '@closure/shell-core/net/appProxyManager';
 export { loadWindowState, trackWindowState } from '../windowState';
 export {
   applyNativeThemeSource,
@@ -128,8 +128,8 @@ export { getAppVersion } from '../appVersion';
 export { fetchStudioResource } from '../studioProtocol';
 export { fetchClosureFile } from '../orisonFileProtocol';
 export { captureAuthorizedNativeProject } from '../core/nativeProjectAuthority';
-export { notifyUI } from '../core/toolNotify';
-export { setDocSummaryNativeRouter } from '../db/docSummaryNativeRoute';
+export { notifyUI } from '@closure/shell-core/core/toolNotify';
+export { setDocSummaryNativeRouter } from '@closure/storage-engine/db/docSummaryNativeRoute';
 export {
   applyLinuxStartupWmClass,
   attachMaximizedStateBroadcast,
@@ -143,10 +143,10 @@ export {
   resetElectronHostPortsRegistrationForTest,
 } from './registerHostPlatform';
 export async function ensureLinuxShellEnvHydrated(opts?: { timeoutMs?: number }) {
-  const { getHostPlatformAdapter } = await import('../platform/adapter');
+  const { getHostPlatformAdapter } = await import('@closure/shell-core/platform/adapter');
   return getHostPlatformAdapter().shellEnv.hydrateProcessPath(opts);
 }
-export { isPackagedRuntime } from './runtimePackaging';
+export { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 
 /** Idempotent hook invoked early in `whenReady()` before `registerAllIpc()`. */
 export function wireEagerCorePorts(): void {

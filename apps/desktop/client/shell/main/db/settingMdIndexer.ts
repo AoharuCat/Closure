@@ -5,11 +5,11 @@ import {
   hasCurrentVectorProjection,
   VECTOR_POLICIES,
 } from './vectorIntegration';
-import { vectorDigest } from './vectorStore';
+import { vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import path from 'node:path';
-import { requireModelResolutionPort } from '../core/modelResolutionPort';
+import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
 import type { ResolvedModel } from '@closure/shared-contracts';
 import { vectorWriterDb as getDb } from './vectorIntegration';
 import {
@@ -18,16 +18,16 @@ import {
   isNativeSummaryControlError,
   resolveDocSummary,
   type ResolvedDocSummary,
-} from './docSummary';
+} from '@closure/storage-engine/db/docSummary';
 import type {
   DocSummaryIndexBaseline,
   DocSummaryIndexPublication,
   DocSummaryNativeContext,
   DocSummaryTarget,
-} from './docSummaryNativeRoute';
-import { getProject } from './projectRepository';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { ensureClosureEntryRatingScopeColumn } from './chapterChunkIndexer';
-import { persistSettingMdClosureEntry } from './settingMdEntryPersistence';
+import { persistSettingMdClosureEntry } from '@closure/storage-engine/db/settingMdEntryPersistence';
 import {
   extractSettingName,
   hasDocumentAdultFrontmatter,
@@ -35,8 +35,8 @@ import {
   isSettingAuthorOnly,
   resolveSettingMdRatingScope,
   sanitizeIndexableTextForScope,
-} from './settingMd';
-import { resolveSettingLinkTargets } from './settingLinks';
+} from '@closure/storage-engine/db/settingMd';
+import { resolveSettingLinkTargets } from '@closure/storage-engine/db/settingLinks';
 import {
   readSettingLinkSource,
   assembleSettingLinkBasis,
@@ -46,16 +46,19 @@ import {
   readSettingLinkRows,
   readSettingLinkProject,
   MAX_SETTING_LINK_PROOF_BYTES,
-} from './settingLinkSource';
+} from '@closure/storage-engine/db/settingLinkSource';
 import { observeSourceLive } from '../fs/sourceObserver';
-import { scanSettingMdInventory, type SettingMdInventory } from './settingMdPaths';
+import {
+  scanSettingMdInventory,
+  type SettingMdInventory,
+} from '@closure/storage-engine/db/settingMdPaths';
 import {
   publishSettingLinkDocument,
   readSettingLinkDocuments,
   settingLinkCompletionIssue,
   settingLinkDocumentMatches,
-} from './settingLinkCompletion';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/settingLinkCompletion';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * Per-project long-form setting-prose derived reindex indexer (ADR-3 / Story

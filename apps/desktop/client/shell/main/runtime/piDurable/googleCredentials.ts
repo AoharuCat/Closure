@@ -10,7 +10,7 @@ import {
   type GoogleCredentialSelection,
   type GoogleCredentialView,
 } from '@closure/shared-contracts';
-import { getModelDir } from '../../config/configPathsAndSecrets';
+import { getModelDir } from '@closure/shell-core/config/configPathsAndSecrets';
 import { createAuthProxyAwareFetch } from '../../auth/authProxyFetch';
 import { ProtocolCapabilityError, ProtocolTimeoutError } from '@closure/model-protocols';
 import {
@@ -21,7 +21,7 @@ import {
   getOsEncryptionDiagnostics,
   readVaultFileSync,
   writeVaultFileSync,
-} from '../../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const secret = z

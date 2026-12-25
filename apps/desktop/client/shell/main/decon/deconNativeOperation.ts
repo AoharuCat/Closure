@@ -2,14 +2,14 @@ import { captureNativeModelRetry } from '../runtime/piDurable/nativeModelRetry';
 import type { DeconCost, DeconJob } from '@closure/shared-contracts';
 import { parseDeconMaterialRef } from '@closure/shared-contracts';
 import path from 'node:path';
-import { getDeconJob } from '../db/closure-decon';
+import { getDeconJob } from '@closure/storage-engine/db/closure-decon';
 import {
   assertGlobalMaterialColdCancellation,
   getMaterialRow,
   getGlobalMaterialsRoot,
 } from '../db/materialIndexer';
 import type { CapturedGlobalMaterialAuthorization } from '../runtime/piDurable/globalMaterialOwner';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { readDeconCurrentFingerprints } from './deconJob';
 import { getDeconLlmCore } from './deconLlmCore';
 import { DeconJobGoneError, isDeconLengthExhaustedError } from './deconRun';

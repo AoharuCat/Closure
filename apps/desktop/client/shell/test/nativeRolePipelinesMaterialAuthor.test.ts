@@ -49,10 +49,10 @@ import {
   getMaterialRow,
   registerMaterial,
 } from '../main/db/materialIndexer';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, getProject } from '../main/db/projectRepository';
-import { allowPath, issueTransientFileGrant } from '../main/core/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, issueTransientFileGrant } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { installMaterialLLMCore } from '../main/ipc/toolHandlers/materialIngest';
 import { MATERIAL_ONLINE_CATEGORIES } from '@closure/shared-contracts';
 import { rmBestEffort } from './rmBestEffort';

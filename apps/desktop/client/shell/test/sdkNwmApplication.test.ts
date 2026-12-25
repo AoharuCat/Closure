@@ -12,7 +12,7 @@ import type {
 import type { VectorIntegrationOwner } from '../main/db/vectorIntegration';
 import type { SdkNwmGenerations } from '../main/graphRag/generation';
 import { SdkNwmApplication, type SdkNwmApplicationOptions } from '../main/graphRag/application';
-import type { SdkNwmOperationAuthority } from '../main/graphRag/embeddedSqliteRuntime';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import {
   _resetSdkNwmBackgroundRefreshStateForTests,
   _setSdkNwmPostWriteDebounceMsForTests,
@@ -26,7 +26,7 @@ import {
   scheduleSdkNwmColdStartIfAbsent,
   type SdkNwmBuildTrigger,
 } from '../main/graphRag/applicationProduction';
-import { SdkNwmConfiguration } from '../main/graphRag/configuration';
+import { SdkNwmConfiguration } from '@closure/storage-engine/graphRag/configuration';
 import { SDK_NWM_EXTRACTION_RECIPE_ID } from '../main/graphRag/nativeAuthorityBasis';
 import { runSdkNwmIndexForProject } from '../main/runtime/piDurable/dialogueHostRegistry';
 
@@ -49,12 +49,13 @@ const mockState = vi.hoisted(() => ({
   >(),
 }));
 
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: vi.fn(),
   getDb: () => ({}),
 }));
-vi.mock('../main/db/projectRepository', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/db/projectRepository')>();
+vi.mock('@closure/storage-engine/db/projectRepository', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/storage-engine/db/projectRepository')>();
   return {
     ...actual,
     getProject: (p: string) => mockState.projectsByPath.get(path.resolve(p)),
@@ -62,8 +63,9 @@ vi.mock('../main/db/projectRepository', async (importOriginal) => {
       [...mockState.projectsByPath.values()].find((r) => r.projectId === id),
   };
 });
-vi.mock('../main/graphRag/generationRepository', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../main/graphRag/generationRepository')>();
+vi.mock('@closure/storage-engine/graphRag/generationRepository', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/storage-engine/graphRag/generationRepository')>();
   return {
     ...actual,
     listSdkNwmGenerations: (_db: unknown, projectId: string) =>
@@ -104,7 +106,7 @@ function fixture() {
   let nextStartup: Promise<void> | undefined;
   const events: string[] = [];
   const runtimes: Array<{
-    options: import('../main/graphRag/embeddedSqliteRuntime').EmbeddedSqliteGraphRuntimeOptions;
+    options: import('@closure/storage-engine/graphRag/embeddedSqliteRuntime').EmbeddedSqliteGraphRuntimeOptions;
     status: SdkNwmRuntimeStatus;
     start: ReturnType<typeof vi.fn>;
     execute: ReturnType<typeof vi.fn>;

@@ -8,18 +8,18 @@ import {
 } from '@closure/desktop-agent';
 import { resumeBgTaskInputSchema, type ResumeBgTaskResult } from '@closure/shared-contracts';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
-import { assertWritableSafePath, normalizeProjectKey } from '../../core/pathGuard';
+import { assertWritableSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
-import { workspaceMigrationNeedsRecovery } from '../../fs/identityMigrationProof';
-import { projectWriteKey } from '../../fs/projectWriteLock';
-import { getLogger } from '../../logger';
+import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import { readCurrentChapterReview } from '../../runtime/piDurable/currentChapterReview';
 import {
   nativeDialoguePorts,

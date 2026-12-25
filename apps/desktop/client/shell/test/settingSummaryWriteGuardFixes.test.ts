@@ -18,7 +18,7 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => ({
   app: { getPath: () => TEST_HOME },
 }));
-vi.mock('../main/core/showcaseExecutionPolicy', () => ({
+vi.mock('@closure/shell-core/core/showcaseExecutionPolicy', () => ({
   isShowcaseSandboxTarget: () => false,
   resolveProjectEffectiveRatingTrack: () => ({ track: 'general', allowAdult: false }),
 }));
@@ -29,7 +29,7 @@ import {
   classifyProviderFailureCategory,
   clearRuntimeIncidentListenersForTests,
   isLocalWriteGuardError,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { createRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
 import { extractSafeCliErrorInfo } from '../main/runtime/cliBridge/antigravityAcpDiagnostics';
 import {
@@ -46,7 +46,7 @@ import {
   resolveActiveDerivedSummaryOccurrenceKey,
   type NativeToolProducer,
 } from '../main/runtime/piDurable/nativeOperationTool';
-import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { nativeSettingFileMutation } from '../main/runtime/nativeChapterSourceReceipt';
 import { preserveStructuredAdmissionError } from '../../../agent/src/runtime/workflow/admissionError';
 

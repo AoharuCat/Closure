@@ -4,8 +4,8 @@ import {
 } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
 // Audited proof adapter: SQLite memory only; no App, provider, process or source access.
 import { afterEach, expect, it, vi } from 'vitest';
-vi.mock('../../main/db/index', async (original) => {
-  const actual = await original<typeof import('../../main/db/index')>();
+vi.mock('@closure/storage-engine/db', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db')>();
   return {
     ...actual,
     closeDb: () => undefined,
@@ -20,7 +20,7 @@ import {
   captureWorkbenchInputOrigin,
   readWorkbenchInputOrigin,
 } from '../../main/runtime/piDurable/workbenchInputOrigin';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import { readExternalNativeCompletion } from '../../main/runtime/piDurable/nativeCompletionFacts';
 const databases: BetterSqliteAdapter[] = [];

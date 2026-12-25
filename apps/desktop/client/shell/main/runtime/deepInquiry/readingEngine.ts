@@ -27,12 +27,12 @@ import {
   type ReadingDagRereadInput,
   type ReadingDagTurn,
 } from '@closure/shared-contracts';
-import { assertWritableSafePath } from '../../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   DI_NON_ACP_PROMPT_MAX_BYTES,
   DI_READING_MAX_BYTES,

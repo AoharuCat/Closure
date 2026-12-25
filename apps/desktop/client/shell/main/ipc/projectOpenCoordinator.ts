@@ -5,7 +5,11 @@ import {
   type ProjectHydrationProgressEvent,
   type ProjectHydrationProgressPhase,
 } from '@closure/shared-contracts';
-import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../fs/projectWriteLock';
+import {
+  isProjectLockHeld,
+  projectWriteKey,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { reconcileProjectSourcesAsync } from '../fs/sourceObserver';
 import { reindexAssetCards } from '../db/assetCardsIndexer';
 import { reindexAllSettingMd } from '../db/settingMdIndexer';
@@ -16,16 +20,19 @@ import {
   runWithoutVectorColdStartWait,
   vectorIntegrationAvailable,
 } from '../db/vectorIntegration';
-import { isEmbeddingSweepInflight } from '../db/embeddingSweepGate';
-import { SHOWCASE_SANDBOX_PROJECT_ID, getProject } from '../db/projectRepository';
-import { migrateLegacyResearchV1ToInquiry } from '../db/researchV1ToInquiryMigration';
-import { consolidateProjectDerivedDbsToWorkspaceSqlite } from '../db/workspaceSqliteConsolidation';
-import { migrateProjectToCanonShards } from '../sync/projectShardMigration';
+import { isEmbeddingSweepInflight } from '@closure/storage-engine/db/embeddingSweepGate';
+import {
+  SHOWCASE_SANDBOX_PROJECT_ID,
+  getProject,
+} from '@closure/storage-engine/db/projectRepository';
+import { migrateLegacyResearchV1ToInquiry } from '@closure/storage-engine/db/researchV1ToInquiryMigration';
+import { consolidateProjectDerivedDbsToWorkspaceSqlite } from '@closure/storage-engine/db/workspaceSqliteConsolidation';
+import { migrateProjectToCanonShards } from '@closure/storage-engine/sync/projectShardMigration';
 import { DeepInquirySqliteStore } from '../runtime/deepInquiry/sqliteStore';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import * as sdkNwmProduction from '../graphRag/applicationProduction';
-import { notifyUI } from '../core/toolNotify';
-import { getLogger } from '../logger';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getLogger } from '@closure/shell-core/logger';
 
 export const HYDRATION_PROGRESS_THROTTLE_MS = 200;
 const DEFAULT_STAGE2B_DELAY_MS = 250;

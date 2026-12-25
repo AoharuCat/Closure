@@ -5,7 +5,10 @@ import {
   type DeconFindings,
   type DeconSpan,
 } from '@closure/shared-contracts';
-import { chapterRangeLabel, type ChapterHeadingInfo } from '../db/chapterHeadings';
+import {
+  chapterRangeLabel,
+  type ChapterHeadingInfo,
+} from '@closure/storage-engine/db/chapterHeadings';
 import type { DeconBatchPolicy } from './deconBatchPlan';
 import { formatDeconChapterRangeUnit } from './deconBatchPlan';
 import { DECON_P4_STANCE_PROMPT } from './p4Questionnaires';

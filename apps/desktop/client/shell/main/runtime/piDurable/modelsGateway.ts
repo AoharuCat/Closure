@@ -40,7 +40,7 @@ import type {
 } from '@closure/shared-contracts';
 import type { GenerationDelta } from '@closure/model-protocols';
 import { createHash } from 'node:crypto';
-import { requireModelResolutionPort } from '../../core/modelResolutionPort';
+import { requireModelResolutionPort } from '@closure/shell-core/core/modelResolutionPort';
 import { imageContentToGenerationPart } from './nativeGenerationTransport';
 import type { PiTextCarrierContext } from './piTextCarrier';
 import { currentNativeCarrierPreparationContext } from './nativePreparationWitness';

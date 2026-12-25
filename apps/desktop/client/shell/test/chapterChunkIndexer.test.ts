@@ -60,13 +60,13 @@ import {
 import { chapterReadHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { searchClosure } from '../main/db/closureRetrieval';
 import { EMBED_DIM } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   isSqliteVecAvailable,
   loadSqliteVec,
   resetSqliteVecState,
-} from '../main/db/sqliteVecLoader';
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { publishWorldGeneration, upsertChapterSummary } from '../main/db/worldStateRepository';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';

@@ -10,7 +10,7 @@ import {
   type StrictSecretVault,
   StrictSecretVaultError,
   assertNoSecretLeakInDto,
-} from '../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 import { classifyEndpoint } from './cloudSyncNetworkGuard';
 import {
   CLOUD_SYNC_SCHEMA_VERSION,

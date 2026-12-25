@@ -4,13 +4,16 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, qualifySource } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
-import { getDb } from './index';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { getDb } from '@closure/storage-engine/db';
 import type { NarrativeReadScope, NarrativeReadWork } from './narrativeReadQualification';
 import { assertRelationIndexBasisCurrent, relationIndexBasisSchema } from './relationIndexBasis';
 import { relationGraphRows, registeredRelationAssets } from './relationIndexer';
 import { qualifySettingLinkIndex } from './settingLinkQualification';
-import { settingLinkProofBytes, MAX_SETTING_LINK_PROOF_BYTES } from './settingLinkSource';
+import {
+  settingLinkProofBytes,
+  MAX_SETTING_LINK_PROOF_BYTES,
+} from '@closure/storage-engine/db/settingLinkSource';
 
 /** Character selection is structural: exact persisted node/card identities and
  * types. Names, aliases and author prose never determine membership. */

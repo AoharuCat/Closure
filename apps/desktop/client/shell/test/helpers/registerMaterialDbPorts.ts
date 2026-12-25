@@ -1,4 +1,4 @@
-import { registerDbRuntimePorts } from '../../main/core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 import * as materialIngestMod from '../../main/ipc/toolHandlers/materialIngest';
 import * as parseDocMod from '../../main/ipc/toolHandlers/parseDocumentHandlers';
 import * as globalMatLocalMod from '../../main/runtime/piDurable/globalMaterialLocalOutcome';

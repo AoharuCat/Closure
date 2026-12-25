@@ -35,8 +35,9 @@ const configIpcMocks = vi.hoisted(() => ({
     | undefined
     | (() => import('@closure/shared-contracts').ModelConfig),
 }));
-vi.mock('../main/config/modelConfigReaders', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../main/config/modelConfigReaders')>();
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>();
   configIpcMocks.realReadModelConfigFromDisk = original.readModelConfigFromDisk;
   return {
     ...original,
@@ -44,7 +45,7 @@ vi.mock('../main/config/modelConfigReaders', async (importOriginal) => {
   };
 });
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { registerModelProviderIpc } from '../main/ipc/modelProviderIpc';
 import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';

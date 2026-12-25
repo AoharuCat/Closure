@@ -1,28 +1,34 @@
 import { randomUUID } from 'node:crypto';
-import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SdkNwmActiveGenerationSummary } from '@closure/shared-contracts';
-import { getDb } from '../db';
-import { getProject, getProjectById } from '../db/projectRepository';
+import { getHostPathsPort, resolveHostPathsPort } from '@closure/shell-core/core/hostPathsPort';
+import { getDb } from '@closure/storage-engine/db';
+import { getProject, getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   publishedVectorIntegrationOwner,
   type VectorIntegrationOwner,
 } from '../db/vectorIntegration';
-import { projectWriteKey } from '../fs/projectWriteLock';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
-import { getLogger } from '../logger';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 import './hostCallbacks';
 import { SdkNwmApplication } from './application';
-import { SdkNwmApplicationError, SdkNwmConfiguration } from './configuration';
+import {
+  SdkNwmApplicationError,
+  SdkNwmConfiguration,
+} from '@closure/storage-engine/graphRag/configuration';
 import { SdkNwmGenerations } from './generation';
-import { listSdkNwmGenerations, reconcileOrphanSdkNwmStateOnStartup } from './generationRepository';
+import {
+  listSdkNwmGenerations,
+  reconcileOrphanSdkNwmStateOnStartup,
+} from '@closure/storage-engine/graphRag/generationRepository';
 import { captureSdkNwmProjectBasis, SDK_NWM_EXTRACTION_RECIPE_ID } from './nativeAuthorityBasis';
-import { EmbeddedSqliteGraphRuntime as SdkNwmRuntime } from './embeddedSqliteRuntime';
-import { sdkNwmGraphsDbPath } from './runtimeResources';
+import { EmbeddedSqliteGraphRuntime as SdkNwmRuntime } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
+import { sdkNwmGraphsDbPath } from '@closure/storage-engine/graphRag/runtimeResources';
 let installed: SdkNwmApplication | undefined;
 
 /** Main-only accessor for native indexing/retrieval consumers. The returned
@@ -39,10 +45,11 @@ export function getSdkNwmApplication(): SdkNwmApplication {
  */
 export function isUnstartedSdkNwmDisabled(): boolean {
   if (installed) return false;
-  if (typeof app?.getPath !== 'function') return true;
+  const hostPaths = getHostPathsPort();
+  if (!hostPaths) return true;
   try {
     const raw = fs.readFileSync(
-      path.join(app.getPath('userData'), 'sdk-nwm', 'settings.json'),
+      path.join(hostPaths.getUserDataDir(), 'sdk-nwm', 'settings.json'),
       'utf8',
     );
     const parsed: unknown = JSON.parse(raw);
@@ -104,7 +111,7 @@ export function createProductionSdkNwmApplication(): SdkNwmApplication {
       'SDK/NWM startup reconciliation skipped',
     );
   }
-  const userDataPath = app.getPath('userData');
+  const userDataPath = resolveHostPathsPort().getUserDataDir();
   installed = new SdkNwmApplication({
     configuration: new SdkNwmConfiguration(path.join(userDataPath, 'sdk-nwm', 'settings.json')),
     graphsDbPath: sdkNwmGraphsDbPath(userDataPath),

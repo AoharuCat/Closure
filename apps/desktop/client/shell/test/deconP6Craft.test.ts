@@ -72,8 +72,11 @@ vi.mock('@closure/model-protocols', async (importOriginal) => ({
   generateEmbeddings: vi.fn(),
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { EMBED_DIM } from '../main/db/closureIndexer';
 import {
   insertCraftTerm,
@@ -86,13 +89,13 @@ import {
   listCraftCards,
   deleteCraftCardRow,
 } from '../main/db/closureCraftCardRepository';
-import { listCraftMergeReviews } from '../main/db/closureCraftMergeReviewRepository';
+import { listCraftMergeReviews } from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import {
   deleteDeconProductsByMaterial,
   getDeconJob,
   getDeconPassState,
   upsertDeconProduct,
-} from '../main/db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,

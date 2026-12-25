@@ -21,11 +21,11 @@ import {
   type VulkanPrecheckReasonCode,
   type VulkanPrecheckStatus,
 } from '@closure/shared-contracts';
-import { assertNotInternalProjectMetadataPath } from '../core/pathGuard';
+import { assertNotInternalProjectMetadataPath } from '@closure/shell-core/core/pathGuard';
 import {
   validateDarwinHomebrewSymlinkTarget,
   type ValidateManagedToolPathDeps,
-} from '../platform/macosPath';
+} from '@closure/shell-core/platform/macosPath';
 
 export type { VulkanPrecheckReasonCode, VulkanPrecheckStatus };
 

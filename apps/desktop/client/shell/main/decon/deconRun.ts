@@ -16,7 +16,7 @@ import {
   updateDeconJobStatus,
   upsertDeconJob,
   upsertDeconPassState,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   DECON_CHARS_PER_TOKEN,
   accumulateDeconCost,
@@ -32,7 +32,7 @@ import {
   getGlobalMaterialsRoot,
   getMaterialRow,
 } from '../db/materialIndexer';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import type { DeconGenerateSlot, DeconGenerateText } from './deconLlmCore';
 
 export {

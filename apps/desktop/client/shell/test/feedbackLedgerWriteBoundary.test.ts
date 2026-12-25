@@ -8,13 +8,13 @@ const seams = vi.hoisted(() => ({
   trace: [] as string[],
   held: false,
 }));
-vi.mock('../main/db/projectRepository', () => ({ getProject: seams.getProject }));
-vi.mock('../main/db/feedbackLedgerRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProject: seams.getProject }));
+vi.mock('@closure/storage-engine/db/feedbackLedgerRepository', () => ({
   upsertFeedbackLedger: seams.upsert,
   readEpisodeFeedback: vi.fn(),
   readFeedbackLedger: vi.fn(),
 }));
-vi.mock('../main/fs/projectWriteLock', () => ({
+vi.mock('@closure/storage-engine/fs/projectWriteLock', () => ({
   withProjectLock: async (_projectDir: string, action: () => Promise<unknown>) => {
     seams.trace.push('lock');
     seams.held = true;
@@ -26,9 +26,9 @@ vi.mock('../main/fs/projectWriteLock', () => ({
     }
   },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 import { feedbackLedgerWriteHandler } from '../main/ipc/toolHandlers/feedbackLedgerHandlers';
-import { withWorkbenchWriteGuard } from '../main/core/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 import type { ToolHandlerContext } from '../main/ipc/toolHandlers/types';
 
 function context(controller = new AbortController()): ToolHandlerContext {

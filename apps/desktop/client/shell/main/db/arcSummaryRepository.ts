@@ -1,8 +1,11 @@
 import { arcAuditResultSchema, type ArcAuditResult } from '@closure/shared-contracts';
-import { getDb } from './index';
-import { qualifyNativeArcEnvelopeViaPort } from '../core/dbRuntimePorts';
+import { getDb } from '@closure/storage-engine/db';
+import { qualifyNativeArcEnvelopeViaPort } from '@closure/shell-core/core/dbRuntimePorts';
 import type { NativeArcSummaryEnvelope } from '../runtime/piDurable/nativeArcCompletion';
-import { arcSummaryQualification, type ArcSummaryQualification } from './arcSummaryQualification';
+import {
+  arcSummaryQualification,
+  type ArcSummaryQualification,
+} from '@closure/storage-engine/db/arcSummaryQualification';
 
 // ── Story 8.2 弧摘要 repository（design §4 / db-repository.md，mirror feedbackLedgerRepository 模式）──
 //

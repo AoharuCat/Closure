@@ -49,8 +49,12 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db';
-import { ensureProject, purgeProject, purgeProjectDerivedRows } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  ensureProject,
+  purgeProject,
+  purgeProjectDerivedRows,
+} from '@closure/storage-engine/db/projectRepository';
 import {
   bindVisualAssetUse,
   getVisualAsset,
@@ -60,9 +64,9 @@ import {
   listVisualAssets,
   migrateLegacyProjectVisualAssets,
   upsertVisualAsset,
-} from '../main/db/visualRegistryRepository';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+} from '@closure/storage-engine/db/visualRegistryRepository';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { previewDeleteImpact } from '../main/ipc/safeDelete/analysisSignals';
 import { executeSafeDelete } from '../main/ipc/safeDelete/executeEntityAndAssetDelete';
 import { restoreTrashEntry } from '../main/ipc/safeDelete/trashListAndRestore';

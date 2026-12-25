@@ -213,7 +213,7 @@ export function readNativeManualChapterLandingInTx(
   return mutations[0];
 }
 
-import { registerNativeDialoguePorts } from '../../core/nativeDialoguePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 registerNativeDialoguePorts({
   readNativeManualChapterLandingInTx: readNativeManualChapterLandingInTx as never,
 });

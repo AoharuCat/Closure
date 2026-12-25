@@ -22,7 +22,7 @@ import {
   type CliImageOperationResult,
   type NativeCliImageIdentity,
 } from '@closure/model-protocols/codex-cli/image-operation';
-import { assertWithinProject } from '../../../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import { CODEX_ISOLATION_OVERRIDES, createCodexProfile, openCodexProfile } from './profile';
 import { codexVersion, resolveCodexCommand } from './process';
 import type { CodexManagedAuthService } from './managedAuth';

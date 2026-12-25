@@ -14,11 +14,11 @@ import {
   type TextGenerationResponse,
 } from '@closure/shared-contracts';
 import type { GenerationDelta } from '@closure/model-protocols';
-import { readModelConfigFromDisk } from '../../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { isProjectLocalOnly } from '../../modelGateway/localOnlyPolicy';
 import { evaluateRefusalAndEscalation, type RefusalEscalationDecision } from '../compiler';
 import type { TavernBridgeDiagnostics } from '../sandbox';

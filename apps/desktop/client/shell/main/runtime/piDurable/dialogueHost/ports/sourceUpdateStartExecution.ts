@@ -1,5 +1,5 @@
 import { readChapterSource } from '../../../../db/chapterChunkIndexer';
-import { withProjectLock } from '../../../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { SOURCE_UPDATE_ENHANCED_FIELDS } from '../../../sourceUpdates/sourceUpdateEnhancedConsumer';
 import {

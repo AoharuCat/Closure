@@ -12,7 +12,7 @@ const harness = vi.hoisted(() => ({
   runtimes: [] as Array<import('../../main/runtime/piDurable/factory').ClosurePiDurableRuntime>,
 }));
 
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({
     debug: vi.fn(),
     info: vi.fn(),
@@ -26,10 +26,10 @@ vi.mock('../../main/logger', () => ({
   }),
 }));
 
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: (v: string) => v,
   decrypt: (v: string) => v,
 }));
@@ -73,8 +73,8 @@ vi.mock('../../main/runtime/piDurable/factory', async (importOriginal) => {
 
 describe('pi-durable zombie host recovery, onReport logging, and fail-closed latch conservation', () => {
   const dirs: string[] = [];
-  let allowPath!: typeof import('../../main/core/pathGuard').allowPath;
-  let revokePath!: typeof import('../../main/core/pathGuard').revokePath;
+  let allowPath!: typeof import('@closure/shell-core/core/pathGuard').allowPath;
+  let revokePath!: typeof import('@closure/shell-core/core/pathGuard').revokePath;
   let registry!: typeof import('../../main/runtime/piDurable/dialogueHostRegistry');
 
   beforeEach(async () => {
@@ -83,7 +83,7 @@ describe('pi-durable zombie host recovery, onReport logging, and fail-closed lat
     harness.errors.length = 0;
     harness.warnings.length = 0;
     harness.runtimes.length = 0;
-    const pathGuard = await import('../../main/core/pathGuard');
+    const pathGuard = await import('@closure/shell-core/core/pathGuard');
     allowPath = pathGuard.allowPath;
     revokePath = pathGuard.revokePath;
     registry = await import('../../main/runtime/piDurable/dialogueHostRegistry');
@@ -292,7 +292,9 @@ describe('pi-durable zombie host recovery, onReport logging, and fail-closed lat
   });
 
   it('closeDialogueHostForIdentityMigration waits for active pendingZombieDrains and propagates strict close failures', async () => {
-    const { withProjectIdentityMaintenance } = await import('../../main/fs/projectWriteLock');
+    const { withProjectIdentityMaintenance } = await import(
+      '@closure/storage-engine/fs/projectWriteLock'
+    );
 
     // Part A: waits for an in-flight zombie drain after hosts.delete(key) before migration proceeds.
     const projectPathA = makeProjectDir('zombie-migration-drain-');

@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { assertQualifiedSourceReadsCurrent } from '../../../../fs/sourceObserver';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';

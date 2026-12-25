@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import Database from 'better-sqlite3';
 import { WORKSPACE_DIRECTORY_NAME, type PiNativeOperationRef } from '@closure/shared-contracts';
 import type { RunSnapshot } from '@closure/desktop-agent';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
 import { applyClosurePiHostSchema } from '../../main/runtime/piDurable/hostSchema';
 import {
@@ -27,7 +27,7 @@ import {
 import { openClosureDialogueHost } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { DEFAULT_NATIVE_DIALOGUE_ACTOR } from '../../main/runtime/piDurable/nativeSessionPresentationWitness';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 const tempProjects: string[] = [];

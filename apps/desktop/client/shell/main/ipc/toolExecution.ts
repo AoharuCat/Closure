@@ -14,7 +14,7 @@ import {
 } from '../atlas/agentOperationProof';
 /** Tool Execution Layer — unified entry point for all Agent tool calls. */
 import { acceptNativeChapterCandidateHandler } from './nativeChapterCandidateApply';
-import { currentRetrievalQuerySession } from '../db/retrievalQuerySession';
+import { currentRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   classifyTool,
   currentChainNodeScope,
@@ -41,7 +41,7 @@ import {
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
   runWithShadowRatingTrackClamp,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
 import { narrativeReadUsage } from '../graphRag/narrativeReadUsage';
 import { isColdStartZeroChapterProject } from './toolHandlers/authorReferenceRead';
@@ -50,11 +50,11 @@ import { applyWorkbenchDescription, usesWorkbenchDescription } from './workbench
 import {
   assertWorkbenchSourceEffectSupported,
   workbenchEffectTargets,
-} from '../core/workbenchEffects';
-import { withWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
-import { assertSafePath } from '../core/pathGuard';
+} from '@closure/shell-core/core/workbenchEffects';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import { browserResearchHost } from '../research/browserHost';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   workbenchReadDiscussionHandler,
   workbenchReadHandler,
@@ -221,7 +221,7 @@ import {
   handleRecordAuthorOpinionTool,
   queryHindsightSummaryForReadFacade,
 } from './toolHandlers/hindsightToolHandlers';
-import { isShowcaseSandboxReadonlyError } from '../core/showcaseExecutionPolicy';
+import { isShowcaseSandboxReadonlyError } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { effectApplied } from './toolHandlers/effectEvidence';
 import { wrapToolExecutionWithCocreationHooks } from '../runtime/cocreationRuntimeHooks';
 import {
@@ -1378,7 +1378,9 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
     }
     const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
     const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
-    const { readReadContextProjectFacts } = await import('../fs/readContextProjectFacts');
+    const { readReadContextProjectFacts } = await import(
+      '@closure/storage-engine/fs/readContextProjectFacts'
+    );
     const gate = computeChapterGateFromReadContext(
       readContext,
       enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {
@@ -1414,7 +1416,9 @@ async function handleToolExecuteInner(req: ToolExecuteRequest): Promise<ToolExec
       return readGuidanceRefusal(new Error('author-plan-scope-required'));
     const { computeChapterGateFromReadContext } = await import('./toolHandlers/closureHandlers');
     const { enrichFactsWithEpisodeRefs } = await import('../db/narrativeReadQualification');
-    const { readReadContextProjectFacts } = await import('../fs/readContextProjectFacts');
+    const { readReadContextProjectFacts } = await import(
+      '@closure/storage-engine/fs/readContextProjectFacts'
+    );
     const gate = computeChapterGateFromReadContext(
       readContext,
       enrichFactsWithEpisodeRefs(projectDir, readReadContextProjectFacts(projectDir)) ?? {

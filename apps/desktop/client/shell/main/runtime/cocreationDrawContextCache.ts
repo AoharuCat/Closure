@@ -6,7 +6,7 @@ import {
   stripLeadingFrontmatter,
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
-import { LruTtlCache } from '../research/netGuard';
+import { LruTtlCache } from '@closure/shell-core/research/netGuard';
 
 export interface GroundedDrawContextSnapshot {
   readonly markdown: string;

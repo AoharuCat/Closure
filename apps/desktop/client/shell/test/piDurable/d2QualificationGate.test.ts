@@ -43,7 +43,7 @@ import {
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import type { GatewayDispatchCall } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 // ── MR-3 D2-I01 fixture：host 侧 admitted facts 守门裁决（guard verdict 面）──
 //

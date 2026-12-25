@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   insertWorldSlice,
   listWorldAnchorStats,

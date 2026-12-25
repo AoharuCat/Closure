@@ -16,16 +16,16 @@ import {
   type EffectiveRatingTrack,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { resolveClosureDataDir } from '../../bootstrap/closureUserDirs';
-import { openManagedSqliteDatabase, registerManagedDbCloser } from '../../db/index';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { openManagedSqliteDatabase, registerManagedDbCloser } from '@closure/storage-engine/db';
 import {
   PROJECT_SQLITE_FILENAME,
   closeProjectSqliteDatabase,
   isProjectSqliteDatabaseOpen,
   openProjectSqliteDatabase,
   resolveAuthoritativeProjectId,
-} from '../../db/projectDatabase';
-import { getGitRoot } from '../../fs/gitOperations';
+} from '@closure/storage-engine/db/projectDatabase';
+import { getGitRoot } from '@closure/storage-engine/fs/gitOperations';
 import {
   allowWritableProjectRoot,
   assertStrictlyInside,
@@ -35,15 +35,15 @@ import {
   revokeReadableStaticRoot,
   revokeRevealableRoot,
   revokeWritableProjectRoot,
-} from '../../core/pathGuard';
-import { assertNotShowcaseSandboxWrite } from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
-import { HINDSIGHT_PROJECT_DB_FILENAME } from '../hindsight/schema';
+} from '@closure/shell-core/core/pathGuard';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import { HINDSIGHT_PROJECT_DB_FILENAME } from '@closure/storage-engine/runtime/hindsight/schema';
 import {
   closeProjectHindsightDb,
   isProjectHindsightDbOpen,
   openProjectHindsightDb,
-} from '../hindsight/store';
+} from '@closure/storage-engine/runtime/hindsight/store';
 import {
   ensureProjectGitBaselineCommit,
   materializeCommitTreeToDir,

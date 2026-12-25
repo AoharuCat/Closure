@@ -9,8 +9,8 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { ingestMaterial, type MaterialGenerateText } from '../main/ipc/toolHandlers/materialIngest';
 import { rmBestEffort } from './rmBestEffort';
-import { readTranscriptEvidence } from '../main/research/media/transcriptEvidence';
-vi.mock('../main/logger', () => ({
+import { readTranscriptEvidence } from '@closure/shell-core/research/media/transcriptEvidence';
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn() {}, info() {}, error() {}, debug() {} }),
 }));
 

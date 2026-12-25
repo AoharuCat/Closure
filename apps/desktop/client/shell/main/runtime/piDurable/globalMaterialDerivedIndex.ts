@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { Material, SourceRef } from '@closure/shared-contracts';
 import { sameSourceRevision } from '@closure/shared-contracts';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import {
   currentGlobalMaterialOwnerBinding,
   materialFromRowSnapshot,
@@ -18,13 +18,13 @@ import { readDocumentParseArtifact } from '../../research/documentParseArtifacts
 import { assertDocumentParserConfigCurrent } from '../../research/docParserConfigV2';
 import type { GlobalEmbeddingRequestContext } from '../../model/localEmbedding/types';
 import { observeSourceLive } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import type {
   GlobalMaterialOwnerRuntime,
   CapturedGlobalMaterialAuthorization,
 } from './globalMaterialOwner';
 import type { RunBudgetPlanStore } from './runPlanStore';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   globalDocumentParserPending,
   type GlobalParserDocumentRow,

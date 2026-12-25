@@ -6,7 +6,7 @@ import type { ClaudeSdk } from '../main/runtime/cliBridge/claudeCode/sdkSession'
 import { OwnedClaudeProcesses } from '../main/runtime/cliBridge/claudeCode/process';
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn }) }));
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();

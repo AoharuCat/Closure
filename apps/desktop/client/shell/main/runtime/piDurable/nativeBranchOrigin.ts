@@ -1,5 +1,5 @@
 import type { Json, PiRunBudgetBindingBlock } from '@closure/shared-contracts';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 import {
   isPlainObject,

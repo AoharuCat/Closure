@@ -1,5 +1,8 @@
 import type { BasicOperation, SafeDiagnosticEvent } from '@closure/shared-contracts';
-import { classifyObservationFailureKind, emitRuntimeIncident } from './incidentSink';
+import {
+  classifyObservationFailureKind,
+  emitRuntimeIncident,
+} from '@closure/shell-core/observability/incidentSink';
 
 type Observer = {
   operation(

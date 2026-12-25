@@ -11,19 +11,19 @@ import {
 } from '@closure/shared-contracts';
 import { saveProject } from '../main/sync';
 import { createRemoteEmbeddingProvider } from '../main/model/remoteEmbeddingProvider';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import type { VectorIntegrationOwner, TargetVectorGeneration } from '../main/db/vectorIntegration';
 import type { VectorGenerationAdmission } from '../main/db/vectorRebuild';
 import * as vectors from '../main/db/vectorIntegration';
-import { closeDb, getDb } from '../main/db/index';
-import * as registry from '../main/db/projectRepository';
-import * as assets from '../main/db/assetRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import * as registry from '@closure/storage-engine/db/projectRepository';
+import * as assets from '@closure/storage-engine/db/assetRepository';
 import * as writer from '../main/db/closureIndexer';
-import { registeredAssetEntryId } from '../main/db/registeredAssetIdentity';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+import { registeredAssetEntryId } from '@closure/storage-engine/db/registeredAssetIdentity';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import Database from 'better-sqlite3';
-import { vectorDigest, type VectorBinding } from '../main/db/vectorStore';
+import { vectorDigest, type VectorBinding } from '@closure/storage-engine/db/vectorStore';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
 import { loadProject } from '../main/sync';
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
@@ -56,7 +56,7 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('electron', () => import('./vectorIntegration.electron'));
 let server: Server;
 let model: ResolvedModel;
-let db: ReturnType<typeof import('../main/db/index')['getDb']>;
+let db: ReturnType<typeof import('@closure/storage-engine/db')['getDb']>;
 let previousHome: string | undefined;
 let previousUserProfile: string | undefined;
 let serial = 0;
@@ -1264,7 +1264,7 @@ it('a late OLD publication cannot be overwritten by a previously qualified TARGE
 });
 it('explicit actual craft original activates without global-material authority; unavailable selected scope never completes', async () => {
   const f = await fixture();
-  const craft = await import('../main/db/craftKbPaths');
+  const craft = await import('@closure/storage-engine/db/craftKbPaths');
   const dir = path.join(directory, 'craft');
   mkdirSync(dir, { recursive: true });
   craft._setCraftKbUserDirForTest(dir);

@@ -79,7 +79,7 @@ import { NarrativeReadScope } from '../db/narrativeReadQualification';
 import { getWorldSubject } from '../db/worldStateRepository';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
 import { readQualifiedReadContextFacts } from '../runtime/piDurable/readQualifiedReadContextFacts';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import {
   readAcceptedPatchTimes,

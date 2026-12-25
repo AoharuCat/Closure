@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { SettingLinkSource } from './settingLinkSource';
+import type { SettingLinkSource } from '@closure/storage-engine/db/settingLinkSource';
 import type { MaterialExtractionEvidence, MaterialReadEvidence } from './retrievalMaterialEvidence';
 import { setImmediate as yieldToCaller } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
@@ -33,20 +33,20 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import { buildChunkIndexText } from '@closure/shared-contracts/server';
-import { readCardSchemaOptionalSync } from './cardSchemaReader';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
-import type { RerankEvidence } from '../model/localReranker/types';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import type { RerankEvidence } from '@closure/shell-core/model/localReranker/types';
 import type { ToolHandlerContext } from '../ipc/toolHandlers/types';
-import { readReadContextProjectFacts } from '../fs/readContextProjectFacts';
-import { getDb, isDbOpen } from './index';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
+import { getDb, isDbOpen } from '@closure/storage-engine/db';
 import {
   getCustomWorldTable,
   listCustomWorldTables,
   projectCustomWorldTableAtStoryTime,
-} from './worldCustomTablesRepository';
+} from '@closure/storage-engine/db/worldCustomTablesRepository';
 import {
   latestPublishedWorldGeneration,
   listChapterSummaries,
@@ -62,8 +62,8 @@ import {
   assertQualifiedSourceReadsCurrent,
   resolveProjectWorkIdentity,
 } from '../fs/sourceObserver';
-import { readPackageBOrdinalDomainRegistrationsViaPort } from '../core/dbRuntimePorts';
-import { captureNativeOriginalRequestBookendForProject } from '../core/nativeDialoguePorts';
+import { readPackageBOrdinalDomainRegistrationsViaPort } from '@closure/shell-core/core/dbRuntimePorts';
+import { captureNativeOriginalRequestBookendForProject } from '@closure/shell-core/core/nativeDialoguePorts';
 import type { readPackageBOrdinalDomainRegistrations as ReadPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import type { PackageBCapturedActualTimeFact } from '../narrativeTime/packageBSourceCapture';
 import {
@@ -76,7 +76,7 @@ import {
   type AssetCardSource,
   type AssetCardRepresentation,
 } from './assetCardSource';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
 
 export type ChapterFactWithEpisodeRefs = {
   id: string;
@@ -1699,8 +1699,8 @@ export class NarrativeReadScope {
       { resolveSettingMdRatingScope },
     ] = await Promise.all([
       import('./settingLinkQualification'),
-      import('./settingLinkSource'),
-      import('./settingMd'),
+      import('@closure/storage-engine/db/settingLinkSource'),
+      import('@closure/storage-engine/db/settingMd'),
     ]);
     this.host.abort.throwIfAborted();
     const links = (this.settingQualification ??= qualifySettingLinkIndex(

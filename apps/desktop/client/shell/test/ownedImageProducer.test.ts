@@ -20,7 +20,7 @@ import {
   type WorkMessage,
 } from '../main/model/localEmbedding/owner/protocol';
 import type { UtilityLauncher } from '../main/model/localEmbedding/owner/transports';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { MAX_RGB_PIXELS } from '../main/model/localEmbedding/recipe';
 import {
   MAX_IMAGE_ASSET_BYTES,
@@ -29,19 +29,23 @@ import {
   type EmbeddingRequestContext,
 } from '../main/model/localEmbedding/types';
 import { EmbeddingSettings } from '../main/model/embeddingSettings';
-import { ARTIFACT_ID } from '../main/model/localEmbedding/catalog';
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { upsertAsset, deleteAsset } from '../main/db/assetRepository';
+import { ARTIFACT_ID } from '@closure/storage-engine/model/localEmbedding/catalog';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { upsertAsset, deleteAsset } from '@closure/storage-engine/db/assetRepository';
 import {
   reindexAsset,
   reindexAssetDelete,
   registeredAssetEntryId,
 } from '../main/db/closureIndexer';
 import * as vectors from '../main/db/vectorIntegration';
-import { allowPath } from '../main/core/pathGuard';
-import { vectorDigest, type VectorBinding, type VectorPayload } from '../main/db/vectorStore';
-import { SqliteVecVectorStore } from '../main/db/sqliteVecVectorStore';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import {
+  vectorDigest,
+  type VectorBinding,
+  type VectorPayload,
+} from '@closure/storage-engine/db/vectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
@@ -50,10 +54,10 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...scoped, default: scoped };
 });
 vi.mock('electron', () => import('./vectorIntegration.electron'));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({

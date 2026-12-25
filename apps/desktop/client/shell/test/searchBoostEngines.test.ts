@@ -28,7 +28,7 @@ import {
   searchBoostHttp,
   type SearchBoostInnerFetch,
 } from '../main/research/searchBoostTransport';
-import { EngineGate } from '../main/research/netGuard';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
 
 // ── Fixture transport ──
 

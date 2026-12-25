@@ -7,9 +7,9 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../fs/sourceObserver';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
-import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
-import { getProjectById } from './projectRepository';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
 /** This proof describes only deterministic author-graph materialization, never historical events or write permission. */
 export const RELATION_GRAPH_RECIPE = 'relationship-graph-node-card-v1';

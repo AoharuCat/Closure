@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { PLAN_MAX_OUTPUT } from '../../chatgptPlanNative';
 import { type GatewayModelHardLimits, resolveAssignmentProviderId } from '../../modelsGateway';

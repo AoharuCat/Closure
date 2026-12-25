@@ -17,12 +17,12 @@ import {
   type SourceRef,
   type WorldSlice,
 } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { assertWorkbenchWriteGuard } from '../core/workbenchWriteGuard';
-import { getDb } from './index';
+import { getLogger } from '@closure/shell-core/logger';
+import { assertWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
+import { getDb } from '@closure/storage-engine/db';
 import { reindexChapterSummaryEntry } from './chapterSummaryIndexer';
 import type { ChapterReindexDeps } from './chapterChunkIndexer';
-import { getProject } from './projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   DERIVED_BASIS_REPLAY_DEPTH_CAP,
   REPLAY_BASIS_JSON_MAX_CHARS,
@@ -39,8 +39,8 @@ import {
   type CheckpointedReduceResult,
   type WorldCheckpointInsert,
 } from './worldStateRepository';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
-import { readNativeChapterProjectDocumentWithSha } from '../fs/nativeProjectDocument';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readNativeChapterProjectDocumentWithSha } from '@closure/storage-engine/fs/nativeProjectDocument';
 /**
  * gate-v5（root integration finding）+ gate-v6（root 两条记账边界修正）：发布前传递回放成本
  * 走查——**逐条镜像**消费侧 replayBasisClosure 的记账与遍历语义：

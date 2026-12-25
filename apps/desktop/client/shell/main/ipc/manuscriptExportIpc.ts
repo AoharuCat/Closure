@@ -33,7 +33,7 @@ import {
   resolveCanonicalTempDir,
 } from '../imageStudio/visualCoverAndPosterRenderer';
 import { resolveDialogOwnerWindow, showSaveDialogForEvent } from '../platform/macosDialog';
-import { getProject } from '../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import { authorizedNativeProject } from '../core/nativeProjectAuthority';
 import {
@@ -43,17 +43,17 @@ import {
   assertWithinProject,
   assertWritableSafePath,
   isSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   resolveSenderActiveProjectScope,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   enforceRawPdfExportHtmlForTrack,
   mapSnapshotChaptersForExport,
 } from './dualTrackShellHelpers';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 const PDF_EXPORT_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:;";

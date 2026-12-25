@@ -4,7 +4,7 @@ import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { LookupAddress } from 'node:dns';
 import { BLOCKED_CUSTOM_HEADER_NAMES } from '@closure/shared-contracts';
-import { isSensitiveCustomHeader } from '../../../config/modelKeyFileReader';
+import { isSensitiveCustomHeader } from '@closure/shell-core/config/modelKeyFileReader';
 
 /**
  * Strict Public-IP SSRF Validation, DNS-Pinned Public HTTP(S) Transport, and Outbound Header Sanitization.

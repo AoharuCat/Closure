@@ -10,13 +10,13 @@ import {
   workbenchSourceUpdateActionInputSchema,
   worldPatchAxisSchema,
 } from '@closure/shared-contracts';
-import { assertSafePath } from '../../../../core/pathGuard';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   readChapterSource,
   resolveEpisodeMetaForChapter,
 } from '../../../../db/chapterChunkIndexer';
 import type { DerivedAxisUsageNativePorts } from '../../../../db/derivedAxisUsage';
-import { readNativeConsumedFile } from '../../../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   assertQualifiedSourceReadsCurrent,
   qualifySource,

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import {
   applySettingMdActions,
   containsLockOrRestrictedMarker,
@@ -25,13 +25,13 @@ import {
   isSettingWholeDocLocked,
   parseSettingMd,
   resolveSettingMdRatingScope,
-} from '../../db/settingMd';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
-import { isSafePath } from '../../core/pathGuard';
+} from '@closure/storage-engine/db/settingMd';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   resolveCanonMemoryPolicyForTarget,
   sanitizeValueForFactsOnlyCanon,
@@ -39,7 +39,7 @@ import {
 import {
   hasRestrictedFrontmatterDocument,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   prepareSettingMdPatchesWithAuthorPreserve,
   recordStorySyncSettingMdBaseline,
@@ -265,14 +265,14 @@ export async function applyStorySyncSettingMdPatches(
 
   const [{ isProjectLockHeld, withProjectLock }, { registerSelfWrite }, { reindexSettingMd }] =
     await Promise.all([
-      import('../../fs/projectWriteLock'),
+      import('@closure/storage-engine/fs/projectWriteLock'),
       import('../../fs/projectWatcher'),
       import('../../db/settingMdIndexer'),
     ]);
   const nativeMods = input.nativeReceiptTargets
     ? await Promise.all([
         import('../../runtime/nativeChapterSourceReceipt'),
-        import('../../fs/nativeConsumedFiles'),
+        import('@closure/storage-engine/fs/nativeConsumedFiles'),
       ])
     : null;
 
@@ -417,8 +417,8 @@ async function recordGuardDegradedNoteBestEffort(
   if (!chapterId || isShowcaseSandboxTarget({ projectDir: projectPath })) return;
   try {
     const [{ getProject }, { getDb }] = await Promise.all([
-      import('../../db/projectRepository'),
-      import('../../db/index'),
+      import('@closure/storage-engine/db/projectRepository'),
+      import('@closure/storage-engine/db'),
     ]);
     const projectId = getProject(path.resolve(projectPath))?.projectId;
     const doc = projectId ? readProjectDocumentRecordSync(projectPath) : null;

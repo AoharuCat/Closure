@@ -10,10 +10,13 @@ import {
   type SlotAssignment,
 } from '@closure/shared-contracts';
 import { computeClientUserAgent } from '../../ipc/clientIdentity';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { isLocalLoopbackProviderUrl } from '../../model/localRuntimeProbe';
 import { googleModelLimits, resolveGoogleConfig } from '../piDurable/googleNative';
-import { ModelResolutionError, registerModelResolutionPorts } from '../../core/modelResolutionPort';
+import {
+  ModelResolutionError,
+  registerModelResolutionPorts,
+} from '@closure/shell-core/core/modelResolutionPort';
 
 export { ModelResolutionError };
 

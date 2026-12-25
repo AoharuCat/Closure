@@ -7,7 +7,7 @@ import {
   type SourceRef,
 } from '@closure/shared-contracts';
 import type { FieldSkip, OnFieldEditedOptions } from '../../sync';
-import type { ProjectDocument } from '../../sync/projectMigrations';
+import type { ProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandlerContext, ToolExecuteResponse } from './types';
 
@@ -235,8 +235,10 @@ export async function applyNativeCreativeField(
     };
     await qualify();
     await ports.prepareNativeWorkbenchEffect(effectInput);
-    const { withWorkbenchWriteGuard } = await import('../../core/workbenchWriteGuard');
-    const { withProjectLock } = await import('../../fs/projectWriteLock');
+    const { withWorkbenchWriteGuard } = await import(
+      '@closure/shell-core/core/workbenchWriteGuard'
+    );
+    const { withProjectLock } = await import('@closure/storage-engine/fs/projectWriteLock');
     const { resolveProjectWorkIdentity, observeSourceLive, reportSourceObservation } = await import(
       '../../fs/sourceObserver'
     );

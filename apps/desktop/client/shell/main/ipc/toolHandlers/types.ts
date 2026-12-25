@@ -27,7 +27,7 @@ export interface ToolHandlerContext {
   validateReadContext?: () => Promise<void>;
   /** First-party captured source-occurrence witnesses; synchronous assertion at final delivery. */
   assertSourceOccurrenceDelivery?: () => void;
-  retrievalQuerySession?: import('../../db/retrievalQuerySession').RetrievalQuerySession;
+  retrievalQuerySession?: import('@closure/storage-engine/db/retrievalQuerySession').RetrievalQuerySession;
 }
 
 export type ToolHandler = (ctx: ToolHandlerContext) => Promise<ToolExecuteResponse>;

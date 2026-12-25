@@ -6,7 +6,7 @@ import {
   type DeconEntity,
   type DeconJob,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   getDeconDictionary,
   getDeconProduct,
@@ -15,7 +15,7 @@ import {
   upsertDeconDictionary,
   upsertDeconPassState,
   upsertDeconProduct,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   DECON_SCOPED_P1A_PRODUCT_UNIT,
   DECON_SCOPED_P1C_PRODUCT_UNIT,

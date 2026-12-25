@@ -21,17 +21,17 @@ import {
   sessionHistoryReadInputSchema,
   type NativeReadContext,
 } from '@closure/shared-contracts';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { sanitizeLcmFtsTerm, summarySuppressionState } from '../../runtime/lcm';
 import type { BetterSqliteTransactionContext } from '../../runtime/piDurable/sqliteAdapter';
 import { previewWorkbenchDraftsForSessions } from '../../runtime/piDurable/workbenchDrafts';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { isAdultScopedSessionMeta, resolveSessionTrackScope } from '../dualTrackShellHelpers';
-import { assertSafePath, assertWithinProject } from '../../core/pathGuard';
-import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import type { ToolExecuteResponse, ToolHandler } from './types';
 
 const STUB_CHAIN_AGENT_NAMES = new Set(['chapter-chain-dogfood', 'chapter-reextract']);

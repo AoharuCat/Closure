@@ -2,8 +2,8 @@ import {
   MACOS_QUARANTINE_ATTR,
   inspectDarwinQuarantine,
   resolveDarwinSystemProxy,
-} from '../../main/platform/adapter/darwin/shellAndProxy';
-import { probeDarwinExternalCliCredentials } from '../../main/platform/adapter/darwin/keychainAndPath';
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import { probeDarwinExternalCliCredentials } from '@closure/shell-core/platform/adapter/darwin/keychainAndPath';
 
 export function formatMacosQuarantineGuidance(targetPath: string, toolLabel?: string) {
   const quoted = `'${targetPath.replace(/'/g, `'\\''`)}'`;

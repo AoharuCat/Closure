@@ -16,7 +16,7 @@ import {
   type DeconStatsPayload,
   type Material,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   CHAPTER_HEADING_NUM_RE,
   CHAPTER_HEADING_NUMERALS,
@@ -24,7 +24,7 @@ import {
   chapterRangeLabel,
   parseChapterHeadingNumber,
   type ChapterHeadingInfo,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import {
   getDeconJob,
   getDeconPassState,
@@ -33,8 +33,8 @@ import {
   listDeconChapterFacts,
   listDeconProducts,
   upsertDeconReport,
-} from '../db/closure-decon';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -99,7 +99,7 @@ import {
   buildDeconP4BookQuestionnaire,
   type DeconP4BookDimensionId,
 } from './p4Questionnaires';
-import { normalizeCraftRatingScope } from '../db/craftMd';
+import { normalizeCraftRatingScope } from '@closure/storage-engine/db/craftMd';
 
 export {
   SPATIAL_LADDER_CRAFT_TYPE,

@@ -17,7 +17,7 @@ import { closureCraftQuerySchema } from '@closure/shared-contracts/server';
 import { randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { searchCraft } from '../../db/closureCraftRetrieval';
-import { resolveProjectAllowAdult } from '../../db/craftRatingScope';
+import { resolveProjectAllowAdult } from '@closure/storage-engine/db/craftRatingScope';
 import {
   craftCatalogReadHandler,
   craftDocReadHandler,
@@ -27,13 +27,13 @@ export { craftCatalogReadHandler, craftDocReadHandler };
 import {
   resolveExecutionPolicy,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { isSafePath } from '../../core/pathGuard';
-import { stripRestrictedTextBlocks } from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
+import { stripRestrictedTextBlocks } from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { retrievalEvidenceWindow } from '../../db/retrievalEvidenceWindow';
 // Task4（2026-10-21）：craft 全局车道的材料 chunk 证据资格。纯静态引入（模块全纯，无 db 链）。
 import { ABSENT_CONTRACT_BY_KIND } from '../../db/retrievalSourceQualification';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { ToolHandler } from './types';
 import path from 'node:path';
 import { researchArchiveRead } from './researchArchiveRead';
@@ -44,8 +44,8 @@ import {
   normalizeDeconReportKinds,
 } from '@closure/shared-contracts';
 import { queryApprovedCraftTerms } from '../../db/closureCraftTermRepository';
-import { queryDeconCanonEntries } from '../../db/closure-canon';
-import { queryDeconReportSummaries } from '../../db/closure-decon';
+import { queryDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
+import { queryDeconReportSummaries } from '@closure/storage-engine/db/closure-decon';
 
 /** Max body_text chars rendered per hit (keeps the LLM context bounded). */
 const BODY_CAP = 800;
@@ -132,7 +132,7 @@ async function collectMaterialChunkEvidence(
     const spanSnapshot = materialIndexer.lookupMaterialChunkSpans(
       materialHits.map((hit) => hit.craftId),
     );
-    const { getDb } = await import('../../db/index');
+    const { getDb } = await import('@closure/storage-engine/db');
     const { readMaterialEvidence } = await import('../../db/retrievalMaterialEvidence');
     signal.throwIfAborted();
 
@@ -406,7 +406,7 @@ async function collectCardRenderContext(
         if (t.evidenceKind === 'media') {
           const material = materialIndexer.getMaterialRow(t.materialId);
           if (material?.scope === 'project') {
-            const { getProjectById } = await import('../../db/projectRepository');
+            const { getProjectById } = await import('@closure/storage-engine/db/projectRepository');
             const ownerRoot = material.projectId
               ? getProjectById(material.projectId)?.path
               : undefined;
@@ -707,7 +707,7 @@ export const queryCraftHandler: ToolHandler = async (ctx) => {
       : undefined;
     let rerankIdentity = ctx.retrievalQuerySession?.rerankIdentity;
     if (!rerankIdentity && ctx.nativeTurnReference) {
-      const { getProject } = await import('../../db/projectRepository');
+      const { getProject } = await import('@closure/storage-engine/db/projectRepository');
       const project = getProject(path.resolve(ctx.projectDir));
       const native = ctx.nativeTurnReference;
       if (project) {
@@ -880,7 +880,9 @@ async function resolveAuthoritativeDeconProjectId(
   const resolved = path.resolve(trimmed);
   if (resolveExecutionPolicy({ projectDir: resolved }).mode === 'showcase-readonly') return null;
   try {
-    const { getProject, listProjects } = await import('../../db/projectRepository');
+    const { getProject, listProjects } = await import(
+      '@closure/storage-engine/db/projectRepository'
+    );
     const direct = [getProject(trimmed), getProject(resolved)].find((p) => p && !p.deletedAt);
     let projectId = direct?.projectId ?? null;
     if (!projectId && typeof listProjects === 'function') {
@@ -912,7 +914,9 @@ async function createFallbackBackgroundRerankIdentity(
   projectDir: string | undefined,
   sessionId: string | undefined,
   abort: AbortSignal,
-): Promise<import('../../model/localReranker/types').RerankRequestIdentity | undefined> {
+): Promise<
+  import('@closure/shell-core/model/localReranker/types').RerankRequestIdentity | undefined
+> {
   const projectId = await resolveAuthoritativeDeconProjectId(projectDir);
   if (!projectId) return undefined;
   const normalizedSession =

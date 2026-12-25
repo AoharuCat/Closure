@@ -27,11 +27,11 @@ import {
   type LocalLlamaResourceStatus,
   type ModelConfig,
 } from '@closure/shared-contracts';
-import { getLogger } from '../../logger';
-import { resolveSystemFetch } from '../../net/systemFetch';
-import { assertPublicHttpUrl } from '../../research/netGuard';
-import type { LocalResources } from '../../core/localResources';
-import { LocalLlamaError } from './catalog';
+import { getLogger } from '@closure/shell-core/logger';
+import { resolveSystemFetch } from '@closure/shell-core/net/systemFetch';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
+import { LocalLlamaError } from '@closure/shell-core/model/localLlama/catalog';
 import {
   CLOSURE_H2O_GGUF_URL_ENV,
   H2O_CATALOG_PRESET,
@@ -39,8 +39,8 @@ import {
   resolveH2oDownloadUrls,
   resolveH2oExpectedSha256,
   type H2oCatalogPreset,
-} from './h2oCatalogPreset';
-import { expandLinuxCaseInsensitiveFilters } from '../../ipc/linuxDialogFilters';
+} from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import {
   H2O_MAX_REDIRECT_HOPS,
   H2O_TRUSTED_DOWNLOAD_DOMAINS,

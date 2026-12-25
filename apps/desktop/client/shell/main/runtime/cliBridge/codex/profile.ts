@@ -10,16 +10,16 @@ import {
   type CodexRpcConnection,
 } from '@closure/model-protocols/codex-cli';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { assertWithinProject } from '../../../core/pathGuard';
-import { mergeLinuxPathWithUserBins } from '../../../platform/adapter/linux/shellEnv';
-import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '../../../platform/adapter/darwin/shellPath';
-import { probeDarwinExternalCliCredentials } from '../../../platform/adapter/darwin/keychainAndPath';
-import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '../../../platform/adapter/darwin/shellAndProxy';
-import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '../../../platform/adapter/sharedProxy';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { mergeLinuxPathWithUserBins } from '@closure/shell-core/platform/adapter/linux/shellEnv';
+import { getCachedDarwinHydratedPath as getHydratedPosixPath } from '@closure/shell-core/platform/adapter/darwin/shellPath';
+import { probeDarwinExternalCliCredentials } from '@closure/shell-core/platform/adapter/darwin/keychainAndPath';
+import { resolveDarwinSystemProxy as resolveMacosSystemProxy } from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
+import { buildCliProxyEnvOverlay as buildCliProxyEnv } from '@closure/shell-core/platform/adapter/sharedProxy';
 import type {
   ExternalCliCredentialProbe as CodexKeychainProbeResult,
   ResolvedSystemProxyInfo,
-} from '../../../platform/adapter/types';
+} from '@closure/shell-core/platform/adapter/types';
 
 const probeCodexKeychainCredentials = () =>
   process.platform === 'darwin'

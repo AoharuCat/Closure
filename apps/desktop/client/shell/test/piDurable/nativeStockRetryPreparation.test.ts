@@ -25,7 +25,7 @@ import {
   type ClosureDialogueHost,
 } from '../../main/runtime/piDurable/dialogueHost';
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 const ref = { keyId: 'finite-stock-retry', modelId: 'synthetic-http' };
 const hosts: ClosureDialogueHost[] = [];

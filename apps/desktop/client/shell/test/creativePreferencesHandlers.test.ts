@@ -6,7 +6,7 @@
  * safeParse 拒非法档位值（本次 vs 盘上两态）、autoApply 双档 + locked 降级。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../main/db/index', () => ({
+vi.mock('@closure/storage-engine/db', () => ({
   closeDb: () => undefined,
   getDb: () => {
     throw new Error('pure projection test has no DB');
@@ -18,7 +18,7 @@ vi.mock('../main/sync', () => ({
   onFieldEdited: vi.fn(() => ({ syncEvent: { id: 'evt' }, staleFields: [] })),
 }));
 
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 
 import { loadProject, onFieldEdited } from '../main/sync';
 import { creativePreferencesUpdateHandler } from '../main/ipc/toolHandlers/creativePreferencesHandlers';

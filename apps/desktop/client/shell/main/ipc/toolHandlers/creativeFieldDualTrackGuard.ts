@@ -22,13 +22,13 @@ import {
   buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
   valueContainsAdultSignal,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 export { valueContainsAdultSignal };
 
 const ADULT_RESTRICTED_OPTS = { stripAuthorOnly: false, stripAdultOnly: true } as const;

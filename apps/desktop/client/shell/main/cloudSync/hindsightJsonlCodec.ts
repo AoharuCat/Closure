@@ -9,7 +9,7 @@ import {
   type HsDirectiveRow,
   type HsMemoryLinkRow,
   type HsMemoryUnitRow,
-} from '../runtime/hindsight/store';
+} from '@closure/storage-engine/runtime/hindsight/store';
 import { CloudSyncError } from './types';
 
 export interface HsRetractedFingerprintRow {

@@ -17,14 +17,14 @@ import {
   DECON_TRANSITION_TYPES,
   deconChapterLabelsSchema,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   getDeconPassState,
   getDeconProduct,
   getEffectiveDeconDictionary as resolveOverlaidDeconDictionary,
   upsertDeconProduct,
-} from '../db/closure-decon';
-import { getLogger } from '../logger';
+} from '@closure/storage-engine/db/closure-decon';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,
@@ -53,7 +53,7 @@ import { labelDeconP3aChapter } from './p3LabelUnit';
 import {
   buildChapterHeadings as buildDeconChapterHeadings,
   chapterShortLabel as deconChapterShortLabel,
-} from '../db/chapterHeadings';
+} from '@closure/storage-engine/db/chapterHeadings';
 import { getDeconLlmCore, parseJsonObjectSlice, type DeconGenerateText } from './deconLlmCore';
 import { decideDeconPassReentry, extractMaterialId, transitionDeconJob } from './deconJob';
 import {

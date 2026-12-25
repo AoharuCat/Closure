@@ -8,8 +8,8 @@ import {
   writingRulesConfigSchema,
 } from '@closure/shared-contracts';
 import { createEmptyProjectDocument } from '../../../main/sync';
-import { ensureProject } from '../../../main/db/projectRepository';
-import { closeDb as closeShellDb } from '../../../main/db/index';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeShellDb } from '@closure/storage-engine/db';
 import type {
   GenerationMessage,
   ModelRef,
@@ -104,14 +104,14 @@ vi.mock('../../../main/ipc/modelGatewayIpc', async (original) => {
     },
   };
 });
-vi.mock('../../../main/config/modelConfigReaders', async () => {
+vi.mock('@closure/shell-core/config/modelConfigReaders', async () => {
   const { createSyntheticTextModelConfig } = await import('../preWriteReadyFixture');
   return {
     readModelConfigFromDisk: () =>
       createSyntheticTextModelConfig('native-batch-fixture', 'bounded-batch'),
   };
 });
-vi.mock('../../../main/config/configPathsAndSecrets', async () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', async () => ({
   encrypt: () => {
     throw new Error('credentials forbidden');
   },
@@ -119,7 +119,7 @@ vi.mock('../../../main/config/configPathsAndSecrets', async () => ({
     throw new Error('credentials forbidden');
   },
 }));
-vi.mock('../../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
 vi.mock('../../../../../agent/src/skill/discovery', () => ({ discoverSkills: async () => [] }));
@@ -151,7 +151,7 @@ import {
 import { handleToolExecute } from '../../../main/ipc/toolExecution';
 import { registerClosureChainIpc } from '../../../main/ipc/closureChainIpc';
 import { closeDialogueHostsForProject } from '../../../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath } from '../../../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import {
   PRE_WRITE_READY_CREATIVE_PHILOSOPHY,
   withPreWriteReadyProtagonist,

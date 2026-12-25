@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { resolveCliTurnMode } from '../../../cliBridge/consent';
 import {
   assertCliInvocationCapabilities,

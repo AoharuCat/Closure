@@ -1,13 +1,17 @@
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type {
   PiNativeSessionHistoryInput,
   PiNativeSessionHistoryResult,
 } from '@closure/shared-contracts';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
+import {
+  assertSafePath,
+  assertWithinProject,
+  normalizeProjectKey,
+} from '@closure/shell-core/core/pathGuard';
 import {
   collectRefusalRollbackOmittedIdsFromRows,
   REFUSAL_ROLLBACK_OMIT_KIND,

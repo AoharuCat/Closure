@@ -14,7 +14,7 @@ import {
   isStrictlyInside,
   issueTransientFileGrant,
   revokePath,
-} from '../main/core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 
 describe('path guard', () => {
   it('allows paths that were selected by the user for project-scoped operations', () => {

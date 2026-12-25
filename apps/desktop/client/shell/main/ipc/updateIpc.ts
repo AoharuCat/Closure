@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import electronUpdater from 'electron-updater';
 import type { UpdateCheckResult, UpdateEvent } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { isPackagedRuntime } from '../bootstrap/runtimePackaging';
+import { getLogger } from '@closure/shell-core/logger';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 import { getAppVersion } from '../appVersion';
 import { createDomainActionRegistrar } from '../security/domainAction';
 

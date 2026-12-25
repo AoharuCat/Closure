@@ -32,7 +32,7 @@ import {
   LocalRerankCleanupError,
   type LocalRerankSession,
   type RerankScoreObservation,
-} from '../../localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import type { GteOrtModule, GteTokenizerModule } from '../../localReranker/gteBackend';
 import { importEmbeddingOrt } from './admission';
 import { rerankCount, rerankScore } from './rerankProxy';

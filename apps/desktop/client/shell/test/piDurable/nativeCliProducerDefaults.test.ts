@@ -63,10 +63,10 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => fixture.home,
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: fixture.warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 // Preserve the production facade's other exports; only route its native calls to
@@ -89,7 +89,7 @@ vi.mock('../../main/runtime/piDurable/dialogueHostRegistry', async (original) =>
   };
 });
 // Native checkpoint rows are real; Git I/O is an owned deterministic fixture.
-vi.mock('../../main/fs/gitOperations', () => ({
+vi.mock('@closure/storage-engine/fs/gitOperations', () => ({
   isGitRepo: async () => true,
   initRepo: async () => undefined,
   statusCount: async () => 1,
@@ -102,8 +102,8 @@ import {
   SHELL_EFFECT_EVIDENCE_ADAPTER,
 } from '@closure/desktop-agent';
 import { __clearGatewayServicesForTest } from '../../../../agent/src/gateway/seam';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../../main/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,
@@ -125,7 +125,7 @@ import { registerLintIpc } from '../../main/ipc/lintIpc';
 import { createFileRunBudgetPlanStore } from '../../main/runtime/piDurable/runPlanStore';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import { captureNativeOrdinarySource } from '../../main/runtime/piDurable/nativeOrdinarySource';
-import { ensureProject } from '../../main/db/projectRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 let host: ClosureDialogueHost | undefined, unregister: (() => void) | undefined;
 const calls: CliTurnInput[] = [];
@@ -152,7 +152,7 @@ afterEach(async () => {
   __setNativeRoutingPortsForTest(undefined);
   setTaskSlotResolver(undefined);
   _setModelConfigDirForTest(null);
-  const { closeDb } = await import('../../main/db/index');
+  const { closeDb } = await import('@closure/storage-engine/db');
   closeDb();
   // Retain every owned TEMP fixture for forensic inspection; no directory cleanup.
   revokePath(fixture.home);

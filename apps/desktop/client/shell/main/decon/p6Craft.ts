@@ -18,8 +18,12 @@ import {
   type DeconFindings,
   type DeconSpan,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
-import { getDeconPassState, listDeconProducts, upsertDeconPassState } from '../db/closure-decon';
+import { getDb } from '@closure/storage-engine/db';
+import {
+  getDeconPassState,
+  listDeconProducts,
+  upsertDeconPassState,
+} from '@closure/storage-engine/db/closure-decon';
 import {
   appendCraftTeaching,
   embedClaimCondensed,
@@ -40,7 +44,7 @@ import {
 import {
   insertCraftMergeReview,
   listCraftMergeReviews,
-} from '../db/closureCraftMergeReviewRepository';
+} from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import { getMaterialRow } from '../db/materialIndexer';
 import {
   captureVectorSource,
@@ -48,7 +52,7 @@ import {
   vectorIntegrationAvailable,
 } from '../db/vectorIntegration';
 import { getActiveDeconNativeOperation } from './deconNativeOperation';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,

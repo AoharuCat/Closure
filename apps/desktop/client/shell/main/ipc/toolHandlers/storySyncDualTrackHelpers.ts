@@ -3,8 +3,8 @@ import { isAdultOnlyAssetCard, type CardSchemaSpec } from '@closure/shared-contr
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../../core/restrictedBlockSanitizer';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 
 export const STORY_SYNC_ADULT_PRUNE_OPTS = {
   stripAuthorOnly: false,

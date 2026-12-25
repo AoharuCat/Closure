@@ -48,8 +48,11 @@ import {
 const searchCraft = wrapSearchCraftWithDeps(rawSearchCraft);
 import { insertCraftCard, reviewCraftCard } from '../main/db/closureCraftCardRepository';
 import { EMBED_DIM, floatArrayToBuffer } from '../main/db/closureIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import type { CraftCard } from '@closure/shared-contracts';
 
 let sqliteUsable = true;

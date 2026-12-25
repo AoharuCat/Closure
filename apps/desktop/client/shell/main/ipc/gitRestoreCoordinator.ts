@@ -45,13 +45,13 @@ import {
   sealProjectWritesForRestore,
   withProjectLock,
   withRestoreProjectLock,
-} from '../fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import {
   qualifyRestoreFootprint,
   reserveRestoreProtection,
   createRestoreProtection,
   assertRestoreProtectionCurrent,
-} from '../fs/restoreProtection';
+} from '@closure/storage-engine/fs/restoreProtection';
 import {
   captureWorkSourceManifest,
   resolveProjectWorkIdentity,
@@ -59,7 +59,7 @@ import {
   observeSourceLive,
   latestSourceObservation,
 } from '../fs/sourceObserver';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { sealLegacyDurableForRestore } from '../runtime/durableGatewayFacade';
 import { closeDeepInquiryStoreForProject } from '../runtime/deepInquiry/sqliteStore';
 async function drainAndCloseDeepInquiryForProject(projectPath: string): Promise<void> {
@@ -84,14 +84,14 @@ async function drainAndCloseDeepInquiryForProject(projectPath: string): Promise<
 import {
   closeProjectSqliteDatabase,
   invalidateProjectSqliteDerivedTables,
-} from '../db/projectDatabase';
+} from '@closure/storage-engine/db/projectDatabase';
 import { clearAtlasSyncConflicts } from '../atlas/syncConflictInbox';
-import { getDb } from '../db';
-import { MENTION_SYNOPSIS_STALE_NOTE } from '../db/mentionLedgerRepository';
-import { invalidateSdkNwmProject } from '../graphRag/generationRepository';
-import { getLogger } from '../logger';
-import { isShowcaseSandboxTarget } from '../core/showcaseExecutionPolicy';
-import { notifyUI } from '../core/toolNotify';
+import { getDb } from '@closure/storage-engine/db';
+import { MENTION_SYNOPSIS_STALE_NOTE } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import { isShowcaseSandboxTarget } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 
 import {
   assertAtlasSessionRevisionCurrent,
@@ -1531,7 +1531,9 @@ export async function reconcileDerivedIndexesAfterGitTransition(
   // (never dirtying Git-tracked `project.yaml`) for changed surviving chapters & forward cascade.
   if (staleChapterIdSet.size > 0 && !isShowcaseSandboxTarget(root)) {
     try {
-      const { markChaptersDerivationStaleBatch } = await import('../db/chapterDerivationState');
+      const { markChaptersDerivationStaleBatch } = await import(
+        '@closure/storage-engine/db/chapterDerivationState'
+      );
       markChaptersDerivationStaleBatch(root, staleChapterIdSet, { reason: 'git-transition' });
       try {
         for (const chapterId of staleChapterIdSet) {

@@ -15,7 +15,7 @@ import {
   listDeconChapterFacts,
   listEffectiveDeconEntities as resolveOverlaidDeconEntities,
   replaceDeconCanonEntriesWithPassState,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import { resolveJobTargetChapters } from './deconScope';
 import { listEffectiveDeconEntities } from './p1ScopedStore';
 import {
@@ -26,14 +26,14 @@ import {
   type DeconP2TierQuotas,
 } from './p2TierScaling';
 import { buildCharacterCanonEntries, runCoreCharacterPortraits } from './p2PortraitRunner';
-import { listDeconCanonEntries } from '../db/closure-canon';
+import { listDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { getMaterialRow } from '../db/materialIndexer';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   DEFAULT_TERM_REGEX_CHUNK_SIZE,
   compileChunkedTermRegexes,
   mapBlocksToChapterIndex,
-} from '../core/materialParagraphMap';
+} from '@closure/shell-core/core/materialParagraphMap';
 import {
   splitParagraphBlocks,
   type MaterialParagraphBlock,

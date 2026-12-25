@@ -126,7 +126,7 @@ vi.mock('../main/sync', async (importOriginal) => {
   return { ...actual, loadProject };
 });
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   CHAPTER_SOURCE_KIND,
   chapterEntryId,
@@ -137,7 +137,7 @@ import { reindexAssetCards } from '../main/db/assetCardsIndexer';
 import { reindexSettingMd } from '../main/db/settingMdIndexer';
 import { searchClosure } from '../main/db/closureRetrieval';
 import { floatArrayToBuffer } from '../main/db/closureIndexer';
-import { getCatalogEntry, listCatalogEntries } from '../main/db/catalogRepository';
+import { getCatalogEntry, listCatalogEntries } from '@closure/storage-engine/db/catalogRepository';
 import { evaluateRetrievalScaleGate, SCALE_GATE_THRESHOLDS } from './helpers/retrievalScaleGate';
 import {
   insertWorldSlice,
@@ -151,14 +151,14 @@ import {
   aggregateMentionAppearance,
   upsertEpisodeMentions,
   type MentionRowInsert,
-} from '../main/db/mentionLedgerRepository';
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import { observeSourceLive, resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
 import {
   isSqliteVecAvailable,
   loadSqliteVec,
   resetSqliteVecState,
-} from '../main/db/sqliteVecLoader';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 const SCALE_EMBED_DIM = 128;
 
 // better-sqlite3 ABI gate（mirror worldStateScale.test.ts）：plain-Node vitest 下原生 addon

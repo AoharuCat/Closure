@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, open, realpath, rm, stat, writeFile } from 'node
 import { isAbsolute, join, dirname, resolve } from 'node:path';
 import type { PreparedSemifJob, SemifJobOutput } from '@closure/model-protocols';
 import { isDetachedProcessGroupSupported } from '@closure/shared-contracts';
-import { activeChildGroups } from '../../platform/activeChildGroups';
+import { activeChildGroups } from '@closure/shell-core/platform/activeChildGroups';
 import { bounded, isExited, killOwnedClaudeProcess } from '../cliBridge/claudeCode/process';
 import {
   NativeDecisionExecutionError,

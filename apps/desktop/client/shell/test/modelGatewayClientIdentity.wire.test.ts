@@ -40,8 +40,8 @@ vi.mock('electron', () => ({
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data` },
 }));
 
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import {
   _setGatewayRetryPolicyForTest,
@@ -49,7 +49,7 @@ import {
   handleGenerateTextStream,
   resolveModel,
 } from '../main/ipc/modelGatewayIpc';
-import { _resetBreakerForTest } from '../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   setClientIdentityVersionsForTest,
   resetClientIdentityVersionsForTest,

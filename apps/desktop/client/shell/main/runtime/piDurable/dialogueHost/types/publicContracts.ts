@@ -43,8 +43,8 @@ import type {
 import type {
   DocSummaryNativeContext,
   DocSummaryNativeRouter,
-} from '../../../../db/docSummaryNativeRoute';
-import type { SdkNwmOperationAuthority } from '../../../../graphRag/embeddedSqliteRuntime';
+} from '@closure/storage-engine/db/docSummaryNativeRoute';
+import type { SdkNwmOperationAuthority } from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 import type {
   ImageOperationCaller,
   ImageOperationProjectService,

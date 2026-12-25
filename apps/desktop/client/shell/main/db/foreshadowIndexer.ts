@@ -31,16 +31,19 @@ import {
   type UpsertForeshadowIpcInput,
   type UpsertForeshadowIpcResult,
 } from '@closure/shared-contracts';
-import { getDb } from './index';
-import { getLogger } from '../logger';
+import { getDb } from '@closure/storage-engine/db';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   isProjectSqliteDatabaseOpen,
   migrateLegacyProjectIdInProjectDb,
   openProjectSqliteDatabase,
   resolveAuthoritativeProjectId,
   resolveProjectSqlitePath,
-} from './projectDatabase';
-import { appendLedgerEvent, type LedgerActor } from './projectLedgerEvents';
+} from '@closure/storage-engine/db/projectDatabase';
+import {
+  appendLedgerEvent,
+  type LedgerActor,
+} from '@closure/storage-engine/db/projectLedgerEvents';
 import {
   FORESHADOW_KINDS,
   FORESHADOW_LOCKABLE_FIELDS,
@@ -52,20 +55,20 @@ import {
   type ForeshadowKind,
   type ForeshadowLockableField,
   type ForeshadowStatus,
-} from '../foreshadow/foreshadowLedgerService';
-import { withProjectLock } from '../fs/projectWriteLock';
+} from '@closure/storage-engine/foreshadow/foreshadowLedgerService';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNotShowcaseSandboxWrite,
   buildProjectChapterTrackMap,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasAdultRestrictedTextContent,
   isRestrictedJsonRecord,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { createEmptyProjectDocument, loadProject, onFieldEdited } from '../sync';
-import type { ResolvedSecurityScope } from '../security/securityAndScopeMiddleware';
+import type { ResolvedSecurityScope } from '@closure/shell-core/security/securityAndScopeMiddleware';
 
 const ADULT_ONLY_RECORD_OPTS = { stripAdultOnly: true, stripAuthorOnly: false } as const;
 

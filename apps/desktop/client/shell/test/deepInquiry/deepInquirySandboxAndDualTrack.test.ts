@@ -30,8 +30,9 @@ const ipcState = vi.hoisted(() => ({
   registryStateRootOverride: null as string | null,
 }));
 
-vi.mock('../../main/db/registryStateRoot', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../main/db/registryStateRoot')>();
+vi.mock('@closure/storage-engine/db/registryStateRoot', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@closure/storage-engine/db/registryStateRoot')>();
   return {
     ...actual,
     resolveRegistryStateRoot: () =>
@@ -57,7 +58,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -87,7 +88,7 @@ const mockCustomTables = vi.hoisted(() => ({
   }>,
 }));
 
-vi.mock('../../main/db/worldCustomTablesRepository', () => ({
+vi.mock('@closure/storage-engine/db/worldCustomTablesRepository', () => ({
   listCustomWorldTables: (
     projectId: string,
     opts?: { allowAdult?: boolean; adultSubjectIds?: ReadonlySet<string> },
@@ -157,15 +158,15 @@ vi.mock('../../main/db/worldCustomTablesRepository', () => ({
   },
 }));
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   getProject: () => null,
   listProjects: () => [],
 }));
 
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { createEmptyProjectDocument, saveProject } from '../../main/sync';
-import { isDbOpen, openManagedSqliteDatabase } from '../../main/db';
+import { isDbOpen, openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { registerDeepInquiryIpc, unregisterDeepInquiryIpc } from '../../main/ipc/deepInquiryIpc';
 import {
   deepInquiryReadHandler,

@@ -5,7 +5,7 @@ import {
   RetrievalQuerySession,
   withRetrievalQuerySession,
   type QueryVectorIdentity,
-} from '../main/db/retrievalQuerySession';
+} from '@closure/storage-engine/db/retrievalQuerySession';
 
 const model: ResolvedModel = {
   keyId: 'fixture',

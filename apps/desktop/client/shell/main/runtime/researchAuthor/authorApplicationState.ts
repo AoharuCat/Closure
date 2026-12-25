@@ -27,7 +27,7 @@ import {
   observeOverviewBaseline,
   type CreativeFieldBaselineObserved,
   type OverviewBaselineObserved,
-} from '../../core/creativeFieldBaseline';
+} from '@closure/shell-core/core/creativeFieldBaseline';
 export {
   CREATIVE_FIELD_DOC_KEY,
   OVERVIEW_META_KEYS,
@@ -36,7 +36,7 @@ export {
   type CreativeFieldBaselineObserved,
   type OverviewBaselineObserved,
 };
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 // ── §3 常量：安全桥身份词表 ──
 

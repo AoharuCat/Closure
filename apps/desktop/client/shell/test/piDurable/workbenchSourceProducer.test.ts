@@ -30,8 +30,8 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-import { ensureProject, getProject } from '../../main/db/projectRepository';
-import { closeDb } from '../../main/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../main/fs/sourceObserver';
 import {
   openClosureDialogueHost,

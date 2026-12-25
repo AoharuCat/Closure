@@ -27,11 +27,11 @@ import type {
   UserMessage,
 } from '@earendil-works/pi-ai';
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
-import { assertStrictlyInside } from '../core/pathGuard';
+import { assertStrictlyInside } from '@closure/shell-core/core/pathGuard';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { loadNextVolumeRetrospectiveHandoffForProject } from '../foreshadow/volumeRetrospectiveEngine';
 import type { ToolExecuteRequest } from '../ipc/toolExecution';
 import type { ToolExecuteResponse } from '../ipc/toolHandlers/types';
@@ -727,7 +727,9 @@ export function installStyleRevisionPairsChainArtifactInjector(
             !isShowcaseSandboxTarget(projectPath)
           ) {
             try {
-              const { compileEffectiveAuthorOpinionsBlock } = await import('./hindsight');
+              const { compileEffectiveAuthorOpinionsBlock } = await import(
+                '@closure/storage-engine/runtime/hindsight'
+              );
               const opinions = await compileEffectiveAuthorOpinionsBlock({
                 projectPath,
                 chapterId: targets.targetChapterId ?? null,

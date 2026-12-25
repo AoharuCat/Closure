@@ -9,7 +9,7 @@ import {
   assertStrictlyInside,
   assertWithinProject,
   assertWritableSafePath,
-} from '../../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertChapterWritableOnTrack,
   commitChapterWriteUnlocked,
@@ -23,13 +23,13 @@ import {
   shouldExcludeChapterFromTrack,
   stripChapterFrontmatter,
 } from '@closure/shared-contracts';
-import { getProject } from '../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { listChapterSummaries } from '../../db/worldStateRepository';
 import { readChapterSource } from '../../db/chapterChunkIndexer';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { effectApplied } from './effectEvidence';
-import { getLogger } from '../../logger';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCandidateMutation,
@@ -40,15 +40,15 @@ import {
   buildProjectChapterTrackMap,
   readProjectChapterTrackMetadata,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import { computeChapterGateFromReadContext } from './closureHandlers';
 import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
-import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
 
 const CHAPTERS_DIR = 'chapters';
 

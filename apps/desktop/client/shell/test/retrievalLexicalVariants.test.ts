@@ -21,7 +21,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveEmbeddingModel: () => null,
   resolveRerankModel: () => null,
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
@@ -32,9 +32,9 @@ vi.mock('../main/db/vectorIntegration', async (importOriginal) => {
   return { ...actual, ...createSyntheticVectorIntegrationOverrides() };
 });
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import { searchClosure } from '../main/db/closureRetrieval';
-import { resolveRetrievalNames } from '../main/db/retrievalIdentity';
+import { resolveRetrievalNames } from '@closure/storage-engine/db/retrievalIdentity';
 
 let sqliteUsable = true;
 try {

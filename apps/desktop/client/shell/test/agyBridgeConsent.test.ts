@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   AGY_BRIDGE_CONSENT_DISCLOSURE,
   AGY_BRIDGE_DENY_CAPABILITY_RULES,
@@ -20,7 +20,7 @@ import {
   readAgyBridgeStatusView,
   resolveAgyBridgeConsentState,
   revokeAgyBridgeConsent,
-} from '../main/ipc/agyBridgeConsent';
+} from '@closure/shell-core/ipc/agyBridgeConsent';
 
 // ── 子4 W3：预授权逻辑面（副本合并写 / 三表冲突 / 状态机 / 同意存储 / 回收）──
 

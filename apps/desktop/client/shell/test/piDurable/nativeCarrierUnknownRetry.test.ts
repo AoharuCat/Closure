@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import type { ResolvedModel } from '@closure/shared-contracts';
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../../main/config/configPathsAndSecrets', () => ({
+vi.mock('@closure/shell-core/config/configPathsAndSecrets', () => ({
   encrypt: () => {
     throw new Error('no credentials');
   },
@@ -26,7 +26,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/core/watchedProjectRegistry', () => ({
+vi.mock('@closure/shell-core/core/watchedProjectRegistry', () => ({
   getSenderWatchedProjectDir: () => undefined,
 }));
 import { setTaskSlotResolver } from '@closure/desktop-agent';
@@ -37,7 +37,7 @@ import {
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { generatePiTextAttempt } from '../../main/runtime/piDurable/piTextCarrier';
-import { _setGatewayRetryPolicyForTest } from '../../main/model/modelRetryContext';
+import { _setGatewayRetryPolicyForTest } from '@closure/shell-core/model/modelRetryContext';
 import { rmBestEffort } from './piDurableFixture';
 
 const hosts: ClosureDialogueHost[] = [];

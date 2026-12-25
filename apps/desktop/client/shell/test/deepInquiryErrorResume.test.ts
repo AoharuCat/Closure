@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [], defaultModel: undefined }),
 }));
 
@@ -27,17 +27,17 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   handleGenerateTextStream: vi.fn(),
 }));
 
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
   getProject: () => null,
   listProjects: () => [],
 }));
 
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   clearRuntimeIncidentListenersForTests,
   registerRuntimeIncidentListener,
-} from '../main/observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { getSharedRuntimeIncidentCoordinator } from '../main/observability/runtimeIncidentCoordinator';
 import { getRuntimeIncidentInbox } from '../main/observability/runtimeIncidentInbox';
 import {

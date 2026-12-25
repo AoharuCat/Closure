@@ -20,7 +20,7 @@ import {
   extractVerifiedArchive,
   extractVerifiedZipArchive,
   formatArtifactTransportError,
-} from '../main/tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import { rmBestEffort } from './rmBestEffort';
 
 describe('verifiedArtifactDownloader extractVerifiedZipArchive POSIX permissions', () => {

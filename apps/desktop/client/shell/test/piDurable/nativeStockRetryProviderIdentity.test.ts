@@ -17,7 +17,7 @@ import {
 } from '../../main/runtime/piDurable/nativePreparationWitness';
 import { buildAttemptRunBudgetHoldJson } from '../../main/runtime/piDurable/runBudget';
 import { BetterSqliteAdapter } from '../../main/runtime/piDurable/sqliteAdapter';
-import { canonicalJsonHash } from '../../main/core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { rmBestEffort } from './piDurableFixture';
 
 const wireProvider = 'TEST-stock-http';

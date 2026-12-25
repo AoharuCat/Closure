@@ -16,7 +16,7 @@ import { createModels } from '@earendil-works/pi-ai';
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite';
 import type { IpcMainInvokeEvent } from 'electron';
 import { afterEach, expect, it, vi } from 'vitest';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   home: process.env.HOME ?? '',
@@ -52,10 +52,10 @@ import { FenceViolationError, OwnerFence } from '../../main/runtime/piDurable/ow
 import { captureGlobalMaterialStartup } from '../../main/bootstrap/globalMaterialFirstRelease';
 import * as readers from '../../main/bootstrap/globalMaterialLegacyState';
 import * as native from '../../main/runtime/piDurable/globalMaterialOwner';
-import { closeDb } from '../../main/db';
+import { closeDb } from '@closure/storage-engine/db';
 import { bindGlobalMaterialOwner } from '../../main/db/materialIndexer';
 import { createMaterialIpcHandlers } from '../../main/ipc/materialIpc';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { materialIdFor } from '../../main/ipc/toolHandlers/materialIngest';
 import { prepareLegacyAuthorFixture, legacyAuthorPreimages } from './legacyAuthorFixture';
 import { initializeSupportedPreBindingNativeJournal } from './supportedNativeExistingFixture';

@@ -23,7 +23,7 @@ import {
   parseKdeKioslavercProxy,
   resetLinuxShellAndProxyCacheForTest as resetLinuxSystemProxyCacheForTest,
   resolveLinuxSystemProxy,
-} from '../main/platform/adapter/linux/shellAndProxy';
+} from '@closure/shell-core/platform/adapter/linux/shellAndProxy';
 
 const detectLinuxSystemProxyUrl = async (opts?: {
   platform?: NodeJS.Platform;

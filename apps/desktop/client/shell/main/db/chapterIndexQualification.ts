@@ -21,7 +21,7 @@
  * 范式判据（ADR-3）：确定性组料复算 + 行对照，零语义判断、零模型调用。
  */
 import { chunkChapterNative } from '@closure/native-core';
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   computeChapterAssemblyHash,
   readChapterSourceCheckedAsync,

@@ -7,7 +7,7 @@ import {
   readBufferOrNullAsync,
   readTextOrNullAsync,
   removeIfExistsAsync,
-} from '../../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import path from 'node:path';
 import { z } from 'zod';
 import { formatDeepInquiryReadOutput } from './deepInquiryReadFormatter';
@@ -87,13 +87,13 @@ import { currentChainNodeScope, getAgentSession } from '@closure/desktop-agent';
 import { invalidateParsedProjectDocumentCache, loadProject, saveProject } from '../../sync';
 import { reindexAssetCards } from '../../db/assetCardsIndexer';
 import { reindexForeshadowRegistry } from '../../db/foreshadowIndexer';
-import { resolveAuthoritativeProjectId } from '../../db/projectDatabase';
+import { resolveAuthoritativeProjectId } from '@closure/storage-engine/db/projectDatabase';
 import { reindexSettingMd } from '../../db/settingMdIndexer';
-import { snapshotToLocalHistory } from '../../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { isProjectLockHeld, withProjectLock } from '../../fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   applyInquiryPlanChange,
   collectDeepInquiryAdultScope,
@@ -132,7 +132,7 @@ import {
 } from '../../runtime/deepInquiry/branchMergeCoordinator';
 import { formatConflictLineWithWindow } from '../../runtime/deepInquiry/branchTextMergeAdapter';
 import { emitDeepInquiryEvent } from '../../runtime/deepInquiry/eventBus';
-import { assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { publishDerivedSourceFileBestEffort } from '../projectFileIpc';
 import {
   assertNotShowcaseSandboxBilling,
@@ -140,9 +140,9 @@ import {
   isShowcaseSandboxReadonlyError,
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { createMilestoneCheckpoint } from '../milestoneCheckpointService';
-import { notifyUI } from '../../core/toolNotify';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import {
   checkCreativeFieldWriteAllowedForTrack,
   collectProjectAdultIsolationScope,
@@ -155,8 +155,8 @@ import {
   hasRestrictedFrontmatterDocument,
   isRestrictedAdultRelativePath,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
-import { slugifySettingDoc } from '../../core/settingSlug';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { slugifySettingDoc } from '@closure/shell-core/core/settingSlug';
 import { effectApplied } from './effectEvidence';
 import type { ToolHandler } from './types';
 

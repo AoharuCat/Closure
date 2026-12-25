@@ -7,13 +7,13 @@ import {
   type RelationshipGraph,
 } from '@closure/shared-contracts';
 import { integerSchema } from '@closure/shared-contracts/server';
-import { getDb } from '../db/index';
-import { getProjectById } from '../db/projectRepository';
-import { assertSafePath } from '../core/pathGuard';
+import { getDb } from '@closure/storage-engine/db';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   readNativeProjectDocumentCached,
   type CachedNativeProjectDocResult,
-} from '../fs/nativeProjectDocumentCache';
+} from '@closure/storage-engine/fs/nativeProjectDocumentCache';
 
 /** Narrow schema for `openCharacterGraphContext` (avoids full 140万字 `projectDocumentSchema.parse`). */
 export const narrowGraphContextDocSchema = z

@@ -11,15 +11,15 @@ import {
 } from '@closure/shared-contracts';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
 import { admitRegisteredProjectIdentity } from '../../bootstrap/identityMigrationStartup';
-import { assertSafePath, normalizeProjectKey } from '../../core/pathGuard';
+import { assertSafePath, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from '../../core/showcaseExecutionPolicy';
-import { workspaceMigrationNeedsRecovery } from '../../fs/identityMigrationProof';
-import { projectWriteKey } from '../../fs/projectWriteLock';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { workspaceMigrationNeedsRecovery } from '@closure/storage-engine/fs/identityMigrationProof';
+import { projectWriteKey } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import type { DomainActionRegistrar } from '../../security/domainAction';
 import * as projectIpc from '../projectIpc';
 import { isListableSession, projectActiveRuns, streamAbortControllers } from './runLeaseRegistry';

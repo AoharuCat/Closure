@@ -38,7 +38,7 @@ vi.mock('node:os', async (original) => {
   const owned = { ...actual, homedir: () => fixture.home };
   return { ...owned, default: owned };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -75,8 +75,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 
 import { registerAgentIpc } from '../main/ipc/agentIpc';
 import { getAgentRuntime } from '../main/ipc/agentIpc/runLeaseRegistry';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   openClosureDialogueHost,
   type ClosureDialogueHost,

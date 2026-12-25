@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WORKSPACE_DIRECTORY_NAME } from '@closure/shared-contracts';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   __getAgyBridgeCoreForTest,
   uninstallAgyBridgeCoreForTest,
@@ -38,7 +38,7 @@ vi.mock('../main/ipc/toolExecution', () => ({
 }));
 
 // CR-09-25-…-8/-10：闸拒绝/写失败留痕断言面——warn spy（mirror agentImageParts mock 形态）。
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: loggerWarn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 

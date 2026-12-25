@@ -1,5 +1,5 @@
 import type { DeconUnitErrorKind } from '@closure/shared-contracts';
-import { classifyFailureKind } from '../ipc/circuitBreaker';
+import { classifyFailureKind } from '@closure/shell-core/ipc/circuitBreaker';
 import { deconErrMsg, DeconJobGoneError, type DeconBoundaryStop } from './deconRun';
 
 export const DECON_CONTENT_FILTER_SAFE_NOTE = '内容安全审核拦截，已自动隔离跳过';

@@ -1,11 +1,16 @@
 import { taskUpsertSchema } from '@closure/shared-contracts/server';
-import * as dbMod from '../db';
-import { listTasks, upsertTask, updateTaskStatus, deleteTask } from '../db/taskRepository';
+import * as dbMod from '@closure/storage-engine/db';
+import {
+  listTasks,
+  upsertTask,
+  updateTaskStatus,
+  deleteTask,
+} from '@closure/storage-engine/db/taskRepository';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 function lookupTaskProjectIdSafe(taskId: unknown): string | undefined {
   if (typeof taskId !== 'string' || !taskId.trim()) return undefined;

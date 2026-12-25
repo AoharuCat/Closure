@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { resolveEpisodeIdForChapter } from '@closure/shared-contracts';
-import { getProject } from './projectRepository';
-import { degradeEpisodeMentions } from './mentionLedgerRepository';
-import { getLogger } from '../logger';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { degradeEpisodeMentions } from '@closure/storage-engine/db/mentionLedgerRepository';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── Story 8.7 BMad CR-001（方案 A：章落盘统一降档，2026-08-19）──
 //

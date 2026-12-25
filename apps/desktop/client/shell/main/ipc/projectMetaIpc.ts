@@ -7,32 +7,32 @@ import {
   readBufferOrNullAsync,
   readTextOrNullAsync,
   removeIfExistsAsync,
-} from '../fs/asyncAtomicFs';
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import { sanitizeDiskName } from '@closure/shared-contracts/fs/naming';
 import {
   assertNotInternalProjectMetadataPath,
   assertSafePath,
   assertWithinProject,
   assertWritableSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import { createDomainActionRegistrar } from '../security/domainAction';
 import {
   assertSenderBoundToProject,
   isShowcaseSandboxTarget,
   resolveSenderActiveProjectScope,
-} from '../core/showcaseExecutionPolicy';
-import { findProjectRootFor } from '../fs/localHistory';
-import { withProjectLock } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
-import { notifyUI, notifyProjectQuarantined } from '../core/toolNotify';
-import { readDirectoryRecursive } from './projectIpcHelpers';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { findProjectRootFor } from '@closure/storage-engine/fs/localHistory';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
+import { notifyUI, notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
+import { readDirectoryRecursive } from '@closure/shell-core/ipc/projectIpcHelpers';
 import { commitProjectCreateNode } from './gitIpc';
 import {
   isPlaceholderChapterTitle,
   readChapterH1TitleFromDisk,
   resolveEffectiveChapterTitle,
 } from './chapterTitleSync';
-import { expandLinuxCaseInsensitiveFilters } from './linuxDialogFilters';
+import { expandLinuxCaseInsensitiveFilters } from '@closure/shell-core/ipc/linuxDialogFilters';
 import {
   clearDeferredChaptersMetaSync,
   flushDeferredChaptersMetaSync,
@@ -293,9 +293,11 @@ export async function markImportedChapterStaleNoLlm(
   try {
     const { resolveEpisodeIdForChapter } = await import('@closure/shared-contracts');
     const { loadProject } = await import('../sync');
-    const { getProject } = await import('../db/projectRepository');
-    const { getDb } = await import('../db/index');
-    const { MENTION_SYNOPSIS_STALE_NOTE } = await import('../db/mentionLedgerRepository');
+    const { getProject } = await import('@closure/storage-engine/db/projectRepository');
+    const { getDb } = await import('@closure/storage-engine/db');
+    const { MENTION_SYNOPSIS_STALE_NOTE } = await import(
+      '@closure/storage-engine/db/mentionLedgerRepository'
+    );
     const projectId = getProject(path.resolve(projectDir))?.projectId;
     const doc = projectId ? (loadProject(projectDir) as Record<string, any> | null) : null;
     if (
@@ -370,7 +372,9 @@ export async function markImportedChapterStaleNoLlm(
             .replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '')
             .trim();
           if (body.length > 0) {
-            const { markChapterDerivationStale } = await import('../db/chapterDerivationState');
+            const { markChapterDerivationStale } = await import(
+              '@closure/storage-engine/db/chapterDerivationState'
+            );
             markChapterDerivationStale(projectDir, chapterId, { reason: 'manual-edit' });
           }
         }

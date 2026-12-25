@@ -11,15 +11,15 @@ import path from 'node:path';
 import { vectorWriterDb as getDb, isTargetVectorWriter } from './vectorIntegration';
 
 import type { ReindexDeps } from './closureIndexer';
-import { getProject } from './projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { ensureClosureEntryRatingScopeColumn } from './chapterChunkIndexer';
 import { reindexRelationGraph } from './relationIndexer';
 import { reindexForeshadowRegistry } from './foreshadowIndexer';
 
 import { type CardSchemaSpec } from '@closure/shared-contracts';
-import { getLogger } from '../logger';
-import { readCardSchemaOptionalSync } from './cardSchemaReader';
-import { buildAssetCardCustomIndexText } from './assetCardRepresentation';
+import { getLogger } from '@closure/shell-core/logger';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
+import { buildAssetCardCustomIndexText } from '@closure/storage-engine/db/assetCardRepresentation';
 import {
   canonicalAssetCardBody,
   readAssetCardSource,

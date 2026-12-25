@@ -96,20 +96,23 @@ import {
   type CraftMediaDistillInput,
 } from '../main/ipc/toolHandlers/craftMediaEvidence';
 import type { MediaObservation } from '@closure/shared-contracts/contracts/media-evidence';
-import { ensureProject } from '../main/db/projectRepository';
-import { getCraftDistillLedger } from '../main/db/closureCraftDistillRepository';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { getCraftDistillLedger } from '@closure/storage-engine/db/closureCraftDistillRepository';
 import {
   insertCraftMergeReview,
   listCraftMergeReviews,
-} from '../main/db/closureCraftMergeReviewRepository';
+} from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import {
   bindGlobalMaterialOwner,
   deleteMaterialRows,
   getMaterialRow,
   upsertMaterialRow,
 } from '../main/db/materialIndexer';
-import { closeDb, getDb } from '../main/db/index';
-import { isSqliteVecAvailable, resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import {
+  isSqliteVecAvailable,
+  resetSqliteVecState,
+} from '@closure/storage-engine/db/sqliteVecLoader';
 import { EMBED_DIM } from '../main/db/closureIndexer';
 import { createCraftIpcHandlers } from '../main/ipc/craftIpc';
 import { boot } from './piDurable/globalMaterialOwnerFixture';

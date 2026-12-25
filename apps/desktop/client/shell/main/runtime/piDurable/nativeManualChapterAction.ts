@@ -18,7 +18,7 @@ import type {
   PiNativeManualChapterAuthorRef,
   PiNativeManualChapterInput,
 } from '@closure/shared-contracts';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
 import { captureNativeSourceBasis } from './nativeOrdinarySource';
 import { createNativeChapterSourceValidator } from '../nativeChapterSourceReceipt';
@@ -27,7 +27,7 @@ import {
   parseNativeConfiguredRole,
   type NativeOperationCapture,
 } from './nativeOperation';
-import { nativeSourceHash, nativeSourceJson } from '../../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
 

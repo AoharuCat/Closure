@@ -4,9 +4,12 @@ import type {
   RerankEvidence,
   RerankRequestIdentity,
   RerankTrace,
-} from '../model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import { findEvidenceMatch } from './retrievalEvidenceAssembly';
-import { RetrievalQuerySession, currentRetrievalQuerySession } from './retrievalQuerySession';
+import {
+  RetrievalQuerySession,
+  currentRetrievalQuerySession,
+} from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   CRAFT_CARD_TO_DOC_TYPE_MAP,
   CRAFT_DOC_TO_CARD_CATEGORY_MAP,
@@ -17,14 +20,17 @@ import {
   type CraftHit,
 } from '@closure/shared-contracts';
 
-import { getDb } from './index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   craftCardHasCurrentMediaEvidence,
   decodeCardCraftId,
   getCraftCard,
   reconcileCraftMediaEvidence,
 } from './closureCraftCardRepository';
-import { listBundledSkillReferenceDocs, type BundledSkillReferenceDoc } from './craftKbPaths';
+import {
+  listBundledSkillReferenceDocs,
+  type BundledSkillReferenceDoc,
+} from '@closure/storage-engine/db/craftKbPaths';
 
 import {
   buildLexicalQueryPlan,
@@ -38,7 +44,7 @@ import {
 import { rerankCandidates } from './closureRerank';
 import { isProjectLocalOnly, localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
 
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** Global craft KB hybrid retrieval (FTS5 + vec0 + RRF + dual-vector + rerank). */
 

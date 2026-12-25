@@ -10,7 +10,7 @@ import {
   RERANK_ARTIFACT_ID,
   type ArtifactStoreOptions,
 } from '../../main/model/localEmbedding/artifactStore';
-import { assertPublicHttpUrl } from '../../main/research/netGuard';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 
 const offlinePublicUrlGuard = (targetUrl: string, signal?: AbortSignal) =>
   assertPublicHttpUrl(targetUrl, [], async () => ['93.184.216.34'], signal);
@@ -23,7 +23,7 @@ const reranker = vi.hoisted(() => ({
   'config.json': 'TEST reranker config',
   'onnx/model_quantized.onnx': 'TEST reranker graph',
 }));
-vi.mock('../../main/model/localEmbedding/catalog', async () => {
+vi.mock('@closure/storage-engine/model/localEmbedding/catalog', async () => {
   const { createHash } = await import('node:crypto');
   return {
     ARTIFACT_ID: 'TEST-embedding-id',
@@ -48,7 +48,7 @@ vi.mock('../../main/model/localReranker/catalog', async () => {
     })),
   };
 });
-vi.mock('../../main/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn: vi.fn() }) }));
 const roots = new Set<string>();
 afterEach(async () => {
   for (const root of roots) {

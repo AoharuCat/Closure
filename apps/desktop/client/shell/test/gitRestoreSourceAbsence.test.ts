@@ -6,12 +6,12 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
-import { allowPath } from '../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { latestSourceObservation, reconcileProjectSources } from '../main/fs/sourceObserver';
 import { sourceObservationSchema, SOURCE_OBSERVATION_CHANNELS } from '@closure/shared-contracts';
 

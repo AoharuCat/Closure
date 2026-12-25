@@ -33,7 +33,7 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => process.env.TEMP },
   ipcMain: { handle: () => undefined },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -61,7 +61,7 @@ import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRe
 import { createAntigravityCliAdapter } from '../main/runtime/cliBridge/antigravityAdapter';
 import { createAgyBridgeRegistry, prepareBridgeHome } from '../main/ipc/agyBridge';
 import { spawnRealCli } from '../../../../../packages/model-protocols/src/antigravityCli/driver';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
 
 const cleanup: (() => Promise<void>)[] = [];
 afterEach(async () => {

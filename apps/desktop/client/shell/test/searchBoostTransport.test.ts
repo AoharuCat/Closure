@@ -21,7 +21,7 @@ import {
   SearchBoostTransportError,
   type SearchBoostInnerFetch,
 } from '../main/research/searchBoostTransport';
-import { EngineGate } from '../main/research/netGuard';
+import { EngineGate } from '@closure/shell-core/research/netGuard';
 import { ResearchNetworkError } from '../main/research/netFetch';
 
 // ── Mock inner fetch (mimics netFetch: invokes the guard, honors the signal) ──

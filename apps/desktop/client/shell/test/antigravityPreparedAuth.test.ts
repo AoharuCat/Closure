@@ -29,7 +29,7 @@ vi.mock('../main/runtime/cliBridge/antigravityAcpLaunch', async (original) => {
   const actual = await original<typeof import('../main/runtime/cliBridge/antigravityAcpLaunch')>();
   return { ...actual, prepareAgyAcpLaunch: fixture.prepareLaunch };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 

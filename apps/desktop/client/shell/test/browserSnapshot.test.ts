@@ -2,14 +2,14 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 import type { BrowserOwner } from '@closure/shared-contracts/contracts/browser-research';
 import {
   BrowserSnapshotStore,
   type SnapshotDraft,
   type BrowserSnapshotRegistration,
 } from '../main/research/browser/snapshotStore';
-import { allowPath, revokePath } from '../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 let owner: BrowserOwner;
 beforeEach(async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'closure-browser-evidence-'));

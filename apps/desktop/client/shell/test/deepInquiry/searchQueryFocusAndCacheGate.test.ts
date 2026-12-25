@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   closeProjectSqliteDatabase,
   openProjectSqliteDatabase,
-} from '../../main/db/projectDatabase';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+} from '@closure/storage-engine/db/projectDatabase';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   buildUrlCacheKey,
   buildWikiCacheKey,
@@ -28,7 +28,7 @@ import {
 import {
   extractSearchFocusAnchors,
   shouldAcceptWebHitForDeepFetch,
-} from '../../main/runtime/deepInquiry/searchQueryFocus';
+} from '@closure/shell-core/runtime/deepInquiry/searchQueryFocus';
 import { rmBestEffort } from '../rmBestEffort';
 
 let sqliteUsable = true;

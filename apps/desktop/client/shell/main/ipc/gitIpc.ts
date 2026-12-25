@@ -7,17 +7,24 @@ import path from 'node:path';
 import * as yaml from 'yaml';
 import { canManageAuthorDualTrackProject } from './dualTrackShellHelpers';
 import { createDomainActionRegistrar } from '../security/domainAction';
-import { assertSafePath, assertWritableSafePath } from '../core/pathGuard';
+import { assertSafePath, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxWrite,
   assertSenderBoundToProject,
   buildProjectChapterTrackMap,
   isShowcaseSandboxReadonlyError,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
-import { getLogger } from '../logger';
-import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../fs/projectWriteLock';
-import { DEFAULT_PROJECT_GITIGNORE, ensureExistingWorkspaceGitIgnores } from '../fs/localHistory';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
+import {
+  isProjectLockHeld,
+  projectWriteKey,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import {
+  DEFAULT_PROJECT_GITIGNORE,
+  ensureExistingWorkspaceGitIgnores,
+} from '@closure/storage-engine/fs/localHistory';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   LEGACY_WORKSPACE_DIRECTORY_NAME,
@@ -41,9 +48,12 @@ import {
   type GitBranchSwitchResult,
 } from './gitRestoreCoordinator';
 import { chapterIdOfChapterFilePath } from '../db/mentionLedgerDegrade';
-import { hasDocumentAdultFrontmatter, parseFrontmatterExplicitRatingScope } from '../db/settingMd';
-import * as dbMod from '../db/index';
-import * as projectRepoMod from '../db/projectRepository';
+import {
+  hasDocumentAdultFrontmatter,
+  parseFrontmatterExplicitRatingScope,
+} from '@closure/storage-engine/db/settingMd';
+import * as dbMod from '@closure/storage-engine/db';
+import * as projectRepoMod from '@closure/storage-engine/db/projectRepository';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -53,7 +63,7 @@ import {
   isRestrictedAdultRelativePath,
   normalizeRelPathPreserveCase,
   stripRestrictedTextBlocks,
-} from '../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 import {
   GIT_AUTHOR,
@@ -68,7 +78,7 @@ import {
   stageAllChanges,
   stageChangedFiles,
   statusCount,
-} from '../fs/gitOperations';
+} from '@closure/storage-engine/fs/gitOperations';
 export {
   createNode,
   createNodeUnlocked,
@@ -659,7 +669,9 @@ export async function executeGitBranchSwitchDirect(
         /* ignore */
       }
       try {
-        (await import('../db/projectDatabase')).closeProjectSqliteDatabase(root);
+        (await import('@closure/storage-engine/db/projectDatabase')).closeProjectSqliteDatabase(
+          root,
+        );
       } catch {
         /* ignore */
       }
@@ -707,7 +719,9 @@ export async function executeGitBranchSwitchDirect(
     }
     let projectId = '';
     try {
-      projectId = (await import('../db/projectRepository')).getProject(root)?.projectId ?? '';
+      projectId =
+        (await import('@closure/storage-engine/db/projectRepository')).getProject(root)
+          ?.projectId ?? '';
     } catch {
       projectId = '';
     }

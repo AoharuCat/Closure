@@ -1,8 +1,8 @@
 import type { PiNativeOperationRef, PiNativeOperationUsage } from '@closure/shared-contracts';
 import type { AtlasReadWork } from '../../../../atlas/nativeRead';
-import { registerDbRuntimePorts } from '../../../../core/dbRuntimePorts';
-import { registerNativeDialoguePorts } from '../../../../core/nativeDialoguePorts';
-import { assertSafePath } from '../../../../core/pathGuard';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
 import { assertNativeChapterSourceReceiptsCurrent } from '../../../nativeChapterSourceReceipt';
 import { PiAdmissionAuthorityError } from '../../authority';
 import { readNativeChapterAcceptedInputInTx } from '../../nativeChapterAcceptedInput';

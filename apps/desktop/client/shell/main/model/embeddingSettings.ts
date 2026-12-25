@@ -10,16 +10,21 @@ import {
   vectorIntegrationAvailable,
   type VectorIntegrationOwner,
 } from '../db/vectorIntegration';
-import { validateVector } from '../db/vectorStore';
+import { validateVector } from '@closure/storage-engine/db/vectorStore';
 import { resolveModel } from '../ipc/modelGatewayIpc';
 import { activeEmbeddingAllowed, assertEmbeddingLoadAllowed } from './embeddingLocalOnlyGuard';
-import { getLogger } from '../logger';
-import type { LocalResources } from '../core/localResources';
+import { getLogger } from '@closure/shell-core/logger';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
 import {
   createRemoteEmbeddingProvider,
   REMOTE_EMBEDDING_REQUEST_TIMEOUT_MS,
 } from './remoteEmbeddingProvider';
-import { ARTIFACT_FILES, ARTIFACT_ID, MODEL, REVISION } from './localEmbedding/catalog';
+import {
+  ARTIFACT_FILES,
+  ARTIFACT_ID,
+  MODEL,
+  REVISION,
+} from '@closure/storage-engine/model/localEmbedding/catalog';
 import { ArtifactStore } from './localEmbedding/artifactStore';
 import {
   createTrustedEmbeddingOwner,
@@ -58,7 +63,7 @@ import {
 import { admitEmbeddingRuntime, embeddingRuntimeCatalog } from './localEmbedding/owner/admission';
 import type { ResidencyOwner } from './localEmbedding/owner/lifecycle';
 import type { InjectedWorkerResources } from './localEmbedding/owner/transports';
-import type { LocalRerankBackend } from './localReranker/types';
+import type { LocalRerankBackend } from '@closure/shell-core/model/localReranker/types';
 export type {
   EmbeddingActivationPurpose,
   EmbeddingGlobalIndexCapture,

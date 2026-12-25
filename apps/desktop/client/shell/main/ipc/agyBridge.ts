@@ -1,16 +1,16 @@
-import { resolveClosureDataDir } from '../bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   buildLinuxBridgeSocketPath,
   cleanupLinuxUdsSocketFile,
   secureLinuxUdsSocketFile,
   sweepStaleLinuxUdsSockets,
-} from '../platform/adapter/linux/udsAndProc';
+} from '@closure/shell-core/platform/adapter/linux/udsAndProc';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, realpathSync, unlinkSync } from 'node:fs';
 import fsp from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
-import { isSafePath } from '../core/pathGuard';
+import { isSafePath } from '@closure/shell-core/core/pathGuard';
 import { resolveDefaultAgyRealHome } from '../runtime/cliBridge/antigravityHostHome';
 import { sweepStaleAcpEphemeralWorkspaces } from '../runtime/cliBridge/antigravityAcpEphemeralIsolation';
 import {
@@ -61,19 +61,19 @@ import {
   type ToolContext,
 } from '@closure/desktop-agent';
 import { handleToolExecute } from './toolExecution';
-import { withRetrievalQuerySession } from '../db/retrievalQuerySession';
+import { withRetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   getProductionAgyBridgeConsentStore as getCoreConsentStore,
   registerAgyBridgeConsentStoreFactory,
   setProductionAgyBridgeConsentStore,
-} from '../core/agyBridgeConsentStore';
+} from '@closure/shell-core/core/agyBridgeConsentStore';
 import {
   createAgyBridgeConsentStore,
   mergeAgySettingsWithPreauth,
   parseAgySettings,
   type AgyBridgeConsentStore,
-} from './agyBridgeConsent';
-import { getLogger } from '../logger';
+} from '@closure/shell-core/ipc/agyBridgeConsent';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── agy MCP 工具桥基座（子4 W2，design §0/§3/§5.2/§6）──
 //

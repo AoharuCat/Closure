@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { assertWithinProject, normalizeProjectKey } from '../core/pathGuard';
+import { assertWithinProject, normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
 import { registerMediaToolHandlers } from './media/mediaToolHandlers';
 import type { MediaObservation } from '@closure/shared-contracts/contracts/media-evidence';
 import type {
@@ -24,7 +24,7 @@ import {
   submitResearchMediaCandidate,
 } from './researchMediaAnalysis';
 import type { captureResearchToolParentForProject as CaptureResearchToolParentFn } from '../runtime/piDurable/dialogueHostRegistry';
-import { captureResearchToolParentForProject as captureResearchToolParentViaPort } from '../core/nativeDialoguePorts';
+import { captureResearchToolParentForProject as captureResearchToolParentViaPort } from '@closure/shell-core/core/nativeDialoguePorts';
 const captureResearchToolParentForProject = ((
   ...args: Parameters<typeof CaptureResearchToolParentFn>
 ) => captureResearchToolParentViaPort(...args)) as typeof CaptureResearchToolParentFn;

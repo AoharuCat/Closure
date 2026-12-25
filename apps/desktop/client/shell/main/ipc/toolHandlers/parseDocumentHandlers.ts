@@ -16,16 +16,16 @@ import {
   assertNotInternalProjectMetadataPath,
   assertWithinProject,
   assertWritableSafePath,
-} from '../../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   assertSenderBoundToProject,
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { isManagedProjectDocumentPath } from '../managedProjectDocument';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { isManagedProjectDocumentPath } from '@closure/storage-engine/ipc/managedProjectDocument';
 import { chapterIdOfChapterFilePath } from '../../db/mentionLedgerDegrade';
-import * as projectRepoMod from '../../db/projectRepository';
-import { getDb } from '../../db/index';
+import * as projectRepoMod from '@closure/storage-engine/db/projectRepository';
+import { getDb } from '@closure/storage-engine/db';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -33,11 +33,11 @@ import {
   isProjectFileAdultRestricted,
   normalizeComparableRelPath,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { notifyUI } from '../../core/toolNotify';
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   NON_UTF8_SUSPECT_RATIO,
   PDF_SCANNED_CHAR_THRESHOLD,
@@ -1117,7 +1117,7 @@ async function evaluateParseDocScope(
     ] = await Promise.all([
       import('./closureHandlers'),
       import('../../db/narrativeReadQualification'),
-      import('../../fs/readContextProjectFacts'),
+      import('@closure/storage-engine/fs/readContextProjectFacts'),
     ]);
     const gate = computeChapterGateFromReadContext(
       readContext!,

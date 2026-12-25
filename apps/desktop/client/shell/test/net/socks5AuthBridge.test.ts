@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createSocks5AuthBridge,
   type Socks5AuthBridgeHandle,
-} from '../../main/net/socks5AuthBridge';
+} from '@closure/shell-core/net/socks5AuthBridge';
 
 function createSocketReader(socket: net.Socket) {
   let buf: Buffer = Buffer.alloc(0);

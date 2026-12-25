@@ -24,7 +24,7 @@ import {
 import { rmBestEffort } from './rmBestEffort';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserPreferencesConfig } from '@closure/shared-contracts';
-import { resolveClosureConfigDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const { handle, safeStorage, showOpenDialog, appGetPath, netFetch } = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -68,20 +68,20 @@ function getPrefsPath(): string {
 vi.spyOn(os, 'homedir').mockReturnValue(PREFS_HOME);
 
 import { registerConfigIpc } from '../main/ipc/configIpc';
-import { allowReadableStaticRoot, revokePath } from '../main/core/pathGuard';
+import { allowReadableStaticRoot, revokePath } from '@closure/shell-core/core/pathGuard';
 import { fetchClosureFile, resolveClosureFilePath } from '../main/orisonFileProtocol';
 import { setGuardedIpcSandboxEnforcer } from '../main/security/guardedIpc';
 import {
   SHOWCASE_SANDBOX_SUBDIR,
   assertNotShowcaseSandboxWrite,
   registerShowcaseSenderProjectResolver,
-} from '../main/core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   MAX_WALLPAPER_FILE_BYTES,
   decodeWallpaperClosureFileUrl,
   encodeWallpaperClosureFileUrl,
   sanitizeWallpaperUrl,
-} from '../main/wallpaperUrl';
+} from '@closure/shell-core/wallpaperUrl';
 
 function makeMainFrameEvent() {
   const mainFrame = { isDestroyed: () => false };

@@ -42,7 +42,10 @@ import {
 import { ClosurePiAuthority } from '../../main/runtime/piDurable/authority';
 import { readNativeWorkbenchTaskOrigin } from '../../main/runtime/piDurable/nativeWorkbenchTaskOrigin';
 import { openClosurePiStorage } from '../../main/runtime/piDurable/storage';
-import { sealProjectWritesForRestore, withProjectLock } from '../../main/fs/projectWriteLock';
+import {
+  sealProjectWritesForRestore,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
 import { createNativeRestoreWriteOwner } from '../../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import {
   boot,

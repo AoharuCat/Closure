@@ -14,9 +14,9 @@ import type {
   isEnhancedSafetyRefusalSignal,
   resolveEnhancedSafetyFallbackModelRef,
 } from '../../ipc/modelGatewayIpc';
-import type { runWithModelRetryObserver } from '../../model/modelRetryContext';
+import type { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import { shouldAttachInquiryCacheControl } from '../deepInquiryKvHelpers';
-import { isProjectLocalOnly } from '../../sync/projectLocalOnlyPolicy';
+import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 import { withNonAcpLlmConcurrencyLimit } from './multiOpenConcurrency';
 
 export interface DeepInquiryHttpGatewayDeps {

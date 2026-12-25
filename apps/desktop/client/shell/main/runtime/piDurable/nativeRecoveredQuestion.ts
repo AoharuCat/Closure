@@ -3,11 +3,11 @@ import {
   type PiNativeRecoveredAuthorQuestion,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import { readRecoveredReadContext } from './readContextQuestions';
 import { readQualifiedReadContextFacts as readReadContextProjectFacts } from './readQualifiedReadContextFacts';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 export const RECOVERED_QUESTION_REVISION = 'closure.recovered-author-question';
 const refuse = (reason: string): never => {

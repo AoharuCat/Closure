@@ -1,6 +1,6 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import { createSceneAuthorCapture } from '../ipc/sceneAuthorContext';
 import { canonicalDocumentUrl } from '../ipc/rendererDocumentUrl';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';

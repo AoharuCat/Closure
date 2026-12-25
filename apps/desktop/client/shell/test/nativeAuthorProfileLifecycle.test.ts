@@ -8,7 +8,7 @@ import {
   profileDb,
   profileHosts,
 } from './nativeAuthorProfileLifecycleFixture';
-import { archiveProject } from '../main/db/projectRepository';
+import { archiveProject } from '@closure/storage-engine/db/projectRepository';
 import { formatAuthorProfileEntry } from '../main/ipc/toolHandlers/authorProfileHandlers';
 
 async function produced(options: Parameters<typeof profileFixture>[0] = {}) {

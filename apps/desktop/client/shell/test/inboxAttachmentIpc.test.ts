@@ -72,15 +72,15 @@ vi.mock('../main/db/assetCardsIndexer', () => ({
   reindexAssetCards: vi.fn(),
 }));
 vi.mock('../main/db/settingMdIndexer', () => ({ reindexAllSettingMd }));
-vi.mock('../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProjectById,
   getProject,
   listProjects: () => [],
   getEphemeralShowcaseProject: () => undefined,
   SHOWCASE_SANDBOX_PROJECT_ID: '00000',
 }));
-vi.mock('../main/db/index', () => ({ getDb }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info }) }));
+vi.mock('@closure/storage-engine/db', () => ({ getDb }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ warn, info }) }));
 
 import type { ParseDocumentResult } from '../main/ipc/toolHandlers/parseDocumentHandlers';
 import {
@@ -89,7 +89,7 @@ import {
   type InboxAttachmentIpcHandlers,
 } from '../main/ipc/toolHandlers/parseDocumentHandlers';
 import { loadAttachmentMeta } from '../main/research/attachmentMeta';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { rmBestEffort } from './rmBestEffort';
 
 // ── Fixtures / helpers ──

@@ -101,8 +101,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
     throw new Error('no model allowed');
   }),
 }));
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { inspectSourceUpdateCatalog } from '../main/runtime/sourceUpdates/sourceUpdateCatalog';
 import {
   planSourceUpdateGaps,

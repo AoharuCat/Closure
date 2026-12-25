@@ -4,7 +4,7 @@ import type {
   PiNativeConsumedFileState,
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 
 /** Parser-side structural adapter for 1C's actual NativeInboxDocumentContext.
  * Root passes the real captured object; these locators are not authority. */

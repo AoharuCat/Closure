@@ -12,16 +12,16 @@ import {
   type ChapterSourceReadOutcome,
 } from '../../db/chapterChunkIndexer';
 import * as repairRepo from '../../db/focusedStateRepairRepository';
-import { registerProjectDbCloseHook } from '../../db/projectDatabase';
-import { getProject } from '../../db/projectRepository';
+import { registerProjectDbCloseHook } from '@closure/storage-engine/db/projectDatabase';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { syncUndercurrentSupersessionWithAmendments } from '../../db/worldSimV2Repository';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
 import { scheduleBestEffortSdkNwmPostWriteRefresh } from '../../graphRag/applicationProduction';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveDefaultNativeModelRef } from '../modelGateway/modelResolution';
-import { buildProjectChapterTrackMap } from '../../core/showcaseExecutionPolicy';
-import * as sanitizer from '../../core/restrictedBlockSanitizer';
-import { sendWorldChanged } from '../../core/worldNotify';
+import { buildProjectChapterTrackMap } from '@closure/shell-core/core/showcaseExecutionPolicy';
+import * as sanitizer from '@closure/shell-core/core/restrictedBlockSanitizer';
+import { sendWorldChanged } from '@closure/shell-core/core/worldNotify';
 import { runRoutedNativeOneShot } from '../piDurable/nativeOneShotRouting';
 import * as dryRunMod from './focusedStateRepairDryRun';
 

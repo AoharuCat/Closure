@@ -13,7 +13,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 let mockModelConfig: ModelConfig = { keys: [] };
 let mockRetrievalMarkdown = '';
 
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => mockModelConfig,
 }));
 
@@ -21,7 +21,7 @@ vi.mock('../../main/runtime/cliBridge/consent', () => ({
   readCliBridgeConsent: () => ({ state: 'ok' }),
 }));
 
-vi.mock('../../main/ipc/agyTextAgentConsent', () => ({
+vi.mock('@closure/shell-core/ipc/agyTextAgentConsent', () => ({
   getProductionAgyTextAgentConsentStore: () => ({}),
   textAgentConsentEnabled: () => true,
 }));
@@ -37,7 +37,7 @@ vi.mock('../../main/ipc/modelGatewayIpc', async () => {
   };
 });
 
-vi.mock('../../main/db/projectRepository', () => ({
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({
   getProject: () => null,
   listProjects: () => [],
 }));
@@ -64,7 +64,7 @@ vi.mock('../../main/runtime/deepInquiry/branchGitPlumbing', () => ({
   readWorkingTreeTrackedFileMap: vi.fn(async () => new Map()),
 }));
 
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import {
   buildBudgetedR40ConsultPrompt,
   buildBudgetedSisterLateSteerPrompt,

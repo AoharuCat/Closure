@@ -28,7 +28,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, watch: watchMock };
 });
 
-import { setWatchFactory, watchDir } from '../main/fs/watchFactory';
+import { setWatchFactory, watchDir } from '@closure/storage-engine/fs/watchFactory';
 import { rmBestEffort } from './rmBestEffort';
 
 describe('watchFactory（注入缝 + 生产默认 recursive 单句柄）', () => {

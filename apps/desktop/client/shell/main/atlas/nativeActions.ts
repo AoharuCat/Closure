@@ -5,7 +5,7 @@ import {
   requireProjectDocumentLenient,
 } from '@closure/shared-contracts';
 import { AtlasReadWork } from './nativeRead';
-import { registerPiDurableHostPorts } from '../core/piDurableHostPorts';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import {
   qualifyAtlasSyncSource,
   atlasSyncAdditionDiagnostics,
@@ -53,25 +53,28 @@ import {
   type RepositoryDelivery,
 } from '@closure/shared-contracts/atlas';
 import { AtlasInstallationUnknownError, AtlasRepositoryError } from './repository';
-import { getProjectById } from '../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 import {
   resolveProjectWorkIdentity,
   observeSourceLive,
   reportSourceObservation,
 } from '../fs/sourceObserver';
-import { withProjectLock, isProjectLockHeld } from '../fs/projectWriteLock';
+import { withProjectLock, isProjectLockHeld } from '@closure/storage-engine/fs/projectWriteLock';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertSafePath, assertWithinProject } from '../core/pathGuard';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import {
   readNativeChapterProjectDocumentWithSha,
   nativeChapterCreativeMutations,
   assertNativeChapterSourceCurrent,
 } from '../runtime/nativeChapterSourceReceipt';
 import { nativeChapterSourceMutationSchema } from '../runtime/nativeChapterSourceSchemas';
-import { nativeConsumedFileStateSchema, readNativeConsumedFile } from '../fs/nativeConsumedFiles';
+import {
+  nativeConsumedFileStateSchema,
+  readNativeConsumedFile,
+} from '@closure/storage-engine/fs/nativeConsumedFiles';
 import type { ClosurePiDurableRuntime } from '../runtime/piDurable/factory';
 import { createNativeAuthorActionWriter } from '../runtime/piDurable/nativeAuthorActionWrite';
-import { nativeSourceHash, nativeSourceJson } from '../core/storeRuntimeCore';
+import { nativeSourceHash, nativeSourceJson } from '@closure/shell-core/core/storeRuntimeCore';
 import { newDecisionId, PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
 import {
   withNativeReadonlyConnection,
@@ -80,7 +83,7 @@ import {
 import {
   projectReadContextFacts,
   readReadContextProjectFacts,
-} from '../fs/readContextProjectFacts';
+} from '@closure/storage-engine/fs/readContextProjectFacts';
 import type { BetterSqliteTransactionContext } from '../runtime/piDurable/sqliteAdapter';
 import {
   LeafAuthorityRefusedError,

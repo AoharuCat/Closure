@@ -1,4 +1,4 @@
-import { registerModelResolutionPorts } from '../../../main/core/modelResolutionPort';
+import { registerModelResolutionPorts } from '@closure/shell-core/core/modelResolutionPort';
 
 /**
  * Shared test helper for `test/piDurable/**`: merges a mocked `modelResolution`

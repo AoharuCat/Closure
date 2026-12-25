@@ -20,11 +20,11 @@ vi.mock('electron', () => ({
   },
   app: { getPath: () => `${process.cwd()}/test-tmp-user-data-local-only-wave2` },
 }));
-vi.mock('../main/config/modelConfigReaders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../main/config/modelConfigReaders')>()),
+vi.mock('@closure/shell-core/config/modelConfigReaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@closure/shell-core/config/modelConfigReaders')>()),
   readModelConfigFromDisk: () => state.config,
 }));
-vi.mock('../main/sync/projectLocalOnlyPolicy', () => ({
+vi.mock('@closure/storage-engine/sync/projectLocalOnlyPolicy', () => ({
   isProjectLocalOnly: (path: string | undefined) => !!path && state.localOnlyPaths.has(path),
   isProjectIdLocalOnly: (id: string | undefined) => !!id && state.localOnlyPaths.has(id),
 }));

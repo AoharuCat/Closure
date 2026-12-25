@@ -3,21 +3,29 @@ import path from 'node:path';
 import { WORKSPACE_DIRECTORY_NAME, type SafeDeleteProjectInput } from '@closure/shared-contracts';
 import { applyProjectDeleteCascade } from '@closure/shared-contracts/server';
 import { driftLedgerPath, removeChapterFromDriftLedger } from '@closure/desktop-agent';
-import { assertSafePath, assertWithinProject, assertWritableSafePath } from '../../core/pathGuard';
-import { notifyUI } from '../../core/toolNotify';
-import { getDb } from '../../db';
+import {
+  assertSafePath,
+  assertWithinProject,
+  assertWritableSafePath,
+} from '@closure/shell-core/core/pathGuard';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { getDb } from '@closure/storage-engine/db';
 import { reindexAssetCards } from '../../db/assetCardsIndexer';
 import { reindexForeshadowRegistry } from '../../db/foreshadowIndexer';
-import { ensureDirAsync, existsAsync, removeIfExistsAsync } from '../../fs/asyncAtomicFs';
+import {
+  ensureDirAsync,
+  existsAsync,
+  removeIfExistsAsync,
+} from '@closure/storage-engine/fs/asyncAtomicFs';
 import {
   deleteSwipesForChapter,
   getExistingChapterSwipesRelativePath,
-} from '../../fs/chapterSwipesStore';
-import { ensureOrisonGitIgnore } from '../../fs/localHistory';
+} from '@closure/storage-engine/fs/chapterSwipesStore';
+import { ensureOrisonGitIgnore } from '@closure/storage-engine/fs/localHistory';
 import { registerSelfWrite } from '../../fs/projectWatcher';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { invalidateSdkNwmProject } from '../../graphRag/generationRepository';
-import { getLogger } from '../../logger';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import { invalidateParsedProjectDocumentCache, loadProject, saveProject } from '../../sync';
 import { resolveAuthorSafeDeleteAllowAdult } from '../dualTrackShellHelpers';
 import { createMilestoneCheckpoint } from '../milestoneCheckpointService';

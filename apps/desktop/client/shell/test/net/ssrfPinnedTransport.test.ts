@@ -6,7 +6,7 @@ import {
   adaptUndiciDispatcherForRuntimeFetch,
   createPinnedHttpsRequestTransport,
   createSsrfGuardedFetch,
-} from '../../main/net/ssrfPinnedTransport';
+} from '@closure/shell-core/net/ssrfPinnedTransport';
 import { createScopedMcpFetch, McpNetworkError } from '../../main/mcp/scopedFetch';
 
 afterEach(() => {

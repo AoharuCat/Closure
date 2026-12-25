@@ -38,14 +38,14 @@ import {
   loadProject,
   saveProject,
 } from '../../main/sync';
-import { closeDb, getDb } from '../../main/db/index';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   insertWorldSlice,
   readWorldSourceProjection,
   WORLD_SOURCE_BYTE_LIMIT,
 } from '../../main/db/worldStateRepository';
-import { isProjectLockHeld, withProjectLock } from '../../main/fs/projectWriteLock';
+import { isProjectLockHeld, withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertNativeChapterSourceReceiptsCurrent,
   createNativeChapterSourceValidator,

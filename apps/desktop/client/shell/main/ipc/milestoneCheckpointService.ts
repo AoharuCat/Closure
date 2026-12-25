@@ -1,13 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import git from 'isomorphic-git';
-import { ensureOrisonGitIgnore, snapshotToLocalHistory } from '../fs/localHistory';
-import { isProjectLockHeld, projectWriteKey, withProjectLock } from '../fs/projectWriteLock';
-import { getLogger } from '../logger';
+import {
+  ensureOrisonGitIgnore,
+  snapshotToLocalHistory,
+} from '@closure/storage-engine/fs/localHistory';
+import {
+  isProjectLockHeld,
+  projectWriteKey,
+  withProjectLock,
+} from '@closure/storage-engine/fs/projectWriteLock';
+import { getLogger } from '@closure/shell-core/logger';
 import { noteSemanticCheckpointCommitted } from './backupScheduler';
 import { currentBranch, getGitRoot, isGitRepo, stageChangedFiles, statusCount } from './gitIpc';
-import { notifyUI } from '../core/toolNotify';
-import { registerCheckpointPorts } from '../core/checkpointPort';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
+import { registerCheckpointPorts } from '@closure/shell-core/core/checkpointPort';
 export type MilestoneCheckpointCategory =
   | 'milestone'
   | 'safety-anchor'

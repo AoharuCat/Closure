@@ -45,12 +45,12 @@ vi.mock('electron', () => ({
   app: { getPath: (_: string) => TEST_HOME, isPackaged: false },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   clearLedger,
   recentUsageLogs,
   usageByTaskSince,
-} from '../main/db/llmUsageLedgerRepository';
+} from '@closure/storage-engine/db/llmUsageLedgerRepository';
 import { installUsageMeteringProduction, registerUsageIpc } from '../main/ipc/usageIpc';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 import { handleGenerateImage } from '../main/ipc/modelGatewayIpc';

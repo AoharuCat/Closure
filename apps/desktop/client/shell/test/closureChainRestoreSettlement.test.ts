@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info() {}, warn() {}, error() {}, debug() {} }),
 }));
 vi.mock('../main/ipc/agentIpc/runLeaseRegistry', () => ({
@@ -70,10 +70,10 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   resolveModel: () => null,
   resolveEmbeddingModel: () => null,
 }));
-vi.mock('../main/config/taskModelSlots', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../main/sync', async (original) => {
@@ -89,7 +89,7 @@ import {
 } from '../../../agent/src/agent/persistence';
 import { createSession, getSession } from '../../../agent/src/agent/session';
 import { registerClosureChainIpc } from '../main/ipc/closureChainIpc';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 const roots: string[] = [];
 function deferred() {
   let resolve!: () => void;

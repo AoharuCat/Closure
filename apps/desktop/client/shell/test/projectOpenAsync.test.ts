@@ -35,7 +35,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...wrapped, default: wrapped };
 });
 
-vi.mock('../main/db/registryStateRoot', () => ({
+vi.mock('@closure/storage-engine/db/registryStateRoot', () => ({
   resolveRegistryStateRoot: () => path.join(testState.home, '.closure', 'data'),
 }));
 
@@ -67,8 +67,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { rebuildChapterChunks } from '../main/db/chapterChunkIndexer';
 import {
   cancelProjectVectorWork,
@@ -82,10 +82,10 @@ import {
   describeEmbeddingRecipe,
   EMBEDDING_POLICY,
 } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { reconcileProjectSourcesAsync } from '../main/fs/sourceObserver';
-import { withProjectLock } from '../main/fs/projectWriteLock';
-import { allowPath, initProjectsRoot, revokePath } from '../main/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { allowPath, initProjectsRoot, revokePath } from '@closure/shell-core/core/pathGuard';
 import { registerProjectIpc } from '../main/ipc/projectIpc';
 import {
   beginProjectOpenSession,

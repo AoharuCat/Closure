@@ -29,7 +29,7 @@ import type {
 } from '@closure/shared-contracts';
 
 // This preload-only fixture never opens a DB; avoid importing native stores in teardown.
-vi.mock('../main/db/index', () => ({ closeDb: vi.fn() }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: vi.fn() }));
 
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: vi.fn() },

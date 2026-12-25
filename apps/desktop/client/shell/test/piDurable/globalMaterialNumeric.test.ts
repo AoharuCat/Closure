@@ -36,8 +36,8 @@ import {
   readGlobalDocumentParseIndex,
   upsertMaterialRow,
 } from '../../main/db/materialIndexer';
-import { closeDb, getDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import {
   runGlobalMaterialDerivedIndex,
   vectorWriterDb,
@@ -79,20 +79,20 @@ import {
 } from '../../main/db/documentParseIndexConsumer';
 import { hasCurrentGlobalDocumentParseVectors } from '../../main/db/vectorIntegration';
 import { stopVectorIntegrationAdmission } from '../../main/db/vectorIntegration';
-import { SqliteVecVectorStore } from '../../main/db/sqliteVecVectorStore';
+import { SqliteVecVectorStore } from '@closure/storage-engine/db/sqliteVecVectorStore';
 import {
   vectorBindingSchema,
   vectorPayloadSchema,
   vectorPayloadKey,
-} from '../../main/db/vectorStore';
+} from '@closure/storage-engine/db/vectorStore';
 import Database from 'better-sqlite3';
 import type { DocumentParseIndexLocator } from '../../main/db/documentParseIndexConsumer';
 import {
   captureVectorGenerationInputs,
   type VectorGenerationAdmission,
 } from '../../main/db/vectorRebuild';
-import { createLocalResources } from '../../main/core/localResources';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { boot, fixture, mainFrame, readDb } from './globalMaterialOwnerFixture';
 
 const sha = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');

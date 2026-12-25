@@ -8,17 +8,17 @@ import {
   type ArchiveImport,
   type AtlasWorkspace,
 } from '@closure/shared-contracts/atlas';
-import { assertNotManagedProjectDocument } from '../ipc/managedProjectDocument';
+import { assertNotManagedProjectDocument } from '@closure/storage-engine/ipc/managedProjectDocument';
 import {
   assertExternalSaveDialogPath,
   assertNotInternalProjectMetadataPath,
   isSafePath,
-} from '../core/pathGuard';
+} from '@closure/shell-core/core/pathGuard';
 import {
   ensureSaveDialogExtension,
   expandLinuxCaseInsensitiveFilters,
-} from '../ipc/linuxDialogFilters';
-import { assertNotShowcaseSandboxWrite } from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/ipc/linuxDialogFilters';
+import { assertNotShowcaseSandboxWrite } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { decodeAtlasZip, encodeAtlasZip } from './archiveCodec';
 import {
   assertAtlasFileCapture,

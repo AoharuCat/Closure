@@ -27,7 +27,7 @@ import { toolInputJsonSchema } from '../../../agent/src/tool/jsonSchema';
 const isolatedRegistry = vi.hoisted(() => ({ dir: '' }));
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: any[]) => any>());
 
-vi.mock('../main/db/registryStateRoot', async () => {
+vi.mock('@closure/storage-engine/db/registryStateRoot', async () => {
   const fsMod = await import('node:fs');
   const osMod = await import('node:os');
   const pathMod = await import('node:path');
@@ -59,10 +59,10 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false },
 }));
 
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
-vi.mock('../main/config/taskModelSlots', () => ({
+vi.mock('@closure/shell-core/config/taskModelSlots', () => ({
   readTaskModelSlots: () => undefined,
   readTaskModelPools: () => undefined,
 }));
@@ -91,14 +91,14 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { closeDb, getDb } from '../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   ensureProject,
   getProject,
   listProjects,
   normalizeProjectRegistryPath,
-} from '../main/db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import { createAntigravityAcpMcpHttp } from '../main/runtime/cliBridge/antigravityAcpMcpHttp';
 import {
   openClosureDialogueHost,
@@ -111,7 +111,7 @@ import {
   readNativeChapterProjectDocumentWithSha,
   readNativeChapterWorldSource,
 } from '../main/runtime/nativeChapterSourceReceipt';
-import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { chapterListHandler, chapterWriteHandler } from '../main/ipc/toolHandlers/chapterHandlers';
 import { extractChapterH1Title } from '../main/ipc/chapterTitleSync';
 import { mapStoredChaptersFromDocument, mergeSortedDiskWithStored } from '../main/ipc/projectIpc';
@@ -126,7 +126,7 @@ import {
   isProjectLeaderRunActive,
   sealAgentRunsForRestore,
 } from '../main/ipc/agentIpc/runLeaseRegistry';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
 import { enrichNativeSessionPresentation } from '../main/ipc/nativeSessionPresentation';
 

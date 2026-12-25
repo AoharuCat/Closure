@@ -35,7 +35,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   ipcMain: { handle: vi.fn() },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
@@ -56,9 +56,9 @@ import {
   getGatewayServices,
 } from '../../../../agent/src/gateway/seam';
 import { SHELL_EFFECT_EVIDENCE_ADAPTER, type ToolResult } from '../../../../agent/src/types';
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { installToolGatewayShellCore } from '../../main/ipc/toolGatewayInstall';
 import '../../main/ipc/modelGatewayIpc';
 import { handleToolExecute } from '../../main/ipc/toolExecution';

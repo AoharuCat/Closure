@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PiNativeOperationRef } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { nativeSourceHash } from '../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   readNativeSourceUpdateInTx,

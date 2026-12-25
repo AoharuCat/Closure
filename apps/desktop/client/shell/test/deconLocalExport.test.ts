@@ -24,16 +24,16 @@ vi.mock('electron', () => ({
   ipcMain: { handle: () => undefined },
 }));
 
-import { closeDb } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
+import { closeDb } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
 import {
   replaceDeconEntities,
   upsertDeconEntityOverride,
   upsertDeconJob,
   upsertDeconProduct,
   upsertDeconReport,
-} from '../main/db/closure-decon';
-import { replaceDeconCanonEntries } from '../main/db/closure-canon';
+} from '@closure/storage-engine/db/closure-decon';
+import { replaceDeconCanonEntries } from '@closure/storage-engine/db/closure-canon';
 import { upsertMaterialRow } from '../main/db/materialIndexer';
 import {
   createDeconLocalExportHandlers,
@@ -315,7 +315,7 @@ describe('decon:export-local streaming writer & 5-gate path safety', () => {
     expect(failRes.ok).toBe(false);
     if (!failRes.ok) expect(failRes.error).toBe('export-write-failed');
 
-    const { getDb } = await import('../main/db/index');
+    const { getDb } = await import('@closure/storage-engine/db');
     getDb()
       .prepare(
         'INSERT INTO closure_canon_entry (job_id, domain, name, payload_json, anchors_json, provenance_json) VALUES (?,?,?,?,?,?)',

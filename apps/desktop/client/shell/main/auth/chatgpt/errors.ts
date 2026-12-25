@@ -1,6 +1,6 @@
 import type { ChatGPTError } from '@closure/shared-contracts';
 import { chatGPTErrorSchema } from '@closure/shared-contracts/contracts/chatgpt';
-import { getLogger } from '../../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** Static codes only: never attach an OAuth response, token, callback URL or cause. */
 export class ChatGPTFault extends Error {

@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import path from 'node:path';
-vi.mock('../main/db/index', () => ({ closeDb: () => undefined }));
+vi.mock('@closure/storage-engine/db', () => ({ closeDb: () => undefined }));
 
 // An entirely virtual filesystem/child. No ACL API, create/delete or credential IO runs.
 const fake = vi.hoisted(() => ({

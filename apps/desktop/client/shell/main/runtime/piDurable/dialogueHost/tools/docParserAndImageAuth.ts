@@ -1,5 +1,5 @@
-import { assertSafePath, assertWithinProject } from '../../../../core/pathGuard';
-import { assertProjectRestoreAdmissionOpen } from '../../../../fs/projectWriteLock';
+import { assertSafePath, assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import { resolveProjectWorkIdentity } from '../../../../fs/sourceObserver';
 import type { ImageOperationCaller } from '../../../../imageStudio/imageOperation';
 import type { DocumentParseOriginal } from '../../../../research/documentParseJob';

@@ -13,7 +13,7 @@ import { observeProviderCall } from '../observability/events';
 import {
   classifyProviderFailureCategory,
   emitRuntimeIncident,
-} from '../observability/incidentSink';
+} from '@closure/shell-core/observability/incidentSink';
 import { getRuntimeIncidentInbox } from '../observability/runtimeIncidentInbox';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import type {
@@ -46,11 +46,11 @@ import {
   usageByKeyModelSince,
   usageBillableByKeyModelSince,
   usageByTaskSince,
-} from '../db/llmUsageLedgerRepository';
-import type { UsageBillableGroup } from '../db/llmUsageLedgerRepository';
-import { readRedactedModelConfigFromDisk } from '../config/modelConfigReaders';
+} from '@closure/storage-engine/db/llmUsageLedgerRepository';
+import type { UsageBillableGroup } from '@closure/storage-engine/db/llmUsageLedgerRepository';
+import { readRedactedModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { readUserPreferencesFromDisk } from '../config/userPreferencesStore';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /** 最近调用列表缺省条数（design §3：缺省 20；UI 后续要分页再扩参数面）。 */
 export const USAGE_RECENT_LIMIT = 20;

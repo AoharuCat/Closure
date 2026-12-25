@@ -6,7 +6,7 @@ import type {
   PiNativeOperationRef,
 } from '@closure/shared-contracts';
 import type { BetterSqliteTransactionContext } from './sqliteAdapter';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { Json } from '@closure/shared-contracts';
 import { isPlainObject } from './runBudget';
 

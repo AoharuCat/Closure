@@ -1,7 +1,7 @@
 import type { EmbeddingResponse, ModelRef, ResolvedModel } from '@closure/shared-contracts';
 import { generateEmbeddings, normalizeBaseUrl } from '@closure/model-protocols';
 import type { VectorEmbeddingProvider, VectorEmbeddingResult } from '../db/vectorIntegration';
-import { validateVector, vectorDigest } from '../db/vectorStore';
+import { validateVector, vectorDigest } from '@closure/storage-engine/db/vectorStore';
 import type { EmbeddingInput } from './localEmbedding/types';
 import type { EmbeddingRequestContext } from './localEmbedding/types';
 import { AsyncLocalStorage } from 'node:async_hooks';

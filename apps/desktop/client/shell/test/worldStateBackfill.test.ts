@@ -31,7 +31,7 @@ vi.mock('../main/db/worldStateMaterialize', () => ({
   // mock 提供形参防 import 面 undefined。
   waitForSummaryIndexQueue: vi.fn(async () => undefined),
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ info }) }));
+vi.mock('@closure/shell-core/logger', () => ({ getLogger: () => ({ info }) }));
 
 import { hasAnyWorldState, resetWorldStateForBackfill } from '../main/db/worldStateBackfill';
 

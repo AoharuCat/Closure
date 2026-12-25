@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
@@ -50,8 +50,8 @@ afterEach(async () => {
   setTaskSlotResolver(undefined);
   while (hosts.length) await hosts.pop()!.close();
 });
-vi.mock('../../main/db/index', async (original) => {
-  const actual = await original<typeof import('../../main/db/index')>();
+vi.mock('@closure/storage-engine/db', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db')>();
   return {
     ...actual,
     closeDb: vi.fn(),

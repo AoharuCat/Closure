@@ -14,7 +14,7 @@
 // - body 上限：Content-Length 预检 + 流式计数（超限 error 流；不整缓冲放大内存）。
 // - 每请求超时：独立 AbortController；不吞调用方 signal（两者都触发即中止）。
 // - 错误全 typed（reason 区分），供审计/负控断言；不把安全拒绝伪装成网络故障。
-import { systemFetch, type SsrfPinnedTransportOptions } from '../net/systemFetch';
+import { systemFetch, type SsrfPinnedTransportOptions } from '@closure/shell-core/net/systemFetch';
 
 export interface McpNetworkPolicy {
   /** 显式授权的 origin 列表（`https://host[:port]` 精确匹配；loopback 夹具显式列入）。 */

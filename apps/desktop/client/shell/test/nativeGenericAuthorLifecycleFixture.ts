@@ -34,7 +34,7 @@ vi.mock('../main/ipc/modelGatewayIpc', async (original) => {
   };
 });
 vi.mock('../main/ipc/projectIpc', () => ({ getSenderWatchedProjectDir: () => undefined }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('electron', () => ({
@@ -56,10 +56,10 @@ import { settingMdUpdateHandler } from '../main/ipc/toolHandlers/settingMdHandle
 import { storyDecisionsUpdateHandler } from '../main/ipc/toolHandlers/storyDecisionHandlers';
 import { sceneGraphUpdateHandler } from '../main/ipc/toolHandlers/sceneGraphHandlers';
 import type { ToolHandler } from '../main/ipc/toolHandlers/types';
-import { allowPath } from '../main/core/pathGuard';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import { resolveProjectWorkIdentity } from '../main/fs/sourceObserver';
-import { closeDb } from '../main/db';
-import { ensureProject } from '../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 
 const PROPOSAL_HANDLERS: Record<string, ToolHandler> = {
   genre_contract_update: genreContractUpdateHandler,

@@ -35,7 +35,7 @@ import {
   readNativeChapterProjectDocument,
   readNativeChapterWorldSource,
 } from '../../main/runtime/nativeChapterSourceReceipt';
-import { getProject } from '../../main/db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
 import {
   executeGrantedTool,

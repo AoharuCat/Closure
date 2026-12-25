@@ -14,7 +14,7 @@ import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { foldPathForDenyOrKey } from '@closure/shared-contracts';
-import { isMacosSystemRootSymlinkAlias } from '../../../platform/macosPath';
+import { isMacosSystemRootSymlinkAlias } from '@closure/shell-core/platform/macosPath';
 import {
   assertPathChainLinkFreeUnderBase,
   isLinkFreeDirectoryUnderCanonicalRoot,

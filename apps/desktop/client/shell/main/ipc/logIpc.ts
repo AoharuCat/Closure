@@ -1,6 +1,6 @@
 import { shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { mkdirSync } from 'node:fs';
-import { getLogger, getLogsDirPath } from '../logger';
+import { getLogger, getLogsDirPath } from '@closure/shell-core/logger';
 import { LOCAL_LOG_EVENT_NAMES } from '@closure/shared-contracts/logging/eventNames';
 import { defineGuardedIpcDomain } from '../security/guardedIpc';
 import { canonicalDocumentUrl, normalizeWinFileUrl } from './rendererDocumentUrl';

@@ -1,5 +1,5 @@
 import type { CliCapabilities, CliProviderAdapter, CliTurnInput } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import type { AgyBridgeProductionDeps } from '../../ipc/agyBridgeIpc';
 import { prepareCliTavernTurn } from '../tavernCompat/carrier/cliTavernL1L2Bridge';
 import { createAntigravityAcpAdapter } from './antigravityAcpAdapter';

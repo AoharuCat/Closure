@@ -18,15 +18,15 @@ import {
   type VulkanPrecheckStatus,
 } from '@closure/shared-contracts';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { isStrictlyInside } from '../core/pathGuard';
-import { ensurePosixExecutableMode } from '../platform/macosPath';
-import { assertPublicHttpUrl } from '../research/netGuard';
+import { isStrictlyInside } from '@closure/shell-core/core/pathGuard';
+import { ensurePosixExecutableMode } from '@closure/shell-core/platform/macosPath';
+import { assertPublicHttpUrl } from '@closure/shell-core/research/netGuard';
 import {
   GITHUB_RELEASE_REDIRECT_DOMAINS,
   HF_TRUSTED_DOWNLOAD_DOMAINS,
   expandHfMirrorUrls,
-} from '../tools/artifactMirrors';
-import { atomicSwapDirectorySync } from '../tools/atomicDirSwap';
+} from '@closure/shell-core/tools/artifactMirrors';
+import { atomicSwapDirectorySync } from '@closure/shell-core/tools/atomicDirSwap';
 import {
   ArtifactIntegrityError,
   ArtifactSecurityError,
@@ -35,7 +35,7 @@ import {
   isHostnameAllowed,
   type ArtifactFetchFn,
   type ArtifactUrlGuard,
-} from '../tools/verifiedArtifactDownloader';
+} from '@closure/shell-core/tools/verifiedArtifactDownloader';
 import {
   checkLinuxVulkanPrecheck,
   isAllowedVisualToolExecutableBasename,

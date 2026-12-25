@@ -5,7 +5,7 @@ import {
   type PiNativeTurnEvent,
 } from '@closure/shared-contracts';
 import type { EntryRecord, LiveState } from '@earendil-works/pi-durable';
-import { notifyModelRetryEvent } from '../../../model/modelRetryContext';
+import { notifyModelRetryEvent } from '@closure/shell-core/model/modelRetryContext';
 
 export interface LiveCompactionProjectionOptions {
   readonly conversationId: string;

@@ -16,7 +16,7 @@ import {
   toggleFieldLock,
   upgradeNarrativeDomainProject,
 } from '../main/sync';
-import { withProjectLock } from '../main/fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { readNativeChapterProjectDocumentWithSha } from '../main/runtime/nativeChapterSourceReceipt';
 import { PiAdmissionAuthorityError } from '../main/runtime/piDurable/authority';
 import { nativeSourceHash } from '../main/runtime/piDurable/nativeOperationTool';

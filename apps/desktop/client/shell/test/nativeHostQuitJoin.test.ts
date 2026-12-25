@@ -101,7 +101,7 @@ let app: typeof import('electron').app;
 let ipcMain: typeof import('electron').ipcMain;
 let applyModelHardLimitsConfig: typeof import('../main/runtime/piDurable/modelHardLimitsConfig').applyModelHardLimitsConfig;
 let openClosureDialogueHost: typeof import('../main/runtime/piDurable/dialogueHost').openClosureDialogueHost;
-let closeDb: typeof import('../main/db').closeDb;
+let closeDb: typeof import('@closure/storage-engine/db').closeDb;
 let closeDurableGatewayOnQuit: typeof import('../main/ipc/durableGatewayInstall').closeDurableGatewayOnQuit;
 let sealGlobalMaterialResourcesForMaintenance: typeof import('../main/db/materialIndexer').sealGlobalMaterialResourcesForMaintenance;
 let registry: typeof import('../main/runtime/piDurable/dialogueHostRegistry');
@@ -370,7 +370,7 @@ beforeEach(async () => {
     '../main/runtime/piDurable/modelHardLimitsConfig'
   ));
   ({ openClosureDialogueHost } = await import('../main/runtime/piDurable/dialogueHost'));
-  ({ closeDb } = await import('../main/db'));
+  ({ closeDb } = await import('@closure/storage-engine/db'));
   ({ closeDurableGatewayOnQuit } = await import('../main/ipc/durableGatewayInstall'));
   ({ sealGlobalMaterialResourcesForMaintenance } = await import('../main/db/materialIndexer'));
   await import('../main/index'); // The real production will-quit entry, not a copied helper.

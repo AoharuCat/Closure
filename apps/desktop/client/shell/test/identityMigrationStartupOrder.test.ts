@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { resolveClosureDataDir } from '../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 
 const state = vi.hoisted(() => ({
   paths: new Map<string, string>(),
@@ -58,7 +58,7 @@ vi.mock('../main/bootstrap/globalMaterialFirstRelease', () => ({
   },
 }));
 // These assembly tests never open the DB; shared teardown must not cold-load its graph.
-vi.mock('../main/db/index', () => ({}));
+vi.mock('@closure/storage-engine/db', () => ({}));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -136,7 +136,7 @@ it('lets the actual global first-release owner retain fresh namespace creation',
   const { admitOrdinaryIdentityStartup } = await import(
     '../main/bootstrap/identityMigrationStartup'
   );
-  const { resolveRegistryStateRoot } = await import('../main/db/registryStateRoot');
+  const { resolveRegistryStateRoot } = await import('@closure/storage-engine/db/registryStateRoot');
   const actual = await vi.importActual<
     typeof import('../main/bootstrap/globalMaterialFirstRelease')
   >('../main/bootstrap/globalMaterialFirstRelease');

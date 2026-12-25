@@ -7,7 +7,7 @@ import {
   waitForRerank,
   type LocalRerankBackend,
   type LocalRerankSession,
-} from './types';
+} from '@closure/shell-core/model/localReranker/types';
 
 /** Task9 worker composition: one fixed private artifact set and its already admitted runtime modules. */
 export function createVerifiedGteBackend(options: {

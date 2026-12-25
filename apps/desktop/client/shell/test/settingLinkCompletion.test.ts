@@ -15,8 +15,8 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 import { assetCardsSchema } from '@closure/shared-contracts';
-import { getDb, closeDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { getDb, closeDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   reindexSettingMd,
   reindexSettingMdDelete,
@@ -26,16 +26,16 @@ import {
   qualifySettingLinkIndex,
   openSettingLinkQualificationReadonly,
 } from '../main/db/settingLinkQualification';
-import { scanSettingMdInventory } from '../main/db/settingMdPaths';
-import { parseSettingMd } from '../main/db/settingMd';
-import { allowPath } from '../main/core/pathGuard';
+import { scanSettingMdInventory } from '@closure/storage-engine/db/settingMdPaths';
+import { parseSettingMd } from '@closure/storage-engine/db/settingMd';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
 import * as vectors from '../main/db/vectorIntegration';
 import { createRecipe, describeEmbeddingRecipe } from '../main/model/localEmbedding/recipe';
-import { createLocalResources } from '../main/core/localResources';
+import { createLocalResources } from '@closure/shell-core/core/localResources';
 import { rmBestEffort } from './rmBestEffort';
-import * as nativeFiles from '../main/fs/nativeConsumedFiles';
-import * as pathGuard from '../main/core/pathGuard';
-import { getLogger } from '../main/logger';
+import * as nativeFiles from '@closure/storage-engine/fs/nativeConsumedFiles';
+import * as pathGuard from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
 import * as yaml from 'yaml';
 
 const fixture = await vi.hoisted(async () => {

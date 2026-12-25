@@ -12,7 +12,7 @@ import {
   readAuthorSessionPresentation,
 } from '../../main/runtime/researchAuthor/authorSessionPresentation';
 import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { makeFauxModels, rmBestEffort } from './piDurableFixture';
 
 const root = mkdtempSync(join(tmpdir(), 'native-empty-presentation-'));

@@ -309,7 +309,7 @@ function buildDefaultFactories(
       createSsrfGuardedImageDownloadFetch: unsub(),
     }),
     'core/pathGuard': async (o) => ({
-      ...(await o<typeof import('../main/core/pathGuard')>()),
+      ...(await o<typeof import('@closure/shell-core/core/pathGuard')>()),
       ...kv('initProjectsRoot,allowReadableStaticRoot', n),
     }),
     'ipc/projectOpenCoordinator': map('cancelAllProjectOpenSessions', n, {

@@ -64,7 +64,7 @@ vi.mock('electron', () => ({
     decryptString: vi.fn(),
   },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({ handleToolExecute: vi.fn() }));
@@ -94,10 +94,10 @@ import {
   closeAllDialogueHosts,
   nativeDialoguePorts,
 } from '../main/runtime/piDurable/dialogueHostRegistry';
-import { allowPath } from '../main/core/pathGuard';
-import { _setModelConfigDirForTest } from '../main/config/configPathsAndSecrets';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb as closeRegistryDb } from '../main/db/index';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { _setModelConfigDirForTest } from '@closure/shell-core/config/configPathsAndSecrets';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb as closeRegistryDb } from '@closure/storage-engine/db';
 import { registerCliProviderAdapter } from '../main/runtime/cliBridge/providerRegistry';
 import { closeDb as closeSessionDb } from '../../../agent/src/agent/persistence';
 const root = mkdtempSync(join(tmpdir(), 'native-installed-generation-'));

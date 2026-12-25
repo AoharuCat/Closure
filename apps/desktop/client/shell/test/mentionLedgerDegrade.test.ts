@@ -29,10 +29,10 @@ const { getProject, loadProject } = vi.hoisted(() => ({
   getProject: vi.fn(),
   loadProject: vi.fn(),
 }));
-vi.mock('../main/db/projectRepository', () => ({ getProject }));
+vi.mock('@closure/storage-engine/db/projectRepository', () => ({ getProject }));
 vi.mock('../main/sync', () => ({ loadProject, readCachedRawProjectYamlWithSha: () => null }));
 
-import { closeDb, getDb } from '../main/db/index';
+import { closeDb, getDb } from '@closure/storage-engine/db';
 import {
   chapterIdOfChapterFilePath,
   degradeMentionLedgerForChapterFile,
@@ -41,7 +41,7 @@ import {
   queryMentionLedger,
   upsertEpisodeMentions,
   type MentionRowInsert,
-} from '../main/db/mentionLedgerRepository';
+} from '@closure/storage-engine/db/mentionLedgerRepository';
 import { upsertChapterSummary } from '../main/db/worldStateRepository';
 
 // better-sqlite3 ABI gate (mirror mentionLedgerRepository.test.ts): skip under

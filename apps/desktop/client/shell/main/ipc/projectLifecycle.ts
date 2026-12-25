@@ -18,15 +18,15 @@ import {
   getProjectsRoot,
   isSafePath,
   revokePath,
-} from '../core/pathGuard';
-import { withProjectLock } from '../fs/projectWriteLock';
+} from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import { unwatchProjectForPath } from '../fs/projectWatcher';
 import { stopAssetCardsWatcherForPath } from '../db/assetCardsWatcher';
 import { stopSettingMdWatcherForPath } from '../db/settingMdWatcher';
 import { stopChapterChunkWatcherForPath } from '../db/chapterChunkWatcher';
 import { stopProjectMaterialWatcherForPath } from '../db/materialWatcher';
-import { getLogger } from '../logger';
-import * as projectRepository from '../db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
+import * as projectRepository from '@closure/storage-engine/db/projectRepository';
 import {
   archiveProject,
   ensureProject,
@@ -34,9 +34,9 @@ import {
   purgeProject,
   renameProject as renameProjectRegistration,
   type ProjectRecord,
-} from '../db/projectRepository';
+} from '@closure/storage-engine/db/projectRepository';
 import { loadVerifiedProjectDocument } from './projectIdentity';
-import { notifyProjectQuarantined } from '../core/toolNotify';
+import { notifyProjectQuarantined } from '@closure/shell-core/core/toolNotify';
 import { admitRegisteredProjectIdentity } from '../bootstrap/identityMigrationStartup';
 import {
   cancelBgTasksForProject,
@@ -213,7 +213,9 @@ export async function releaseProjectHandles(
   }
   try {
     closeDeepInquiryStoreForProject(projectPath);
-    const { closeProjectSqliteDatabase } = await import('../db/projectDatabase');
+    const { closeProjectSqliteDatabase } = await import(
+      '@closure/storage-engine/db/projectDatabase'
+    );
     closeProjectSqliteDatabase(projectPath);
   } catch (error) {
     getLogger().warn(

@@ -10,7 +10,7 @@ import {
   AtlasSyncUnavailable,
   getPiDurableHostPorts,
   requireAtlasHostPort,
-} from '../../core/piDurableHostPorts';
+} from '@closure/shell-core/core/piDurableHostPorts';
 import type * as AtlasActions from '../../atlas/nativeActions';
 import type * as AtlasRead from '../../atlas/nativeRead';
 import type * as AtlasSync from '../../atlas/syncReview';

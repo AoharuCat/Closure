@@ -35,7 +35,9 @@ vi.mock('electron', () => ({
   app: { getPath: () => os.tmpdir(), isPackaged: true },
   dialog: { showOpenDialog: vi.fn() },
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn: vi.fn(), info: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn: vi.fn(), info: vi.fn() }),
+}));
 vi.mock('../main/appMenu', () => ({ applyApplicationMenu: vi.fn() }));
 vi.mock('../main/windowMaterialRuntime', () => ({
   applyNativeThemeSource: vi.fn(),
@@ -43,12 +45,12 @@ vi.mock('../main/windowMaterialRuntime', () => ({
   resolveWindowFromSender: vi.fn(),
 }));
 vi.mock('../main/research/researchSession', () => ({ getResearchSession: vi.fn() }));
-vi.mock('../main/db/index', () => ({ getDb: vi.fn(), isDbOpen: vi.fn(() => false) }));
-vi.mock('../main/db/embeddingSweepGate', () => ({
+vi.mock('@closure/storage-engine/db', () => ({ getDb: vi.fn(), isDbOpen: vi.fn(() => false) }));
+vi.mock('@closure/storage-engine/db/embeddingSweepGate', () => ({
   isEmbeddingSweepInflight: vi.fn(() => false),
   runWithEmbeddingSweepGate: vi.fn(),
 }));
-vi.mock('../main/core/pathGuard', () => ({
+vi.mock('@closure/shell-core/core/pathGuard', () => ({
   allowPath: vi.fn(),
   allowReadableStaticRoot: vi.fn(),
 }));
@@ -59,8 +61,8 @@ import {
   _setModelConfigDirForTest,
   decrypt,
   encrypt,
-} from '../main/config/configPathsAndSecrets';
-import { readModelConfigFromDisk } from '../main/config/modelConfigReaders';
+} from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { registerConfigIpc } from '../main/ipc/configIpc';
 
 const TEST_ROOT = mkdtempSync(path.join(os.tmpdir(), 'closure-config-ipc-'));

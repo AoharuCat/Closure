@@ -1,4 +1,4 @@
-import { nativeSourceHash } from '../../../../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   readAtlasOuterRow,
   readAtlasSealedRefusalInTx,

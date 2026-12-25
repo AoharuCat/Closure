@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -8,10 +8,10 @@ import {
   foldPathForDenyOrKey,
   type AuthorProfileTargetWitness,
 } from '@closure/shared-contracts';
-import { resolveClosureUserDirs } from '../../bootstrap/closureUserDirs';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { getAuthorProfilePath } from '../../core/authorProfilePure';
-import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
+import { resolveClosureUserDirs } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { getAuthorProfilePath } from '@closure/shell-core/core/authorProfilePure';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import { AUTHOR_APPLY_ORIGIN, targetIdOfOccurrenceKey } from './authorApplicationState';
 import {
   NATIVE_PROFILE_AUTO_ORIGIN,

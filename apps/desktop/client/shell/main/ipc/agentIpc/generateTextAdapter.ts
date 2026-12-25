@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type { GenerateTextFn, GenerateTextRequest } from '@closure/desktop-agent';
 import { ProtocolNotImplementedError } from '@closure/model-protocols';
 import { generateTextPayloadSchema, type TextGenerationRequest } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../config/modelConfigReaders';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxTarget,
-} from '../../core/showcaseExecutionPolicy';
-import { getProject } from '../../db/projectRepository';
-import { runWithoutRunPhaseObserver } from '../../model/runPhaseContext';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
+import { runWithoutRunPhaseObserver } from '@closure/shell-core/model/runPhaseContext';
 import * as localPolicy from '../../runtime/modelGateway/localOnlyPolicy';
 import {
   extractOneShotPayload,
@@ -72,7 +72,7 @@ export function createBackgroundRerankIdentity(input: {
   requestId: string;
   logicalQueryId: string;
   signal: AbortSignal;
-}): import('../../model/localReranker/types').RerankRequestIdentity | undefined {
+}): import('@closure/shell-core/model/localReranker/types').RerankRequestIdentity | undefined {
   if (!input.projectPath || !input.projectPath.trim()) return undefined;
   if (isShowcaseSandboxTarget({ projectPath: input.projectPath, projectDir: input.projectPath })) {
     return undefined;

@@ -51,17 +51,17 @@ import {
   type NativeReadContext,
 } from '@closure/shared-contracts';
 import { collectAdultProjectEpisodeIds } from '../../db/worldStateRepository';
-import { withProjectLock } from '../../fs/projectWriteLock';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
-import { readCardSchemaOptionalSync } from '../../db/cardSchemaReader';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { readCardSchemaOptionalSync } from '@closure/storage-engine/db/cardSchemaReader';
 import { effectApplied } from './effectEvidence';
 import {
   isRestrictedJsonRecord,
   pruneRestrictedJsonValue,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 import {
   assertNativeChapterSourceCurrent,
   nativeChapterCreativeMutations,

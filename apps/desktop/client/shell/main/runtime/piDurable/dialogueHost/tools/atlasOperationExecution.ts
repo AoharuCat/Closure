@@ -1,5 +1,5 @@
 import type { AtlasAgentToolContext } from '../../../../atlas/agentActions';
-import { withWorkbenchWriteGuard } from '../../../../core/workbenchWriteGuard';
+import { withWorkbenchWriteGuard } from '@closure/shell-core/core/workbenchWriteGuard';
 import { readNativeChapterProjectDocumentWithSha } from '../../../nativeChapterSourceReceipt';
 import {
   armAtlasOperationGate,

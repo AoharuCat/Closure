@@ -7,15 +7,18 @@ import {
   prepareDecisionRequest,
 } from '@closure/model-protocols';
 import { isCliProtocol, type ModelConfig, type ModelRef } from '@closure/shared-contracts';
-import { readModelConfigFromDisk } from '../../../config/modelConfigReaders';
-import { H2O_GGUF_FILENAME } from '../../../model/localLlama/h2oCatalogPreset';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
+import { H2O_GGUF_FILENAME } from '@closure/shell-core/model/localLlama/h2oCatalogPreset';
 import { isLocalLoopbackProviderUrl } from '../../../model/localRuntimeProbe';
 import {
   DEFAULT_OPTIONAL_DECISION_COLD_START_TIMEOUT_MS,
   getOptionalDecisionLocalRuntimeResolver,
   type OptionalDecisionLocalRuntimeSource,
 } from '../../../model/optionalDecisionRunner';
-import { createSsrfGuardedSystemFetch, resolveSystemFetch } from '../../../net/systemFetch';
+import {
+  createSsrfGuardedSystemFetch,
+  resolveSystemFetch,
+} from '@closure/shell-core/net/systemFetch';
 import { resolveEnhancedSafetyFallbackModelRef } from '../../piDurable/nativeEnhancedSafetyFallback';
 import { isProjectLocalOnly, scopeConfigForLocalOnly } from '../../modelGateway/localOnlyPolicy';
 import type { TavernDecisionRunner, TavernPromptNovelizeTextFn } from '../compiler';

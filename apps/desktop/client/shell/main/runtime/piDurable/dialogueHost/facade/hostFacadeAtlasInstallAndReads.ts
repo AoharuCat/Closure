@@ -1,6 +1,6 @@
 import type { installCharacterGraphNativeHost as InstallCharacterGraphNativeHostFn } from '../../../../characterGraph/nativeOwner';
-import { getPiDurableHostPorts } from '../../../../core/piDurableHostPorts';
-import { assertProjectRestoreAdmissionOpen } from '../../../../fs/projectWriteLock';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import type { installImageOperationProject as InstallImageOperationProjectFn } from '../../../../imageStudio/imageOperation';
 import { installAtlasNativeHost, requireAtlasOperation } from '../../atlasHostProxy';
 import { PiAdmissionAuthorityError } from '../../authority';

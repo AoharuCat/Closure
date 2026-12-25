@@ -8,8 +8,8 @@ import type {
   CodexPublicationSelection,
   CodexPublicationState,
 } from '../runtime/cliBridge/codex/dedicatedPublication';
-import { getKeysDir } from './configPathsAndSecrets';
-import { readModelConfig } from './modelConfigReaders';
+import { getKeysDir } from '@closure/shell-core/config/configPathsAndSecrets';
+import { readModelConfig } from '@closure/shell-core/config/modelConfigReaders';
 
 export type CodexConnectionChange = (
   publications: readonly CodexConfigPublication[],

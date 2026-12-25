@@ -6,12 +6,12 @@ import {
   type ReadOrdinalDomainRef,
   type SourceRef,
 } from '@closure/shared-contracts';
-import { getDb } from '../db';
+import { getDb } from '@closure/storage-engine/db';
 import type { NarrativeReadScope, NarrativeReadWork } from '../db/narrativeReadQualification';
 import { latestPublishedWorldGeneration } from '../db/worldStateRepository';
 import { readPackageBOrdinalDomainRegistrations } from '../narrativeTime/packageBOrdinalDomains';
 import { withNativeReadonlySnapshot } from '../runtime/piDurable/nativeReadonlySnapshot';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { PiNativeSourceUpdatePublication } from '../runtime/piDurable/dialogueHost';
 export interface AcceptedPatchTimeWork extends NarrativeReadWork {
   readonly signal: AbortSignal;

@@ -35,7 +35,7 @@ import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
 import { resolvePostReasoningIdleTimeoutMs } from '../main/runtime/cliBridge/antigravityAcpTimeoutPolicy';
 import { acpAgent, acpInput, acpMemoryWire, deferred } from './antigravityAcpFixture';
 
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({

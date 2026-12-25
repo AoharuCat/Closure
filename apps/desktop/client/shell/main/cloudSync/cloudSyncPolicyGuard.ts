@@ -13,15 +13,15 @@ import {
 } from '@closure/shared-contracts';
 import { decodeFileToUtf8 } from '@closure/shared-contracts/fs/decodeText';
 import yaml from 'yaml';
-import { ensureProject } from '../db/projectRepository';
-import { isShowcaseSandboxProjectDirLeaf } from '../fs/chapterSwipesStore';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { isShowcaseSandboxProjectDirLeaf } from '@closure/storage-engine/fs/chapterSwipesStore';
 import { canManageAuthorDualTrackProject } from '../ipc/dualTrackShellHelpers';
 import {
   isShowcaseSandboxTarget,
   resolveProjectEffectiveRatingTrack,
-} from '../core/showcaseExecutionPolicy';
-import { acquireProjectHindsightDbForRead } from '../runtime/hindsight/store';
-import { isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { acquireProjectHindsightDbForRead } from '@closure/storage-engine/runtime/hindsight/store';
+import { isProjectLocalOnly } from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 import { assertSafeBookBranchName, normalizeGitRepoUrl } from './cloudSyncKeyGuard';
 import { classifyEndpoint } from './cloudSyncNetworkGuard';
 import type { StoredCloudSyncConfig } from './cloudSyncVaultStore';

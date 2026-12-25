@@ -7,7 +7,7 @@ import {
   type GatewayShellServices,
 } from '@closure/desktop-agent';
 import { listRegisteredTools } from './toolExecution';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { readNamespaceEnvironment } from '@closure/shared-contracts/contracts/namespace-env';
 
 /**

@@ -17,10 +17,13 @@
  */
 import type { CraftRebuildResult } from '@closure/shared-contracts';
 import { reindexAllCraft } from '../db/closureCraftIndexer';
-import { isEmbeddingSweepInflight, startBackgroundEmbeddingSweep } from '../db/embeddingSweepGate';
+import {
+  isEmbeddingSweepInflight,
+  startBackgroundEmbeddingSweep,
+} from '@closure/storage-engine/db/embeddingSweepGate';
 import { resetAutoBackfillCooldown } from '../db/embeddingAutoBackfill';
 import { vectorIntegrationAvailable, vectorIntegrationDescriptor } from '../db/vectorIntegration';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { defineDomainAction } from '../security/domainAction';
 
 export interface RegisterClosureCraftIpcOptions {

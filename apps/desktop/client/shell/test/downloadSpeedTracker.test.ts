@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DownloadSpeedTracker } from '../main/tools/downloadSpeedTracker';
+import { DownloadSpeedTracker } from '@closure/shell-core/tools/downloadSpeedTracker';
 
 describe('DownloadSpeedTracker', () => {
   it('computes sliding-window EMA speed strictly from newly received byte deltas and throttles listener pushes to 100ms', () => {

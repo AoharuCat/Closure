@@ -58,7 +58,7 @@ import {
   mapTranscriptToWire,
   createEmitter,
 } from '../piDurable/modelsGatewayTypes';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 const sameArguments = (left: unknown, right: unknown) =>
   canonicalJsonHash(left as Json) === canonicalJsonHash(right as Json);
 import {
@@ -112,7 +112,7 @@ import {
 export { assertCliInvocationCapabilities };
 import { canAdmitCompactionSummaryAttempt } from './antigravityAcpHangGuards';
 import { executeManagedCliTurnWithTavern } from '../tavernCompat/carrier/cliTavernL1L2Bridge';
-import { getPiDurableHostPorts } from '../../core/piDurableHostPorts';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 const isReadonlyToolCall = (toolId: string, params?: unknown): boolean =>
   getPiDurableHostPorts().isReadonlyToolCall?.(toolId, params) ?? false;
 export type {

@@ -16,7 +16,7 @@ import {
   readNativeProfileSourceReceiptInTx,
 } from '../../main/runtime/piDurable/nativeProfileSourceReceipt';
 import type { BetterSqliteTransactionContext } from '../../main/runtime/piDurable/sqliteAdapter';
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>

@@ -5,26 +5,26 @@ import {
   isProjectSqliteDatabaseOpen,
   openProjectSqliteDatabase,
   resolveProjectSqlitePath,
-} from '../db/projectDatabase';
-import { invalidateSdkNwmProject } from '../graphRag/generationRepository';
-import { reflectMentalModelsInDb } from '../runtime/hindsight/reflect';
+} from '@closure/storage-engine/db/projectDatabase';
+import { invalidateSdkNwmProject } from '@closure/storage-engine/graphRag/generationRepository';
+import { reflectMentalModelsInDb } from '@closure/storage-engine/runtime/hindsight/reflect';
 import {
   mapDomainToMentalModelKeys,
   markMentalModelsDirty,
   safeParseStringArray,
   type HsMentalModelRow,
-} from '../runtime/hindsight/store';
+} from '@closure/storage-engine/runtime/hindsight/store';
 import type {
   HindsightDomain,
   HindsightMentalModelKey,
   HindsightRatingScope,
   HindsightSource,
 } from '@closure/shared-contracts';
-import { loadProject } from '../sync/localProjectRepository';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
 import {
   assertNotShowcaseSandboxWrite,
   isShowcaseSandboxTarget,
-} from '../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 
 export interface BackedUpSqliteRowsEntry {
   table: string;

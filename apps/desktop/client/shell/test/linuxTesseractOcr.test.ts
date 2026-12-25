@@ -4,7 +4,7 @@ import {
   parseTesseractLanguagesOutput,
   probeLinuxTesseractCapability,
   runLinuxTesseractOcr,
-} from '../main/platform/adapter/linux/vulkanAndOcr';
+} from '@closure/shell-core/platform/adapter/linux/vulkanAndOcr';
 import {
   isNativeOcrSupportedImagePath,
   isNativeOcrSupportedPlatform,

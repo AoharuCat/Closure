@@ -13,12 +13,12 @@ import {
   type RecoverInterruptedWorkResult,
 } from '@closure/shared-contracts';
 import { AGENT_RESUMABILITY_CHANNELS } from '@closure/shared-contracts/contracts/channels';
-import { assertWritableSafePath } from '../../core/pathGuard';
+import { assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import {
   assertNotShowcaseSandboxBilling,
   isShowcaseSandboxReadonlyError,
-} from '../../core/showcaseExecutionPolicy';
-import { getLogger } from '../../logger';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
+import { getLogger } from '@closure/shell-core/logger';
 import type { DomainActionRegistrar } from '../../security/domainAction';
 import { assertAgentSenderBound, sendStreamEventIfAlive } from './degradationFace';
 import {

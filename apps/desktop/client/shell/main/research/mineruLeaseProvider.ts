@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { constants, lstatSync, realpathSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { assertWithinProject } from '../core/pathGuard';
-import { getLogger } from '../logger';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   isMacosSystemRootSymlinkAlias,
   normalizeScopePathForCompare,
   type CaseSensitivityProbeDeps,
-} from '../platform/macosPath';
-import type { LocalResources } from '../core/localResources';
+} from '@closure/shell-core/platform/macosPath';
+import type { LocalResources } from '@closure/shell-core/core/localResources';
 import {
   createOwnedWindowsProcess,
   type OwnedWindowsProcess,

@@ -11,17 +11,20 @@ import { readResearchNetConfig } from '../../config/userPreferencesStore';
 import {
   resetDarwinShellAndProxyCacheForTest,
   resolveDarwinSystemProxy,
-} from '../../platform/adapter/darwin/shellAndProxy';
+} from '@closure/shell-core/platform/adapter/darwin/shellAndProxy';
 import {
   resetLinuxShellAndProxyCacheForTest,
   resolveLinuxSystemProxy,
-} from '../../platform/adapter/linux/shellAndProxy';
-import { isLoopbackHost, probeLoopbackTcpPort } from '../../platform/adapter/sharedProxy';
+} from '@closure/shell-core/platform/adapter/linux/shellAndProxy';
+import {
+  isLoopbackHost,
+  probeLoopbackTcpPort,
+} from '@closure/shell-core/platform/adapter/sharedProxy';
 import {
   parseWinInetProxyServer as parseWinInetProxyServerShared,
   resetWin32ProxyCacheForTest,
   resolveWindowsSystemProxy,
-} from '../../platform/adapter/win32/proxyAndReg';
+} from '@closure/shell-core/platform/adapter/win32/proxyAndReg';
 
 export { probeLoopbackTcpPort };
 

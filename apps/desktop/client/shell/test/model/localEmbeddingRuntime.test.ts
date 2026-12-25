@@ -3,9 +3,12 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { RetrievalQuerySession } from '../../main/db/retrievalQuerySession';
-import { LOCAL_EXECUTE_PENDING_LIMIT, createLocalResources } from '../../main/core/localResources';
-import { ARTIFACT_FILES } from '../../main/model/localEmbedding/catalog';
+import { RetrievalQuerySession } from '@closure/storage-engine/db/retrievalQuerySession';
+import {
+  LOCAL_EXECUTE_PENDING_LIMIT,
+  createLocalResources,
+} from '@closure/shell-core/core/localResources';
+import { ARTIFACT_FILES } from '@closure/storage-engine/model/localEmbedding/catalog';
 import { verifyArtifactDirectory } from '../../main/model/localEmbedding/artifacts';
 import {
   createRecipe,

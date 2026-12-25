@@ -1,7 +1,7 @@
 import { resolveEpisodeMetaForChapter } from '../../../../db/chapterChunkIndexer';
 import { readPromiseAuthorDocument } from '../../../../foreshadow/promiseAuthorTarget';
-import { readNativeConsumedFile } from '../../../../fs/nativeConsumedFiles';
-import { assertProjectRestoreAdmissionOpen } from '../../../../fs/projectWriteLock';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertQualifiedSourceReadsCurrent,
   qualifyDerived,

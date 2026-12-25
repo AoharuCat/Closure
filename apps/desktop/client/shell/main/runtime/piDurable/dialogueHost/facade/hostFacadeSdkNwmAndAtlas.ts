@@ -1,11 +1,11 @@
-import { normalizeProjectKey } from '../../../../core/pathGuard';
-import { nativeSourceHash } from '../../../../core/storeRuntimeCore';
-import { getDb } from '../../../../db';
-import { assertProjectRestoreAdmissionOpen } from '../../../../fs/projectWriteLock';
+import { normalizeProjectKey } from '@closure/shell-core/core/pathGuard';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { getDb } from '@closure/storage-engine/db';
+import { assertProjectRestoreAdmissionOpen } from '@closure/storage-engine/fs/projectWriteLock';
 import {
   assertSdkNwmGenerationActive,
   readSdkNwmGeneration,
-} from '../../../../graphRag/generationRepository';
+} from '@closure/storage-engine/graphRag/generationRepository';
 import { captureSdkNwmProjectBasis } from '../../../../graphRag/nativeAuthorityBasis';
 import {
   readAtlasOuterRow,

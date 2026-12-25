@@ -7,12 +7,12 @@ import type {
   RerankEvidence,
   RerankRequestIdentity,
   RerankTrace,
-} from '../model/localReranker/types';
+} from '@closure/shell-core/model/localReranker/types';
 import {
   RetrievalQuerySession,
   currentRetrievalQuerySession,
   type QueryVectorIdentity,
-} from './retrievalQuerySession';
+} from '@closure/storage-engine/db/retrievalQuerySession';
 import {
   doesEffectiveRatingTrackAllowAdult,
   type EffectiveRatingTrack,
@@ -20,8 +20,8 @@ import {
   type ResolvedModel,
 } from '@closure/shared-contracts';
 
-import { getDb } from './index';
-import { searchGlobalMaterialChunks } from './globalMaterialChunkStore';
+import { getDb } from '@closure/storage-engine/db';
+import { searchGlobalMaterialChunks } from '@closure/storage-engine/db/globalMaterialChunkStore';
 import * as chapterChunkIndexerMod from './chapterChunkIndexer';
 import * as materialIndexerMod from './materialIndexer';
 import type { CoveredNarrativeEntry } from './narrativeReadQualification';
@@ -33,10 +33,13 @@ import {
 } from '../graphRag/retrieval';
 
 import { rerankCandidates } from './closureRerank';
-import { isProjectIdLocalOnly, isProjectLocalOnly } from '../sync/projectLocalOnlyPolicy';
+import {
+  isProjectIdLocalOnly,
+  isProjectLocalOnly,
+} from '@closure/storage-engine/sync/projectLocalOnlyPolicy';
 import { localOnlyVectorIds } from '../model/embeddingLocalOnlyGuard';
 
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 /**
  * Closure KB hybrid retrieval (ADR-3 / VS1 R4/AC4).

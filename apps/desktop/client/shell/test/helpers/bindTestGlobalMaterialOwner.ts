@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { resolveClosureDataDir } from '../../main/bootstrap/closureUserDirs';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import { bindGlobalMaterialOwner } from '../../main/db/materialIndexer';
 import { boot, mainFrame } from '../piDurable/globalMaterialOwnerFixture';
 import { rmBestEffort } from '../rmBestEffort';

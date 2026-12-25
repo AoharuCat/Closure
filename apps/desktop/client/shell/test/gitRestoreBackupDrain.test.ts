@@ -5,7 +5,7 @@ vi.mock('electron', () => ({
   app: { getPath: () => process.env.USERPROFILE, isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() }),
 }));
 import { createNativeRestoreWriteOwner } from '../main/runtime/piDurable/nativeRestoreAuthorWrite';
@@ -13,7 +13,7 @@ import {
   sealProjectWritesForRestore,
   withProjectLock,
   isProjectLockHeld,
-} from '../main/fs/projectWriteLock';
+} from '@closure/storage-engine/fs/projectWriteLock';
 import {
   sealBackupSchedulerForRestore,
   flushProjectNow,

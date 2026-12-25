@@ -1,11 +1,11 @@
 import {
   currentModelRetryObserver,
   notifyModelRetryEvent,
-} from '../../../../model/modelRetryContext';
+} from '@closure/shell-core/model/modelRetryContext';
 import {
   emitConversationRunPhase,
   registerConversationRuntimeSink,
-} from '../../../../model/runPhaseContext';
+} from '@closure/shell-core/model/runPhaseContext';
 import { EXTERNAL_USAGE } from '../../../cliBridge/nativeExternalTurn';
 import { computeStepTiming } from '../../../cocreationRuntimeHooks';
 import {

@@ -60,7 +60,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (original) => {
@@ -116,10 +116,10 @@ vi.mock('@closure/desktop-agent', async (original) => {
   };
 });
 
-import { closeDb } from '../../main/db';
-import { ensureProject } from '../../main/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
 import { readDerivedAxisUsage } from '../../main/db/derivedAxisUsage';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { resolveProjectWorkIdentity } from '../../main/fs/sourceObserver';
 import { captureNativeOperation } from '../../main/runtime/piDurable/nativeOperation';
 import { captureNativeSourceUpdateAction } from '../../main/runtime/piDurable/sourceUpdateActions';

@@ -20,18 +20,18 @@ import {
   resolveWindowMaterial,
   TRANSPARENT_WINDOW_BACKGROUND,
   type MaterialEnv,
-} from '../windowMaterial';
+} from '@closure/shell-core/windowMaterial';
 import {
   createHostPlatformAdapter,
   registerHostPlatformAdapter,
   type CreateHostPlatformAdapterOptions,
-} from './adapter/index';
-import { evaluateKeyEncryptionDiagnostics } from './adapter/sharedCredentials';
+} from '@closure/shell-core/platform/adapter';
+import { evaluateKeyEncryptionDiagnostics } from '@closure/shell-core/platform/adapter/sharedCredentials';
 import {
   buildExternalOpenCommandForPlatform,
   validateSafeExternalUrl,
-} from './adapter/sharedProxy';
-import type * as T from './adapter/types';
+} from '@closure/shell-core/platform/adapter/sharedProxy';
+import type * as T from '@closure/shell-core/platform/adapter/types';
 
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 const POWER_EVENTS: readonly PowerMonitorEventType[] = [

@@ -1,5 +1,5 @@
-import { projectWriteKey } from './projectWriteKey';
-import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import { projectWriteKey } from '@closure/storage-engine/db/projectWriteKey';
+import type { NativeRestoreResourceHoldLike as NativeRestoreResourceHold } from '@closure/shell-core/core/writeLockHooks';
 /**
  * Story 10.1 Wave C：materials/ 双车道 watcher（design §4.3 / prd R7）。
  *
@@ -41,7 +41,7 @@ import {
   hasMacosSystemJunkSegment,
   normalizeUnicodePath,
 } from '@closure/shared-contracts';
-import { MATERIAL_ALLOWED_EXTENSIONS } from './materialId';
+import { MATERIAL_ALLOWED_EXTENSIONS } from '@closure/storage-engine/db/materialId';
 import {
   assertGlobalMaterialResourceAdmissionOpen,
   backfillGlobalMaterials,
@@ -57,10 +57,10 @@ import {
   type MaterialLane,
   withMaterialResourceAdmission,
 } from './materialIndexer';
-import { watchDir, type DirWatcher } from '../fs/watchFactory';
-import { assertSafePath } from '../core/pathGuard';
-import { getLogger } from '../logger';
-import { sendMaterialChanged } from '../core/materialNotify';
+import { watchDir, type DirWatcher } from '@closure/storage-engine/fs/watchFactory';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { getLogger } from '@closure/shell-core/logger';
+import { sendMaterialChanged } from '@closure/shell-core/core/materialNotify';
 
 /** Coalesce rapid events (editor bursts / 批量拷贝) into one flush。 */
 const DEBOUNCE_MS = 500;

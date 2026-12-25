@@ -3,7 +3,7 @@ import type { SdkNwmCallbackResult, SdkNwmCommand, SourceRef } from '@closure/sh
 import {
   EmbeddedSqliteGraphRuntime as SdkNwmRuntime,
   type SdkNwmOperationAuthority,
-} from '../main/graphRag/embeddedSqliteRuntime';
+} from '@closure/storage-engine/graphRag/embeddedSqliteRuntime';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

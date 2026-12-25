@@ -22,7 +22,7 @@ vi.mock('node:os', async (original) => {
   const homedir = () => state.home || actual.homedir();
   return { ...actual, homedir, default: { ...actual, homedir } };
 });
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../main/ipc/toolExecution', () => ({
@@ -40,7 +40,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 }));
 
 import { createAgyBridgeRegistry } from '../main/ipc/agyBridge';
-import { runWithModelRetryObserver } from '../main/model/modelRetryContext';
+import { runWithModelRetryObserver } from '@closure/shell-core/model/modelRetryContext';
 import { createAntigravityAcpAdapter } from '../main/runtime/cliBridge/antigravityAcpAdapter';
 import { AntigravityAcpConnectionRouter } from '../main/runtime/cliBridge/antigravityAcpClient';
 import { disposeAntigravityAcpHostPool } from '../main/runtime/cliBridge/antigravityAcpHostPool';

@@ -59,16 +59,16 @@ import type {
   MaterialPromoteToGlobalInput,
   MaterialPromoteToGlobalResult,
 } from '@closure/shared-contracts';
-import { closeDb, getDb, isDbOpen } from '../main/db/index';
-import { resetSqliteVecState } from '../main/db/sqliteVecLoader';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb, isDbOpen } from '@closure/storage-engine/db';
+import { resetSqliteVecState } from '@closure/storage-engine/db/sqliteVecLoader';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   derivedRelPathForMaterial,
   getGlobalMaterialsRoot,
   getMaterialRow,
   registerMaterial,
 } from '../main/db/materialIndexer';
-import { materialIdFor } from '../main/db/materialId';
+import { materialIdFor } from '@closure/storage-engine/db/materialId';
 import { VECTOR_POLICIES } from '../main/db/vectorIntegration';
 import {
   bindMaterialVectorBackfillShutdownSignal,
@@ -82,8 +82,8 @@ import {
   registerMaterialPromoteToGlobalIpc,
   type MaterialPromoteToGlobalDeps,
 } from '../main/ipc/materialPromoteToGlobal';
-import { allowPath } from '../main/core/pathGuard';
-import { registerShowcaseSenderProjectResolver } from '../main/core/showcaseExecutionPolicy';
+import { allowPath } from '@closure/shell-core/core/pathGuard';
+import { registerShowcaseSenderProjectResolver } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { createEmptyProjectDocument, saveProject } from '../main/sync';
 
 function sha256(buf: Buffer | string): string {

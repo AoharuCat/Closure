@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveClosureDataDir } from '../../bootstrap/closureUserDirs';
-import { getLogger } from '../../logger';
+import { resolveClosureDataDir } from '@closure/shell-core/bootstrap/closureUserDirs';
+import { getLogger } from '@closure/shell-core/logger';
 import { resolvePrivateProfileHostHome } from './antigravityHostHome';
 import { buildQuotaSaverCliSettingsJson } from './antigravityAcpQuotaPolicy';
 

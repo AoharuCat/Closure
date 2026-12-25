@@ -12,7 +12,7 @@ import {
   type ProjectFieldPatch,
   type StoryDecision,
 } from '@closure/shared-contracts';
-import { snapshotToLocalHistory } from '../fs/localHistory';
+import { snapshotToLocalHistory } from '@closure/storage-engine/fs/localHistory';
 import {
   assertChapterWritableOnTrack,
   commitChapterDiskWriteSync,
@@ -20,9 +20,13 @@ import {
   registerSelfWriteBestEffort,
   registerSelfWriteSyncBestEffort,
 } from '../fs/chapterCommitKernel';
-import { prepareAuthorDomainField } from './authorDomainField';
-import { loadProjectReadonly, prepareProjectSave, saveProject } from './localProjectRepository';
-import { FIELD_TO_KEY, type ProjectDocument } from './projectMigrations';
+import { prepareAuthorDomainField } from '@closure/storage-engine/sync/authorDomainField';
+import {
+  loadProjectReadonly,
+  prepareProjectSave,
+  saveProject,
+} from '@closure/storage-engine/sync/localProjectRepository';
+import { FIELD_TO_KEY, type ProjectDocument } from '@closure/storage-engine/sync/projectMigrations';
 
 export type FieldSkip = { field: string; reason: string };
 

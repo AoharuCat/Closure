@@ -5,7 +5,7 @@ import {
   expandLinuxCaseInsensitiveFilters,
   resolveLinuxGcloudDefaultPath,
   type DialogFileFilter,
-} from '../main/ipc/linuxDialogFilters';
+} from '@closure/shell-core/ipc/linuxDialogFilters';
 
 describe('linuxDialogFilters', () => {
   describe('expandLinuxCaseInsensitiveFilters', () => {

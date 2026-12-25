@@ -1,5 +1,5 @@
-import { nativeSourceHash } from '../../../../core/storeRuntimeCore';
-import { readModelConfigFromDisk } from '../../../../config/modelConfigReaders';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
+import { readModelConfigFromDisk } from '@closure/shell-core/config/modelConfigReaders';
 import { resolveModel } from '../../../modelGateway/modelResolution';
 import { createNativeChapterSourceValidator } from '../../../nativeChapterSourceReceipt';
 import { bindNativeEnhancedBudget } from '../../nativeEnhancedBudget';

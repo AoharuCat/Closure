@@ -9,10 +9,10 @@ import type {
 } from '@closure/shared-contracts';
 import { stripChapterFrontmatter } from '@closure/shared-contracts';
 import { resolveProjectWorkIdentity, sourceLifecycleReadPort } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import { readWorldSourceProjection } from '../../db/worldStateRepository';
-import { canonicalJsonHash, canonicalJsonString } from '../../core/storeRuntimeCore';
-import { requireNativeDialoguePort } from '../../core/nativeDialoguePorts';
+import { canonicalJsonHash, canonicalJsonString } from '@closure/shell-core/core/storeRuntimeCore';
+import { requireNativeDialoguePort } from '@closure/shell-core/core/nativeDialoguePorts';
 
 type GoalRef = PiNativeEnhancedGoalRunInput['ref'];
 const hash = (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value)));

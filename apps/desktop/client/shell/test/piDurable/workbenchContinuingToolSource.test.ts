@@ -11,8 +11,8 @@ import type {
   PiNativeToolSpec,
   PiNativeLiveToolOccurrence,
 } from '@closure/shared-contracts';
-vi.mock('../../main/db/index', async (original) => {
-  const actual = await original<typeof import('../../main/db/index')>();
+vi.mock('@closure/storage-engine/db', async (original) => {
+  const actual = await original<typeof import('@closure/storage-engine/db')>();
   return {
     ...actual,
     closeDb: () => undefined,
@@ -29,7 +29,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>

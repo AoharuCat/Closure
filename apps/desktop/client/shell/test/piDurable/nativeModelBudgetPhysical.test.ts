@@ -6,7 +6,7 @@ import { INVOCATION_CARRIER_KEY } from '@closure/shared-contracts/server';
 import { setGenerationUsageSink, type GenerationCallRecord } from '@closure/model-protocols';
 const fixture = vi.hoisted(() => ({ config: undefined as ModelConfig | undefined }));
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => fixture.config,
 }));
 vi.mock('../../main/ipc/clientIdentity', () => ({
@@ -20,7 +20,7 @@ vi.mock('../../main/runtime/piDurable/nativeOneShotRouting', () => ({
     throw new Error('recursive native routing forbidden');
   },
 }));
-vi.mock('../../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() }),
 }));
 
@@ -44,7 +44,7 @@ import {
   multiUnitUsage,
   settleMultiUnitHold,
 } from '../../main/runtime/piDurable/multiUnitBudget';
-import { _resetBreakerForTest } from '../../main/ipc/circuitBreaker';
+import { _resetBreakerForTest } from '@closure/shell-core/ipc/circuitBreaker';
 import {
   NativeExternalTurn,
   type NativeExternalHttpFallbackCandidate,

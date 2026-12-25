@@ -18,7 +18,7 @@ import { rmBestEffort } from './rmBestEffort';
 import { boot, mainFrame } from './piDurable/globalMaterialOwnerFixture';
 import { captureDocumentParsePublication } from '../main/research/documentParsePublication';
 import { ingestMaterial, derivedRelPathFor } from '../main/ipc/toolHandlers/materialIngest';
-import { readNativeConsumedFile } from '../main/fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 vi.mock('../main/ipc/nativeMainFrame', () => ({ requireCurrentMainFrame: vi.fn() }));
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },

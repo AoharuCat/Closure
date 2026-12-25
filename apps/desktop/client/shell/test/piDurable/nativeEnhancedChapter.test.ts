@@ -31,7 +31,7 @@ vi.mock('../../main/runtime/piDurable/nativeOperation', () => ({
   }),
 }));
 vi.mock('../../main/runtime/piDurable/nativeOperationTool', async () => {
-  const { canonicalJsonHash } = await import('../../main/core/storeRuntimeCore');
+  const { canonicalJsonHash } = await import('@closure/shell-core/core/storeRuntimeCore');
   return {
     currentNativeToolOccurrence: () => state.occurrence,
     nativeSourceHash: (value: unknown) => canonicalJsonHash(JSON.parse(JSON.stringify(value))),
@@ -48,16 +48,16 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
   })),
 );
 
-import { registerNativeDialoguePorts } from '../../main/core/nativeDialoguePorts';
+import { registerNativeDialoguePorts } from '@closure/shell-core/core/nativeDialoguePorts';
 registerNativeDialoguePorts({
   readNativeChapterCheckpoint: (...args: unknown[]) =>
     state.ports.readNativeChapterCheckpoint?.(...args),
   readNativeOperationSourceRevisions: (...args: unknown[]) =>
     state.ports.readNativeOperationSourceRevisions?.(...args),
 });
-import { closeDb } from '../../main/db/index';
-import { ensureProject } from '../../main/db/projectRepository';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { closeDb } from '@closure/storage-engine/db';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { nativeSourceHash } from '../../main/runtime/piDurable/nativeOperationTool';
 import { acceptNativeChapterCandidateHandler } from '../../main/ipc/nativeChapterCandidateApply';
 import {

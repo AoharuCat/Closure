@@ -1,4 +1,4 @@
-import { canonicalJsonHash } from '../../../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import type { NativeToolSourceFact } from '../../../cliBridge/nativeExternalTurn';
 import { nativeEnvelopeHash } from '../../../researchAuthor/nativeToolProposal';
 import { LIVE_TOOL_ORIGIN_SCAN_LIMIT } from '../../nativeOriginalRequestWitness';

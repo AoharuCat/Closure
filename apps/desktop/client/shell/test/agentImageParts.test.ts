@@ -29,7 +29,7 @@ const { nativeImage, readModelConfigFromDisk, relayPhysical, warn } = vi.hoisted
 }));
 
 vi.mock('electron', () => ({ nativeImage, clipboard: { writeImage: vi.fn() } }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk,
 }));
 const rawGenerate = vi.fn();
@@ -37,7 +37,9 @@ vi.mock('@closure/model-protocols', async (original) => ({
   ...(await original<typeof import('@closure/model-protocols')>()),
   generateText: (...args: unknown[]) => rawGenerate(...args),
 }));
-vi.mock('../main/logger', () => ({ getLogger: () => ({ warn, info: vi.fn(), error: vi.fn() }) }));
+vi.mock('@closure/shell-core/logger', () => ({
+  getLogger: () => ({ warn, info: vi.fn(), error: vi.fn() }),
+}));
 
 import { prepareVisionImage } from '../main/research/visionAnalysis';
 import {

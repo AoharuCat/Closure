@@ -10,7 +10,7 @@ import {
   type OpenRouterErrorCode,
   type OpenRouterSnapshot,
 } from '@closure/shared-contracts';
-import { resolveClosureConfigDir } from '../../bootstrap/closureUserDirs';
+import { resolveClosureConfigDir } from '@closure/shell-core/bootstrap/closureUserDirs';
 import {
   StrictSecretVaultError,
   createVaultUnavailableError,
@@ -20,7 +20,7 @@ import {
   isStrongOsEncryptionAvailable,
   readVaultFileSync,
   writeVaultFileSync,
-} from '../../security/strictSecretVault';
+} from '@closure/shell-core/security/strictSecretVault';
 
 export const OPENROUTER_STORE_FILENAME = 'openrouter-oauth.json';
 const MAX_STORE_FILE_BYTES = 4 * 1024 * 1024;

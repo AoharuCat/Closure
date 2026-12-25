@@ -19,7 +19,7 @@ import type {
 } from '@closure/shared-contracts/contracts/atlas-workspace';
 import { observeSourceLive } from '../fs/sourceObserver';
 import { readNativeChapterProjectDocumentWithSha } from '../runtime/nativeChapterSourceReceipt';
-import { nativeSourceHash } from '../core/storeRuntimeCore';
+import { nativeSourceHash } from '@closure/shell-core/core/storeRuntimeCore';
 
 const locatorSchema = z
   .object({ kind: z.enum(['location', 'scene']), id: z.string().min(1), source: sourceRefSchema })

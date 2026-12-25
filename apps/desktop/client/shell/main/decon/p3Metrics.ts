@@ -26,7 +26,7 @@ import {
   plotRulerProfileSchema,
   resolveGenrePlotRulerPreset,
 } from '@closure/shared-contracts';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import { resolveJobTargetChapters } from './deconScope';
 import {
   getDeconPassState,
@@ -34,7 +34,7 @@ import {
   listDeconChapterFacts,
   listDeconProducts,
   upsertDeconProduct,
-} from '../db/closure-decon';
+} from '@closure/storage-engine/db/closure-decon';
 import {
   splitParagraphBlocks,
   stripChapterMarkerLines,

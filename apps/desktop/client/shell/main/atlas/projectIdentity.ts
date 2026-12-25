@@ -3,7 +3,7 @@ import { projectDocumentSchema } from '@closure/shared-contracts';
 import {
   ProjectDocumentReadError,
   readProjectDocumentRecordSync,
-} from '../sync/projectShardedReader';
+} from '@closure/storage-engine/sync/projectShardedReader';
 import { AtlasRepositoryError } from './repository';
 
 /** Host project identity established by the actual project document schema. */

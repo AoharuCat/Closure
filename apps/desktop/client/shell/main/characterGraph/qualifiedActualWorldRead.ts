@@ -12,7 +12,7 @@ import {
   narrativeAssertionFromPublication,
   projectNarrativeState,
 } from '@closure/shared-contracts/agent-tools';
-import { canonicalJsonHash } from '../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { readQualifiedWorld } from '../db/qualifiedWorldRead';
 import {
   cognitionTimeWithinReadBound,

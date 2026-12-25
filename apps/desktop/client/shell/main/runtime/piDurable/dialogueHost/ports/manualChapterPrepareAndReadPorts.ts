@@ -1,4 +1,4 @@
-import { getProject } from '../../../../db/projectRepository';
+import { getProject } from '@closure/storage-engine/db/projectRepository';
 import {
   createNativeChapterSourceValidator,
   readNativeChapterWorldSource,

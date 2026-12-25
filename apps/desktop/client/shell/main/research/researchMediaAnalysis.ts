@@ -18,13 +18,13 @@ import {
 } from '@closure/shared-contracts/contracts/media-evidence';
 import { getMaterialRow } from '../db/materialIndexer';
 import { listCraftTerms } from '../db/closureCraftTermRepository';
-import { assertWithinProject } from '../core/pathGuard';
+import { assertWithinProject } from '@closure/shell-core/core/pathGuard';
 import type { ToolHandlerContext, ToolExecuteResponse } from '../ipc/toolHandlers/types';
 import { qualifyToolImageReferences } from '../ipc/toolImageReferences';
 import { effectApplied } from '../ipc/toolHandlers/effectEvidence';
-import { getPiDurableHostPorts } from '../core/piDurableHostPorts';
+import { getPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 import type { readNativeToolImageDeliveryForProject as ReadNativeToolImageDeliveryFn } from '../runtime/piDurable/dialogueHostRegistry';
-import { readNativeToolImageDeliveryForProject as readNativeToolImageDeliveryViaPort } from '../core/nativeDialoguePorts';
+import { readNativeToolImageDeliveryForProject as readNativeToolImageDeliveryViaPort } from '@closure/shell-core/core/nativeDialoguePorts';
 const readNativeToolImageDeliveryForProject = ((
   ...args: Parameters<typeof ReadNativeToolImageDeliveryFn>
 ) => readNativeToolImageDeliveryViaPort(...args)) as typeof ReadNativeToolImageDeliveryFn;

@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { openManagedSqliteDatabase } from '../../db';
+import { openManagedSqliteDatabase } from '@closure/storage-engine/db';
 import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -18,10 +18,14 @@ import {
   type Json,
   type PiNativeOperationRef,
 } from '@closure/shared-contracts';
-import { readProjectDocumentRecordSync } from '../../sync/projectShardedReader';
+import { readProjectDocumentRecordSync } from '@closure/storage-engine/sync/projectShardedReader';
 import { chapterBriefSchema } from '@closure/shared-contracts/agent-tools';
-import { assertSafePath, assertWithinProject, normalizeProjectKey } from '../../core/pathGuard';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import {
+  assertSafePath,
+  assertWithinProject,
+  normalizeProjectKey,
+} from '@closure/shell-core/core/pathGuard';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import {
   OPERATION_CALL_KEY_REVISION,
   OPERATION_ORIGIN_REVISION,

@@ -39,9 +39,9 @@ import { spawn, type SpawnOptions } from 'node:child_process';
 import { mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { dirname, join, posix as pathPosix, resolve } from 'node:path';
 import { normalizeUnicodePath } from '@closure/shared-contracts';
-import { buildExternalOpenCommandForPlatform } from '../platform/adapter/sharedProxy';
-import { isMacosSystemRootSymlinkAlias } from '../platform/macosPath';
-import { isPackagedRuntime } from './runtimePackaging';
+import { buildExternalOpenCommandForPlatform } from '@closure/shell-core/platform/adapter/sharedProxy';
+import { isMacosSystemRootSymlinkAlias } from '@closure/shell-core/platform/macosPath';
+import { isPackagedRuntime } from '@closure/shell-core/bootstrap/runtimePackaging';
 
 /** 重定向的 Electron app 路径键（全部 setPath 合法且为本应用自有写面）。 */
 const APP_PATH_KEYS = [

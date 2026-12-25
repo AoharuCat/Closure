@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nativeConsumedFileStateSchema } from '../fs/nativeConsumedFiles';
+import { nativeConsumedFileStateSchema } from '@closure/storage-engine/fs/nativeConsumedFiles';
 
 export const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
 export const creativeSourceSchema = z

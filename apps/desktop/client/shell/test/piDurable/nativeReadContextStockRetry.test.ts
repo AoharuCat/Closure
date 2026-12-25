@@ -26,7 +26,7 @@ vi.mock('../../main/runtime/modelGateway/modelResolution', async (orig) =>
     },
   })),
 );
-vi.mock('../../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({ keys: [] }),
 }));
 vi.mock('electron', () => ({
@@ -41,7 +41,7 @@ import { captureNativeAuthorOperation } from '../../main/runtime/piDurable/nativ
 import { createGatewayModels } from '../../main/runtime/piDurable/modelsGateway';
 import { qualifyNativeConfiguredRoleToolProducer } from '../../main/runtime/piDurable/nativeOriginalRequestWitness';
 import { PREPARATION_ORIGIN_MEMO } from '../../main/runtime/piDurable/nativePreparationWitness';
-import { allowPath, revokePath } from '../../main/core/pathGuard';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
 import { finiteHttpModelResolver } from './finiteModelResolver';
 import { rmBestEffort } from './piDurableFixture';
 

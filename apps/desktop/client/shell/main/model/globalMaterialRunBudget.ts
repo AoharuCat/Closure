@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
 import {
   createFileRunBudgetPlanStore,

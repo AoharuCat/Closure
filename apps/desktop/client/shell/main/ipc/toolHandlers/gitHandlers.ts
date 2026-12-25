@@ -5,10 +5,10 @@ import git from 'isomorphic-git';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isUtf8 } from 'node:buffer';
-import { assertSafePath } from '../../core/pathGuard';
-import { withProjectLock } from '../../fs/projectWriteLock';
-import { decodeFileToUtf8 } from '../../fs/decodeText';
-import { notifyUI } from '../../core/toolNotify';
+import { assertSafePath } from '@closure/shell-core/core/pathGuard';
+import { withProjectLock } from '@closure/storage-engine/fs/projectWriteLock';
+import { decodeFileToUtf8 } from '@closure/storage-engine/fs/decodeText';
+import { notifyUI } from '@closure/shell-core/core/toolNotify';
 import type { ToolHandler } from './types';
 import { effectApplied } from './effectEvidence';
 import {
@@ -33,14 +33,14 @@ import {
 import {
   buildProjectChapterTrackMap,
   resolveProjectEffectiveRatingTrack,
-} from '../../core/showcaseExecutionPolicy';
+} from '@closure/shell-core/core/showcaseExecutionPolicy';
 import { chapterIdOfChapterFilePath } from '../../db/mentionLedgerDegrade';
 import { computeChapterGateFromReadContext } from './closureHandlers';
 import { enrichFactsWithEpisodeRefs } from '../../db/narrativeReadQualification';
-import { readReadContextProjectFacts } from '../../fs/readContextProjectFacts';
-import * as dbMod from '../../db/index';
-import * as projectRepoMod from '../../db/projectRepository';
-import { getLogger } from '../../logger';
+import { readReadContextProjectFacts } from '@closure/storage-engine/fs/readContextProjectFacts';
+import * as dbMod from '@closure/storage-engine/db';
+import * as projectRepoMod from '@closure/storage-engine/db/projectRepository';
+import { getLogger } from '@closure/shell-core/logger';
 import {
   collectProjectAdultMaterialRelKeys,
   collectProjectAdultVisualAssetRelKeys,
@@ -50,7 +50,7 @@ import {
   isProjectYamlAdultRestricted,
   normalizeRelPathPreserveCase,
   stripRestrictedTextBlocks,
-} from '../../core/restrictedBlockSanitizer';
+} from '@closure/shell-core/core/restrictedBlockSanitizer';
 
 const GIT_SCOPE_DENIED_GUIDANCE =
   '当前阅读范围或分级轨道不允许访问该版本历史或工作区差异。请确认阅读范围与视角后重试。';

@@ -1,7 +1,7 @@
 import type { NativeHttpPreparedInput } from './nativePreparationWitness';
 import { readNativeArcOwnerSourcesInTx } from './dialogueHost/readSelectors/detachedOwnerReaders';
 import { ARC_RECIPE_REVISION } from './nativeRecipeConstants';
-import { registerDbRuntimePorts } from '../../core/dbRuntimePorts';
+import { registerDbRuntimePorts } from '@closure/shell-core/core/dbRuntimePorts';
 export { ARC_RECIPE_REVISION };
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -20,7 +20,7 @@ import {
 } from '@closure/shared-contracts';
 import { parseArcAuditOutput } from '@closure/desktop-agent';
 import { resolveProjectWorkIdentity } from '../../fs/sourceObserver';
-import { readNativeConsumedFile } from '../../fs/nativeConsumedFiles';
+import { readNativeConsumedFile } from '@closure/storage-engine/fs/nativeConsumedFiles';
 import {
   nativeConsumedFileStateSchema,
   readNativeChapterProjectDocumentWithSha,
@@ -28,7 +28,7 @@ import {
   readNativeChapterSourceReceiptsInTx,
   type NativeChapterSourceOccurrenceRow,
 } from '../nativeChapterSourceReceipt';
-import { canonicalJsonHash } from '../../core/storeRuntimeCore';
+import { canonicalJsonHash } from '@closure/shell-core/core/storeRuntimeCore';
 import { isPlainObject } from './runBudget';
 import {
   parseNativeToolProducer,

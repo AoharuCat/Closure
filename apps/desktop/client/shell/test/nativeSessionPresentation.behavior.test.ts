@@ -405,7 +405,7 @@ vi.mock('electron', () => ({
     },
   },
 }));
-vi.mock('../main/config/modelConfigReaders', () => ({
+vi.mock('@closure/shell-core/config/modelConfigReaders', () => ({
   readModelConfigFromDisk: () => ({}),
 }));
 vi.mock('../main/ipc/modelGatewayIpc', () => ({
@@ -429,7 +429,7 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
 vi.mock('../../../agent/src/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
-vi.mock('../main/logger', () => ({
+vi.mock('@closure/shell-core/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 import {
@@ -438,9 +438,9 @@ import {
 } from '../main/runtime/piDurable/dialogueHost';
 import { captureNativeAuthorOperation } from '../main/runtime/piDurable/nativeOperation';
 import { createGatewayModels } from '../main/runtime/piDurable/modelsGateway';
-import { allowPath, revokePath } from '../main/core/pathGuard';
-import { ensureProject } from '../main/db/projectRepository';
-import { closeDb } from '../main/db';
+import { allowPath, revokePath } from '@closure/shell-core/core/pathGuard';
+import { ensureProject } from '@closure/storage-engine/db/projectRepository';
+import { closeDb } from '@closure/storage-engine/db';
 import { readPackageBOrdinalDomainRegistrations } from '../main/narrativeTime/packageBOrdinalDomains';
 import { askAuthorTool } from '../../../agent/src/tool/ask-author';
 import { createQuestionChannel } from '../../../agent/src/runtime/questionChannel';

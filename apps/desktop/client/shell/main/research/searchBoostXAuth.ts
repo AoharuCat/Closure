@@ -22,11 +22,15 @@
  */
 import { createHash } from 'node:crypto';
 import type { safeStorage } from 'electron';
-import type { StrictSecretVaultError } from '../security/strictSecretVault';
+import type { StrictSecretVaultError } from '@closure/shell-core/security/strictSecretVault';
 import { createStrictSecretCodec } from './strictSecretCodec';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 import type { SearchConfig } from '@closure/shared-contracts';
-import { awaitFlight, createSharedFlight, type SharedFlight } from './searchBoostFlight';
+import {
+  awaitFlight,
+  createSharedFlight,
+  type SharedFlight,
+} from '@closure/shell-core/research/searchBoostFlight';
 
 // ── Reviewed origins (fixed — never derived from stored data) ──
 

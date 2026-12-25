@@ -7,8 +7,8 @@ import {
   type NameAuditCardSummary,
   type NameCandidateKind,
 } from '@closure/shared-contracts';
-import { loadProject } from '../sync/localProjectRepository';
-import { resolveProjectEffectiveRatingTrack } from '../core/showcaseExecutionPolicy';
+import { loadProject } from '@closure/storage-engine/sync/localProjectRepository';
+import { resolveProjectEffectiveRatingTrack } from '@closure/shell-core/core/showcaseExecutionPolicy';
 import {
   createDomainActionRegistrar,
   type DomainActionRegistrar,

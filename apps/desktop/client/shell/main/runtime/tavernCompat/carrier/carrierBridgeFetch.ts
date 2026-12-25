@@ -1,4 +1,4 @@
-import { assertNoSecretLeakInDto } from '../../../security/strictSecretVault';
+import { assertNoSecretLeakInDto } from '@closure/shell-core/security/strictSecretVault';
 import {
   TavernBridgeError,
   executeBlindOnionBridge,

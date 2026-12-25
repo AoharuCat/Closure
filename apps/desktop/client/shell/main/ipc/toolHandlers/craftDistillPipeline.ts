@@ -9,8 +9,8 @@ import {
   vectorIntegrationDescriptor,
 } from '../../db/vectorIntegration';
 import { prepareCraftCardClaim } from '../../db/closureCraftCardRepository';
-import { createManagedHeartbeat } from '../../core/managedHeartbeat';
-import { registerPiDurableHostPorts } from '../../core/piDurableHostPorts';
+import { createManagedHeartbeat } from '@closure/shell-core/core/managedHeartbeat';
+import { registerPiDurableHostPorts } from '@closure/shell-core/core/piDurableHostPorts';
 /**
  * E10.2b（task 09-05）Wave 3：经验文档蒸馏管线主体（design §0 管线 / §1.3 台账 / §2.1-2.3 各缝）。
  * 管线（按材料触发，craft:distill-run 批量队列）：
@@ -103,7 +103,7 @@ import {
   type CraftMediaSourceGuard,
   type MediaEvidence,
 } from './craftMediaEvidence';
-import { getDb } from '../../db';
+import { getDb } from '@closure/storage-engine/db';
 import {
   appendCraftTeaching,
   getCraftCardRow,
@@ -124,8 +124,8 @@ import {
   getCraftDistillLedger,
   setCraftDistillActiveActionId,
   upsertCraftDistillLedger,
-} from '../../db/closureCraftDistillRepository';
-import { insertCraftMergeReview } from '../../db/closureCraftMergeReviewRepository';
+} from '@closure/storage-engine/db/closureCraftDistillRepository';
+import { insertCraftMergeReview } from '@closure/storage-engine/db/closureCraftMergeReviewRepository';
 import type { CapturedGlobalMaterialAuthorization } from '../../runtime/piDurable/globalMaterialOwner';
 import {
   assertGlobalMaterialColdCancellation,
@@ -133,11 +133,14 @@ import {
   getGlobalMaterialsRoot,
   getMaterialRow,
 } from '../../db/materialIndexer';
-import { getProjectById } from '../../db/projectRepository';
+import { getProjectById } from '@closure/storage-engine/db/projectRepository';
 
 import { sendCraftDistillProgress } from '../craftDistillNotify';
-import { splitParagraphBlocks, type MaterialParagraphBlock } from '../../core/materialPaths';
-import { getLogger } from '../../logger';
+import {
+  splitParagraphBlocks,
+  type MaterialParagraphBlock,
+} from '@closure/shell-core/core/materialPaths';
+import { getLogger } from '@closure/shell-core/logger';
 
 // ── 常量（阈值全部 R3 推测值起步——W6 真实语料校准，design §6）──
 

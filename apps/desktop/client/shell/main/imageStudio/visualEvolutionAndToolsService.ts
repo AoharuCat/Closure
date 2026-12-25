@@ -41,7 +41,7 @@ import {
 } from '@closure/shared-contracts';
 import { extractNovelAiStealthPng, parsePngTextChunks } from '@closure/shared-contracts/server';
 import { atomicWriteFileSync } from '@closure/shared-contracts/fs/atomicWrite';
-import { getDb } from '../db/index';
+import { getDb } from '@closure/storage-engine/db';
 import {
   bindVisualAssetUse,
   getVisualAsset,
@@ -50,9 +50,9 @@ import {
   softDeleteVisualAsset,
   type VisualAssetUseRecord,
   type VisualDerivationEdge,
-} from '../db/visualRegistryRepository';
+} from '@closure/storage-engine/db/visualRegistryRepository';
 import { registerSelfWrite } from '../fs/projectWatcher';
-import { assertWithinProject, assertWritableSafePath } from '../core/pathGuard';
+import { assertWithinProject, assertWritableSafePath } from '@closure/shell-core/core/pathGuard';
 import { STUDIO_STATE_RELATIVE } from './store';
 import type { VisualPipelineService } from './visualPipelineService';
 export {

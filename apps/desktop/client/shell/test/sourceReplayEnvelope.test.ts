@@ -68,8 +68,8 @@ vi.mock('../main/ipc/modelGatewayIpc', () => ({
   },
 }));
 
-import { closeDb, getDb } from '../main/db/index';
-import { ensureProject, getProject } from '../main/db/projectRepository';
+import { closeDb, getDb } from '@closure/storage-engine/db';
+import { ensureProject, getProject } from '@closure/storage-engine/db/projectRepository';
 import { publishWorldGeneration } from '../main/db/worldStateRepository';
 import { materializeChapterSummaryCore } from '../main/db/worldStateMaterialize';
 import { qualifyDerived } from '../main/fs/sourceObserver';

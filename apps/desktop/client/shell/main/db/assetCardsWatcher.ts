@@ -1,7 +1,7 @@
 import { hasMacosSystemJunkSegment, normalizeUnicodePath } from '@closure/shared-contracts';
-import type { NativeRestoreResourceHold } from '../runtime/piDurable/nativeRestoreAuthorWrite';
+import type { NativeRestoreResourceHoldLike as NativeRestoreResourceHold } from '@closure/shell-core/core/writeLockHooks';
 import { reindexAssetCards } from './assetCardsIndexer';
-import { createProjectReindexWatcher } from './projectWatcherCore';
+import { createProjectReindexWatcher } from '@closure/storage-engine/db/projectWatcherCore';
 
 /**
  * Asset-cards Watcher - watches the active project directory for root `project.yaml`

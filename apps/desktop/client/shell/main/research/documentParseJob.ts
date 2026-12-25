@@ -50,7 +50,7 @@ import {
 } from './documentParseArtifacts';
 import type { DocumentParseNativeInboxContext } from './documentParseSource';
 import { PiAdmissionAuthorityError } from '../runtime/piDurable/authority';
-import { getLogger } from '../logger';
+import { getLogger } from '@closure/shell-core/logger';
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export interface DocumentParseOriginal {
