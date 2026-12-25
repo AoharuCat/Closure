@@ -10,22 +10,28 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  analyzeMainOrphanModules,
   analyzeSourceText,
   compareAgainstBaseline,
   groupFindingsToEntries,
   runSelfTest,
 } from '../check-architecture.mjs';
-import { BUNDLE_BUDGETS, checkBundleBudget } from '../check-bundle-size.mjs';
+import {
+  BUNDLE_BUDGETS,
+  MAIN_BUNDLE_BUDGETS,
+  checkBundleBudget,
+  checkMainBundleBudget,
+} from '../check-bundle-size.mjs';
 import { findDiffArchaeologyViolations } from '../clean-stale-comments.mjs';
 import {
   auditRuntimeTransitiveImports,
   checkSharedContractsSurface,
 } from './check-engineering.mjs';
 
-test('check-architecture built-in --self-test passes all 24 AST & ratchet assertions', () => {
+test('check-architecture built-in --self-test passes all 28 AST & ratchet assertions', () => {
   const res = runSelfTest();
   assert.equal(res.passed, true);
-  assert.equal(res.checks, 24);
+  assert.equal(res.checks, 28);
 });
 
 test('Rule 9: blocks renderer imports of @closure/shared-contracts/{agent-tools,server} and server-only subpaths while allowing agent/main', () => {
@@ -392,4 +398,97 @@ test('clean-stale-comments findDiffArchaeologyViolations flags only newly added 
       [5, 'CR-#42'],
     ],
   );
+});
+
+test('Rule 17-20: sync fs ratchet, appStore 43-slice lock, main eager import cap, and orphan module graph', () => {
+  // Rule 17: sync fs in shell/main/** with sync-fs-allow exemption
+  const syncHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demoSync.ts',
+    `
+      import fs, { readFileSync } from 'node:fs';
+      // sync-fs-allow: boot init
+      export const ok = fs.readFileSync('/boot', 'utf8');
+      export const bad1 = readFileSync('/a', 'utf8');
+      export const bad2 = fs.writeFileSync('/b', '1');
+    `,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert.equal(syncHits.length, 2);
+
+  // Rule 18: appStore slice allowlist blocks new slices
+  const storeHits = analyzeSourceText(
+    'apps/desktop/client/ui/src/shared/store/appStore.ts',
+    `
+      export const useAppStore = create()((...a) => ({
+        ...createProjectSlice(...a),
+        ...createSneakyExtraSlice(...a),
+      }));
+    `,
+  ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
+  assert.equal(storeHits.length, 1);
+  assert.equal(storeHits[0].symbol, 'slice:createSneakyExtraSlice');
+
+  // Rule 19: main/index.ts eager static import count ratchet
+  const eagerEntries = groupFindingsToEntries(
+    analyzeSourceText(
+      'apps/desktop/client/shell/main/index.ts',
+      `import type { T } from './t';\nimport { a } from './a';\nimport { b } from './b';\nexport const r = [a, b];`,
+    ),
+  ).filter((e) => e.rule === 'no-new-eager-import-in-main-index');
+  assert.equal(eagerEntries.length, 1);
+  assert.equal(eagerEntries[0].count, 2);
+
+  // Rule 20: orphan module graph excludes index.ts re-exports and dispose*-only hooks
+  const orphanRes = analyzeMainOrphanModules(
+    new Map([
+      [
+        'apps/desktop/client/shell/main/index.ts',
+        `import { run } from './active'; import { disposeSub } from './onlyDisposed'; run(); disposeSub();`,
+      ],
+      ['apps/desktop/client/shell/main/sync/index.ts', `export * from './projectShardMigration';`],
+      ['apps/desktop/client/shell/main/sync/projectShardMigration.ts', `export const m = 1;`],
+      ['apps/desktop/client/shell/main/onlyDisposed.ts', `export function disposeSub() {}`],
+      ['apps/desktop/client/shell/main/active.ts', `export function run() {}`],
+      ['apps/desktop/client/shell/main/db/workspaceSqliteConsolidation.ts', `export const w = 1;`],
+    ]),
+  );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/projectShardMigration.ts'),
+  );
+  assert.ok(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/db/workspaceSqliteConsolidation.ts'),
+  );
+  assert.ok(orphanRes.orphans.includes('apps/desktop/client/shell/main/onlyDisposed.ts'));
+  assert.ok(!orphanRes.orphans.includes('apps/desktop/client/shell/main/active.ts'));
+});
+
+test('check-bundle-size enforces per-locale shard total sum, dist/main budget, and >=85% warnings', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'closure-bundle-v3-test-'));
+  try {
+    const rendererDir = path.join(tmpDir, 'renderer');
+    const assetsDir = path.join(rendererDir, 'assets');
+    const mainDir = path.join(tmpDir, 'main');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.mkdirSync(mainDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(rendererDir, 'index.html'),
+      '<!doctype html><script type="module" src="./assets/index-AAA.js"></script>',
+    );
+    fs.writeFileSync(path.join(assetsDir, 'index-AAA.js'), 'console.log("ok");\n');
+    fs.writeFileSync(path.join(assetsDir, 'index-AAA.css'), 'body{}\n');
+    // Split ru-RU across two 850 KiB shards: each passes single-chunk cap (1400 KiB), sum 1700 KiB > 1600 KiB!
+    const shard = (tag) => `export const ${tag} = "${'x'.repeat(850 * 1024)}";\n`;
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-p1.js'), shard('p1'));
+    fs.writeFileSync(path.join(assetsDir, 'ru-RU-p2.js'), shard('p2'));
+    const res = checkBundleBudget(rendererDir, BUNDLE_BUDGETS);
+    assert.equal(res.passed, false);
+    assert.ok(res.violations.some((v) => v.kind === 'maxLocaleTotal'));
+
+    // Check dist/main warning at 88%
+    fs.writeFileSync(path.join(mainDir, 'entry.cjs'), Buffer.alloc(6.5 * 1024 * 1024));
+    const mainRes = checkMainBundleBudget(mainDir, MAIN_BUNDLE_BUDGETS);
+    assert.equal(mainRes.passed, true);
+    assert.ok(mainRes.warnings.some((w) => w.kind === 'maxMainChunk'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

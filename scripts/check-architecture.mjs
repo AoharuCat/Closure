@@ -21,6 +21,10 @@
  *  14. `no-unwrapped-project-parse`         — Direct `projectDocumentSchema.parse(...)` hard-abort parses (use `parseProjectDocumentLenient` / `safeParse`)
  *  15. `no-raw-guarded-ipc-in-new-domain`   — Raw `registerGuardedIpc(...)` in new `shell/main/ipc/**` files or files using `createDomainActionRegistrar`/`defineDomainAction`
  *  16. `no-bare-app-get-version`            — Bare `app.getVersion()` / `electronApp.getVersion()` / `electron.app.getVersion()` in `shell/main/**` outside `appVersion.ts`
+ *  17. `no-new-sync-fs-in-main`             — Ratcheted `fs.*Sync(...)` calls in `shell/main/**` (allow `// sync-fs-allow: <reason>` for boot/init)
+ *  18. `no-new-non-core-appstore-slice`     — Freezes `ui/src/shared/store/appStore.ts` to the current 43-slice allowlist (only shrinking allowed)
+ *  19. `no-new-eager-import-in-main-index`  — Ratchets static top-level runtime imports in `shell/main/index.ts` (forces lazy domain registration)
+ *  20. `no-unwired-orphan-module`           — Static import-graph check flagging `shell/main/**` non-entry/non-index/non-test `.ts` modules with 0 production business importers (barrel `index.ts` `export *` and `dispose*`-only hooks excluded)
  *
  * Usage:
  *   node scripts/check-architecture.mjs                    # Verify against baseline (exit 1 on any regression)
@@ -111,6 +115,61 @@ const FORBIDDEN_ICON_NAMESPACE_PATTERNS = [
 
 const INTERVAL_GUARD_ALLOW_RE = /\/\/\s*interval-guard-allow:\s*\S+/;
 const INTERVAL_GUARD_ALLOW_STANDALONE_RE = /^\s*\/\/\s*interval-guard-allow:\s*\S+/;
+
+const SYNC_FS_ALLOW_RE = /\/\/\s*sync-fs-allow:\s*\S+/;
+const SYNC_FS_ALLOW_STANDALONE_RE = /^\s*\/\/\s*sync-fs-allow:\s*\S+/;
+
+const APPSTORE_PATH = 'apps/desktop/client/ui/src/shared/store/appStore.ts';
+const MAIN_INDEX_PATH = 'apps/desktop/client/shell/main/index.ts';
+
+export const ALLOWED_APPSTORE_SLICES = new Set([
+  'createObservabilitySlice',
+  'createProjectSlice',
+  'createSettingsSlice',
+  'createPanelsSlice',
+  'createTasksSlice',
+  'createCreativeFieldsSlice',
+  'createStructureSlice',
+  'createFileTabsSlice',
+  'createNovelChapterSlice',
+  'createOutputSlice',
+  'createRecentProjectsSlice',
+  'createBackgroundTasksSlice',
+  'createUpdateSlice',
+  'createCommandPaletteSlice',
+  'createAgentSessionSlice',
+  'createAgentSkillSlice',
+  'createAgentDiffSlice',
+  'createChapterReviewSlice',
+  'createAgentSettingsSlice',
+  'createAutoSaveSlice',
+  'createEditorCommandSlice',
+  'createNotificationSlice',
+  'createKbIndexSlice',
+  'createLocalEmbeddingSlice',
+  'createRerankerResourceSlice',
+  'createInsightInteractionSlice',
+  'createSettingMdPatchSlice',
+  'createAuthorProfilePatchSlice',
+  'createLintSlice',
+  'createStyleInputSlice',
+  'createWorldStateSlice',
+  'createSettingSlice',
+  'createOutlineViewSlice',
+  'createMaterialsSlice',
+  'createHomeNavSlice',
+  'createCraftSlice',
+  'createDeconSlice',
+  'createWritingPageSlice',
+  'createChapterDerivationSlice',
+  'createDeepInquirySlice',
+  'createSourceUpdatesSlice',
+  'createAtlasEcosystemSlice',
+  'createVisualStudioSlice',
+]);
+
+const SYNC_FS_CALL_RE = /\b[A-Za-z0-9_]+Sync\s*\(/;
+const DISPOSE_ONLY_EXPORT_RE = /^dispose/i;
 
 const GLOBAL_HOST_NAMES = new Set(['window', 'globalThis', 'self']);
 
@@ -492,6 +551,14 @@ function needsAstScan(relPath, text) {
   ) {
     return true;
   }
+  // Rule 17: fs.*Sync calls in shell/main/**
+  if (relPath.startsWith(SHELL_MAIN_PREFIX) && !isTestFile(relPath) && SYNC_FS_CALL_RE.test(text)) {
+    return true;
+  }
+  // Rule 18: appStore.ts slice allowlist
+  if (relPath === APPSTORE_PATH) return true;
+  // Rule 19: shell/main/index.ts eager top-level imports
+  if (relPath === MAIN_INDEX_PATH) return true;
 
   return false;
 }
@@ -548,6 +615,9 @@ export function analyzeSourceText(relPath, text) {
     normFile.startsWith(SHELL_MAIN_PREFIX) &&
     !EXEMPT_APP_VERSION_FILES.has(normFile) &&
     !isTestFile(normFile);
+  const checkSyncFs = normFile.startsWith(SHELL_MAIN_PREFIX) && !isTestFile(normFile);
+  const checkAppStoreSlices = normFile === APPSTORE_PATH;
+  const checkMainEagerImports = normFile === MAIN_INDEX_PATH;
 
   let cachedLines = null;
   function getLineTextCached(lineNumber) {
@@ -565,12 +635,36 @@ export function analyzeSourceText(relPath, text) {
   const projectSchemaIdents = new Set(['projectDocumentSchema']);
   const guardedIpcIdents = new Set(['registerGuardedIpc']);
   let usesDomainActionRegistrar = false;
+  const fsNamespaces = new Set(['fs']);
+  const fsSyncIdents = new Map();
+  let eagerImportCount = 0;
 
   for (const stmt of sf.statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
       const mod = stmt.moduleSpecifier.text;
       const clause = stmt.importClause;
       if (!clause || clause.isTypeOnly) continue;
+
+      if (checkMainEagerImports && !isTypeOnlyImportOrExport(stmt)) {
+        eagerImportCount += 1;
+      }
+
+      if (checkSyncFs && (mod === 'node:fs' || mod === 'fs')) {
+        if (clause.name) fsNamespaces.add(clause.name.text);
+        if (clause.namedBindings) {
+          if (ts.isNamespaceImport(clause.namedBindings)) {
+            fsNamespaces.add(clause.namedBindings.name.text);
+          } else if (ts.isNamedImports(clause.namedBindings)) {
+            for (const spec of clause.namedBindings.elements) {
+              if (spec.isTypeOnly) continue;
+              const imported = (spec.propertyName ?? spec.name).text;
+              if (imported.endsWith('Sync')) {
+                fsSyncIdents.set(spec.name.text, imported);
+              }
+            }
+          }
+        }
+      }
 
       // Rule 11: 0-debt ban on namespace imports from Fluent / Lucide / Heroicons
       if (
@@ -677,6 +771,18 @@ export function analyzeSourceText(relPath, text) {
       anchor: sha16(lineText),
       sample: (detail || lineText).slice(0, 140),
       line,
+    });
+  }
+
+  if (checkMainEagerImports && eagerImportCount > 0) {
+    findings.push({
+      rule: 'no-new-eager-import-in-main-index',
+      file: normFile,
+      symbol: '<eager-imports>',
+      anchor: 'max-eager-imports',
+      sample: `${eagerImportCount} static top-level runtime imports`,
+      line: 1,
+      weight: eagerImportCount,
     });
   }
 
@@ -1039,6 +1145,52 @@ export function analyzeSourceText(relPath, text) {
           );
         }
       }
+
+      // Rule 17: Sync fs calls in `shell/main/**` unless explicitly allowed via `// sync-fs-allow: <reason>`
+      if (checkSyncFs && !isInsideTypeNode(node)) {
+        let syncFsTarget = null;
+        if (ts.isIdentifier(callee) && fsSyncIdents.has(callee.text) && !isShadowed(callee.text)) {
+          syncFsTarget = fsSyncIdents.get(callee.text);
+        } else if (
+          ts.isPropertyAccessExpression(callee) &&
+          callee.name.text.endsWith('Sync') &&
+          ts.isIdentifier(unwrapExpr(callee.expression)) &&
+          fsNamespaces.has(unwrapExpr(callee.expression).text)
+        ) {
+          syncFsTarget = `${unwrapExpr(callee.expression).text}.${callee.name.text}`;
+        }
+        if (syncFsTarget) {
+          const line = getLineNumber(sf, node.getStart(sf));
+          const curLineText = getLineTextCached(line);
+          const prevLineText = line > 1 ? getLineTextCached(line - 1) : '';
+          if (
+            !SYNC_FS_ALLOW_RE.test(curLineText) &&
+            !SYNC_FS_ALLOW_STANDALONE_RE.test(prevLineText)
+          ) {
+            recordFinding(
+              'no-new-sync-fs-in-main',
+              node,
+              `${getEnclosingSymbol(node)}->${syncFsTarget}`,
+              curLineText,
+            );
+          }
+        }
+      }
+
+      // Rule 18: No new slice added to `useAppStore` in `appStore.ts`
+      if (
+        checkAppStoreSlices &&
+        ts.isIdentifier(callee) &&
+        /^create.+Slice$/.test(callee.text) &&
+        !ALLOWED_APPSTORE_SLICES.has(callee.text)
+      ) {
+        recordFinding(
+          'no-new-non-core-appstore-slice',
+          node,
+          `slice:${callee.text}`,
+          `Disallowed new appStore slice: ${callee.text}`,
+        );
+      }
     }
 
     // Rule 1: Bare `new Database(...)`
@@ -1141,9 +1293,10 @@ export function groupFindingsToEntries(findings) {
   const map = new Map();
   for (const f of findings) {
     const fp = fingerprintOf(f);
+    const weight = typeof f.weight === 'number' ? f.weight : 1;
     const existing = map.get(fp);
     if (existing) {
-      existing.count += 1;
+      existing.count += weight;
       if (typeof f.lines === 'number') {
         existing.maxLines = Math.max(existing.maxLines ?? 0, f.lines);
       }
@@ -1156,7 +1309,7 @@ export function groupFindingsToEntries(findings) {
         anchor: f.anchor,
         sample: f.sample,
         line: f.line,
-        count: 1,
+        count: weight,
       };
       if (typeof f.lines === 'number') {
         entry.maxLines = f.lines;
@@ -1185,11 +1338,129 @@ export function summarizeByRule(entries) {
     'no-unwrapped-project-parse': 0,
     'no-raw-guarded-ipc-in-new-domain': 0,
     'no-bare-app-get-version': 0,
+    'no-new-sync-fs-in-main': 0,
+    'no-new-non-core-appstore-slice': 0,
+    'no-new-eager-import-in-main-index': 0,
+    'no-unwired-orphan-module': 0,
   };
   for (const e of entries) {
     counts[e.rule] = (counts[e.rule] ?? 0) + e.count;
   }
   return counts;
+}
+
+/**
+ * Rule 20: Static import-graph orphan module check across `shell/main/**`.
+ * Flags non-entry, non-index, non-test `.ts` modules with ZERO production business importers.
+ * Pure `index.ts` re-exports (`export *` / `export { ... }`) and `dispose*`-only shutdown imports
+ * do NOT count as active consumers.
+ */
+export function analyzeMainOrphanModules(mainFileTexts) {
+  const mainFiles = [...mainFileTexts.keys()].sort();
+  const fileSet = new Set(mainFiles);
+  const businessImporters = new Map(mainFiles.map((f) => [f, new Set()]));
+
+  function resolveMainRel(src, spec) {
+    if (!spec.startsWith('.')) return null;
+    const clean = spec.split('?')[0];
+    const cand = path.posix.normalize(path.posix.join(path.posix.dirname(src), clean));
+    if (cand.endsWith('.js') || cand.endsWith('.mjs') || cand.endsWith('.cjs')) {
+      const tsCand = `${cand.slice(0, cand.lastIndexOf('.'))}.ts`;
+      if (fileSet.has(tsCand)) return tsCand;
+    }
+    for (const ext of ['', '.ts', '/index.ts']) {
+      if (fileSet.has(`${cand}${ext}`)) return `${cand}${ext}`;
+    }
+    return null;
+  }
+
+  function isDisposeOnlyImport(clause) {
+    if (!clause || clause.name) return false;
+    if (!clause.namedBindings || !ts.isNamedImports(clause.namedBindings)) return false;
+    const els = clause.namedBindings.elements.filter((el) => !el.isTypeOnly);
+    if (els.length === 0) return true;
+    return els.every((el) => DISPOSE_ONLY_EXPORT_RE.test((el.propertyName ?? el.name).text));
+  }
+
+  function isDisposeOnlyReexport(stmt) {
+    if (!stmt.exportClause || !ts.isNamedExports(stmt.exportClause)) return false;
+    const els = stmt.exportClause.elements.filter((el) => !el.isTypeOnly);
+    if (els.length === 0) return true;
+    return els.every((el) => DISPOSE_ONLY_EXPORT_RE.test((el.propertyName ?? el.name).text));
+  }
+
+  for (const rel of mainFiles) {
+    const text = mainFileTexts.get(rel);
+    if (!text.includes('./') && !text.includes('../')) continue;
+    const isBarrelIndex = path.posix.basename(rel) === 'index.ts';
+    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, false, scriptKindFor(rel));
+
+    function markConsumer(target) {
+      if (target && target !== rel && businessImporters.has(target)) {
+        businessImporters.get(target).add(rel);
+      }
+    }
+
+    for (const stmt of sf.statements) {
+      if (
+        ts.isImportDeclaration(stmt) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        if (isTypeOnlyImportOrExport(stmt)) continue;
+        if (isDisposeOnlyImport(stmt.importClause)) continue;
+        markConsumer(resolveMainRel(rel, stmt.moduleSpecifier.text));
+      } else if (
+        ts.isExportDeclaration(stmt) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        if (isTypeOnlyImportOrExport(stmt)) continue;
+        // Mere `index.ts` re-exports (`export *` / `export { ... }`) do NOT count as active consumers.
+        if (isBarrelIndex) continue;
+        if (isDisposeOnlyReexport(stmt)) continue;
+        markConsumer(resolveMainRel(rel, stmt.moduleSpecifier.text));
+      }
+    }
+
+    function walkDynamic(node) {
+      if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+        const arg0 = node.arguments[0];
+        const isDynImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+        const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+        if (
+          (isDynImport || isRequire) &&
+          (ts.isStringLiteral(arg0) || ts.isNoSubstitutionTemplateLiteral(arg0))
+        ) {
+          markConsumer(resolveMainRel(rel, arg0.text));
+        }
+      }
+      ts.forEachChild(node, walkDynamic);
+    }
+    walkDynamic(sf);
+  }
+
+  const findings = [];
+  for (const rel of mainFiles) {
+    if (rel === MAIN_INDEX_PATH) continue;
+    if (path.posix.basename(rel) === 'index.ts') continue;
+    if (isTestFile(rel)) continue;
+    if (businessImporters.get(rel).size === 0) {
+      findings.push({
+        rule: 'no-unwired-orphan-module',
+        file: rel,
+        symbol: 'orphan-module',
+        anchor: 'zero-business-importers',
+        sample: 'no production business importer in shell/main/**',
+        line: 1,
+      });
+    }
+  }
+  return {
+    findings,
+    orphanCount: findings.length,
+    orphans: findings.map((f) => f.file),
+  };
 }
 
 /**
@@ -1416,6 +1687,9 @@ export function scanRepository(rootDir = ROOT, { timeoutMs = DEFAULT_TIMEOUT_MS 
   const cycleReport = analyzeMainProcessImportCycles(mainFileTexts);
   if (cycleReport.findings.length > 0) findings.push(...cycleReport.findings);
 
+  const orphanReport = analyzeMainOrphanModules(mainFileTexts);
+  if (orphanReport.findings.length > 0) findings.push(...orphanReport.findings);
+
   const entries = groupFindingsToEntries(findings);
   return {
     scannedFiles: files.length,
@@ -1427,6 +1701,9 @@ export function scanRepository(rootDir = ROOT, { timeoutMs = DEFAULT_TIMEOUT_MS 
       sccCount: cycleReport.sccCount,
       maxSccSize: cycleReport.maxSccSize,
       sccSizes: cycleReport.sccSizes,
+    },
+    mainOrphans: {
+      orphanCount: orphanReport.orphanCount,
     },
   };
 }
@@ -1826,10 +2103,79 @@ export function runSelfTest() {
     `Rule 16 exemption/scope check failed: got ${appVerExempt.length}`,
   );
 
+  // 18. Rule 17 (no-new-sync-fs-in-main)
+  const syncFsHits = analyzeSourceText(
+    'apps/desktop/client/shell/main/ipc/demoSync.ts',
+    `
+      import fs, { readFileSync, existsSync as hasFile } from 'node:fs';
+      // sync-fs-allow: boot path init
+      export const ok1 = fs.readFileSync('/boot', 'utf8');
+      export const ok2 = existsSync('/boot'); // sync-fs-allow: boot guard
+      export const bad1 = readFileSync('/a', 'utf8');
+      export const bad2 = fs.writeFileSync('/b', 'x');
+      export const bad3 = hasFile('/c');
+    `,
+  ).filter((f) => f.rule === 'no-new-sync-fs-in-main');
+  assert(syncFsHits.length === 3, `Rule 17 expected 3 sync fs hits, got ${syncFsHits.length}`);
+
+  // 19. Rule 18 (no-new-non-core-appstore-slice)
+  const storeHits = analyzeSourceText(
+    APPSTORE_PATH,
+    `
+      export const useAppStore = create()((...a) => ({
+        ...createProjectSlice(...a),
+        ...createRogueNewSlice(...a),
+      }));
+    `,
+  ).filter((f) => f.rule === 'no-new-non-core-appstore-slice');
+  assert(
+    storeHits.length === 1 && storeHits[0].symbol === 'slice:createRogueNewSlice',
+    `Rule 18 expected 1 rogue slice hit, got ${storeHits.length}`,
+  );
+
+  // 20. Rule 19 (no-new-eager-import-in-main-index)
+  const eagerEntries = groupFindingsToEntries(
+    analyzeSourceText(
+      MAIN_INDEX_PATH,
+      `
+        import type { Foo } from './types';
+        import { a } from './a';
+        import { b } from './b';
+        export const x = [a, b];
+      `,
+    ),
+  ).filter((e) => e.rule === 'no-new-eager-import-in-main-index');
+  assert(
+    eagerEntries.length === 1 && eagerEntries[0].count === 2,
+    `Rule 19 expected eager count 2, got ${eagerEntries[0]?.count}`,
+  );
+
+  // 21. Rule 20 (no-unwired-orphan-module)
+  const orphanRes = analyzeMainOrphanModules(
+    new Map([
+      [
+        MAIN_INDEX_PATH,
+        `import { run } from './wired'; import { disposeAll } from './disposeOnly'; run(); disposeAll();`,
+      ],
+      ['apps/desktop/client/shell/main/sync/index.ts', `export * from './reexportedOnly';`],
+      ['apps/desktop/client/shell/main/sync/reexportedOnly.ts', `export const x = 1;`],
+      ['apps/desktop/client/shell/main/disposeOnly.ts', `export function disposeAll() {}`],
+      ['apps/desktop/client/shell/main/wired.ts', `export function run() {}`],
+      ['apps/desktop/client/shell/main/orphan.ts', `export function unused() {}`],
+    ]),
+  );
+  assert(
+    orphanRes.orphans.includes('apps/desktop/client/shell/main/sync/reexportedOnly.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/disposeOnly.ts') &&
+      orphanRes.orphans.includes('apps/desktop/client/shell/main/orphan.ts') &&
+      !orphanRes.orphans.includes('apps/desktop/client/shell/main/wired.ts'),
+    `Rule 20 unexpected orphans: ${orphanRes.orphans.join(', ')}`,
+  );
+
   if (errors.length > 0) {
     throw new Error(`[check-architecture --self-test] FAILED:\n  - ${errors.join('\n  - ')}`);
   }
-  return { passed: true, checks: 24 };
+  return { passed: true, checks: 28 };
 }
 
 function buildBaselinePayload(scan) {
