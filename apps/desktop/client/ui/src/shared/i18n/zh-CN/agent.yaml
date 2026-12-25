@@ -44,20 +44,20 @@ agent:
   compactFailed: "压缩请求失败"
   nativeResponseFailed: "回复失败"
   prewriteGate:
-    blockedBannerTitle: "第 {chapter} 章写前护栏已拦截"
-    skipBannerTitle: "第 {chapter} 章需你确认是否跳过护栏"
+    blockedBannerTitle: "第 {chapter} 章开写前检查未通过"
+    skipBannerTitle: "第 {chapter} 章需你确认是否跳过检查"
     blockedBannerDesc: "开写前存在尚未就绪的关键条件，请先一键前往补齐。"
-    noModelBlockedDesc: "未配置可用的文本生成模型，属于不可跳过的底座阻断项，请先完成模型配置。"
-    sandboxBlockedDesc: "00000 展示沙盒项目受只读保护，禁止跳过写前护栏。"
+    noModelBlockedDesc: "未配置可用的文本生成模型，属于不可跳过的基础阻断项，请先完成模型配置。"
+    sandboxBlockedDesc: "00000 展示沙盒项目受只读保护，禁止跳过开写前检查。"
     sameTurnRejectedDesc: "已拒绝同轮自动跳过。请先查看缺失项与风险，若确定要继续，请点击下方按钮确认。"
     unknownCheckFallback: "存在待补齐的写前检查项"
     openDeconLightweightBtn: "去拆书提取范段"
-    skipRiskHint: "非模型缺口如确需先行开写，可经二次确认跳过本轮护栏。"
-    skipBtn: "已知风险，跳过护栏直接开写"
-    skipConfirmTitle: "确认跳过第 {chapter} 章写前护栏？"
+    skipRiskHint: "非模型缺口如确需先行开写，可经二次确认跳过本轮检查。"
+    skipBtn: "已知风险，跳过检查直接开写"
+    skipConfirmTitle: "确认跳过第 {chapter} 章开写前检查？"
     skipConfirmBody: "当前仍有 {count} 项写前检查未通过。跳过后可能出现文风未定型、设定脱节或信息锚点缺失，确定继续开写吗？"
-    skipAuthorMessage: "我已知晓风险，确认跳过第 {chapter} 章写前护栏，请直接开写。"
-    skipAuthorMessageWithToken: "我已知晓风险，确认跳过第 {chapter} 章写前护栏（确认令牌：{token}），请直接开写。"
+    skipAuthorMessage: "我已知晓风险，确认跳过第 {chapter} 章开写前检查，请直接开写。"
+    skipAuthorMessageWithToken: "我已知晓风险，确认跳过第 {chapter} 章开写前检查（确认令牌：{token}），请直接开写。"
   nativeResponseAborted: "回复已中断"
   nativeResponseUnavailable: "暂时无法核实这条回复的状态"
   errorChatgptPlanInterrupted: "ChatGPT 登录通道连接短暂超时或中断，请点击「从断点继续」或「重试」恢复。"
@@ -105,13 +105,13 @@ agent:
   emptyChipOutlineStart: "开始写第一章"
   emptyChipOutlineDiscuss: "讨论大纲调整"
   screenwritingStarters:
-    label: "编剧工坊快捷起步"
-    sceneConceptionLabel: "编剧式构思场景"
-    sceneConceptionPrompt: "@screenwriting-craft 请帮我用极性翻转与同题三景的编剧思路构思下一场核心戏："
-    openingAuditLabel: "开篇三章诊脉"
-    openingAuditPrompt: "@opening-three-chapters-optimizer 请按签约标准帮我诊断开篇前三章的钩子、冲突兑现与节奏："
-    writersRoomLabel: "编剧室围读改稿"
-    writersRoomPrompt: "@writers-room-revision-coach 请开启编剧室多视角围读，帮我定位当前草稿的问题并制定局部改稿方案："
+    label: "写作快捷起步"
+    sceneConceptionLabel: "一起构思下一场戏"
+    sceneConceptionPrompt: "@screenwriting-craft 请帮我从不同角度和转折方向构思下一场核心戏："
+    openingAuditLabel: "检查前几章开篇"
+    openingAuditPrompt: "@opening-three-chapters-optimizer 请按签约标准帮我检查开篇前三章的钩子、冲突和节奏："
+    writersRoomLabel: "帮我诊断并改稿"
+    writersRoomPrompt: "@writers-room-revision-coach 请从多个视角帮我诊断当前草稿的问题，并给出局部改稿方案："
   opinionReceipt:
     headerSummary: "已记住 {count} 条偏好"
     retractedHeader: "已撤回偏好记录"
@@ -120,7 +120,7 @@ agent:
     scopeChapterAction: "改仅本章"
     promoteGlobalAction: "升格跨书"
     viewAction: "查看"
-    retractedToast: "已撤回这条偏好记忆并记录防复学标记"
+    retractedToast: "已撤回这条偏好，以后不会再自动记住它"
     scopedChapterToast: "已调整为仅本章生效"
     promotedGlobalToast: "已升格为跨书通用偏好"
     adultGlobalBlocked: "成人向（R18）偏好禁止升格为跨书全局记忆"
@@ -190,20 +190,20 @@ agent:
   guardAnchorNote: "锚外文字零改动——diff 只覆盖锚定段落，其余正文 byte 级保留。"
   reviewResuming: "续跑中..."
   reviewWordCount: "{count} 字"
-  reviewFinalAccepted: "终稿已接受：《{title}》已落盘 chapters/"
-  reviewFinalAcceptedReview: "终稿已接受：《{title}》——章节候选待审阅后落盘（见审核卡）"
+  reviewFinalAccepted: "已保存终稿：《{title}》"
+  reviewFinalAcceptedReview: "终稿已接受：《{title}》——章节候选待确认后保存（见审核卡）"
   # CR-8：accept 终态的静默路径兜底（无 envelope 未持久化且非 skip 文案路径）——警示不假成功。
-  reviewAcceptNoOutcome: "终稿接受已提交，但链未返回章节候选也未确认落盘——请到写作页产物区核对章节是否落盘"
+  reviewAcceptNoOutcome: "终稿接受已提交，但未返回章节候选也未确认保存——请到写作页产物区核对章节是否已保存"
   reviewFinalFallback: "本章"
   reviewChapterReference: "章节 {id}"
   reviewCompletedTitle: "《{title}》"
   reviewCompletedWordCount: "（{count} 字）"
-  reviewCompletedPending: "写章完成：{title}{wordCount}——章节候选待审阅后落盘"
-  reviewCompletedEscalated: "写章完成：{title}{wordCount}——灰区裁决：审阅卡 accept=接受为真相 / reject=改稿"
-  reviewCompletedPersisted: "写章完成：{title}{wordCount}——已直接落盘 chapters/（全自动档）"
+  reviewCompletedPending: "写章完成：{title}{wordCount}——章节候选待审阅后保存"
+  reviewCompletedEscalated: "写章完成：{title}{wordCount}——需人工确认：审阅卡接受即保存，拒绝则改稿"
+  reviewCompletedPersisted: "写章完成：{title}{wordCount}——已自动保存（全自动档）"
   reviewCompletedNoCandidate: "写章完成但未生成章节候选：{errors}"
-  reviewStorySyncPending: "正文反哺（{note}）：{count} 个设定补丁待审阅"
-  reviewStorySyncLanded: "正文反哺（{note}）：{fields} 已自动落盘"
+  reviewStorySyncPending: "设定同步（{note}）：{count} 处待审阅"
+  reviewStorySyncLanded: "设定同步（{note}）：{fields} 已自动保存"
   reviewStorySyncFieldSeparator: "、"
   reviewResumeFailed: "链段续跑失败: {error}"
   # Story 7.1 B1：选区指挥精修 UI（ChapterReviewPanel draft stage）。
@@ -409,7 +409,7 @@ agent:
     basisSourceGrounded: "有出处"
     # #2 ReviewFindingsCard 卡组头 route badge（write_chapter metadata.findings.route）。
     routeAutoRevise: "自动修订"
-    routeEscalate: "灰区上发"
+    routeEscalate: "需人工确认"
     applyFindingPrompt: "请修订本章，处理这条 Reader-Audit 发现：原文「{quote}」——{explanation}"
     applyFindingPreset: "请修订本章，处理这条 Reader-Audit 发现：原文「{quote}」——{explanation}
 
@@ -520,7 +520,7 @@ agent:
     author_profile_update: "记录作者观察"
     start_batch: "启动批量"
     batch_status: "批量状态"
-    end_batch: "收口批量"
+    end_batch: "结束批量写作"
     set_participation_gear: "切换参与档位"
     outline_read: "读取大纲"
     outline_update: "更新大纲"
@@ -867,7 +867,7 @@ agent:
   skillCharacterNaming: "角色与世界命名师"
   skillNarrativeDepthArchitect: "宏大叙事与深层母题架构师"
   skillSceneStorycraftDirector: "叙事演出与群像调度导演"
-  skillCharacterCraftArchitect: "角色魂骨与白描架构师"
+  skillCharacterCraftArchitect: "角色塑造与白描指南"
   methodDetails: "方法论详情"
   skillDetails: "技能详情"
   methodIdentifier: "技能标识"
@@ -911,22 +911,22 @@ agent:
     actualTime_partial: "时点部分核定"
     actualTime_unverified: "时点未核验"
     actualTimeUnverifiedStoryNote: "即使已选定实际 T 坐标，故事读取仍保持时点未核验（unverified）"
-    sdkBadgeNotRecorded: "无 SDK 交付记录"
-    sdkBadgeDisabled: "SDK 已禁用"
-    sdkBadgeReadyDelivered: "SDK 已交付 {count} 命中"
-    sdkBadgeReadyZero: "SDK 就绪 · 0 交付（未采用 SDK 证据）"
-    sdkBadgeIndexRequired: "SDK 需构建索引"
-    sdkBadgeUnavailable: "SDK 不可用"
-    sdkDetailNotRecorded: "无 SDK 交付记录"
-    sdkDetailDisabled: "SDK 检索已禁用"
-    sdkDetailReadyDelivered: "SDK 已交付 {delivered} 条命中（候选：多路径 {multipath} / 邻域 {neighbors}）"
-    sdkDetailReadyZero: "SDK 就绪但未交付任何命中（已交付 0；候选多路径 {multipath} / 邻域 {neighbors} 不计入已采用证据）"
-    sdkDetailIndexRequired: "SDK 需先构建索引（原因：{reason}）"
-    sdkDetailUnavailable: "SDK 不可用（原因：{reason}）"
+    sdkBadgeNotRecorded: "无知识库检索记录"
+    sdkBadgeDisabled: "知识库检索已停用"
+    sdkBadgeReadyDelivered: "知识库命中 {count} 条"
+    sdkBadgeReadyZero: "知识库就绪 · 命中 0 条"
+    sdkBadgeIndexRequired: "需先构建知识库索引"
+    sdkBadgeUnavailable: "知识库检索暂不可用"
+    sdkDetailNotRecorded: "无知识库检索记录"
+    sdkDetailDisabled: "知识库检索已停用"
+    sdkDetailReadyDelivered: "知识库命中 {delivered} 条（候选：关联路径 {multipath} / 邻近 {neighbors}）"
+    sdkDetailReadyZero: "知识库就绪但未命中（已采纳 0；候选路径 {multipath} / 邻近 {neighbors} 未计入依据）"
+    sdkDetailIndexRequired: "需先构建知识库索引（原因：{reason}）"
+    sdkDetailUnavailable: "知识库检索暂不可用（原因：{reason}）"
     scopeNotReported: "未附带阅读范围坐标"
-    scopeLabelH: "范围 H"
-    scopeLabelT: "时点 T"
-    scopeLabelPov: "视角 POV"
+    scopeLabelH: "章节范围"
+    scopeLabelT: "故事时间"
+    scopeLabelPov: "阅读视角"
     scopeLabelWork: "作品与上下文"
     scopeHChapterBounded: "章节上限 #{ordinal}"
     scopeHFlagPreEdit: "含改前"
@@ -944,8 +944,8 @@ agent:
     countsLabel: "核定计数"
     sourceCountValue: "来源 {count}"
     sourceCountUnknown: "来源 未测定"
-    assertionCountValue: "断言 {count}"
-    assertionCountUnknown: "断言 未测定"
+    assertionCountValue: "事实条目 {count}"
+    assertionCountUnknown: "事实条目 待定"
     gapsLabel: "缺口与限制（{count}）"
     malformedReceipt: "叙事读取回执格式无效（未通过契约核验）"
     legacyToolBadge: "读取状态未记录"
@@ -1073,10 +1073,10 @@ agent:
     terminal_refusalL1SameModel: "内容多次触发安全拦截（同模型重试后仍未通过），可调整表达或启用更高级别兜底模型。"
     terminal_refusalL2TavernPreset: "使用破限预设重试后仍触发安全拦截，可尝试切换无审查直出模型或调整内容表达。"
     terminal_refusalL3FallbackModel: "切换备用模型后仍触发安全拦截，请调整内容表达或更换其他可用模型。"
-    terminal_refusalTurnRollback: "本轮中途触发安全拦截，未落盘步骤已回滚；可重试或调整提示后继续。"
+    terminal_refusalTurnRollback: "本轮中途触发安全拦截，未保存步骤已回滚；可重试或调整提示后继续。"
     refusalRetryingNow: "内容触发上游安全拦截（{reason}），正在第 {attempt}/{max} 次重试…"
     refusalRetryingWithCountdown: "内容触发上游安全拦截（{reason}），将在 {seconds}s 后进行第 {attempt}/{max} 次重试…"
-    refusalRollbackPreserved: "已保留本轮已落盘的写入（{tools}），正在第 {attempt}/{max} 次重新生成后续回复…"
+    refusalRollbackPreserved: "已保留本轮已保存的写入（{tools}），正在第 {attempt}/{max} 次重新生成后续回复…"
     refusalRollbackClean: "已丢弃被拒答的失败稿与只读步骤，正在第 {attempt}/{max} 次重新生成…"
   sdkActionBuildNow: "前往一键建图 →"
   inquiryProposalTitle: "这个问题涉及多处设定交叉，要不要交给深度创作专家组推演？"
@@ -1212,7 +1212,7 @@ agent:
     candidateCreatedBadge: "已入待审队列 {count} 张"
     candidateSkippedBadge: "按精确讲法标识跳过 {count} 条"
     candidateStagingHonestyNote: "本次暂存不额外调用模型：仅按精确讲法标识（teachingId）幂等去重并进入待审（pending_review），未执行向量近邻语义查重或自动并卡，须由作者审定后方可入库检索。"
-    candidateArtifactTitle: "暂存落盘凭证"
+    candidateArtifactTitle: "暂存保存凭证"
     openCraftQueueBtn: "打开手艺待阅队列"
     candidateCreatedIds: "新建待审卡：{ids}"
     candidateSkippedIds: "已存在跳过：{ids}"
@@ -1256,7 +1256,7 @@ agent:
     unavailableError: "该提议无法执行：{error}"
   retrievalChannels:
     channel_fts: "FTS"
-    channel_sqlite-vec: "sqlite-vec"
+    channel_sqlite-vec: "本地向量检索"
     channel_sdk-nwm: "NWM"
     channel_onnx-rerank: "ONNX 重排"
     detailChannels: "检索通道：{channels}"
@@ -1288,7 +1288,7 @@ agent:
     recall_story_materials_search: "检索资料"
     recall_story_material_kind_report: "深度推演报告"
     recall_story_material_kind_audit: "红队复核报告"
-    recall_story_material_kind_landing: "落盘报告"
+    recall_story_material_kind_landing: "保存报告"
     recall_story_material_kind_card: "推演专家卡"
     recall_story_chapter_archive: "章前研究档案"
     recall_story_sessions: "会话记录"
@@ -1397,7 +1397,7 @@ agent:
     stalledWarning: "等待响应已超过 {seconds} 秒，可能正在排队或连接缓慢，可继续等待或点击停止重试"
   composerThinkingLabel: "思考强度"
   contextUsageAria: "上下文占用 {percent}（{summary}），点击查看详情与压缩"
-  contextUsageRedline: "自动压缩红线：{percent}%"
+  contextUsageRedline: "自动压缩阈值：{percent}%"
   runtimeIncident:
     regionLabel: "运行异常与恢复提示"
     savedProgressLabel: "已保存进度"
@@ -1519,7 +1519,7 @@ enhancedRuntime:
     normal: 正在生成
     validating: 正在校验目标
     tagged: 正在使用备选通道生成
-    tvd: 正在结构化验证（TVD）
+    tvd: 正在进行严格校验
     resource-paused: 已暂停 · 等待继续
     cancelled: 已取消
     published: 已发布
@@ -1535,13 +1535,13 @@ enhancedRuntime:
     no-progress: 连续推进未产生有效进展
     yield: 本批已暂停，可继续推进
     cancelled: 作者已取消本次目标
-    goal-incomplete: 本次写入已落盘，但尚未达成原定目标
+    goal-incomplete: 本次写入已保存，但尚未达成原定目标
     fallback: 运行状态已更新
   notices:
     holdAndUnknown: 保留原目标与待决费用冻结；继续不会自动重放未确认写入。
     budgetHoldOnly: "含待对账在途用量，完成后将自动结算。"
     publicationUnknownOnly: 写入回执待对账；继续不会重复写入未确认结果。
-    originalWorkflowPending: 当前目标已完成并确认落盘，原流程后续步骤待继续完成（不会重跑已完成的目标）。
+    originalWorkflowPending: 当前目标已完成并确认保存，原流程后续步骤待继续完成（不会重跑已完成的目标）。
   actions:
     continue: 继续
     continueWorkflow: 继续原流程
@@ -1601,7 +1601,7 @@ enhancedRuntime:
     newCapPreview: "原上限 {cap} + 追加 {delta} = 新总上限 {next}"
   process:
     modeDirect: 无审查直出
-    modeTvd: TVD 验证
+    modeTvd: 严格校验
     modelLabel: "当前模型：{model}"
     attemptLabel: "第 {attempt} 轮尝试"
     triggerLabel: "触发：{reason}"
@@ -1618,15 +1618,15 @@ enhancedRuntime:
   capsule:
     standby: 增强：待命
     direct: 增强：直出
-    tvd: 增强：TVD
+    tvd: 增强：严格校验
     runningDirect: 增强：直出中
-    runningTvd: 增强：TVD 中
+    runningTvd: 增强：校验中
     standbyShort: 待命
     directShort: 直出
-    tvdShort: TVD
+    tvdShort: 校验
     tavernShort: "酒馆"
     runningDirectShort: 直出中
-    runningTvdShort: TVD 中
+    runningTvdShort: 校验中
     runningTavernShort: "酒馆中"
   interrupted:
     breakdownEnhanced: "{count} 项增强生成暂停"
@@ -1722,9 +1722,9 @@ enhancedRuntime:
       chapter-summary: 章节摘要
     observedAt: "观测于 {time}"
     persistedManualTag: 手动标注
-    persistedAutoTag: 自动落盘标注
+    persistedAutoTag: 自动保存标注
     persistedSummaryManual: 已保存的作者手动分级标签（跨编辑持续有效）。
-    persistedSummaryAuto: 章节落盘后由增强分级器自动写入的持久化标签。
+    persistedSummaryAuto: 章节保存后由增强分级器自动写入的持久化标签。
     persistedStaleHint: 正文已有新修改，下次触发增强判定时将自动重新核验。
     persistedR18Tag: 含 R18 标记
     persistedUpdatedAt: "写入于 {time}"
@@ -1958,12 +1958,12 @@ observability:
 agentPanorama:
   focusStrip:
     runningLabel: "深度推演进行中"
-    awaitingLabel: "单分支待拍板"
+    awaitingLabel: "单分支待确认"
     progressMeta: "第 {depth}/{maxDepth} 层 · {done}/{total} 节点"
     roundMeta: "第 {round} 轮 · {sisters} 专家并行"
     openPanoramaBtn: "去全景看树"
     replyInChatBtn: "在对话中回应"
-    replyPromptAwaiting: "关于正在进行的深度推演「{runTitle}」中待拍板的分支「{nodeTitle}」（{summary}），请结合当前故事进展和我讨论决定方案。"
+    replyPromptAwaiting: "关于正在进行的深度推演「{runTitle}」中待确认的分支「{nodeTitle}」（{summary}），请结合当前故事进展和我讨论决定方案。"
     replyPromptRunning: "请同步一下深度推演「{runTitle}」的当前进展与核心发现，我有几点方向想补充。"
     runIdAnchor: "（关联推演 ID：{runId}）"
     moreRunsSwitcherAria: "切换其他 {count} 项活跃深度推演"

@@ -171,7 +171,7 @@ guide:
     discussion:
       sectionId: features
       title: "Établi IA, Conseil multi-modèles & DeepInquiry"
-      body: "Collaborez au fil des tours dans l’atelier de droite, réunissez le Conseil Multimodèle ou utilisez l’atelier d’Enquête Profonde et Co-Lecture véritablement multi-ouvert (onglets parallèles, fusion de branches fantômes isolées, reprise après coupure) sous validation explicite."
+      body: "Collaborez au fil des tours dans l'atelier de droite, convoquez le Conseil multi-modèles ou utilisez l'atelier d'analyse et co-lecture (onglets parallèles, branches isolées, reprise sur panne) avec validation claire avant enregistrement."
       route: "workbench"
     retrieval:
       sectionId: features
@@ -181,7 +181,7 @@ guide:
     timeline:
       sectionId: features
       title: "Structure V3 & radar de jalons"
-      body: "Structure relie squelettes causaux, réservoir émotionnel, radar de jalons et contrôle d'équité des retournements sur les longs arcs."
+      body: "La vue Structure associe squelette causal, courbe émotionnelle, radar des indices et équité des retournements pour maîtriser les grands arcs."
       route: "page:structure"
     subagents:
       sectionId: features
@@ -196,7 +196,7 @@ guide:
     atlas:
       sectionId: features
       title: "Atlas mondial & Simulation V2"
-      body: "Ancrez lieux, itinéraires et brouillard de factions dans l'Atlas pendant que Simulation V2 anime agendas et horloges de factions."
+      body: "Gérez repères, trajets et brouillard des factions dans l'Atlas, tandis que Simulation V2 anime les actions autonomes des personnages et les horloges de faction."
       route: "page:world_map"
     migration:
       sectionId: features
@@ -232,7 +232,7 @@ guide:
       stop4Body: "Parcourez repères et trajets dans la Cité académique St. Strait aux côtés des graphes relationnels par chapitre contre téléportations et spoilers."
       stop5Title: "Bureau d’écriture et référence au chapitre précédent uniquement (anti-spoiler)"
       stop5Body: "La rédaction du chapitre 3 verrouille physiquement la base narrative à la fin du chapitre 2, garde les hors-séries SP en résumé unidirectionnel et applique un anti-cliché local gratuit qui préserve les dialogues et tics des personnages."
-      stop6Title: "Établi double filtre & envol"
+      stop6Title: "Chat et texte isolés · Atelier de réalisation"
       stop6Body: "Basculez entre les voix de Closure et Liuli Huanmeng : quel que soit le ton du chat, diagnostics de plan, revues sourcées et prose restent 100 % purs !"
   v3:
     openWhatsNew: "Aperçu des fonctions (Nouveautés)"
@@ -276,11 +276,11 @@ guide:
       purifierBadge: "Chat seul · 0 fuite en prose"
       defaultBadge: "Défaut"
       personaClosureName: "Closure"
-      personaClosureDesc: "Architecte d'intrigue vive pour fils narratifs et rythme"
+      personaClosureDesc: "Vive et directe, douée pour clarifier l'intrigue et le rythme"
       personaLiuliName: "Neko Liuli Huanmeng"
       personaLiuliDesc: "Muse inventive pour scènes sensorielles et sous-texte"
       personaEditorName: "Éditeur posé"
-      personaEditorDesc: "Relecteur rigoureux axé accroches et tenue de tome"
+      personaEditorDesc: "Relecture calme et structurée axée sur la solidité des arcs"
       personaGentleName: "Partenaire doux"
       personaGentleDesc: "Écoute patiente pour débloquer pannes et nuances émotionnelles"
       privacyTitle: "Manuscrits 100 % en clair en local"
@@ -336,7 +336,7 @@ guide:
         writing_2:
           title: "Établi IA multi-tours & chaîne de chapitre"
           entry: "Établi IA à droite"
-          desc: "Explorez vos arcs puis rédigez chapitre par chapitre avec isolation du ton de chat et validation explicite."
+          desc: "Réfléchissez et rédigez chapitre par chapitre. Le ton du chat reste séparé du texte enregistré, et vous validez chaque retouche."
         writing_3:
           title: "Revue 14 axes, anti-clichés & retouche fidèle"
           entry: "Rédaction / Panneau Revue"
@@ -356,11 +356,11 @@ guide:
         world_3:
           title: "Structure V3 (squelette causal & radar de jalons)"
           entry: "Structure"
-          desc: "Synchronise graphes causaux et plans d'épisodes avec réservoir de tension, radar de jalons et équité des twists."
+          desc: "Synchronisez graphes causaux et plans tout en suivant le rythme émotionnel, les indices et l'équité des retournements."
         world_4:
           title: "Atlas mondial & Simulation V2"
           entry: "Atlas / Historique"
-          desc: "Ancrez trajets et brouillard de factions contre les erreurs spatiales ; simulez agendas et horloges en coulisses."
+          desc: "Fixez trajets et brouillard des factions pour éviter les erreurs de lieu, et simulez les actions autonomes des personnages."
         research_1:
           title: "Matériaux, fiches savoir-faire & étude de livres"
           entry: "Matériaux / Analyse / Savoir-faire"
@@ -376,7 +376,7 @@ guide:
         research_4:
           title: "Compatibilité SillyTavern & Génération Double Voie"
           entry: "Paramètres › Rôles des modèles"
-          desc: "La voie tout public bascule automatiquement vers un modèle direct non censuré en cas de refus ; la voie R18 exécute de façon isolée les préréglages et scripts SillyTavern fournis par l’utilisateur (aucun contenu embarqué) ; TVD reste disponible en mode juge strict optionnel."
+          desc: "Le rail tout public bascule sur un modèle sans censure en cas de refus ; le rail R18 isole vos préréglages SillyTavern (aucun contenu inclus). Mode de vérification stricte optionnel."
         studio_1:
           title: "Studio visuel natif & Directeur visuel"
           entry: "Images / Paramètres › Dictionnaire"
@@ -392,7 +392,7 @@ guide:
         studio_4:
           title: "Pile IA locale légère & Journal d’usage transparent"
           entry: "Paramètres › Usage / Modèles"
-          desc: "sqlite-vec intégré unifié avec déchargement automatique des modèles locaux inactifs pour économiser la RAM ; statistiques d’usage transparentes en lecture seule et arrêt net sur le solde Anlas réel pour NovelAI."
+          desc: "Recherche locale intégrée sans réglage supplémentaire et déchargement automatique pour économiser la RAM ; suivi d'usage en lecture seule et limite Anlas NovelAI."
     step4:
       title: "Prêt au décollage"
       subtitle: "Faites un tour gratuit dans le livre démo intégré, ou lancez directement votre premier projet."
@@ -445,11 +445,11 @@ guide:
     steps:
       overviewGuardrails:
         title: Aperçu du projet, genres et garde-fous
-        body: Découvrez la configuration double piste de Magical Girl Rice Shower et les six garde-fous anti-effondrement (plafonds de puissance/économie, lois du monde, termes interdits et rythme des tomes). Pour vos propres œuvres, appliquez ici un préréglage de genre relié au Centre global de métier.
+        body: "Explorez le double rail et les six garde-fous (plafonds de puissance/économie, règles du monde, mots interdits, plan de tomes) de « Magical Girl Rice Shower ». Pour vos livres, appliquez des modèles de genre depuis Craft."
         hint: Cliquez dans la zone éclairée pour explorer les cartes d'échelle, préréglages de genre et barres de tome.
       structureCockpit:
         title: Structure narrative V3 et cockpit synchronisé
-        body: Le squelette causal supérieur et l'atelier de chapitres partagent une piste temporelle commune, combinant réservoir de tension V3, radar de présages et contrôle d'équité des retournements jusqu'à la convergence du chapitre 4.
+        body: "Le squelette causal et l'atelier de chapitres partagent une même chronologie avec courbe émotionnelle, radar des indices et équité des retournements — suivez la convergence du chapitre 4."
         hint: Survolez le nœud du chapitre 4 ou les pistes latérales pour déclencher la surbrillance synchronisée.
       settingLocks:
         title: Codex, rangs S/A/B/C et verrous d'auteur
@@ -465,12 +465,12 @@ guide:
         hint: Ouvrez le Tiroir de référence dans la barre d'outils pour consulter les faits antérieurs ou explorez le Studio visuel à gauche.
       workbenchDirector:
         title: Atelier de direction, relecture sourcée et lancement
-        body: "Changez le ton du compagnon dans le panneau Directeur tout en inspectant bilans 11D, revues sourcées et diffs mot à mot — discussion vivante, prose 100 % pure. Dans vos vrais livres, convoquez le Conseil Multimodèle, lancez l’atelier multi-onglets Enquête Profonde & Co-Lecture (onglets parallèles, fusion de branches fantômes isolées, reprise) ou la déconstruction à tout moment."
+        body: "Changez le ton du compagnon à droite tout en examinant diagnostics en 11 points, revues sourcées et diffs au mot près — chat vivant, texte enregistré intact. Conseil, analyse approfondie, co-lecture et déconstruction sont prêts pour vos projets."
         hint: Quittez le bac à sable pour créer votre première œuvre ou poursuivez la découverte librement.
     replay:
       panelTitle: Rediffusion de direction sans facturation
       personaTabsAria: Ton du compagnon
-      purifierPill: Double filtre · 0 % contamination prose
+      purifierPill: Chat et texte isolés · 0 fuite
       chatToneOnly: Ton du chat uniquement
       zeroPersonaBleed: Prose 100 % pure
       createMyWorkBtn: Créer mon œuvre

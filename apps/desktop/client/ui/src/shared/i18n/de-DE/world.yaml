@@ -171,7 +171,7 @@ worldState:
     modeFailed: "Umschalten fehlgeschlagen: {reason}"
     overrideSuccess: "Unterströmungs-Status aktualisiert"
     overrideFailed: "Aktualisierung fehlgeschlagen: {reason}"
-    sectionActorsTitle: "Agenden aktiver Figuren"
+    sectionActorsTitle: "Eigenständige Figurenaktionen"
     sectionActorsInfo: "Verfolgt nur aktive Kernakteure (Nebenfiguren bleiben ruhig) unter Einhaltung von Wissenslücken und Autorensperren."
     actorsEmpty: "Noch keine aktiven Akteurs-Agenden."
     showMoreActors: "{count} weitere Akteure zeigen"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "Kap. {id}"
     starterPackBtn: "Genre-Starterpaket"
     starterPackTitle: "Weltsimulations-Starterpaket nach Genre laden"
-    starterPackDesc: "Stimmt den empfohlenen Autonomiegrad ab und lädt passende Fraktionsuhren sowie Akteurs-Agenden vor."
+    starterPackDesc: "Stimmt die empfohlene Autonomie ab und lädt genretypische Fraktionsuhren sowie Vorlagen für Figurenaktionen."
     starterPackRecommendedBadge: "Genre-Empfehlung"
-    starterPackMeta: "{clocks} Fraktionsuhr(en) · {actors} Akteursvorlage(n)"
+    starterPackMeta: "{clocks} Fraktionsuhr(en) · {actors} Figuren-Vorlage(n)"
     actionFailed: "Vorgang fehlgeschlagen"
     starterPackAppliedToast: "Starterpaket „{name}“ angewendet: {clocks} Fraktionsuhr(en) und {actors} Akteuruhr(en) erstellt."
     starterPackAlreadyAppliedToast: "Starterpaket „{name}“ wurde bereits angewendet ({skipped} Duplikat(e) übersprungen)."
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: "Schreibgeschützter Demo-Modus: Systemtabellen, Zeitverlauf, HUD-Vorschau und Prüfprotokolle frei ansehen; Erstellen, Bearbeiten und Löschen sind gesperrt."
   undercurrent:
-    sandboxReadonlyBanner: "Schreibgeschützter Demo-Modus: Akteure, Fraktionsuhren und Kausalwellen frei erkunden; manuelle Ticks, Zurücksetzen und Autonomie-Änderungen sind gesperrt."
+    sandboxReadonlyBanner: "Demo-Sandbox (schreibgeschützt): Figurenaktionen, Fraktionsuhren und Auswirkungen frei ansehen; manuelle Simulation, Zurücksetzen und Autonomie-Änderungen sind gesperrt."
   deepInquiryGap: Kausallücken prüfen
-  deepInquirySlicePrompt: Untersuche rund um den Zeitpunkt „{anchor}“ die Kausalkette davor und danach, Änderungen im Wissensgefälle sowie noch offene Lücken.
+  deepInquirySlicePrompt: "Betrachte den Weltzustand-Zeitpunkt „{anchor}“ und verfolge Ursachenkette, Wissensgefälle und noch offene Zusammenhänge davor und danach."
   deepInquirySubjectPrompt: "Untersuche für das Subjekt „{name}“ (Typ: {category}) Kausalbrüche, Motivationslücken und Folgewirkungen über die Zeitpunkte hinweg."
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ worldState:
     "amendmentOrigin": "Autorenkorrektur"
     "deferRelated": "Unterströmung zurückstellen/ignorieren"
   "chessDetail":
-    "paneLabel": "Akteur-Details"
-    "tierBadge": "Klasse-{tier}-Akteur"
+    "paneLabel": "Details zur Figurenaktion"
+    "tierBadge": "Schlüsselfigur Stufe {tier}"
     "tabMoves": "Züge"
     "tabRelations": "Brettbeziehungen"
     "agendaSection": "Eigene Agenda"

@@ -171,7 +171,7 @@ worldState:
     modeFailed: "Falha ao alterar modo de autonomia: {reason}"
     overrideSuccess: "Disposição da subcorrente atualizada"
     overrideFailed: "Falha ao atualizar subcorrente: {reason}"
-    sectionActorsTitle: "Agendas de Agentes Ativos"
+    sectionActorsTitle: "Ações autônomas de personagens"
     sectionActorsInfo: "Rastreia apenas agentes principais ativos (secundários ficam silenciosos), respeitando pontos cegos cognitivos e travas do autor."
     actorsEmpty: "Nenhuma agenda de agente principal ativa ainda."
     showMoreActors: "Mostrar mais {count} agentes"
@@ -226,9 +226,9 @@ worldState:
     episodeFallback: "Cap. {id}"
     starterPackBtn: "Pacote Inicial de Gênero"
     starterPackTitle: "Carregar Pacote Inicial de Simulação por Gênero"
-    starterPackDesc: "Alinha o modo de autonomia recomendado e pré-carrega relógios de facção e agendas típicas do gênero."
+    starterPackDesc: "Alinha a autonomia recomendada e prepara relógios de facção e modelos de ação para o gênero."
     starterPackRecommendedBadge: "Combina com o Livro"
-    starterPackMeta: "{clocks} relógio(s) de facção · {actors} agenda(s) de agente"
+    starterPackMeta: "{clocks} relógio(s) de facção · {actors} modelo(s) de ação"
     actionFailed: "Falha na operação"
     starterPackAppliedToast: "Pacote inicial \"{name}\" aplicado: {clocks} relógio(s) de facção e {actors} relógio(s) de agente criados."
     starterPackAlreadyAppliedToast: "O pacote inicial \"{name}\" já está aplicado ({skipped} item(ns) duplicado(s) ignorado(s))."
@@ -368,7 +368,7 @@ worldState:
       resetDraftBtn: "Descartar Edições"
       dryRunBtn: "Simular (Dry-Run)"
       commitBtn: "Confirmar Alterações"
-      mutationCommitted: "Alterações da tabela de sistema confirmadas"
+      mutationCommitted: "Alterações da tabela do sistema salvas"
       dryRunPassedTitle: "Simulação aprovada (ainda não gravada)"
       dryRunFailedTitle: "Simulação bloqueada: {count} violação(ões) de invariante"
       dryRunNoChanges: "Nenhuma alteração de célula produzida."
@@ -404,9 +404,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: "Modo demo somente leitura: inspecione tabelas de sistema, histórico temporal, prévias HUD e logs de auditoria; criar, editar ou excluir tabelas está desativado."
   undercurrent:
-    sandboxReadonlyBanner: "Modo demo somente leitura: explore atores, relógios de facção e repercussões livremente; ticks manuais, reversões e alterações de autonomia estão desativados."
+    sandboxReadonlyBanner: "Modo demo somente leitura: explore ações, relógios e ondas livremente; simulação manual, reversão e autonomia estão bloqueadas."
   deepInquiryGap: Investigar lacunas causais
-  deepInquirySlicePrompt: Com foco no marco temporal “{anchor}”, investigue a cadeia causal antes e depois, mudanças na assimetria de informação e lacunas ainda abertas.
+  deepInquirySlicePrompt: "Foque no ponto “{anchor}” e analise a cadeia causal antes e depois, mudanças de informação e pontas ainda abertas."
   deepInquirySubjectPrompt: "Com foco no sujeito “{name}” (tipo: {category}), investigue quebras causais, lacunas de motivação e reflexos ao longo dos marcos temporais."
 
 # ── characterGraph ──
@@ -687,8 +687,8 @@ characterGraph:
     amendmentOrigin: "Revisão do Autor"
     deferRelated: "Adiar / Ignorar Subcorrente"
   chessDetail:
-    paneLabel: "Detalhes do jogador ativo"
-    tierBadge: "Jogador Tier {tier}"
+    paneLabel: "Detalhes da ação do personagem"
+    tierBadge: "Personagem chave nível {tier}"
     tabMoves: "Jogadas"
     tabRelations: "Relações do tabuleiro"
     agendaSection: "Agenda Independente"

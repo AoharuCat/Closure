@@ -41,20 +41,20 @@ agent:
   compactFailed: "Error al solicitar compactación"
   nativeResponseFailed: "Error en la respuesta"
   prewriteGate:
-    blockedBannerTitle: "Capítulo {chapter} bloqueado por la puerta previa"
-    skipBannerTitle: "El capítulo {chapter} requiere tu confirmación para omitir las barreras"
+    blockedBannerTitle: "Las comprobaciones previas del capítulo {chapter} no pasaron"
+    skipBannerTitle: "Confirma si deseas omitir las comprobaciones del capítulo {chapter}"
     blockedBannerDesc: "Aún faltan requisitos clave antes de escribir. Usa las acciones rápidas de abajo para completarlos."
-    noModelBlockedDesc: "No hay ningún modelo de generación de texto utilizable configurado. Este requisito base no se puede omitir."
-    sandboxBlockedDesc: "El entorno de demostración 00000 está protegido y prohíbe omitir las barreras previas a la escritura."
+    noModelBlockedDesc: "No hay ningún modelo de texto disponible configurado. Este paso obligatorio no se puede omitir."
+    sandboxBlockedDesc: "El entorno de demostración 00000 es de solo lectura y no permite omitir las comprobaciones previas."
     sameTurnRejectedDesc: "Se bloqueó el salto automático en el mismo turno. Revisa los puntos pendientes y riesgos antes de confirmar explícitamente."
     unknownCheckFallback: "Aún queda un requisito previo por atender"
     openDeconLightweightBtn: "Extraer muestras en Análisis de obra"
-    skipRiskHint: "Si faltan elementos no relacionados con el modelo, puedes confirmar explícitamente omitir las barreras solo en este turno."
-    skipBtn: "Asumir riesgo y omitir barreras"
-    skipConfirmTitle: "¿Omitir las barreras previas para el capítulo {chapter}?"
+    skipRiskHint: "Si faltan elementos que no dependen del modelo, puedes confirmar para omitir la comprobación en este turno."
+    skipBtn: "Aceptar riesgo y escribir"
+    skipConfirmTitle: "¿Omitir comprobaciones previas para el capítulo {chapter}?"
     skipConfirmBody: "Hay {count} comprobación(es) previa(s) sin superar. Omitirlas puede provocar voz sin definir, desajustes de ambientación o falta de anclas. ¿Escribir de todos modos?"
-    skipAuthorMessage: "Entiendo los riesgos y confirmo omitir las barreras previas para el capítulo {chapter}. Empieza a redactar."
-    skipAuthorMessageWithToken: "Entiendo los riesgos y confirmo omitir las barreras previas para el capítulo {chapter} (token: {token}). Empieza a redactar."
+    skipAuthorMessage: "Entiendo los riesgos y confirmo omitir las comprobaciones previas del capítulo {chapter}. Empieza a escribir."
+    skipAuthorMessageWithToken: "Entiendo los riesgos y confirmo omitir las comprobaciones previas del capítulo {chapter} (token: {token}). Empieza a escribir."
   nativeResponseAborted: "Respuesta interrumpida"
   nativeResponseUnavailable: "Estado de respuesta no disponible"
   errorChatgptPlanInterrupted: "El canal de acceso ChatGPT agotó el tiempo o se desconectó brevemente. Pulsa «Continuar desde punto» o «Reintentar»."
@@ -99,13 +99,13 @@ agent:
   emptyChipOutlineStart: "Redactar primer capítulo"
   emptyChipOutlineDiscuss: "Debatir ajuste de escaleta"
   screenwritingStarters:
-    label: Inicio rápido de guion
-    sceneConceptionLabel: Idear escena (Guion)
-    sceneConceptionPrompt: "@screenwriting-craft Ayúdame a concebir la próxima escena clave usando giros de polaridad y tres variantes de escenario:"
-    openingAuditLabel: Auditar 3 capítulos iniciales
-    openingAuditPrompt: "@opening-three-chapters-optimizer Audita mis tres primeros capítulos según estándares editoriales de gancho, recompensa y ritmo:"
-    writersRoomLabel: Mesa de guionistas
-    writersRoomPrompt: "@writers-room-revision-coach Realiza una lectura en mesa de guionistas para diagnosticar mi borrador actual y planear reescrituras concretas:"
+    label: Inicios rápidos de escritura
+    sceneConceptionLabel: Planear juntos la próxima escena
+    sceneConceptionPrompt: "@screenwriting-craft Ayúdame a planear la próxima escena clave desde distintos ángulos y giros:"
+    openingAuditLabel: Revisar capítulos iniciales
+    openingAuditPrompt: "@opening-three-chapters-optimizer Revisa mis tres primeros capítulos: ganchos, conflicto y ritmo:"
+    writersRoomLabel: Diagnosticar y revisar borrador
+    writersRoomPrompt: "@writers-room-revision-coach Revisa mi borrador actual desde varias perspectivas y propón cambios puntuales:"
   opinionReceipt:
     headerSummary: "{count} preferencia(s) guardada(s)"
     retractedHeader: Preferencia retirada
@@ -114,7 +114,7 @@ agent:
     scopeChapterAction: Solo capítulo
     promoteGlobalAction: Subir a global
     viewAction: Ver
-    retractedToast: Preferencia retirada con marca de bloqueo contra reaprendizaje
+    retractedToast: Preferencia eliminada — no volverá a recordarse automáticamente
     scopedChapterToast: Alcance reducido solo a este capítulo
     promotedGlobalToast: Preferencia promovida a la memoria global entre libros
     adultGlobalBlocked: Las preferencias solo para adultos (R18) no se pueden promover a la memoria global
@@ -181,19 +181,19 @@ agent:
   guardAnchorNote: "Cero ediciones fuera del ancla: el diff cubre solo el pasaje anclado y el resto se conserva intacto."
   reviewResuming: "Reanudando..."
   reviewWordCount: "{count} caracteres"
-  reviewFinalAccepted: "Versión final aceptada: «{title}» guardada en chapters/"
-  reviewFinalAcceptedReview: "Versión final aceptada: «{title}» — candidato pendiente de revisión (ver tarjeta)"
-  reviewAcceptNoOutcome: "Se envió la aceptación, pero la cadena no devolvió candidato ni confirmación; revisa el área de resultados en Escritura"
+  reviewFinalAccepted: "Versión final guardada: «{title}»"
+  reviewFinalAcceptedReview: "Versión final aceptada: «{title}» — pendiente de confirmación antes de guardar (ver tarjeta)"
+  reviewAcceptNoOutcome: "Se envió la aceptación, pero no volvió ningún candidato ni confirmación de guardado; compruébalo en la página de Escritura"
   reviewFinalFallback: "este capítulo"
   reviewChapterReference: "capítulo {id}"
   reviewCompletedTitle: "«{title}»"
   reviewCompletedWordCount: " ({count} caracteres)"
-  reviewCompletedPending: "Capítulo listo: {title}{wordCount} — candidato pendiente de revisión antes de guardar"
-  reviewCompletedEscalated: "Capítulo listo: {title}{wordCount} — requiere decisión: aceptar como canon o rechazar para revisar"
-  reviewCompletedPersisted: "Capítulo listo: {title}{wordCount} — guardado directo en chapters/ (modo auto)"
+  reviewCompletedPending: "Capítulo listo: {title}{wordCount} — pendiente de revisión antes de guardar"
+  reviewCompletedEscalated: "Capítulo listo: {title}{wordCount} — requiere revisión: acepta para guardar o rechaza para revisar"
+  reviewCompletedPersisted: "Capítulo listo: {title}{wordCount} — guardado automáticamente"
   reviewCompletedNoCandidate: "Capítulo finalizado sin candidato: {errors}"
-  reviewStorySyncPending: "Actualización de historia ({note}): {count} parches pendientes de revisión"
-  reviewStorySyncLanded: "Actualización de historia ({note}): {fields} guardados automáticamente"
+  reviewStorySyncPending: "Sincronización de ajustes ({note}): {count} cambio(s) por revisar"
+  reviewStorySyncLanded: "Sincronización de ajustes ({note}): {fields} guardado(s) automáticamente"
   reviewStorySyncFieldSeparator: ", "
   reviewResumeFailed: "Error al reanudar capítulo: {error}"
   selectionHint: "Revisar este pasaje"
@@ -373,7 +373,7 @@ agent:
     basisModelKnowledge: "De memoria"
     basisSourceGrounded: "Con respaldo"
     routeAutoRevise: "Autocorrección"
-    routeEscalate: "Escalado a ti"
+    routeEscalate: "Requiere revisión"
     applyFindingPrompt: "Revisa este capítulo para resolver este hallazgo de Reader-Audit: «{quote}» — {explanation}"
     applyFindingPreset: "Revisa este capítulo para resolver este hallazgo de Reader-Audit: «{quote}» — {explanation}
 
@@ -468,7 +468,7 @@ agent:
     author_profile_update: "Anotar observación de autor"
     start_batch: "Iniciar lote"
     batch_status: "Estado del lote"
-    end_batch: "Cerrar lote"
+    end_batch: "Finalizar escritura por lotes"
     set_participation_gear: "Fijar nivel participación"
     outline_read: "Leer escaleta"
     outline_update: "Actualizar escaleta"
@@ -786,7 +786,7 @@ agent:
   skillCharacterNaming: "Nombrador de personajes y mundos"
   skillNarrativeDepthArchitect: "Arquitecto de narrativa profunda y temas"
   skillSceneStorycraftDirector: "Director de escenas y narrativa coral"
-  skillCharacterCraftArchitect: "Arquitecto de Alma y Prosa de Personaje"
+  skillCharacterCraftArchitect: "Guía de personajes y estilo"
   methodDetails: "Detalles del método"
   skillDetails: "Detalles de la habilidad"
   methodIdentifier: "ID de habilidad"
@@ -830,22 +830,22 @@ agent:
     actualTime_partial: "Tiempo parcial"
     actualTime_unverified: "Tiempo sin verificar"
     actualTimeUnverifiedStoryNote: "Elegir un límite T real no cualifica lecturas de historia (sigue unverified)"
-    sdkBadgeNotRecorded: "Sin entrega SDK"
-    sdkBadgeDisabled: "SDK desactivado"
-    sdkBadgeReadyDelivered: "SDK {count} entregados"
-    sdkBadgeReadyZero: "SDK listo · 0 entregados (sin evidencia SDK)"
-    sdkBadgeIndexRequired: "Requiere índice SDK"
-    sdkBadgeUnavailable: "SDK no disponible"
-    sdkDetailNotRecorded: "Sin registro de entrega SDK"
-    sdkDetailDisabled: "Recuperación SDK desactivada"
-    sdkDetailReadyDelivered: "SDK entregó {delivered} resultados (candidatos: multirruta {multipath} / vecinos {neighbors})"
-    sdkDetailReadyZero: "SDK listo · 0 entregados (sin aporte SDK; candidatos multirruta {multipath} / vecinos {neighbors} no entregados)"
-    sdkDetailIndexRequired: "SDK requiere índice ({reason})"
-    sdkDetailUnavailable: "SDK no disponible ({reason})"
+    sdkBadgeNotRecorded: "Sin registro de consulta"
+    sdkBadgeDisabled: "Consulta de base desactivada"
+    sdkBadgeReadyDelivered: "{count} resultado(s) de base"
+    sdkBadgeReadyZero: "Base lista · 0 resultados"
+    sdkBadgeIndexRequired: "Índice de base requerido"
+    sdkBadgeUnavailable: "Consulta no disponible"
+    sdkDetailNotRecorded: "Sin registro de consulta de base"
+    sdkDetailDisabled: "La consulta de base está desactivada"
+    sdkDetailReadyDelivered: "{delivered} resultado(s) (candidatos: rutas {multipath} / cercanos {neighbors})"
+    sdkDetailReadyZero: "Base lista · 0 resultados (rutas {multipath} / cercanos {neighbors} no usados)"
+    sdkDetailIndexRequired: "Crea primero el índice (motivo: {reason})"
+    sdkDetailUnavailable: "Consulta temporalmente no disponible (motivo: {reason})"
     scopeNotReported: "Alcance de lectura no informado"
-    scopeLabelH: "Horizonte H"
-    scopeLabelT: "Tiempo T"
-    scopeLabelPov: "POV"
+    scopeLabelH: "Rango de capítulos"
+    scopeLabelT: "Tiempo de historia"
+    scopeLabelPov: "Perspectiva"
     scopeLabelWork: "Obra y contexto"
     scopeHChapterBounded: "Límite cap. #{ordinal}"
     scopeHFlagPreEdit: "incl. pre-edición"
@@ -863,8 +863,8 @@ agent:
     countsLabel: "Conteos establecidos"
     sourceCountValue: "Fuentes {count}"
     sourceCountUnknown: "Fuentes sin fijar"
-    assertionCountValue: "Aserciones {count}"
-    assertionCountUnknown: "Aserciones sin fijar"
+    assertionCountValue: "Hechos {count}"
+    assertionCountUnknown: "Hechos pendientes"
     gapsLabel: "Lagunas y límites ({count})"
     malformedReceipt: "Recibo de lectura narrativa inválido (falló contrato)"
     legacyToolBadge: "Estado de lectura sin registrar"
@@ -992,10 +992,10 @@ agent:
     terminal_refusalL1SameModel: "El contenido siguió bloqueado tras reintentar con el mismo modelo. Ajusta la redacción o activa un modelo de respaldo."
     terminal_refusalL2TavernPreset: "El contenido siguió bloqueado tras el reintento con preset Tavern. Prueba un modelo directo o ajusta el texto."
     terminal_refusalL3FallbackModel: "El modelo de respaldo también rechazó la solicitud. Ajusta la redacción o elige otro modelo."
-    terminal_refusalTurnRollback: "Ocurrió un bloqueo de seguridad a mitad del turno y se revirtieron los pasos no guardados."
+    terminal_refusalTurnRollback: "Un bloqueo de seguridad interrumpió el turno y se revirtieron los pasos sin guardar. Reintenta o ajusta tu indicación."
     refusalRetryingNow: "Bloqueo de seguridad ({reason}), reintentando ({attempt}/{max})…"
     refusalRetryingWithCountdown: "Bloqueo de seguridad ({reason}), reintentando ({attempt}/{max}) en {seconds}s…"
-    refusalRollbackPreserved: "Se conservaron las escrituras guardadas ({tools}), regenerando la respuesta ({attempt}/{max})…"
+    refusalRollbackPreserved: "Se conservaron los cambios guardados ({tools}); regenerando la continuación ({attempt}/{max})…"
     refusalRollbackClean: "Se descartaron el borrador rechazado y los pasos de lectura, regenerando ({attempt}/{max})…"
   sdkActionBuildNow: "Crear grafo ahora →"
   inquiryProposalTitle: "Esto cruza varios hilos de la historia; ¿lo pasamos al equipo de Creación Profunda?"
@@ -1131,7 +1131,7 @@ agent:
     candidateCreatedBadge: "{count} ficha(s) preparada(s)"
     candidateSkippedBadge: "{count} omitida(s) por teachingId exacto"
     candidateStagingHonestyNote: "Cero llamadas extra a modelos al preparar: solo deduplicación exacta por teachingId y cola pending_review (sin KNN semántico ni fusión automática). Exige verificación del autor."
-    candidateArtifactTitle: "Artefacto candidato preparado"
+    candidateArtifactTitle: "Comprobante de guardado temporal"
     openCraftQueueBtn: "Abrir cola de revisión"
     candidateCreatedIds: "Ficha(s) pendiente(s) creada(s): {ids}"
     candidateSkippedIds: "teachingId omitido(s) ya existente(s): {ids}"
@@ -1174,7 +1174,7 @@ agent:
     unavailableError: "Propuesta no disponible: {error}"
   retrievalChannels:
     channel_fts: "FTS"
-    channel_sqlite-vec: "sqlite-vec"
+    channel_sqlite-vec: "Búsqueda vectorial local"
     channel_sdk-nwm: "NWM"
     channel_onnx-rerank: "ONNX Rerank"
     detailChannels: "Canales de búsqueda: {channels}"
@@ -1206,7 +1206,7 @@ agent:
     recall_story_materials_search: "Buscar materiales"
     recall_story_material_kind_report: "Informe de análisis profundo"
     recall_story_material_kind_audit: "Informe de revisión crítica"
-    recall_story_material_kind_landing: "Informe de aplicación"
+    recall_story_material_kind_landing: "Informe guardado"
     recall_story_material_kind_card: "Ficha de experto"
     recall_story_chapter_archive: "Archivo previo al capítulo"
     recall_story_sessions: "Historial de sesiones"
@@ -1315,7 +1315,7 @@ agent:
     stalledWarning: "Esperando respuesta desde hace más de {seconds} s; puede estar en cola o lento. Puedes seguir esperando o pulsar Detener para reintentar."
   composerThinkingLabel: "Pensamiento"
   contextUsageAria: "Uso de contexto {percent} ({summary}); haz clic para ver detalles y compactar"
-  contextUsageRedline: "Límite de autocompactación: {percent}%"
+  contextUsageRedline: "Umbral de compresión automática: {percent}%"
   runtimeIncident:
     regionLabel: "Incidencias de ejecución y avisos de recuperación"
     savedProgressLabel: "Progreso guardado"
@@ -1435,7 +1435,7 @@ enhancedRuntime:
     normal: "Generando"
     validating: "Validando objetivo"
     tagged: "Generando por vía alterna"
-    tvd: "Verificación estructurada (TVD)"
+    tvd: "Ejecutando verificación estricta"
     resource-paused: "Pausado · Listo para seguir"
     cancelled: "Cancelado"
     published: "Publicado"
@@ -1451,13 +1451,13 @@ enhancedRuntime:
     no-progress: "Detenido por falta de avance efectivo"
     yield: "Lote pausado; listo para continuar"
     cancelled: "Objetivo cancelado por el autor"
-    goal-incomplete: "Se guardaron los cambios confirmados, pero falta cumplir el objetivo original"
+    goal-incomplete: "Los cambios se guardaron, pero aún no se cumplió el objetivo original"
     fallback: "Estado de ejecución actualizado"
   notices:
     holdAndUnknown: "Se conservan el objetivo original y las retenciones; continuar no repetirá escrituras sin confirmar."
     budgetHoldOnly: "Incluye uso pendiente en curso; se concilia automáticamente al finalizar."
     publicationUnknownOnly: "El recibo está conciliándose; continuar no duplicará escrituras sin confirmar."
-    originalWorkflowPending: "El objetivo actual está completo y confirmado; quedan pasos posteriores del flujo original (no se reejecutará lo completado)."
+    originalWorkflowPending: "Objetivo actual completado y guardado; los pasos restantes del flujo esperan para continuar (no se repetirá el objetivo terminado)."
   actions:
     continue: "Continuar"
     continueWorkflow: "Continuar flujo"
@@ -1517,7 +1517,7 @@ enhancedRuntime:
     newCapPreview: "Tope orig. {cap} + {delta} = nuevo tope {next}"
   process:
     modeDirect: "Ruta directa"
-    modeTvd: "Verificación TVD"
+    modeTvd: "Verificación estricta"
     modelLabel: "Modelo: {model}"
     attemptLabel: "Intento #{attempt}"
     triggerLabel: "Disparador: {reason}"
@@ -1534,15 +1534,15 @@ enhancedRuntime:
   capsule:
     standby: "Mejorada: En espera"
     direct: "Mejorada: Directa"
-    tvd: "Mejorada: TVD"
+    tvd: "Mejorado: Verif. estricta"
     runningDirect: "Mejorada: Directa activa"
-    runningTvd: "Mejorada: TVD activa"
+    runningTvd: "Mejorado: Verificando"
     standbyShort: En espera
     directShort: Directa
-    tvdShort: TVD
+    tvdShort: Verif.
     tavernShort: "Tavern"
     runningDirectShort: Directa activa
-    runningTvdShort: TVD activa
+    runningTvdShort: Verif.
     runningTavernShort: "Tavern activa"
   interrupted:
     breakdownEnhanced: "{count} objetivo(s) mejorado(s) pausado(s)"
@@ -1638,9 +1638,9 @@ enhancedRuntime:
       chapter-summary: "Resumen de capítulo"
     observedAt: "Observado {time}"
     persistedManualTag: "Etiqueta manual"
-    persistedAutoTag: "Auto-guardada"
+    persistedAutoTag: "Etiqueta autoguardada"
     persistedSummaryManual: "Etiqueta manual de contenido guardada (vigente entre ediciones)."
-    persistedSummaryAuto: "Clasificación guardada automáticamente tras publicar el capítulo."
+    persistedSummaryAuto: "Clasificación guardada automáticamente tras completar el capítulo."
     persistedStaleHint: "El texto del capítulo cambió desde el etiquetado; se reverificará cuando sea necesario."
     persistedR18Tag: "Marcado R18"
     persistedUpdatedAt: "Guardado {time}"
@@ -1874,12 +1874,12 @@ observability:
 agentPanorama:
   focusStrip:
     runningLabel: "Investigación en curso"
-    awaitingLabel: "Rama por decidir"
+    awaitingLabel: "Rama pendiente de confirmación"
     progressMeta: "Nivel {depth}/{maxDepth} · {done}/{total} nodos"
     roundMeta: "Ronda {round} · {sisters} expertos"
     openPanoramaBtn: "Ver panorama"
     replyInChatBtn: "Responder en chat"
-    replyPromptAwaiting: "Sobre la rama pendiente «{nodeTitle}» ({summary}) en «{runTitle}», valoremos las opciones según la historia actual."
+    replyPromptAwaiting: "Sobre la rama «{nodeTitle}» ({summary}) pendiente de confirmación en el análisis «{runTitle}», decidamos cómo seguir según la historia actual."
     replyPromptRunning: "Comparte el avance actual y los hallazgos clave de «{runTitle}»; quiero añadir algunas directrices."
     runIdAnchor: "(ID de investigación vinculado: {runId})"
     moreRunsSwitcherAria: "Cambiar entre otras {count} ejecuciones activas de exploración profunda"

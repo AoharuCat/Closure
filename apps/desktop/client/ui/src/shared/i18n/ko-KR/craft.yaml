@@ -280,8 +280,8 @@ craft:
         custom: 작품 결정체 및 사용자 스킬
       displayNames:
         screenwritingCraft: 각본식 장면 구상과 3장면 전개
-        openingThreeChaptersOptimizer: 도입부 3장 연재 계약 진단
-        writersRoomRevisionCoach: 작가실 합평 퇴고 코치
+        openingThreeChaptersOptimizer: 초반 3장 점검
+        writersRoomRevisionCoach: 다각도 퇴고 코치
         antiCollapseGuardrailsMethod: 장편 붕괴 방지 가드레일 설계
         characterArchitect: 캐릭터 아키텍처와 입체 조형
         desireEmotionMethod: 욕망 구동과 감정 텐션 기법
@@ -301,15 +301,15 @@ craft:
         coldStartBackbone: "콜드스타트: 핵심 뼈대 속공"
         coldStartLightweight: "콜드스타트: 초경량 즉시 집필"
       descriptions:
-        screenwritingCraft: 극성 반전, 서브텍스트 블로킹, 동일 주제 3장면 테스트로 고긴장 장면을 설계합니다.
+        screenwritingCraft: "상황 반전, 서브텍스트, 다각도 시험 집필로 긴장감 있는 장면을 구상합니다."
         openingThreeChaptersOptimizer: 웹소설 계약 기준에 따라 1~3장의 후킹, 갈등 보상, 무대 전환 지점을 장별로 진단합니다.
-        writersRoomRevisionCoach: 작가실 다각도 합평을 시뮬레이션해 막히거나 밋밋한 초고의 구조를 진단하고 국소 재집필을 안내합니다.
+        writersRoomRevisionCoach: 여러 독자와 편집자 시각으로 밋밋하거나 막힌 초고를 진단하고 구조·부분 퇴고안을 제시합니다.
         antiCollapseGuardrailsMethod: 장편 연재를 위해 설정 경계, 악역의 합리성, 힘의 상한선, 개연성 붕괴 방지 가드레일을 세웁니다.
         characterArchitect: 주인공과 군상의 욕망 연쇄, 내면 결핍, 독자적 의제, 관계망의 긴장감을 구축합니다.
         desireEmotionMethod: 인물의 외적 목표, 내적 갈망, 장면별 감정 고조 곡선을 해체해 설계합니다.
         fourCausesMethod: 질료인·형상인·동력인·목적인의 4가지 원인으로 메인 플롯과 반전의 필연성을 검증합니다.
         informationGapMethod: 독자와 등장인물 사이의 정보 비대칭을 설계해 날카로운 서스펜스와 반전을 끌어냅니다.
-        sixStepMethod: 6단계 구조를 통해 메인 스토리의 점진적 상승, 국면별 위기, 핵심 카타르시스 회수를 추진합니다.
+        sixStepMethod: "6단계 구조로 주선 진행, 단계 위기, 핵심 보상 회수를 이어 갑니다."
         worldSystemArchitect: 규칙이 정합적인 세계 기반, 세력 간 이해 충돌, 추적 가능한 수치/시스템표를 설계합니다.
         characterNaming: 시대 배경, 계층적 분위기, 음율 호흡을 반영해 겹치지 않고 인상 깊은 이름을 생성합니다.
         narrativeDepthArchitect: 단일 장면의 서브텍스트 밀도, 모티프 호응, 다층적 극적 울림을 끌어올립니다.
@@ -496,7 +496,7 @@ craft:
       fieldProduces: 산출 유형(선택)
       fieldProducesPlaceholder: "예: scene-drama, information-gap"
       fieldSourceSummary: 경험 출처 메모(선택)
-      fieldSourceSummaryPlaceholder: "예: 12화 퇴고 복기 및 갭 트리 3차 심화 결론"
+      fieldSourceSummaryPlaceholder: "예: 12장 퇴고 회고 및 설정 빈틈 점검 3차 결론"
       fieldOverwrite: 같은 이름의 프로젝트 스킬이 있으면 덮어쓰기
       createAnother: 다른 스킬 계속 추가
       cancelBtn: 취소

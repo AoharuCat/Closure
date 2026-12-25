@@ -246,7 +246,7 @@ cocreation:
       empty: No archived chapter word-count telemetry in this volume range yet.
       summary: "{chapterCount} chapters, avg {avgWordCountPerChapter} words ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} open thread(s)."
     pacingTitle: Structured Pacing Summary
-    subtitle: Aggregate open foreshadowing, character state shifts, fulfillment rate, and next-volume handoff
+    subtitle: "Aggregate unresolved foreshadowing, character state shifts, fulfillment rate, and next-volume handoff"
     title: Volume Retrospective & Continuity
     toast:
       built: Volume retrospective built and saved
@@ -256,7 +256,7 @@ cocreation:
     chapterTextLabel: Chapter Text to Audit
     chapterTextPlaceholder: Paste chapter prose to inspect for omniscient leaks...
     characterLabel: Character Name
-    characterPlaceholder: e.g., Lin Mo
+    characterPlaceholder: "e.g., Cheng Yuan"
     checkedSummary: Checked {checked} claim(s); skipped {skipped} unverified quote(s).
     knowledgeKeyLabel: Hidden Clue / Secret
     knowledgeKeyPlaceholder: e.g., hidden belltower mechanism
@@ -272,10 +272,10 @@ cocreation:
     title: POV Spoiler Audit
   draw:
     addDirection: Add Direction
-    adoptAction: Adopt & Write
+    adoptAction: Use this version
     adoptConfirmMessage: Adopt "{label}" and write it to the target chapter? Unselected variants will be discarded.
     adoptConfirmTitle: Adopt Candidate Variant?
-    adoptedLabel: Adopted
+    adoptedLabel: "Used & saved"
     avgSentence: Avg {value} chars/sent
     basePromptLabel: Base Scene Prompt
     basePromptPlaceholder: Describe the scene conflict, characters, and story beats...
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: Remove direction
     resultsTitle: Candidate Comparison ({count})
     runButton: Draw {count} Variants
-    subtitle: Generate 2–10 prose variants, run Opening Arena blind ranking or Scenario Pivot staging, then adopt, blend, or regenerate
+    subtitle: "Generate 2–10 prose variants, compare openings, or try multi-angle takes, then save or blend your favorite"
     textOnlyBadge: Text-Only · No Image Gen
     title: Multi-Draft Variant Comparison
     toast:
-      adopted: Adopted "{label}" ({chars} chars written)
+      adopted: "Saved \"{label}\" ({chars} chars)"
     winnerBadge: Winner
     targetChapterLabel: Target chapter
     targetChapterPlaceholder: Select a target chapter
-    noTargetChapterHint: No chapter file is available in this project yet. Create a chapter before adopting a variant.
+    noTargetChapterHint: No chapter file is available in this project yet. Create a chapter before saving a variant.
     arena:
       modeAria: Variant mode selector
       modeStandard: Standard Draw
       modeOpening: Opening Arena
-      modeScenarioPivot: Scenario Pivot
+      modeScenarioPivot: Multi-Angle Takes
       variantCountLabel: Variants
       variantCountOption: "{count} variants"
       openingModeHint: Runs 5 orthogonal opening strategies with anti-cliché filtering, grounded story context, blind ranking, and Ch.1–3 signing rubric scores.
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: Foil Noise Buffer
         moving_stage: Moving Stage
       optionalConstraintsToggle: Scenario Anchors (Time/Space, Pressure, Prop, Sensory)
-      optionalConstraintsHeader: Scenario Pivot Anchors
+      optionalConstraintsHeader: Multi-Angle Scene Anchors
       optTimeSpace: Time & Space
       optTimeSpacePlaceholder: e.g. Rainy station concourse, ten minutes before the last train
       optRelationshipPressure: Relationship Pressure
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: "{count} selected (need 2+)"
       hybridInstructionsLabel: Blend & Beat Instructions (Optional)
       hybridInstructionsPlaceholder: e.g. Keep Variant 1's opening hook and blend in Variant 3's dialogue tempo...
-      hybridHint: Pick at least 2 candidates to synthesize into one draft and write atomically.
+      hybridHint: Pick at least 2 candidates to blend into one draft and save directly.
       hybridSubmit: Synthesize & Write
-      hybridSuccessToast: Synthesized hybrid draft and wrote ({chars} chars)
+      hybridSuccessToast: "Blended draft saved ({chars} chars)"
       critiqueAction: Critique & Redraw
       critiqueTitle: Critique → Retain Preference & Regenerate
       critiqueLabel: What to fix in the next round
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: Showcase sandbox (00000) is read-only. This write action was blocked.
     showcaseBillingDenied: Showcase sandbox (00000) blocks billable model calls.
     ratingTrackBlocked: This action was blocked by the active rating-track safety boundary.
-    drawTargetRequired: Select a valid target chapter file before adopting this draft.
+    drawTargetRequired: Select a valid target chapter file before saving this draft.
     bridgeUnavailable: Co-creation kernel bridge is unavailable. Ensure a project is open.
   enums:
     entityKind:

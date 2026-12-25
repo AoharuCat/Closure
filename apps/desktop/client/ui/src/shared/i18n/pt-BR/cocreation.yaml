@@ -246,17 +246,17 @@ cocreation:
       empty: Ainda não há contagem arquivada de palavras neste intervalo de capítulos.
       summary: "{chapterCount} capítulos, média de {avgWordCountPerChapter} palavras ({minWordCount}–{maxWordCount}), {unresolvedThreadCount} fio(s) aberto(s)."
     pacingTitle: Resumo estruturado de ritmo
-    subtitle: Consolida pistas em aberto, viradas de personagens, promessas cumpridas e passagem ao próximo volume
+    subtitle: "Reúne pistas abertas, mudanças de personagem, cumprimento de promessas e passagem para o próximo volume"
     title: Retrospectiva do volume e continuidade
     toast:
       built: Retrospectiva do volume gerada e salva
       noOpeningContext: Nenhum pacote de passagem encontrado do volume anterior
-    unresolvedListTitle: Fios abertos levados ao próximo volume
+    unresolvedListTitle: Fios abertos que seguem para o próximo volume
   pov:
     chapterTextLabel: Texto do capítulo para auditar
     chapterTextPlaceholder: Cole trechos do capítulo para inspecionar vazamentos oniscientes…
     characterLabel: Nome do personagem
-    characterPlaceholder: "Ex.: Lin Mo"
+    characterPlaceholder: "ex.: Cheng Yuan"
     checkedSummary: "{checked} afirmação(ões) cognitiva(s) verificada(s); {skipped} citação(ões) não localizada(s) ignorada(s)."
     knowledgeKeyLabel: Pista ou segredo oculto
     knowledgeKeyPlaceholder: "Ex.: mecanismo oculto da torre do sino"
@@ -272,10 +272,10 @@ cocreation:
     title: Auditoria anti-spoiler POV
   draw:
     addDirection: Adicionar direção
-    adoptAction: Adotar e gravar
+    adoptAction: Usar esta versão
     adoptConfirmMessage: Adotar "{label}" e gravar no capítulo de destino? As demais variantes serão descartadas.
     adoptConfirmTitle: Adotar esta variante?
-    adoptedLabel: Adotada
+    adoptedLabel: Usada e salva
     avgSentence: Média {value} car./frase
     basePromptLabel: Instrução base da cena
     basePromptPlaceholder: Descreva o conflito central, personagens e viradas da cena…
@@ -306,20 +306,20 @@ cocreation:
     removeDirection: Remover direção
     resultsTitle: Comparação de candidatos ({count})
     runButton: Gerar {count} variantes
-    subtitle: Gere 2–10 variantes de prosa, execute o ranking cego da Arena de Abertura ou Pivô de 3 Cenários e adote, funda ou gere de novo
+    subtitle: "Gere 2–10 variantes, compare aberturas ou teste vários ângulos e depois salve ou combine sua favorita"
     textOnlyBadge: Somente texto · 0 imagem
     title: Comparação de múltiplas versões
     toast:
-      adopted: '"{label}" adotada e gravada ({chars} caracteres)'
+      adopted: '“{label}” salvo ({chars} caracteres)'
     winnerBadge: Escolhida
     targetChapterLabel: Capítulo de destino
     targetChapterPlaceholder: Selecione um capítulo de destino
-    noTargetChapterHint: Ainda não há arquivo de capítulo disponível neste projeto. Crie um capítulo antes de adotar uma variante.
+    noTargetChapterHint: Ainda não há arquivo de capítulo neste projeto. Crie um antes de salvar.
     arena:
       modeAria: Seletor de modo de variantes
       modeStandard: Draw Padrão
       modeOpening: Arena de Abertura
-      modeScenarioPivot: Pivô de 3 Cenários
+      modeScenarioPivot: Testes multiângulo
       variantCountLabel: Variantes
       variantCountOption: "{count} variantes"
       openingModeHint: Executa 5 estratégias ortogonais de abertura com filtro anticlichês, contexto real da obra, ranking cego e pontuação editorial dos caps. 1–3.
@@ -333,7 +333,7 @@ cocreation:
         foil_noise_buffer: Ruído de Figurantes
         moving_stage: Palco em Movimento
       optionalConstraintsToggle: Âncoras de Cena (Tempo/Espaço, Tensão, Objeto, Sensorial)
-      optionalConstraintsHeader: Âncoras do Pivô de 3 Cenários
+      optionalConstraintsHeader: Âncoras de cena multiângulo
       optTimeSpace: Tempo e Espaço
       optTimeSpacePlaceholder: "ex.: Saguão da estação sob chuva à noite, dez minutos antes do último trem"
       optRelationshipPressure: Tensão Relacional
@@ -359,9 +359,9 @@ cocreation:
       hybridSelectedBadge: "{count} selecionadas (mín. 2)"
       hybridInstructionsLabel: Instruções de Fusão e Batidas (Opcional)
       hybridInstructionsPlaceholder: "ex.: Manter o gancho inicial da Variante 1 e encaixar o ritmo seco de diálogo da Variante 3..."
-      hybridHint: Escolha pelo menos 2 candidatas para sintetizar em um único rascunho e gravar atomicamente.
+      hybridHint: Escolha ao menos 2 rascunhos para combinar em uma única versão e salvar diretamente.
       hybridSubmit: Sintetizar e Gravar
-      hybridSuccessToast: Rascunho híbrido sintetizado e gravado ({chars} caracteres)
+      hybridSuccessToast: "Rascunho combinado salvo ({chars} caracteres)"
       critiqueAction: Criticar e Regerar
       critiqueTitle: Crítica → Memorizar Preferência e Gerar Novamente
       critiqueLabel: O que corrigir na próxima rodada
@@ -439,7 +439,7 @@ cocreation:
     showcaseWriteDenied: A sandbox de demonstração (00000) é somente leitura. Esta gravação foi bloqueada.
     showcaseBillingDenied: A sandbox de demonstração (00000) bloqueia chamadas a modelos tarifados.
     ratingTrackBlocked: Esta ação foi bloqueada pela regra de segurança da faixa de classificação ativa.
-    drawTargetRequired: Selecione um arquivo de capítulo de destino válido antes de adotar este rascunho.
+    drawTargetRequired: Selecione um arquivo de capítulo válido antes de salvar este rascunho.
     bridgeUnavailable: A ponte do núcleo de cocriação está indisponível. Verifique se um projeto está aberto.
   enums:
     entityKind:

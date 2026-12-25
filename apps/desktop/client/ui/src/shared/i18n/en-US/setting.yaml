@@ -88,7 +88,7 @@ settingPage:
     missingPrefix: "Missing anchors:"
     anchors:
       desire_and_bottomline: Core desire & OOC bottom-line anchors
-      persona_and_traits: Core traits & surface/inner contrast or persona hook
+      persona_and_traits: "Core traits, surface/inner contrast & character hook"
       voice_signature: Voice style & behavioral habits
       appearance_signature: Visual signature or first-impression anchor
       abilities_or_backstory: Ability limits/costs or key past events
@@ -108,7 +108,7 @@ settingPage:
     cTierExpandAll: "Expand all profile sections"
     cTierCollapse: "Collapse to Tier C compact view"
     quickFunctionalRole: "Functional role"
-    quickPersonaApproach: "Persona approach"
+    quickPersonaApproach: "Character starting angle"
     growthCurveTitle: "Character Growth Curve (Tier S Anchor)"
     growthCurveEmpty: "Tier S characters track a dedicated growth curve (start state, core wound, external desire, inner need & end state)"
     growthCurveInitBtn: "Create Growth Curve"
@@ -147,12 +147,12 @@ settingPage:
     regressionDeleteAria: "Delete relapse"
   # P1-6: Card POV visibility
   designSchool:
-    daily_bond_charm: "Everyday Warmth & Comedy Pool (ref: Blue Archive)"
-    mythic_curse_bond: "Mythic Wish & Epic Curse (ref: Type-Moon / FGO)"
-    structural_wound_dossier: "Systemic Wound & Restrained Profile (ref: Arknights)"
-    catharsis_contrast_stage: "Contrast Drop & Spotlight Payoff (ref: HoYoverse / Shaoji)"
-    toxic_defense_surgery: "Defense Mechanism & Dark Surgery (ref: Limbus Company)"
-    classic_dramatic_web: "Classic Dramaturgy & Ensemble Web (ref: Sanderson / Truby / Weiland / Shonen)"
+    daily_bond_charm: "Everyday Comedy & Warm Bonds (ref: slice-of-life & ensemble light novels)"
+    mythic_curse_bond: "Fated Vow & Epic Tragedy (ref: epic fantasy & heroic sagas)"
+    structural_wound_dossier: "Social Context & Restrained Profile (ref: ensemble mystery & realist dossiers)"
+    catharsis_contrast_stage: "Inner Contrast & Spotlight Payoff (ref: high-emotion reversals & character arcs)"
+    toxic_defense_surgery: "Defenses & Dark Realism (ref: psychological realism & dark drama)"
+    classic_dramatic_web: "Classic Dramaturgy & Ensemble Web (ref: classic narrative screenwriting theory)"
   arcType:
     positive: "Positive Change Arc (shattering the lie)"
     flat_impact: "Flat Impact Arc (steady truth reshaping others)"
@@ -164,18 +164,22 @@ settingPage:
     sourceOverride: "Card override"
     sourceBook: "Book default"
     unsetMode: "No school selected · General mode"
-    aiDeepDiveBtn: "Deep-dive with 4 autopsy questions"
+    aiDeepDiveBtn: "Help me flesh out this character"
     aiDeepDiveTooltip: "Prefill a school-tailored character inquiry in the main assistant chat for you to review and send"
-    aiDeepDivePrompt: "Act as my character-craft partner. For \"{name}\" under the active school \"{school}\", work through the 4 autopsy questions (use the lighter version if the tone is cozy) and help fill the gaps.\nCompleted dimensions: {filledSummary}\nOpen dimensions: {missingSummary}"
+    aiDeepDivePrompt: "Act as my character-craft partner. For \"{name}\" under the active style \"{school}\", help flesh out the character through motivation, flaws, habits, and core conflicts.
+
+      Completed dimensions: {filledSummary}
+
+      Open dimensions: {missingSummary}"
     followBookSchoolOption: "Follow book school"
     arcTypeUnsetOption: "Unset arc"
     moreFieldsToggle: "More craft fields ({filled}/{total})"
     relatedGroupsLabel: "Related sections:"
-    schoolGuide_daily_bond_charm: "Anchor an unmistakable hook and daily quirk, build emotional warmth through small moments, then lock in the bond."
+    schoolGuide_daily_bond_charm: "Start with memorable habits and small daily quirks, build warmth through concrete everyday moments, then deepen the bond."
     schoolGuide_mythic_curse_bond: "Fuse the unfinished wish with a permanent curse, preserve one mortal fracture, and craft a resonant farewell beat."
     schoolGuide_structural_wound_dossier: "Mirror systemic scars in ability costs; let actions, relics, and side glances speak instead of omniscient summary."
     schoolGuide_catharsis_contrast_stage: "Sharpen the contrast between surface and hidden truth, drip clues across layers, and back every spotlight choice with real cost."
-    schoolGuide_toxic_defense_surgery: "Expose the sharp survival armor where virtue turns into a cage, keeping irrational noise and setbacks intact."
+    schoolGuide_toxic_defense_surgery: "Expose sharp defensive instincts where strengths become traps, keeping small flaws, quirks, and setbacks intact."
     schoolGuide_classic_dramatic_web: "Pick two strengths across likeability, proactivity, and competence, split flaws from permanent limits, and map ensemble friction."
     placeholder_daily_bond_charm_readerHook: "e.g., minimalist visual/behavioral cue + a recurring comedy loop triggered by daily mishaps…"
     placeholder_daily_bond_charm_humanNoise: "e.g., harmless stubbornness, petty habits, or a soft private motive they hate admitting…"
@@ -198,27 +202,27 @@ settingPage:
   onionLayer:
     unset: "Unset reveal layer"
     L1_hook: "Layer 1 · Surface Hook"
-    L2_daily: "Layer 2 · Daily Warmup"
-    L3_vulnerability: "Layer 3 · Vulnerability Crack"
-    L4_pressure_choice: "Layer 4 · Costly Choice"
-    L5_resonance: "Layer 5 · Lingering Bond"
+    L2_daily: "Stage 2 · Everyday Warmup"
+    L3_vulnerability: "Stage 3 · Vulnerability Cracks"
+    L4_pressure_choice: "Stage 4 · Costly Choice"
+    L5_resonance: "Stage 5 · Lingering Bond"
     short_L1_hook: "L1 Hook"
-    short_L2_daily: "L2 Daily"
+    short_L2_daily: "L2 Warmup"
     short_L3_vulnerability: "L3 Crack"
     short_L4_pressure_choice: "L4 Choice"
     short_L5_resonance: "L5 Bond"
   pipelineRadar:
-    title: "Five-Layer Reveal & Ensemble Health"
+    title: "Character Reveal Pacing & Ensemble Web"
     currentLayer: "Current: {layer}"
     notAppeared: "Not yet appeared"
     nextPlanned: "Next planned: {layer}"
     sourceNote: "Local real-time analysis"
     metricNonProtagEdges: "Non-protagonist edges {count}"
-    metricL2Warmup: "Daily warmup {count} ch"
-    warnMissingL2: "Missing Layer 2 daily warmup before a deeper turn. Add concrete everyday moments before pushing costly choices."
-    warnStagnantL1: "Stayed at Layer 1 for {chapters} chapters. Ground the character with daily edges before revealing deeper secrets."
+    metricL2Warmup: "Everyday warmup {count} ch"
+    warnMissingL2: "Missing Stage 2 everyday moments before a major turn. Add concrete daily scenes before pushing costly choices."
+    warnStagnantL1: "Stayed at Stage 1 for {chapters} chapters. Add grounded everyday details before revealing deeper secrets."
     warnLongAbsent: "Absent for {chapters} chapters. Consider a callback or return if they remain a core or main cast member."
-    warnSunflower: "No relationship tension edges outside the protagonist (sunflower cast risk). Add a bond or friction with another supporting character."
+    warnSunflower: "This supporting character currently only interacts with the protagonist. Add an independent tie with another character to make the cast feel alive."
     openGraphAction: "Open relationship graph"
     castSummaryToggle: "Other core & main cast alerts ({count})"
     castTagMissingL2: "Needs warmup"
@@ -468,11 +472,11 @@ settingPage:
       undo: "Undo last relation change"
       refresh: "Refresh relation snapshot"
       snapshotUnavailable: "Relationship graph write channel unavailable: {reason}"
-      unknownOutcomeWarning: "Operation {operationId} outcome is unconfirmed; reconcile first instead of submitting a duplicate write"
-      reconcile: "Reconcile outcome"
-      notFoundWarning: "Operation {operationId} was not applied; retry with the same operation ID or dismiss"
+      unknownOutcomeWarning: "Operation {operationId} outcome is unconfirmed; verify save status first instead of submitting a duplicate write"
+      reconcile: "Verify status"
+      notFoundWarning: "Verified that operation {operationId} was not saved; retry with the same operation ID or dismiss"
       retrySameOperation: "Retry same operation ID"
-      dismissNotFound: "Dismiss unapplied operation"
+      dismissNotFound: "Dismiss unsaved operation"
       dismissNotice: "Dismiss notice"
       orientationLabel: "Relation orientation"
       targetCardLabel: "Target setting card"
@@ -656,7 +660,7 @@ settingPage:
       basics-occupation: "Occupation"
       basics-faction: "Faction"
       personality-coreTraits: "Core traits"
-      personality-personaApproach: "Persona approach"
+      personality-personaApproach: "Character starting angle"
       personality-surface: "Surface"
       personality-socialMask: "Social mask"
       personality-innerTruth: "Inner truth"
@@ -673,13 +677,13 @@ settingPage:
       desireAndBottomline-coreDesire: "Core desire"
       desireAndBottomline-coreFear: "Core fear"
       desireAndBottomline-oocAnchors: "OOC anchors"
-      dramaticBone-physiology: "Physiology (physical traits & limits)"
-      dramaticBone-sociology: "Sociology (class, role & social standing)"
-      dramaticBone-psychology: "Psychology (defenses & mental habits)"
+      dramaticBone-physiology: "Physical Conditions (traits & physical limits)"
+      dramaticBone-sociology: "Social Position (background, class & relationships)"
+      dramaticBone-psychology: "Mental Defenses (habits & protective patterns)"
       dramaticBone-dramaticFlaw: "Dramatic flaw (recurring vulnerability)"
       dramaticBone-coreNeed: "Core need (what truly completes the arc)"
       soulCraft-readerHook: "Debut reader hook (instant contrast or signature)"
-      soulCraft-humanNoise: "Irrational human noise (quirks, flaws & petty edges)"
+      soulCraft-humanNoise: "Quirks & Small Flaws (details that make them feel real)"
       soulCraft-beliefLieAndCage: "Obsession lie & mental cage (virtue as prison)"
       soulCraft-permanentHandicap: "Permanent handicap (irreversible lifelong cost)"
       soulCraft-arcType: "Character arc type"
@@ -1055,7 +1059,7 @@ settingLocksTimeline:
     originLanguageNamePlaceholder: e.g. Eulalia / Setsuna / Courtesy Name
     loreBlockTitle: Etymology & Phonetics
     destinyAnchorLabel: Destiny Anchor
-    destinyAnchorPlaceholder: One-line thematic verdict or narrative fate encoded in this name…
+    destinyAnchorPlaceholder: One line capturing the fate or story motif tied to this name…
     etymologyLabel: Etymology & Allusions
     etymologyPlaceholder: Break down roots, literary or historical allusions, and character symbolism…
     phoneticNoteLabel: Phonetics & Cadence
@@ -1075,7 +1079,7 @@ settingLocksTimeline:
     addressSpeakerLabel: Speaker
     addressSpeakerPlaceholder: Who (e.g. Mentor / Rival Faction)
     addressValueLabel: Address Form
-    addressValuePlaceholder: Calls them (e.g. A-Yan / Arbiter)
+    addressValuePlaceholder: Calls them (e.g. A-Ming / Arbiter)
     addressContextLabel: Context Note
     addressContextPlaceholder: Context (optional, e.g. Private / Formal Court)
     removeAddressAria: "Remove \"{speaker}\" → \"{address}\""
@@ -1166,7 +1170,7 @@ settingLocksTimeline:
     plannedAnchorUnset: Chapter TBD
   evolution:
     sectionTitle: Evolution Stages & Overrides
-    sectionHint: Plan stage transitions, field overrides, residual traces, and stage taboos across chapters/volumes for any card type
+    sectionHint: "Plan stage transitions, field overrides, residual traces, and stage rules across chapters/volumes for any card type"
     activeBanner: "Active stage summary: {summary}"
     emptyAddCta: + Add Evolution Stage
     addAnother: + Add Stage
@@ -1194,15 +1198,15 @@ settingLocksTimeline:
     fromEpisodePlaceholder: e.g. EP-12
     toEpisodeLabel: End Episode Anchor
     toEpisodePlaceholder: e.g. EP-25
-    hardFromChapterLabel: Landed Start Chapter (Hard Anchor)
+    hardFromChapterLabel: Saved Start Chapter (Preferred)
     hardFromChapterPlaceholder: e.g. ch-12
-    hardToChapterLabel: Landed End Chapter (Optional)
+    hardToChapterLabel: Saved End Chapter (Optional)
     hardToChapterPlaceholder: e.g. ch-25
     triggerSummaryLabel: Trigger Event Summary
     triggerSummaryPlaceholder: What story event or breakthrough initiates this stage
     residualTraceLabel: Residual Trace After Retirement
     residualTracePlaceholder: e.g. Lingering meridian scar / Ruined monument aura
-    stageTaboosLabel: Stage Writing Taboos
+    stageTaboosLabel: Stage Writing Restrictions
     fieldOverridesLabel: Built-in Field Overrides (e.g. personality.surface)
     fieldOverridePathPlaceholder: Field path (e.g. personality.surface)
     fieldOverrideValuePlaceholder: Stage override value
@@ -1216,9 +1220,9 @@ settingLocksTimeline:
     toggleTitle: Advanced State & Perspective Ledger
     toggleHint: Inspect low-level H/T/POV snapshots, patches, and perspective queries
   chessCard:
-    title: Active Player Independent Agenda & Boundaries
-    tierBadgeS: S-Tier Core Player
-    tierBadgeA: A-Tier Active Player
+    title: "Independent Actions & Boundaries"
+    tierBadgeS: S-Tier Core Character
+    tierBadgeA: A-Tier Regular Character
     activeBadge: Active Behind Scenes
     lockedBadge: Lock Protected
     clockPending: No behind-the-scenes moves recorded yet
@@ -1235,22 +1239,22 @@ settingLocksTimeline:
       identity_value_mismatch: Identity vs. Worldview Contrast
       forced_persona_contrast: Disguise vs. True Nature
     misalignmentIncompleteHint: Fill inner trait, outer role, at least one cue word, and payoff to save cleanly
-    promoteTitle: "Suggested Promotion to A-Tier Active Player"
+    promoteTitle: "Suggest Promoting to A-Tier Key Character"
     promoteDefaultReason: This character is appearing often or driving core threads; promoting unlocks an independent agenda seat
-    promoteReasonTemplate: "{name} (Tier {tier}): {reasons} — ready for promotion to Tier A Active Actor"
+    promoteReasonTemplate: "{name} (Tier {tier}): {reasons} — ready for promotion to Tier A key character"
     promoteReasonSeparator: ", "
     promoteReasonSTierEdges: "{count} causal link(s) with Tier S core characters"
     promoteReasonChapters: appeared in {count} chapter(s)
     promoteReasonStateChanges: "{count} state change(s)"
     promoteReasonMentions: mentioned {count} time(s)
-    promoteBtn: "Promote to A-Tier Active Player"
-    promoteConfirmTitle: Promote "{name}" to A-Tier Active Player?
+    promoteBtn: "Promote to A-Tier Key Character"
+    promoteConfirmTitle: "Promote \"{name}\" to A-Tier Key Character?"
     promoteConfirmHint: Promotion enables the top independent agenda card and includes this character in future off-screen simulation without altering written chapters.
     promoteConfirmAction: Confirm Promotion
     promoteCancelAction: Not Now
     promoteDismissBtn: Dismiss
     promoteLockedNotice: This card is protected by an Author Lock. Unlock it before promoting.
-    promoteSuccessToast: "Promoted \"{name}\" to A-Tier Active Player."
+    promoteSuccessToast: "Promoted \"{name}\" to A-Tier key character. You can add an independent agenda at the top."
     promoteBlockedToast: Promotion blocked by Author Lock. Adjust the card lock first.
     promoteFailedToast: Could not complete promotion right now.
 

@@ -19,7 +19,7 @@ decon:
     coarse: "粗拆"
     fine: "细拆"
     deep: "深度"
-    coarseHint: "事实层 + canon + 计量 + 书级读法，摸清全书骨架"
+    coarseHint: "提取事实、设定、数据统计与全书读法，摸清故事骨架"
     fineHint: "粗拆之上加选 1-3 个手艺维细问"
     deepHint: "全书全维度 + 名场面细批"
   # ── 轻量文风范段模式 ──
@@ -27,7 +27,7 @@ decon:
     ariaLabel: "拆书模式"
     recommendedBadge: "推荐"
     styleOnlyTitle: "仅提取文风范段"
-    styleOnlyDesc: "精简 3 步流程、省 95%+ 额度，跳过手艺维与人工闸门，直出 12–20 段代表性原文与专名表。"
+    styleOnlyDesc: "精简 3 步流程、省 95%+ 额度，跳过技法分析和人工确认，直出 12–20 段代表性原文与专名表。"
     fullTitle: "完整拆书"
     fullDesc: "粗拆 / 细拆 / 深度三档，含全维度分析、报告阅读与手艺卡提炼。"
   badge:
@@ -161,7 +161,7 @@ decon:
     dimPreviewShow: "展开预览"
     dimPreviewHide: "收起预览"
     invalidDims: "维度选择不符合档位规则"
-    reviewGates: "人审闸门（词典 / canon / 手艺层三道确认，到点暂停等你过目）"
+    reviewGates: "分阶段确认（名词表、设定与技法三处会暂停，等你确认再继续）"
     gatesOn: "开启（推荐——首本标定）"
     gatesOff: "关闭（全自动跑完）"
     budget: "预算上限（token，可选）"
@@ -208,7 +208,7 @@ decon:
     noFindings: "该维暂无发现"
     truncatedHint: "另有 {count} 条未展示"
     approved: "已确认"
-    off: "闸门已关"
+    off: "自动跳过确认"
     approveFailed: "确认失败：{message}"
   # ── 产出阅读五 tab ──
   output:
@@ -238,7 +238,7 @@ decon:
     styleExportFailed: "导出失败：{message}"
     craftZoneTitle: "手艺卡"
     craftZoneCount: "本书已落 {count} 张手艺卡（待审）"
-    craftZoneEmpty: "手艺落卡尚未产出——深度档完成 P6 后生成"
+    craftZoneEmpty: "手艺卡尚未生成——完成深度拆解后产出"
     craftZoneJump: "到手艺页人审"
     savePackTitle: "跨书拆书配方包"
     savePackHint: "将本次拆解的维度、设定摘要与风格统计打包保存到全局预设库，后续新书可随时复用。"
@@ -335,7 +335,7 @@ decon:
     deepReadDag: 在共读 DAG 中深读
     loadMore: "加载更多"
   deleteConfirmTitle: "删除拆解会话"
-  deleteConfirmMessage: "将删除该会话与产物（canon/报告/打标）。事实层三表按材料指纹保留，下次拆同材料可复用。确定删除？"
+  deleteConfirmMessage: "将删除该会话与产物（设定/报告/打标）。基础提取结果按材料指纹保留，下次拆同材料可复用。确定删除？"
   deleteConfirmLabel: "删除"
   budgetPrompt: "新预算上限（token）"
   budgetApply: "应用并续跑"
@@ -446,7 +446,7 @@ decon:
     resetOne: "恢复原始"
     resetOneToast: "已恢复该实体的原始识别"
     readOnlyNotice: "当前示范项目为只读，仅可浏览实体词表。"
-    dictionaryPreviewNotice: "当前展示 P1a 初筛实体词典；逐章提取全部完成后将自动汇总全书出场章次与别名。"
+    dictionaryPreviewNotice: "当前展示初筛实体词典；逐章提取全部完成后将自动汇总全书出场章次与别名。"
     stalePassesNotice: "实体修正后有 {count} 个下游阶段待重新确认以更新结果。"
     searchPlaceholder: "搜索名称或别名…"
     typeFilterAria: "按实体类型筛选"

@@ -189,7 +189,7 @@ worldState:
     modeFailed: "Failed to update autonomy mode: {reason}"
     overrideSuccess: "Updated undercurrent disposition"
     overrideFailed: "Failed to update undercurrent: {reason}"
-    sectionActorsTitle: "Active Player Agendas"
+    sectionActorsTitle: "Independent Character Actions"
     sectionActorsInfo: "Tracks active core players only (minor characters stay quiet), respecting cognitive blind spots and author locks."
     actorsEmpty: "No active core player agendas yet."
     showMoreActors: "Show {count} more players"
@@ -244,9 +244,9 @@ worldState:
     episodeFallback: "Ch. {id}"
     starterPackBtn: "Genre Starter Pack"
     starterPackTitle: "Load Genre WorldSim Starter Pack"
-    starterPackDesc: "Aligns recommended autonomy mode and primes genre-specific faction clocks & actor agenda blueprints."
+    starterPackDesc: "Aligns recommended autonomy mode and primes genre-specific faction clocks & character action blueprints."
     starterPackRecommendedBadge: "Genre Match"
-    starterPackMeta: "{clocks} faction clock(s) · {actors} actor agenda(s)"
+    starterPackMeta: "{clocks} faction clock(s) · {actors} character action template(s)"
     actionFailed: "Operation failed"
     starterPackAppliedToast: "Applied starter pack \"{name}\": created {clocks} faction clock(s) and {actors} actor clock(s)."
     starterPackAlreadyAppliedToast: "Starter pack \"{name}\" is already applied ({skipped} duplicate item(s) skipped)."
@@ -386,7 +386,7 @@ worldState:
       resetDraftBtn: "Discard Edits"
       dryRunBtn: "Dry-Run Simulate"
       commitBtn: "Commit Changes"
-      mutationCommitted: "System table changes committed"
+      mutationCommitted: "System table changes saved"
       dryRunPassedTitle: "Dry-run passed (not yet committed)"
       dryRunFailedTitle: "Dry-run blocked: {count} invariant violations"
       dryRunNoChanges: "No cell changes produced."
@@ -422,9 +422,9 @@ worldState:
   tables:
     sandboxReadonlyBanner: "Demo sandbox read-only mode: inspect system tables, time-scrub history, HUD previews, and audit logs freely; creating, editing, or deleting tables is disabled."
   undercurrent:
-    sandboxReadonlyBanner: "Demo sandbox read-only mode: browse actors, faction clocks, and ripples freely; running manual ticks, rolling back, or changing autonomy/overrides is disabled."
+    sandboxReadonlyBanner: "Demo sandbox read-only mode: browse character actions, faction clocks, and ripples freely; manual simulation, rollback, and autonomy edits are locked."
   deepInquiryGap: Probe upstream/downstream gaps
-  deepInquirySlicePrompt: Focus on the world-state timepoint "{anchor}" and probe the causal chain before and after it, shifts in information asymmetry, and unresolved upstream or downstream gaps.
+  deepInquirySlicePrompt: "Focus on the world-state timepoint \"{anchor}\" and trace the causal chain before and after it, shifts in information asymmetry, and any loose ends still left open."
   deepInquirySubjectPrompt: 'Focus on the world-state subject "{name}" (type: {category}) and probe causal breaks, motivation gaps, and upstream/downstream ripple effects across timepoints.'
 
 # ── characterGraph ──
@@ -705,8 +705,8 @@ worldState:
     "amendmentOrigin": "Author Revision"
     "deferRelated": "Defer / Ignore Undercurrent"
   "chessDetail":
-    "paneLabel": "Active player details"
-    "tierBadge": "Tier {tier} Player"
+    "paneLabel": "Character Action Details"
+    "tierBadge": "Tier {tier} Key Character"
     "tabMoves": "Player Moves"
     "tabRelations": "Board Relations"
     "agendaSection": "Independent Agenda"
