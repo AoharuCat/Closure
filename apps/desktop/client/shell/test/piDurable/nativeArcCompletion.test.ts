@@ -90,7 +90,7 @@ import { arcSummaryHistoryProjection } from '../../main/db/arcSummaryQualificati
 import { listLatestArcSummaries, readArcSummary } from '../../main/db/arcSummaryRepository';
 import { allowPath, revokePath } from '../../main/core/pathGuard';
 import { handleToolExecute } from '../../main/ipc/toolExecution';
-import { runArcAuditPostSettle } from '../../../../agent/src/tool/write-chapter';
+import { runArcAuditPostSettle } from '../../../../agent/src/tool/writeChapter/arcAuditPostSettle';
 import { createNativeChapterOperation } from '../../../../agent/src/nodes/native-chapter-operation';
 import { runWithChainNodeScope } from '../../../../agent/src/runtime/chainNodeScope';
 import { closeDb as closeAgentDb } from '../../../../agent/src/agent/persistence';

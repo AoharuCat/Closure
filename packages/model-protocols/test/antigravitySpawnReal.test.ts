@@ -9,8 +9,20 @@ import type { ChildProcess } from 'node:child_process';
 // / 无尾换行残行冲刷 / 退出排空时序 / spawn error 归一 / 背压写桥接。
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn(), execFile: vi.fn() }));
+vi.mock('@closure/shared-contracts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@closure/shared-contracts')>();
+  return {
+    ...actual,
+    terminateProcessTree: vi.fn(actual.terminateProcessTree),
+  };
+});
 
 import { spawn as mockedSpawn, execFile as mockedExecFile } from 'node:child_process';
+import {
+  DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS,
+  runDefaultTaskkill,
+  terminateProcessTree as mockedTerminateProcessTree,
+} from '@closure/shared-contracts';
 import { spawnRealCli, treeKillDispatch } from '../src/antigravityCli/driver';
 
 type FakeStream = EventEmitter & { setEncoding: (enc: string) => void };
@@ -45,8 +57,13 @@ function armSpawn(): FakeNodeChild {
 
 beforeEach(() => {
   vi.mocked(mockedSpawn).mockReset();
-  // execFile 调用计数跨用例清零（taskkill 断言含「零调用」面——不清零会累计前用例调用）。
+  // execFile / terminateProcessTree 调用计数跨用例清零（零真进程：默认 stub resolve，绝不触发真实 taskkill）。
   vi.mocked(mockedExecFile).mockReset();
+  vi.mocked(mockedTerminateProcessTree).mockReset();
+  vi.mocked(mockedTerminateProcessTree).mockResolvedValue({
+    method: process.platform === 'win32' ? 'taskkill' : 'posix-group',
+    escalatedToSigkill: false,
+  });
 });
 
 describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
@@ -127,26 +144,56 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
     expect(settled).toBe(true);
   });
 
-  it('endStdin 桥接；kill = E3 树杀（win → taskkill /T /F；posix → 进程组杀）', () => {
+  it('endStdin 桥接；kill = E3 树杀（win → taskkill /T /F；posix → 进程组杀）', async () => {
     const fake = armSpawn();
     const child = spawnRealCli('agy.exe', [], { cwd: 'tmp' });
     child.endStdin();
     expect(fake.stdin.end).toHaveBeenCalled();
-    // 进程组杀经 spy 隔离（不向真实 pid 发信号）；树杀分支按运行平台分流断言。
+    // 进程组杀经 spy 隔离（不向真实 pid 发信号）；树杀经 terminateProcessTree 复用。
     const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => true);
     try {
       child.kill();
       if (process.platform === 'win32') {
-        expect(mockedExecFile).toHaveBeenCalledWith(
-          'taskkill',
-          expect.arrayContaining(['/PID', '4242', '/T', '/F']),
-          // windowsHide 选项形态钉面（多 OS R5）：GUI 主进程 spawn taskkill 不闪 console 窗。
-          { windowsHide: true },
-          expect.anything(),
+        expect(mockedTerminateProcessTree).toHaveBeenCalledWith(
+          4242,
+          expect.objectContaining({
+            platform: 'win32',
+            isExited: expect.any(Function),
+          }),
         );
+        const opts = vi.mocked(mockedTerminateProcessTree).mock.calls[0]![1]!;
+        expect(opts.isExited?.()).toBe(false);
         expect(killSpy).not.toHaveBeenCalled();
+        // 同步核验默认 Windows taskkill 形态（含 windowsHide + timeout 选项，零真进程）。
+        const execFileFn = vi.fn(
+          (
+            _file: string,
+            _args: readonly string[],
+            _opts: { windowsHide: boolean; timeout: number },
+            cb: (err: Error | null) => void,
+          ) => cb(null),
+        );
+        await runDefaultTaskkill(4242, { execFileFn });
+        expect(execFileFn).toHaveBeenCalledWith(
+          'taskkill',
+          ['/pid', '4242', '/T', '/F'],
+          { windowsHide: true, timeout: DEFAULT_WINDOWS_TASKKILL_TIMEOUT_MS },
+          expect.any(Function),
+        );
       } else {
-        expect(killSpy).toHaveBeenCalledWith(-4242, 'SIGTERM');
+        expect(mockedTerminateProcessTree).toHaveBeenCalledWith(
+          4242,
+          expect.objectContaining({
+            platform: process.platform,
+            graceSignal: 'SIGTERM',
+            graceMs: 1500,
+            forceKillWaitMs: 500,
+            detachedGroup: true,
+            unrefTimers: true,
+            killFn: expect.any(Function),
+            isExited: expect.any(Function),
+          }),
+        );
         expect(fake.kill).not.toHaveBeenCalled();
       }
     } finally {
@@ -161,6 +208,7 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
     const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => true);
     try {
       child.kill();
+      expect(mockedTerminateProcessTree).not.toHaveBeenCalled(); // 不调 terminateProcessTree
       expect(mockedExecFile).not.toHaveBeenCalled(); // win：不派 taskkill
       expect(killSpy).not.toHaveBeenCalled(); // posix：不发组信号
       expect(fake.kill).not.toHaveBeenCalled(); // 不回落 plainKill
@@ -169,23 +217,60 @@ describe('spawnRealCli 适配层（行分帧 / 退出排空）', () => {
     }
   });
 
-  it('CR-2：taskkill 异步失败（ENOENT/access denied）→ 回调内 plainKill 回落', () => {
+  it('CR-2：taskkill 异步失败（ENOENT/access denied）→ 回调内 plainKill 回落', async () => {
     const fake = armSpawn();
     const child = spawnRealCli('agy.exe', [], { cwd: 'tmp' });
     // 平台覆写：win 分支在任何 CI 平台都可测（treeKillDispatch 按调用时 process.platform 分派）。
     const original = Object.getOwnPropertyDescriptor(process, 'platform');
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     try {
+      let rejectFirst!: (err: Error) => void;
+      vi.mocked(mockedTerminateProcessTree).mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject;
+          }),
+      );
       child.kill();
-      expect(mockedExecFile).toHaveBeenCalledTimes(1);
-      // 形参序（file, args, opts, callback)——windowsHide 选项落在 [2]，回调随之位移到 [3]。
-      const callback = vi.mocked(mockedExecFile).mock.calls[0]![3] as (err: Error | null) => void;
-      expect(fake.kill).not.toHaveBeenCalled(); // 成功路径零回落
-      callback(new Error('spawn taskkill ENOENT'));
-      expect(fake.kill).toHaveBeenCalledTimes(1); // 异步失败 → plainKill 兜底
-      // 幂等杀报错（进程已死形态）同走回落——proc.kill() 对已死进程无害（返 false）。
-      callback(new Error('process not found'));
-      expect(fake.kill).toHaveBeenCalledTimes(2);
+      expect(mockedTerminateProcessTree).toHaveBeenCalledTimes(1);
+      expect(fake.kill).not.toHaveBeenCalled(); // 成功/未决路径零回落
+      rejectFirst(new Error('spawn taskkill ENOENT'));
+      await vi.waitFor(() => {
+        expect(fake.kill).toHaveBeenCalledTimes(1); // 异步失败 → plainKill 兜底
+      });
+
+      // 第二次失败形态（进程已死 / access denied）同样兜底；若已 exit 则不再调 proc.kill。
+      const fake2 = armSpawn();
+      const child2 = spawnRealCli('agy.exe', [], { cwd: 'tmp' });
+      let rejectSecond!: (err: Error) => void;
+      vi.mocked(mockedTerminateProcessTree).mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectSecond = reject;
+          }),
+      );
+      child2.kill();
+      rejectSecond(new Error('process not found'));
+      await vi.waitFor(() => {
+        expect(fake2.kill).toHaveBeenCalledTimes(1);
+      });
+
+      // 异步失败到达前若进程已 close，则不再回落 plainKill。
+      const fake3 = armSpawn();
+      const child3 = spawnRealCli('agy.exe', [], { cwd: 'tmp' });
+      let rejectThird!: (err: Error) => void;
+      vi.mocked(mockedTerminateProcessTree).mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectThird = reject;
+          }),
+      );
+      child3.kill();
+      fake3.emit('close', 0);
+      rejectThird(new Error('spawn taskkill ENOENT'));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(fake3.kill).not.toHaveBeenCalled();
     } finally {
       if (original !== undefined) Object.defineProperty(process, 'platform', original);
     }

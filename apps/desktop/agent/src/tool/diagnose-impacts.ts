@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import * as yaml from 'yaml';
 import { z } from 'zod';
+import {
+  readProjectDocumentAssembled,
+  readProjectDocumentAssembledSync,
+} from './readShardedProjectYaml';
 import {
   buildWorldStateSnapshot,
   fieldMetadataSchema,
@@ -135,32 +136,16 @@ interface DiagnoseProjectInput {
  * scene_graph safeParse 降级 undefined（graceful，非崩）。
  */
 async function loadDiagnoseProjectInput(projectPath: string): Promise<DiagnoseProjectInput | null> {
-  const filePath = path.join(projectPath, 'project.yaml');
-  let raw: string;
+  let obj: Record<string, unknown>;
   try {
-    raw = await readFile(filePath, 'utf8');
+    obj = await readProjectDocumentAssembled(projectPath);
   } catch (err) {
     logger.warn(
       { err: err instanceof Error ? err.message : String(err), projectPath },
-      'diagnose_impacts: project.yaml unreadable',
+      'diagnose_impacts: project.yaml unreadable or malformed',
     );
     return null;
   }
-
-  const bomStripped = raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw;
-  let parsed: unknown;
-  try {
-    parsed = yaml.parse(bomStripped);
-  } catch (err) {
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), projectPath },
-      'diagnose_impacts: project.yaml malformed yaml',
-    );
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-
-  const obj = parsed as Record<string, unknown>;
 
   // field_metadata：读 stale 标记（候选源）。非 object → 空 map。
   const fmRaw = obj.field_metadata;
@@ -371,15 +356,8 @@ async function requalifyDiagnosticContext(ctx: ToolContext): Promise<void> {
 
 /** Last delivery check is synchronous, after the final native authority await. */
 function assertDiagnosticDocumentCurrent(projectPath: string, input: DiagnoseProjectInput): void {
-  const raw = readFileSync(path.join(projectPath, 'project.yaml'), 'utf8');
-  const current = yaml.parse(raw.charCodeAt(0) === BOM_CHAR_CODE ? raw.slice(1) : raw);
-  if (
-    !current ||
-    typeof current !== 'object' ||
-    Array.isArray(current) ||
-    rippleDocumentWitness(current as Record<string, unknown>) !==
-      rippleDocumentWitness(input.document)
-  )
+  const current = readProjectDocumentAssembledSync(projectPath);
+  if (rippleDocumentWitness(current) !== rippleDocumentWitness(input.document))
     throw new Error('diagnostic-source-changed');
 }
 

@@ -15,6 +15,7 @@ import {
   type CommitSceneGraphStructureResult,
 } from '@closure/shared-contracts';
 import { useAppStore } from '../src/shared/store/appStore';
+import { useStructureStore } from '../src/shared/store/structureStore';
 import { runProjectResets } from '../src/shared/store/resetRegistry';
 import { useSceneGraphEdit } from '../src/features/structure/useSceneGraphEdit';
 import { useTimelineEdit, SCENE_DRAG_MIME } from '../src/features/structure/useTimelineEdit';
@@ -25,7 +26,7 @@ import { StructurePage } from '../src/features/structure/StructurePage';
 import { NarrativeTimelinePanel } from '../src/features/structure/NarrativeTimelinePanel';
 import { readScenePlanDocument } from '../src/shared/api/scenePlans';
 import { translate } from '../src/shared/i18n/useI18n';
-import { authorGraph } from '../../../../../packages/shared-contracts/tests/narrative-time/author-fixtures';
+import { authorGraph, deferred } from './helpers/authorGraphFixture';
 import { SCENE_GRAPH_WRITE_FEEDBACK_MS } from '../src/shared/store/creativeFieldsSlice';
 import { PENDING_CHAPTER_SENTINEL } from '../src/features/structure/workbenchLayout';
 
@@ -78,15 +79,6 @@ const conflict = {
   message: 'Source changed',
   effect: 'none',
 } as const;
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
 const wire = {
   setting: {
     readScenePlanDocument: vi.fn(async () => read()),
@@ -114,11 +106,11 @@ beforeEach(async () => {
   wire.setting.commitScenePlanChange.mockResolvedValue(scenePlanChangeResultSchema.parse(conflict));
   wire.setting.syncField.mockResolvedValue(undefined);
   Object.defineProperty(window, 'closureDesktop', { configurable: true, value: wire });
+  useStructureStore.setState({ selectedNodeId: null });
   useAppStore.setState({
     currentProject: project(),
     resolvedLocale: 'en-US',
     agentSessionId: null,
-    selectedNodeId: null,
     hasDirtyFiles: () => false,
     chaptersMetaPending: false,
     saveAllOpenFiles: async () => ({ failed: [] }),
@@ -230,14 +222,14 @@ describe('qualified committed pair and retained drafts', () => {
     expect(useAppStore.getState().fieldUndoStack).toEqual([]);
   });
   it('keeps draft, selection, original basis and history on conflict, without grafting readback', async () => {
-    useAppStore.setState({ selectedNodeId: 's1' });
+    useStructureStore.setState({ selectedNodeId: 's1' });
     wire.setting.readScenePlanDocument.mockResolvedValueOnce(read(graph('External'), 4));
     expect(await useAppStore.getState().saveSceneGraph(graph('Mine'))).toBe(false);
     const state = useAppStore.getState();
     expect(state.sceneGraphCommitted?.source).toEqual(source(1));
     expect(state.sceneGraphReadback?.source).toEqual(source(4));
     expect(state.sceneGraphDraft?.graph.nodes[0].title).toBe('Mine');
-    expect(state.selectedNodeId).toBe('s1');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s1');
     expect(state.fieldUndoStack).toEqual([]);
     expect(await state.flushSceneGraph()).toBe(false);
     expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(1);
@@ -605,7 +597,7 @@ describe('actual gesture and inspector consumers', () => {
     expect(useAppStore.getState().sceneGraphDraft).not.toBeNull();
   });
   it('retains pending title text in project state when inspector unmount flush fails', async () => {
-    useAppStore.setState({ selectedNodeId: 's1' });
+    useStructureStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     const input =
       pane.container.querySelector('input.scene-detail-pane__title') ??
@@ -625,7 +617,7 @@ describe('actual gesture and inspector consumers', () => {
   it('keeps the selected inspector and scene mounted while a deletion waits and then conflicts', async () => {
     const pending = deferred<CommitSceneGraphStructureResult>();
     wire.setting.commitSceneGraphStructure.mockReturnValueOnce(pending.promise);
-    useAppStore.setState({ selectedNodeId: 's1' });
+    useStructureStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     const { result } = renderHook(useSceneGraphEdit);
     let deleting!: Promise<boolean>;
@@ -633,12 +625,12 @@ describe('actual gesture and inspector consumers', () => {
       deleting = result.current.applyActions([{ op: 'remove_scene', id: 's1' }]);
     });
     expect(pane.container.querySelector('aside[data-scene-detail]')).toBeTruthy();
-    expect(useAppStore.getState().selectedNodeId).toBe('s1');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s1');
     pending.resolve(conflict);
     await act(async () => {
       expect(await deleting).toBe(false);
     });
-    expect(useAppStore.getState().selectedNodeId).toBe('s1');
+    expect(useStructureStore.getState().selectedNodeId).toBe('s1');
     expect(pane.container.querySelector('aside[data-scene-detail]')).toBeTruthy();
     expect(useAppStore.getState().sceneGraphDraft?.graph.nodes).toEqual([]);
   });
@@ -679,7 +671,7 @@ describe('actual gesture and inspector consumers', () => {
     expect(button).toBeTruthy();
     fireEvent.click(button);
     await vi.waitFor(() => expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(1));
-    expect(useAppStore.getState().selectedNodeId).toBeNull();
+    expect(useStructureStore.getState().selectedNodeId).toBeNull();
     expect(useAppStore.getState().sceneGraphDraft?.graph.nodes.length).toBe(2);
     expect(useAppStore.getState().sceneGraphCommitted?.graph?.nodes.length).toBe(1);
   });
@@ -697,9 +689,9 @@ describe('actual gesture and inspector consumers', () => {
       // Controlled wire response for this actual outgoing proposal; no replacement save coordinator.
       const actual = sceneGraphSchema.parse(request.next);
       const added = actual.nodes.find((node) => node.id !== 's1')!;
-      expect(useAppStore.getState().selectedNodeId).toBeNull();
+      expect(useStructureStore.getState().selectedNodeId).toBeNull();
       pending.resolve(committed(actual));
-      await vi.waitFor(() => expect(useAppStore.getState().selectedNodeId).toBe(added.id));
+      await vi.waitFor(() => expect(useStructureStore.getState().selectedNodeId).toBe(added.id));
       expect(useAppStore.getState().sceneGraphCommitted?.graph).toEqual(actual);
     },
   );
@@ -716,12 +708,12 @@ describe('actual gesture and inspector consumers', () => {
       const actual = sceneGraphSchema.parse(
         wire.setting.commitSceneGraphStructure.mock.calls[0][0].next,
       );
-      act(() => useAppStore.getState().setSelectedNodeId('s1'));
+      act(() => useStructureStore.getState().setSelectedNodeId('s1'));
       pending.resolve(committed(actual));
       await vi.waitFor(() =>
         expect(useAppStore.getState().sceneGraphCommitted?.source).toEqual(source(2)),
       );
-      expect(useAppStore.getState().selectedNodeId).toBe('s1');
+      expect(useStructureStore.getState().selectedNodeId).toBe('s1');
     },
   );
   it.each([
@@ -750,7 +742,7 @@ describe('actual gesture and inspector consumers', () => {
         await vi.waitFor(() =>
           expect(useAppStore.getState().sceneGraphCommitted?.source).toEqual(source(3)),
         );
-        expect(useAppStore.getState().selectedNodeId).toBeNull();
+        expect(useStructureStore.getState().selectedNodeId).toBeNull();
         expect(useAppStore.getState().fieldUndoStack).toEqual([]);
       } finally {
         stop();
@@ -1015,7 +1007,7 @@ describe('successor: real inline line-name input and settlement', () => {
     return next;
   };
   function openRename() {
-    act(() => useAppStore.getState().setEditingLineId('main'));
+    act(() => useStructureStore.getState().setEditingLineId('main'));
     const view = render(<NarrativeTimelinePanel />);
     const input = () => view.container.querySelector<HTMLInputElement>('[data-lane-edit="main"]')!;
     expect(input()).toBeTruthy();
@@ -1031,7 +1023,7 @@ describe('successor: real inline line-name input and settlement', () => {
     fireEvent.blur(input());
     expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(1);
     pending.resolve(committed(renamed('First rename')));
-    await vi.waitFor(() => expect(useAppStore.getState().editingLineId).toBeNull());
+    await vi.waitFor(() => expect(useStructureStore.getState().editingLineId).toBeNull());
     expect(useAppStore.getState().sceneGraphCommitted?.graph?.lines[0].name).toBe('First rename');
   });
   it('retains newer actual typing through the earlier acknowledgment and lets a later Enter save it', async () => {
@@ -1043,14 +1035,14 @@ describe('successor: real inline line-name input and settlement', () => {
     fireEvent.change(input(), { target: { value: 'Typed later' } });
     pending.resolve(committed(renamed('Sent rename')));
     await vi.waitFor(() => expect(useAppStore.getState().sceneGraphWritePending).toBe(false));
-    expect(useAppStore.getState().editingLineId).toBe('main');
+    expect(useStructureStore.getState().editingLineId).toBe('main');
     expect(input()).toHaveValue('Typed later');
     expect(useAppStore.getState().sceneGraphDraft?.graph.lines[0].name).toBe('Typed later');
     wire.setting.commitSceneGraphStructure.mockResolvedValueOnce(
       committed(renamed('Typed later'), 3),
     );
     fireEvent.keyDown(input(), { key: 'Enter' });
-    await vi.waitFor(() => expect(useAppStore.getState().editingLineId).toBeNull());
+    await vi.waitFor(() => expect(useStructureStore.getState().editingLineId).toBeNull());
     expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(2);
     expect(wire.setting.commitSceneGraphStructure.mock.calls[1][0].expectedSource).toEqual(
       source(2),
@@ -1073,7 +1065,7 @@ describe('successor: real inline line-name input and settlement', () => {
     );
     fireEvent.change(input(), { target: { value: 'Explicit retry' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
-    await vi.waitFor(() => expect(useAppStore.getState().editingLineId).toBeNull());
+    await vi.waitFor(() => expect(useStructureStore.getState().editingLineId).toBeNull());
     expect(view.container.querySelector('[data-lane-edit]')).toBeNull();
     expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(2);
   });
@@ -1085,7 +1077,7 @@ describe('successor: real inline line-name input and settlement', () => {
     const old = input();
     fireEvent.keyDown(old, { key: 'Escape' });
     fireEvent.blur(old);
-    expect(useAppStore.getState().editingLineId).toBeNull();
+    expect(useStructureStore.getState().editingLineId).toBeNull();
     expect(wire.setting.commitSceneGraphStructure).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().sceneGraphDraft?.graph.lines[0].name).toBe('Failed rename');
   });
@@ -1096,12 +1088,12 @@ describe('successor: real inline line-name input and settlement', () => {
     fireEvent.change(input(), { target: { value: 'Sent rename' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
     fireEvent.keyDown(input(), { key: 'Escape' });
-    act(() => useAppStore.getState().setEditingLineId('main'));
+    act(() => useStructureStore.getState().setEditingLineId('main'));
     fireEvent.change(input(), { target: { value: 'Reopened newer input' } });
     pending.resolve(committed(renamed('Sent rename')));
     await vi.waitFor(() => expect(useAppStore.getState().sceneGraphWritePending).toBe(false));
     expect(input()).toHaveValue('Reopened newer input');
-    expect(useAppStore.getState().editingLineId).toBe('main');
+    expect(useStructureStore.getState().editingLineId).toBe('main');
     expect(useAppStore.getState().sceneGraphDraft?.graph.lines[0].name).toBe(
       'Reopened newer input',
     );
@@ -1115,7 +1107,7 @@ describe('successor: real inline line-name input and settlement', () => {
 describe('successor: mounted inspector canonical adoption', () => {
   it('discards failed visible text through existing recovery, cancels debounce, and never resurrects it on a summary-only edit', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-    useAppStore.setState({ selectedNodeId: 's1' });
+    useStructureStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     const recovery = render(<SceneGraphSaveStatus />);
     const title = pane.getByRole('textbox', { name: translate('en-US', 'sceneDetail.titleField') });
@@ -1158,7 +1150,7 @@ describe('successor: mounted inspector canonical adoption', () => {
     });
   });
   it('retains real newer inspector input while the earlier text commit settles', async () => {
-    useAppStore.setState({ selectedNodeId: 's1' });
+    useStructureStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     const title = pane.getByRole('textbox', { name: translate('en-US', 'sceneDetail.titleField') });
     const summary = pane.getByRole('textbox', {
@@ -1199,7 +1191,7 @@ describe('successor: terminal editor and request scope guards', () => {
   });
   it('does not let a reset inspector debounce re-stage or submit text into a new same-project scope', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
-    useAppStore.setState({ selectedNodeId: 's1' });
+    useStructureStore.setState({ selectedNodeId: 's1' });
     const pane = render(<SceneDetailPane />);
     fireEvent.change(
       pane.getByRole('textbox', { name: translate('en-US', 'sceneDetail.titleField') }),
@@ -1209,7 +1201,7 @@ describe('successor: terminal editor and request scope guards', () => {
     await act(async () => {
       await hydrate(graph('Canonical after reset'));
     });
-    act(() => useAppStore.getState().setSelectedNodeId('s1'));
+    act(() => useStructureStore.getState().setSelectedNodeId('s1'));
     expect(
       pane.getByRole('textbox', { name: translate('en-US', 'sceneDetail.titleField') }),
     ).toHaveValue('Canonical after reset');
@@ -1224,13 +1216,13 @@ describe('successor: terminal editor and request scope guards', () => {
 
 describe('successor: existing unsubmitted rename cancellation', () => {
   it('cancels pre-submit local text with Escape, without a blur write or a phantom dirty project', async () => {
-    useAppStore.setState({ editingLineId: 'main' });
+    useStructureStore.setState({ editingLineId: 'main' });
     const view = render(<NarrativeTimelinePanel />);
     const input = view.container.querySelector<HTMLInputElement>('[data-lane-edit="main"]')!;
     fireEvent.change(input, { target: { value: 'Cancel before submit' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     fireEvent.blur(input);
-    expect(useAppStore.getState().editingLineId).toBeNull();
+    expect(useStructureStore.getState().editingLineId).toBeNull();
     expect(useAppStore.getState().hasPendingSceneGraph()).toBe(false);
     expect(useAppStore.getState().creativeFields.scene_graph).toEqual(graph());
     expect(await useAppStore.getState().flushSceneGraph()).toBe(true);
@@ -1271,7 +1263,7 @@ describe('review repair: common recovery and action failures', () => {
     },
   );
   it('keeps qualified read/discard recovery outside both collapsed inert zones', async () => {
-    useAppStore.setState({ structureZonesCollapsed: { causal: true, workbench: true } });
+    useStructureStore.setState({ structureZonesCollapsed: { causal: true, workbench: true } });
     await useAppStore.getState().saveSceneGraph(graph('Retained'));
     const view = render(<StructurePage />);
     const alert = view.getByRole('alert');
@@ -1357,7 +1349,7 @@ describe('review repair: common recovery and action failures', () => {
     expect(wire.setting.commitSceneGraphStructure).not.toHaveBeenCalled();
   });
   it('handles a rejected line rename, leaves failure visible, and allows Escape to close the editor', async () => {
-    useAppStore.setState({ editingLineId: 'main' });
+    useStructureStore.setState({ editingLineId: 'main' });
     const view = render(<NarrativeTimelinePanel />);
     const input = view.container.querySelector('[data-lane-edit="main"]')!;
     // Exercise the real action projection throwing before saveSceneGraph can parse it.
@@ -1373,10 +1365,10 @@ describe('review repair: common recovery and action failures', () => {
       displayed.lines = validLines;
     }
     await vi.waitFor(() => expect(useAppStore.getState().sceneGraphSaveError).toBeTruthy());
-    expect(useAppStore.getState().editingLineId).toBe('main');
+    expect(useStructureStore.getState().editingLineId).toBe('main');
     expect(input).toHaveValue('Rename that failed');
     fireEvent.keyDown(input, { key: 'Escape' });
-    expect(useAppStore.getState().editingLineId).toBeNull();
+    expect(useStructureStore.getState().editingLineId).toBeNull();
     expect(wire.setting.commitSceneGraphStructure).not.toHaveBeenCalled();
   });
   it('restores only incident displayed edges with valid endpoints, keeping newer draft edges and unrelated deletions', async () => {
